@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import { ApiError, Unreachable, type Client } from '../api/client.ts'
-import { Address, areaPath, placeOf } from '../state/address.ts'
+import { Address, areaPath, pathAtWork, placeOf, workPath } from '../state/address.ts'
 import { Answers } from '../state/answers.ts'
 import { Connection, type Answered } from '../state/connection.ts'
 import { createConsole } from '../state/console.tsx'
@@ -257,6 +257,8 @@ describe('the address', () => {
       expect(placeOf(`${base}signed-in`, base)).toEqual({ kind: 'signed_in' })
       expect(placeOf(`${base}answer/finance`, base, '#a.1.b')).toEqual({ kind: 'outside', area: 'finance', link: 'a.1.b' })
       expect(placeOf(`${base}answer/s%C3%BCd%2Fost/`, base)).toEqual({ kind: 'outside', area: 'süd/ost', link: '' })
+      expect(placeOf(`${base}work`, base)).toEqual({ kind: 'work', area: '', page: '', rest: [] })
+      expect(placeOf(`${base}work/finance/cases/asked/a%2F1/`, base)).toEqual({ kind: 'work', area: 'finance', page: 'cases', rest: ['asked', 'a/1'] })
       for (const path of ['areas', 'inbox', 'signed-in/x', 'answer', 'answer/finance/x', 'areas/%E0%A4%A']) expect(placeOf(base + path, base)).toEqual({ kind: 'unknown' })
     }
     expect(placeOf('/agents', '/agents/')).toEqual({ kind: 'start' })
@@ -264,6 +266,29 @@ describe('the address', () => {
   })
   test('what is written into it comes out again', () => {
     for (const parts of [['finance', 'inbox', 'a/b?c#d'], ['ä ö', 'runs', '100%']]) expect(placeOf(`/agents/${areaPath(parts[0]!, ...parts.slice(1))}`, '/agents/')).toEqual({ kind: 'area', area: parts[0]!, page: parts[1]!, rest: parts.slice(2) })
+  })
+
+  test('on the pages for employees, each way of the Console leads to the same thing there, or nowhere', () => {
+    const leads = (path: string) => pathAtWork(path, 'finance')
+    expect(['/', 'areas/finance', 'areas/finance/inbox', 'areas/finance/inbox/i1?x=1', 'areas/finance/runs/r1', 'areas/finance/runs?state=done', 'areas/finance/starts/refunds.desk', 'areas/finance/conversations/c%2F1'].map(leads)).toEqual([
+      'work/finance', 'work/finance', 'work/finance/cases/asked', 'work/finance/cases/asked/i1?x=1', 'work/finance/cases/r1', 'work/finance/cases?state=done', 'work/finance/forms/refunds.desk', 'work/finance/chat/c%2F1',
+    ])
+    expect(leads('work/sales/chat')).toBe('work/sales/chat')
+    // what only the Console has, another area, and what stands inside of a run
+    for (const path of ['areas/finance/overview', 'areas/finance/agents/a/b', 'areas/finance/inbox/unknown/u1', 'areas/finance/runs/r1/actions/a1', 'areas/finance/access', 'areas/sales/inbox', 'areas']) expect([path, leads(path)]).toEqual([path, null])
+  })
+  test('a way that leads nowhere is not gone, and the same way in the Console is', () => {
+    const at = (path: string) => {
+      const window = windowAt(`https://tools.example.com/agents/${path}`)
+      return { window, address: new Address({ base: '/agents/', window }) }
+    }
+    const work = at(workPath('finance', 'chat'))
+    work.address.go('areas/finance/access')
+    work.address.go('areas/finance/runs/r1')
+    expect(work.window.steps()).toEqual(['/agents/work/finance/chat', '/agents/work/finance/cases/r1'])
+    const console = at('areas/finance/inbox')
+    console.address.go('areas/finance/runs/r1')
+    expect(console.window.steps()).toEqual(['/agents/areas/finance/inbox', '/agents/areas/finance/runs/r1'])
   })
 
   test('a link with a sign too many, or in capital letters, still names its entry; every other part stays as it is', () => {

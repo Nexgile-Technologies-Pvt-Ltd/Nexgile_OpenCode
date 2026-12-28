@@ -924,6 +924,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteCaseTests: { call: (tx, ids) => store.deleteCaseTests(tx, [ids.runId, ids.goneId]), answer: undefined },
   putMark: { call: (tx, ids) => store.putMark(tx, { runId: ids.goneId, personId: PERSON, mark: { isGood: false, why: null }, at }), answer: false },
   listMarks: { call: (tx, ids) => store.listMarks(tx, [ids.runId]), answer: [] },
+  listOwnMarks: { call: (tx, ids) => store.listOwnMarks(tx, PERSON, [ids.runId]), answer: new Map() },
   compareMarks: { call: (tx) => store.compareMarks(tx, JUDGED, { from: '2026-12-01', to: '2026-12-31' }), answer: { both: 0, same: 0 } },
   forgetScores: { call: (tx, ids) => store.forgetScores(tx, [ids.runId, ids.goneId]), answer: undefined },
   // budgets.ts: `sales` has a budget of the same name, and of the same person
@@ -1642,6 +1643,7 @@ describe('no function reaches a row of another area', () => {
       expect([await store.hasCountedBudgetDays(tx), await store.listBudgetLines(tx), await store.listWaitingRuns(tx, [ids.runId]), await store.budgetWaitOf(tx, ids.runId)]).toEqual([true, [{ budget: 'each', subject: PERSON, waiting: 1, since: at }], [{ ...BUDGET_RUN, runId: ids.runId }], { budget: 'each', said: {}, askedAt: at, begunAt: null }])
       expect([await store.readBudgets(tx, [BUDGET_ASKED], at), await store.readBudgetSubjects(tx, { ...BUDGET_ASKED, what: 'runs' }, { limit: 10 })]).toEqual([[{ id: 'each', subject: PERSON, used: '0', guessed: '0', held: '2', more: '3', hasLine: true }], [{ subject: PERSON, used: '1', of: 1 }]])
       expect([await store.judgingMoneySpent(tx, JUDGED, JUDGING.today), await store.listJudgingCosts(tx, { from: '2026-12-01', to: '2026-12-31' }), await store.listMarks(tx, [ids.runId])]).toMatchObject(['3', [{ usd: '3' }], [{ personId: PERSON, isGood: true }]])
+      expect(await store.listOwnMarks(tx, PERSON, [ids.runId])).toEqual(new Map([[ids.runId, 'good']]))
       expect([await store.listQualityDays(tx, { from: '2026-12-01', to: '2026-12-31' }), await store.listJudgesOfDays(tx, JUDGED, { from: '2026-12-01', to: '2026-12-31' }), await store.listJudgedRuns(tx, { runId: ids.runId })]).toMatchObject([[{ judged: 1, waits: 1 }], [{ sum: 5 }], [{ state: 'waits', scores: [{ result: 5 }] }]])
       expect([await store.putScore(tx, { ...JUDGED, runId: ids.runId }, SCORE, JUDGING), await store.takeRunToJudge(tx, JUDGED, JUDGING)]).toMatchObject([true, null])
       expect([await store.hasBudgetExtra(tx, BUDGET_EXTRA.id), await store.listBudgetExtras(tx, [BUDGET_ASKED.window]), await store.listBudgetMarks(tx, [BUDGET_ASKED.window])]).toMatchObject([true, [BUDGET_EXTRA], [BUDGET_MARK]])

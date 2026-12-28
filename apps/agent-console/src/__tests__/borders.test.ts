@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { currentRoutesText, ROUTES_FILE } from '../../scripts/api-routes.ts'
 import { startSize } from '../../scripts/size-budget.ts'
 import { API_ROUTES } from '../api/routes.ts'
-import { type AreaOfMe, isInNavigation, maySee, PAGES, seesAllRuns } from '../pages/index.ts'
+import { type AreaOfMe, beginsAtWork, isInNavigation, maySee, PAGES, seesAllRuns } from '../pages/index.ts'
 
 const SRC = join(import.meta.dir, '..')
 const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
@@ -40,9 +40,9 @@ test('a dialog opens in one way, which keeps Chromium from reading out again wha
 })
 
 test('a part of a page that takes the focus from a part that goes away waits until a screen reader knows it', () => {
-  // The first is the question itself, which stands in `Lingers`. The second opens with its page. The third opens below the choice that had the focus, which stays
-  const takes = placesOf(/\bautoFocus\b/, ['ui/Question.tsx', 'shell/AfterRestore.tsx', 'runs/pages/RunFilter.tsx']).toSorted()
-  expect(takes).toEqual(['channels/pages/UndoLink.tsx', 'documents/pages/DocumentPage.tsx', 'identities/pages/OneEntry.tsx', 'inbox/pages/AskedOutside.tsx', 'keys/pages/MakeKey.tsx', 'keys/pages/OneKey.tsx', 'people/pages/People.tsx', 'systems/pages/Accounts.tsx'])
+  // The first is the question itself, which stands in `Lingers`. The second opens with its page. The others open below the choice or the button that had the focus, which stays
+  const takes = placesOf(/\bautoFocus\b/, ['ui/Question.tsx', 'shell/AfterRestore.tsx', 'runs/pages/RunFilter.tsx', 'chat/pages/AnswerButtons.tsx']).toSorted()
+  expect(takes).toEqual(['channels/pages/UndoLink.tsx', 'chat/pages/SummaryWindow.tsx', 'documents/pages/DocumentPage.tsx', 'identities/pages/OneEntry.tsx', 'inbox/pages/AskedOutside.tsx', 'keys/pages/MakeKey.tsx', 'keys/pages/OneKey.tsx', 'people/pages/People.tsx', 'systems/pages/Accounts.tsx'])
   expect(takes.filter((file) => !placesOf(/<Lingers isShown/).includes(file))).toEqual([])
   expect(placesOf(/<Question\b/).filter((file) => !takes.includes(file))).toEqual([])
 })
@@ -104,4 +104,34 @@ test('the size of a start: the document, its code with what that needs, the styl
   expect(withPage('t("budgets.title")')).toEqual(withTexts)
   expect(withPage('t("budgets.new")').page).toBe('late.js')
   expect(withPage('t("budgets.new")').bytes - withTexts.bytes).toBeGreaterThan(900)
+})
+
+test('the pages for employees: a start, their frame, its texts, and the largest page that opens in it', () => {
+  const chunk = (code: string, more: object = {}) => ({ type: 'chunk' as const, code, imports: [], isEntry: false, isDynamicEntry: false, ...more })
+  const random = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString('hex')
+  const files = {
+    'index.html': { type: 'asset' as const, source: '' },
+    'a.js': chunk(random(2000), { isEntry: true }),
+    'console.js': chunk(random(9000), { isDynamicEntry: true }),
+    'chat.js': chunk(random(3000), { isDynamicEntry: true, imports: ['shared.js'] }),
+    'cases.js': chunk(random(1000), { isDynamicEntry: true, imports: ['shared.js'] }),
+    'shared.js': chunk(random(500)),
+  }
+  const alone = startSize({ 'index.html': files['index.html'], 'a.js': files['a.js'] }).bytes
+  expect(startSize(files)).toMatchObject({ page: 'console.js', work: null })
+  const frame = chunk(`${random(1500)} t("work.title.x")`, { isDynamicEntry: true, facadeModuleId: '/src/work/WorkApp.tsx', dynamicImports: ['chat.js', 'cases.js'], imports: ['shared.js'] })
+  const texts = { 'de-work.js': chunk(random(800), { isDynamicEntry: true, facadeModuleId: '/src/i18n/locales/de.json?work&late' }) }
+  const { page, work } = startSize({ ...files, ...texts, 'work.js': frame })
+  // a page of the Console is none of theirs, however large it is
+  expect([page, work!.name]).toEqual(['console.js', 'chat.js'])
+  // 3,000 + 500 + 1,500 + 800 random bytes, and what stands in both only once
+  expect(work!.bytes - alone).toBeGreaterThan(6000)
+  expect(work!.bytes - alone).toBeLessThan(7600)
+})
+
+test('who begins on the pages for employees: whoever has only roles that a package names, where people talk with agents', () => {
+  const begins = (roles: string[], features: string[]) => beginsAtWork({ roles, features } as unknown as AreaOfMe)
+  expect([begins(['employee'], ['chat']), begins(['employee', 'finance-lead'], ['files', 'chat'])]).toEqual([true, true])
+  expect([begins(['employee'], ['files']), begins(['employee', 'approver'], ['chat'])]).toEqual([false, false])
+  for (const role of ['administrator', 'operator', 'builder', 'approver', 'auditor']) expect([role, begins([role], ['chat'])]).toEqual([role, false])
 })

@@ -411,6 +411,14 @@ export async function listMarks(tx: AreaTx, runIds: readonly string[]): Promise<
   return rows.map((row) => ({ ...row, why: row.why && new Uint8Array(row.why) }))
 }
 
+/** What one person has said about these runs, without their line. A run without a mark is not there. */
+export async function listOwnMarks(tx: AreaTx, personId: string, runIds: readonly string[]): Promise<Map<string, 'good' | 'bad'>> {
+  if (runIds.length === 0) return new Map()
+  const rows = all(await sqlOf(tx)<{ runId: string; isGood: boolean }>`
+    select run_id as "runId", is_good as "isGood" from run_marks where area_id = ${tx.area} and person_id = ${personId} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`)
+  return new Map(rows.map(({ runId, isGood }) => [runId, isGood ? 'good' : 'bad']))
+}
+
 /** Runs of these days that both a person has marked and a judge has judged, and in how many of them they say the same. A run that several people marked counts by most of them, and not when they are even. */
 export async function compareMarks(tx: AreaTx, of: AgentOfPackage, { from, to }: { from: string; to: string }): Promise<{ both: number; same: number }> {
   const [row] = await sqlOf(tx)<{ both: number; same: number }>`

@@ -1,33 +1,106 @@
-/** The words of an agent. They are text from outside of the Runtime: nothing in them is a link, a format or a picture. Only the signs of the sources become marks. */
+/** The words of an agent, drawn from the parts that `markdown.ts` finds: nothing in them is a link, a picture or a program. The signs of the sources become marks. */
+import { Fragment, memo, type ReactNode } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
+import { type Block, blocksOf, type Inline, type Item, wordsOf } from '../markdown.ts'
 import type { Part } from '../talk.ts'
 
-const SIGN = /\[source (\d+)\]/g
+type Source = Part<'source'>
 
-/** `isWritten`: more of it is coming. */
-export function AnswerText({ text, sources, isWritten = false }: { text: string; sources: readonly Part<'source'>[]; isWritten?: boolean }) {
-  // each second part is the number of a source
-  const parts = text.split(SIGN)
-  return (
-    <p dir="auto" className="min-w-0 break-words whitespace-pre-wrap">
-      {parts.map((part, index) => (index % 2 === 0 ? visible(part) : <SourceMark key={index} number={Number(part)} source={sources.find((one) => one.number === Number(part))} />))}
-      {isWritten && <span aria-hidden className="ms-0.5 inline-block h-[1em] w-2 translate-y-0.5 bg-accent-solid motion-safe:animate-pulse" />}
-    </p>
-  )
+export interface AnswerTextProps {
+  text: string
+  sources: readonly Source[]
+  /** More of it is coming. */
+  isWritten?: boolean
+  /** Opens a source beside the conversation. */
+  onSource(source: Source, button: HTMLElement): void
 }
 
-/** The text without the signs of its sources, as it is read out. */
-export const spoken = (text: string): string => text.replace(SIGN, '').replace(/ +([.,;:!?])/g, '$1').trim()
+const CURSOR = <span key="cursor" aria-hidden className="ms-0.5 inline-block h-[1em] w-2 translate-y-0.5 bg-accent-solid motion-safe:animate-pulse" />
 
-function SourceMark({ number, source }: { number: number; source: Part<'source'> | undefined }) {
+export const AnswerText = memo(function AnswerText({ text, sources, isWritten = false, onSource }: AnswerTextProps) {
   const { t } = useTexts()
-  const title = visible(source?.title ?? '')
+  const inline = (parts: readonly Inline[]): ReactNode =>
+    parts.map((part, index) => {
+      if (part.kind === 'text') return <Fragment key={index}>{visible(part.text)}</Fragment>
+      if (part.kind === 'code') return <code key={index} className="rounded bg-fill-hover px-1 font-mono text-mono-ui">{visible(part.text)}</code>
+      if (part.kind === 'source') return <SourceMark key={index} number={part.number} source={sources.find((one) => one.number === part.number)} onSource={onSource} />
+      const Tag = ({ strong: 'strong', emphasis: 'em', struck: 's' } as const)[part.kind]
+      return <Tag key={index}>{inline(part.inside)}</Tag>
+    })
+  const items = (all: readonly Item[]): ReactNode => all.map((one, index) => <li key={index} className="space-y-1 ps-1">{one.blocks.map((block, at) => blockOf(block, at))}</li>)
+  const blockOf = (block: Block, key: number, end: ReactNode = null): ReactNode => {
+    switch (block.kind) {
+      case 'text': return <p key={key} dir="auto" className="whitespace-pre-wrap">{inline(block.inside)}{end}</p>
+      // it is one line of what somebody says, and no part of the page
+      case 'heading': return <p key={key} dir="auto" className="pt-1 font-semibold">{inline(block.inside)}{end}</p>
+      case 'quote': return <blockquote key={key} dir="auto" className="border-s-4 border-subtle ps-3 whitespace-pre-wrap text-secondary">{inline(block.inside)}{end}</blockquote>
+      case 'line': return <hr key={key} className="border-subtle" />
+      case 'code':
+        return (
+          <pre key={key} className="rounded-lg border border-subtle bg-sunken px-3 py-2 font-mono text-mono-ui whitespace-pre-wrap wrap-anywhere">
+            <code>{visible(block.text)}</code>
+          </pre>
+        )
+      case 'list': {
+        const [first] = block.items
+        return first && first.number !== null ? (
+          <ol key={key} start={first.number} className="list-decimal space-y-1 ps-6">{items(block.items)}</ol>
+        ) : (
+          <ul key={key} className="list-disc space-y-1 ps-6">{items(block.items)}</ul>
+        )
+      }
+      case 'table':
+        return (
+          // it scrolls to the side on a phone, so the keyboard has to reach it
+          <div key={key} role="region" aria-label={t('chat.table')} tabIndex={0} className="max-w-full overflow-x-auto rounded-lg border border-subtle">
+            <table>
+              <thead>
+                <tr>{block.head.map((cell, index) => <th key={index} dir="auto" className="text-start">{inline(cell)}</th>)}</tr>
+              </thead>
+              <tbody>
+                {block.rows.map((row, at) => <tr key={at}>{row.map((cell, index) => <td key={index} dir="auto">{inline(cell)}</td>)}</tr>)}
+              </tbody>
+            </table>
+          </div>
+        )
+    }
+  }
+  const blocks = blocksOf(text)
+  const isEndInside = blocks.at(-1)?.kind === 'text'
   return (
-    <span title={title || undefined} className="mx-0.5 inline-flex max-w-60 items-baseline gap-1 rounded-full bg-accent-tint px-2 align-baseline text-label font-medium text-accent">
+    <div className="min-w-0 space-y-2 wrap-anywhere">
+      {blocks.map((block, index) => blockOf(block, index, isWritten && isEndInside && index === blocks.length - 1 ? CURSOR : null))}
+      {isWritten && !isEndInside && CURSOR}
+    </div>
+  )
+})
+
+/** The text as it is read out: without the signs of its sources, and of its format. */
+export const spoken = (text: string): string => wordsOf(text).replace(/ +([.,;:!?])/g, '$1').trim()
+
+/** The text as somebody takes it along, with the sources below it. */
+export function takenAlong(text: string, sources: readonly Source[], title: string): string {
+  const cited = sources.map(({ number, title: name, document }) => `[${number}] ${name}${document && /^https?:\/\//.test(document.address) ? ` (${document.address})` : ''}`)
+  return [wordsOf(text, (number) => `[${number}]`), ...(cited.length > 0 ? [`${title}\n${cited.join('\n')}`] : [])].join('\n\n')
+}
+
+const MARK = 'mx-0.5 inline-flex max-w-60 min-h-6 items-center gap-1 rounded-full bg-accent-tint px-2 align-baseline text-label leading-tight font-medium text-accent'
+
+function SourceMark({ number, source, onSource }: Pick<AnswerTextProps, 'onSource'> & { number: number; source: Source | undefined }) {
+  const { t } = useTexts()
+  const words = (
+    <>
       <span className="sr-only">{t('chat.source')} </span>
       {number}
-      {title !== '' && <bdi className="truncate">{title}</bdi>}
-    </span>
+      {source && source.title !== '' && <bdi className="truncate">{visible(source.title)}</bdi>}
+    </>
+  )
+  // its number has come, and what it stands for not yet
+  if (!source) return <span className={MARK}>{words}</span>
+  return (
+    <button type="button" data-source={number} title={visible(source.title) || undefined} onClick={({ currentTarget }) => onSource(source, currentTarget)} className={`${MARK} hover:underline pointer-coarse:min-h-8`}>
+      {words}
+    </button>
   )
 }

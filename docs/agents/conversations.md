@@ -273,7 +273,7 @@ One person can have 20 streams open, and one program 2,000. Whoever wants more g
 - `apps/agent-runtime/src/__tests__/helpdesk.ts` is the example `helpdesk` for tests: a made-up model that follows a script, a made-up finance system, and `Talker`, a person who writes.
 - `conversations-killed.integration.ts` stops and kills the real program while people write. Run it after a change of what begins or ends an answer.
 
-What is not there yet: the page for employees ([#1986](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986)), on which they begin a conversation, find their earlier ones, hand in files, and read and correct the summary. The Console shows [one conversation](console.md#a-conversation) under its address.
+People begin a conversation, find their earlier ones, hand in files, and read and correct the summary on the [page for employees](work.md). The Console shows [one conversation](console.md#a-conversation) under its address.
 
 ## In code
 

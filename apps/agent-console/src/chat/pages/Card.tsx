@@ -10,8 +10,6 @@ import type { Standing } from '../words.ts'
 export interface TalkPlace {
   area: Pick<AreaOfMe, 'id' | 'roles' | 'features'>
   me: { id: string; name: string }
-  /** The page stands in the Console, where the inbox is. */
-  hasInbox: boolean
 }
 
 /** What the parts of the inbox need to know, when they stand in a conversation: nothing goes on to a next one. */

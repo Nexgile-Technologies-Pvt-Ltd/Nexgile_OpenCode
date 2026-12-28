@@ -168,7 +168,7 @@ export function FileField({ desk: { rules, files, known }, field, place, count, 
       {own.length > 0 && (
         <ul className="mt-2 space-y-2">
           {own.map((file) => (
-            <Row key={file.key} file={file} limits={limits} isOff={isOff} onRemove={() => remove(file.key)} onGoOn={() => files.goOn(file.key)} />
+            <FileRow key={file.key} file={file} limits={limits} isOff={isOff} onRemove={() => remove(file.key)} onGoOn={() => files.goOn(file.key)} />
           ))}
         </ul>
       )}
@@ -181,7 +181,7 @@ export function FileField({ desk: { rules, files, known }, field, place, count, 
   )
 }
 
-function Row({ file, limits, isOff, onRemove, onGoOn }: { file: SentFile; limits: FileLimits; isOff: boolean; onRemove(): void; onGoOn(): void }) {
+export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentFile; limits: FileLimits; isOff: boolean; onRemove(): void; onGoOn(): void }) {
   const texts = useTexts()
   const { t, language } = texts
   const { key, state, sent, size, type } = file
@@ -230,7 +230,7 @@ function Row({ file, limits, isOff, onRemove, onGoOn }: { file: SentFile; limits
 }
 
 /** Reads out what became of the files: each that is not taken with its reason, and the others together when the last one is there. */
-function useEnds(own: readonly SentFile[], limits: FileLimits): void {
+export function useEnds(own: readonly SentFile[], limits: FileLimits): void {
   const { voice, texts } = useConsole()
   const { t } = texts
   const said = useRef<ReadonlySet<string>>(new Set())

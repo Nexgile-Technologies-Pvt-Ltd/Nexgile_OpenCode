@@ -54,7 +54,7 @@ triggers:
 
 Whoever has only such a role
 
-- finds on the page **Starts** the starts that are open to them. Every other one, and every other workflow, answers as if it were not there.
+- finds on the page **Starts**, or under **Forms** on the [pages for employees](work.md), the starts that are open to them. Every other one, and every other workflow, answers as if it were not there.
 - always starts in their own name, whether they say `inMyName` or not. What the run may do for them, their roles and their own accounts decide.
 - sees the runs in their name, with those that these have started, and in them the values that [are theirs](database.md#who-reads-what-was-read). The list, the search and the address of a run show no other one.
 - hears `case_taken` when the case had a run before that is not in their name. Nobody tells them which run that is.

@@ -64,6 +64,8 @@ const Entry = z.object({
   run: Id,
   ...RunNames,
   isTest: z.boolean(),
+  /** It comes from a conversation with an agent. Its case has a number that says nothing to a person. */
+  isTalk: z.boolean(),
 })
 
 type Context = Pick<RouteContext, 'runtime' | 'area' | 'caller'>
@@ -137,7 +139,10 @@ export const inboxRoutes = [
         const runs = new Map((await listRuns(tx, { ids: [...new Set(entries.map(({ runId }) => runId))], limit: 200 })).map((run) => [run.id, run]))
         const last = entries.length === query.limit ? entries.at(-1) : undefined
         return {
-          entries: entries.map((entry) => ({ ...entryView(entry), ...runNames(runs.get(entry.runId)), isTest: runs.get(entry.runId)?.isTest ?? false })),
+          entries: entries.map((entry) => {
+            const run = runs.get(entry.runId)
+            return { ...entryView(entry), ...runNames(run), isTest: run?.isTest ?? false, isTalk: run?.workflow.startsWith('chat:') ?? false }
+          }),
           next: last ? `${last.until.toISOString()}~${last.id}` : null,
           roles: person.roles,
         }

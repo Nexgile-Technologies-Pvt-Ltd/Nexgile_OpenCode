@@ -146,6 +146,22 @@ export class Talk {
     void this.refresh()
   }
 
+  /** Reads this one message with its answer again, wherever it stands. False: no answer came. */
+  async look(turn: number): Promise<boolean> {
+    try {
+      const { messages, events } = await this.#ask({ after: turn - 1, limit: 1 })
+      this.#take(messages, events)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** The person has said what they think of the answer that this run has made. */
+  marked(run: string, mark: 'good' | 'bad' | null): void {
+    this.#change((answer) => (answer.run === run ? { ...answer, mark } : answer))
+  }
+
   async #read(): Promise<void> {
     const at = (this.options.now ?? Date.now)()
     const { messages: before, at: last } = this.#state

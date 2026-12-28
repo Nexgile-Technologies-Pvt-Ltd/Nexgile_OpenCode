@@ -424,7 +424,7 @@ describe('what is said about data that a run has read with the own access of a p
 
 describe('an approval of such a run', () => {
   const approvalIn = async (run: string) => askApproval(program, { run, role: 'finance-lead', requestKey: `book/${run}`, observationIds: [`mail-${run}`, `invoice-${run}`] })
-  const seenBy = async (id: string, caller: TestCaller) => (await get(`/approvals/${id}`, caller)).body.seen.map(({ values, forPerson }: { values: string; forPerson: string }) => `${forPerson} ${values}`)
+  const seenBy = async (id: string, caller: TestCaller) => (await get(`/approvals/${id}`, caller)).body.seen.map(({ values, forPerson }: { values: string; forPerson: string | null }) => `${forPerson} ${values}`)
 
   test('shows whose access it was in place of the values, also to an operator who decides', async () => {
     const id = await approvalIn(await runForIvan())

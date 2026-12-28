@@ -57638,10 +57638,39 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "files": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "most": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "lookedBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "most",
+                            "lookedBy"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "agents"
+                    "agents",
+                    "files"
                   ],
                   "additionalProperties": false
                 },
@@ -57657,7 +57686,11 @@
                       ],
                       "keepMs": 2592000000
                     }
-                  ]
+                  ],
+                  "files": {
+                    "most": 26214400,
+                    "lookedBy": null
+                  }
                 }
               }
             }
@@ -59141,6 +59174,25 @@
                           },
                           "isUsed": {
                             "type": "boolean"
+                          },
+                          "texts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "place": {
+                                  "type": "string"
+                                },
+                                "text": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "place",
+                                "text"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -59148,7 +59200,8 @@
                           "address",
                           "version",
                           "changedAt",
-                          "isUsed"
+                          "isUsed",
+                          "texts"
                         ],
                         "additionalProperties": false
                       }
@@ -59501,6 +59554,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -60181,6 +60240,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -60824,6 +60889,20 @@
                                 "minLength": 1,
                                 "maxLength": 200,
                                 "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "mark": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "good",
+                                      "bad"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "later": {
                                 "type": "array",
@@ -62067,6 +62146,12 @@
                                               "string",
                                               "null"
                                             ]
+                                          },
+                                          "places": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
                                           }
                                         },
                                         "required": [
@@ -63339,6 +63424,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -64019,6 +64110,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -64662,6 +64759,20 @@
                                 "minLength": 1,
                                 "maxLength": 200,
                                 "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "mark": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "good",
+                                      "bad"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "later": {
                                 "type": "array",
@@ -65587,6 +65698,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -66267,6 +66384,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -66910,6 +67033,20 @@
                                 "minLength": 1,
                                 "maxLength": 200,
                                 "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "mark": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "good",
+                                      "bad"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "later": {
                                 "type": "array",
@@ -68880,6 +69017,19 @@
                         "deleted"
                       ]
                     },
+                    "conversation": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "recordDeleted": {
                       "type": "boolean"
                     },
@@ -69167,6 +69317,7 @@
                     "events",
                     "lastEventAt",
                     "values",
+                    "conversation",
                     "recordDeleted",
                     "hasDecisionRecord",
                     "names"
@@ -74472,6 +74623,9 @@
                           },
                           "isTest": {
                             "type": "boolean"
+                          },
+                          "isTalk": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -74489,7 +74643,8 @@
                           "run",
                           "caseKey",
                           "subject",
-                          "isTest"
+                          "isTest",
+                          "isTalk"
                         ],
                         "additionalProperties": false
                       }

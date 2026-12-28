@@ -7152,6 +7152,10 @@ export interface ApiRoutes {
         examples: Array<string>
         keepMs: number | null
       }>
+      files: {
+        most: number
+        lookedBy: string | null
+      } | null
     }
   }
   /** Begins a conversation with its first message, and answers before the agent does. With the header Idempotency-Key, the same request can be sent again and is one message. */
@@ -7320,6 +7324,10 @@ export interface ApiRoutes {
         version: string
         changedAt: string | null
         isUsed: boolean
+        texts: Array<{
+          place: string
+          text: string
+        }>
       }>
     }
   }
@@ -7369,6 +7377,7 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
@@ -7467,6 +7476,7 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
@@ -7556,6 +7566,7 @@ export interface ApiRoutes {
         tokens: number
         costUsd: string
         run: string
+        mark?: "good" | "bad" | null
         later: Array<{
           from: number
           after: number
@@ -7691,6 +7702,7 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         }
       } | {
@@ -7868,6 +7880,7 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
@@ -7966,6 +7979,7 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
@@ -8055,6 +8069,7 @@ export interface ApiRoutes {
         tokens: number
         costUsd: string
         run: string
+        mark?: "good" | "bad" | null
         later: Array<{
           from: number
           after: number
@@ -8173,6 +8188,7 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
@@ -8271,6 +8287,7 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
@@ -8360,6 +8377,7 @@ export interface ApiRoutes {
         tokens: number
         costUsd: string
         run: string
+        mark?: "good" | "bad" | null
         later: Array<{
           from: number
           after: number
@@ -8596,6 +8614,7 @@ export interface ApiRoutes {
       events: number
       lastEventAt: string | null
       values: "shown" | "own" | "own_conversation" | "hidden" | "conversation" | "deleted"
+      conversation: string | null
       recordDeleted: boolean
       hasDecisionRecord: boolean
       names: {
@@ -9283,6 +9302,7 @@ export interface ApiRoutes {
         caseKey: string
         subject: string | null
         isTest: boolean
+        isTalk: boolean
       }>
       next: string | null
       roles: Array<string>

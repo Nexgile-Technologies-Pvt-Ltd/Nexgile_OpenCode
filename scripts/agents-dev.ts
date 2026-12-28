@@ -328,12 +328,13 @@ areas:
     roles:
       administrator: { people: [owner@acme.test, admin@acme.test] }
       operator: { people: [admin@acme.test] }
-      builder: { people: [editor@acme.test, member@acme.test] }
+      builder: { people: [editor@acme.test] }
       approver: { people: [owner@acme.test, admin@acme.test] }
       auditor: { people: [viewer@acme.test] }
       # the roles that the examples ask for
       finance-lead: { people: [owner@acme.test] }
       finance-head: { people: [admin@acme.test] }
+      # member@acme.test has no other one, as nearly everybody in a company, and so lands on the pages for employees
       employee: { people: [owner@acme.test, editor@acme.test, member@acme.test, viewer@acme.test] }
   support:
     name: Support

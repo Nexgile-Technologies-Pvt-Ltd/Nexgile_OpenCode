@@ -5,7 +5,9 @@
  */
 import type { UsedInTalk } from '@nexgile/agent-runtime/conversations'
 import type { Json } from '@nexgile/agent-runtime/contracts'
+import { OWN_DOCUMENTS } from '@nexgile/agent-runtime/connectors'
 import { getAttempt, getObservations, getRunFacts, type Kept, placesOfReceipts } from '@nexgile/agent-runtime/store'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { Time } from '../http/fields.ts'
@@ -35,8 +37,14 @@ export const ToolView = z.object({
   questionFields: Fields,
   data: z.unknown(),
   fields: Fields,
-  /** Of a search in documents: what it found. `isUsed`: the agent was given its text. Whoever may not see `data` gets only these. */
-  documents: z.array(z.object({ title: z.string(), address: z.string(), version: z.string(), changedAt: z.string().nullable(), isUsed: z.boolean() })),
+  /**
+   * Of a search in documents: what it found. `isUsed`: the agent was given its text. Whoever may not see `data` gets only these. `texts`: what the agent was
+   * given of it. It is there for whoever sees `data`, and for everybody when the document belongs to the package, which is made to tell people of it.
+   */
+  documents: z.array(z.object({
+    title: z.string(), address: z.string(), version: z.string(), changedAt: z.string().nullable(), isUsed: z.boolean(),
+    texts: z.array(z.object({ /** Where in the document: `Returns > Exceptions`. Empty: nobody knows it. */ place: z.string(), text: z.string() })),
+  })),
 })
 type ToolView = z.input<typeof ToolView>
 
@@ -47,19 +55,39 @@ const NOTHING: Data = { values: 'none', data: null }
 export async function toolView(runtime: Runtime, area: string, caller: Caller, used: UsedInTalk): Promise<ToolView | null> {
   const facts = await runtime.store.inArea(area, (tx) => getRunFacts(tx, used.runId), 'conversations.tool')
   if (!facts) return null
-  const found = used.tool.kind === 'read' ? await readView(runtime, area, used, caller) : await actionView(runtime, area, used, maySeeValues(caller, area))
-  if (!found) return null
   const pack = await packageOf(runtime, area, facts.release.digest)
+  const found = used.tool.kind === 'read' ? await readView(runtime, area, used, caller, isOfPackage(pack, used.tool.id)) : await actionView(runtime, area, used, maySeeValues(caller, area))
+  if (!found) return null
   const title = (used.tool.kind === 'read' ? pack?.reads : pack?.actions)?.[used.tool.id]?.title ?? used.tool.id
-  const { question, data, ...rest } = found
+  const { question, data, documents, ...rest } = found
   // the signs of what the area hides stay signs, but for the words of the person themselves
   const [asked, said] = [await inTexts(question, used.read), await inTexts(data, used.read)]
-  return { id: used.id, tool: used.tool, title, ...rest, ...readable(pack, { source: used.tool, question: asked, data: said }) }
+  const shown = await Promise.all(documents.map(async (one) => ({ ...one, texts: await Promise.all(one.texts.map(async ({ place, text }) => ({ place: await used.read(place), text: await used.read(text) }))) })))
+  return { id: used.id, tool: used.tool, title, documents: shown, ...rest, ...readable(pack, { source: used.tool, question: asked, data: said }) }
 }
 
 type Found = Omit<ToolView, 'id' | 'tool' | 'title' | 'questionFields' | 'fields'> & { question: Json; data: Json }
 
-async function readView(runtime: Runtime, area: string, { runId, id }: UsedInTalk, caller: Caller): Promise<Found | null> {
+/** The documents that a read searches in are a part of the package. */
+function isOfPackage(pack: AgentPackage | null, read: string): boolean {
+  const name = pack && Object.hasOwn(pack.reads, read) ? pack.reads[read]!.connection : undefined
+  const connections = pack?.connections?.connections ?? {}
+  return name !== undefined && Object.hasOwn(connections, name) && connections[name]!.kind === OWN_DOCUMENTS
+}
+
+/** The parts of one document in the answer of a search. A package can take them as texts with their address in the second line. */
+function textsOf(output: Json, address: string): Array<{ place: string; text: string }> {
+  if (!Array.isArray(output)) return []
+  return output.flatMap((one) => {
+    if (typeof one === 'string') return one.split('\n', 2)[1]?.split(', ').includes(address) ? [{ place: '', text: one }] : []
+    if (typeof one !== 'object' || one === null || Array.isArray(one) || typeof one['text'] !== 'string' || one['is_read'] === false) return []
+    const isThis = one['address'] === address || (Array.isArray(one['also_at']) && one['also_at'].includes(address))
+    return isThis ? [{ place: typeof one['place'] === 'string' ? one['place'] : '', text: one['text'] }] : []
+  })
+}
+
+/** `isOpen`: whoever talks with the agent may read its documents. */
+async function readView(runtime: Runtime, area: string, { runId, id }: UsedInTalk, caller: Caller, isOpen: boolean): Promise<Found | null> {
   const { store, record } = runtime
   const { row, place } = await store.inArea(area, async (tx) => ({ row: (await getObservations(tx, runId, [id]))[0], place: (await placesOfReceipts(tx, runId, [id]))[0] }), 'conversations.tool')
   if (!row) return null
@@ -69,7 +97,7 @@ async function readView(runtime: Runtime, area: string, { runId, id }: UsedInTal
   const { values, data }: Data = !event ? NOTHING : done!.personalDataDeleted ? { values: 'deleted', data: null } : !isSeen ? { values: 'no_right', data: null } : done!.leftOutBytes !== undefined ? { values: 'too_large', data: null } : { values: 'shown', data: event.output }
   return {
     at: row.at, values, data, question: values === 'deleted' ? null : row.input,
-    documents: event && 'documents' in event && values !== 'deleted' ? event.documents.map(({ title, address, version, changedAt, why }) => ({ title, address, version, changedAt, isUsed: why === null })).filter(({ isUsed }) => isUsed || isSeen) : [],
+    documents: event && 'documents' in event && values !== 'deleted' ? event.documents.filter(({ why }) => why === null || isSeen).map(({ title, address, version, changedAt, why }) => ({ title, address, version, changedAt, isUsed: why === null, texts: why === null && done!.leftOutBytes === undefined && (isSeen || isOpen) ? textsOf(event.output, address) : [] })) : [],
   }
 }
 

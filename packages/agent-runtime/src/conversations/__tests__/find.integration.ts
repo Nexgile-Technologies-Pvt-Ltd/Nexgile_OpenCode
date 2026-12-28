@@ -56,6 +56,8 @@ describe('a word that somebody looks for', () => {
     expect((await find('letter-104')).found).toEqual([{ id: letter, title: 'Look at this', excerpt: 'letter-104.txt' }])
     expect(await find('pineapple')).toEqual({ found: [], next: null })
     expect((await find('marzipan', {}, TOM)).found).toHaveLength(1)
+    // the newer one of somebody else takes no place on the page
+    expect((await find('marzipan', { limit: 1 })).found.map(({ id }) => id)).toEqual([desks])
     // a title that the person gave counts at once, and the one of before does not
     await t.talks.rename('finance', MIA.id, chairs, 'Lost furniture')
     expect((await find('furniture')).found).toEqual([{ id: chairs, title: 'Lost furniture', excerpt: null }])

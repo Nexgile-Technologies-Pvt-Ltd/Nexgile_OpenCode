@@ -48,6 +48,21 @@ describe('the same source', () => {
     expect([all.add(page(1)), all.add({ ...page(1), receipt: 'seen-later' }), all.add(page(1, '2')), all.add(invoice(1)), all.add(invoice(1)), all.add(invoice(2))]).toEqual([1, 1, 2, 3, 3, 4])
   })
 
+  test('knows every place that was read in it, the first ones first, each once, and no more than whoever opens it needs', () => {
+    const at = (receipt: string, places?: string[]): Source => ({ ...page(1), receipt, document: { ...page(1).document!, ...(places && { places }) } })
+    const all = new Sources([at('a', ['Returns', 'Page 2'])])
+    const long = 'x'.repeat(301)
+    expect([all.add(at('b', ['Page 2', 'Costs', '', long])), all.add(at('c')), all.add(at('d', []))]).toEqual([1, 1, 1])
+    expect(all.all()).toEqual([at('a', ['Returns', 'Page 2', 'Costs'])])
+    all.add(at('e', Array.from({ length: 50 }, (_, i) => `Page ${i}`)))
+    expect(all.all()[0]!.document!.places).toEqual(['Returns', 'Page 2', 'Costs', 'Page 0', 'Page 1', 'Page 3', 'Page 4', 'Page 5', 'Page 6', 'Page 7'])
+
+    // the first reading had only the title of it
+    const later = new Sources([at('a')])
+    later.add(at('b', ['Returns']))
+    expect(later.all()).toEqual([at('a', ['Returns'])])
+  })
+
   test('has the sign in the history that it has in the next answer', () => {
     const all = new Sources([invoice(1), page(3)])
     const [first, second] = [all.read('One [source 2].'), all.read('Two [source 1] and three [source 2].')]
