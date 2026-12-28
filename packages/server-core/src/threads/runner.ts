@@ -346,6 +346,11 @@ interface ThreadSession {
   askedToGoOn?: boolean
   /** The finished report that was sent back for screenshots (THR-14): it holds when the thread answers without a new one. */
   sentBack?: ThreadReport
+  /**
+   * The finished report of a cloud run that the check or the try of its change sent back (CWK-3, CWK-4): it holds when the thread answers
+   * in words only, as many do ("I repaired it."), and both look at the change again. A question goes to the person, as always.
+   */
+  stands?: ThreadReport
 }
 
 /**
@@ -439,6 +444,12 @@ export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick
 function withoutScreenshots(report: ThreadReport, said: string | undefined): ThreadReport {
   const why = said?.trim()
   return why ? { ...report, couldNotReach: [...report.couldNotReach, cutText(`Screenshots of its pages: ${why}`, SUMMARY_MAX)] } : report
+}
+
+/** A report that stands although its work went on: what the thread said last is part of what it did. */
+function withLastWords(report: ThreadReport, said: string | undefined): ThreadReport {
+  const words = said?.trim()
+  return words ? { ...report, did: cutText([report.did, words].filter(Boolean).join('\n\n'), SUMMARY_MAX) } : report
 }
 
 /** A text of a tool call; undefined when it says nothing. Some models write a null that the tool asks for as the word. */
@@ -3609,9 +3620,12 @@ export class ThreadRunner {
       ? { ...live.report, doneWhen: withUnansweredLines(thread.doneWhen, live.report.doneWhen, thread, live.metBefore) }
       : live.sentBack && evt.reason === 'complete' && !stoppedByPerson
         ? withoutScreenshots(live.sentBack, evt.finalText)
-        : fallbackReport(thread, evt, stoppedByPerson)
+        : live.stands && evt.reason === 'complete' && !stoppedByPerson && !evt.finalText?.trim().endsWith('?')
+          ? withLastWords(live.stands, evt.finalText)
+          : fallbackReport(thread, evt, stoppedByPerson)
     live.report = undefined
     live.sentBack = undefined
+    live.stands = undefined
     live.stopping = undefined
     // THR-14: a finished report that lists no screenshots after the thread changed what a page
     // shows is sent back once to take them (only when the project has a run command, and its budget is not spent).
@@ -4288,6 +4302,7 @@ export class ThreadRunner {
     const sentBack = this.runSteps.mayCheck(thread) ? await this.runSteps.checkAtEnd(thread.id) : undefined
     if (stoppedNow()) return undefined
     if (sentBack) {
+      live.stands = report
       record(th => { th.lastActivityAt = new Date().toISOString() })
       return sentBack
     }
@@ -4360,6 +4375,7 @@ export class ThreadRunner {
     const notHeld = await this.tryOuts.atFinish(thread.id)
     if (stoppedNow()) return undefined
     if (notHeld) {
+      live.stands = report
       record(th => { th.lastActivityAt = new Date().toISOString() })
       return notHeld
     }

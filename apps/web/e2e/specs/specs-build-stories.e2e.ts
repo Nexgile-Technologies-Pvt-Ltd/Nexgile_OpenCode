@@ -246,7 +246,7 @@ test('two stories go to agents in the cloud: the merge of the first one starts t
     await expect(built).toHaveAttribute('data-stage', 'ready')
     await expect(built.locator('[data-run-story="1"]')).toContainText('The basket survives sign-in')
     await expect(built.locator('[data-run-story="1"] a')).toHaveText(['SHOP-1', 'SHOP-2'])
-    expect(await built.locator('[data-run-bar]').evaluateAll(bars => bars.map(b => `${b.getAttribute('data-run-bar')} ${b.getAttribute('data-state')}`))).toEqual(['plan not_possible', 'build done', 'tests not_possible', 'pull_request done'])
+    expect(await built.locator('[data-run-bar]').evaluateAll(bars => bars.map(b => `${b.getAttribute('data-run-bar')} ${b.getAttribute('data-state')}`))).toEqual(['plan not_possible', 'build done', 'check not_possible', 'tests not_possible', 'try not_possible', 'pull_request done'])
     await built.locator('[data-run-watch]').click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('The basket survives sign-in')
     await expect(page.locator('.run-page')).toContainText('It builds the whole story, 2 items:')

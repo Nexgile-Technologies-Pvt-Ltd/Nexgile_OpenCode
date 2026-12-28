@@ -73,6 +73,7 @@ class Browser {
       this.calls.push(action.op)
       if (this.refuse === 'record') throw new Error('The recorder could not start')
       if (action.op !== 'stop') return { text: 'started' }
+      if (this.refuse === 'keep') throw new Error('The recording is too large')
       const path = join(dir, 'browser', 'rec.webm')
       write(dir, 'browser/rec.webm', 'webm')
       write(dir, 'browser/rec.webm.json', JSON.stringify({ durationMs: this.recorded * 1000 }))
@@ -659,6 +660,40 @@ describe('when it cannot be started or tried', () => {
     expect(states().try).toBe('done')
   })
 
+  it('a recording that is lost at its end takes its seconds with it, and nothing else', async () => {
+    repository({ '.nexgile/start.json': START })
+    await start()
+    await builder.build()
+    browser.refuse = 'keep'
+    chats.tester = tester(hands => hands.all())
+    expect(await builder.tryIt()).toContain('all 3 lines hold')
+    const { tryOut } = thread().runSteps!
+    expect(tryOut!.recording).toBeUndefined()
+    expect(tryOut!.lines.map(line => [line.result, line.second])).toEqual([['holds', undefined], ['holds', undefined], ['holds', undefined]])
+    expect(browser.calls.at(-1)).toBe('close')
+  })
+
+  it('somebody stops only the agent that tries: nothing it said is kept, and it is tried again before the run ends', async () => {
+    repository({ '.nexgile/start.json': START })
+    await start()
+    await builder.build()
+    chats.tester = tester(async hands => {
+      hands.use()
+      await hands.say(1)
+      return { ended: 'stopped' }
+    })
+    expect(await builder.tryIt()).toBe('It was stopped before it was tried out.')
+    expect(thread().runSteps!.tryOut).toBeUndefined()
+    expect(told.some(one => 'tried' in one)).toBe(false)
+    chats.tester = tester(hands => hands.all())
+    await builder.land()
+    await builder.finish()
+    await reported()
+    expect(thread().runSteps!.tryOut!.lines.map(line => line.result)).toEqual(['holds', 'holds', 'holds'])
+    expect(states().try).toBe('done')
+    expect(thread().lastReport?.report.outcome).toBe('finished')
+  })
+
   it('a result needs something done in the application, and the agent is held back once before it ends with a gap', async () => {
     repository({ '.nexgile/start.json': START })
     await start()
@@ -720,6 +755,33 @@ describe('an agent that does not ask for it', () => {
     await reported()
     expect(states()).toMatchObject({ try: 'not_possible: not_started', pull_request: 'done' })
     expect(step('try').summary).toContain('nobody has said how it starts')
+  })
+
+  it('one that answers in words only has reported already; a question goes to the person', async () => {
+    await start()
+    await builder.build()
+    await builder.land()
+    await builder.finish()
+    await eventually(() => lastWords().includes('you have not called try_it_out yet'))
+    chats.end(chat(), 'complete', 'It has no server, so there is nothing to start.')
+    await reported()
+    expect(thread().lastReport!.report).toMatchObject({ outcome: 'finished', summary: 'It is kept.', did: 'Did it\n\nIt has no server, so there is nothing to start.' })
+    expect(states()).toMatchObject({ try: 'not_possible: not_started', pull_request: 'done' })
+  })
+
+  it('what it asks when its work came back reaches the person', async () => {
+    repository({ '.nexgile/start.json': START })
+    await start()
+    await builder.build('2')
+    await builder.land()
+    chats.tester = tester(hands => hands.all('does_not_hold'))
+    await builder.finish()
+    await eventually(() => lastWords().includes('This does not hold:'))
+    chats.end(chat(), 'complete', 'Is an empty basket kept, too?')
+    await eventually(() => !!thread().lastReport)
+    expect(thread().lastReport!.report).toMatchObject({ outcome: 'blocked', summary: 'Is an empty basket kept, too?' })
+    // and what was asked for once is not taken for the next round's report
+    expect(messages).toHaveLength(1)
   })
 
   it('the app tries it itself before the run ends, and what does not hold goes back', async () => {
