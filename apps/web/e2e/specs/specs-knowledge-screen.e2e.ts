@@ -78,6 +78,11 @@ test('five files are added, read, opened, moved in three ways, and found by a se
 
   await test.step('the four tabs of a document: a file has versions, and no comments', async () => {
     await showTab(page, 'comments')
+    await expect(page.locator('[data-knowledge-no-comments]')).toBeVisible()
+    // who keeps Comments open beside every document finds what is about the file here
+    await reloadShown(page, team, fileOf(page))
+    await expect(aboutOf(page)).toBeVisible()
+    await showTab(page, 'comments')
     await page.locator('[data-knowledge-no-comments]').getByRole('button', { name: 'About this file' }).click()
     await expect(aboutOf(page)).toBeVisible()
     await showTab(page, 'history')

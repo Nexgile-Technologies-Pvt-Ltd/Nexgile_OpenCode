@@ -133,10 +133,12 @@ export interface DocumentFrameProps {
   isTreeEmpty?: boolean
   /** Nothing is open yet, so not every tab has something to say. The panel is folded where the tab of before has nothing here, and only these have a button beside the page. */
   tabsWithWords?: readonly SideTab[]
+  /** Nobody can comment here: where the person keeps Comments open beside every document, this page opens at Connections. */
+  isWithoutComments?: boolean
   children: ReactNode
 }
 
-export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = false, isTreeFirst = false, isTreeEmpty = false, tabsWithWords, children }: DocumentFrameProps) {
+export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = false, isTreeFirst = false, isTreeEmpty = false, tabsWithWords, isWithoutComments = false, children }: DocumentFrameProps) {
   const { t } = useTranslation()
   const treeWords = TREE_WORDS[treeOf]
   const id = useId()
@@ -153,7 +155,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   const [askedTab, setAskedTab] = useState<QuietTab | null>(null)
   /** The person opened a tab on this page: it stays, also one that has nothing here. */
   const [isTabChosen, setTabChosen] = useState(false)
-  useBeforePaint(() => setTabChosen(false), [tabsWithWords])
+  useBeforePaint(() => setTabChosen(false), [tabsWithWords, isWithoutComments])
 
   useBeforePaint(() => {
     if (!frame.current) return
@@ -187,7 +189,8 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   useBeforePaint(() => {
     if (isTreeFirst && isTreeEmpty && isPhone) setOver((part) => (part === 'tree' ? null : part))
   }, [isTreeFirst, isTreeEmpty, isPhone, isMeasured])
-  const tab: SideTab = askedTab ?? (isAgentOpen ? 'agent' : choice.tab)
+  const kept = isWithoutComments && !isTabChosen && choice.tab === 'comments' ? 'connections' : choice.tab
+  const tab: SideTab = askedTab ?? (isAgentOpen ? 'agent' : kept)
   const isPanelShown = fit.panel.place === 'beside' || fit.panel.place === 'over'
   const isTreeShown = fit.tree.place === 'beside' || fit.tree.place === 'over'
   // Hidden from the start it is not read; hidden later it stays as it is

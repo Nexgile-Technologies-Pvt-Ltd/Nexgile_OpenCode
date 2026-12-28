@@ -684,22 +684,36 @@ export interface ActivityRow {
   /** The newest entry of the row. */
   entry: SpecActivityEntry
   words: ActivityWords
-  /** How many entries that follow each other say the same. */
+  /** How many entries say the same: ones that follow each other, or that alternate with others of the same work. */
   count: number
 }
 
-/** The rows of the list: entries that follow each other and say the same are one row with their number. */
+/** Two kinds of entries that somebody makes in turn, a suggestion and its source, are one piece of work while they are no further apart. */
+const SAME_WORK_MS = 10 * 60_000
+
+/**
+ * The rows of the list: entries that follow each other and say the same are one row with their number. So are entries that say the same with
+ * others of the same person or agent between them, soon after each other: an agent writes a suggestion and its source, and again, and again.
+ */
 export function activityRows(entries: readonly SpecActivityEntry[], lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string): ActivityRow[] {
-  const rows: ActivityRow[] = []
-  let last = ''
+  const rows: Array<ActivityRow & { sentence: string; oldest: number }> = []
   for (const entry of entries) {
     const words = activityWords(entry, lookup, t)
     const sentence = t(words.key, words.values)
-    if (rows.length > 0 && sentence === last) rows[rows.length - 1]!.count += 1
-    else rows.push({ entry, words, count: 1 })
-    last = sentence
+    const at = Date.parse(entry.at)
+    let same = rows.length - 1
+    while (same >= 0 && rows[same]!.sentence !== sentence) {
+      const { entry: other, oldest } = rows[same]!
+      const isSameWork = other.actorUserId === entry.actorUserId && other.source === entry.source && oldest - at <= SAME_WORK_MS
+      same = isSameWork ? same - 1 : -1
+    }
+    const row = rows[same]
+    if (row && (same === rows.length - 1 || row.oldest - at <= SAME_WORK_MS)) {
+      row.count += 1
+      row.oldest = at
+    } else rows.push({ entry, words, count: 1, sentence, oldest: at })
   }
-  return rows
+  return rows.map(({ entry, words, count }) => ({ entry, words, count }))
 }
 
 export function ActivityList({ snapshot, lookup, now, onLoadMore, onRetry }: { snapshot: PagedListSnapshot<SpecActivityEntry>; lookup: ActivityLookup; now: number; onLoadMore(): void; onRetry(): void }) {

@@ -691,6 +691,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
             isTreeFirst={isStart}
             isTreeEmpty={isKnowledgeEmpty(data, isPart, partFiles) && !keepsSomething(data.levels)}
             tabsWithWords={fileId === null && !drawingId ? TABS_WITHOUT_DOCUMENT : undefined}
+            isWithoutComments={fileId !== null}
           >
             {isDropping && <p className="knowledge-drop" data-knowledge-drop="">{dropWords}</p>}
             <p role="status" className="sr-only" data-knowledge-said="">{announcement}</p>
