@@ -80,10 +80,24 @@ describe.skipIf(fixture.isMissing)('only you', () => {
       await start('page', async (page) => {
         await page.getByRole('radio', { name: 'Requirements', exact: true }).check()
         await page.getByRole('radio', { name: 'Payment' }).check()
+        await page.getByRole('searchbox', { name: 'Find a requirement' }).fill('pay')
         await page.getByRole('radio', { name: 'Knowledge' }).check()
+        expect(await page.getByRole('searchbox', { name: 'Find a folder' }).inputValue()).toBe('')
         await publish(page)
         await isClosed(page)
         expect((await did(page)).at(-1)).toEqual(['publish', { to: { kind: 'knowledge', folderId: null } }])
+      })
+    }, 60_000)
+
+    test('while it is being published the place stays as it was sent, and a second press sends nothing', async () => {
+      await start('page', async (page) => {
+        await page.evaluate(() => (window as unknown as PublishPage).hold())
+        await publish(page)
+        await page.locator('[data-knowledge-publish-save]', { hasText: 'Publishing…' }).waitFor()
+        expect(await page.locator('[data-knowledge-move-places] input:enabled, [data-knowledge-publish-save]:enabled').count()).toBe(0)
+        await page.evaluate(() => (window as unknown as PublishPage).letGo())
+        await isClosed(page)
+        expect(await did(page)).toHaveLength(1)
       })
     }, 60_000)
 

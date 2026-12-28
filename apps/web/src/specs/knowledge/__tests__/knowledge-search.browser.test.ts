@@ -61,6 +61,19 @@ describe.skipIf(fixture.isMissing)('the search of Knowledge', () => {
     })
   }, 60_000)
 
+  test('of two searches for the same words the later one counts, also when the first one fails after it', async () => {
+    await fixture.open(async (page) => {
+      await show(page, { text: 'price', ownId: null })
+      await asked(page, ['org', 'passages', 'project'], 'price')
+      await page.evaluate(() => (window as unknown as KnowledgeSearchPage).again())
+      await asked(page, ['org', 'org', 'passages', 'passages', 'project', 'project'], 'price')
+      await answer(page, 'price', { project: [], org: [], passages: null })
+      expect(await words(page)).toBe('searching')
+      await answer(page, 'price', { project: [], org: [], passages: ['Returns'] })
+      await shows(page, 'price: Returns; no name')
+    })
+  }, 60_000)
+
   test('who keeps nothing for themselves is not asked about it, and once they do, they are', async () => {
     await fixture.open(async (page) => {
       await show(page, { text: 'price', ownId: null })

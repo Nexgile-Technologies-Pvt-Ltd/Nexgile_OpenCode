@@ -13,12 +13,21 @@ export interface PublishPage {
   /** What the next questions are refused with, one after the other. */
   refuse: { status: number; code: string; details?: object }[]
   area: string | null
+  /** From now on nothing is answered, until `letGo`. */
+  hold(): void
+  letGo(): void
 }
 
 const page = window as unknown as PublishPage
 page.did = []
 page.refuse = []
 page.area = null
+let held = Promise.resolve()
+page.hold = () => {
+  held = new Promise((resolve) => {
+    page.letGo = resolve
+  })
+}
 
 setupI18n([initReactI18next])
 
@@ -29,6 +38,7 @@ const requirements = [requirement('r1', 'Basket', null, 1), requirement('r2', 'B
 
 const did = async <T,>(what: unknown, answer: T): Promise<T> => {
   page.did.push(what)
+  await held
   const refuse = page.refuse.shift()
   if (refuse) throw new PlatformApiError({ message: 'refused', requestId: 'r', ...refuse } as never)
   return answer

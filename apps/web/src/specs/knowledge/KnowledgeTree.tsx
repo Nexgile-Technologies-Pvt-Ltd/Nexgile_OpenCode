@@ -199,7 +199,10 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
   const reading = data.place?.reading ?? 0
   const state = isList ? found.state : data.state
   const error = isList ? (found.state === 'failed' ? found.error : null) : data.error
-  const isEmpty = state === 'ready' && (isList ? rows.length === 0 : top?.items.length === 0 && sources.length === 0 && !drawings?.length && !canHaveOwn)
+  const isBare = state === 'ready' && !isList && top?.items.length === 0 && sources.length === 0 && !drawings?.length
+  const isEmpty = isList ? state === 'ready' && rows.length === 0 : isBare && !canHaveOwn
+  /** Nobody added anything yet: said above the place for the person's own things, while that has nothing either. */
+  const isNew = !isFiltered && (isFlat ? isEmpty : isBare && !hasOwn)
   const count = found.state === 'ready' ? found.files.length : 0
   const saidFound = !isFiltered ? '' : isEmpty ? t(filter.text.trim() === '' ? 'specs.knowledge.tree.nothingFound' : 'specs.knowledge.tree.noNames') : found.state === 'ready' ? t(found.hasMore ? 'specs.knowledge.tree.foundMore' : 'specs.knowledge.tree.found', { count }) : found.state === 'loading' ? t('specs.knowledge.search.searching') : ''
   return (
@@ -231,7 +234,7 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
         {reading > 0 && <p className="tree-reading" data-knowledge-reading={reading}><span aria-hidden="true" className="tree-reading-ring" />{t('specs.knowledge.tree.reading', { count: reading })}</p>}
         {state === 'loading' && <SkeletonRows rows={6} label={t('specs.knowledge.loading')} />}
         {state === 'failed' && <SpecsProblemNotice problem={knowledgeProblem(error)} onRetry={p.onAgain} />}
-        {isEmpty && !isFiltered && <p className="px-1.5 text-label-sm text-foreground/70" data-knowledge-tree-empty="">{t('specs.knowledge.tree.empty')}</p>}
+        {isNew && <p className="px-1.5 text-label-sm text-foreground/70" data-knowledge-tree-empty="">{t('specs.knowledge.tree.empty')}</p>}
         {state === 'ready' && !isEmpty && (
           <TreeRows
             rows={rows}
