@@ -711,6 +711,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
   'studio.agents.nobody': agentsOfNobodyEmail,
   'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
+  'studio.lock.asked': (data, ctx) => studioLockEmail('asked', data, ctx),
+  'studio.lock.ended': (data, ctx) => studioLockEmail('ended', data, ctx),
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx, data.kind === 'declined' ? data.connectionName : undefined),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -1321,6 +1323,19 @@ function studioLetInEmail(data: NotificationPayload<'studio.access.let_in'>, ctx
     heading: subject,
     paragraphs: [{ key: `${P}.studio.access.let_in.${data.may}`, params }, { key: `${P}.studio.access.let_in.body`, params }],
     action: { label: { key: `${P}.studio.access.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/members` },
+    reason: reason(ctx),
+  }
+}
+
+/** ORG-4: that somebody asks to unlock a project or a part of it, or that it was unlocked. Their words and the names of files are read on its members page. */
+function studioLockEmail(what: 'asked' | 'ended', data: NotificationPayload<'studio.lock.asked'>, ctx: RenderContext): EmailBody {
+  const params = { name: data.name, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.lock.${what}.subject`, params } : { key: `${P}.studio.lock.${what}.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.lock.${what}.${data.part}`, params }, { key: `${P}.studio.lock.${what}.body` }],
+    action: { label: { key: `${P}.studio.lock.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/members` },
     reason: reason(ctx),
   }
 }

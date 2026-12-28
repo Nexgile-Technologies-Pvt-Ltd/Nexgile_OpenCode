@@ -4,8 +4,9 @@
  * `studio-decisions.json` (ONT-6); and in which settled cases they said who was right, `studio-test-decisions.json` (EVL-4), without the
  * cases; what they did with releases, `studio-releases.json` (STU-8); and what they put in the app store or decided about it,
  * `studio-store.json` (#1775); and the versions of shared texts that they wrote, `studio-texts.json` (#1771), each with their words about it; and
- * the versions of judges that they wrote and the answers that they marked for one, `studio-judges.json` (QUA-1); and the agents that they answer for
- * with the lists of agents that they keep, `studio-agents.json` (LIB-1). The files, the entries, the cases and the
+ * the versions of judges that they wrote and the answers that they marked for one, `studio-judges.json` (QUA-1); the agents that they answer for
+ * with the lists of agents that they keep, `studio-agents.json` (LIB-1); and what they locked, unlocked and asked to unlock in projects,
+ * `studio-locks.json` (ORG-4). The files, the entries, the cases and the
  * reports belong to the organisation, whose export has them (privacy/export-studio-tables.ts).
  *
  * A project that is shut to the person now (ORG-1) has no title in it. What they did there is theirs and stays: of a chat, what they wrote
@@ -108,6 +109,16 @@ interface JudgeRow {
   note: string
 }
 
+interface LockStepRow {
+  org_id: string
+  project_id: string
+  title: string | null
+  path: string
+  step: string
+  at: Date
+  words: string | null
+}
+
 interface ChatRow {
   id: string
   org_id: string
@@ -138,6 +149,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   const texts: TextRow[] = []
   const judges: JudgeRow[] = []
   const agents: AgentsRow[] = []
+  const locks: LockStepRow[] = []
   const chats: Array<Record<string, unknown>> = []
   for (const { org_id } of orgs) {
     versions.push(
@@ -226,6 +238,19 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
+    locks.push(
+      ...(await ctx.db.withOrg(
+        org_id,
+        (tx) => tx.named('studio.export_locks')<LockStepRow>`
+          select l.org_id, l.project_id, ${titleFor(tx, ctx.userId)} as title, l.path, s.step, s.at, s.words
+          from studio_project_locks l join studio_projects p on p.org_id = l.org_id and p.id = l.project_id cross join lateral (
+            select 'locked' as step, l.locked_by as person, l.locked_at as at, l.reason as words
+            union all select 'unlocked', l.ended_by, l.ended_at, null
+            union all select 'asked', a.user_id, a.asked_at, a.words from studio_unlock_asks a where a.org_id = l.org_id and a.lock_id = l.id) s
+          where l.org_id = ${tx.orgId} and s.person = ${ctx.userId} order by s.at, l.id, s.step`,
+        { name: 'studio.export' },
+      )),
+    )
     chats.push(...(await ctx.db.withOrg(org_id, (tx) => chatsOf(tx, ctx.userId), { name: 'studio.export' })))
   }
   ctx.archive.addRedactedJson(
@@ -268,6 +293,11 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
     agents.map((r) => ({ orgId: r.org_id, answersFor: r.answers_for, views: r.views.map((view) => ({ ...view, createdAt: new Date(view.createdAt).toISOString() })) })),
   )
   ctx.count('studioAgents', agents.reduce((sum, r) => sum + r.answers_for.length + r.views.length, 0))
+  ctx.archive.addRedactedJson(
+    'studio-locks.json',
+    locks.map((r) => ({ orgId: r.org_id, projectId: r.project_id, project: r.title, path: r.path, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),
+  )
+  ctx.count('studioLocks', locks.length)
   ctx.archive.addRedactedJson('studio-chats.json', chats)
   ctx.count('studioChats', chats.length)
 }

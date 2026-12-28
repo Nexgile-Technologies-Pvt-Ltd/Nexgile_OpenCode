@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, STUDIO_LOCK_PARTS, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -1446,6 +1446,23 @@ export const NOTIFICATION_TYPES = {
     category: 'agents',
     owner: 'ORG-1',
     payload: z.strictObject({ projectId: Id, name: Display, actorName: Display.nullable(), may: z.enum(STUDIO_PROJECT_RIGHTS) }),
+    defaults: { inApp: true, email: true },
+    resource: ofStudioProject,
+  },
+  // ORG-4: somebody asks that a project of Studio, or a part of it, is unlocked: to whoever locked it. Their words are read on the project's
+  // members page.
+  'studio.lock.asked': {
+    category: 'agents',
+    owner: 'ORG-4',
+    payload: z.strictObject({ projectId: Id, name: Display, actorName: Display.nullable(), part: z.enum(STUDIO_LOCK_PARTS) }),
+    defaults: { inApp: true, email: true },
+    resource: ofStudioProject,
+  },
+  // ORG-4: it was unlocked: to those who asked for that, and to whoever had locked it.
+  'studio.lock.ended': {
+    category: 'agents',
+    owner: 'ORG-4',
+    payload: z.strictObject({ projectId: Id, name: Display, actorName: Display.nullable(), part: z.enum(STUDIO_LOCK_PARTS) }),
     defaults: { inApp: true, email: true },
     resource: ofStudioProject,
   },

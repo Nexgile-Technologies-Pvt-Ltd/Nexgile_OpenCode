@@ -1238,6 +1238,9 @@
   "studio_project_origins": {
     "optional": true
   },
+  "studio_project_locks": {
+    "optional": true
+  },
   "studio_project_people": {
     "optional": true
   },
@@ -1317,6 +1320,9 @@
     "optional": true
   },
   "studio_try_steps": {
+    "optional": true
+  },
+  "studio_unlock_asks": {
     "optional": true
   },
   "studio_versions": {

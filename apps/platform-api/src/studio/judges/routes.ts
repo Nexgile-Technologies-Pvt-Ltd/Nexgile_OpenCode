@@ -2,11 +2,11 @@
  * The routes of the library of judges (QUA-1, `STUDIO_JUDGE_ROUTES`; docs/agents/judges.md), behind the switch `studio.gaps.qua`. Every member
  * reads them. Whoever may change packages writes judges, marks answers, measures, and takes judges into projects.
  */
-import { createJobQueue } from '@nexgile/db'
 import type { STUDIO_JUDGE_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { studioEnv } from '../env.ts'
 import { actorOf } from '../projects/routes.ts'
 import { addAnswers, deleteAnswer, getAnswer, listAnswers, markAnswer, type JudgeEnv } from './answers.ts'
 import { createJudge, deleteJudge, getJudge, getVersion, listJudges, writeJudge } from './library.ts'
@@ -26,7 +26,7 @@ const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction o
 
 export function studioJudgeHandlers(deps: AppDeps): Handlers<typeof STUDIO_JUDGE_ROUTES> {
   const env: JudgeEnv = {
-    audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db),
+    ...studioEnv(deps),
     encryptForOrg: (tx, ctx, plain) => deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => deps.keys.decryptForOrg(tx, ctx, value),
   }
   return {

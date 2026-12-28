@@ -3,7 +3,6 @@
  * ask for one. Owners, Admins and Studio approvers approve and sign, after they signed in again. Owners and Admins
  * take back.
  */
-import { createJobQueue } from '@nexgile/db'
 import { STUDIO_RELEASE_LIMITS as L, type STUDIO_RELEASE_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import { roleAllows } from '../../authz/policy.ts'
@@ -12,6 +11,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { requireRecentAuth } from '../../modules/identity/recent-auth.ts'
 import { contentDisposition } from '../../modules/storage/object-store.ts'
+import { studioEnv } from '../env.ts'
 import { actorOf, standingIn } from '../projects/routes.ts'
 import type { ReleaseEnv } from './env.ts'
 import { setKey, signingOf, updateSigning } from './keys.ts'
@@ -33,7 +33,7 @@ const GZIP = 'application/gzip'
 
 export function studioReleaseHandlers(deps: AppDeps): Handlers<typeof STUDIO_RELEASE_ROUTES> {
   const env: ReleaseEnv = {
-    audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db), notifier: deps.notifier, namesOwners: (orgId) => deps.flags.isEnabled('studio.gaps.lib', { orgId }),
+    ...studioEnv(deps), notifier: deps.notifier, namesOwners: (orgId) => deps.flags.isEnabled('studio.gaps.lib', { orgId }),
     encryptForOrg: (tx, c, plaintext) => deps.keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => deps.keys.decryptForOrg(tx, c, value),
   }
   const who = (ctx: RequestContext): ReleaseActor => ({ ...actorOf(ctx), ...standingIn(ctx) })

@@ -14,7 +14,6 @@ import { copyFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
 import { openStore, type Store } from '@nexgile/agent-runtime/store'
-import { createJobQueue } from '@nexgile/db'
 import { StudioRelease, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
@@ -27,6 +26,7 @@ import { objectsOf } from '../../../../../agent-runtime/src/objects-part.ts'
 import type { Program } from '../../../../../agent-runtime/src/program.ts'
 import type { OrgsWorld, Person, TwoOrgContext, WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
+import { studioEnv } from '../../env.ts'
 import { releasesWorld, type ReleasesWorld } from '../../releases/__tests__/releases-world.ts'
 import { RELEASES } from '../../releases/list.ts'
 import { measurementKeeper } from '../../judges/measure.ts'
@@ -323,7 +323,7 @@ beforeAll(async () => {
   ;({ w, c } = r.m)
   let moved = 0
   Object.defineProperty(w.clock, 'now', { get: () => Date.now() + moved, set: (at: number) => { moved = Math.round(at - Date.now()) } })
-  const keeping = { audit: w.deps.auditSink, now: () => w.clock.now, queue: createJobQueue(w.t.db) }
+  const keeping = studioEnv(w.deps)
   const keys: Pick<StudioLinkDeps, 'encryptForOrg' | 'decryptForOrg'> = {
     encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
   }

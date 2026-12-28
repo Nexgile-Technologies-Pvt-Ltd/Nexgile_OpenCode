@@ -2,13 +2,12 @@
  * The routes of the shared texts (#1771, `STUDIO_TEXT_ROUTES`; docs/agents/shared-texts.md). Every member reads them. Whoever may change packages
  * writes them and takes them into projects.
  */
-import { createJobQueue } from '@nexgile/db'
 import type { STUDIO_TEXT_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { studioEnv } from '../env.ts'
 import { actorOf } from '../projects/routes.ts'
-import type { StudioEnv } from '../projects/service.ts'
 import { createText, deleteText, getText, getVersion, listTexts, takeText, textsOfProject, writeText } from './service.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
@@ -19,7 +18,7 @@ const EDIT = { action: 'studio.package.edit', orgFrom: 'params.orgId' } as const
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the change (none when nothing changed)' } as const
 
 export function studioTextHandlers(deps: AppDeps): Handlers<typeof STUDIO_TEXT_ROUTES> {
-  const env: StudioEnv = { audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db) }
+  const env = studioEnv(deps)
   return {
     'studio.texts.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx) => listTexts(orgScope(ctx).tx) },
     'studio.texts.create': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => createText(env, orgScope(ctx).tx, actorOf(ctx), body) },

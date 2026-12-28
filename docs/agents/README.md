@@ -14,7 +14,7 @@ The Runtime works without a line to Studio. Whoever writes code can also make an
 Nobody has to begin with an empty page: Studio's [app store](app-store.md) has whole projects that work, for seven areas of work, and those that your own people put in.
 Before you build one, look whether your company has it already: [all agents](agents-list.md) of every project stand in one list.
 What holds for the whole company, such as how it writes to customers, is written once: [shared texts](shared-texts.md). A project can be for
-only some people and groups: [members of a project](project-members.md).
+only some people and groups: [members of a project](project-members.md). During an audit it can be [locked](project-locks.md).
 
 ## Your page
 

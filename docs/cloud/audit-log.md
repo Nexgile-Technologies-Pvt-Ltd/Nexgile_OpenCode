@@ -1147,6 +1147,9 @@ audit rows until retention or OPS-07 removes them.
 | `studio.access.taken_away` | `studio_project` | `kind`, `whoId`, `was` |  | A person took the right on a project away from a person or a group. |
 | `studio.access.let_in` | `studio_project` | `may`, `was`, `reason` |  | An owner or admin gave themselves a right on a project that only some people see, and said why. The project shows it, and whoever manages it was told. |
 | `studio.access.new_projects` | `organization` | `access`, `was` |  | An owner or admin said whether everybody sees a new project, or its maker alone at first (`people`). The projects that are there stay as they are. |
+| `studio.lock.set` | `studio_project` | `lockId`, `part`, `path`, `version`, `until`, `reason` |  | A person locked a project of Studio, a folder or a file in it (`path`), and said why. From then on nobody changes it, whichever way: `version` was the newest one. `until`: when it ends by itself. |
+| `studio.lock.asked` | `studio_project` | `lockId` |  | A person who may change the project asked that it is unlocked. Whoever locked it was told. |
+| `studio.lock.ended` | `studio_project` | `lockId`, `part`, `path`, `asked` |  | A person unlocked a project of Studio, or a part of it. `asked`: how many had asked for that. A lock that ends by itself has no row: the row that set it says when. |
 | `studio.group.created` | `org_group` | (none) |  | An owner or admin made a group of people in the organisation. |
 | `studio.group.changed` | `org_group` | `changed` |  | An owner or admin changed the name or the description of a group. |
 | `studio.group.deleted` | `org_group` | `people`, `projects` |  | An owner or admin deleted a group. Its people lost the right that they had through it on `projects` projects. |

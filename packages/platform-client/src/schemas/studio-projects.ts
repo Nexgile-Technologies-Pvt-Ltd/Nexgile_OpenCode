@@ -101,6 +101,7 @@ const NEEDS: Readonly<Record<string, StudioProjectRight>> = {
   'studio.runtime.manage': 'release',
   'studio.git.manage': 'manage',
   'studio.project.share': 'manage',
+  'studio.project.lock': 'release',
 }
 /** Whether the right on a project is enough for an action on it. An action that nobody thought of here is refused. */
 export function studioRightAllows({ access = 'everyone', may = 'manage' }: { access?: StudioProjectAccessKind | undefined; may?: StudioProjectRight | undefined }, action: string): boolean {
@@ -108,6 +109,52 @@ export function studioRightAllows({ access = 'everyone', may = 'manage' }: { acc
   const needed = action === 'studio.project.create' ? (access === 'people' ? 'manage' : 'change') : NEEDS[action]
   return needed !== undefined && studioRightHolds(may, needed)
 }
+
+/** A lock on a project or on a part of it (ORG-4, schemas/studio-locks.ts). */
+export const STUDIO_LOCK_LIMITS = {
+  /** Locks of one project that hold at the same time, and those that have ended which it still shows. */
+  open: 50,
+  ended: 200,
+  /** The record of the organisation keeps it, whose texts are at most this long. */
+  reason: 200,
+  words: 200,
+  /** Days until which a lock can last. One without an end lasts until somebody unlocks. */
+  days: 366,
+} as const
+
+export const STUDIO_LOCK_PARTS = ['project', 'folder', 'file'] as const
+export type StudioLockPart = (typeof STUDIO_LOCK_PARTS)[number]
+/** What a lock on `path` is about. */
+export const studioLockPart = (path: string): StudioLockPart => (path === '' ? 'project' : path.endsWith('/') ? 'folder' : 'file')
+
+/** Whether a lock on `path` holds `file`. A path is empty for the whole project, ends with a slash for a folder, and else is a file. */
+export const studioLockHolds = (path: string, file: string): boolean => path === '' || path === file || (path.endsWith('/') && file.startsWith(path))
+
+export const StudioLock = z.strictObject({
+  id: Id,
+  /** Empty: the whole project. With a slash at its end: a folder. */
+  path: z.string(),
+  reason: z.string(),
+  /** The newest version when it was locked. */
+  version: VersionNumber,
+  by: StudioPerson.nullable(),
+  at: Timestamp,
+  /** When it ends by itself. */
+  until: Timestamp.nullable(),
+  /** Null while it holds. `by` is null when its time was over. */
+  ended: z.strictObject({ at: Timestamp, by: StudioPerson.nullable(), byItself: z.boolean() }).nullable(),
+})
+export type StudioLock = z.infer<typeof StudioLock>
+
+/** `details` of 409 `conflict` when something would change what is locked. */
+export const StudioLocked = z.strictObject({
+  reason: z.literal('locked'),
+  lock: StudioLock,
+  /** The files of the change that it holds, the first few, and how many there are. Empty when the change is about the whole project. */
+  files: z.array(z.string()).max(20),
+  total: Count,
+})
+export type StudioLocked = z.infer<typeof StudioLocked>
 
 export const StudioProject = z.strictObject({
   id: Id,
@@ -128,6 +175,8 @@ export const StudioProject = z.strictObject({
   access: z.enum(STUDIO_PROJECT_ACCESS).optional(),
   /** What the person who asks may do in it, as far as their role allows it. Left out as `access` is: all that the role allows. */
   may: z.enum(STUDIO_PROJECT_RIGHTS).optional(),
+  /** What is locked in it (ORG-4). Only the answer about one project has it, and only while something is locked. */
+  locks: z.array(StudioLock).max(STUDIO_LOCK_LIMITS.open).optional(),
 })
 export type StudioProject = z.infer<typeof StudioProject>
 
@@ -302,9 +351,9 @@ export type StudioVersionList = z.infer<typeof StudioVersionList>
 
 /**
  * What names a version, so that it has a line of its own: a release, a test report, the state of the project's folder in Git or something
- * that came from there. `comparison`: somebody compared it with another version. It ends its line then, and what came after it begins the next.
+ * that came from there. `lock`: it was the newest one when something was locked. `comparison`: somebody compared it with another version. It ends its line then, and what came after it begins the next.
  */
-export const STUDIO_VERSION_MARKS = ['release', 'tests', 'git', 'comparison'] as const
+export const STUDIO_VERSION_MARKS = ['release', 'tests', 'git', 'lock', 'comparison'] as const
 export type StudioVersionMark = (typeof STUDIO_VERSION_MARKS)[number]
 
 /** The changes that one person made in one go: the same person in the same way, a few minutes between two of them, and nobody else's. */

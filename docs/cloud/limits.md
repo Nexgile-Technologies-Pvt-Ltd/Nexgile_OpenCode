@@ -1582,6 +1582,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.judges.use` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/judges/use) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
 | `studio.judges.version` (GET /api/v1/orgs/:orgId/studio/judges/:judgeId/versions/:version) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
 | `studio.judges.write` (POST /api/v1/orgs/:orgId/studio/judges/:judgeId/versions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.locks.ask` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/locks/:lockId/asks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-4 |
+| `studio.locks.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/locks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-4 |
+| `studio.locks.lock` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/locks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-4 |
+| `studio.locks.unlock` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/locks/:lockId/unlock) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-4 |
 | `studio.map.approve` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/approvals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.checks` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/checks) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.compare` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/drafts/compare) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
@@ -2887,6 +2891,9 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Answers that people mark for a judge, and what they have together | judge | 200 and 5 MiB | — | 422 `limit_reached` (`details.limit`: `studio_judge_answers` or `studio_judge_answer_bytes`) | QUA-1 |
 | Characters of such an answer, and of each text that belongs to it | text | 100,000 | — | 400 `validation_failed` | QUA-1 |
 | Measurements of a judge that are kept, and how often it looks at each answer in one of them | judge; measurement | 20; 10 | — | the oldest measurement goes; 400 `validation_failed` | QUA-1 |
+| Locks that hold at the same time in a project of Studio, and those that ended and are kept | project | 50 and 200 | — | 422 `limit_reached` (`details.limit`: `studio_locks`); of those that ended the oldest go | ORG-4 |
+| Characters of the reason of a lock, and of the words of whoever asks to unlock | request | 200 each | — | 400 `validation_failed` | ORG-4 |
+| Time until a lock ends by itself, when it has an end | request | 366 days | — | 400 `validation_failed` | ORG-4 |
 | Models that work on the same input side by side | request | 4 | — | 400 `validation_failed` | STU-10 |
 | Tries in the list | project | 50 | — | the newest ones are there, and the page says that there are more | STU-10 |
 | What people say to a try while it runs, and one answer | try | 100 and 1 MiB | — | 422 `limit_reached` (`details.limit`: `studio_try_answers` or `studio_try_answer_bytes`) | STU-10 |

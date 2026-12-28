@@ -10,10 +10,11 @@ import { ENTRY_KINDS, type EntryKind } from '@nexgile/agent-ontology'
 import { cutText } from '@nexgile/agent-spec/changes'
 import { bytesOfDraft } from '@nexgile/agent-spec/files'
 import type { Validity } from '@nexgile/agent-spec/schema'
-import { STUDIO_ASSISTANT_LIMITS as L, type StudioChange } from '@nexgile/platform-client'
+import { STUDIO_ASSISTANT_LIMITS as L, studioLockHolds, type StudioChange } from '@nexgile/platform-client'
 import type { SpecsMcpToolInput, SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { ApiError } from '../../http/errors.ts'
 import { questionsCardOf } from '../../specs/agent-chat/questions.ts'
+import { locksNow, type LocksEnv } from '../locks/check.ts'
 import { currentMap, fileOf } from '../ontology/catch-up.ts'
 import { readEntries, stateOf, type MapRow } from '../ontology/store.ts'
 import { openProject } from '../projects/service.ts'
@@ -39,9 +40,8 @@ export interface StudioTurnRef {
   userId: string
 }
 
-export interface ToolsEnv {
+export interface ToolsEnv extends LocksEnv {
   db: Db
-  now: () => number
 }
 
 /** A refusal in words that the model can act on. */
@@ -77,6 +77,8 @@ const LINE_CHARS = 200
 const TRIES = 5
 
 const ENDED = 'This answer has ended. Stop here: nothing more can be done in it.'
+const LOCKED = 'Somebody locked this project, so nothing in it changes now. Do not propose anything: say so to the person, who can ask on the page Members that it is unlocked. You can still read and explain.'
+const FILE_LOCKED = 'This file is locked, so it stays as it is. Leave it out, and say so to the person, who can ask on the page Members that it is unlocked.'
 const TOO_LARGE = 'This package is too large to be checked here, so nothing can be proposed for it. Tell the person that they have to change it by hand.'
 
 /** Runs `work` for the answer of `turn`, for as long as it is written and the person may edit the project. */
@@ -421,11 +423,15 @@ export async function proposeChange(env: ToolsEnv, turn: StudioTurnRef, input: S
       const project = await openProject(tx, turn.projectId)
       const draft = await readDraft(tx, turn.chatId)
       const baseVersion = draft?.baseVersion ?? project.version
-      return { draft, baseVersion, files: await textsOf(tx, project.id, baseVersion) }
+      const locks = await locksNow(env, tx, project.id)
+      if (locks.some(({ path }) => path === '')) throw new ToolRefusal('forbidden', LOCKED)
+      return { draft, baseVersion, files: await textsOf(tx, project.id, baseVersion), locks }
     })
-    const over = await packageReading().propose({ package: seen.files, draft: seen.draft?.files ?? [], changes, testsStay: because === '' })
+    const isLocked = (path: string): boolean => seen.locks.some((lock) => studioLockHolds(lock.path, path))
+    const over = await packageReading().propose({ package: seen.files, draft: seen.draft?.files ?? [], changes: changes.filter(([path]) => !isLocked(path)), testsStay: because === '' })
     if (!over) throw new ToolRefusal('limit_reached', TOO_LARGE)
-    const refused = new Set(over.refused.map(({ file }) => file))
+    const notTaken: Refused[] = [...changes.flatMap(([file]) => (isLocked(file) ? [{ file, message: FILE_LOCKED }] : [])), ...over.refused]
+    const refused = new Set(notTaken.map(({ file }) => file))
     const taken = changes.map(([path]) => path).filter((path) => !refused.has(path))
 
     const kept = await inTurn(env, turn, 'propose_package_change', async (tx) => {
@@ -458,8 +464,8 @@ export async function proposeChange(env: ToolsEnv, turn: StudioTurnRef, input: S
     const doesNothing = !after.some(isWorkflow)
     const provesNothing = !after.some(isTest) && kept.files.some(([path, content]) => content !== null && isWorkflow(path) && !project.has(path))
     return {
-      result: { round: kept.round, roundsLeft, taken: taken.filter((path) => !outdated.includes(path)), refused: over.refused, outdated, ok: check?.ok === true && over.refused.length === 0, draftFiles: kept.files.length },
-      text: proposedText({ given, taken, refused: over.refused, outdated, moved: kept.moved, check, files: kept.files, same: now?.same ?? [], tests: now?.tests ?? [], doesNothing, provesNothing, roundsLeft }),
+      result: { round: kept.round, roundsLeft, taken: taken.filter((path) => !outdated.includes(path)), refused: notTaken, outdated, ok: check?.ok === true && notTaken.length === 0, draftFiles: kept.files.length },
+      text: proposedText({ given, taken, refused: notTaken, outdated, moved: kept.moved, check, files: kept.files, same: now?.same ?? [], tests: now?.tests ?? [], doesNothing, provesNothing, roundsLeft }),
     }
   }
   throw new ToolRefusal('unavailable', 'The project changes too fast at the moment. Try again.')

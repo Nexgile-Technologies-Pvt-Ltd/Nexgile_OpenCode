@@ -22,15 +22,15 @@ setDefaultTimeout(900_000)
 /** The right on the project that each route below a project needs, as docs/agents/project-members.md says it. */
 const NEEDS: Record<StudioProjectRight, string> = {
   look: `
-    access.get projects.get versions.list versions.sittings versions.get versions.files versions.file versions.package versions.compare store.origin texts.ofProject git.get
-    map.list map.reviewers map.get map.history map.source tests.get tests.files tests.cases judges.ofProject tries.list tries.look tries.input releases.page releases.list releases.get releases.file`,
+    access.get locks.list projects.get versions.list versions.sittings versions.get versions.files versions.file versions.package versions.compare store.origin texts.ofProject git.get
+    map.list map.reviewers map.get map.history map.source tests.get tests.files tests.cases judges.ofProject tries.list tries.look tries.input tryFiles.list releases.page releases.list releases.get releases.file`,
   change: `
-    projects.update versions.save versions.restore store.take texts.take git.look git.decide map.drafts map.compare map.serviceFile map.checks documents.read
+    locks.ask projects.update versions.save versions.restore store.take texts.take git.look git.decide map.drafts map.compare map.serviceFile map.checks documents.read
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
     judges.use judges.measure judges.stop
-    tests.make tests.createSet tests.lookPast tests.keepPast tries.start tries.say tries.stop releases.ask releases.withdraw releases.addReport releases.runTests releases.stopTests`,
+    tests.make tests.createSet tests.lookPast tests.keepPast tries.start tries.say tries.stop tryFiles.add tryFiles.text tryFiles.delete releases.ask releases.withdraw releases.addReport releases.runTests releases.stopTests`,
   release: `
-    map.settings map.decide map.approve tests.updateSet tests.deleteSet tests.decide tests.lock releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack`,
+    locks.lock locks.unlock map.settings map.decide map.approve tests.updateSet tests.deleteSet tests.decide tests.lock releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack`,
   manage: `access.open access.find access.add access.change access.remove git.connect git.disconnect projects.delete projects.bringBack`,
 }
 /** A route that asks for more when its request does, as the one of the isolation suite: the locked cases are for whoever may approve. */

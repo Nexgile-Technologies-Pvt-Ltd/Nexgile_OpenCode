@@ -12,7 +12,7 @@ with all of the words in the name or the description, and the words stand in the
 **Project**, beside the name, holds what a person does with the project as a whole: its name and description, [a new project from this
 one](#a-new-project-from-this-one), and [deleting it](#deleting). A Viewer does not have this menu. **Deleted projects**, below the list on the
 start page, shows those that can still be brought back. **Who may see it…** opens [the members of the project](project-members.md): everybody in the
-organisation, or only some people and groups. Another name is no new version: the page goes on saying when the newest version was saved,
+organisation, or only some people and groups. There a project, a folder or a file can also be [locked](project-locks.md). Another name is no new version: the page goes on saying when the newest version was saved,
 and by whom.
 
 The code is in `apps/platform-api/src/studio/projects`, the schemas are in `packages/platform-client/src/schemas/studio-projects.ts`, and
@@ -62,7 +62,8 @@ These have a line of their own, also in the middle of a sitting, so that everybo
 
 - a version with a release or with a report of its tests, and one that was restored;
 - in Git: the version where the branch and the pull request stand now, a version that came from there, and the last one of each merged pull
-  request. Not each version that Studio wrote there: a connected project has a commit for every one, and all of them would be no list again.
+  request. Not each version that Studio wrote there: a connected project has a commit for every one, and all of them would be no list again;
+- the version that was the newest one when somebody [locked](project-locks.md) the project or a part of it, with by whom, why and until when.
 
 A version that somebody compared with another one ends its line, so that both ends of the comparison are in the list. So does a version for
 which a person wrote what they changed, on the page of the code or of a table (`named` in the save): their words stand in the list and not

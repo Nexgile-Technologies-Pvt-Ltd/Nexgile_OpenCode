@@ -9,6 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { StudioJudgeTake, StudioProjectJudge, StudioProjectJudges, StudioSaved } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
+import { refuseLocked } from '../locks/check.ts'
 import { holdProject, knownVersion, openProject, saveVersion, type StudioEnv } from '../projects/service.ts'
 import { readFiles, versionJson, type ProjectRow } from '../projects/store.ts'
 import { lastReport, publishedOf } from '../releases/store.ts'
@@ -98,6 +99,7 @@ function withProject(judge: Fields, project: Fields, isWanted: boolean): Fields 
 /** Turns a judge of a project on or off, takes one out of the library, or its newer version. */
 export async function useJudge(env: StudioEnv, tx: OrgTx, by: Writer, projectId: string, input: z.output<typeof StudioJudgeTake>): Promise<StudioSaved> {
   const project = await holdProject(tx, projectId)
+  await refuseLocked(env, tx, projectId, 'project')
   const { name, on, version, base, replace, message } = input
   if (base !== project.version) throw conflict('newer_version', 'Somebody saved a newer version.', { base, currentVersion: project.version, conflicts: [], total: 0 })
   const path = pathOf(name)

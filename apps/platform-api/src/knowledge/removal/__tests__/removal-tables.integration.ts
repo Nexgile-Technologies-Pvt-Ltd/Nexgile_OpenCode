@@ -444,6 +444,9 @@ describe('what the report reads', () => {
     studio_drafts: '',
     studio_chat_documents: '',
     studio_chat_readings: 'question model',
+    // the reason and the words are read
+    studio_project_locks: 'path',
+    studio_unlock_asks: '',
     studio_versions: 'made_by kept_for',
     studio_files: 'path sha256',
     studio_git_links: 'folder branch mode place request others decision pushed_commit',

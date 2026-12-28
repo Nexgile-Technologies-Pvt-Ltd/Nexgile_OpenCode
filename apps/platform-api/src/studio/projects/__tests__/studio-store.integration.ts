@@ -5,7 +5,7 @@
  * Run by `bun run test:platform studio` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { createJobQueue, type OrgTx } from '@nexgile/db'
+import type { OrgTx } from '@nexgile/db'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { STUDIO_PROJECT_LIMITS as L, StudioFileProblem, StudioProject, StudioSaveConflict, StudioSaved, StudioVersion, type StudioFileInput } from '@nexgile/platform-client'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
@@ -13,6 +13,7 @@ import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } f
 import { ApiError } from '../../../http/errors.ts'
 import { STUDIO_TABLE_FILES } from '../../../privacy/export-studio-tables.ts'
 import type { ExportPartContext } from '../../../privacy/index.ts'
+import { studioEnv } from '../../env.ts'
 import { studioPersonalPart } from '../../privacy.ts'
 import { purgeDeletedProjects } from '../jobs.ts'
 import { bringBackProject, createProject, deleteProject, openProject, restoreVersion, saveVersion, updateProject, type StudioActor, type StudioEnv } from '../service.ts'
@@ -32,7 +33,7 @@ beforeAll(async () => {
   c = await twoOrgs(w, 'stu2')
   A = c.orgA.id
   B = c.orgB.id
-  env = { audit: w.deps.auditSink, now: () => w.clock.now, queue: createJobQueue(w.t.db) }
+  env = studioEnv(w.deps)
 }, 120_000)
 afterAll(() => w?.close(), 60_000)
 
@@ -377,8 +378,8 @@ describe('exports', () => {
     const parts: Record<string, unknown> = {}
     const counts: Record<string, number> = {}
     await studioPersonalPart({ db: w.t.db, userId: c.members.A.viewer.userId, archive: { addRedactedJson: (name: string, value: unknown) => { parts[name] = value } }, count: (name: string, n: number) => { counts[name] = n } } as unknown as ExportPartContext)
-    expect(parts).toEqual({ 'studio-versions.json': [{ orgId: A, projectId: id, project: 'For the export', version: 2, madeBy: 'person', createdAt: new Date(w.clock.now).toISOString(), message: 'A smaller limit' }], 'studio-decisions.json': [], 'studio-test-decisions.json': [], 'studio-releases.json': [], 'studio-store.json': [], 'studio-texts.json': [], 'studio-agents.json': [], 'studio-judges.json': [], 'studio-chats.json': [] })
-    expect(counts).toEqual({ studioVersions: 1, studioDecisions: 0, studioTestDecisions: 0, studioReleases: 0, studioStore: 0, studioTexts: 0, studioJudges: 0, studioAgents: 0, studioChats: 0 })
+    expect(parts).toEqual({ 'studio-versions.json': [{ orgId: A, projectId: id, project: 'For the export', version: 2, madeBy: 'person', createdAt: new Date(w.clock.now).toISOString(), message: 'A smaller limit' }], 'studio-decisions.json': [], 'studio-test-decisions.json': [], 'studio-releases.json': [], 'studio-store.json': [], 'studio-texts.json': [], 'studio-agents.json': [], 'studio-judges.json': [], 'studio-locks.json': [], 'studio-chats.json': [] })
+    expect(counts).toEqual({ studioVersions: 1, studioDecisions: 0, studioTestDecisions: 0, studioReleases: 0, studioStore: 0, studioTexts: 0, studioJudges: 0, studioAgents: 0, studioLocks: 0, studioChats: 0 })
   })
 
   test("the pages of the organisation's export hold every row once", async () => {

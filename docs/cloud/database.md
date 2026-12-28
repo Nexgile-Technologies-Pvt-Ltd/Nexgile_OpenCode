@@ -1794,6 +1794,10 @@ The base tables:
   `work_item_run_steps`, one row for each of its six steps in each round (how it stands, its times, counts and cost), and
   `work_item_run_changes`, what a person asked to be changed, which begins a round. Both on the tenant convention with `area_limit`,
   and gone with their run. `work_item_runs` gets `round` and `steps_at`. A run without rows has no steps. Expand only.
+- `0456_studio_project_locks.sql` (ORG-4, [locks](../agents/project-locks.md)) adds two tables on the tenant convention, with `project_access`:
+  `studio_project_locks`, a row for each time that somebody locked a project of Studio, a folder or a file of it, with the reason and the end, at
+  most one open row for a path; and `studio_unlock_asks`, who asked to unlock, once for each lock, which goes with the end of the lock and
+  with the membership. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

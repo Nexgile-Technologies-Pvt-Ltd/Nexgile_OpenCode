@@ -148,6 +148,7 @@ describe('what a space of one person cannot have', () => {
       ['org.sso.manage', 'GET', `${base}/domains`],
       ['studio.release.approve', 'POST', `${base}/studio/projects/${crypto.randomUUID()}/releases/${crypto.randomUUID()}/refuse`, { words: 'Not this one.' }],
       ['studio.project.share', 'PUT', `${base}/studio/projects/${crypto.randomUUID()}/access`, { access: 'people', was: 'everyone' }],
+      ['studio.project.lock', 'POST', `${base}/studio/projects/${crypto.randomUUID()}/locks`, { reason: 'Nobody else is here.' }],
       ['studio.people.manage', 'GET', `${base}/studio/groups`],
       ['org.update', 'PATCH', base, { name: 'Mine' }],
       ['org.update', 'PATCH', base, { slug: slug('mine') }],

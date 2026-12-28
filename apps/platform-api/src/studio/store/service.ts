@@ -18,6 +18,7 @@ import {
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import { withoutClosedQuotes } from '../comparison/service.ts'
+import { refuseLocked } from '../locks/check.ts'
 import { packageFile } from '../projects/files.ts'
 import { createProject, knownVersion, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles as readProject } from '../projects/store.ts'
@@ -271,6 +272,7 @@ export async function originOf(tx: OrgTx, by: Caller, projectId: string): Promis
 /** Takes what a newer version changed into a project that was made from an older one. What the project changed itself stays. */
 export async function takeNewer(env: StudioEnv, tx: OrgTx, by: Caller, projectId: string, input: { base: number; number: number; conflicts: 'ask' | 'ours'; message: string }): Promise<StudioSaved> {
   const project = await openProject(tx, projectId)
+  await refuseLocked(env, tx, projectId, 'project')
   const origin = await db.findOrigin(tx, projectId)
   if (!origin?.entryId || origin.number === null) throw conflict('no_origin', 'This project was not made from a project of the store.')
   const version = await visible(tx, by, origin.entryId, input.number)

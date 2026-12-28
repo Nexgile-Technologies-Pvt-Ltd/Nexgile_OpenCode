@@ -127,8 +127,10 @@ async function round(env: StudioGitEnv, inOrg: InOrg, orgId: string, link: LinkR
 
 function problemOf(facts: ProblemFacts, link: LinkRow, newest: number, now: Date): Problem {
   const { retryAt, ...rest } = facts
+  const known = { commit: null, version: newest, ...rest }
   const since = link.problem?.code === facts.code ? link.problem.since : now.toISOString()
+  if (facts.code === 'locked') return { ...known, since, ...(retryAt && { retryAt: retryAt.toISOString() }) }
   // a host that is away for longer is asked less often
   const soon = retryAt ?? new Date(now.getTime() + Math.min(LATEST_MS, Math.max(SOONEST_MS, now.getTime() - Date.parse(since))))
-  return { commit: null, version: newest, ...rest, since, ...(PASSING.has(facts.code) && { retryAt: soon.toISOString() }) }
+  return { ...known, since, ...(PASSING.has(facts.code) && { retryAt: soon.toISOString() }) }
 }

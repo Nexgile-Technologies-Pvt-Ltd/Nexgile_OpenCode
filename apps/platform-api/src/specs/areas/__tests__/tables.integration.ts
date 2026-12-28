@@ -41,6 +41,8 @@ const WITHOUT: Record<string, string> = {
   studio_files: 'a project of Studio, which is no project of Specs and has no parts: whoever may see the project sees all of it (studio/access/)',
   studio_project_people: 'who may see a project of Studio, which each of them sees',
   studio_judge_measurements: 'which project of Studio measured a judge of the organisation (QUA-1): whoever does not see the project gets no number of it (studio/judges/store.ts)',
+  studio_project_locks: 'what is locked in a project of Studio, by whom and why (ORG-4): the same as the project',
+  studio_unlock_asks: 'who asks to unlock it: whoever may unlock sees all of them, and the others their own (studio/locks/service.ts)',
   studio_runtime_orders: 'a try or the tests of a project of Studio (STU-12): the same',
   studio_tries: 'the same (STU-10)',
   studio_versions: 'the same',

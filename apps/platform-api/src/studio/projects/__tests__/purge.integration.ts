@@ -33,6 +33,7 @@ const most = (table: string): number => Math.max(100, ...PARTS.filter((part) => 
 const FEW: Record<string, string> = {
   studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project', studio_project_origins: 'one for each project', studio_text_uses: 'at most 100 for each project',
   studio_project_people: 'at most 500 for each project',
+  studio_project_locks: 'at most 50 that hold and 200 that ended, for each project', studio_unlock_asks: 'one of each person for a lock that holds, and they go with its end',
   // what is in the app store stays there, and forgets the project
   studio_store_entries: 'at most 200 in an organisation', studio_store_versions: 'they stay with their entry',
   // what was measured in it stays with the judge, and forgets the project
@@ -81,6 +82,9 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_judge_measurements (org_id, id, judge_id, version, project_id, runtime, area, times, answers, created_at) values (${org}, gen_random_uuid(), ${judge}, 1, ${id}, 'Finance', 'test', 1, 1, ${at})`
   await s`insert into studio_registry_notes (org_id, project_id, agent, tags, changed_at) select ${org}, ${id}, 'agent-' || i, '{EU only}', ${at} from generate_series(1, ${n('studio_registry_notes')}::int) i`
   await s`insert into studio_project_people (id, org_id, project_id, user_id, may, how) values (${Bun.randomUUIDv7()}, ${org}, ${id}, ${owner}, 'manage', 'made')`
+  const lock = Bun.randomUUIDv7()
+  await s`insert into studio_project_locks (id, org_id, project_id, path, reason, version, locked_by, locked_at) values (${lock}, ${org}, ${id}, 'docs/', 'x', 1, ${owner}, ${at})`
+  await s`insert into studio_unlock_asks (org_id, project_id, lock_id, user_id, words, asked_at) values (${org}, ${id}, ${lock}, ${owner}, 'x', ${at})`
   await s`insert into studio_maps (org_id, project_id) values (${org}, ${id})`
   await s`insert into studio_map_entries (org_id, project_id, kind, entry_id, in_package, state, content, about, title, risk, rank) select ${org}, ${id}, 'read', 'read-' || i, true, 'draft', '{}', '[]', 'Read', 'low', 1 from generate_series(1, ${n('studio_map_entries')}::int) i`
   await s`insert into studio_map_decisions (id, org_id, project_id, kind, entry_id, decision, revision) select gen_random_uuid(), ${org}, ${id}, 'read', 'read-' || i, 'approve', 1 from generate_series(1, ${n('studio_map_decisions')}::int) i`

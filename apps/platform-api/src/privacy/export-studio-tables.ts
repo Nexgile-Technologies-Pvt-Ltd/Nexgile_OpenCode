@@ -47,6 +47,20 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
         and (${id(after, 'group_id')}::uuid is null or (group_id, user_id) > (${id(after, 'group_id')}::uuid, ${id(after, 'user_id')}::uuid))
       order by group_id, user_id limit ${limit}`,
   },
+  // ORG-4: what somebody locked, and who asks to unlock it
+  studio_project_locks: {
+    columns: ['id', 'org_id', 'project_id', 'path', 'reason', 'version', 'locked_by', 'locked_at', 'until', 'ended_at', 'ended_by'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_project_locks')<Row>`
+      select id, org_id, project_id, path, reason, version, locked_by, locked_at, until, ended_at, ended_by
+      from studio_project_locks where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_unlock_asks: {
+    columns: ['org_id', 'project_id', 'lock_id', 'user_id', 'words', 'asked_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_unlock_asks')<Row>`
+      select org_id, project_id, lock_id, user_id, words, asked_at from studio_unlock_asks where org_id = ${tx.orgId}
+        and (${id(after, 'lock_id')}::uuid is null or (lock_id, user_id) > (${id(after, 'lock_id')}::uuid, ${id(after, 'user_id')}::uuid))
+      order by lock_id, user_id limit ${limit}`,
+  },
   studio_access_settings: {
     columns: ['org_id', 'new_projects', 'updated_by', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_access_settings')<Row>`

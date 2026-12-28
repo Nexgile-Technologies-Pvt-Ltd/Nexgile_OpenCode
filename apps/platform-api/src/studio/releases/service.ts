@@ -24,6 +24,7 @@ import { allowsInProject, type ProjectStanding } from '../../authz/studio-projec
 import { ApiError } from '../../http/errors.ts'
 import { approvedHere } from '../ontology/catch-up.ts'
 import { callerOf, nameInPackage } from '../ontology/view.ts'
+import { refuseLocked } from '../locks/check.ts'
 import { holdProject, openProject, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { person, readFiles, type ProjectRow } from '../projects/store.ts'
 import { noProjectRight, releaseApprovalOf, requireSecondPerson } from '../rights.ts'
@@ -269,6 +270,7 @@ export async function askFor(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     throw new AuthzRefusal('studio.runtime.manage', 'role', 'forbidden', { message: 'Only Owners and Admins release for tests: no second person looks at such a release.' })
   }
   const project = await holdProject(tx, projectId)
+  await refuseLocked(env, tx, projectId, 'project')
   if (body.version !== project.version) throw refuseStep('newer_version', 'Somebody changed the project meanwhile. Look at what is new, then ask again.', { version: project.version })
   const at = await lookAt(env, tx, project)
   const open = (await openReleases(tx, projectId)).find(({ forTests }) => forTests === body.forTests)
@@ -323,6 +325,7 @@ const outdated = (row: ReleaseRow, project: ProjectRow, digest: string): ApiErro
 
 export async function approve(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, id: string, body: { words: string; report: string; wroteNone: boolean }): Promise<StudioRelease> {
   const { project, row, digest } = await holdOpen(tx, projectId, id, ['asked'])
+  await refuseLocked(env, tx, projectId, 'project')
   if (row.digest !== digest) throw outdated(row, project, digest)
   const at = await lookAt(env, tx, project)
   const target = { project_id: projectId, release_id: id }
@@ -383,6 +386,7 @@ export async function statementToSign(tx: OrgTx, projectId: string, id: string):
 
 export async function sign(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, id: string, body: { keyId: string; signature?: string }): Promise<StudioRelease> {
   const { project, row, digest } = await holdOpen(tx, projectId, id, ['approved'])
+  await refuseLocked(env, tx, projectId, 'project')
   if (row.digest !== digest) throw outdated(row, project, digest)
   await lockNumbers(tx)
   const at = await lookAt(env, tx, project, row.reportId)
@@ -469,6 +473,7 @@ export async function keepReport(
 /** An exception from a rule that the tests broke. It is part of the report, and so of the release: everybody who gets the release reads it. */
 export async function allow(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, reportId: string, body: { rule: StudioTestRule; words: string; until: string }): Promise<StudioTestReport> {
   const project = await holdProject(tx, projectId)
+  await refuseLocked(env, tx, projectId, 'project')
   const found = await findReport(tx, projectId, reportId)
   if (!found) throw new ApiError('not_found', 'This project has no such test report.')
   const newest = await newestReport(tx, projectId, await digestOf(tx, project))

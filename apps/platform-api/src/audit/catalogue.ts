@@ -137,6 +137,8 @@ import {
   STUDIO_CASE_BECAUSE,
   STUDIO_GIT_PROBLEMS,
   STUDIO_KEY_HOLDERS,
+  STUDIO_LOCK_LIMITS,
+  STUDIO_LOCK_PARTS,
   STUDIO_REPORT_SOURCES,
   STUDIO_TEST_RULES,
   STUDIO_WHO_WAS_RIGHT,
@@ -6481,6 +6483,25 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ access: z.enum(STUDIO_PROJECT_ACCESS), was: z.enum(STUDIO_PROJECT_ACCESS) }),
     description: 'An owner or admin said whether everybody sees a new project, or its maker alone at first (`people`). The projects that are there stay as they are.',
     sample: { access: 'people', was: 'everyone' },
+  },
+  // ORG-4: what is locked in a project. The path of a file, and the reason; never what is in it, nor the words of whoever asks.
+  'studio.lock.set': {
+    targetType: 'studio_project',
+    details: z.strictObject({ lockId: Uuid, part: z.enum(STUDIO_LOCK_PARTS), path: z.string().max(200).optional(), version: Count, until: IsoTime.nullable(), reason: z.string().max(STUDIO_LOCK_LIMITS.reason) }),
+    description: 'A person locked a project of Studio, a folder or a file in it (`path`), and said why. From then on nobody changes it, whichever way: `version` was the newest one. `until`: when it ends by itself.',
+    sample: { lockId: '0192f0c1-1111-7000-8000-000000000005', part: 'file', path: 'rules/limits.yaml', version: 12, until: '2027-01-08T17:00:00.000Z', reason: 'The audit of December looks at this version.' },
+  },
+  'studio.lock.asked': {
+    targetType: 'studio_project',
+    details: z.strictObject({ lockId: Uuid }),
+    description: 'A person who may change the project asked that it is unlocked. Whoever locked it was told.',
+    sample: { lockId: '0192f0c1-1111-7000-8000-000000000005' },
+  },
+  'studio.lock.ended': {
+    targetType: 'studio_project',
+    details: z.strictObject({ lockId: Uuid, part: z.enum(STUDIO_LOCK_PARTS), path: z.string().max(200).optional(), asked: Count }),
+    description: 'A person unlocked a project of Studio, or a part of it. `asked`: how many had asked for that. A lock that ends by itself has no row: the row that set it says when.',
+    sample: { lockId: '0192f0c1-1111-7000-8000-000000000005', part: 'file', path: 'rules/limits.yaml', asked: 1 },
   },
   'studio.group.created': {
     targetType: 'org_group',

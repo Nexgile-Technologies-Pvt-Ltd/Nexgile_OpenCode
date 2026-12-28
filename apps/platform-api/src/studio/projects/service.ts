@@ -8,6 +8,8 @@
  *
  * A save into a project that is full first makes room (`sittings.ts`): what lies in the middle of old sittings is put together.
  *
+ * Nothing changes what somebody locked (`../locks/check.ts`).
+ *
  * Every change writes its audit row in its own transaction. No row and no log line holds a text of the package.
  */
 import type { JobQueue, OrgTx } from '@nexgile/db'
@@ -18,6 +20,7 @@ import type { AuditActorType, AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import { insertEntry, newProjectsAre } from '../access/store.ts'
 import { askGit } from '../git/links.ts'
+import { refuseLocked, type LocksEnv } from '../locks/check.ts'
 import { packageReading } from '../reading/index.ts'
 import { checkPackage, packageFile, readSent, refuseLimit, type PackageFile } from './files.ts'
 import { countVersions, makeRoom, putInto, SITTING_IS_OLD_AFTER_MS, WAYS_TO_MAKE_ROOM } from './sittings.ts'
@@ -38,6 +41,8 @@ export interface StudioEnv {
   now: () => number
   /** A new version of a project that is connected to a repository is written there by a job (`../git`). */
   queue: JobQueue
+  /** Whether what somebody locked is refused in this organisation (`../locks`). */
+  locksHold: LocksEnv['locksHold']
 }
 
 export interface Change {
@@ -120,6 +125,7 @@ export async function createProject(
 
 export async function updateProject(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, to: { title?: string; description?: string }): Promise<StudioProject> {
   const project = await holdProject(tx, projectId)
+  await refuseLocked(env, tx, projectId, 'project')
   const next = { title: to.title ?? project.title, description: to.description ?? project.description }
   const changed = (['title', 'description'] as const).filter((field) => next[field] !== project[field])
   if (changed.length > 0) {
@@ -131,6 +137,7 @@ export async function updateProject(env: StudioEnv, tx: OrgTx, actor: StudioActo
 
 export async function deleteProject(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string): Promise<void> {
   const project = await holdProject(tx, projectId)
+  await refuseLocked(env, tx, projectId, 'anything')
   if (await isInUse(tx, projectId)) {
     throw new ApiError('conflict', 'A release of this project is published, and Runtimes may work with it. Take back its releases first.', { details: { reason: 'has_releases' } })
   }
@@ -177,6 +184,8 @@ export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor,
     else if (file) write.push(file)
     else gone.push(path)
   }
+  // `nextVersion` asks for every change. Here nobody has to sort out two changes first, only to hear then that neither can be saved
+  if (bothChanged.length > 0) await refuseLocked(env, tx, projectId, [...bothChanged, ...write].map(({ path }) => path).concat(gone))
   const joinedFiles = bothChanged.length > 0 ? await joinBoth(tx, project, change, bothChanged) : { files: [], deleted: [] }
   for (const file of joinedFiles.files) if (file.sha256 !== newest.get(file.path)?.sha256) write.push(file)
   gone.push(...joinedFiles.deleted.filter((path) => newest.has(path)))
@@ -187,7 +196,7 @@ export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor,
   const after: Sums = new Map(newest)
   for (const path of gone) after.delete(path)
   for (const file of write) after.set(file.path, file)
-  const version = await nextVersion(env, tx, actor, project, after, { madeBy, writtenBy, createdAt: new Date(env.now()), message: change.message, named: change.named && change.message !== '', basedOn: change.base, joined: older, restoredFrom: null }, write.length + gone.length, sizeOf(write))
+  const version = await nextVersion(env, tx, actor, project, after, { madeBy, writtenBy, createdAt: new Date(env.now()), message: change.message, named: change.named && change.message !== '', basedOn: change.base, joined: older, restoredFrom: null }, [...write.map(({ path }) => path), ...gone], sizeOf(write))
   await writeFiles(tx, projectId, version.version, [...gone, ...write.filter((file) => newest.has(file.path)).map((file) => file.path)], write)
   // what came from Git is written back by the job that read it
   if (madeBy !== 'git') await askGit(env.queue, tx, projectId)
@@ -222,10 +231,14 @@ async function isFull(tx: OrgTx, project: ProjectRow, storedBytes: number): Prom
   return project.storedBytes + storedBytes > L.storedBytes ? 'storedBytes' : null
 }
 
-/** Counts and writes the next version of a project that the caller holds, and makes room for it. The files are the caller's to write. */
+/**
+ * Counts and writes the next version of a project that the caller holds, and makes room for it. The files are the caller's to write. Every
+ * version but the first one is made here, so nothing changes a file that somebody locked.
+ */
 async function nextVersion(
-  env: StudioEnv, tx: OrgTx, actor: StudioActor, project: ProjectRow, after: Sums, about: Pick<NewVersion, 'madeBy' | 'writtenBy' | 'createdAt' | 'message' | 'named' | 'basedOn' | 'joined' | 'restoredFrom'>, changedCount: number, storedBytes: number,
+  env: StudioEnv, tx: OrgTx, actor: StudioActor, project: ProjectRow, after: Sums, about: Pick<NewVersion, 'madeBy' | 'writtenBy' | 'createdAt' | 'message' | 'named' | 'basedOn' | 'joined' | 'restoredFrom'>, changed: readonly string[], storedBytes: number,
 ): Promise<NewVersion> {
+  await refuseLocked(env, tx, project.id, changed)
   const size = checkPackage(after)
   const room = { versions: 0, bytes: 0 }
   const ways = [...WAYS_TO_MAKE_ROOM]
@@ -242,7 +255,7 @@ async function nextVersion(
   if (room.versions > 0) {
     await record(env, tx, { ...actor, audit: { type: 'system', id: null } }, 'studio.versions.put_together', project.id, { versions: room.versions, left: await countVersions(tx, project.id), freedBytes: room.bytes })
   }
-  const version: NewVersion = { ...about, createdBy: actor.userId, version: project.version + 1, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount }
+  const version: NewVersion = { ...about, createdBy: actor.userId, version: project.version + 1, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount: changed.length }
   await insertVersion(tx, project.id, version)
   await advanceProject(tx, project.id, version, storedBytes)
   return version
@@ -302,11 +315,11 @@ export async function restoreVersion(env: StudioEnv, tx: OrgTx, actor: StudioAct
   if (again.length === 0 && ended.length === 0) return { saved: false, version: versionJson(await knownVersion(tx, projectId, project.version)), joined: null }
 
   const about = { madeBy: 'person' as const, createdAt: new Date(env.now()), message: input.message, basedOn: project.version, joined: false, restoredFrom: from }
-  const changed = new Set([...ended, ...again.map(([path]) => path)]).size
+  const changed = [...new Set([...ended, ...again.map(([path]) => path)])]
   const version = await nextVersion(env, tx, actor, project, old, about, changed, sizeOf(again.map(([, file]) => file)))
   await writeFiles(tx, projectId, version.version, ended, [])
   await takeAgain(tx, projectId, version.version, from, again.map(([path]) => path))
   await askGit(env.queue, tx, projectId)
-  await record(env, tx, actor, 'studio.version.restored', projectId, { version: version.version, restoredFrom: from, changedFiles: changed })
+  await record(env, tx, actor, 'studio.version.restored', projectId, { version: version.version, restoredFrom: from, changedFiles: changed.length })
   return { saved: true, version: versionJson(await knownVersion(tx, projectId, version.version)), joined: null }
 }

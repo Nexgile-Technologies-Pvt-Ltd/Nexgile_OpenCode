@@ -552,6 +552,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_registry_notes: ['org_id', 'project_id', 'agent', 'owner_id'],
     studio_registry_outside: ['id', 'org_id', 'name', 'owner_id'],
     studio_registry_views: ['id', 'org_id', 'user_id', 'name', 'query', 'created_at'],
+    // studio-locks.json (ORG-4): what the person locked in projects, unlocked and asked to unlock
+    studio_project_locks: ['org_id', 'project_id', 'path', 'reason', 'locked_by', 'locked_at', 'ended_by', 'ended_at'],
+    studio_unlock_asks: ['org_id', 'project_id', 'lock_id', 'user_id', 'words', 'asked_at'],
     // differences.json (DFT-1's part, drift/differences/privacy.ts): whom the person asked which side is right, and what they decided
     drift_differences: ['org_id', 'project_id', 'number', 'state', 'asked_by', 'asked_at', 'asked_words', 'decided_by', 'decided_at', 'decide_reason'],
     // skill-proposals.json (LRN-4's part, specs/skill-learning/privacy.ts): what the person decided about proposals for skills

@@ -13,7 +13,7 @@
  * - or `exempt: '<reason>'` when the route holds no organisation data (public routes, the caller's own session).
  * `setup` runs before every call, so each call has fresh data (an open invitation to revoke, a new slug to create).
  */
-import { createJobQueue, type OrgTx } from '@nexgile/db'
+import type { OrgTx } from '@nexgile/db'
 import { createHash } from 'node:crypto'
 import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, PERSONAL_DATA_KINDS, type RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
@@ -76,7 +76,8 @@ import { retirementTelling } from '../src/specs/retirement/routes.ts'
 import { approversOf, dayOf, decideRetirement, planRetirement } from '../src/specs/retirement/service.ts'
 import { currentPlan } from '../src/specs/retirement/store.ts'
 import { packEncrypted } from '../src/notifications/email-data.ts'
-import { createProject as createStudioProject, saveVersion as saveStudioVersion, type StudioActor, type StudioEnv } from '../src/studio/projects/service.ts'
+import { studioEnv } from '../src/studio/env.ts'
+import { createProject as createStudioProject, saveVersion as saveStudioVersion, type StudioActor } from '../src/studio/projects/service.ts'
 import { addKnowledgeFile } from './helpers/knowledge-file.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
@@ -3755,7 +3756,7 @@ function librarySkillFixture(make: (skillId: string, orgId: string) => { params:
 async function aStudioProject(ctx: TwoOrgContext): Promise<{ projectId: string; ids: string[] }> {
   const title = `a-secret-studio-project-${++n}`
   const { userId } = ctx.members.A.editor
-  const env: StudioEnv = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now, queue: createJobQueue(ctx.world.t.db) }
+  const env = studioEnv(ctx.world.deps)
   const actor: StudioActor = { userId, audit: { type: 'user', id: userId }, meta: { requestId: 'isolation', ip: null, userAgent: null } }
   const file = (content: string) => [{ path: 'agents/secret-of-a.yaml', content }]
   // Every route makes one for each role and pass, which is more than an organisation may have: those of long ago go
@@ -3814,6 +3815,21 @@ function studioAccessFixture(request: { of: 'project' | 'entry' | 'group' | 'per
       const ofOne: Record<string, string> = request.of === 'org' ? {} : request.of === 'project' ? { projectId } : request.of === 'entry' ? { projectId, entryId } : request.of === 'group' ? { groupId } : { groupId, userId }
       const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...ofOne }, ...(request.query && { query: request.query }), ...(request.body && { body: request.body(shut) }) })
       return { input: make(A(ctx)), ids: shut.ids, ...(request.of !== 'org' && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
+/** ORG-4: a fixture of a route about the locks of a project. A's project has one, whose reason and file only A knows, and somebody asks to unlock it. */
+function studioLockFixture(request: { of: 'project' | 'lock'; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [lockId, reason, path, words] = [Bun.randomUUIDv7(), `a-secret-reason-${++n}`, `docs/a-secret-file-${n}.md`, 'what A needs it for']
+      const { admin } = ctx.world.t
+      await admin`insert into studio_project_locks (id, org_id, project_id, path, reason, version, locked_by) values (${lockId}, ${A(ctx)}, ${p.projectId}, ${path}, ${reason}, 1, ${ctx.members.A.admin.userId})`
+      await admin`insert into studio_unlock_asks (org_id, project_id, lock_id, user_id, words) values (${A(ctx)}, ${p.projectId}, ${lockId}, ${ctx.members.A.editor.userId}, ${words})`
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, ...(request.of === 'lock' && { lockId }) }, ...(request.body !== undefined && { body: request.body }) })
+      return { input: make(A(ctx)), ids: [...p.ids, lockId, reason, path, words], mixed: make(B(ctx)) }
     },
   }
 }
@@ -6589,6 +6605,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.access.updateSettings': studioAccessFixture({ of: 'org', body: () => ({ newProjects: 'people' }) }),
   'studio.access.shut': studioAccessFixture({ of: 'org' }),
   'studio.access.letIn': studioAccessFixture({ of: 'project', body: () => ({ may: 'manage', reason: 'By B' }) }),
+  'studio.locks.list': studioLockFixture({ of: 'project' }),
+  'studio.locks.lock': studioLockFixture({ of: 'project', body: { reason: 'Locked by B' } }),
+  'studio.locks.unlock': studioLockFixture({ of: 'lock' }),
+  'studio.locks.ask': studioLockFixture({ of: 'lock', body: { words: 'Asked by B' } }),
   'studio.groups.list': studioAccessFixture({ of: 'org' }),
   'studio.groups.create': studioAccessFixture({ of: 'org', body: () => ({ name: 'Made by B' }) }),
   'studio.groups.get': studioAccessFixture({ of: 'group' }),

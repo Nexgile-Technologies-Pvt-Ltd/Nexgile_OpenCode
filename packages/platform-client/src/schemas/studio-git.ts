@@ -64,11 +64,12 @@ export type StudioGitMode = (typeof STUDIO_GIT_MODES)[number]
  *   `request_closed` (somebody closed the pull request without merging it).
  * - Repaired by a commit in Git, or by the decision for Studio's files: `not_readable`, `limit`.
  * - Repaired by a new version: `secret` (the newest version holds something that looks like a key or a password).
+ * - `locked`: the commit would change what somebody locked in Studio (ORG-4). It waits, and is taken over when that is unlocked or ends.
  * - At the host: `repository_gone`, `branch_gone`, `no_access`, `no_right`, `branch_protected`, `refused`, `repository_too_large`,
  *   and by itself after a while: `not_answering`, `rate_limited`.
  */
 export const STUDIO_GIT_PROBLEMS = [
-  'both_have_package', 'both_changed', 'history_rewritten', 'folder_gone', 'not_readable', 'limit', 'secret',
+  'both_have_package', 'both_changed', 'history_rewritten', 'folder_gone', 'not_readable', 'limit', 'secret', 'locked',
   'repository_gone', 'branch_gone', 'no_access', 'no_right', 'branch_protected', 'refused', 'repository_too_large', 'request_closed', 'not_answering', 'rate_limited',
 ] as const
 export type StudioGitProblemCode = (typeof STUDIO_GIT_PROBLEMS)[number]
@@ -94,7 +95,7 @@ export const StudioGitProblem = z.strictObject({
   /** The page of that commit at the host. */
   url: z.string().nullable(),
   version: Version,
-  /** Files that cannot be read, or that hold what looks like a secret. */
+  /** Files that cannot be read, that hold what looks like a secret, or that are locked. */
   files: z.array(z.strictObject({ path: z.string().max(1000), line: z.number().int().min(1).optional(), message: z.string().max(1000).optional() })).max(L.names).optional(),
   /** Places that both changed: `theirs` is Studio's value, `mine` is Git's. */
   conflicts: z.array(StudioConflict).max(L.names).optional(),

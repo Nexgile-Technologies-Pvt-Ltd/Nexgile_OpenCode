@@ -719,8 +719,8 @@ describe('the registry', () => {
     for (const id of STUDIO_ROUTE_IDS) expect(routes.get(id)?.[0]).toBe('studio.enabled')
     // LIB-1: what is noted about agents is behind its own switch beside it
     for (const id of routes.keys()) if (id.startsWith('studio.registry.')) expect(routes.get(id)).toEqual(['studio.enabled', 'studio.gaps.lib'])
-    // ORG-1: who sees a project is behind a switch of its own; whatever one shows is not
-    const ofAccess = STUDIO_ROUTE_IDS.filter((id) => /^studio\.(access|groups)\./.test(id))
+    // ORG-1 and ORG-4: who sees a project and what is locked in it are behind a switch of their own; whatever a project shows is not
+    const ofAccess = STUDIO_ROUTE_IDS.filter((id) => /^studio\.(access|groups|locks)\./.test(id))
     expect(ofAccess.length).toBeGreaterThan(10)
     expect(STUDIO_ROUTE_IDS.filter((id) => routes.get(id)?.includes('studio.gaps.org'))).toEqual(ofAccess)
     expect([...routes.keys()].filter((id) => !id.startsWith('specs.') && !id.startsWith('studio.')).sort()).toEqual([

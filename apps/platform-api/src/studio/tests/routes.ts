@@ -3,7 +3,6 @@
  * are not locked. Owners, Admins and Editors add cases. Who may approve in Studio (Owners, Admins and the members they let) decides who was
  * right, locks cases and reads the locked ones.
  */
-import { createJobQueue } from '@nexgile/db'
 import { personalSpaceAllows, type STUDIO_TESTS_ROUTES } from '@nexgile/platform-client'
 import { AuthzRefusal, orgScope } from '../../authz/authorize.ts'
 import { memberAllows } from '../../authz/policy.ts'
@@ -11,8 +10,8 @@ import { allowsInProject } from '../../authz/studio-project.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { studioEnv } from '../env.ts'
 import { actorOf, standingIn } from '../projects/routes.ts'
-import type { StudioEnv } from '../projects/service.ts'
 import { noProjectRight } from '../rights.ts'
 import { casesOf, createSet, decide, keepPast, lock, lookPast, makeAgain, removeSet, testFiles, testsOf, updateSet } from './service.ts'
 
@@ -28,7 +27,7 @@ const DECIDE = { action: 'studio.entry.approve', orgFrom: 'params.orgId' } as co
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the change (none when nothing changed)' } as const
 
 export function studioTestsHandlers(deps: AppDeps): Handlers<typeof STUDIO_TESTS_ROUTES> {
-  const env: StudioEnv = { audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db) }
+  const env = studioEnv(deps)
   /** Whether the caller may read locked cases. */
   const readsLocked = (ctx: RequestContext): boolean => allowsInProject(standingIn(ctx), 'studio.entry.approve') && personalSpaceAllows('studio.entry.approve')
 

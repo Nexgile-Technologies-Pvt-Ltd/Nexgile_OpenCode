@@ -55,8 +55,8 @@ export const SPECS_ROUTE_IDS: readonly string[] = Object.keys(ROUTES).filter((id
 /** Every route id starting `studio.` (STU-1), so later Studio routes are covered without editing this file. */
 export const STUDIO_ROUTE_IDS: readonly string[] = Object.keys(ROUTES).filter((id) => id.startsWith('studio.'))
 
-/** Who sees a project of Studio, and the groups of the organisation (ORG-1). */
-const STUDIO_ACCESS_ROUTE_IDS: readonly string[] = STUDIO_ROUTE_IDS.filter((id) => id.startsWith('studio.access.') || id.startsWith('studio.groups.'))
+/** Who sees a project of Studio, the groups of the organisation (ORG-1), and what is locked in a project (ORG-4). */
+const STUDIO_ORG_ROUTE_IDS: readonly string[] = STUDIO_ROUTE_IDS.filter((id) => ['studio.access.', 'studio.groups.', 'studio.locks.'].some((start) => id.startsWith(start)))
 
 /**
  * The new parts of Studio, a switch for each group (BAS-1; docs/agents/new-parts.md). A route that a group adds stands in `routes` here:
@@ -85,9 +85,9 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   },
   obs: { about: 'Operations: what agents do and cost, and who hears when something is wrong.', routes: [] },
   org: {
-    about: 'Large organisations: units, rights for each project and budgets. While it is off, nobody makes a project that only some people see, or changes who sees one, and one that is there stays shut.',
-    routes: STUDIO_ACCESS_ROUTE_IDS,
-    enforcedIn: 'studio/projects/routes.ts (who sees a new project)',
+    about: 'Large organisations: units, rights for each project and budgets. While it is off, nobody makes a project that only some people see, or changes who sees one, and one that is there stays shut. Nobody locks a project or a part of it either, and what is locked can be changed, because nobody could unlock it.',
+    routes: STUDIO_ORG_ROUTE_IDS,
+    enforcedIn: 'studio/projects/routes.ts (who sees a new project), studio/locks/check.ts (what a lock refuses)',
   },
   opn: { about: 'Open for others: interfaces for programs, pipelines and agents of other makers.', routes: [] },
   flw: { about: 'Flows: new steps, new starts and new ways to repair a flow.', routes: [] },

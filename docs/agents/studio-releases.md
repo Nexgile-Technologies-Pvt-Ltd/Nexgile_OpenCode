@@ -122,6 +122,8 @@ cannot approve it.
 
 In a project that [only some people see](project-members.md), only those of them can approve who also have the right to approve releases there, Owners and Admins too.
 
+While the whole project is [locked](project-locks.md), nobody asks for a release, approves, signs or allows an exception. Refusing, withdrawing and taking back go on.
+
 Approving, signing, making a key and allowing an exception need a sign-in that is at most 15 minutes old. Refusing, withdrawing and taking
 back do not: whoever stops something should not have to look for a password first.
 
