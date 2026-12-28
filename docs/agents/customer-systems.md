@@ -168,6 +168,7 @@ crm:
 | `sign_in` | Turn on in the app | Whose work it is |
 | --- | --- | --- |
 | `{ program: { client_id } }` | "Enable Client Credentials Flow". Then choose the account in its policies, under "Run As" | The account under "Run As". Give the agents one of their own, with the licence for integrations |
+| `{ certificate: { client_id, user } }`, with the private key as the secret | "JWT Bearer Flow", with the certificate. In its policies, "Admin approved users are pre-authorized", and a permission set for the account | The account whose user name stands in `user` |
 | `{ area: { client_id } }`, `{ person: { client_id } }` | The address that the Console shows as the callback, "Require Secret for the Web Server Flow", and PKCE, which the Runtime always sends | Whoever agrees on the page of Salesforce: one administrator for the area, or each person |
 
 With the policies that Salesforce asks for since Winter '27, an agreement ends when nobody has used it for 30 days. Then the person agrees again.

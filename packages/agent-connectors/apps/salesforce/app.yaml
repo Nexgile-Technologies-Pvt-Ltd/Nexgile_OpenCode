@@ -27,6 +27,14 @@ sign_in:
     always: [refresh_token]
   # the person whom an administrator names at the app as "Run As"
   program: { token_url: "https://${settings.site}.my.salesforce.com/services/oauth2/token", client_in: body }
+  # https://developer.salesforce.com/docs/analytics/sdk/guide/sdk-setup-auth-extended: a token that holds for more than three minutes is refused
+  certificate:
+    token_url: https://${settings.site}.my.salesforce.com/services/oauth2/token
+    as: grant
+    algorithm: RS256
+    audience: https://${settings.site}.my.salesforce.com
+    seconds: 180
+    account: { title: { en: User name of the account that the agents work as, de: "Benutzername des Kontos, mit dem die Agenten arbeiten" }, example: agents@example.com }
 rights_page: https://${settings.site}.my.salesforce.com/lightning/setup/ManageExternalClientApplication/home
 # there is one right for all data. What the account may see and change, down to a single field, says its profile over there
 rights:

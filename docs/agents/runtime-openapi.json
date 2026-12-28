@@ -4100,6 +4100,7 @@
                                 "enum": [
                                   "key",
                                   "program",
+                                  "certificate",
                                   "area",
                                   "person",
                                   "service_account"
@@ -6373,6 +6374,7 @@
                           "enum": [
                             "key",
                             "program",
+                            "certificate",
                             "area",
                             "person",
                             "service_account"

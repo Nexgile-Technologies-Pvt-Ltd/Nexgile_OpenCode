@@ -601,7 +601,7 @@ function tellsRights({ app, sign_in, acts_for }: OpenApp): boolean {
   if (typeof sign_in !== 'object' || acts_for) return false
   // what came with a consent is kept beside its tokens
   if ('person' in sign_in || 'area' in sign_in) return true
-  return 'oauth' in sign_in && app.sign_in.program?.told_in !== 'nowhere'
+  return 'oauth' in sign_in && (sign_in.oauth.signed ? app.sign_in.certificate : app.sign_in.program)?.told_in !== 'nowhere'
 }
 
 /** Which right is missing, and where somebody gives it. */

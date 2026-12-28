@@ -10,7 +10,7 @@ export interface FieldProblem {
 
 /** What is wrong with these fields for this system, each with its name. */
 export function fieldProblems({ name, settings = {}, addresses, sign_in }: Pick<AppDescription, 'name' | 'settings' | 'addresses' | 'sign_in'>, fields: Readonly<Record<string, string>>): FieldProblem[] {
-  const inAddress = new Set(referencesIn([addresses, sign_in.consent, sign_in.program, sign_in.service_account]).map(([, field]) => field))
+  const inAddress = new Set(referencesIn([addresses, sign_in.consent, sign_in.program, sign_in.certificate, sign_in.service_account]).map(([, field]) => field))
   const problems: FieldProblem[] = Object.keys(fields).filter((field) => !Object.hasOwn(settings, field)).map((field) => ({ field, message: `${name} has no such field.${Object.keys(settings).length === 0 ? ' It needs none.' : ` There ${Object.keys(settings).length === 1 ? 'is' : 'are'} ${Object.keys(settings).map((one) => `"${one}"`).join(', ')}.`}` }))
   for (const [field, { title, example, pattern = USUAL_SETTING }] of Object.entries(settings)) {
     const value = Object.hasOwn(fields, field) ? fields[field]! : undefined
@@ -22,26 +22,26 @@ export function fieldProblems({ name, settings = {}, addresses, sign_in }: Pick<
 }
 
 /**
- * How a connection signs in: with a key, as a program, with the account to which an administrator of the area agreed, with that of each person, or with
- * a service account that works in the name of the people on a list.
+ * How a connection signs in: with a key, as a program with a secret or with a certificate, with the account to which an administrator of the area
+ * agreed, with that of each person, or with a service account that works in the name of the people on a list.
  */
-export type SignInWay = 'key' | 'program' | 'area' | 'person' | 'service_account'
+export type SignInWay = 'key' | 'program' | 'certificate' | 'area' | 'person' | 'service_account'
 
 /** The ways that a system has, the one for most areas first. */
-export const waysOf = ({ sign_in: { key, program, consent, service_account } }: Pick<AppDescription, 'sign_in'>): SignInWay[] => [
-  ...(consent ? (['area', 'person'] as const) : []), ...(program ? (['program'] as const) : []), ...(key ? (['key'] as const) : []), ...(service_account ? (['service_account'] as const) : []),
+export const waysOf = ({ sign_in: { key, program, certificate, consent, service_account } }: Pick<AppDescription, 'sign_in'>): SignInWay[] => [
+  ...(consent ? (['area', 'person'] as const) : []), ...(program ? (['program'] as const) : []), ...(certificate ? (['certificate'] as const) : []), ...(key ? (['key'] as const) : []), ...(service_account ? (['service_account'] as const) : []),
 ]
 
 export interface ExampleSettings {
   app: string
-  sign_in: 'key' | Partial<Record<Exclude<SignInWay, 'key' | 'service_account'>, { client_id: string }>> | { service_account: { acts_for: string[] } }
+  sign_in: 'key' | Partial<Record<Exclude<SignInWay, 'key' | 'service_account'>, { client_id: string; user?: string }>> | { service_account: { acts_for: string[] } }
   fields?: Record<string, string>
 }
 
 /** Settings in the right form, to be filled in: each field with its example. Without a way, the one that needs the least before a first try. */
-export function exampleSettings({ id, sign_in, settings = {} }: Pick<AppDescription, 'id' | 'sign_in' | 'settings'>, way: SignInWay = sign_in.key ? 'key' : sign_in.program ? 'program' : 'person'): ExampleSettings {
+export function exampleSettings({ id, sign_in, settings = {} }: Pick<AppDescription, 'id' | 'sign_in' | 'settings'>, way: SignInWay = sign_in.key ? 'key' : sign_in.program ? 'program' : sign_in.certificate ? 'certificate' : 'person'): ExampleSettings {
   const fields = Object.entries(settings).map(([field, { example }]) => [field, example] as const)
-  return { app: id, sign_in: way === 'key' ? 'key' : way === 'service_account' ? { service_account: { acts_for: ['service-desk@example.com'] } } : { [way]: { client_id: 'the-id-of-your-program' } }, ...(fields.length > 0 && { fields: Object.fromEntries(fields) }) }
+  return { app: id, sign_in: way === 'key' ? 'key' : way === 'service_account' ? { service_account: { acts_for: ['service-desk@example.com'] } } : { [way]: { client_id: 'the-id-of-your-program', ...(way === 'certificate' && sign_in.certificate?.account && { user: sign_in.certificate.account.example }) } }, ...(fields.length > 0 && { fields: Object.fromEntries(fields) }) }
 }
 
 /**
@@ -49,7 +49,7 @@ export function exampleSettings({ id, sign_in, settings = {} }: Pick<AppDescript
  * company's own (`isExample`): before anybody has said the name of the site, its address can only be shown with an example.
  */
 export const setUpPage = (app: Pick<AppDescription, 'sign_in' | 'settings' | 'rights_page'>, way: SignInWay): PageThere =>
-  pageThere(app, (way === 'key' ? app.sign_in.key?.from : way === 'service_account' ? app.sign_in.service_account?.page : null) ?? app.rights_page)
+  pageThere(app, (way === 'key' ? app.sign_in.key?.from : way === 'service_account' ? app.sign_in.service_account?.page : way === 'certificate' ? app.sign_in.certificate?.page : null) ?? app.rights_page)
 export interface PageThere {
   address: string
   isExample: boolean
@@ -70,8 +70,8 @@ export function settingsText(app: Pick<AppDescription, 'id' | 'sign_in' | 'setti
     '  kind: app',
     '  settings:',
     `    app: ${app.id}`,
-    `    sign_in: ${sign_in === 'key' ? 'key' : 'service_account' in sign_in ? `{ service_account: { acts_for: [${sign_in.service_account.acts_for.join(', ')}] } }` : `{ ${way}: { client_id: the-id-of-your-program } }`}`,
+    `    sign_in: ${sign_in === 'key' ? 'key' : 'service_account' in sign_in ? `{ service_account: { acts_for: [${sign_in.service_account.acts_for.join(', ')}] } }` : `{ ${way}: { ${Object.entries(sign_in[way as keyof typeof sign_in]!).map(([field, value]) => `${field}: ${value}`).join(', ')} } }`}`,
     ...(lines.length > 0 ? ['    fields:', ...lines] : []),
-    `  secret: { env: ${name.toUpperCase().replaceAll('-', '_')}_${way === 'key' || way === 'service_account' ? 'KEY' : 'SECRET'} }`,
+    `  secret: { env: ${name.toUpperCase().replaceAll('-', '_')}_${way === 'key' || way === 'service_account' || way === 'certificate' ? 'KEY' : 'SECRET'} }`,
   ].join('\n')
 }

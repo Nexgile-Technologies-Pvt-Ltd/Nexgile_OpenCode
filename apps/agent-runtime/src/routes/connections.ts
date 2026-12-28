@@ -45,7 +45,7 @@ const Ready = z.object({
    * How it signs in: with a key, as a program, with the account of the area to which an administrator agreed, with the account of each person, or with
    * a service account that works in the name of the people on a list.
    */
-  way: z.enum(['key', 'program', 'area', 'person', 'service_account']),
+  way: z.enum(['key', 'program', 'certificate', 'area', 'person', 'service_account']),
   /** Null: nobody agrees for the area here. `none`: nobody has yet. `over`: it has ended, and somebody has to connect it again. */
   account: z.object({ state: z.enum(['none', 'ready', 'over', 'taken_back']), agreedBy: ChangedBy.nullable(), connectedAt: Time.nullable() }).nullable(),
   /** What the system said the last time it was asked. Null: nobody has asked since the connection is as it is now. */

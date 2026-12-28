@@ -29,7 +29,7 @@ export function SetUp({ app, taken }: { app: AppDescription; taken: readonly str
         ))}
       </fieldset>
       <ol className="list-decimal space-y-4 ps-5 text-label">
-        {way === 'service_account' ? <ServiceAccount app={app} /> : <InSystem app={app} way={way} />}
+        {way === 'service_account' ? <ServiceAccount app={app} /> : way === 'certificate' ? <Certificate app={app} /> : <InSystem app={app} way={way} />}
         <li className="space-y-2">
           <p>{t('connections.setUp.lines')}</p>
           <CopyText text={settingsText(app, { name, way })} name={t('connections.setUp')} label={t('connections.setUp.copy')} copied="connections.setUp.copied" notCopied="connections.setUp.copied.not" />
@@ -41,7 +41,7 @@ export function SetUp({ app, taken }: { app: AppDescription; taken: readonly str
 }
 
 /** What somebody does in the system before, with the page over there. */
-function InSystem({ app, way }: { app: AppDescription; way: Exclude<SignInWay, 'service_account'> }) {
+function InSystem({ app, way }: { app: AppDescription; way: Exclude<SignInWay, 'service_account' | 'certificate'> }) {
   const { t, language } = useTexts()
   const { address } = useConsole()
   const key = way === 'key' ? app.sign_in.key! : null
@@ -52,6 +52,28 @@ function InSystem({ app, way }: { app: AppDescription; way: Exclude<SignInWay, '
       </p>
       {(way === 'area' || way === 'person') && <code className="block rounded-md border px-3 py-2 font-mono text-mono-ui break-all select-all">{`${location.origin}${address.base}connect/callback`}</code>}
     </li>
+  )
+}
+
+/** Each system that takes a certificate takes an RSA key of this size. */
+const MAKES_BOTH = 'openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 365 -subj "/CN=agents" -keyout key.pem -out certificate.pem'
+
+/** The key stays with whoever looks after the Runtime, and the system gets only its certificate. */
+function Certificate({ app }: { app: AppDescription }) {
+  const { t, language } = useTexts()
+  const { account, certificate_as: names } = app.sign_in.certificate!
+  return (
+    <>
+      <li className="space-y-2">
+        <p className="break-words">{t('connections.setUp.certificate.make', { system: app.name })}</p>
+        <CopyText text={MAKES_BOTH} name={t('connections.setUp.certificate.make', { system: app.name })} label={t('connections.setUp.certificate.copy')} copied="connections.setUp.certificate.copied" notCopied="connections.setUp.copied.not" />
+        {names && <p className="break-words">{t('connections.setUp.certificate.both')}</p>}
+      </li>
+      <li className="break-words">
+        {t('connections.setUp.certificate.register', { system: app.name })} <PageOf app={app} page={setUpPage(app, 'certificate')} />
+      </li>
+      {account && <li className="break-words">{t('connections.setUp.certificate.account', { account: account.title[language] })}</li>}
+    </>
   )
 }
 

@@ -516,7 +516,7 @@ export interface ApiRoutes {
         ready?: {
           app: string
           system: string
-          way: "key" | "program" | "area" | "person" | "service_account"
+          way: "key" | "program" | "certificate" | "area" | "person" | "service_account"
           account: {
             state: "none" | "ready" | "over" | "taken_back"
             agreedBy: {
@@ -819,7 +819,7 @@ export interface ApiRoutes {
       ready?: {
         app: string
         system: string
-        way: "key" | "program" | "area" | "person" | "service_account"
+        way: "key" | "program" | "certificate" | "area" | "person" | "service_account"
         account: {
           state: "none" | "ready" | "over" | "taken_back"
           agreedBy: {

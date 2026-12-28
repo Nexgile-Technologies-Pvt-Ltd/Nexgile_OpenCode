@@ -16,6 +16,10 @@ test('the example is taken as it is', () => {
   expect(said(() => {})).toBe('taken')
 })
 
+function withCertificate(app: Record<string, any>, as: 'client' | 'grant'): Record<string, any> {
+  app.sign_in.certificate = { token_url: 'https://todoist.com/oauth/token', as, algorithm: 'RS256' }
+  return app.sign_in.certificate
+}
 function withLook(a: Record<string, any>): void {
   Object.assign(a.actions['finish-task'], { repeat: 'look', look: { request: { method: 'GET', path: '/tasks', query: { mark: '${run.attempt}' } }, answer: { list: 'results' } } })
   a.actions['finish-task'].request.body = { mark: '${run.attempt}' }
@@ -119,6 +123,11 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a name that is any text', (a) => { delete withServiceAccount(a).actions['read-task'].input.properties.person.format }, 'a text with "format: email"'],
   ['a name that has to be there', (a) => { withServiceAccount(a).actions['read-task'].input.required.push('person') }, 'that can be left out'],
   ['a service account whose key goes out without encryption', (a) => { withServiceAccount(a).sign_in.service_account.token_url = 'http://oauth2.todoist.com/token' }, 'Write a full address that begins with "https:".'],
+  ['a certificate for an account that nobody describes', (a) => { withCertificate(a, 'grant') }, 'so say with "account" what it is called'],
+  ['a certificate of a program that works as itself, with an account', (a) => { withCertificate(a, 'client').account = { title: { en: 'Account', de: 'Konto' }, example: 'mia' } }, 'A "client" has none.'],
+  ['a certificate with an address without encryption', (a) => { withCertificate(a, 'client').token_url = 'http://todoist.com/token' }, 'Write a full address that begins with "https:".'],
+  ['a certificate for the site of nobody', (a) => { withCertificate(a, 'client').audience = 'https://${settings.site}.todoist.com' }, '"settings" has no field "site".'],
+  ['a secret of a program that has a certificate in place of one', (a) => { delete a.sign_in.consent; withCertificate(a, 'client') }, 'so there is no such secret. Write "own".'],
   ['a version that is a number', (a) => { a.actions['read-task'].version = 1 }, 'actions.read-task.version'],
   ['the same version twice', (a) => { a.older = { 'read-task': [a.actions['read-task']] } }, 'Two of its versions have the same number.'],
   ['a field that nobody knows', (a) => { a.actions['read-task'].retries = 3 }, 'Unrecognized key'],
@@ -130,6 +139,8 @@ test.each(REFUSED)('refuses %s', (_, change, words) => {
 
 const TAKEN: Array<[string, Change]> = [
   ['a service account', (a) => { withServiceAccount(a) }],
+  ['a certificate of a program that works as itself', (a) => { withCertificate(a, 'client') }],
+  ['a certificate for one account', (a) => { withCertificate(a, 'grant').account = { title: { en: 'Account', de: 'Konto' }, example: 'mia' } }],
   ['a read that searches with POST', (a) => { a.actions['read-task'].request = { method: 'POST', path: '/search', body: { task: '${input.task}' } } }],
   ['an address with a setting', (a) => { a.settings = { site: { title: { en: 'Site', de: 'Seite' }, example: 'acme' } }; a.addresses.api = 'https://${settings.site}.example.com/api' }],
   ['a function in place of a request', (a) => { delete a.actions['find-tasks'].request; delete a.actions['find-tasks'].answer.next; delete a.actions['find-tasks'].answer.size; a.actions['find-tasks'].code = 'find' }],

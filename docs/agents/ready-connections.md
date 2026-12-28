@@ -43,7 +43,7 @@ areas:
 | Setting | What it says |
 | --- | --- |
 | `app` | The system, by its id in the catalogue. The package names the same one. Otherwise nothing is called |
-| `sign_in` | `key`: with a key or a token, which is the `secret`. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ area: { client_id } }`: [an administrator agrees once for the area](#one-account-for-the-area) on a page of the system. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once. For these two the `secret` is again the one of the program. `{ service_account: { acts_for: [...] } }`: [a service account that works for the people on a list](#a-service-account-for-the-people-on-a-list), and the `secret` is the file with its key |
+| `sign_in` | `key`: with a key or a token, which is the `secret`. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ certificate: { client_id } }`: [the same with a certificate](#a-certificate-in-place-of-a-secret), and the `secret` is its private key. `{ area: { client_id } }`: [an administrator agrees once for the area](#one-account-for-the-area) on a page of the system. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once. For these two the `secret` is again the one of the program. `{ service_account: { acts_for: [...] } }`: [a service account that works for the people on a list](#a-service-account-for-the-people-on-a-list), and the `secret` is the file with its key |
 | `actions` | The only actions that this area allows, whatever a package wants. Persons are asked for the rights of these actions and no others. Without it, all are allowed |
 | `starts` | The only starts that this area allows. When `actions` is there and `starts` is not, none is allowed |
 | `only` | Which values a field may have, for the fields of an action that the description names under `bounds`, and for those of a start that it names under `only` |
@@ -74,6 +74,24 @@ With `sign_in: { area: … }` everything that the area does over there happens w
 | The system or the `client_id` in the settings is another one | Somebody agreed to something else, so the account has to be connected again |
 
 The tokens lie encrypted in the table `area_access`, bound to the area and the connection. No route, no log and no record has them. The record of the area says who connected the account and who took it back (`connection.account_connected`, `connection.account_taken_back`).
+
+### A certificate in place of a secret
+
+With `sign_in: { certificate: … }` the area signs in as a program too. The Runtime signs a statement with its own key, and the system checks it with the certificate that an administrator has entered over there (RFC 7523). So nothing goes over the line that somebody could use again.
+
+```yaml
+sign_in:
+  certificate:
+    client_id: the-id-of-your-program
+    user: agents@example.com               # only where the program works as one account, such as Salesforce
+secret: { file: /run/secrets/crm-key }     # or { env: CRM_KEY }
+```
+
+1. Make a key and its certificate: `openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 365 -subj "/CN=agents" -keyout key.pem -out certificate.pem`.
+2. Give the certificate to the program over there. The key stays with the Runtime.
+3. Before the certificate ends, make the next pair, enter its certificate beside the first one, and then give the Runtime the new key. A system that knows the key by its certificate needs both files as the `secret`, one behind the other. The page of the system in the Console says so.
+
+Each statement holds for some minutes and is used once. The access that it brings is kept in the memory of the Runtime, used for many calls, and asked for again before it ends.
 
 ### A service account for the people on a list
 
@@ -217,13 +235,14 @@ An address can hold a field that an administrator fills in: `https://${settings.
 
 ### Sign-in and rights
 
-`sign_in` has one or more of four ways:
+`sign_in` has one or more of five ways:
 
 | Way | When |
 | --- | --- |
 | `key` | An administrator pastes a key or a token. `as` says how it goes over the line: `bearer`, `{ header: X-Api-Key }`, `{ basic: "${settings.mail}" }` for a key that is the password, or `user` for a key that stands in the place of the name |
 | `consent` | A person agrees on a page of the system (OAuth 2.0 with PKCE). This connects each person, and also one account that belongs to the area |
 | `program` | The area signs in as a program, without a person (client credentials). `asks_rights: true`: the rights of the actions are asked for with the token; without it, whoever registers the program gives them to it |
+| `certificate` | The same, with a statement that the key of the program has signed (RFC 7523). `as: client`: it stands for the secret of the program. `as: grant`: it is the permission itself, for one `account`, which the settings call `user`. `algorithm`, `certificate_as`, `audience` and `seconds` say what the system wants to read in it |
 | `service_account` | A program works in the name of people whom the settings list (a signed grant, RFC 7523). `person` names the field that says in whose name: every action and every start has it, as a text with `format: email` that can be left out. `from` is the page about making its key, and `page` the one where an administrator enters its rights |
 
 `rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too.

@@ -64,7 +64,9 @@ describe('signing in', () => {
     const { body } = await signed()
     expect(body.refresh_token).toBeUndefined()
     expect((await api('/services/oauth2/userinfo', 'GET', undefined, {}, body.access_token)).body.email).toBe('editor@acme.test')
-    for (const [claims, by, error] of [[{ iss: 'x' }, key, 'invalid_client_id'], [{ aud: `https://${HOST}` }, key, 'invalid_grant'], [{ sub: 'owner@globex.test' }, key, 'invalid_grant'], [{ exp: seconds - 181 }, key, 'invalid_grant'], [{ exp: seconds + 3_600 }, key, 'invalid_grant'], [{}, other, 'invalid_grant']] as const) expect(await signed(claims, by)).toMatchObject({ status: 400, body: { error } })
+    // the address of the company is as good as the one where everybody signs in
+    expect((await signed({ aud: `https://${HOST}` })).status).toBe(200)
+    for (const [claims, by, error] of [[{ iss: 'x' }, key, 'invalid_client_id'], [{ aud: 'https://other.my.salesforce.com' }, key, 'invalid_grant'], [{ sub: 'owner@globex.test' }, key, 'invalid_grant'], [{ exp: seconds - 181 }, key, 'invalid_grant'], [{ exp: seconds + 3_600 }, key, 'invalid_grant'], [{}, other, 'invalid_grant']] as const) expect(await signed(claims, by)).toMatchObject({ status: 400, body: { error } })
   })
   it('the calls of a day end, and begin again a day later', async () => {
     await apps.do('salesforce', 'day', { calls: 1 })

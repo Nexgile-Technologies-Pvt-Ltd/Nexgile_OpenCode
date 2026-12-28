@@ -226,6 +226,24 @@ test('a person connects an account of their own, and nobody without the role can
   await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeFocused()
 })
 
+test('a program with a certificate: the command that makes it, whose certificate goes where, and the lines with the account', async ({ page, context, bench }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await asAdministrator(bench, context, 'hatchery')
+  await open(page, bench, 'hatchery', '?system=salesforce')
+  await main(page).getByRole('link', { name: 'Set up a connection' }).click()
+  const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
+  await setUp.getByRole('radio', { name: /shows a certificate/ }).check()
+  await expect(setUp).not.toContainText('/connect/callback')
+  await setUp.getByRole('button', { name: 'Copy the command' }).click()
+  await expect(voice(page)).toContainText('The command is copied.')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^openssl req -x509 /)
+  await expect(setUp).toContainText('The lines below need this account: User name of the account that the agents work as.')
+  await setUp.getByRole('button', { name: 'Copy the lines' }).click()
+  await expect(voice(page)).toContainText('The lines are copied.')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('salesforce:\n  kind: app\n  settings:\n    app: salesforce\n    sign_in: { certificate: { client_id: the-id-of-your-program, user: agents@example.com } }\n    fields:\n      site: "acme"\n  secret: { env: SALESFORCE_KEY }')
+  await looksRight(page)
+})
+
 test('an area without a connection to the system gets the lines for its settings, and somebody else the words of a request', async ({ page, context, bench }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await asAdministrator(bench, context, 'hatchery')

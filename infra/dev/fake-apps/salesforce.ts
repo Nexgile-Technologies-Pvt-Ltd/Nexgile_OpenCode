@@ -461,7 +461,7 @@ export function createSalesforce(around: Around): AppService {
     if (!jwt) return no('invalid_grant', 'invalid assertion')
     if (jwt.claims.iss !== DEV_SALESFORCE.clientId) return no('invalid_client_id', 'client identifier invalid')
     if (jwt.header.alg !== 'RS256' || !certificates.some((key) => signedBy(jwt, key))) return no('invalid_grant', 'invalid assertion')
-    if (jwt.claims.aud !== `https://${LOGIN}`) return no('invalid_grant', 'audience is invalid')
+    if (jwt.claims.aud !== `https://${LOGIN}` && jwt.claims.aud !== `https://${HOST}`) return no('invalid_grant', 'audience is invalid')
     const [ends, seconds] = [Number(jwt.claims.exp), now().getTime() / 1000]
     if (!(ends > seconds - 180) || ends > seconds + 360) return no('invalid_grant', 'assertion has expired, or its end is too far away')
     const person = USERS.find(({ email }) => email === jwt.claims.sub)
@@ -523,7 +523,7 @@ export function createSalesforce(around: Around): AppService {
       ...Object.fromEntries(([['cases', 'Case'], ['contacts', 'Contact'], ['accounts', 'Account'], ['leads', 'Lead'], ['opportunities', 'Opportunity'], ['tasks', 'Task'], ['machines', 'Machine__c'], ['comments', 'CaseComment'], ['emails', 'EmailMessage'], ['files', 'ContentVersion'], ['links', 'ContentDocumentLink']] as const).map(([name, kind]) => [name, [...rows.get(kind)!.values()].map((row) => Object.fromEntries([...row].filter(([, value]) => value !== null)))])),
       mails, users: Object.fromEntries(USERS.map((person) => [person.key, userId(person)])), queues: Object.fromEntries(QUEUES.map(([name]) => [name, queueId(name)])), calls_today: day.used, hidden: [...hidden].filter((one) => !one.endsWith('/Case.Margin__c')), sign_ins: signIn.state(),
     }),
-    signIns: () => ({ site: DEV_SALESFORCE.site, ...signIn.signIns(), 'with a certificate': `POST /_dev/salesforce/certificate gives its key; audience https://${LOGIN}, user: the mail address of a person` }),
+    signIns: () => ({ site: DEV_SALESFORCE.site, ...signIn.signIns(), 'with a certificate': `POST /_dev/salesforce/certificate gives its key; audience https://${LOGIN} or https://${HOST}, user: the mail address of a person` }),
     guide: {
       follows: [`${DOCS}/platform/api-rest/guide/errorcodes.html`, `${DOCS}/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select.htm`, `${DOCS}/platform/api-rest/guide/resources-sobject-describe.html`, `${DOCS}/platform/api-rest/guide/resources-sobject-retrieve-patch.html`, `${DOCS}/platform/user-interface/references/user-interface`, `${DOCS}/atlas.en-us.api_action.meta/api_action/actions_obj_email_simple.htm`, `${DOCS}/platform/object-reference/references/standard-objects/object-case.html`, 'https://help.salesforce.com/s/articleView?id=sf.remoteaccess_oauth_jwt_flow.htm'],
       read: '2026-12-28',

@@ -68,6 +68,21 @@ const ServiceAccountSchema = z.strictObject({
   from: link.describe('How an administrator makes one.'),
   page: link.describe('Where an administrator enters what it may do in the name of people.'),
 })
+/** A program shows who it is with a token that its own key has signed, so no secret goes over the line (RFC 7523). The system knows the certificate of this key. */
+const CertificateSignInSchema = z
+  .strictObject({
+    token_url: address,
+    as: z.enum(['client', 'grant']).describe('"client": the token stands for the secret of the program. "grant": the token is the permission itself, for one account that an administrator has allowed over there.'),
+    algorithm: z.enum(['RS256', 'PS256', 'ES256']),
+    certificate_as: z.enum(['x5t', 'x5t#S256', 'x5c']).describe('How the token names the certificate, for a system that finds the key by it.').optional(),
+    audience: address.describe('For whom the token is. Without it, for the address that gives the access.').optional(),
+    seconds: z.int().min(30).max(3600).describe('How long the token holds, for a system that takes no longer ones.').optional(),
+    account: z.strictObject({ title: WordsSchema, example: line(200) }).describe('Only for "grant": what the settings call the account, as "user".').optional(),
+    scope: line(500).optional(),
+    told_in: z.enum(['scope', 'nowhere']).optional(),
+    page: link.describe('Where an administrator gives the certificate to the program, when this is another page than "rights_page".').optional(),
+  })
+  .refine(({ as, account }) => (as === 'grant') === (account !== undefined), { error: 'A "grant" is for an account, so say with "account" what it is called. A "client" has none.', path: ['account'] })
 
 const RightSchema = z.strictObject({
   title: WordsSchema,
@@ -277,7 +292,7 @@ export const AppDescriptionSchema = z
       .describe('What stands in every request, such as the version of the API: { Example-Version: "2" }. A request that says the same header itself counts.')
       .optional(),
     pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
-    sign_in: z.strictObject({ key: KeySignInSchema.optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program" or "service_account".' }),
+    sign_in: z.strictObject({ key: KeySignInSchema.optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), certificate: CertificateSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program", "certificate" or "service_account".' }),
     rights: z.record(line(500), RightSchema),
     /** Where an administrator of that system gives a right. `{client}` is the id of the program. */
     rights_page: link,
