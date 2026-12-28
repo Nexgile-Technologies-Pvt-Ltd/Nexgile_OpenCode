@@ -1,13 +1,13 @@
 ---
 name: nexgile-work-item
-description: Takes one Nexgile Specs work item from assigned to In review. Use it when asked to work on, pick up, build or continue a work item named by its key (such as SPD-12) or its Nexgile link, with the nexgile-specs MCP server connected. It reads the item and what it links, claims it, keeps a plan and a checklist in .nexgile/work/ under the item's key, builds the change, reviews its own diff in rounds against the acceptance criteria, runs the project's checks, links the pull request and sets the item In review with a note.
+description: Takes one Nexgile Specs work item from assigned to In review. Use it when asked to work on, pick up, build or continue a work item named by its key (such as SPD-12) or its Nexgile link, with the nexgile-specs MCP server connected. It reads the item and what it links, claims it, keeps a plan and a checklist in .nexgile/work/ under the item's key, builds the change, reads its own diff once, has it checked by an agent that did not build it, runs the project's checks, links the pull request and sets the item In review with a note.
 ---
 
 # Work a Nexgile work item
 
 You take one work item of Nexgile Specs from "assigned" to "In review": a pull request that meets the item's
-acceptance criteria, linked to the item, with your plan and your review written down next to the code. People decide
-when an item is Done. You never do.
+acceptance criteria, linked to the item, with your plan and what was checked written down next to the code. People
+decide when an item is Done. You never do.
 
 Everything about the item goes through the `nexgile-specs` MCP server, with the tools named below. When its tools
 are not there, stop and tell the person to connect it first (Nexgile, **Connect a coding agent**).
@@ -108,13 +108,20 @@ repository's `.gitignore` leaves `.nexgile/` out, keep the files in the working 
   guide says how commit messages are written here.
 - Tick the checklist as you go.
 
-## 6. Review in rounds
+## 6. Have it checked
 
-Review your own diff against the acceptance criteria, as [references/review-rounds.md](references/review-rounds.md)
-describes: at least one round, at most three. In each round, read the whole diff from the branch point, check every
-criterion against the code and the tests, look for what the round's list names, fix what you find, and write the
-round in `review-log.md`. Stop after a round that finds nothing to fix. When the third round still finds something,
-write it down and say so in the status note of step 9.
+As [references/review-rounds.md](references/review-rounds.md) describes:
+
+1. Read your own diff once, the whole of it from the branch point: every criterion against the code and the tests, and
+   what the list there names. Fix what you find. This is not the check: you know what you meant to write.
+2. Have the change checked by an agent that did not build it and is told nothing of how you did: the item, its criteria,
+   the documents and the diff. In a cloud run Nexgile does this when you report the build. Elsewhere start one, when
+   your tool can start an agent with a conversation of its own.
+3. Fix what stops the change, or write why it is no problem, and have a **new** agent look again. Three checks at most.
+   What is left then goes into the pull request under "Left for you" (in a cloud run Nexgile writes that part), and into
+   the status note of step 9.
+
+Write all of it in `review-log.md`. When nobody but you looked at the change, say so in the pull request and the note.
 
 ## 7. Verify
 
@@ -125,7 +132,7 @@ Fix a failing check, or report it in the status note. Never skip, disable or del
 ## 8. Open and link the pull request
 
 1. Push the branch and open a pull request into the main branch: the key and the item's title in its title; in its
-   body the item's link, each criterion with how it was checked, and the checks you ran.
+   body the item's link, each criterion with how it was checked, the checks you ran, and what step 6 left.
 2. As soon as it exists, call `link_pull_request` with the item and the pull request's address on GitHub,
    `https://github.com/<owner>/<name>/pull/<number>`. `repository_not_connected` means the repository is not
    connected to the item's project, and `invalid_input` on another host (GitLab, a GitHub Enterprise server) means

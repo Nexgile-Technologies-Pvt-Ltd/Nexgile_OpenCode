@@ -126,7 +126,7 @@ test('what a run says, in the item and on its page, whatever became of it', asyn
           { weight: 'should', rule: 'Names of days', text: 'A week is not named. <img src=x onerror=alert(1)>' },
         ], more: 2 }),
       }),
-      inBox: ['After 3 checks one finding is left for you.', 'See what was done'],
+      inBox: ['Second agent checks: Something that the second agent found is left for you.', 'See what was done'],
       onPage: ['3 rounds', 'After 3 checks one finding is left for you.', 'Left for you', 'Put right before you merge, "Done when" line 3', 'The server answers 500: the basket is gone.', 'src/basket/merge.ts:41', 'Should be put right, Names of days', '<img src=x', '2 more had no room here.', 'Read pull request 219'],
     },
     {

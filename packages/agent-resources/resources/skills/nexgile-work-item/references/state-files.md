@@ -47,7 +47,8 @@ Branch: <branch>
 - [ ] Plan written
 - [ ] <one line per step of the approach>
 - [ ] Criterion 1: <criterion, short>
-- [ ] Review round 1
+- [ ] Read my own diff once
+- [ ] Checked by an agent that did not build it: check 1
 - [ ] Check: `<command>`: <result>
 - [ ] Pull request opened: <address>
 - [ ] Pull request linked to the item
@@ -85,7 +86,7 @@ why, after the text: `- [ ] Check: bun test (fails: the fixture server needs Doc
 ```markdown
 # <KEY> review log
 
-## Round 1
+## Read once, by the builder
 
 Diff: <branch point>..<commit>, <n> files
 
@@ -97,10 +98,16 @@ Findings:
 
 - <What is wrong or missing, and the fix (commit), or "none".>
 
-## Round 2
+## Check 1, by an agent that did not build it
+
+Diff: <branch point>..<commit>, <n> files
+
+- stops, criterion 2, <file>:<line>: <what is wrong, and how it shows>. <The fix (commit), or "not a problem because …".>
+
+## Check 2
 
 ...
 ```
 
-`<commit>` is the last commit the round read, written once when the round is done. Commits made after it, such as the
+`<commit>` is the last commit that was read, written once when that reading is done. Commits made after it, such as the
 one that adds this log, do not change it: never amend the line to name them.
