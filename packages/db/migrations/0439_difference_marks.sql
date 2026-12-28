@@ -6,7 +6,7 @@
 -- document has to change), or its thread was removed.
 --
 -- Expand only: a nullable column, metadata only, with a foreign key that is checked after it is there. The release before this one neither
--- reads nor writes it. Its index is in 0439.
+-- reads nor writes it. Its index is in 0440.
 alter table drift_difference_places add column thread_id uuid;
 alter table drift_difference_places
   add constraint drift_difference_places_thread_fk foreign key (org_id, thread_id) references spec_comment_threads (org_id, id) on delete set null (thread_id) not valid;
