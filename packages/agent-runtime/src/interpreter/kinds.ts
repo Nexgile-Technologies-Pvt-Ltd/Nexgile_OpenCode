@@ -5,7 +5,7 @@ import {
 } from '@nexgile/agent-spec/schema'
 import { sizeOf } from '@nexgile/agent-spec/expr'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
-import { type AgentStepResult, type ChatAnswer, memoryProblem, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
+import { type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import { type ActionRequest, approvalSignal, busyPauseMs, type Json, type JsonObject, LONGEST_BUSY_MS, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, TOO_MANY_CALLS, workerSignal } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
@@ -15,7 +15,7 @@ import { formProblem } from '../people/form.ts'
 import { untilContinued } from '../stops/index.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { subjectOf } from './case-name.ts'
-import { type ChatBefore, type ChatTurns, chatTurnOf } from './chat-turn.ts'
+import { type ChatBefore, type ChatTurn, type ChatTurns, chatTurnOf } from './chat-turn.ts'
 import { lengthOf } from './checked.ts'
 import { holdsSigns, knownValues } from './hidden.ts'
 import { stopThatCounts } from './next.ts'
@@ -214,7 +214,7 @@ async function wordsOfFunction(run: WorkflowRun, message: string, signal: AbortS
 
 /** Failures of an agent that a second attempt would only meet again, or must not. */
 const FINAL_FOR_AGENTS: ReadonlySet<string> = new Set([
-  'content_refused', 'action_unknown', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'step_too_large', 'filtered', 'in_circles', 'not_known',
+  'content_refused', 'action_unknown', 'not_wanted', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'step_too_large', 'filtered', 'in_circles', 'not_known',
 ])
 
 /**
@@ -230,11 +230,20 @@ async function mustFit(run: WorkflowRun, input: Read<JsonObject>, takes: ObjectD
 
 /** An agent works on its task until it has an answer. Its models and its tools are durable steps of their own. */
 async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
+  const turn = chatTurnOf(run.start)
+  const reader = turn ? chatsOf(run).reader?.(run.scope) : undefined
+  try {
+    return await agentUntilDone(run, work, turn, reader)
+  } finally {
+    reader?.leaves()
+  }
+}
+
+/** `turn`: in a conversation it works on what the person says, and nobody gives it an input. */
+async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: ChatTurn | null, reader: AnswerReader | undefined): Promise<Done> {
   const { step, name, frame } = work
   const { ctx, services, scope, start } = run
   const takes = run.checked.pkg.agents[step.agent]!.input
-  // in a conversation it works on what the person says, and nobody gives it an input
-  const turn = chatTurnOf(start)
   const input = turn ? { value: {}, rests: [] } : run.input(work, takes)
   const begun = await run.first(work, input, async (): Promise<{ retries: number; waitsForRepair: ToRepair[]; before: ChatBefore | null }> => {
     if (turn) return { retries: ctx.retries, waitsForRepair: [], before: await chatsOf(run).before(scope, turn) }
@@ -262,10 +271,17 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
     const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, ...run.seen(rests), startedAt: start.startedAt, ...(start.trial?.model !== undefined && { model: start.trial.model }) })
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
-    const result = await runAgentStep({ ...request, ...(words && { chat: words.message, files: words.files, isWatched: true }), budgets, until: frame.deadline, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
+    const result = await runAgentStep({ ...request, ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), budgets, until: frame.deadline, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
     if (result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
     if (result.kind === 'failed') failures++
+    if (result.kind === 'failed' && result.code === 'not_wanted') {
+      await run.durable(`${key}@stopped`, async () => {
+        await chatsOf(run).answer(scope, turn!, { answer: null, tokens: result.use.tokens })
+        await chatsOf(run).stopped?.(scope)
+        return null
+      })
+    }
     const seen = retries
     const kept = await run.durable(`${key}@end`, async () => {
       const said = turn && (await chatsOf(run).answer(scope, turn, { answer: result.kind === 'done' ? (result.output as unknown as ChatAnswer) : null, tokens: result.use.tokens }))

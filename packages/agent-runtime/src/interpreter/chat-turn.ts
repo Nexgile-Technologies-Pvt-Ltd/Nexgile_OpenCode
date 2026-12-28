@@ -4,7 +4,7 @@
  * run nor in its steps.
  */
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
-import type { ChatAnswer, ChatMessage, InputFile } from '../agent-step/index.ts'
+import type { AnswerReader, ChatAnswer, ChatMessage, InputFile } from '../agent-step/index.ts'
 import type { Json, JsonObject, RunScope } from '../contracts/index.ts'
 import type { HeldBudget, RunStart } from './services.ts'
 
@@ -24,7 +24,7 @@ export interface ChatTurn {
 /** What the agent hears of before the message, chosen once at the beginning of the answer. */
 export type ChatBefore = {
   /** The messages before this one of which it reads the words, and how each of them ended. */
-  turns: Array<{ number: number; end: 'answered' | 'waits' | 'none' }>
+  turns: Array<{ number: number; end: 'answered' | 'waits' | 'stopped' | 'none' }>
   /** Earlier messages have no room. */
   isCut: boolean
   /** What the answers among them rest on, and so what the next answer and its actions rest on too. */
@@ -51,6 +51,16 @@ export interface ChatTurns {
    * - Cancel: a conversation that was deleted takes no answer.
    */
   answer(scope: RunScope, turn: ChatTurn, given: { answer: ChatAnswer | null; tokens: number }): Promise<Json>
+  /** Whoever reads the answer while it is written (CHT-2). Without it, nobody does. `leaves`: the run goes on without it, or not here. */
+  reader?(scope: RunScope): AnswerReader & { leaves(): void }
+  /**
+   * The person has stopped the answer, and nothing works on it any more: ends the run.
+   *
+   * - Repeat: a run that is over stays as it is.
+   * - Restart: somebody ends the run of a stopped answer in any case, a few seconds later.
+   * - Cancel: the run is canceled by this itself.
+   */
+  stopped?(scope: RunScope): Promise<void>
 }
 
 /** Null: the run belongs to a workflow of the package. */

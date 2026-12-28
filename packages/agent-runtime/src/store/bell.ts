@@ -1,14 +1,17 @@
 /**
- * What the programs of one database tell each other about workers: something was asked, or has ended. It only wakes who waits, and each
- * looks into the database then. Behind a pooler that cannot listen, and when a message was lost, the look every two seconds is enough.
+ * What the programs of one database tell each other on a channel. It only wakes who waits, and each looks into the database then. Behind a
+ * pooler that cannot listen, and when a message was lost, the look from time to time is enough.
  */
-import { Ear } from '../store/ear.ts'
-import { WORKERS_CHANNEL } from '../store/index.ts'
+import { Ear } from './ear.ts'
 
 export interface BellDeps {
   databaseUrl: string
-  /** How long after one look the next one begins. */
+  /** Its name in `pg_stat_activity`. */
+  name: string
+  channel: string
+  /** How long after one look the next one begins. `alone`: while it cannot listen. Left out: the same. */
   lookEveryMs: number
+  aloneEveryMs?: number
   /** What another program or this one said. */
   heard(message: unknown): void
   /** Looks for everything that somebody waits for. */
@@ -24,8 +27,8 @@ export class Bell {
   constructor(private readonly deps: BellDeps) {
     this.ear = new Ear({
       databaseUrl: deps.databaseUrl,
-      name: 'agent-workers',
-      channel: WORKERS_CHANNEL,
+      name: deps.name,
+      channel: deps.channel,
       heard: (payload) => {
         try {
           deps.heard(JSON.parse(payload ?? 'null'))
@@ -44,7 +47,9 @@ export class Bell {
     // one without the other: behind a pooler that cannot listen, the look is what is left. What fails is tried again by the next one
     await this.deps.look().catch(() => {})
     await this.ear.listen().catch(() => {})
-    if (!this.isStopped) this.timer = setTimeout(() => (this.looking = this.next()), this.deps.lookEveryMs)
+    if (this.isStopped) return
+    const { lookEveryMs, aloneEveryMs = lookEveryMs } = this.deps
+    this.timer = setTimeout(() => (this.looking = this.next()), this.ear.isListening ? lookEveryMs : aloneEveryMs)
   }
 
   async stop(): Promise<void> {

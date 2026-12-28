@@ -72,7 +72,7 @@ export class ScriptedModel implements ModelClient {
     const place = request.messages.filter(({ role }) => role === 'assistant').length
     const next = typeof this.script === 'function' ? this.script : this.script[place]
     if (next === undefined) throw new Error(`The script of the made-up model has no answer ${place + 1}`)
-    const said = typeof next === 'function' ? await untilAborted(Promise.resolve(next(structuredClone(request), place, signal)), signal) : next
+    const said = typeof next === 'function' ? await this.think(() => next(structuredClone(request), place, signal), signal, watch) : next
     if (typeof said === 'object' && 'fails' in said) {
       const { fails: code, message = `Made up: ${code}.`, retryAfterMs = null } = said
       return this.failed(code, message, retryAfterMs)
@@ -113,9 +113,20 @@ export class ScriptedModel implements ModelClient {
     return { kind: 'failed', code, message, retryAfterMs, model: NAME, usage: null, costUsd: '0', tries: [{ connection: NAME.connection, model: NAME.model, failure: code }] }
   }
 
+  /** What the script says to this request. Nothing yet, when whoever reads it wants no more before that. */
+  private async think(next: () => ScriptedAnswer | Promise<ScriptedAnswer>, signal?: AbortSignal, watch?: ModelWatch): Promise<ScriptedAnswer> {
+    try {
+      return await untilAborted(Promise.resolve(next()), endOf(signal, watch))
+    } catch (error) {
+      signal?.throwIfAborted()
+      if (!watch?.enough.aborted) throw error
+      return ''
+    }
+  }
+
   /** `isEnough`: whoever reads it wanted no more. */
   private async write(pieces: ReadonlyArray<string | ((signal?: AbortSignal) => unknown)>, everyMs: number | undefined, signal?: AbortSignal, watch?: ModelWatch): Promise<{ text: string; isEnough: boolean }> {
-    const ends = AbortSignal.any([signal, watch?.enough].filter((one) => one !== undefined))
+    const ends = endOf(signal, watch)
     let text = ''
     try {
       for (const piece of pieces) {
@@ -127,7 +138,7 @@ export class ScriptedModel implements ModelClient {
           if (everyMs !== undefined) await untilAborted(Bun.sleep(everyMs), ends)
         }
       }
-      return { text, isEnough: false }
+      return { text, isEnough: watch?.enough.aborted ?? false }
     } catch (error) {
       signal?.throwIfAborted()
       if (!watch?.enough.aborted) throw error
@@ -140,9 +151,11 @@ export class ScriptedModel implements ModelClient {
   }
 }
 
-function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return work
+const endOf = (signal?: AbortSignal, watch?: ModelWatch): AbortSignal => AbortSignal.any([signal, watch?.enough].filter((one) => one !== undefined))
+
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason)
     const end = () => reject(signal.reason)
     signal.addEventListener('abort', end, { once: true })
     void work.then(resolve, reject).finally(() => signal.removeEventListener('abort', end))

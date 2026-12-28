@@ -43,7 +43,7 @@ import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './h
 import { MOST_FILES, MOST_OF_A_FILE, MOST_OF_ALL_FILES, textOfFile } from './input-files.ts'
 import { asMoney, emptyUse, moneyToBillionths, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { type AnswerReader, betweenParts, LiveAnswer } from './live-answer.ts'
-import { callModel, type Watch } from './model-step.ts'
+import { callModel, type ModelStepResult, type Watch } from './model-step.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
 import { askRule, readSkill, type StepRule } from './own-tools.ts'
 import { buildFirstMessage, buildInstructions, chatMessage, type SourceText } from './prompt.ts'
@@ -312,10 +312,6 @@ class AgentStep {
     const answered = await this.ask(`${this.request.key}/model-${++this.modelCalls}`, this.modelRequest(), this.counted, mostCalls, true)
     if (answered === null) return null
     const { ended, message, usage } = answered
-    if (ended === 'enough') {
-      this.ending = NOT_WANTED
-      return null
-    }
     const toolCalls = withUniqueCallIds(message.toolCalls, this.callIds)
     for (const call of toolCalls) this.callIds.add(call.callId)
     const answer: Answer = { ...message, toolCalls }
@@ -353,9 +349,9 @@ class AgentStep {
   }
 
   /** One call of the model with everything around it. Null: the step is over, and `ending` says why. */
-  private async ask(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, mostCalls: number, isAnswer = false): Promise<Extract<ModelAnswer, { kind: 'answer' }> | null> {
+  private async ask(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, mostCalls: number, isAnswer = false): Promise<Extract<ModelStepResult, { kind: 'answered' }>['answer'] | null> {
     const { ctx, models, stops, content, questions, budgets } = this.services
-    const { agent, scope, workflowId, until = null, waitsForModel = false, waitsForRepair = [], calledBy } = this.request
+    const { agent, scope, workflowId, until = null, waitsForModel = false, waitsForRepair = [], calledBy, chat, reader } = this.request
     const result = await callModel({
       ctx,
       models,
@@ -377,13 +373,17 @@ class AgentStep {
       waitsForModel,
       waitsForRepair,
       isWatched: this.request.isWatched === true,
-      ...(isAnswer && this.request.chat && this.request.reader && { watch: () => this.watch(this.request.reader!) }),
+      ...(reader && { watch: () => (isAnswer && chat ? this.watch(reader) : quietWatch(reader)) }),
       use: this.use,
       counted,
       report: (callKey, answer, note) => this.recordCall(callKey, answer, note),
     })
     if (result.kind === 'answered') return result.answer
     if (result.kind === 'limit') return this.end(result.hit)
+    if (result.kind === 'not_wanted') {
+      this.ending = NOT_WANTED
+      return null
+    }
     if (result.kind === 'overdue' || (result.kind === 'held' && until !== null && ctx.now() >= until)) {
       this.ending = { kind: 'failed', code: 'overdue', message: 'The time of the run was over before the step had its answer.', attemptId: null }
       return null
@@ -897,6 +897,11 @@ class AgentStep {
 }
 
 const NOT_WANTED = { kind: 'failed', code: 'not_wanted', message: 'The person who asked has stopped this answer.', attemptId: null } as const
+/** For what the person who waits does not read: it only ends when they want no more. */
+async function quietWatch(reader: AnswerReader): Promise<Watch> {
+  await reader.begins()
+  return { text: () => {}, enough: reader.enough, hasShown: () => false, ends: async () => {}, drop: () => {} }
+}
 /** The next part of an answer behind those before it, between which the agent has used its tools. */
 const withPart = (said: string, part: string): string => (said === '' || part.trim() === '' ? said || part.trim() : `${said}${betweenParts(said)}${part.trim()}`)
 

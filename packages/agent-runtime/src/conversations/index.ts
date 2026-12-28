@@ -2,6 +2,7 @@
 export { Conversations } from './conversations.ts'
 export { conversationAsMarkdown, EXPORT_LANGUAGES, type ExportLanguage } from './markdown.ts'
 export type { FilesOfPeople } from './handed.ts'
+export { type Follow, LiveTalks, type LiveTalksOptions, type TalkFrame, type Window } from './live-talks.ts'
 export { problemOfAnswer } from './sentences.ts'
 export { type TakesFiles, talksOf, type TalksOptions } from './talks.ts'
 export type { SaidFile } from './texts.ts'

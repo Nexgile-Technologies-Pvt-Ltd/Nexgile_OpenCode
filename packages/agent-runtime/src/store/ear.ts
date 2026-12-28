@@ -42,6 +42,11 @@ export class Ear {
 
   constructor(private readonly options: EarOptions) {}
 
+  /** Whether it hears what is said now. */
+  get isListening(): boolean {
+    return this.client !== undefined
+  }
+
   /** Nothing when it listens already. Rejects when the server is away, or lets nobody listen, such as a read-only copy. */
   async listen(): Promise<void> {
     if (this.client || this.isClosed) return

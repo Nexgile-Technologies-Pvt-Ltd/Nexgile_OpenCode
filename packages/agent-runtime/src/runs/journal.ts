@@ -10,7 +10,7 @@ import { eventOfFile, fileIdsIn } from '../files/index.ts'
 import type { InnerRuns, Journal, RunEnding, RunResult, RunStart, StepEnding, StepName } from '../interpreter/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import {
-  type AreaTx, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, getStep, type HeldRun, holdRun, type Kept, listFilesOfRuns, listOpenSteps, madeSaveable, moveRun, moveStep, restsOfRun, type RunError, type RunState, settleRunState, startStep,
+  type AreaTx, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, getStep, type HeldRun, holdRun, holdTurnOfRun, type Kept, listFilesOfRuns, listOpenSteps, madeSaveable, moveRun, moveStep, restsOfRun, type RunError, type RunState, settleRunState, startStep, turnIsOver,
   type Store,
 } from '../store/index.ts'
 
@@ -58,10 +58,13 @@ export class StoredJournal implements Journal {
   async runEnds(scope: RunScope, { result, output, problem, observationIds, retries }: RunEnding): Promise<RunResult> {
     const kept = await this.keep(scope, output)
     const isFirst = await this.inArea(scope.areaId, 'end', async tx => {
+      // a conversation before its runs, as everywhere
+      const turn = await holdTurnOfRun(tx, scope.runId)
       const run = await this.hold(tx, scope.runId)
       if (isOver(run.state)) return false
       await moveRun(tx, scope.runId, { from: OPEN, to: result, at: this.now(), observationIds, ...(result === 'done' && { output: kept }), ...(problem && { error: errorOf(problem) }) })
       await this.waitsNoMore(tx, scope.runId)
+      if (turn) await turnIsOver(tx, turn, result, this.now())
       await this.tell(tx, scope, `run.finished:${retries}`, workflowOf(run), { type: 'run.finished', v: 2, result, output, problem: recordedProblem(problem), costUsd: await this.costOf(tx, scope.runId) })
       return true
     })
@@ -70,6 +73,7 @@ export class StoredJournal implements Journal {
 
   async runIsCanceled(areaId: string, runId: string, reason: string): Promise<boolean> {
     return this.inArea(areaId, 'cancel', async tx => {
+      const turn = await holdTurnOfRun(tx, runId)
       const run = await this.hold(tx, runId)
       if (isOver(run.state)) return false
       const scope: RunScope = { areaId, runId, caseId: run.caseId, releaseDigest: run.releaseDigest }
@@ -81,6 +85,7 @@ export class StoredJournal implements Journal {
       }
       await moveRun(tx, runId, { from: OPEN, to: 'canceled', at, error: errorOf(problem) })
       await this.waitsNoMore(tx, runId)
+      if (turn) await turnIsOver(tx, turn, 'canceled', at)
       await this.tell(tx, scope, 'run.finished:canceled', SYSTEM, { type: 'run.finished', v: 2, result: 'canceled', output: null, problem: recordedProblem(problem), costUsd: await this.costOf(tx, runId) })
       return true
     })

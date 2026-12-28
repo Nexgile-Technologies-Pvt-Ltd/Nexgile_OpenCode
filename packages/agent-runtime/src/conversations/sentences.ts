@@ -43,3 +43,6 @@ export function problemOfAnswer(errorCode: string | null): AnswerProblem {
   const code = (errorCode !== null && Object.hasOwn(CODES, errorCode) && CODES[errorCode]) || 'failed'
   return { code, message: SAYS[code] }
 }
+
+/** Why a run was canceled whose answer the person has stopped. */
+export const STOPPED = 'The person who asked has stopped the answer.'
