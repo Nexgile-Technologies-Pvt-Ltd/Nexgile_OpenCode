@@ -3,7 +3,7 @@
 When a frozen version has to change, a request says what is asked for, what it touches and what it costs, and people
 decide before anything is reopened (SCP-3). Later everyone can read who asked, who agreed and why.
 
-The page is **Changes** in the project (`/o/<org>/specs/<KEY>/changes`); one request is
+The project's page is **Change requests** (`/o/<org>/specs/<KEY>/changes`, under **All tools**); one request is
 `/o/<org>/specs/<KEY>/changes/CR-12`.
 
 ## What a request says

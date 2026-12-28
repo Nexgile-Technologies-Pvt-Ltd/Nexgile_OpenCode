@@ -70,8 +70,7 @@ starts with `https://`, or both.
 
 ### For many documents, from a table
 
-On the project's **History** page (on the new screens **What happened**, in the menu of the page, **⋯**), **Take over history from
-a table** reads one CSV file of the knowledge for many
+In the menu (**⋯**) of the project's page **What happened**, **Take over history from a table** reads one CSV file of the knowledge for many
 documents at once. One row is one entry:
 
 ```csv

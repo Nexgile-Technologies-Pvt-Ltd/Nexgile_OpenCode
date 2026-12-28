@@ -615,7 +615,7 @@ in a folder says so on its row ("In Interviews / 2026"), and so do search result
   the built-in skill Compare old specs (BRN-7) reads the files there beside today's feature documents, requirements and
   designs, and raises every place where one disagrees with them, as an open point or a comment, citing the old file and section
   ([skills.md](skills.md#compare-old-specs)). **Compare with old specs** in a feature document's menu starts it.
-  To compare a whole folder or connected source over several runs, press **Compare old specs** at the top of this page
+  To compare a whole folder or connected source over several runs, choose **Old specs** in the menu of the page (the three dots)
   ([old-specs.md](old-specs.md)).
 - **Turned off.** An operator can turn folders off for an organisation (`specs.knowledge_folders`). The folders and the
   files in them still show, and a file can still be taken out of its folder, but no folder is made, renamed, moved or

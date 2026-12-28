@@ -11,7 +11,7 @@ A project can have up to 50 lists, one for each tender, contract or regulation. 
 [knowledge files](knowledge.md) of the project or the organisation: the file must have text that was read, and the person
 who makes the list must be allowed to open it. Only a regulation or policy can be made without a file: its controls are then added by hand.
 
-The project's page **Demands** (`/o/:orgSlug/specs/:projectKey/demands`; **Demand lists** under **All tools**) has the lists. An open list has the views
+The project's page **Demand lists** (`/o/:orgSlug/specs/:projectKey/demands`, under **All tools**) has the lists. An open list has the views
 **Demands** (with their answers), **To decide** (what waits for a person), **Sections** (the source piece by piece),
 **Declined** and, from the second version on, **Gone from the source**. The address holds the list, the view and the filters, so a
 copied link shows the same to the next person. A [contract](#contracts) says more of each clause, and the tab **Outside the

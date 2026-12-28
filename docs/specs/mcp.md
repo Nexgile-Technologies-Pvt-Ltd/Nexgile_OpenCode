@@ -821,7 +821,7 @@ Output without `sets`: `asked` (what people were asked, at most 100 questions: t
 (at most 60 that nobody was asked about) and `topics` (those that are missing, SCP-12). Output with `sets`: `proposed` (each set with its `id` and number of
 questions) and `leftOut` (questions of the call that are known already, with `why` and what there is). Always `url`.
 
-- **Nobody is asked by the agent.** A proposed set waits on the page **Questions for people** until a person reads it, chooses who is asked and
+- **Nobody is asked by the agent.** A proposed set waits on the page **Question sets** until a person reads it, chooses who is asked and
   until when, and sends it. The agent names a role, never a person, and is not told who answered what.
 - A question that people answered, that a person settled, that waits for somebody or that stands in a set nobody sent yet is left out, told by its
   words (capitals, spaces and the mark at its end do not count) or its open point. What nobody knew may be asked again. A set with no other question is not made.
@@ -978,7 +978,7 @@ changes that wait for a person). `places` are the lines that look like a demand 
 - The text and the places stand in an `<untrusted_demand_section>` tag: they were written by strangers.
 - A list that stopped halfway goes on at the next section, in any chat of the project.
 - A name no list has answers `not_found` with the names of the lists; one that several have answers `invalid_input` with their ids.
-- When the file has another text now, it answers `version_conflict`: a person starts the new version on the page Demands.
+- When the file has another text now, it answers `version_conflict`: a person starts the new version on the page Demand lists.
 - Kill switch `specs.demands`: while off, the tool is not listed and a call answers `feature_disabled`.
 
 ### `get_spec_impact`
@@ -1097,7 +1097,7 @@ answer, or its number) and `cursor`.
 Output: `list`, `counts` (`listed`, `open`, `met`, `partly_met`, `refused`, `not_a_demand`, `linked`, `proposed`),
 `demands` (`id`, `number`, `text` cut after 1,000 characters, `kind`, `state`, and `requirements`: `document`, `title`,
 `place`, `text`, `status`), `others` (without `list`: the project's other lists, of the `kind` that was asked for), `total`,
-`nextCursor` and `url`, the address of the list on the page Demands. In a contract (SCP-2) each demand has a `clause`:
+`nextCursor` and `url`, the address of the list on the page Demand lists. In a contract (SCP-2) each demand has a `clause`:
 `deliverable`, `due`, `acceptance`, `penalty`, `delivery` (`not_started`, `in_work`, `done`, `accepted`) and the day it was
 `accepted`. In a regulation (SCP-7) `controls` has how many controls are in each state the product works out
 (`covered_proved`, `covered_no_proof`, `proof_too_old`, `not_covered`, `not_relevant`), and each demand that is a control
@@ -2291,7 +2291,7 @@ once every section of a later version of the source is read.
   the file. A demand it cannot find is refused; the others of the call are kept, and the section counts as read only
   after a call with nothing refused.
 - The same demand named twice, in one call or in two, is stored once.
-- What it adds waits on the page Demands until a person accepts it.
+- What it adds waits on the page Demand lists until a person accepts it.
 - Only an Ask the agent answer lists it. It needs the scope `specs.document.suggest` and a person whose role may edit the
   project's documents (`specs.document.edit`); anyone else gets `forbidden`.
 - It never says that a list is complete: `notNamed` names the places a person has to look at.
@@ -2310,7 +2310,7 @@ places of a document that misses a named one, up to 100), `waiting` (requirement
 `url`.
 
 - The server looks each place up in the document. A link it refuses leaves the others of the call.
-- Each link waits on the page Demands until a person accepts it. It changes no answer: whether a demand is met is a
+- Each link waits on the page Demand lists until a person accepts it. It changes no answer: whether a demand is met is a
   person's to say. One a person declined is not proposed again.
 - Only an Ask the agent answer lists it, with the same rights as `propose_demands`.
 - Kill switch `specs.demands`: while off, the tool is not listed and a call answers `feature_disabled`.

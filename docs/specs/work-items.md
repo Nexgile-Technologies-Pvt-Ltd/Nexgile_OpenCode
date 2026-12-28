@@ -350,7 +350,7 @@ project's Admins and Owners see **Unshare**, which asks first and removes it for
 chat itself, never from here and never on its own ([ask-the-agent.md](ask-the-agent.md#sharing-a-chat-on-a-work-item)).
 Deleting the item deletes its shared chats; deleting a chat leaves its copy on the item.
 
-**Start agent chat**, beside **Work on this**, opens the agent drawer on a new chat about the item: the drawer's chip
+**Start agent chat**, in the menu of the item (the three dots), opens the agent drawer on a new chat about the item: the drawer's chip
 names it, and the keyboard is in the question box. A coding agent reads the shared chats with `read_shared_chats`
 ([mcp.md](mcp.md#read_shared_chats)).
 
@@ -371,7 +371,7 @@ way. The item itself is not changed by any of this: its status, history and noti
 
 ## Urgent fixes
 
-**Urgent fix** on an item, or beside the views of the page **Work**, records a fix that goes live before its spec, and
+**Urgent fix** in the menu of an item, or of the page **Work**, records a fix that goes live before its spec, and
 who writes the spec until when. It gives the item the label `urgent` and the priority Urgent, or makes a bug with both:
 see [urgent-fixes.md](urgent-fixes.md).
 
