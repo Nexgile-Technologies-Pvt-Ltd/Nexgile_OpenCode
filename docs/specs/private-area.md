@@ -60,6 +60,9 @@ and it does not follow the original. A file that a source limits to some people 
 
 Publishing, keeping and copying are decisions of a person: they take a session, not a token.
 
+A copy is a file of its own. When the original is [deleted for legal reasons](removed-files.md#delete-for-legal-reasons), the copy stays, and who deletes it is not told that
+there is one: they ask the people who read the file.
+
 ## Search and agents
 
 The search of a project's knowledge finds what its reader keeps there for themselves too, in one list by rank with the rest, with `private: true` at each

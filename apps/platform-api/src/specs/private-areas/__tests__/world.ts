@@ -12,6 +12,8 @@ import { createDocumentIndexHandler, startKnowledgeNotes } from '../../../knowle
 import { processExtractor } from '../../../knowledge/extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../../../knowledge/ingest.ts'
 import { ATTACHMENTS_JOB, DOCUMENT_INDEX_JOB, INDEX_BUCKET_MS, INGEST_JOB } from '../../../knowledge/queue.ts'
+import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
+import type { AppDeps } from '../../../http/deps.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { startSearchIndex } from '../../search/index.ts'
@@ -54,8 +56,8 @@ export interface PrivateWorld {
   /** The area of the person in the project, made when they have none. */
   areaOf(who: Person, projectId?: string): Promise<string>
   note(who: Person, projectId: string, name: string, markdown: string, folderId?: string): Promise<NoteFile>
-  /** `text`: Markdown, or the bytes of a file of `contentType`. */
-  upload(who: Person, projectId: string, name: string, text: string | Uint8Array, folderId?: string, contentType?: string): Promise<{ id: string; projectId: string }>
+  /** `text`: Markdown, or the bytes of a file of `contentType`; `more`: what else is said about the file. */
+  upload(who: Person, projectId: string, name: string, text: string | Uint8Array, folderId?: string, contentType?: string, more?: object): Promise<{ id: string; projectId: string }>
   /** Runs the queued ingest and indexing jobs of these files, or of all, and adds what is attached to an email. */
   runJobs(...fileIds: string[]): Promise<string[]>
   /** The text of a note as a server change; its indexing job is queued then (in the next bucket, as a change queues one per bucket). */
@@ -74,7 +76,8 @@ const until: PrivateWorld['until'] = async (check, what, ms = 10_000) => {
   }
 }
 
-export async function privateWorld(): Promise<PrivateWorld> {
+/** `deps`: what else the app is given, the speech models for example; `on`: switches that are off until somebody turns them on. */
+export async function privateWorld(o: { deps?: Partial<AppDeps>; on?: readonly string[] } = {}): Promise<PrivateWorld> {
   const w = await orgsWorld({ config: { rateLimitFactor: 1000 } })
   const c = await twoOrgs(w, 'only')
   const [A, B] = [c.orgA.id, c.orgB.id]
@@ -98,7 +101,9 @@ export async function privateWorld(): Promise<PrivateWorld> {
   )
   const guest = await guestRows(w.t.admin, { orgId: A, projectId: project.id, by: P.owner.userId, email: `gil-${run}@guests.test`, role: 'editor', now: w.clock.now })
 
-  const app = w.app({ config: { port: 0, internalPort: 0 }, deps: { objects: w.deps.objects } })
+  const flags = o.on && new FlagService({ env: 'test', source: staticFlagSource(new Map(o.on.map((key) => [key, { enabled: true, percent: 100 }]))), logger: w.deps.logger })
+  await flags?.start()
+  const app = w.app({ config: { port: 0, internalPort: 0 }, deps: { ...o.deps, ...(flags ? { flags } : {}), objects: w.deps.objects } })
   const webSockets = new WebSocketRouteRegistry()
   const origin = new URL(BASE).origin
   const collab: CollabService = await startCollab({
@@ -142,9 +147,9 @@ export async function privateWorld(): Promise<PrivateWorld> {
       if (res.status !== 201) throw new Error(`note ${name}: ${res.status} ${res.text}`)
       return res.body.file as NoteFile
     },
-    async upload(who, projectId, name, text, folderId, contentType = 'text/markdown') {
+    async upload(who, projectId, name, text, folderId, contentType = 'text/markdown', more = {}) {
       const bytes = typeof text === 'string' ? new TextEncoder().encode(text) : text
-      const res = await app.call(who, 'POST', of(projectId, '/knowledge'), { files: [{ name, contentType, sizeBytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') }], ...(folderId ? { folderId } : {}) })
+      const res = await app.call(who, 'POST', of(projectId, '/knowledge'), { files: [{ name, contentType, sizeBytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex'), ...more }], ...(folderId ? { folderId } : {}) })
       if (res.status !== 201) throw new Error(`upload ${name}: ${res.status} ${res.text}`)
       const [file] = res.body.files as [{ id: string; projectId: string }]
       const [send] = res.body.uploads as [{ url: string; headers: Record<string, string>; objectId: string }]
@@ -195,6 +200,7 @@ export async function privateWorld(): Promise<PrivateWorld> {
       for (const stop of stops) stop()
       await collab.close()
       servers.forceClose()
+      await flags?.stop()
       await w.close()
     },
   }

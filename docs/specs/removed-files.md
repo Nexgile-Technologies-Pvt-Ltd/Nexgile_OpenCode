@@ -113,6 +113,10 @@ Not looked through, because Nexgile cannot open them or keeps them only for a sh
   somebody is about to sign (1 day), answers kept so that a repeated request is not done twice (1 day), and what a relay just
   read for us, encrypted (15 minutes). They can hold the file's name, or a sentence of it.
 
+And one thing is looked through and not told: what somebody keeps [for themselves](private-area.md) under **Only you**. Nobody else learns
+that such a page or file is there, so the list does not say that the words stand in one, and its number leaves them out. A private copy that
+somebody made of the file is theirs, too, and stays. When a file has to go for legal reasons, ask the people who read it to look in their own pages.
+
 A text of fewer than 40 characters, such as a name or a number, is not found. Search for it yourself.
 
 If the look for these places fails four times, the text is deleted all the same, and the entry says that the places are not known.
