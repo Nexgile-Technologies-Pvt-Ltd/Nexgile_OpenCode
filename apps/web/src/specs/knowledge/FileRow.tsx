@@ -33,6 +33,7 @@ import { PersonalDataLine } from '../personal-data/PersonalDataLine'
 import type { CopyQuestion } from './copies-model'
 import { CopyQuestionLine, ReplacedLine } from './SimilarFiles'
 import { canRename } from './name-model'
+import { hasOwner } from './owner-model'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { OpenAtSource } from './OpenAtSource'
 import { ReadingNotes } from './ReadingNotes'
@@ -207,11 +208,13 @@ const keptVersions = (file: KnowledgeFile) => (file.source && isChatKind(file.so
 /** What people say of the file: whether it still holds and until when, who keeps it, what it is, its labels, and how much it counts. */
 export function FileSaid(p: FileRowProps) {
   const isReady = p.file.status === 'ready'
+  // KNW-3: nobody else can be asked about what only its person sees, so there is nobody to name
+  const isOnlyTheirs = p.file.private !== undefined && !(p.file.owner && hasOwner(p.file.owner))
   return (
     <>
       <FileWithdrawn file={p.file} busy={p.busy} {...(p.canManage && p.onWithdraw && (p.file.withdrawn || isReady) ? { onSet: p.onWithdraw } : {})} />
       <FileValidity file={p.file} busy={p.busy} {...(p.canManage && p.onDays && isReady ? { onSet: p.onDays } : {})} />
-      {p.owners && <FileOwner file={p.file} busy={p.busy} client={p.owners.client} orgId={p.owners.orgId} {...(p.canManage ? { onSet: p.owners.onSet } : {})} />}
+      {p.owners && <FileOwner file={p.file} busy={p.busy} client={p.owners.client} orgId={p.owners.orgId} {...(p.canManage && !isOnlyTheirs ? { onSet: p.owners.onSet } : {})} />}
       <FileState file={p.file} busy={p.busy} {...(p.canManage && p.onState && isReady ? { onSet: p.onState } : {})} {...(p.findFiles ? { findFiles: p.findFiles } : {})} />
       <FileLabels file={p.file} busy={p.busy} locale={p.locale} {...(p.canManage ? p.label : {})} />
       <FileTrust file={p.file} busy={p.busy} locale={p.locale} isAdmin={p.canApprove ?? false} {...(p.canManage && p.onTrust && isReady ? { onSet: p.onTrust } : {})} />

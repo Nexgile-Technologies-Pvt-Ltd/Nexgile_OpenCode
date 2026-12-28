@@ -9,6 +9,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { citationHref } from '../../agent/chat/answer'
 import { AnswerMarkdown } from '../../agent/chat/AnswerMarkdown'
 import { AskAgentView } from '../../agent/chat/AskAgentPanel'
+import { FileSaid, type FileRowProps } from '../FileRow'
 import { foldersOfProject, notPublishable, onlyYou, pagesFor, privateProblem } from '../private/model'
 import { SearchHits } from '../SearchHits'
 
@@ -106,6 +107,21 @@ test('the sign says who sees it, in words and not only with a lock', () => {
   expect(mine).toContain('data-only-you=""')
   expect(textOf(mine)).toContain('Only you')
   expect(render(createElement(SearchHits, { hits: [hit], query: 'pay' }))).not.toContain('data-only-you')
+})
+
+test('nobody is asked to name an owner of a page that only its person sees; one who was named before can be taken away', () => {
+  const nobody = { userId: null, name: null, by: null, personName: null, at: null, sourceName: null }
+  const said = (over: Partial<KnowledgeFile>) => {
+    const file = { id: FILE, name: 'Ideas.md', status: 'reading', withdrawn: null, documentState: { state: 'unknown', by: null, version: null, personName: null, at: null, word: null, found: null }, owner: nobody, ...over } as unknown as KnowledgeFile
+    const owners = { client: {}, orgId: 'o', onSet: async () => null } as unknown as FileRowProps['owners']
+    return render(createElement(FileSaid, { file, owners, canManage: true, busy: false, locale: 'en' } as unknown as FileRowProps))
+  }
+  const own = { projectId: 'p' } as KnowledgeFile['private']
+  expect(said({})).toContain('data-knowledge-owner-change')
+  expect(said({ private: own })).not.toContain('data-knowledge-file-owner')
+  const named = said({ private: own, owner: { ...nobody, name: 'Finance', by: 'person' } as KnowledgeFile['owner'] })
+  expect(named).toContain('Finance')
+  expect(named).toContain('data-knowledge-owner-undo')
 })
 
 describe('an answer of the agent that uses a private page', () => {

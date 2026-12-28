@@ -21617,6 +21617,8 @@
   "specs.knowledge.private.folderOnlyForYou": "Only you will see what is in it.",
   "specs.knowledge.private.goesOnlyToYou": "Only you will see it, until you publish it.",
   "specs.knowledge.private.keep": "Keep private",
+  "specs.knowledge.private.leaving.they": "Once they have no access, what they kept for themselves under Only you is deleted after 30 days. Nobody else sees it, and if they come back before that, they have it again.",
+  "specs.knowledge.private.leaving.you": "Once you have no access, what you kept for yourself under Only you is deleted after 30 days. If you come back before that, you have it again.",
   "specs.knowledge.private.name": "Only you",
   "specs.knowledge.private.notNow.failed": "It could not be read. Try to read it again first, then publish it.",
   "specs.knowledge.private.notNow.personalData": "Decide first about the personal data in it.",
