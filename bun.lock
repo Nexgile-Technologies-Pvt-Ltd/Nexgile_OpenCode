@@ -471,7 +471,7 @@
         "htmlparser2": "10.1.0",
         "jose": "^6.0.0",
         "marked": "17.0.6",
-        "mongodb": "^8.0.0",
+        "mongodb": "8.0.0",
         "mysql2": "3.27.0",
         "nodemailer": "10.6.1",
         "oracledb": "26.2.0",
