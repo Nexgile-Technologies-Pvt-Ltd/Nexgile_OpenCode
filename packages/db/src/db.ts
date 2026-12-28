@@ -29,6 +29,13 @@ export type ModelReader = string
 export const NEXGILE_MODEL: ModelReader = 'nexgile'
 export const UNKNOWN_MODEL: ModelReader = 'unknown'
 
+/**
+ * Whose private areas a transaction sees (KNW-3): the person's own, `nobody`'s, or everyone's, for the platform's own work on them.
+ * What an agent gets, and what a service token or a guest asks for, never has one, but for an agent that answers the person
+ * alone (`withPrivateArea`).
+ */
+export type PrivateAreas = { userId: string } | 'nobody' | 'platform'
+
 export interface OrgTx extends Tx {
   readonly orgId: string
   /** The guest this transaction reads as (`withGuest`); absent in an organisation's own transaction. */
@@ -49,6 +56,16 @@ export interface OrgTx extends Tx {
    * `readFilesAs`. With null `fn` sees what the person sees: only to say how much a model does not get, never what.
    */
   readForModel<T>(model: ModelReader | null, fn: () => Promise<T>): Promise<T>
+  /**
+   * Whose private areas this transaction sees now (KNW-3, the policy `private_area`, docs/specs/private-area.md): a person's own,
+   * `nobody`'s, or everyone's. It follows `fileReader` when that changes to a person or to `nobody`.
+   */
+  readonly privateAreas: PrivateAreas
+  /**
+   * Runs `fn` seeing the private areas of everybody, then those of before again: for the platform's own work on them, of which
+   * nothing reaches anybody (the list in `scripts/__tests__/private-area-readers.test.ts`).
+   */
+  openPrivateAreas<T>(fn: () => Promise<T>): Promise<T>
   /** TRC-9: the knowledge files that a model does not get from this transaction because a person left them out (`withoutFiles`). */
   readonly leftOut: readonly string[]
   /**
@@ -86,6 +103,12 @@ export interface OrgTxOptions extends TxOptions {
   isServiceToken?: boolean
   /** Whose files it sees (SRC-6); without it those of `userId`. */
   files?: FileReader
+  /**
+   * Whose private areas it sees (KNW-3), where that is not what follows from the rest: a person's own, with `files` for the platform
+   * everyone's (a job on the files of all), else none. `platform`: work of the platform on the pages of all (the list in
+   * `scripts/__tests__/private-area-readers.test.ts`). `nobody`: for what is made for others too.
+   */
+  privateAreas?: 'nobody' | 'platform'
   /** With `userId`: what runs is made for people who have a role on a part of a project only (`OrgTx.areasOf`). */
   areas?: boolean
 }

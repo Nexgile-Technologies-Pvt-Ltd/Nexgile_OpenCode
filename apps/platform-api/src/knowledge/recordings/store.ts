@@ -48,9 +48,9 @@ export async function isTranscribed(tx: OrgTx, at: VersionRef): Promise<boolean>
 
 /** Recordings of the organisation that wait to be written down. The caller holds the organisation's lock. */
 export async function waitingRecordings(tx: OrgTx): Promise<number> {
-  const [row] = await tx.readFilesAs('platform', () => tx.named('knowledge.recordings.count_waiting')<{ n: number }>`
+  const [row] = await tx.openPrivateAreas(() => tx.readFilesAs('platform', () => tx.named('knowledge.recordings.count_waiting')<{ n: number }>`
     select count(*)::int as n from knowledge_recordings r join knowledge_files f on f.id = r.file_id and f.org_id = r.org_id and f.current_version = r.version
-    where r.org_id = ${tx.orgId} and r.finished_at is null and r.deleted_at is null and f.status in ('uploading', 'processing')`)
+    where r.org_id = ${tx.orgId} and r.finished_at is null and r.deleted_at is null and f.status in ('uploading', 'processing')`))
   return row?.n ?? 0
 }
 

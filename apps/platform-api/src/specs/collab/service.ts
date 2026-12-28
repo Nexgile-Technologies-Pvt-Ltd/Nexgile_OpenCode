@@ -604,7 +604,7 @@ export class CollabService {
           room.release()
         }
       },
-      { name: 'specs.collab.server_change' },
+      { name: 'specs.collab.server_change', privateAreas: 'platform' },
     )
   }
 

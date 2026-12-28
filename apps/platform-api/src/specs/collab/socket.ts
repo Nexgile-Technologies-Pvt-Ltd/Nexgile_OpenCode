@@ -99,7 +99,7 @@ export function collabSocketRoute(deps: CollabSocketDeps): WebSocketRoute<Collab
         }
       }
 
-      const used = await db.withOrg(orgId, (tx) => consumeTicket(tx, ticket, now()), { name: 'specs.collab.ticket.use' })
+      const used = await db.withOrg(orgId, (tx) => consumeTicket(tx, ticket, now()), { name: 'specs.collab.ticket.use', privateAreas: 'platform' })
       if (!used.ok) return refused(orgId, CLOSE.ticket, `ticket_${used.reason}`)
       const t = used.ticket
       const ids = { user_id: t.userId, document_id: t.documentId }

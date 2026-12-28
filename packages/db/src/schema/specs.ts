@@ -7,7 +7,7 @@
 export type SpecsRoleName = 'owner' | 'admin' | 'editor' | 'commenter' | 'viewer'
 export type SpecProjectVisibility = 'private' | 'organisation'
 /** What a project is: a project of people, the organisation's knowledge (KB-3), or a programme (SGN-4). */
-export type SpecProjectKind = 'project' | 'org_knowledge' | 'programme'
+export type SpecProjectKind = 'project' | 'org_knowledge' | 'programme' | 'private'
 export type SpecDocumentKindName = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'product' | 'steering' | 'system_design' | 'skill' | 'feature' | 'contract'
 export type SpecDocumentVersionKind = 'auto' | 'named' | 'approval' | 'import' | 'export' | 'restore' | 'baseline'
 export type SpecActivitySource = 'person' | 'agent' | 'automation' | 'mcp' | 'api' | 'github' | 'system'

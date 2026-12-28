@@ -11,7 +11,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { RestrictedSources } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
-import { findLiveProject, projectPeople } from '../authz.ts'
+import { findLiveKnowledgePlace, findLiveProject, projectPeople } from '../authz.ts'
 
 const IDS = /(?<![0-9a-f-])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f-])/gi
 /** Ids that are read from one call, and files that are noted of one answer. */
@@ -43,9 +43,14 @@ export async function restrictedAmong(tx: OrgTx, projectId: string | null, peopl
     select file_id as id, label_id as "labelId", readers from restricted_files(${textArray(ids)}::uuid[], ${projectId}::uuid, ${textArray([...people])}::uuid[]) order by file_id`
 }
 
-/** Everybody with a role on the project; for what belongs to no project of people (the organisation's own notes) all its members. */
+/**
+ * Everybody with a role on the project, and for a private area (KNW-3) on the one it belongs to: a page there is a draft, and what it
+ * rests on is noted for the people who get it once it is published. For what belongs to no project of people (the organisation's own
+ * notes) all its members.
+ */
 export async function peopleOf(tx: OrgTx, projectId: string): Promise<string[]> {
-  const project = await findLiveProject(tx, projectId)
+  const place = await findLiveKnowledgePlace(tx, projectId)
+  const project = place?.area ? await findLiveProject(tx, place.area.projectId) : place
   return project ? [...(await projectPeople(tx, project)).keys()] : peopleOfOrg(tx)
 }
 

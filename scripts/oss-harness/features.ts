@@ -126,7 +126,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'knowledge',
     title: 'Knowledge: files, document systems, sources, feedback, designs in Figma, old specs',
     pages: [
-      'specs/knowledge', 'specs/knowledge-sources', 'specs/sources', 'specs/share-a-source', 'specs/old-specs', 'specs/missing-topics', 'specs/past-versions',
+      'specs/knowledge', 'specs/private-area', 'specs/knowledge-sources', 'specs/sources', 'specs/share-a-source', 'specs/old-specs', 'specs/missing-topics', 'specs/past-versions',
       'specs/figma-frames', 'specs/feedback', 'specs/connect-confluence', 'specs/connect-figma', 'specs/connect-google-drive', 'specs/connect-notion',
       'specs/connect-relay', 'specs/connect-sharepoint', 'specs/connect-slack', 'specs/connect-teams', 'specs/connect-mcp', 'specs/other-systems',
     ],

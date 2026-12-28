@@ -38,6 +38,9 @@
  *   (`findLiveDocumentProject`) reach it, and `spec_project_events`, the project event stream's, which needs
  *   `document.read` (the same people as `project.view` on a project of people), and `spec_project_demands`: the
  *   organisation's own lists of demands are in it (SCP-7), and its owners and admins change them as its notes.
+ * - KNW-3: a private area (`spec_projects.kind` `private`) belongs to one person and to one project. Only that person has a role in
+ *   it, while they have one on its project (`privateAccess`); an owner of the organisation has none, and the database shows its
+ *   rows to nobody else (the policy `private_area`). As the knowledge project it has documents only, and no list, search or count of projects shows it.
  * - SGN-4: a programme (`spec_projects.kind` `programme`) is a project here in everything: its own members, roles and
  *   visibility decide. Which projects are in it (`programme_projects`) decides nothing, so a role on a programme gives
  *   none on them, and the other way round.
@@ -223,19 +226,28 @@ export function combineRoles(orgRole: OrgRole | null, projectRole: SpecsRole | n
 }
 
 /**
+ * The SQL condition that a row of `spec_projects` (the alias `p`) is a project or a programme of people: not the organisation's
+ * knowledge project (KB-3), and not somebody's private area (KNW-3).
+ */
+export const ofPeople = (tx: Pick<Tx, 'fragment'>, p = tx.fragment`p`) => tx.fragment`${p}.kind not in ('org_knowledge', 'private')`
+
+/**
  * The SQL condition "`combineRoles(orgRole, pm.role, p.visibility)` is not null" for project lists, where `p` is
  * the project row and `pm` the caller's membership row of it (left joined): an organisation owner or admin sees every
  * project, anyone else the organisation-wide ones and those they are a member of.
  */
 export function viewableProjectCondition(tx: OrgTx, orgRole: OrgRole) {
-  // KB-3: the organisation's knowledge project is never listed
-  if (orgRole === 'owner' || orgRole === 'admin') return tx.fragment`p.kind <> 'org_knowledge'`
+  // KB-3: the organisation's knowledge project is never listed, nor (KNW-3) a private area
+  if (orgRole === 'owner' || orgRole === 'admin') return ofPeople(tx)
   // SGN-7: on a transaction made for it, with the projects the person has a role on a part of; `area_limit` shows no more of them
-  if (tx.areasOf) return tx.fragment`(p.kind <> 'org_knowledge' and (p.visibility = 'organisation' or pm.role is not null or p.id = any (array(select a.project_id from area_projects_of(area_viewer()) a where ${areasOn(tx.orgId, tx.areasOf)} union all select o.id from guest_own_projects() o (id)))))`
-  return tx.fragment`(p.kind <> 'org_knowledge' and (p.visibility = 'organisation' or pm.role is not null))`
+  if (tx.areasOf) return tx.fragment`(${ofPeople(tx)} and (p.visibility = 'organisation' or pm.role is not null or p.id = any (array(select a.project_id from area_projects_of(area_viewer()) a where ${areasOn(tx.orgId, tx.areasOf)} union all select o.id from guest_own_projects() o (id)))))`
+  return tx.fragment`(${ofPeople(tx)} and (p.visibility = 'organisation' or pm.role is not null))`
 }
 
-/** A project of people (`project`), a programme of several (`programme`, SGN-4), or the organisation's knowledge project of KB-3 (`org_knowledge`). */
+/**
+ * A project of people (`project`), a programme of several (`programme`, SGN-4), the organisation's knowledge project of KB-3
+ * (`org_knowledge`), or the private area of a person in one of the first two (`private`, KNW-3).
+ */
 export type { SpecProjectKind }
 
 /**
@@ -254,12 +266,21 @@ export const ORG_KNOWLEDGE_ACTIONS: ReadonlySet<SpecsAction> = new Set<SpecsActi
   'version.restore',
 ])
 
+/** KNW-3: the most its person may do in a private area: what a note of the organisation gives its owners, and pages of their own. */
+export const PRIVATE_AREA_ACTIONS: ReadonlySet<SpecsAction> = ORG_KNOWLEDGE_ACTIONS
+
+/** The actions there are at all in a project of this kind; null: those of the role. */
+const ACTIONS_OF_KIND: Partial<Record<SpecProjectKind, ReadonlySet<SpecsAction>>> = { org_knowledge: ORG_KNOWLEDGE_ACTIONS, private: PRIVATE_AREA_ACTIONS }
+const isActionOf = (project: SpecsProjectRef, action: SpecsAction): boolean => (project.kind && ACTIONS_OF_KIND[project.kind]?.has(action)) ?? true
+
 export interface SpecsProjectRef {
   id: string
   orgId: string
   visibility: 'private' | 'organisation'
   /** Absent: a project of people. */
   kind?: SpecProjectKind
+  /** KNW-3, of a private area: the project it belongs to, and whose it is. */
+  area?: { projectId: string; userId: string | null }
 }
 
 /** RPL-9: whether the project's system was switched off (parity/closing/service.ts), so that it is read only. */
@@ -318,6 +339,7 @@ export async function heldActionsOn(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>
 /** `effectiveRole`, with the person's organisation role (null with it when they are not a member). */
 export async function effectiveAccess(tx: OrgTx, actor: Caller, project: SpecsProjectRef): Promise<ProjectAccess> {
   if (tx.orgId !== project.orgId) throw new Error('effectiveRole: the transaction is for another organisation')
+  if (project.kind === 'private') return privateAccess(tx, actor, project)
   if (actor.serviceRole) return accessOf({ orgRole: actor.serviceRole, projectRole: null, readOnly: await isReadOnly(tx, project.id) }, project)
   const rows = await tx.named('specs.authz.role')<{ orgRole: OrgRole; projectRole: SpecsRole | null; readOnly: boolean }>`
     select m.role as "orgRole", pm.role as "projectRole", ${READ_ONLY(tx, project.id)}
@@ -327,6 +349,21 @@ export async function effectiveAccess(tx: OrgTx, actor: Caller, project: SpecsPr
     where m.org_id = ${project.orgId} and m.user_id = ${actor.userId} and o.deleted_at is null`
   const row = rows[0]
   return row ? withAreaRole(tx, actor.userId, project, accessOf(row, project)) : guestAccess(tx, actor.userId, project)
+}
+
+/**
+ * KNW-3: what somebody has in a private area: its person may write there while they have a role on the project it belongs to (Viewer
+ * too: it is theirs), and read when that project is read only; nobody else has anything, whatever they are in the organisation. A person with the
+ * organisation's view-only role, one with a role on parts of the project, a guest and a service token have no area.
+ */
+async function privateAccess(tx: OrgTx, actor: Caller, project: SpecsProjectRef): Promise<ProjectAccess> {
+  if (actor.serviceRole || !project.area || project.area.userId !== actor.userId) return NO_ACCESS
+  const at = await findLiveProject(tx, project.area.projectId)
+  if (!at) return NO_ACCESS
+  const { role, orgRole, heldRole, areas, guest } = await effectiveAccess(tx, actor, at)
+  if (!role || !orgRole || orgRole === 'viewer' || areas || guest) return NO_ACCESS
+  // no more than an Editor's organisation role, so that an organisation's owner has nothing here that another person has not
+  return { role: heldRole ? 'viewer' : 'admin', orgRole: 'editor', heldRole: null }
 }
 
 /** `access`, or what a role for parts of the project gives when there is no other (SGN-7). The database answers Viewer for a project that is read only. */
@@ -391,6 +428,7 @@ export async function effectiveDocumentAccess(
   documentId: string,
 ): Promise<ProjectAccess & { shareRole: SpecsShareRole | null }> {
   if (tx.orgId !== project.orgId) throw new Error('effectiveDocumentAccess: the transaction is for another organisation')
+  if (project.kind === 'private') return { ...(await privateAccess(tx, actor, project)), shareRole: null }
   const rows = await tx.named('specs.authz.role_shared')<{ orgRole: OrgRole; projectRole: SpecsRole | null; shareRole: SpecsShareRole | null; readOnly: boolean }>`
     select m.role as "orgRole", pm.role as "projectRole", ds.role as "shareRole", ${READ_ONLY(tx, project.id)}
     from memberships m
@@ -425,9 +463,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * A live (not archived) project of the transaction's organisation, or null. KB-3: the organisation's knowledge project
- * is not one (null), so nothing of a project (its routes, knowledge files, feedback, automations, chats) reaches it.
+ * is not one (null), so nothing of a project (its routes, knowledge files, feedback, automations, chats) reaches it. Nor
+ * is a private area (KNW-3): what may reach one asks `findLiveKnowledgePlace`.
  */
 export async function findLiveProject(tx: OrgTx, projectId: string): Promise<SpecsProjectRef | null> {
+  const project = await findLiveDocumentProject(tx, projectId)
+  return project && project.kind !== 'org_knowledge' && project.kind !== 'private' ? project : null
+}
+
+/** KNW-3: a live project, or a private area that this transaction sees: where knowledge files, notes and folders of a project are. */
+export async function findLiveKnowledgePlace(tx: OrgTx, projectId: string): Promise<SpecsProjectRef | null> {
   const project = await findLiveDocumentProject(tx, projectId)
   return project && project.kind !== 'org_knowledge' ? project : null
 }
@@ -438,10 +483,10 @@ export async function findLiveProject(tx: OrgTx, projectId: string): Promise<Spe
  */
 export async function findLiveDocumentProject(tx: OrgTx, projectId: string): Promise<SpecsProjectRef | null> {
   if (!UUID.test(projectId)) return null
-  const rows = await tx.named('specs.authz.project')<{ id: string; visibility: 'private' | 'organisation'; kind: SpecProjectKind }>`
-    select id, visibility, kind from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
+  const rows = await tx.named('specs.authz.project')<{ id: string; visibility: 'private' | 'organisation'; kind: SpecProjectKind; areaOf: string | null; areaTo: string | null }>`
+    select id, visibility, kind, private_of as "areaOf", private_to as "areaTo" from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
   const row = rows[0]
-  return row ? { id: row.id, orgId: tx.orgId, visibility: row.visibility, kind: row.kind } : null
+  return row ? { id: row.id, orgId: tx.orgId, visibility: row.visibility, kind: row.kind, ...(row.areaOf ? { area: { projectId: row.areaOf, userId: row.areaTo } } : {}) } : null
 }
 
 /** RPL-9: a live project that can be changed: what a job writes into it stops when its system is switched off. */
@@ -452,12 +497,12 @@ export async function findOpenProject(tx: OrgTx, projectId: string): Promise<Spe
 
 /**
  * SPJ-2: a project of the transaction's organisation, archived or live (not purged yet), or null. Whether an archived
- * one's 30 days are over is the restore's own check (404 then). Never the organisation's knowledge project (KB-3).
+ * one's 30 days are over is the restore's own check (404 then). Never the organisation's knowledge project (KB-3) or a private area (KNW-3).
  */
 export async function findAnyProject(tx: OrgTx, projectId: string): Promise<SpecsProjectRef | null> {
   if (!UUID.test(projectId)) return null
   const rows = await tx.named('specs.authz.any_project')<{ id: string; visibility: 'private' | 'organisation'; kind: SpecProjectKind }>`
-    select id, visibility, kind from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and kind <> 'org_knowledge'`
+    select id, visibility, kind from spec_projects p where id = ${projectId} and org_id = ${tx.orgId} and ${ofPeople(tx)}`
   const row = rows[0]
   return row ? { id: row.id, orgId: tx.orgId, visibility: row.visibility, kind: row.kind } : null
 }
@@ -488,8 +533,8 @@ async function specsActionsOn(tx: OrgTx, caller: Caller, info: SpecsTargetInfo, 
   if (info.locked) actions.delete('document.edit')
   // IMP-11: nobody proposes a change to what the product no longer has
   if (info.retired) actions.delete('document.suggest')
-  // KB-3: the organisation's knowledge project has documents only
-  if (project.kind === 'org_knowledge') for (const a of [...actions]) if (!ORG_KNOWLEDGE_ACTIONS.has(a)) actions.delete(a)
+  // KB-3, KNW-3: the organisation's knowledge project and a private area have documents only
+  for (const a of [...actions]) if (!isActionOf(project, a)) actions.delete(a)
   if (actions.size === 0) return null
   return [...actions].sort()
 }
@@ -739,14 +784,14 @@ export function specsCheckOf(deps?: { authorizer?: Pick<Authorizer, 'check' | 'c
 
 /**
  * The actions `actor` has on a project (for `allowed` in the project's answer), sorted; empty when none. On the
- * organisation's knowledge project (KB-3), only those of `ORG_KNOWLEDGE_ACTIONS`.
+ * organisation's knowledge project (KB-3), only those of `ORG_KNOWLEDGE_ACTIONS`, and in a private area `PRIVATE_AREA_ACTIONS`.
  */
 export async function allowedSpecsActions(tx: OrgTx, actor: Caller & Pick<SpecsActor, 'scopes'>, project: SpecsProjectRef): Promise<{ role: SpecsRole | null; allowed: SpecsAction[]; areas?: true; guest?: true }> {
   const access = await effectiveAccess(tx, actor, project)
   const { role, areas, guest } = access
   if (!role) return { role: null, allowed: [] }
   const allowed = actionsOfAccess(access).filter(
-    (a) => (!actor.scopes || actor.scopes.includes(specsAction(a))) && (project.kind !== 'org_knowledge' || ORG_KNOWLEDGE_ACTIONS.has(a)) && (!areas || AREA_ACTIONS.has(a)) && (!guest || GUEST_PROJECT_ACTIONS.has(a)),
+    (a) => (!actor.scopes || actor.scopes.includes(specsAction(a))) && isActionOf(project, a) && (!areas || AREA_ACTIONS.has(a)) && (!guest || GUEST_PROJECT_ACTIONS.has(a)),
   )
   return { role, allowed, ...(areas ? { areas } : {}), ...(guest ? { guest } : {}) }
 }
@@ -761,6 +806,8 @@ export interface ProjectPerson {
 
 /** Everybody with a role on the project, by id: whom somebody can choose for a task there. */
 export async function projectPeople(tx: OrgTx, project: SpecsProjectRef): Promise<Map<string, ProjectPerson>> {
+  // KNW-3: nobody is given anything to do in a private area
+  if (project.kind === 'private') return new Map()
   const rows = await tx.named('specs.authz.people')<{ id: string; name: string | null; orgRole: OrgRole; projectRole: string | null; readOnly: boolean }>`
     select m.user_id as id, left(u.display_name, 200) as name, m.role as "orgRole", pm.role as "projectRole", ${READ_ONLY(tx, project.id)}
     from memberships m join users u on u.id = m.user_id left join spec_project_members pm on pm.org_id = m.org_id and pm.project_id = ${project.id} and pm.user_id = m.user_id

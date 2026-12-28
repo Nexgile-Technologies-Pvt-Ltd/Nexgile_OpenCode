@@ -88,7 +88,7 @@ export function projectRequestHandlers(deps: AppDeps): Handlers<typeof SPECS_PRO
         const max = PROJECT_REQUEST_LIMITS.targetsPage
         const rows = await tx.named('specs.project_requests.targets')<{ id: string; name: string }>`
           select p.id, p.name from spec_projects p
-          where p.org_id = ${tx.orgId} and p.id <> ${params.projectId} and p.archived_at is null and p.kind <> 'org_knowledge' and ${takesRequests(tx)}
+          where p.org_id = ${tx.orgId} and p.id <> ${params.projectId} and p.archived_at is null and p.kind not in ('org_knowledge', 'private') and ${takesRequests(tx)}
             and position(lower(${query.q ?? ''}) in lower(p.name)) > 0
           order by lower(p.name), p.id limit ${max + 1}`
         return { items: rows.slice(0, max), more: rows.length > max }

@@ -73,7 +73,7 @@ export async function sharingOf(tx: OrgTx, sourceId: string): Promise<KnowledgeS
 async function requireProjects(tx: OrgTx, named: readonly string[], path: string): Promise<void> {
   if (named.length === 0) return
   const rows = await tx.named('knowledge.shared.projects_there')<{ id: string }>`
-    select id from spec_projects where org_id = ${tx.orgId} and id = any(${textArray(ids(named))}::uuid[]) and archived_at is null and kind <> 'org_knowledge' for key share`
+    select id from spec_projects where org_id = ${tx.orgId} and id = any(${textArray(ids(named))}::uuid[]) and archived_at is null and kind not in ('org_knowledge', 'private') for key share`
   const there = new Set(rows.map((r) => r.id))
   const others = named.flatMap((id, i) => (there.has(id.toLowerCase()) ? [] : [{ path: `${path}.${i}`, message: 'is not a project of this organisation' }]))
   if (others.length > 0) throw new ApiError('validation_failed', undefined, { details: others.slice(0, 20) })

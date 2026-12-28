@@ -70,7 +70,7 @@ async function versionOf(tx: OrgTx | Tx, object: ObjectRow): Promise<(VersionSta
 
 /** SRC-6: the storage service tells of an object whoever may read its file; a system transaction sees every file anyway. */
 const onAnyFile = (work: (tx: OrgTx | Tx, object: ObjectRow) => Promise<void>) => (tx: OrgTx | Tx, object: ObjectRow): Promise<void> =>
-  'readFilesAs' in tx ? tx.readFilesAs('platform', () => work(tx, object)) : work(tx, object)
+  'readFilesAs' in tx ? tx.openPrivateAreas(() => tx.readFilesAs('platform', () => work(tx, object))) : work(tx, object)
 
 /** `onReady`: the current version of an uploading file goes to the ingest job. */
 export const knowledgeObjectReady = onAnyFile(async (tx, object) => {

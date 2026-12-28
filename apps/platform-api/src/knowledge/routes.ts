@@ -51,6 +51,7 @@ import {
   KNOWLEDGE_FOLDER_RESOURCE,
   KNOWLEDGE_LINK_RESOURCE,
   KNOWLEDGE_ORG_RESOURCE,
+  KNOWLEDGE_PLACE_RESOURCE,
   KNOWLEDGE_PROJECT_RESOURCE,
   KNOWLEDGE_SOURCE_RESOURCE,
   knowledgeActionsAt,
@@ -130,6 +131,8 @@ type SourceParams = { params: { orgId: string; sourceId: string } }
 
 const orgFiles = (i: OrgParams) => ({ type: KNOWLEDGE_ORG_RESOURCE, id: i.params.orgId, orgId: i.params.orgId })
 const projectFiles = (i: ProjectParams) => ({ type: KNOWLEDGE_PROJECT_RESOURCE, id: i.params.projectId, orgId: i.params.orgId })
+/** KNW-3: the project, or the caller's own private area in it (its id in place of the project's). */
+const placeFiles = (i: ProjectParams) => ({ type: KNOWLEDGE_PLACE_RESOURCE, id: i.params.projectId, orgId: i.params.orgId })
 const oneFile = (i: FileParams) => ({ type: KNOWLEDGE_FILE_RESOURCE, id: i.params.fileId, orgId: i.params.orgId })
 const oneFolder = (i: FolderParams) => ({ type: KNOWLEDGE_FOLDER_RESOURCE, id: i.params.folderId, orgId: i.params.orgId })
 const oneSource = (i: SourceParams) => ({ type: KNOWLEDGE_SOURCE_RESOURCE, id: i.params.sourceId, orgId: i.params.orgId })
@@ -274,7 +277,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.knowledge.project.list': {
-      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: projectFiles },
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: placeFiles },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
@@ -293,7 +296,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.knowledge.project.upload': {
-      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: projectFiles },
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: placeFiles },
       rateLimit: FILE_UPLOADS,
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
@@ -316,7 +319,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.knowledge.project.createNote': {
-      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: projectFiles, transaction: 'authz-only' },
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: placeFiles, transaction: 'authz-only' },
       rateLimit: UPLOADS,
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
@@ -598,7 +601,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.knowledge.project.folders.list': {
-      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: projectFiles },
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: placeFiles },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
@@ -617,7 +620,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.knowledge.project.folders.create': {
-      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: projectFiles },
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: placeFiles },
       rateLimit: CHANGES,
       audit: { none: FOLDER_ROWS },
       async handle(ctx, { params, body }) {

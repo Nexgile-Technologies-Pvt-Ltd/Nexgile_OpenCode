@@ -230,7 +230,7 @@ async function requireProject(tx: OrgTx, projectId: string, opts: { forUpdate?: 
 // ---- projects ----
 
 /** What people make: a project, or a programme of several (SGN-4). */
-export type MadeProjectKind = Exclude<SpecProjectKind, 'org_knowledge'>
+export type MadeProjectKind = Exclude<SpecProjectKind, 'org_knowledge' | 'private'>
 
 export interface CreateProjectInput {
   /** `project` when left out. */
@@ -825,7 +825,7 @@ export async function restoreProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   const rows = await tx.named('specs.project.lock_any')<SpecProjectRow>`
     select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} for update`
   const project = rows[0]
-  if (!project) throw new ApiError('not_found')
+  if (!project || project.kind === 'private') throw new ApiError('not_found')
   if (!project.archivedAt) throw new ApiError('conflict', 'The project is not archived.', { details: { reason: 'not_archived' } })
   const nowMs = ctx.now()
   if (project.archivedAt.getTime() <= nowMs - RETENTION_MS) throw new ApiError('not_found')

@@ -16,6 +16,9 @@
  * - one folder (`knowledge_folder`, the folder's id, KB-2) or one source (`knowledge_source`, SRC-1): the rule of where
  *   it lives, as a file.
  *
+ * KNW-3: the files of a private area are its person's, who reads and manages them; to everybody else they do not exist, whatever
+ * their role. The database hides the area's rows from the others (policy `private_area`), and `privateAccess` gives them no role.
+ *
  * A caller without a role there gets null (404), so a project's or a file's existence does not leak; API token and
  * OAuth scopes only narrow the actions. SRC-1: a personal token has its owner's rights; a service token its own role in
  * the organisation and no person's project roles (`KnowledgeCaller`), so an `admin` one manages every project's files,
@@ -39,7 +42,7 @@ import type { Action } from '../authz/actions.ts'
 import { callerOf as callerOfPrincipal, defaultResourceGrants, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
-import { combineRoles, effectiveAccess, findLiveProject, isReadOnly, lowerRole, type SpecsRole } from '../specs/authz.ts'
+import { combineRoles, effectiveAccess, findLiveKnowledgePlace, findLiveProject, isReadOnly, lowerRole, type SpecsRole } from '../specs/authz.ts'
 import { isFolderShown } from './readers/folders.ts'
 import { unchecked } from './readers/fresh.ts'
 import { countsIn, inScopes, isSourceShown, linkNotShared, ofProject, type KnowledgeReadScopes } from './shared/rule.ts'
@@ -49,6 +52,8 @@ export type KnowledgeAction = (typeof KNOWLEDGE_ACTION_NAMES)[number]
 
 export const KNOWLEDGE_FILE_RESOURCE = 'knowledge_file'
 export const KNOWLEDGE_PROJECT_RESOURCE = 'knowledge_project'
+/** KNW-3: a project, or the caller's own private area in one: for the routes that keep files, notes and folders in a place. */
+export const KNOWLEDGE_PLACE_RESOURCE = 'knowledge_place'
 export const KNOWLEDGE_ORG_RESOURCE = 'knowledge_org'
 export const KNOWLEDGE_LINK_RESOURCE = 'knowledge_link'
 export const KNOWLEDGE_FOLDER_RESOURCE = 'knowledge_folder'
@@ -112,15 +117,19 @@ export async function memberByAddress(tx: OrgTx, address: string): Promise<{ use
   return member ?? null
 }
 
-/** The scope of a project's files for `caller`, or null when the project is not a live one of the organisation. */
-async function projectScope(tx: OrgTx, caller: Caller, projectId: string): Promise<KnowledgeScope | null> {
-  const project = await findLiveProject(tx, projectId)
+/**
+ * The scope of a project's files for `caller`, or null when the project is not a live one of the organisation. KNW-3: of a private
+ * area too, where only its person has a role; `find: findLiveProject` for what there is only in a project.
+ */
+async function projectScope(tx: OrgTx, caller: Caller, projectId: string, find = findLiveKnowledgePlace): Promise<KnowledgeScope | null> {
+  const project = await find(tx, projectId)
   if (!project) return null
   const { userId, serviceRole } = callerOf(caller)
   if (!serviceRole) {
     const { role, areas } = await effectiveAccess(tx, { userId }, project)
     return areas ? { kind: 'project', role, areas } : { kind: 'project', role }
   }
+  if (project.kind === 'private') return { kind: 'project', role: null }
   const role = combineRoles(serviceRole, null, project.visibility)
   // RPL-9: a service token reads the project of a system that was switched off, as everybody does
   return { kind: 'project', role: role && (await isReadOnly(tx, project.id)) ? lowerRole(role, 'viewer') : role }
@@ -264,6 +273,15 @@ export function knowledgeResolvers(): ResourceGrantResolver[] {
     },
     {
       type: KNOWLEDGE_PROJECT_RESOURCE,
+      async resolve(tx, principal, ref) {
+        const caller = knowledgeCallerOf(principal)
+        if (!caller || ref.orgId !== tx.orgId || !UUID.test(ref.id)) return null
+        const scope = await projectScope(tx, caller, ref.id, findLiveProject)
+        return scope ? narrowed(principal, knowledgeActionsIn(scope)) : null
+      },
+    },
+    {
+      type: KNOWLEDGE_PLACE_RESOURCE,
       async resolve(tx, principal, ref) {
         const caller = knowledgeCallerOf(principal)
         if (!caller || ref.orgId !== tx.orgId || !UUID.test(ref.id)) return null

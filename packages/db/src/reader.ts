@@ -14,6 +14,11 @@ export interface Reader {
 const READER = new AsyncLocalStorage<Reader | null>()
 const MODEL = new AsyncLocalStorage<ModelReader | null>()
 const LEFT_OUT = new AsyncLocalStorage<readonly string[]>()
+/**
+ * KNW-3. true: what a model reads has the private area too; false: nothing that runs has one; `platform`: work of the platform has everyone's.
+ * Without it only what a person reads themselves has theirs.
+ */
+const PRIVATE_AREA = new AsyncLocalStorage<boolean | 'platform' | null>()
 
 /**
  * Runs `fn` for a person: every `withOrg` in it that names nobody sets `app.reader_id`, so the policy `area_limit` shows no more
@@ -23,9 +28,13 @@ export function asReader<T>(reader: Reader, fn: () => T): T {
   return READER.run(reader, fn)
 }
 
-/** Runs `fn` for nobody, as a job of the platform: what it makes is not only for the person it was started by, nor for a model. */
-export function asPlatform<T>(fn: () => T): T {
-  return MODEL.run(null, () => READER.run(null, fn))
+/**
+ * Runs `fn` for nobody, as a job of the platform: what it makes is not only for the person it was started by, nor for a model.
+ * `privateAreas: 'platform'` (KNW-3): it works on the pages of private areas too, as `OrgTxOptions.privateAreas` says.
+ */
+export function asPlatform<T>(fn: () => T, opts: { privateAreas?: 'platform' } = {}): T {
+  // what is without a private area stays so
+  return PRIVATE_AREA.run(currentPrivateArea() === false ? false : (opts.privateAreas ?? null), () => MODEL.run(null, () => READER.run(null, fn)))
 }
 
 /**
@@ -45,6 +54,20 @@ export function withoutFiles<T>(fileIds: readonly string[], fn: () => T): T {
   return LEFT_OUT.run(fileIds, fn)
 }
 
+/**
+ * Runs `fn` for an answer that goes to one person alone (KNW-3): what a model reads for them has their private area too. Only for a chat
+ * that nobody else can open, and for a program that asks with the person's own access; never for an automation or a run.
+ */
+export function withPrivateArea<T>(fn: () => T): T {
+  return PRIVATE_AREA.getStore() === false ? fn() : PRIVATE_AREA.run(true, fn)
+}
+
+/** Runs `fn` without any private area, whoever it runs for (KNW-3): for what others get too. Nothing inside opens one again. */
+export function withoutPrivateArea<T>(fn: () => T): T {
+  return PRIVATE_AREA.run(false, fn)
+}
+
+export const currentPrivateArea = (): boolean | 'platform' | null => PRIVATE_AREA.getStore() ?? null
 export const currentReader = (): Reader | null => READER.getStore() ?? null
 export const currentModel = (): ModelReader | null => MODEL.getStore() ?? null
 export const currentlyLeftOut = (): readonly string[] => LEFT_OUT.getStore() ?? []

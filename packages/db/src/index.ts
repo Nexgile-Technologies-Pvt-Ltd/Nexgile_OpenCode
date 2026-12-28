@@ -5,13 +5,13 @@
  * imported by path in tests: `@nexgile/db/src/testing.ts`.
  */
 export { createDb, isSuperuserUrl, DEV_APP_ROLE, type CreateDbOptions, type DbEnv } from './connect.ts'
-export { NEXGILE_MODEL, NOTIFY_CHANNEL, SYSTEM_TASKS, UNKNOWN_MODEL, type Db, type DbObserver, type FileReader, type ListenOptions, type ModelReader, type NotifyChannel, type OrgTx, type OrgTxOptions, type SystemTask, type Tx, type TxOptions } from './db.ts'
+export { NEXGILE_MODEL, NOTIFY_CHANNEL, SYSTEM_TASKS, UNKNOWN_MODEL, type Db, type DbObserver, type FileReader, type ListenOptions, type ModelReader, type NotifyChannel, type OrgTx, type OrgTxOptions, type PrivateAreas, type SystemTask, type Tx, type TxOptions } from './db.ts'
 export { DbClosedError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, sqlState } from './errors.ts'
 export { OUTAGE_MS, throughOutage } from './outage.ts'
 export { checkMigrations, MIGRATIONS_DIR, readMigrationFiles, runMigrations, verifyMigrations, type MigrationCheck } from './migrate.ts'
 export { backoffMs, createJobQueue, errorText, JOB_KIND, MAX_PAYLOAD_BYTES, scheduleKey, type ClaimedJob, type EnqueueInput, type JobQueue, type Schedule } from './jobs.ts'
 export { openTransaction } from './open.ts'
-export { asPlatform, asReader, currentlyLeftOut, currentModel, currentReader, forModel, forNobody, wholeProject, withoutFiles, type Reader } from './reader.ts'
+export { asPlatform, asReader, currentlyLeftOut, currentModel, currentPrivateArea, currentReader, forModel, forNobody, wholeProject, withoutFiles, withoutPrivateArea, withPrivateArea, type Reader } from './reader.ts'
 export { fixedWindow, PostgresRateLimitStore, type RateLimitResult } from './rate-limit-store.ts'
 export { createAuditWriter, type AuditActorType, type AuditEventInput, type AuditOutcome, type AuditWriter } from './audit-writer.ts'
 export { assertAppRole, UNSAFE_ROLE_MESSAGE, UnsafeDatabaseRoleError } from './roles.ts'

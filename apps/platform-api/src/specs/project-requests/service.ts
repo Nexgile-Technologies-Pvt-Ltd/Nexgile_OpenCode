@@ -134,7 +134,7 @@ export async function createRequest(tx: OrgTx, w: WorkItemsContext, actor: Specs
   if (body.neededBy < dayOf(w.now())) throw invalid('body.neededBy', 'must not be before today')
   const [to] = await tx.named('specs.project_requests.to_project')<{ id: string; name: string }>`
     select p.id, p.name from spec_projects p
-    where p.org_id = ${tx.orgId} and p.id = ${body.toProjectId} and p.id <> ${projectId} and p.archived_at is null and p.kind <> 'org_knowledge' and ${takesRequests(tx)}`
+    where p.org_id = ${tx.orgId} and p.id = ${body.toProjectId} and p.id <> ${projectId} and p.archived_at is null and p.kind not in ('org_knowledge', 'private') and ${takesRequests(tx)}`
   // the same answer for a project that takes none and for one that does not exist
   if (!to) throw invalid('body.toProjectId', 'must be another project of the organisation that takes requests')
   const itemId = body.item === undefined ? null : await openItemOf(tx, projectId, body.item)

@@ -60,7 +60,7 @@ async function latestSnapshot(tx: OrgTx, documentId: string): Promise<{ uptoUpda
 
 /** The document's live state, or null when it does not exist, is deleted or belongs to a deleted spec. */
 export async function loadDocument(db: Pick<Db, 'withOrg'>, orgId: string, documentId: string): Promise<LoadedDocument | null> {
-  return db.withOrg(orgId, (tx) => loadDocumentInTx(tx, documentId), { name: 'specs.collab.load' })
+  return db.withOrg(orgId, (tx) => loadDocumentInTx(tx, documentId), { name: 'specs.collab.load', privateAreas: 'platform' })
 }
 
 /** `loadDocument` in a transaction already open for the document's organisation (versions, server changes). */
@@ -162,7 +162,7 @@ export async function latestStoredIds(db: Pick<Db, 'withOrg'>, orgId: string, do
              greatest(coalesce((select max(u.id) from spec_document_updates u where u.org_id = d.org_id and u.document_id = d.id), 0),
                       coalesce((select max(s.upto_update_id) from spec_document_snapshots s where s.org_id = d.org_id and s.document_id = d.id), 0))::text as latest
       from spec_documents d where d.org_id = ${tx.orgId} and d.id = any(${`{${documentIds.join(',')}}`}::uuid[])`,
-    { name: 'specs.collab.fanout.poll' },
+    { name: 'specs.collab.fanout.poll', privateAreas: 'platform' },
   )
   return new Map(rows.map((r) => [r.documentId, BigInt(r.latest)]))
 }

@@ -103,6 +103,10 @@ const AS_OWNER: Record<string, string> = {
   kept_file: 'whether a label keeps a file from a model, asked with an id by the same policy on the tables that quote files',
   knowledge_list_people: 'how many people may read a file, asked for a file that the route read first as the person',
   shared_requirement_places: 'counts the places that use a shared requirement, by project, for the publishing project (SGN-6): no route of it is in AREA_ROUTES',
+  // the area only for one person (KNW-3)
+  private_area_shut: 'whether a project is the private area of somebody else, by its id: yes or no, for the searches that read as their owner',
+  private_areas_open: 'whether the organisation has a private area that is not the reader\'s: yes or no, for the policies `private_area`',
+  private_areas_shut: 'the ids of these areas, for the same policies, which only take away',
   decider_name: 'the name, and nothing else, of a person who approved, decided or froze something (#1323), asked for an id in a row that the route read first as the person',
   idempotency_keep: 'writes the answer to a request that carries a key into the row of that request, and says only whether it did (#1687): it reads nothing of a project',
   // guests, who are decided by their own grants

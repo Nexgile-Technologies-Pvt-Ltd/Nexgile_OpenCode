@@ -12,6 +12,7 @@
  *   (`freeKeyForProject`).
  */
 import type { OrgTx } from '@nexgile/db'
+import { privateAreaKey } from './private-areas/keys.ts'
 
 /** The knowledge project's name (never shown in the app: its pages are the notes'). */
 export const ORG_KNOWLEDGE_PROJECT_NAME = 'Organisation knowledge'
@@ -30,9 +31,9 @@ async function keyUsed(tx: OrgTx, key: string): Promise<boolean> {
   return rows.length > 0
 }
 
-async function freeKey(tx: OrgTx, random?: (n: number) => number): Promise<string> {
+async function freeKey(tx: OrgTx, make: () => string): Promise<string> {
   for (let i = 0; i < 20; i++) {
-    const key = orgKnowledgeKey(random)
+    const key = make()
     if (!(await keyUsed(tx, key))) return key
   }
   throw new Error('specs.org_knowledge: no free key after 20 tries')
@@ -55,7 +56,7 @@ export async function ensureOrgKnowledgeProject(tx: OrgTx, opts: { now?: Date; r
     if (found) return found
     const id = Bun.randomUUIDv7()
     const at = opts.now ?? new Date()
-    const key = await freeKey(tx, opts.random)
+    const key = await freeKey(tx, () => orgKnowledgeKey(opts.random))
     // `do nothing` for either unique index: another transaction made the project, or took the key meanwhile
     const rows = await tx.named('specs.org_knowledge.insert')<{ id: string; key: string }>`
       insert into spec_projects (id, org_id, key, name, description, visibility, created_by, created_at, updated_at, kind)
@@ -68,14 +69,16 @@ export async function ensureOrgKnowledgeProject(tx: OrgTx, opts: { now?: Date; r
 }
 
 /**
- * Before a person's project takes `key` (a new project, or a new key): when the knowledge project has it, the knowledge
- * project moves to another free key, so the person never sees a key taken by a project they cannot see.
+ * Before a person's project takes `key` (a new project, or a new key): when the knowledge project or somebody's private area (KNW-3)
+ * has it, that one moves to another free key, so the person never sees a key taken by a project they cannot see.
  */
 export async function freeKeyForProject(tx: OrgTx, key: string, opts: { random?: (n: number) => number } = {}): Promise<void> {
-  const rows = await tx.named('specs.org_knowledge.has_key')<{ id: string }>`
-    select id from spec_projects where org_id = ${tx.orgId} and key = ${key} and kind = 'org_knowledge' for update`
-  const project = rows[0]
-  if (!project) return
-  const next = await freeKey(tx, opts.random)
-  await tx.named('specs.org_knowledge.rekey')`update spec_projects set key = ${next} where id = ${project.id} and org_id = ${tx.orgId}`
+  await tx.openPrivateAreas(async () => {
+    const rows = await tx.named('specs.org_knowledge.has_key')<{ id: string; kind: string }>`
+      select id, kind from spec_projects where org_id = ${tx.orgId} and key = ${key} and kind in ('org_knowledge', 'private') for update`
+    const project = rows[0]
+    if (!project) return
+    const next = project.kind === 'private' ? await freeKey(tx, () => privateAreaKey(opts.random)) : await freeKey(tx, () => orgKnowledgeKey(opts.random))
+    await tx.named('specs.org_knowledge.rekey')`update spec_projects set key = ${next} where id = ${project.id} and org_id = ${tx.orgId}`
+  })
 }

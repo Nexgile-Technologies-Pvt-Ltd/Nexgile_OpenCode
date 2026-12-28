@@ -17,7 +17,7 @@
  * even forced row-level security and isolation bugs would stay hidden; `DATABASE_SYSTEM_URL` may be left unset.
  */
 import { SQL } from 'bun'
-import { NOTIFY_CHANNEL, SYSTEM_TASKS, type Db, type DbObserver, type FileReader, type ListenOptions, type ModelReader, type OrgTx, type SystemTask, type Tx, type TxOptions } from './db.ts'
+import { NOTIFY_CHANNEL, SYSTEM_TASKS, type Db, type DbObserver, type FileReader, type ListenOptions, type ModelReader, type OrgTx, type PrivateAreas, type SystemTask, type Tx, type TxOptions } from './db.ts'
 import { DbClosedError, DbUnavailableError, mapDbError } from './errors.ts'
 import { INTERNAL, type DbWithInternals } from './internal.ts'
 import { letGoPart, staySilent } from './let-go.ts'
@@ -25,7 +25,7 @@ import { createListener } from './listen.ts'
 import { inTransaction } from './open.ts'
 import { PoolGate } from './pool-gate.ts'
 import { ANSWER_GRACE_MS, orSilent, ReplaceablePool, type SilenceWatch } from './pool.ts'
-import { currentlyLeftOut, currentModel, currentReader } from './reader.ts'
+import { currentlyLeftOut, currentModel, currentPrivateArea, currentReader } from './reader.ts'
 import { createFragmentTag, createSqlTag, QUERY_NAME } from './sql-tag.ts'
 import { withCredentials } from './url.ts'
 
@@ -74,6 +74,11 @@ function readerSetting(reader: FileReader): string {
   if (typeof reader === 'string') return reader === 'platform' ? reader : ''
   assertUuid('userId', reader.userId)
   return reader.userId
+}
+
+/** `PrivateAreas` as the setting `app.private_reader` has it, which the policy `private_area` reads. */
+function areasSetting(areas: PrivateAreas): string {
+  return readerSetting(areas)
 }
 
 /** `ModelReader` as the setting `app.model` has it. */
@@ -135,9 +140,24 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     fragment: createFragmentTag(raw),
   })
 
-  const orgTx = (raw: SQL, name: string, watch: SilenceWatch, orgId: string, reader?: FileReader, areasOf?: string, model: ModelReader | null = null, leftOut: readonly string[] = []): OrgTx => {
+  interface OrgTxAs {
+    reader?: FileReader
+    areasOf?: string
+    model?: ModelReader | null
+    leftOut?: readonly string[]
+    privateAreas?: PrivateAreas
+    /** KNW-3: what of the private areas a change of the reader or the model leaves: `never` none, `chat` a model's too, else only a person's. */
+    privateRule?: 'never' | 'chat' | 'person'
+  }
+
+  const orgTx = (raw: SQL, name: string, watch: SilenceWatch, orgId: string, { reader, areasOf, model = null, leftOut = [], privateAreas = 'nobody', privateRule = 'never' }: OrgTxAs = {}): OrgTx => {
     let current = reader ?? 'nobody'
     let currentlyFor = model
+    let areas = privateAreas
+    const setAreas = async (next: PrivateAreas) => {
+      if (areasSetting(next) !== areasSetting(areas)) await watch.ask(raw`select set_config('app.private_reader', ${areasSetting(next)}, true)`)
+      areas = next
+    }
     // `nobody` that was named stays: a service token's transaction opens no file for the person who made the token
     let held = reader === 'nobody'
     const readAs = async (next: FileReader) => {
@@ -157,7 +177,11 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
         const wasHeld = held
         const next = held && typeof named === 'object' ? 'nobody' : named
         const isSame = readerSetting(next) === readerSetting(before)
+        const areasBefore = areas
         if (!isSame) await readAs(next)
+        // KNW-3: a person's files come with their own private area, `nobody`'s with none; the platform's leave it as it is
+        if (next === 'nobody') await setAreas('nobody')
+        else if (typeof next === 'object') await setAreas(privateRule === 'never' || (privateRule === 'person' && currentlyFor !== null) ? 'nobody' : next)
         held ||= named === 'nobody'
         try {
           return await fn()
@@ -166,6 +190,8 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
           current = before
           // refused only in a transaction that failed: nothing is read in it any more, and a rolled back savepoint has the old setting
           if (!isSame) await readAs(before).catch(() => {})
+          await setAreas(areasBefore).catch(() => {})
+          areas = areasBefore
         }
       },
       get model() {
@@ -173,18 +199,36 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       },
       async readForModel(next, fn) {
         const before = currentlyFor
+        const areasBefore = areas
         if (next === before) return fn()
         const readFor = async (to: ModelReader | null) => {
           await watch.ask(raw`select set_config('app.model', ${modelSetting(to)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, to)}, true)`)
           currentlyFor = to
         }
         await readFor(next)
+        // KNW-3: a model gets no private area, but in a chat of its person
+        if (next !== null && privateRule !== 'chat') await setAreas('nobody')
         try {
           return await fn()
         } finally {
           currentlyFor = before
           // as `readFilesAs`
           await readFor(before).catch(() => {})
+          await setAreas(areasBefore).catch(() => {})
+          areas = areasBefore
+        }
+      },
+      get privateAreas() {
+        return areas
+      },
+      async openPrivateAreas(fn) {
+        const before = areas
+        await setAreas('platform')
+        try {
+          return await fn()
+        } finally {
+          await setAreas(before).catch(() => {})
+          areas = before
         }
       },
     }
@@ -200,12 +244,14 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     model?: ModelReader | null
     /** TRC-9: the files that it does not get (`app.left_out`). */
     leftOut?: readonly string[]
+    /** KNW-3: whose private areas it sees (`app.private_reader`). */
+    privateAreas?: PrivateAreas
     guest?: { orgId: string; userId: string }
     isServiceToken?: boolean
     silentMs?: number
   }
 
-  async function run<T>(pool: ReplaceablePool, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, leftOut = [], guest, isServiceToken, silentMs }: RunAs, fn: (raw: SQL, watch: SilenceWatch) => Promise<T>): Promise<T> {
+  async function run<T>(pool: ReplaceablePool, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, leftOut = [], privateAreas = 'nobody', guest, isServiceToken, silentMs }: RunAs, fn: (raw: SQL, watch: SilenceWatch) => Promise<T>): Promise<T> {
     if (closed) throw new DbClosedError(name)
     if (!QUERY_NAME.test(name)) throw new TypeError(`db: transaction name must match ${QUERY_NAME}`)
     const release = await gate.acquire(name)
@@ -219,7 +265,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
         return (await sql.begin(async (raw) => {
           watch.answered()
           try {
-            await watch.ask(raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true),
+            await watch.ask(raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('app.private_reader', ${areasSetting(privateAreas)}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true),
               case when current_setting('app.lets_go', true) is distinct from ${String(letGoMs)} then concat(${letGoPart(raw, letGoMs)}, set_config('app.lets_go', ${String(letGoMs)}, false)) end`)
             if (guest) await watch.ask(raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`)
             if (isServiceToken) await watch.ask(raw`select set_config('app.service_token', 'on', true)`)
@@ -253,19 +299,25 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       const leftOut = currentlyLeftOut()
       const person = opts.userId ?? reader?.userId
       const areas = person !== undefined && opts.isServiceToken !== true && (opts.areas ?? (reader?.areas === true && reader.userId === person))
+      // KNW-3: the private area of whom the transaction reads for, and of nobody where a model or anybody else gets it
+      const chat = currentPrivateArea()
+      const privateRule = opts.isServiceToken === true || opts.privateAreas === 'nobody' || chat === false || (model !== null && chat !== true) ? 'never' : chat === true ? 'chat' : 'person'
+      const areaOf = typeof files === 'object' ? files.userId : files === 'nobody' ? undefined : person
+      const ofEveryone = opts.privateAreas === 'platform' || (privateRule !== 'never' && (files === 'platform' || (chat === 'platform' && person === undefined && files === undefined)))
+      const privateAreas = ofEveryone ? 'platform' : privateRule === 'never' || areaOf === undefined ? 'nobody' : { userId: areaOf }
       return run(
         appPool,
         appGate,
         name,
-        { orgId, userId: opts.userId, reader: files, partsOf: opts.userId === undefined ? reader?.userId : undefined, model, leftOut, isServiceToken: opts.isServiceToken, silentMs: opts.silentMs },
-        (raw, watch) => fn(orgTx(raw, name, watch, orgId, files, areas ? person : undefined, model, leftOut)),
+        { orgId, userId: opts.userId, reader: files, partsOf: opts.userId === undefined ? reader?.userId : undefined, model, leftOut, privateAreas, isServiceToken: opts.isServiceToken, silentMs: opts.silentMs },
+        (raw, watch) => fn(orgTx(raw, name, watch, orgId, { reader: files, areasOf: areas ? person : undefined, model, leftOut, privateAreas, privateRule })),
       )
     },
     withGuest(orgId, userId, fn, opts: TxOptions = {}) {
       assertUuid('orgId', orgId)
       assertUuid('userId', userId)
       const name = opts.name ?? 'tx'
-      return run(appPool, appGate, name, { guest: { orgId, userId }, silentMs: opts.silentMs }, (raw, watch) => fn(Object.assign(orgTx(raw, name, watch, orgId, 'nobody'), { guestUserId: userId })))
+      return run(appPool, appGate, name, { guest: { orgId, userId }, silentMs: opts.silentMs }, (raw, watch) => fn(Object.assign(orgTx(raw, name, watch, orgId, { reader: 'nobody' }), { guestUserId: userId })))
     },
     withUser(userId, fn, opts: TxOptions = {}) {
       assertUuid('userId', userId)
@@ -276,7 +328,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       if (!(SYSTEM_TASKS as readonly string[]).includes(task)) throw new TypeError(`db: unknown system task ${JSON.stringify(task)}`)
       observer?.onSystemAccess?.(task)
       const name = opts.name ?? `system.${task}`
-      return run(systemPool, systemGate, name, { reader: 'platform', silentMs: opts.silentMs }, (raw, watch) => fn(makeTx(raw, name, watch)))
+      return run(systemPool, systemGate, name, { reader: 'platform', privateAreas: 'platform', silentMs: opts.silentMs }, (raw, watch) => fn(makeTx(raw, name, watch)))
     },
     async notify(channel, payload) {
       if (!NOTIFY_CHANNEL.test(channel)) throw new TypeError(`db: notify channel must match ${NOTIFY_CHANNEL}`)

@@ -65,6 +65,6 @@ export async function readRoomRights(db: Db, orgId: string, documentId: string, 
       for (const userId of new Set(userIds)) access.set(userId, await documentAccess(tx, { userId }, documentId, { shares: true }))
       return { gone: false, lock: doc.lock, access }
     },
-    { name: 'specs.collab.rights.check' },
+    { name: 'specs.collab.rights.check', privateAreas: 'platform' },
   )
 }

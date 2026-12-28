@@ -1695,6 +1695,15 @@ The base tables:
 - `0428_drift_differences.sql` ([drift-checks.md](../specs/drift-checks.md#differences)) adds `drift_differences`,
   `drift_difference_places` and `drift_difference_findings`: places where code and documents say different things, each with a
   state and a person who looks after it. Expand only.
+- `0429_private_areas.sql` ([private-area.md](../specs/private-area.md), [ADR 0036](../adr/0036-private-areas.md)) lets
+  `spec_projects.kind` be `private`: the area of one person (`private_to`) in a project (`private_of`), deleted 30 days after
+  `private_left_at`. The setting `app.private_reader` of a transaction says whose area it shows: a person's, `platform` for the
+  platform's own work, or nobody's; the restrictive policy `private_area` asks it on every table that can hold something of an area, and
+  the functions of the knowledge search ask it themselves. `knowledge_files.only_opened_by` is who added a file while nobody else has
+  opened it. `restricted_files` counts a file of an area as read by its person alone. Expand only: a release that does not set
+  `app.private_reader` sees no area.
+- `0430_private_areas_indexes.sql` builds their indexes `concurrently`: one area for each person and project, a person's areas, and the
+  files that only their person has opened.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

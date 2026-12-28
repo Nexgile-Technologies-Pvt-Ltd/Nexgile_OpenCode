@@ -318,14 +318,15 @@ export async function requirePlaceFolder(tx: OrgTx, projectId: string | null, fo
  * bytes are not kept, attached to an email of such a source, the text counts.
  */
 export async function usageOf(tx: OrgTx, projectId: string | null): Promise<{ files: number; orgBytes: number }> {
-  const rows = await tx.readFilesAs('platform', () => tx.named('knowledge.usage')<{ files: number; orgBytes: number }>`
+  // KNW-3: what is in private areas takes room too; only whether there is enough left is answered
+  const rows = await tx.openPrivateAreas(() => tx.readFilesAs('platform', () => tx.named('knowledge.usage')<{ files: number; orgBytes: number }>`
     with connected as materialized (select id from knowledge_sources where org_id = ${tx.orgId} and kind <> 'api')
     select
       (select count(*)::int from knowledge_files f where f.org_id = ${tx.orgId} and f.status <> 'deleted' and f.project_id is not distinct from ${projectId}::uuid
         and (f.source_id is null or f.source_id not in (select id from connected))) as files,
       (select coalesce(sum(case when v.object_id is null and v.personal_data is distinct from 'refused' then coalesce(v.text_bytes, 0) else v.size_bytes end), 0)::float8 from knowledge_versions v join knowledge_files f on f.id = v.file_id and f.org_id = v.org_id
         where v.org_id = ${tx.orgId} and f.status <> 'deleted' and (f.source_id is null or f.source_id not in (select id from connected)))
-      + (select coalesce(sum(r.size_bytes), 0)::float8 from knowledge_recordings r where r.org_id = ${tx.orgId} and r.object_id is not null) as "orgBytes"`)
+      + (select coalesce(sum(r.size_bytes), 0)::float8 from knowledge_recordings r where r.org_id = ${tx.orgId} and r.object_id is not null) as "orgBytes"`))
   return { files: rows[0]?.files ?? 0, orgBytes: Number(rows[0]?.orgBytes ?? 0) }
 }
 

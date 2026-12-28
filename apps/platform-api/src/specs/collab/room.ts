@@ -197,8 +197,9 @@ export interface RoomStorage {
  * `onVersionWritten` counts the versions rooms write (`specs_versions_written_total{kind}`).
  */
 export function dbRoomStorage(db: Db, events: SpecsEventContext, maxDocumentBytes: number, instanceId?: string, onVersionWritten?: (kind: DocumentVersionKind) => void): RoomStorage {
-  // SGN-7: what a room keeps is everybody's, so it never reads as the person whose request happened to open it
-  const all: Pick<Db, 'withOrg'> = { withOrg: (orgId, fn, opts) => asPlatform(() => db.withOrg(orgId, fn, opts)) }
+  // SGN-7: what a room keeps is everybody's, so it never reads as the person whose request happened to open it. KNW-3: a page of a
+  // private area has a room too; who is let into one is asked before (the ticket, rights.ts)
+  const all: Pick<Db, 'withOrg'> = { withOrg: (orgId, fn, opts) => asPlatform(() => db.withOrg(orgId, fn, { ...opts, privateAreas: 'platform' })) }
   return {
     store: (orgId, documentId, batch, newClients, afterId, receivedAt) =>
       storeUpdates(all, orgId, documentId, batch, newClients, {

@@ -68,13 +68,14 @@ export function offDocumentMaterialized(name: string): void {
 /**
  * Runs every handler for a new revision; a failure is logged (`specs.collab.materialize_handler_failed`) and the others still run.
  * They keep things of the document for everybody (its links, its search index), so they read the whole project, also after a
- * change by somebody who sees a part of it (SGN-7).
+ * change by somebody who sees a part of it (SGN-7). A page of a private area (KNW-3) has its links and marks too: they are its project's,
+ * so nobody else is shown them.
  */
 export async function runMaterializedHandlers(e: DocumentMaterialized, log: Logger): Promise<void> {
   for (const [name, { handle, unchanged }] of HANDLERS) {
     if (e.markdownChanged === false && !unchanged) continue
     try {
-      await asPlatform(() => handle(e))
+      await asPlatform(() => handle(e), { privateAreas: 'platform' })
     } catch (err) {
       log.warn('A materialized-document handler failed', { event: 'specs.collab.materialize_handler_failed', handler: name, document_id: e.documentId, revision: e.revision, err })
     }
