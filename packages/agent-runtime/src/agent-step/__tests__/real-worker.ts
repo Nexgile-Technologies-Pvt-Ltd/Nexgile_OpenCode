@@ -9,15 +9,20 @@ import { SQL } from 'bun'
 import { resolve } from 'node:path'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { readPackage } from '@nexgile/agent-spec/files'
+import { ProcessBoxes } from '../../box/testing/index.ts'
+import { StoredCalculations } from '../../calculations/index.ts'
+import { CodeDesk } from '../../code/index.ts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
 import type { DurableContext, Json, RunScope, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { PostgresEngine } from '../../engine/index.ts'
+import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { attemptEvents, Gateway, StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
 import { createModelClient, dollarsFor, localSecrets, readModelSettings } from '../../models/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles } from '../../people/index.ts'
 import { StoredRunRecord } from '../../record/index.ts'
+import { StoredStops } from '../../stops/index.ts'
 import { FolderObjects, openStore } from '../../store/index.ts'
 import { StoredAgentMemory } from '../../agent-memory/index.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
@@ -33,6 +38,8 @@ export interface RealWorkerSettings {
   workerId: string
   /** When the test began. The clock of all processes starts there, on the day of `STARTED_AT`. */
   began: number
+  /** The agent may also calculate with code. Its programs run as processes of this machine. */
+  calculates?: boolean
 }
 
 export const ALL_RUNS_ENDED = 'ended'
@@ -121,7 +128,11 @@ async function work(settings: RealWorkerSettings): Promise<void> {
     rights,
     content, stops, approvals, record, clock, log: { warn: () => {} },
   })
-  const services = { models, record, questions, content, stops, gateway, rules, rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }) }
+  const boxes = new ProcessBoxes()
+  const desk = new CodeDesk({ store, clock, record, content, stops: new StoredStops({ store, record, clock }), boxes, isHere: () => true })
+  const files = new Files({ store, keys: KEYS, clock, rulesOf: () => USUAL_FILE_RULES, onError: (error) => console.error(error) })
+  if (settings.calculates) pkg.agents['letter-reader']!.calculate = { seconds: 20 }
+  const services = { calculations: new StoredCalculations({ desk, store, keys: KEYS, clock, files, observations: new StoredObservations({ store, keys: KEYS }) }), models, record, questions, content, stops, gateway, rules, rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }) }
   const { requestFor } = agentRequests({ dollarsFor: dollarsFor(reading.settings) })
 
   engine.register(PROGRAM, async (ctx, input) => {

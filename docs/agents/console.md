@@ -47,7 +47,7 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 | --- | --- |
 | What happened | Sentences that code makes from the record, never a model (`src/runs/story.ts`), with the values beside them: for a decision the rule with its version, the data as it was then, and the person. The items of an `each`, branches side by side and the helpers of an agent stand together and can be opened |
 | Steps (`/steps`) | Every step with its state, how long it took, and what its models cost. What is inside of another step is set in |
-| Files (`/files/<file>/<page>`) | In an area with the part `files`: what came in with the case, and beside it the pages of a scan or a photo, with the words that a person has to check and the places where the values of the agents stand ([files](files.md#a-person-says-what-a-word-is)) |
+| Files (`/files/<file>/<page>`) | In an area with the part `files` or `sealed_box`: what came in with the case, [what the agents made](calculate.md#charts-and-tables), and beside it a chart, the first rows of a table, or the pages of a scan or a photo, with the words that a person has to check and the places where the values of the agents stand ([files](files.md#a-person-says-what-a-word-is)) |
 | Agents and costs (`/agents`) | Who asked whom: each agent below the workflow or the agent that asked it, also in the runs inside, with how often it was asked, how that ended, and what its models cost, alone and with those it asked |
 | Everything (`/events`) | Every event as it stands in the record: input, output, model, tokens |
 
@@ -56,6 +56,7 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 - **Very large values**: an answer of a business system with more than 250 KB is not on the pages, because a browser would stand still over it. Its line says how large it is, and has a link to the event under **Everything**. There it can be saved as a file. The page for paper leaves it out too, with its size.
 - **Check the record** reads every event again and says whether it is as it was written ([record.md](record.md)). **Save as a file** gives the whole record as JSON with this check. **For paper or PDF** opens everything on one page, checks the record, and prints.
 - **Stop**: for operators, while the run is open. It holds or ends this one run; its workflow and the whole area are in the same list. What holds the run now stands above everything. It works as [on the pages about agents](#agents).
+- **Run it once more**: below each program that [an agent wrote](calculate.md#run-it-again). It runs again with the same files, and the page says whether the same comes out. The run stays as it is.
 - **Decision record**: a run that decided about a person has a link to a page for that person, in English and in German ([telemetry.md](telemetry.md#the-decision-record)). It shows for whoever may read it.
 - **How good was it?** With the part [`quality`](quality.md), the page of a run that is over asks everybody who sees it: a thumb up or down, and one line why. What the judges said about the run stands beside it. An operator [makes a test of the case](case-tests.md#in-the-console) there.
 - **Times** are those of the person's own time zone. Where a page is about what holds in an area, such as the last day of a certificate or a change of its settings, they are those of the area. When the clocks change during a run, each time says how far it is from UTC.
@@ -291,6 +292,7 @@ When a system did not say whether an action happened, and the Runtime cannot ask
 | --- | --- |
 | An answer | Its words appear while the agent writes them, with lists, tables and code. It is a text and nothing else: HTML, pictures and links in it are only their letters. The page stays at its end, unless the person has gone up to read or is filling in a card |
 | What the agent used | One line, such as "looked up 2 things, did 1 thing". Behind it a line for each tool, with how long it worked, and behind that what it was asked and what came back, for whoever may see that |
+| Charts and tables | What a program of the agent [has made](calculate.md) stands below the answer: a picture, and of a table the first rows, with a link that saves the file |
 | A card | Where the agent asked, between its words. The person who may say yes sees the values that will be used, whether it can be undone, and until when. **More about it** has what the page of [an approval](#an-approval) shows besides. A question has its form there, with the same fields as in the inbox |
 | Somebody else has to decide | The card says who, and nothing of the values. The person goes on writing. What becomes of it stands behind that, with the message to which it belongs |
 | **Stop** | Ends what is being written. **Stop this answer** ends one that waits for somebody, and takes back what they were asked |

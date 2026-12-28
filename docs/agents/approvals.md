@@ -15,6 +15,10 @@ An approval is for one action with one input. It is bound to a digest (SHA-256) 
 - When a step asks for something else than before, what it asked for first is taken back.
 - When a run ends, what it asked for is taken back. After a yes that led to nothing, the approval says why nothing was done. What a person asks for to [take an action back](gateway.md#taking-an-action-back) stays: that is done after the run as well.
 
+## An amount that an agent has calculated
+
+When an agent has [calculated with code](calculate.md#what-it-says-about-a-decision) and asks for an action with an amount of money that nobody else has said, a person is asked, also where the package asks for no approval. The page of the approval says so, and shows the program beside the values on which the action rests. The people who approve this action otherwise decide. Where the package names nobody, those who answer for the action (`owner`) are asked.
+
 ## Who may decide
 
 The package names a role or a person (`approval.by`), and somebody who stands in (`stand_in`). Who may decide is looked up **when the person decides**, not when they were asked: who lost the role an hour ago cannot decide any more.

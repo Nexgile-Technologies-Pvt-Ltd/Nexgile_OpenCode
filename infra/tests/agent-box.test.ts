@@ -21,7 +21,8 @@ import { join } from 'node:path'
 import { readPackage } from '../../packages/agent-spec/src/files/index.ts'
 import type { JsonObject } from '../../packages/agent-runtime/src/contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows } from '../../packages/agent-runtime/src/testing/index.ts'
-import { BoxKeeper, type BoxMaker, DockerBoxes, KubernetesBoxes, type BoxCall, type BoxEnd } from '../../packages/agent-runtime/src/box/index.ts'
+import { type BoxFile, BoxKeeper, type BoxMaker, DockerBoxes, KubernetesBoxes, type BoxCall, type BoxEnd } from '../../packages/agent-runtime/src/box/index.ts'
+import { BILLS, QUESTIONS, TABLE, tableOf } from '../../packages/agent-runtime/src/calculations/__tests__/thirty/questions.ts'
 import { type Attack, ATTACK_LIMITS, attacks, ESCAPED } from '../agent-runtime/box/attacks.ts'
 import { ROOT } from '../image-rules.ts'
 import { parseThirdPartyList, readPolicy } from '../../scripts/licenses/collect.ts'
@@ -358,6 +359,33 @@ for (const way of ['container', 'gvisor'] as const) {
       expect(await made('python', `${table}    return {"mean": table["of"][:1].std()}`, more)).toBe('script_result: The result of the script "it" cannot be used: "mean" is no number and no day (NaN).')
       expect(await made('python', `${table}    return {"rows": [{"at": pandas.NaT}]}`, more)).toBe('script_result: The result of the script "it" cannot be used: "rows.0.at" is no number and no day (NaN).')
       expect(await made('python', `${table}    return {"rows": table}`, more)).toContain('"rows" is of the type "DataFrame", which is no JSON')
+    }, 120_000)
+
+    const bills: BoxFile = { name: TABLE, bytes: new TextEncoder().encode(tableOf(BILLS)) }
+    const ofAgent = (program: string, files: BoxFile[]): Promise<BoxEnd> => keeper.run({ language: 'python', program, files, sites: [], limits: LIMITS, writtenBy: 'agent' })
+    // a program of a model runs in a gVisor box alone
+    test.skipIf(way === 'container')('what agents write for thirty questions with numbers gives thirty right answers', async () => {
+      const ends = await Promise.all(QUESTIONS.map(({ program, hasTable }) => ofAgent(program, hasTable ? [bills] : [])))
+      expect(ends.map((end) => ('output' in end ? end.output.trim() || end.errors : end))).toEqual(QUESTIONS.map(({ right }) => right))
+    }, 240_000)
+
+    test.skipIf(way === 'container')('a chart and an Excel table come out as files, drawn with the packages of the box', async () => {
+      const program = `import pandas
+import matplotlib.pyplot as plot
+bills = pandas.read_csv("${TABLE}", sep=";", decimal=",")
+bills.to_excel("bills.xlsx", index=False)
+sums = pandas.read_excel("bills.xlsx").groupby("supplier")["net"].sum().sort_values()
+sums.plot.barh(title="Net amounts by supplier")
+plot.tight_layout()
+plot.savefig("suppliers.png")
+print(len(sums))`
+      const end = await ofAgent(program, [bills])
+      expect(end).toMatchObject({ kind: 'ended', code: 0, output: '10\n', errors: '' })
+      if (end.kind !== 'ended') throw new Error(end.kind)
+      const made = new Map(end.files.map(({ name, bytes }) => [name, bytes]))
+      expect([...made.keys()].sort()).toEqual(['bills.xlsx', 'suppliers.png'])
+      expect(made.get('suppliers.png')!.slice(1, 4)).toEqual(new TextEncoder().encode('PNG'))
+      expect(made.get('bills.xlsx')!.slice(0, 2)).toEqual(new TextEncoder().encode('PK'))
     }, 120_000)
 
     test('5 MB go in and come out', async () => {

@@ -1,7 +1,7 @@
 /** Two that stand in for the boxes in the tests of what asks for them. infra/tests/agent-box.test.ts has the real ones. */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { BoxCall, BoxEnd, BoxLimits, BoxState } from '../../contracts/boxes.ts'
 import type { Json, JsonObject } from '../../contracts/json.ts'
 
@@ -40,17 +40,25 @@ export class ProcessBoxes {
     try {
       const work = join(home, 'work')
       mkdirSync(work)
-      for (const { name, bytes } of call.files) writeFileSync(join(work, name), bytes)
+      for (const { name, bytes } of call.files) {
+        mkdirSync(dirname(join(work, name)), { recursive: true })
+        writeFileSync(join(work, name), bytes)
+      }
       const file = join(home, call.language === 'python' ? 'program.py' : 'program.js')
       writeFileSync(file, call.program)
       const began = performance.now()
       const ran = Bun.spawn(call.language === 'python' ? ['python3', '-P', file] : ['node', file], { cwd: work, stdout: 'pipe', stderr: 'pipe', env: { PATH: process.env.PATH, TZ: 'UTC', PYTHONIOENCODING: 'utf-8' } })
       const late = setTimeout(() => ran.kill(9), call.limits.seconds * 1000)
-      const [output, errors, code] = await Promise.all([new Response(ran.stdout).text(), new Response(ran.stderr).text(), ran.exited])
+      // each box has the same folders, and here each program has one of its own: an error would name another one each time
+      const asInBox = async (stream: ReadableStream<Uint8Array>): Promise<string> => (await new Response(stream).text()).replaceAll(`${home}/work`, '/work').replaceAll(home, '/run/box')
+      const [output, errors, code] = await Promise.all([asInBox(ran.stdout), asInBox(ran.stderr), ran.exited])
       clearTimeout(late)
       const times = { waitedMs: 0, startMs: 0, tookMs: Math.round(performance.now() - began) }
       if (ran.signalCode === 'SIGKILL') return { kind: 'broke_off', limit: 'time', output, errors, times }
-      const files = readdirSync(work).filter((name) => !call.files.some((one) => one.name === name)).map((name) => ({ name, bytes: new Uint8Array(readFileSync(join(work, name))) }))
+      const before = new Map(call.files.map(({ name, bytes }) => [name, bytes]))
+      const names = readdirSync(work, { recursive: true, encoding: 'utf8' }).filter((name) => statSync(join(work, name)).isFile()).sort()
+      // as a box does: only what is new, or not as it was
+      const files = names.map((name) => ({ name, bytes: new Uint8Array(readFileSync(join(work, name))) })).filter(({ name, bytes }) => !before.has(name) || !Buffer.from(before.get(name)!).equals(bytes))
       if (files.length > call.limits.files) return { kind: 'broke_off', limit: 'files', output, errors, times }
       return { kind: 'ended', code, signal: null, output, errors, files, times }
     } finally {

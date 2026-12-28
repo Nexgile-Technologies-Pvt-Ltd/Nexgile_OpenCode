@@ -14,14 +14,21 @@ export interface Share {
 const once = <T>(lists: ReadonlyArray<readonly T[] | undefined>): T[] => [...new Set(lists.flatMap((list) => list ?? []))]
 
 /** `more`: tools that no agent has, because a step of the workflow used them. */
-export function toolsOf(agents: readonly Agent[], more: readonly string[]): Pick<Agent, 'tools' | 'mode' | 'knows' | 'skills'> {
+export function toolsOf(agents: readonly Agent[], more: readonly string[]): Pick<Agent, 'tools' | 'mode' | 'knows' | 'skills' | 'calculate'> {
   // the values of a prompt come from the input of its own agent, which this one does not have. So it reads the prompt with a tool
   const tools = once([...agents.map((agent) => agent.tools), more, ...agents.map(promptReadsOf)])
   const knows = once(agents.map((agent) => agent.knows))
   const skills = once(agents.map((agent) => agent.skills))
   if (tools.length > PACKAGE_LIMITS.tools) throw new Impossible('too_many_tools', `Together they use ${tools.length} tools, and one agent has at most ${PACKAGE_LIMITS.tools}.`)
   if (knows.length > PACKAGE_LIMITS.tools) throw new Impossible('too_long', `Together they are told about ${knows.length} entries of the business map, and one agent about at most ${PACKAGE_LIMITS.tools}.`)
-  return { tools, mode: tools.some((ref) => ref.startsWith('action:')) ? 'act' : 'read', ...(knows.length > 0 && { knows }), ...(skills.length > 0 && { skills }) }
+  return { tools, mode: tools.some((ref) => ref.startsWith('action:')) ? 'act' : 'read', ...(knows.length > 0 && { knows }), ...(skills.length > 0 && { skills }), ...calculatesOf(agents) }
+}
+/** One of them calculates with code, so this one does, with the largest limits. Without a limit for the memory, that of the server holds. */
+function calculatesOf(agents: readonly Agent[]): Pick<Agent, 'calculate'> {
+  const all = agents.flatMap(({ calculate }) => calculate ?? [])
+  if (all.length === 0) return {}
+  const memory = all.flatMap(({ memory_mb }) => memory_mb ?? [])
+  return { calculate: { seconds: Math.max(...all.map(({ seconds }) => seconds)), ...(memory.length === all.length && { memory_mb: Math.max(...memory) }) } }
 }
 
 /** The limits of all of them together. `calls`: how many calls of tools come from steps. */

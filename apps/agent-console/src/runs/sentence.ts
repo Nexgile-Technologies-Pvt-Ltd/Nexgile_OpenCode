@@ -103,6 +103,12 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
     }
     case 'other_agent.answered':
       return answeredSentence(event, words)
+    case 'file.made': {
+      const { name, mediaType, size, lookedBy, replaces } = event
+      const values = { agent: 'id' in actor ? words.agent(actor.id) : '', kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }
+      const text = lookedBy === null ? sentence('runs.story.fileMadeNotLooked', values) : sentence('runs.story.fileMade', { ...values, program: lookedBy })
+      return say('good', text, fact('runs.fact.file', name || null), fact('runs.fact.replaces', replaces === null ? null : words.t('runs.value.olderFile')))
+    }
     case 'file.read': {
       const recognised = event.v === 1 ? event : event.recognised
       const about = event.v === 1 ? [] : [fact('runs.fact.holds', holdsText(words, event.holds) || null), fact('runs.fact.noticed', noticedTexts(words, event.noticed).join(', ') || null)]
@@ -202,6 +208,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       }
       return missing(event)
     }
+    case 'code.kept':
+      return say('plain', sentence('runs.story.codeKept', { agent: 'id' in actor ? words.agent(actor.id) : '' }))
     case 'model.called': {
       const model = event.model ? event.model.model : words.t('runs.story.modelRole', { role: words.quoted(event.role) })
       if (event.v === 2 && event.passedOver.length > 0) {

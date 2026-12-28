@@ -87,8 +87,8 @@ export class StoredFacts implements GatewayFacts {
 
   async documentReadsOf({ areaId, runId }: RunScope, ids: readonly string[], seenBy: ActionRequest['seenBy']): Promise<DocumentReads> {
     const { rows, own } = await this.store.inArea(areaId, async (tx) => ({ rows: await getObservations(tx, runId, ids), own: seenBy ? await ownChanges(tx, runId) : [] }), 'gateway.documents')
-    const reads = rows.flatMap(({ id, at, tool, input, forPerson, documents, decidedIn }) => (documents ? [{ observationId: id, at: at.toISOString(), tool, input, forPerson, pages: documents, isDecided: decidedIn !== null }] : []))
-    return { reads, eyes: new Eyes(seenBy, own) }
+    const reads = rows.flatMap(({ id, at, tool, input, forPerson, documents, decidedIn }) => (documents && tool.kind !== 'code' ? [{ observationId: id, at: at.toISOString(), tool, input, forPerson, pages: documents, isDecided: decidedIn !== null }] : []))
+    return { reads, eyes: new Eyes(seenBy, own), isCalculated: rows.some(({ tool }) => tool.kind === 'code') }
   }
 }
 

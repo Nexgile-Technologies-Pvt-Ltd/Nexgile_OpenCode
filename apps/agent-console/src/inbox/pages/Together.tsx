@@ -14,7 +14,7 @@ import { visible } from '../../ui/outside.ts'
 import { calculate, moneyIn } from '../money.ts'
 import { rowsOf, type Row } from '../rows.ts'
 import { isBlocked, useSend } from '../use-send.ts'
-import { deedOf, problemText, type Approval } from '../words.ts'
+import { deedOf, problemText, titleOfFiles, type Approval } from '../words.ts'
 import { FilesBehind } from './GivenFiles.tsx'
 import { SendingNotice, type InboxPlace } from './parts.tsx'
 import { One, Values } from './Values.tsx'
@@ -114,7 +114,7 @@ export function Together({ place, view, reason, isOpen, times }: { place: InboxP
                 {t('inbox.together.all')} <span className="sr-only">{visible(nameOfRun(line))}</span>
               </summary>
               <Values value={line.input} fields={line.inputFields} times={times} />
-              {line.files.length > 0 && <p className="mt-2 text-secondary">{t('inbox.files')}</p>}
+              {line.files.length > 0 && <p className="mt-2 text-secondary">{titleOfFiles(texts, line.files)}</p>}
               <FilesBehind area={place.area.id} files={line.files} />
             </details>
           </li>

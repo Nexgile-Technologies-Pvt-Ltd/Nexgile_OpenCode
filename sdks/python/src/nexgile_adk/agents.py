@@ -31,6 +31,7 @@ from nexgile_adk.resources import Model, Skill
 
 __all__ = [
     "Agent",
+    "Calculate",
     "Chat",
     "Helper",
     "History",
@@ -38,6 +39,7 @@ __all__ = [
     "Prompt",
     "Team",
     "agent",
+    "calculate",
     "chat",
     "helper",
     "history",
@@ -102,6 +104,20 @@ def memory(what: str, *, keep: Duration, about: str | None = None) -> Memory:
     cannot ask for that of another one. Without it, all cases of the area share one memory.
     """
     return Memory(written(about=about, what=what, keep=maybe_duration(keep)))
+
+
+@dataclass(frozen=True, slots=True)
+class Calculate:
+    value: Mapping[str, Json]
+
+
+def calculate(*, seconds: int, memory_mb: int | None = None) -> Calculate:
+    """An agent writes small programs in Python, and a sealed box without a network runs them: ``calculate(seconds=60)``.
+
+    The files of its input are in the box, and charts and tables that a program writes become files of the case. ``seconds`` is the longest time
+    of one program. Without ``memory_mb`` it may have what the server of the boxes allows, 512 as a rule.
+    """
+    return Calculate(written(seconds=seconds, memory_mb=memory_mb))
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,6 +205,7 @@ def agent(
     knows: Sequence[BusinessObject | Rule | str] | None = None,
     skills: Sequence[Skill | str] | None = None,
     memory: Memory | None = None,
+    calculate: Calculate | None = None,
     input: Fields | None = None,
     output: Fields,
     chat: Chat | None = None,
@@ -215,7 +232,7 @@ def agent(
     With the ``mode`` ``read`` it can only look, with ``act`` it may also use the actions in its ``tools``. It is told about the objects and
     rules that it ``knows``. An answer of another shape than ``output`` is refused. ``budget``, ``max_model_calls`` and ``timeout`` are for one
     step; the step ends before the call that would pass the budget, which is also for its helpers. ``team`` says whom it can ask,
-    ``memory`` what it remembers from one case for the next one, and ``chat`` who may talk with it. ``sign_of_life`` is a question that changes
+    ``memory`` what it remembers from one case for the next one, ``calculate`` that it may calculate with code, and ``chat`` who may talk with it. ``sign_of_life`` is a question that changes
     nothing, such as "Which refunds do you take care of?": the agent is asked it from time to time, without a tool, to see that it answers.
     Each model of the agent and of its helpers has the ``model_labels``, such as "eu": one without them never answers for it. ``temperature`` ("0" to
     "2") and ``top_p`` ("0" to "1") say how different the answers may be, as far as the area lets an agent go; choose one of the two.
@@ -230,6 +247,7 @@ def agent(
         mode=mode, tools=[used.ref(tool) for tool in tools], prompts=None if asked is None else [one.value for one in asked],
         knows=None if knows is None else [used.ref(entry) for entry in knows],
         skills=None if skills is None else [used.id(one) for one in skills], memory=None if memory is None else memory.value,
+        calculate=None if calculate is None else calculate.value,
         input=maybe_shape(input), output=shape_of(output), chat=None if chat is None else chat.value,
         team=None if team is None else team.value, budget=written(money=money_fields(budget), tokens=budget_tokens),
         sign_of_life=None if sign_of_life is None else written(question=sign_of_life), max_model_calls=max_model_calls, max_answer_tokens=max_answer_tokens,

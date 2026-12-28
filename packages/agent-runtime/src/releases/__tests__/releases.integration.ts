@@ -223,6 +223,13 @@ describe('activate', () => {
     expect((await activate(one.release.id)).kind).toBe('active')
     expect(await install(first, 'upload', parts)).toMatchObject({ kind: 'installed', isNew: false })
     expect((await installed(first, releasesWith([key.trust], { features: () => [] }))).missing.features).toEqual(['sealed_box'])
+
+    // an agent that calculates writes its programs itself (SBX-3)
+    const calculating = await testRelease(key, { version: '3.0.0', change: { 'agents/letter-reader.yaml': ['timeout: 5m', 'calculate: { seconds: 20 }\ntimeout: 5m'] } })
+    expect(await install(calculating, 'upload', parts)).toEqual({ ...refused, message: `An agent of this release calculates with programs that it writes itself, and they run in a sealed box. ${why}` })
+    why = null
+    expect((await installed(calculating, parts)).missing.features).toEqual([])
+    expect((await installed(calculating, releasesWith([key.trust], { features: () => [] }))).missing.features).toEqual(['sealed_box'])
   })
 
   test('names a part of the Runtime that it uses and that is switched off, and is not activated until it is on (#1994)', async () => {

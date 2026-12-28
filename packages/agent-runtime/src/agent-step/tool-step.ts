@@ -26,6 +26,7 @@ import {
   workerSignal,
 } from '../contracts/index.ts'
 import { untilContinued } from '../stops/index.ts'
+import type { AnswerFile } from './calculate-step.ts'
 import { markAsData, shorten } from './data-text.ts'
 import { TOOL_OPTIONS } from './steps.ts'
 
@@ -45,7 +46,7 @@ function longestWaitMs(result: ActionResult): number {
 
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =
-  | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number; /** Of a search for a decision. */ documents?: SourceDocument[]; /** Of a search for a decision that nobody may do for this case (KBS-4): why, without a value of the case. */ notForCase?: string; /** With `keepsOutput`. */ output?: Json; /** With `keepsOutput`: why there is none, for a person. */ problem?: string }
+  | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number; /** With `keepsFile`. */ file?: AnswerFile; /** Of a search for a decision. */ documents?: SourceDocument[]; /** Of a search for a decision that nobody may do for this case (KBS-4): why, without a value of the case. */ notForCase?: string; /** With `keepsOutput`. */ output?: Json; /** With `keepsOutput`: why there is none, for a person. */ problem?: string }
   | { kind: 'unknown'; attemptId: string; ms: number }
 
 type SavedAct =
@@ -73,6 +74,8 @@ export interface ToolStepInput {
   keepsDocuments?: boolean
   /** The step needs the answer itself, and not only the text for the model. */
   keepsOutput?: boolean
+  /** The programs of the step get the whole answer as a file, and what this says about it. */
+  keepsFile?: (output: Json) => Promise<AnswerFile>
   /** When the time of the run is over: a person is not waited for any longer. */
   until?: Date | null
   /** Hears when the call begins to wait for a person, and when it no longer does. */
@@ -130,7 +133,7 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
 }
 
 /** `again`: the call was held back here, and the stop may be over. `waitedMs`: for its system. */
-async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, keepsOutput = false }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0): Promise<SavedAct> {
+async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, keepsOutput = false, keepsFile }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0): Promise<SavedAct> {
   const { scope, requestKey, agentId, calledBy } = request
   // Only what stops the whole run is asked here: the gateway knows the tool, and asks before each call. A stop of the agent that asked holds its helper too
   const agents = [agentId, calledBy].flatMap((id) => (typeof id === 'string' ? [{ agentId: id }] : []))
@@ -159,7 +162,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, ke
       const receipt = result.kind === 'done' ? result.receipt : null
       const documents = !keepsDocuments ? {} : result.kind === 'done' ? { documents: result.documents ?? [] } : result.code === 'not_for_case' ? { notForCase: result.message } : {}
       const output = !keepsOutput ? {} : result.kind === 'done' ? { output: result.output } : { problem: `${result.message} (${result.code})` }
-      return { kind: 'told', text: tell(result, request), isError: result.kind !== 'done', receipt, ms, ...documents, ...output } satisfies ToolOutcome as unknown as Json
+      return { kind: 'told', text: tell(result, request), isError: result.kind !== 'done', receipt, ms, ...documents, ...output, ...(keepsFile && result.kind === 'done' && { file: await keepsFile(result.output) }) } satisfies ToolOutcome as unknown as Json
     },
     TOOL_OPTIONS,
   )

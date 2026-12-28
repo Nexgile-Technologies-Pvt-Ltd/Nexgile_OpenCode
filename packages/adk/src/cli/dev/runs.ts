@@ -298,7 +298,7 @@ export class Runs {
         return `${agent} says (${state.replaceAll('_', ' ')})${text === null ? '' : `: ${text}`}${files.length === 0 ? '' : `, with ${files.join(', ')}`}`
       }
       case 'code.asked':
-        return `runs a program in ${event.language === 'python' ? 'Python' : 'JavaScript'} in a sealed box`
+        return `runs a program in ${event.language === 'python' ? 'Python' : 'JavaScript'} in a sealed box${event.writtenBy === 'agent' ? `, which it wrote itself: ${valueText(event.program)}` : ''}`
       case 'code.ended': {
         const { result, limit, refusal, output: printed, errors, files } = event as unknown as { result: string; limit: string | null; refusal: string | null; output: string; errors: string; files: Array<{ name: string }> }
         const wrote = files.length === 0 ? '' : ` and wrote ${files.map(({ name }) => name).join(', ')}`
@@ -307,6 +307,8 @@ export class Runs {
         if (result === 'lost') return 'the box of the program broke'
         return `the program ${limit === null ? 'ended with an error' : `was broken off (${limit})`}${errors.trim() === '' ? '' : `: ${valueText(errors.trim())}`}`
       }
+      case 'file.made':
+        return `the program made the file ${event.name} (${Math.ceil(Number(event.size) / 1000).toLocaleString('en-US')} kB)`
       case 'action.asked':
         return `${event.tool.kind} ${event.tool.id} with ${valueText(event.input)}`
       case 'action.done': {

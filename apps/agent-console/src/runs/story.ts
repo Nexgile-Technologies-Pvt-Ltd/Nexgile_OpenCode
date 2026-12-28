@@ -7,6 +7,7 @@
  * items are one line that can be opened.
  */
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
+import { madeBy } from './made.ts'
 import { goesBack, indexRun, type RunIndex, type StepState } from './run-index.ts'
 import { sentenceOf, type Tone } from './sentence.ts'
 import { nameIn, type RunEventView, type ValueState } from './types.ts'
@@ -25,6 +26,10 @@ export interface StoryLine {
   bytes?: number
   /** The receipt of an action that can be taken back, and that nobody has taken back yet. */
   receipt?: string
+  /** A file that an agent has made, by its number. */
+  file?: string
+  /** A program that an agent has written, by the number of the event that says what came out: it can run once more. */
+  program?: number
 }
 
 export interface StoryGroup {
@@ -50,6 +55,8 @@ const TOLD_BY_OTHERS = new Set(['rule', 'action', 'read', 'ask', 'choose', 'each
 function isTold(event: RunEvent, index: RunIndex): boolean {
   switch (event.type) {
     case 'step.started':
+    // that what a program gave is kept says nothing to somebody who has just read what it was
+    case 'code.kept':
       return false
     case 'model.called':
       return index.isOtherModel(event)
@@ -163,7 +170,7 @@ export function storyOf(events: readonly RunEventView[], words: Words): StoryIte
     const waits = isWaiting(event, index)
     if (waits && step) waitingSteps.add(step.key)
     const tone = waits === undefined ? sentence.tone : waits ? 'waiting' : 'plain'
-    ;(step ? listFor(step) : top).push({ kind: 'line', number: view.number, at: view.at, ...sentence, tone, values: view.values, ...(view.bytes !== undefined && { bytes: view.bytes }), ...receiptOf(event) })
+    ;(step ? listFor(step) : top).push({ kind: 'line', number: view.number, at: view.at, ...sentence, tone, values: view.values, ...(view.bytes !== undefined && { bytes: view.bytes }), ...receiptOf(event), ...madeBy(view) })
   }
 
   // what is going on now stands at the end of its place, unless it is told already what it waits for

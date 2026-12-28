@@ -454,6 +454,8 @@ const AGENT: Shape = {
     skills: { as: 'set', one: neutral, optional: true },
     prompts: { as: 'items', covers: ['read', 'with'], like: (prompt) => prompt.read as string, one: neutral, optional: true },
     memory: { as: 'group', optional: true, shape: { name: 'agent.memory', fields: { about: value(more(level((field) => (field === undefined ? 1 : 0))), optional), what: text, keep: time(more(duration)) } } },
+    // code of a model runs from then on. More time or more memory gives it no more rights
+    calculate: { as: 'group', optional: true, risk: gives(), shape: { name: 'agent.calculate', fields: { seconds: value(), memory_mb: value(neutral, optional) } } },
     input: { as: 'data', in: 'input', optional: true },
     output: { as: 'data', in: 'output' },
     chat: {

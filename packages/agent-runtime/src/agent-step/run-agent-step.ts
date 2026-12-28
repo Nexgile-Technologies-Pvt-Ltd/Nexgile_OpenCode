@@ -20,6 +20,7 @@ import type { Validator } from '@earendil-works/pi-schema'
 import { fitData } from '@nexgile/agent-spec/schema'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
 import { type ActionRequest, type Actor, type ContentAbout, type ContentAllowed, type ContentRequest, type HarmFinding, type Json, type JsonObject, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RunEvent, type ToolRef, type UsedTool } from '../contracts/index.ts'
+import { CALCULATE, CALCULATED, type FolderFile } from '../calculations/index.ts'
 import { type Decided, repeats } from '../knowledge/compare.ts'
 import { isPassedOnInside } from '../observations/passed-on.ts'
 import { compileSchema, readAnswer, schemaErrors } from './answer.ts'
@@ -27,6 +28,7 @@ import type { SharedBudget } from './budget.ts'
 import { Decision } from './decision.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
+import { answerFile, calculate, calculateTool, fileOfAnswer, type FirstFolder, firstFolder, type StepCalculate, tellFolder, withCaseFiles } from './calculate-step.ts'
 import { askPerson, checkForModel, type CheckedRequest, kindsWith, whyAnswerHeld, whyFileHeld, whyHeld } from './content-step.ts'
 import { markAsData } from './data-text.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
@@ -80,6 +82,8 @@ interface Offered {
   ref: ToolRef | null
   helper?: StepHelper
   documents?: StepTool['documents']
+  /** Its calls work in one folder, so they run one after the other. */
+  calculates?: true
   /** As people call it. */
   title?: string
   call: (key: string, input: JsonObject, observationIds: string[]) => Promise<ToolOutcome>
@@ -159,6 +163,11 @@ class AgentStep {
   private readonly known = new Set<string>()
   private readonly again = new Map<string, number>()
 
+  /** What lies in the folder of its programs now. */
+  private folder: FolderFile[] = []
+  /** The answers of reads that lie there. */
+  private answersInFolder = 0
+
   constructor(
     readonly request: AgentStepRequest,
     readonly services: AgentStepServices,
@@ -180,21 +189,24 @@ class AgentStep {
     for (const tool of agent.tools) this.offer(this.gatewayTool(tool))
     for (const rule of agent.rules) this.offer(this.ruleTool(rule))
     for (const helper of team?.helpers ?? []) this.offer(this.helperTool(helper))
-    const memoryNames = agent.memory && { recall: this.freeName('recall'), remember: this.freeName('remember') }
+    const memoryNames = agent.memory && { recall: this.freeName('recall', '-memory'), remember: this.freeName('remember', '-memory') }
     if (memoryNames) for (const does of ['recall', 'remember'] as const) this.offer(this.memoryTool(memoryNames[does], does, agent.memory!))
+    const calculates = agent.calculate && this.freeName('calculate', '-with-code')
+    if (calculates !== undefined) this.offer(this.calculateTool(calculates, agent.calculate!))
     let skillTool = SKILL_TOOL
     while (this.tools.has(skillTool)) skillTool += '-text'
     if (agent.skills.length > 0) this.offer(this.skillTool(skillTool))
-    this.parts = { ...agent, ...request, skillTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
+    this.parts = { ...agent, ...request, skillTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(calculates !== undefined && { calculates }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
   }
 
   /** The first messages, with the text of the files that the input names. */
   private first(parts: PromptParts, { texts: files, pictures }: ReadInput, older: string): ModelMessage[] {
     const { chat, time: { timeZone } } = this.request
     const seen = pictures.length > 0 && { pictures }
+    const { folder = null } = parts
     if (!chat) return [{ role: 'user', text: buildFirstMessage({ ...parts, documents: [...parts.documents, ...files] }), ...seen }]
     const before = chat.history.map((one): ModelMessage => (one.by === 'person' ? { role: 'user', text: chatMessage(one.text, { sentAt: one.sentAt, timeZone }) } : { role: 'assistant', text: one.text, toolCalls: [], vendor: null }))
-    const messages: ModelMessage[] = [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, files }), ...seen }]
+    const messages: ModelMessage[] = [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, files, folder }), ...seen }]
     // the first message is always one of the person
     if (older !== '') messages[0] = { ...(messages[0] as Extract<ModelMessage, { role: 'user' }>), text: `${older}\n\n${messages[0]!.text}` }
     return messages
@@ -205,7 +217,7 @@ class AgentStep {
     const files = serverPrompts && (await this.readFiles())
     const older = files && (await this.hearOlder())
     if (serverPrompts && files && older !== null) {
-      const parts = { ...this.parts, serverPrompts }
+      const parts = { ...this.parts, serverPrompts, folder: await this.openFolder() }
       this.system = buildInstructions(parts)
       this.messages.push(...this.first(parts, files, older))
       await this.work()
@@ -286,6 +298,16 @@ class AgentStep {
       shown.push(...seen.slice(0, MOST_PICTURES - shown.length))
     }
     return { texts, pictures: shown }
+  }
+
+  /** What lies in the folder of its programs before the first one, as the first message says it. Null: nothing does, or it writes no programs. */
+  private async openFolder(): Promise<string | null> {
+    const { agent, chat, files, input, key, scope } = this.request
+    const { ctx, calculations } = this.services
+    if (!agent.calculate || !calculations) return null
+    const first = (files.length === 0 ? await firstFolder(calculations, scope, chat ? undefined : input, []) : await ctx.step(`${key}/folder`, async (): Promise<Json> => (await firstFolder(calculations, scope, chat ? undefined : input, files)) as unknown as Json, RECORD_OPTIONS)) as unknown as FirstFolder
+    this.folder = first.files
+    return tellFolder(first)
   }
 
   /** In a long conversation: what the model hears of the messages that it does not read. Null: the step is over. */
@@ -580,13 +602,13 @@ class AgentStep {
         const { [ANSWERS_QUESTION]: answer, ...rest } = given
         const answersQuestion = answersQuestions ? questionIn(answer) : undefined
         return this.callGateway(ref, requestKey, answersQuestions ? rest : given, observationIds, {
-          ...(answersQuestion && { answersQuestion }), keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null), ...(onWait && { onWait }),
+          ...(answersQuestion && { answersQuestion }), keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null), ...(this.calculates && ref.kind === 'read' && { keepsFile: (output: Json) => answerFile(this.services.calculations!, this.request.scope, output) }), ...(onWait && { onWait }),
         })
       }),
     }
   }
 
-  private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], { answersQuestion, ...more }: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'onWait'> & Partial<Pick<ActionRequest, 'answersQuestion'>>): Promise<ToolOutcome> {
+  private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], { answersQuestion, ...more }: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'keepsFile' | 'onWait'> & Partial<Pick<ActionRequest, 'answersQuestion'>>): Promise<ToolOutcome> {
     const { ctx, gateway, stops } = this.services
     const { agent, scope, workflowId, forPerson, until, calledBy, about, seenBy } = this.request
     return callTool({ ctx, gateway, stops, workflowId, until, ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }) } })
@@ -606,10 +628,30 @@ class AgentStep {
   }
 
   /** A read or an action of the package may have this name already. */
-  private freeName(wanted: string): string {
+  private freeName(wanted: string, more: string): string {
     let name = wanted
-    while (this.tools.has(name)) name += '-memory'
+    while (this.tools.has(name)) name += more
     return name
+  }
+
+  /** Whether its programs have a folder. */
+  private get calculates(): boolean {
+    return this.request.agent.calculate !== undefined && this.services.calculations !== undefined
+  }
+
+  private calculateTool(name: string, of: StepCalculate): Omit<Offered, 'check'> {
+    const { ctx, calculations, record } = this.services
+    const { key: step, scope, workflowId, agent, calledBy, until = null } = this.request
+    return {
+      ref: null, name, ...calculateTool(of), calculates: true,
+      call: (key, input) => this.told(key, CALCULATE, CALCULATED, async () => {
+        if (!calculations) return { kind: 'told', text: NO_BOX, isError: true, receipt: null, ms: 0 }
+        const leftMs = agent.limits.activeMs - this.use.activeMs
+        const { outcome, folder } = await calculate({ ctx, calculations, record, scope, actor: this.actor, workflowId, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), step, key, of, code: input.code as string, folder: this.folder, leftMs, until })
+        this.folder = folder
+        return outcome
+      }),
+    }
   }
 
   private memoryTool(name: string, does: 'recall' | 'remember', of: StepMemory): Omit<Offered, 'check'> {
@@ -718,12 +760,31 @@ class AgentStep {
     const { ctx } = this.services
     // Everything that the model saw so far counts, because nobody can say what its question rests on.
     const observationIds = [...this.seen]
-    const branches = batch.map(({ tool, input, key }) => () => tool.call(key, input, observationIds))
+    const outcomes: ToolOutcome[] = []
+    const { branches, timesOf } = this.ownCalls(batch, [...batch.keys()], observationIds, outcomes)
     const first = branches[0]
-    const outcomes = branches.length === 1 && first ? [await first()] : await ctx.all(branches, { atOnce: READS_AT_ONCE })
-    this.use.activeMs += atWork(outcomes.map((outcome) => outcome.ms), READS_AT_ONCE)
+    if (branches.length === 1 && first) await first()
+    else await ctx.all(branches, { atOnce: READS_AT_ONCE })
+    this.use.activeMs += atWork(timesOf(), READS_AT_ONCE)
     this.lookForUnknown(outcomes)
     return outcomes
+  }
+
+  /** The calls of the agent's own tools, each a branch of its own, and its programs one after the other in one. `timesOf`: of the branches, when all are done. */
+  private ownCalls(batch: ReadonlyArray<{ tool: Offered; input: JsonObject; key: string }>, indexes: readonly number[], observationIds: string[], outcomes: ToolOutcome[]): { branches: Array<() => Promise<void>>; timesOf(): number[] } {
+    const call = async (index: number) => {
+      const { tool, input, key } = batch[index]!
+      outcomes[index] = await tool.call(key, input, observationIds)
+    }
+    const programs = indexes.filter((index) => batch[index]!.tool.calculates)
+    const others = indexes.filter((index) => !batch[index]!.tool.calculates)
+    const oneAfterTheOther = async () => {
+      for (const index of programs) await call(index)
+    }
+    return {
+      branches: [...others.map((index) => () => call(index)), ...(programs.length > 0 ? [oneAfterTheOther] : [])],
+      timesOf: () => [...others.map((index) => outcomes[index]!.ms), ...(programs.length > 0 ? [programs.reduce((sum, index) => sum + outcomes[index]!.ms, 0)] : [])],
+    }
   }
 
   private lookForUnknown(outcomes: readonly ToolOutcome[]): void {
@@ -767,7 +828,7 @@ class AgentStep {
     const all = [...batch.keys()]
     const writers = all.filter((index) => batch[index]!.tool.helper?.writes)
     const readers = all.filter((index) => batch[index]!.tool.helper?.writes === false)
-    const own = all.filter((index) => !batch[index]!.tool.helper)
+    const own = this.ownCalls(batch, all.filter((index) => !batch[index]!.tool.helper), observationIds, outcomes)
     const oneAfterTheOther = async () => {
       let isOver = false
       for (const index of writers) {
@@ -782,12 +843,12 @@ class AgentStep {
     await ctx.all(
       [
         () => ctx.all([...(writers.length > 0 ? [oneAfterTheOther] : []), ...readers.map((index) => async () => void (await ask(index)))], { atOnce }),
-        () => ctx.all(own.map((index) => async () => void (outcomes[index] = await batch[index]!.tool.call(batch[index]!.key, batch[index]!.input, observationIds))), { atOnce: READS_AT_ONCE }),
+        () => ctx.all(own.branches, { atOnce: READS_AT_ONCE }),
       ],
       { atOnce: 2 },
     )
     const timesOf = (indexes: number[]) => indexes.map((index) => outcomes[index]!.ms)
-    this.use.activeMs += Math.max(atWork(timesOf(writers), 1), atWork(timesOf([...writers, ...readers]), atOnce), atWork(timesOf(own), READS_AT_ONCE))
+    this.use.activeMs += Math.max(atWork(timesOf(writers), 1), atWork(timesOf([...writers, ...readers]), atOnce), atWork(own.timesOf(), READS_AT_ONCE))
     for (const { result, decided } of answers.filter((answer) => answer !== undefined)) {
       if (!result) continue
       if (decided) this.decided.push(decided)
@@ -814,21 +875,35 @@ class AgentStep {
     const outcome = this.outcomes.get(toolCallId)
     if (outcome?.kind === 'unknown') return
     const said = outcome?.text ?? textOf(event.message)
-    const text = outcome && !outcome.isError ? `${said}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}` : said
+    const text = outcome && !outcome.isError ? `${said}${this.intoFolder(toolName, outcome)}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}` : said
     this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text, isError: event.message.isError })
     // the same answer has another sign when it comes again
     this.lookForCircles(toolName, this.asked.get(toolCallId) ?? null, said)
     if (outcome?.notForCase !== undefined) this.decision?.notForCase(outcome.notForCase)
     if (outcome && !outcome.isError) this.tellDecision(toolName, outcome)
     if (!outcome?.receipt) return
-    if (this.tools.get(toolName)?.ref?.kind === 'read') this.seen.add(outcome.receipt)
+    const used = this.tools.get(toolName)
+    if (used?.ref?.kind === 'read' || used?.calculates) this.seen.add(outcome.receipt)
     else this.receipts.push(outcome.receipt)
+  }
+
+  /** The whole answer of a read lies in the folder of the programs too, with the files that came along. */
+  private intoFolder(name: string, { file, receipt }: Extract<ToolOutcome, { kind: 'told' }>): string {
+    const ref = this.tools.get(name)?.ref
+    if (!file || !receipt || !ref) return ''
+    const inFolder = fileOfAnswer(++this.answersInFolder, ref.id, receipt, file)
+    const { files, lines } = withCaseFiles([...this.folder, inFolder], file.came ?? [])
+    this.folder = files
+    const came = lines.length === 0 ? '' : ` So are the files that came with it:\n${markAsData('the folder of your programs', lines.join('\n'))}`
+    return `\nThe whole answer is also in the file "${inFolder.name}" for your programs.${came}`
   }
 
   /** In a conversation, the signs with which the answer can name what was read. */
   private signsFor(name: string, { documents, receipt }: Extract<ToolOutcome, { kind: 'told' }>, input: unknown): string {
     const tool = this.tools.get(name)
-    if (!this.sources || !receipt || tool?.ref?.kind !== 'read') return ''
+    if (!this.sources || !receipt) return ''
+    if (tool?.calculates) return `\nWhat this program gave is ${signOf(this.sources.add({ title: CALCULATED, tool: `${CALCULATE.kind}:${CALCULATE.id}`, receipt }))}.`
+    if (tool?.ref?.kind !== 'read') return ''
     const read = { tool: `read:${tool.ref.id}`, receipt }
     if (!documents || !tool.documents) return `\nThis answer is ${signOf(this.sources.add({ title: titleOfRead(tool.title ?? tool.ref.id, input), ...read }))}.`
     const used = documents.filter(({ why }) => why === null)
@@ -845,6 +920,8 @@ class AgentStep {
   private tellDecision(name: string, { text, documents, receipt }: Extract<ToolOutcome, { kind: 'told' }>): void {
     const tool = this.tools.get(name)
     if (!this.decision || !tool) return
+    // the answer is held to the sources, and a number of a program is a fact of the case at most
+    if (tool.calculates) return void this.decision.heard(`${CALCULATED}:\n${text}`)
     if (tool.documents?.use === 'decide') this.decision.found(tool.documents.connection, receipt!, documents ?? [])
     // what was only read to explain something is no source of a decision, and know-how is a part of the instructions
     else if (!tool.documents && (tool.ref !== null || tool.helper || this.request.agent.rules.some((rule) => rule.name === name))) this.decision.heard(text)
@@ -1060,6 +1137,7 @@ class AgentStep {
   }
 }
 
+const NO_BOX = 'No program was run: there is no sealed box on this server. Go on without it. Say which numbers you could not calculate, and do not guess them.'
 const NOT_WANTED = { kind: 'failed', code: 'not_wanted', message: 'The person who asked has stopped this answer.', attemptId: null } as const
 /** For what the person who waits does not read: it only ends when they want no more. */
 async function quietWatch(reader: AnswerReader): Promise<Watch> {

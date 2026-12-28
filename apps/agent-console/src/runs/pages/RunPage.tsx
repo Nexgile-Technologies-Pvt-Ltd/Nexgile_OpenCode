@@ -46,7 +46,7 @@ import { Waits } from './Waits.tsx'
 type Run = Answer<'runs.get'>
 const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['files', 'runs.depth.files'], ['agents', 'runs.depth.agents'], ['events', 'runs.depth.events']] as const satisfies ReadonlyArray<readonly [string, TextKey]>
 /** Loaded when somebody opens it: most areas have no files yet, and it draws pages. */
-const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./FilesView.tsx'), 'paper')).FilesView }
+const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./FilesView.tsx'), 'paper', 'made')).FilesView }
 /** Only in an area where work is judged. */
 const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality')).RunQuality }
 /** Drawn only for whoever asks for it. */
@@ -286,8 +286,9 @@ const ENDED: ReadonlySet<StepLine['state']> = new Set(['done', 'failed', 'skippe
 /** What a helper of an agent did is a part of the step of the agent, and the run is repeated from there. */
 const repeatFrom = (area: string, run: string, { key, state }: StepLine): string | null => (ENDED.has(state) && placeOf(key).callerKey === null ? `${areaPath(area, 'runs', run, 'repeat')}?step=${encodeURIComponent(key)}` : null)
 
-/** Files stand only where they are switched on. */
-const depthsOf = (area: AreaOfMe) => DEPTHS.filter(([path]) => path !== 'files' || isHere({ feature: 'files' }, area))
+/** Files come in where they are switched on, and agents make them where code runs. */
+const hasFiles = (area: AreaOfMe): boolean => isHere({ feature: ['files', 'sealed_box'] }, area)
+const depthsOf = (area: AreaOfMe) => DEPTHS.filter(([path]) => path !== 'files' || hasFiles(area))
 
 function Depths({ area, run, depth }: { area: AreaOfMe; run: string; depth: string }) {
   const { t } = useTexts()
@@ -323,9 +324,9 @@ function Told({ area, run, followed, times, depth, rest, starts, again }: { area
     if (depth === 'steps') return <StepsView steps={stepLines(events, words)} times={times} now={now} repeat={run.endedAt !== null && !run.door && mayRepeat(area) ? (step) => repeatFrom(area.id, run.id, step) : undefined} />
     if (depth === 'picture') return null
     if (depth === 'agents') return <AgentsView area={area.id} run={run} />
-    if (depth === 'files' && isHere({ feature: 'files' }, area)) return <OpenPage page={FILES} area={area} run={run.id} rest={rest} events={events} words={words} times={times} />
+    if (depth === 'files' && hasFiles(area)) return <OpenPage page={FILES} area={area} run={run.id} rest={rest} events={events} words={words} times={times} />
     if (depth === 'events') return <EventsView events={events} index={indexRun(events, words.names)} words={words} fileOf={(number) => address.base + addressOf('runs.events', { area: area.id, run: run.id }, { after: number - 1, limit: 1 })} />
-    return <StoryView items={storyOf(events, words)} times={times} isWhole={depth === 'print'} eventsPath={areaPath(area.id, 'runs', run.id, 'events')} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
+    return <StoryView items={storyOf(events, words)} times={times} isWhole={depth === 'print'} eventsPath={areaPath(area.id, 'runs', run.id, 'events')} {...(hasFiles(area) && { filePath: (file: string) => areaPath(area.id, 'runs', run.id, 'files', file) })} {...(isHere({ feature: 'sealed_box' }, area) && { runsAgain: { area: area.id, run: run.id } })} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
     // the time goes on for steps that are open only
   }, [area, rest.join('/'), depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0])
   if (run.recordDeleted) return null

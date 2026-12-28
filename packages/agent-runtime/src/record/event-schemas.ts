@@ -113,6 +113,21 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'file.sent': {
     1: z.strictObject({ type: z.literal('file.sent'), v: v1, requestKey: name, connection: name, file: name, name: personal(words), mediaType: name, size: count, digest: personal(name) }),
   },
+  'file.made': {
+    1: z.strictObject({
+      type: z.literal('file.made'),
+      v: v1,
+      step: name,
+      requestKey: name,
+      file: name,
+      name: personal(words),
+      mediaType: name,
+      size: count,
+      digest: personal(name),
+      lookedBy: name.nullable(),
+      replaces: name.nullable(),
+    }),
+  },
   'file.read': {
     1: z.strictObject({ type: z.literal('file.read'), v: v1, file: name, pages: count, words: count, unsure: count, unread: count }),
     2: z.strictObject({
@@ -237,6 +252,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       files: personal(codeFiles),
     }),
   },
+  'code.kept': { 1: z.strictObject({ type: z.literal('code.kept'), v: v1, step: name, requestKey: name, receipt: name }) },
   'model.called': {
     1: z.strictObject({ type: z.literal('model.called'), v: v1, ...modelCalled }),
     2: z.strictObject({

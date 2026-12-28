@@ -3,6 +3,7 @@
  * the company is not for everybody who talks with it: they see what it asked and which documents it was given, and the data itself only where
  * they see it in the run too (../runs/may-see.ts).
  */
+import { CALCULATED } from '@nexgile/agent-runtime/calculations'
 import type { UsedInTalk } from '@nexgile/agent-runtime/conversations'
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { OWN_DOCUMENTS } from '@nexgile/agent-runtime/connectors'
@@ -20,7 +21,7 @@ import type { Runtime } from '../runtime.ts'
 
 export const ToolView = z.object({
   id: z.string(),
-  tool: z.object({ kind: z.enum(['read', 'action']), id: z.string() }),
+  tool: z.object({ kind: z.enum(['read', 'action', 'code']), id: z.string() }),
   title: z.string(),
   at: Time,
   /**
@@ -32,7 +33,7 @@ export const ToolView = z.object({
    * - `none`: the system has not said anything, or nobody knows it
    */
   values: z.enum(['shown', 'no_right', 'deleted', 'too_large', 'none']),
-  /** What the system was asked, or what the action was done with: null for who may not see that. */
+  /** What the system was asked, what the action was done with, or the program that the agent has written: null for who may not see that. */
   question: z.unknown(),
   questionFields: Fields,
   data: z.unknown(),
@@ -56,9 +57,9 @@ export async function toolView(runtime: Runtime, area: string, caller: Caller, u
   const facts = await runtime.store.inArea(area, (tx) => getRunFacts(tx, used.runId), 'conversations.tool')
   if (!facts) return null
   const pack = await packageOf(runtime, area, facts.release.digest)
-  const found = used.tool.kind === 'read' ? await readView(runtime, area, used, caller, isOfPackage(pack, used.tool.id)) : await actionView(runtime, area, used, maySeeValues(caller, area))
+  const found = used.tool.kind === 'read' ? await readView(runtime, area, used, caller, isOfPackage(pack, used.tool.id)) : used.tool.kind === 'code' ? await codeView(runtime, area, used, caller) : await actionView(runtime, area, used, maySeeValues(caller, area))
   if (!found) return null
-  const title = (used.tool.kind === 'read' ? pack?.reads : pack?.actions)?.[used.tool.id]?.title ?? used.tool.id
+  const title = used.tool.kind === 'code' ? CALCULATED : ((used.tool.kind === 'read' ? pack?.reads : pack?.actions)?.[used.tool.id]?.title ?? used.tool.id)
   const { question, data, documents, ...rest } = found
   // the signs of what the area hides stay signs, but for the words of the person themselves
   const [asked, said] = [await inTexts(question, used.read), await inTexts(data, used.read)]
@@ -99,6 +100,22 @@ async function readView(runtime: Runtime, area: string, { runId, id }: UsedInTal
     at: row.at, values, data, question: values === 'deleted' ? null : row.input,
     documents: event && 'documents' in event && values !== 'deleted' ? event.documents.filter(({ why }) => why === null || isSeen).map(({ title, address, version, changedAt, why }) => ({ title, address, version, changedAt, isUsed: why === null, texts: why === null && done!.leftOutBytes === undefined && (isSeen || isOpen) ? textsOf(event.output, address) : [] })) : [],
   }
+}
+
+/** A program and what it printed can both hold what was read before, so whoever may not see that sees neither. */
+async function codeView({ store, record, ...runtime }: Runtime, area: string, { runId, id }: UsedInTalk, caller: Caller): Promise<Found | null> {
+  const { row, place } = await store.inArea(area, async (tx) => ({ row: (await getObservations(tx, runId, [id]))[0], place: (await placesOfReceipts(tx, runId, [id]))[0] }), 'conversations.tool')
+  if (!row || !place) return null
+  const views = await record.withNumbers({ areaId: area, runId: place.runId, numbers: [place.asked, place.done].filter((number) => number !== null), size: { ofOne: MOST_BYTES, ofAll: MOST_BYTES } })
+  const asked = views.find(({ event }) => event.type === 'code.asked')
+  const ended = views.find(({ event }) => event.type === 'code.ended')
+  if (asked?.event.type !== 'code.asked' || ended?.event.type !== 'code.ended') return { at: row.at, ...NOTHING, question: null, documents: [] }
+  const { event } = ended
+  const isSeen = await maySeeValuesOf({ store, record, ...runtime }, area, place.runId, { event, number: place.done }, caller)
+  const values = ended.personalDataDeleted ? 'deleted' : !isSeen ? 'no_right' : ended.leftOutBytes !== undefined || asked.leftOutBytes !== undefined ? 'too_large' : 'shown'
+  if (values !== 'shown') return { at: row.at, values, data: null, question: null, documents: [] }
+  const { output, errors, files } = event
+  return { at: row.at, values, question: { program: asked.event.program }, data: { printed: output, ...(errors !== '' && { errors }), files: files.map(({ name }) => name) }, documents: [] }
 }
 
 async function actionView({ store }: Runtime, area: string, { id }: UsedInTalk, isAllowed: boolean): Promise<Found | null> {

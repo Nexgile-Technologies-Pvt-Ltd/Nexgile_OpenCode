@@ -47,6 +47,7 @@ import { fieldOf, filePlaces } from '../files/index.ts'
 import { isKeyAway, keyNotHere } from '../keys/not-here.ts'
 import { isDown, NO_WORKER, unsaveableIn } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
+import { moneyIn } from './said-amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, saidBy, stepOf } from './events.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, RunFacts } from './parts.ts'
 import { inputPutBack } from './put-back.ts'
@@ -429,7 +430,9 @@ export class Gateway implements ActionGateway {
     const documents = await this.documentReads(p)
     // what an agent does itself is not held to any document, also when it was told what a step before has decided
     const hasOpenDocuments = documents.reads.length > 0 && (request.agentId !== null || documents.reads.some(({ isDecided }) => !isDecided))
-    let isHeld = isAsked || input.raisesApproval || asking.length > 0 || hasOpenDocuments
+    // whoever was asked for that reason has the last word, also when somebody has said the amount meanwhile
+    const isCalculated = documents.isCalculated && (request.approvalId !== undefined || (await this.hasUnsaidMoney(p, tool, input)))
+    let isHeld = isAsked || input.raisesApproval || asking.length > 0 || hasOpenDocuments || isCalculated
     let takenBack: LedgerAttempt | null = null
     let doneBefore: LedgerAttempt | null = null
     // with nothing between them, the key and the limit are one question to the ledger, which then writes the event too
@@ -475,7 +478,7 @@ export class Gateway implements ActionGateway {
         const most = MOST_OBSERVATIONS.toLocaleString('en-US')
         throw new Refused('unavailable', `This rests on ${most} answers of business systems or more, and nobody can look again at so many before something is changed. Do it for a part of the list at a time.`)
       }
-      const approval = isHeld ? await this.approval(p, tool, input, claim, { isAsked, hasOpenDocuments, takenBack, timeZone: who.timeZone }) : null // 8
+      const approval = isHeld ? await this.approval(p, tool, input, claim, { isAsked, hasOpenDocuments, isCalculated, takenBack, timeZone: who.timeZone }) : null // 8
       if (approval?.isWaiting) return { kind: 'waiting', approvalId: approval.approvalId }
       const seen = await this.data(p, tool, input.value, documents) // 9
       p.signal?.throwIfAborted()
@@ -822,10 +825,10 @@ export class Gateway implements ActionGateway {
   }
 
   /**
-   * A person has to say yes. `isAsked`: because of the package, and not only of a check of the content, of the documents behind it, or because
+   * A person has to say yes. `isAsked`: because of the package, and not only of a check of the content, of the documents behind it, of an amount that a program has worked out, or because
    * somebody has taken the same back before.
    */
-  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, { isAsked, hasOpenDocuments, takenBack, timeZone }: { isAsked: boolean; hasOpenDocuments: boolean; takenBack: LedgerAttempt | null; timeZone: string }): Promise<{ approvalId: string; digest: string; isWaiting: boolean }> {
+  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, { isAsked, hasOpenDocuments, isCalculated, takenBack, timeZone }: { isAsked: boolean; hasOpenDocuments: boolean; isCalculated: boolean; takenBack: LedgerAttempt | null; timeZone: string }): Promise<{ approvalId: string; digest: string; isWaiting: boolean }> {
     const { request } = p
     const money = claim.limits.find((limit) => limit.currency !== null)
     const amount = money ? { value: money.amount, currency: money.currency! } : null
@@ -853,15 +856,15 @@ export class Gateway implements ActionGateway {
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds,
       ...(request.seenBy && { seenBy: request.seenBy }), ...(request.retries && { retries: request.retries }),
-      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.length > 0 ? 'company-check' : input.raisesApproval ? 'content-check' : hasOpenDocuments ? 'documents-check' : 'taken-back-check', ...(hasOpenDocuments && { hasOpenDocuments }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway }) => ({ check, reason, ...(isAway && { isAway }) })) }),
+      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.length > 0 ? 'company-check' : input.raisesApproval ? 'content-check' : hasOpenDocuments ? 'documents-check' : isCalculated ? 'calculation-check' : 'taken-back-check', ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway }) => ({ check, reason, ...(isAway && { isAway }) })) }),
       ...(takenBack && { takenBack: { attemptId: takenBack.attemptId, person: personBehind(takenBack), at: takenBack.changedAt } }), because: isAsked && asks && asks.when !== 'always' ? asks.when : null,
-      together: isAsked && !input.raisesApproval && input.checks.length === 0 && !hasOpenDocuments && !takenBack && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
+      together: isAsked && !input.raisesApproval && input.checks.length === 0 && !hasOpenDocuments && !isCalculated && !takenBack && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
       ownAllowed: asks?.own?.reason ?? null, twoPeople: asks?.people === 2,
       people: { role, standInRole: asks ? (asks.stand_in ?? null) : role === OPERATOR_ROLE ? null : OPERATOR_ROLE, deadline: at(deadlineMs), end: at(asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs) },
     }
     // whoever is outside is asked for what the package says, and never for what a check of ours has found
-    const isOwn = isAsked && p.undoes === null && !input.raisesApproval && input.checks.length === 0 && !hasOpenDocuments && !takenBack
+    const isOwn = isAsked && p.undoes === null && !input.raisesApproval && input.checks.length === 0 && !hasOpenDocuments && !isCalculated && !takenBack
     const approval = await this.parts.approvals.ask({ ...asking, ...(isOwn && this.words(p, tool, input.shown, new Date(now + deadlineMs), timeZone)) })
     const isOpen = this.waits(approval)
     // A run uses an approval only with its number: then it has heard the decision. A person just asks for the undo again
@@ -875,6 +878,14 @@ export class Gateway implements ActionGateway {
     if (filled.ok) return filled.words
     this.parts.log.warn('approval_words_failed', { action: id, at: filled.path, problem: filled.problem.code })
     return {}
+  }
+
+  /** An amount of money that no system, no rule, no file and no person has said, but only a program of the agent. */
+  private async hasUnsaidMoney(p: Passage, tool: PreparedAction, input: CheckedInput): Promise<boolean> {
+    const amounts = moneyIn(tool.input, input.value)
+    if (amounts.length === 0) return false
+    const { saidAmounts } = this.parts
+    return saidAmounts === undefined || (await saidAmounts.unsaid(p.request.scope, p.request.observationIds, amounts)).length > 0
   }
 
   /** A condition that cannot be decided is one more reason to ask. */
@@ -957,7 +968,7 @@ export class Gateway implements ActionGateway {
 
   /** The reads of documents on which it rests (KDL-5). */
   private async documentReads({ request: { scope, observationIds, seenBy } }: Passage): Promise<DocumentReads> {
-    return observationIds.length === 0 ? { reads: [], eyes: new Eyes() } : this.parts.facts.documentReadsOf(scope, observationIds, seenBy)
+    return observationIds.length === 0 ? { reads: [], eyes: new Eyes(), isCalculated: false } : this.parts.facts.documentReadsOf(scope, observationIds, seenBy)
   }
 
   /**

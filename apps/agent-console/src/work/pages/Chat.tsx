@@ -81,6 +81,6 @@ export function Chat({ area, me, look, rest }: WorkPageProps) {
   }
   const list = <TalkList key="list" area={area} agents={agents} open={id} chosen={chosen ?? (talksWith?.id === id ? talksWith.agent : null)} isWide={isWide} changes={changes} />
   const content = <Main key="page" className="flex flex-col">{page()}</Main>
-  if (!isWide) return <>{[content, isStart && list]}</>
-  return <div className="flex flex-1">{[list, content]}</div>
+  // the same place in both, so that a phone that is turned keeps the files that wait to be sent, and the source that is open
+  return <div className={isWide ? 'flex flex-1' : 'contents'}>{isWide ? [list, content] : [content, isStart && list]}</div>
 }

@@ -3,7 +3,7 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { AnswerSource, KeptAct } from '../agent-step/index.ts'
 import type { BudgetDesk, BudgetStopTold } from '../budgets/index.ts'
 import type { HarmDesk } from '../content-checks/index.ts'
-import type { Clock, ContentChecks, ContentKind, Decimal, ToolRef } from '../contracts/index.ts'
+import type { Clock, ContentChecks, ContentKind, Decimal, SeenThrough } from '../contracts/index.ts'
 import type { CancelRequest, RunStart } from '../interpreter/index.ts'
 import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
 import type { MayAnswer, Seen } from '../people/index.ts'
@@ -152,7 +152,7 @@ export interface ConversationView {
 
 export type MessagePart =
   | { kind: 'text'; text: string }
-  /** What the person has sent with the message. */
+  /** What the person has sent with the message, or what the agent has made for its answer. */
   | ({ kind: 'file' } & SaidFile)
   /** What the agent has read beside it: what others had written before in the same thread of a chat program. */
   | { kind: 'before'; messages: SaidBefore[] }
@@ -309,7 +309,7 @@ export interface MessagesView {
 export interface UsedInTalk {
   id: string
   runId: string
-  tool: ToolRef
+  tool: SeenThrough
   /** The text as the person of the conversation reads it: a sign stands for a value that the area hides. */
   read(text: string): Promise<string>
 }

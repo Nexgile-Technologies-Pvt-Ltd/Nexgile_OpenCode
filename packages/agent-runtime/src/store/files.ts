@@ -1,5 +1,5 @@
 /**
- * Files that somebody hands in to begin a run with (FIL-1). The bytes lie in the object store, encrypted, in the parts in which they came
+ * Files that somebody hands in to begin a run with (FIL-1), and those that a program of an agent writes (SBX-3). The bytes lie in the object store, encrypted, in the parts in which they came
  * (`../files`). Here are the rows: who gave a file, how much of it has arrived, what a look into it found, and the run that began with it.
  */
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
@@ -7,9 +7,8 @@ import { runFamily } from './run-family.ts'
 
 /** `coming`: parts of it are here. `waiting`: all of it is, and nobody has looked at it yet. `gone`: only its bytes are left, and they go next. */
 export type FileState = 'coming' | 'waiting' | 'ready' | 'refused' | 'gone'
-/** Who gave it: a person, a program with an access key, or an event that came to a start. */
-/** `connection`: it came with the answer of a system behind this connection. */
-export type FileGiver = { kind: 'person' | 'api' | 'event' | 'connection'; id: string }
+/** Who gave it: a person, a program with an access key, an event that came to a start, the answer of a system behind a connection, or an agent whose program has written it. */
+export type FileGiver = { kind: 'person' | 'api' | 'event' | 'connection' | 'agent'; id: string }
 /**
  * `virus`: the program for viruses found one. `two_kinds`: it is one kind of file for one program, and another kind for the next one. `changed`: it is not the
  * file that its sender named with a digest. `not_looked_at`: nobody could look for viruses, and the area takes no file without. `not_taken`: that program refuses
@@ -51,6 +50,11 @@ export interface FileRow {
   caseId: string | null
   /** Of the input of its run, such as `invoice` or `papers.2`. */
   field: string | null
+  /** Of one that an agent made: the step, and the program (`code.asked`). */
+  step: string | null
+  requestKey: string | null
+  /** The file that has taken its place, because the same step has written one with this name once more. */
+  newer: string | null
 }
 
 interface Row extends Omit<FileRow, 'parts' | 'dataKey' | 'givenBy'> {
@@ -69,7 +73,7 @@ const fromRow = ({ parts, dataKey, keyId, givenAs, giver, ...row }: Row): FileRo
 
 const columnsOf = (tx: AreaTx) => partOf(tx)`
   id, state, name, type, size::float8 as size, received::float8 as received, digest, has_password as "hasPassword", told, parts::text as parts, data_key as "dataKey", key_id as "keyId",
-  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field`
+  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field, step, request_key as "requestKey", newer`
 
 export interface NewFile extends Pick<FileRow, 'id' | 'name' | 'type' | 'size' | 'digest' | 'givenBy' | 'addedAt'> {
   told?: ToldFile | null
@@ -163,6 +167,63 @@ export async function giveFilesToRun(tx: AreaTx, files: ReadonlyArray<{ id: stri
   return rows.length === files.length
 }
 
+export interface MadeFile extends Pick<FileRow, 'id' | 'name' | 'type' | 'size' | 'hasPassword' | 'lookedBy' | 'givenBy' | 'addedAt'> {
+  digest: string
+  parts: FilePart[]
+  dataKey: NonNullable<FileRow['dataKey']>
+  runId: string
+  caseId: string
+  step: string
+  requestKey: string
+}
+
+/** Adds a file that an agent has made, whose bytes are there. It takes the place of the last one with this name in the same step. The same file again changes nothing. */
+export async function addMadeFile(tx: AreaTx, f: MadeFile): Promise<void> {
+  const sql = sqlOf(tx)
+  const rows = await sql`
+    insert into files (area_id, id, state, name, type, size, received, digest, has_password, parts, data_key, key_id, given_as, given_by, looked_by, looked_at, added_at, run_id, case_id, step, request_key)
+    values (${tx.area}, ${f.id}, 'ready', ${f.name}, ${f.type}, ${f.size}, ${f.size}, ${f.digest}, ${f.hasPassword}, ${JSON.stringify(f.parts.map(({ name, size }) => [name, size]))}::text::jsonb, ${f.dataKey.ciphertext}, ${f.dataKey.keyId},
+      ${f.givenBy.kind}, ${f.givenBy.id}, ${f.lookedBy}, ${f.addedAt}, ${f.addedAt}, ${f.runId}, ${f.caseId}, ${f.step}, ${f.requestKey})
+    on conflict do nothing returning id`
+  if (rows.length > 0) await sql`update files set newer = ${f.id} where area_id = ${tx.area} and run_id = ${f.runId} and step = ${f.step} and name = ${f.name} and id <> ${f.id} and newer is null`
+}
+
+/** The file in whose place this one is now. */
+export async function replacedBy(tx: AreaTx, { id, runId }: { id: string; runId: string }): Promise<string | null> {
+  return one(await sqlOf(tx)<{ id: string }>`select id from files where area_id = ${tx.area} and run_id = ${runId} and newer = ${id} order by added_at desc, id limit 1`)?.id ?? null
+}
+
+/** How many files the programs of a step have made, without those that a newer one has replaced. */
+export async function countMadeFiles(tx: AreaTx, { runId, step }: { runId: string; step: string }): Promise<number> {
+  return one(await sqlOf(tx)<{ count: number }>`select count(*)::int as count from files where area_id = ${tx.area} and run_id = ${runId} and step = ${step} and newer is null`)!.count
+}
+
+/** What agents have made in these runs, the oldest first, without those in whose place there is a newer one. */
+export async function listMadeFiles(tx: AreaTx, runIds: readonly string[]): Promise<FileRow[]> {
+  if (runIds.length === 0) return []
+  return all(await sqlOf(tx)<Row>`
+    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) and step is not null and newer is null and state <> 'gone'
+    order by added_at, id`).map(fromRow)
+}
+
+/** Whether an answer of a conversation of this person has this file: it is given, and an agent has made the file for it. */
+export async function isMadeForTalkOf(tx: AreaTx, { runId, personId }: { runId: string; personId: string }): Promise<boolean> {
+  const rows = await sqlOf(tx)`
+    select 1 from conversation_turns t join conversations c on c.area_id = t.area_id and c.id = t.conversation_id
+    where t.area_id = ${tx.area} and t.run_id = ${runId} and t.answered is not null and c.person_id = ${personId} limit 1`
+  return rows.length > 0
+}
+
+/** The number under which a program of an agent was kept with its files. Null: there is no such program, or nothing of it was kept. */
+export async function receiptOfProgram(tx: AreaTx, { runId, requestKey }: { runId: string; requestKey: string }): Promise<string | null> {
+  return one(await sqlOf(tx)<{ receipt: string }>`select details->>'receipt' as receipt from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'code.kept' and details->>'requestKey' = ${requestKey} order by number desc limit 1`)?.receipt ?? null
+}
+
+/** The place of a file in the record of its run. Null: the record does not say yet that it was made. */
+export async function placeOfMadeFile(tx: AreaTx, { id, runId }: { id: string; runId: string }): Promise<number | null> {
+  return one(await sqlOf(tx)<{ number: number }>`select number from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'file.made' and details->>'file' = ${id} limit 1`)?.number ?? null
+}
+
 /** The files with which the runs of a case began, the oldest first. */
 export async function listFilesOfRuns(tx: AreaTx, runIds: readonly string[]): Promise<FileRow[]> {
   return all(await sqlOf(tx)<Row>`
@@ -170,21 +231,21 @@ export async function listFilesOfRuns(tx: AreaTx, runIds: readonly string[]): Pr
 }
 
 /**
- * What a person who decides something in this run may look at: the files with which it began, the oldest first. Of one that another run has started,
+ * What a person who decides something in this run may look at: the files with which it began and those that its agents have made, the oldest first. Of one that another run has started,
  * those of that run which its own input names, so a package can keep a file from an approver. An input so large that it lies in the object store names none.
  */
 export async function listFilesBehind(tx: AreaTx, runId: string): Promise<FileRow[]> {
   return all(await sqlOf(tx)<Row>`
     with recursive ${runFamily(tx, runId)}
-    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id in (select id from family) and state <> 'gone'
-      and exists (select 1 from runs r where r.area_id = ${tx.area} and r.id = ${runId} and (r.parent_run_id is null or strpos(r.input::text, files.id) > 0))
+    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id in (select id from family) and state <> 'gone' and newer is null
+      and (run_id = ${runId} and step is not null or exists (select 1 from runs r where r.area_id = ${tx.area} and r.id = ${runId} and (r.parent_run_id is null or strpos(r.input::text, files.id) > 0)))
     order by added_at, id`).map(fromRow)
 }
 
-/** The files with which the runs of a case began, the oldest first. */
+/** The files with which the runs of a case began and those that their agents have made, the oldest first. */
 export async function listGivenFilesOfCase(tx: AreaTx, caseId: string): Promise<FileRow[]> {
   return all(await sqlOf(tx)<Row>`
-    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id in (select id from runs where area_id = ${tx.area} and case_id = ${caseId}) and state <> 'gone' order by added_at, id`).map(fromRow)
+    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id in (select id from runs where area_id = ${tx.area} and case_id = ${caseId}) and state <> 'gone' and newer is null order by added_at, id`).map(fromRow)
 }
 
 /** Nobody can use an unused file from now on. False: there is no such file, or a run or a knowledge base has it. */

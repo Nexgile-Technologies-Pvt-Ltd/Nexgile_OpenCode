@@ -1591,6 +1591,52 @@
       },
       "private": "AAFXhIKcv+DddPXo85I3vpjoBvobF7ShK1Np47+ceBeU0BSkmepEnOg/74+rCu9nul/JEVv7vl6vVVz5AK2b9sbVURnOiityMBfqpKBBBwQCnxrhC9u8PfYwdsvulEum56nJHn2aocmSshpSvs9tsmfuGLhXh4XPnSPrTeJNHIhcoTGBwMv6NUdwIHx9oP9vw3wq8F2e53QRvVmof9Pa0dQKNBmRnltAYIiPsc41bZiMzrzt1ya/zgCWAm+eDpyJxi7n0ViAdSNO9u6EKXq66KSdJi4Y4RZNU/17Rvw1WzrTTPiwjPdv5u+pE4urx7DyBbb8r1H7Btcff7fbbwGXq4JrmGaMX6uOhOITkx8sb0D3ZIFjOAFgUxPCJaxnKN+2zvcAGX3/LVKynyB/Q0YYUegvB4KQ0D1aLLKlbA0wXg3pKu6Q584TjbfO10UsPl2NNmtfXfxZ7Xnlh3lVlPGoE6g8k3dS77V9xkmm3h/hqGEjM4UHZxiYR3w1axhqoHwJZTkuG+nlQA==",
       "digest": "309e1fb0f78b23031e5db861a32175471074db180d5e45f232ad7b49e39eb3d9"
+    },
+    {
+      "number": 62,
+      "key": "example-62",
+      "at": "2026-12-04T10:01:02.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.made",
+      "v": 1,
+      "previousDigest": "309e1fb0f78b23031e5db861a32175471074db180d5e45f232ad7b49e39eb3d9",
+      "details": {
+        "type": "file.made",
+        "v": 1,
+        "step": "check-order",
+        "requestKey": "check-order/tool-1",
+        "file": "file-3",
+        "mediaType": "image/png",
+        "size": 4321,
+        "lookedBy": null,
+        "replaces": "file-2"
+      },
+      "private": "AAEB8K8cYTQaFH+RBjobnrp8XepGdpxfK/Pidavg6J60IrYw5anGGsc7yc78KqMrjQq0X7cadbp9vdTkczRwDGWzoa76wvmu+X/rjXFOBV5Z94fRIY0d3KzTmeNbNxJ96w==",
+      "digest": "9d4ae6423f0dee727e9fe39a2946c7b65abf00b6e36932fce0f3eeaa57be388a"
+    },
+    {
+      "number": 63,
+      "key": "example-63",
+      "at": "2026-12-04T10:01:03.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "code.kept",
+      "v": 1,
+      "previousDigest": "9d4ae6423f0dee727e9fe39a2946c7b65abf00b6e36932fce0f3eeaa57be388a",
+      "details": {
+        "type": "code.kept",
+        "v": 1,
+        "step": "add-up",
+        "requestKey": "add-up/tool-1",
+        "receipt": "observation-2"
+      },
+      "private": null,
+      "digest": "418506144240921ae268cd469a68fc49a53d2261e31dc2f1ad10c29f66f31ab1"
     }
   ]
 }

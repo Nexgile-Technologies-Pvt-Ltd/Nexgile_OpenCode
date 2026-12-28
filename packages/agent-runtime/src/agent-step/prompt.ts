@@ -5,6 +5,7 @@
  */
 
 import type { Json } from '../contracts/index.ts'
+import { calculateRules } from './calculate-step.ts'
 import { markAsData } from './data-text.ts'
 import type { RuleStanding } from './own-tools.ts'
 
@@ -62,6 +63,8 @@ export interface PromptParts {
   writtenNames: readonly WrittenName[]
   /** The names of the tools of its memory, whose memory it is, and what it keeps. */
   remembers?: { recall: string; remember: string; about: string | null; what: string }
+  /** The name of the tool that runs its programs. */
+  calculates?: string
   /** Some of its tools are other agents. */
   hasHelpers?: boolean
   /** It answers a person in a conversation, in words. */
@@ -69,6 +72,8 @@ export interface PromptParts {
   outputSchema: Json
   input: Json
   documents: readonly SourceText[]
+  /** What lies in the folder of its programs, marked as data. */
+  folder?: string | null
 }
 
 const DATA_RULE =
@@ -116,6 +121,7 @@ export function buildInstructions(parts: PromptParts): string {
   if (parts.withheld.length > 0) sections.push(withheldEntries(parts.withheld))
   if (parts.skills.length > 0) sections.push(knowHow(parts.skills, parts.skillTool))
   if (parts.remembers) sections.push(memoryRules(parts.remembers))
+  if (parts.calculates !== undefined) sections.push(calculateRules(parts.calculates, parts.isChat ?? false))
   if (parts.writtenNames.length > 0) {
     const names = parts.writtenNames.map(({ written, name }) => `- ${written} is the tool "${name}".`)
     sections.push(`# Names of your tools\n\n${names.join('\n')}`)
@@ -130,13 +136,15 @@ export function buildFirstMessage(parts: PromptParts): string {
   const blocks = [markAsData('input', JSON.stringify(parts.input, null, 2))]
   for (const { id, values } of parts.serverPrompts ?? []) if (hasValues(values)) blocks.push(dataOf(id, values))
   for (const document of parts.documents) blocks.push(markAsData(document.source, document.text))
+  if (parts.folder) blocks.push(parts.folder)
   return blocks.join('\n\n')
 }
 
 /** What a person writes in a conversation, with the text of the files that came with it. The time is not in the instructions, which stay the same: a vendor reads what is the same as before for a part of the price. */
-export function chatMessage(text: string, { sentAt, timeZone, files = [] }: { sentAt: string; timeZone: string; files?: readonly SourceText[] }): string {
+export function chatMessage(text: string, { sentAt, timeZone, files = [], folder = null }: { sentAt: string; timeZone: string; files?: readonly SourceText[]; folder?: string | null }): string {
   const blocks = [text.trim() === '' ? '[The person has sent this without a word.]' : text]
   for (const file of files) blocks.push(markAsData(file.source, file.text))
+  if (folder) blocks.push(folder)
   const say = new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' })
   return `${blocks.join('\n\n')}\n\n[Sent on ${say.format(new Date(sentAt))}, ${timeZone}]`
 }

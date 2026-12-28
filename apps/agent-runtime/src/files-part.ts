@@ -1,6 +1,6 @@
 /** The files with which runs begin (FIL-1): the service that takes them in, the one that reads the pictures among them (FIL-2), and the part that deletes those that no run has begun with. */
 import { pause } from '@nexgile/agent-runtime/clock'
-import { createDocumentReader, RemoteOffice } from '@nexgile/agent-runtime/documents'
+import { createDocumentReader, type DocumentReader, RemoteOffice } from '@nexgile/agent-runtime/documents'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import { type ContentPolicy, holdsBackFromSystems, keepsFromModels } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentPlace } from '@nexgile/agent-runtime/contracts'
@@ -33,6 +33,7 @@ export type FileDesk = Files & {
   office: RemoteOffice | null
   /** The photos, scans and PDFs in a file, also in an archive and on an email. */
   papers: PapersOfFiles
+  documents: Pick<DocumentReader, 'begin'>
   shownToModels(areaId: string): ShownToModels
   /** The rules of the area or of the company look at what goes to a system. */
   looksBeforeSystems(areaId: string): boolean
@@ -45,6 +46,7 @@ export function createFiles({ settings, store, record, clock, log, policyOf, com
   const picturesIn = (areaId: string) => (settings.areas.find(({ id }) => id === areaId)?.files ?? USUAL_FILES).pictures
   const rulesIn = (areaId: string): FileRules => rules.get(areaId) ?? USUAL_FILE_RULES
   const office = settings.office && new RemoteOffice({ ...settings.office, fetch })
+  const documents = createDocumentReader({ office })
   const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
     lookedBy: (areaId: string) => rulesIn(areaId).scanner?.name ?? null,
@@ -53,8 +55,9 @@ export function createFiles({ settings, store, record, clock, log, policyOf, com
     corrections: new WordCorrections({ store, record, clock, keys: settings.encryptionKeys }),
     shower: createPageShower(),
     office,
-    papers: new PapersOfFiles(createDocumentReader({ office })),
     looksBeforeSystems: (areaId: string) => holdsBackFromSystems(policyOf(areaId)) || companyLooks(areaId, 'to_system'),
+    papers: new PapersOfFiles(documents),
+    documents,
     shownToModels: (areaId: string): ShownToModels => {
       const { toModels } = picturesIn(areaId)
       // what the company hides in what comes from outside is not black in a picture, unless its server is asked about the words for the model too

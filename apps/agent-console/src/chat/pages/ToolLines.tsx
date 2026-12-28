@@ -46,14 +46,14 @@ function ToolLine({ place, conversation, tool, waits, times }: Omit<ToolLinesPro
   const state = tool.state === 'read' ? null : t(waits ? 'chat.tool.waits' : `chat.tool.${tool.state}`)
   const line = (
     <>
-      <span className="font-medium break-words">{visible(tool.title)}</span>
+      <span className="font-medium break-words">{kind === 'code' ? t('chat.tool.calculates') : visible(tool.title)}</span>
       <span className="text-secondary">
-        {[kind === 'read' || kind === 'action' ? null : t(`chat.tool.kind.${kind}`), state, tool.ms === null ? null : lengthIn(language, tool.ms)].filter((part) => part !== null).map((part) => ` · ${part}`)}
+        {[kind === 'read' || kind === 'action' || kind === 'code' ? null : t(`chat.tool.kind.${kind}`), state, tool.ms === null ? null : lengthIn(language, tool.ms)].filter((part) => part !== null).map((part) => ` · ${part}`)}
       </span>
     </>
   )
   // of a rule, a helper or a piece of know-how nothing more is kept than that it was used
-  if (tool.id === null || (kind !== 'read' && kind !== 'action')) return <p>{line}</p>
+  if (tool.id === null || (kind !== 'read' && kind !== 'action' && kind !== 'code')) return <p>{line}</p>
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="min-h-6 cursor-pointer pointer-coarse:min-h-11">{line}</summary>

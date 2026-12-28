@@ -19,6 +19,7 @@ export type RunEvent =
   | FileGiven
   | FileCame
   | FileSent
+  | FileMade
   | FileRead
   | FileReadWhole
   | FileRows
@@ -36,6 +37,7 @@ export type RunEvent =
   | SourcesCompared
   | CodeAsked
   | CodeEnded
+  | CodeKept
   | ModelCalled
   | ActionAsked
   | ActionDone
@@ -144,6 +146,26 @@ interface FileSent {
   mediaType: string
   size: number
   digest: string
+}
+
+/** A file that a program of an agent has written, such as a chart or a table, belongs to the case from now on (SBX-3), one event for each. */
+interface FileMade {
+  type: 'file.made'
+  v: 1
+  step: string
+  /** That of the program: its `code.asked` has the text. */
+  requestKey: string
+  file: string
+  name: string
+  /** By a look into the file: `image/png`. */
+  mediaType: string
+  size: number
+  /** SHA-256 of the file. */
+  digest: string
+  /** The program that found no virus in it. Null: the area names none. */
+  lookedBy: string | null
+  /** The file of this step that had the same name, and in whose place this one is now. */
+  replaces: string | null
 }
 
 /** The text of the pictures in a file was recognised, so that an agent can read it (FIL-2), once for each file. The words themselves lie with the file. */
@@ -424,6 +446,17 @@ interface CodeEnded {
   output: string
   errors: string
   files: CodeFile[]
+}
+
+/** What a program of an agent has given is kept as an answer of its own (SBX-3), so that a decision and an action can rest on it, as on a read. */
+interface CodeKept {
+  type: 'code.kept'
+  v: 1
+  step: string
+  /** That of the program: its `code.ended` says what came out. */
+  requestKey: string
+  /** The number of the observation. */
+  receipt: string
 }
 
 type ModelCalled = ModelCalled1 | ModelCalled2
@@ -891,6 +924,7 @@ export const RUN_EVENTS = {
   'file.given': [1],
   'file.came': [1],
   'file.sent': [1],
+  'file.made': [1],
   'file.read': [1, 2],
   'file.rows': [1],
   'file.corrected': [1],
@@ -907,6 +941,7 @@ export const RUN_EVENTS = {
   'sources.compared': [1],
   'code.asked': [1],
   'code.ended': [1],
+  'code.kept': [1],
   'model.called': [1, 2],
   'action.asked': [1],
   'action.done': [1, 2, 3, 4, 5],

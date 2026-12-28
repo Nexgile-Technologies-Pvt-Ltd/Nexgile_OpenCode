@@ -88,6 +88,13 @@ export const MemorySchema = z.strictObject({
 })
 export type Memory = z.infer<typeof MemorySchema>
 
+/** The agent writes small programs in Python, and a sealed box runs them (docs/agents/calculate.md). They have no network and change nothing. */
+export const CalculateSchema = z.strictObject({
+  seconds: z.int().min(1).max(PACKAGE_LIMITS.scriptSeconds).describe('The longest time of one program, such as 60. A program that needs longer is ended, and the agent hears why.'),
+  memory_mb: z.int().min(PACKAGE_LIMITS.scriptLeastMemoryMb).max(PACKAGE_LIMITS.scriptMemoryMb).describe('The most memory of one program, in MB. When nothing is written, what the server of the boxes allows: 512 as a rule.').optional(),
+})
+export type Calculate = z.infer<typeof CalculateSchema>
+
 /**
  * People talk with this agent. Each message of a person is one step of the agent, with the tools, the policies, the limits and the approvals
  * that it has in a workflow too. It answers in words there, so `output` counts only in a workflow, and nobody gives it an `input`.
@@ -162,6 +169,7 @@ export const AgentSchema = z
     skills: z.array(IdSchema).max(PACKAGE_LIMITS.skills).superRefine(noneTwice).describe('Names of folders in skills/.').optional(),
     prompts: PromptsSchema.describe('Prompts of MCP servers that belong to the instructions. Each is the one that its read pins, so a server cannot change what the agent has to do.').optional(),
     memory: MemorySchema.describe('What the agent remembers from one case for the next one. It gets the tools "recall" and "remember" for it.').optional(),
+    calculate: CalculateSchema.describe('The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. It gets the tool "calculate" for it. The files of its input are inside, and charts and tables that a program writes become files of the case.').optional(),
     input: ObjectDataSchema.describe('What a step gives to the agent. Without it, the agent gets only its instructions.').optional(),
     output: ObjectDataSchema.describe('The shape of the answer. An answer of another shape is refused.'),
     chat: ChatSchema.describe('Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval.').optional(),

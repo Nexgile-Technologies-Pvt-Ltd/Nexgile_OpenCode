@@ -150,6 +150,10 @@ export const TryStep = z.object({
     errors: Printed,
     /** Of the script of the package, or of what an agent wrote: the line where it failed. Null: its errors do not say it. */
     line: z.int().min(1).nullable(),
+    /** What an agent wrote and let run. Null: it is a script of the package. A Runtime from before #2074 does not say it. */
+    program: Printed.nullable().optional(),
+    /** The files that the program of an agent wrote. A script gives its result in another way. A Runtime from before #2074 does not say it. */
+    files: list(z.object({ name: z.string().max(300), bytes: z.int().min(0) })).optional(),
   })).optional(),
   /** The names of the files whose numbers stand in the input or the output, by their number. A Runtime from before #2022 does not say it. */
   files: z.record(z.string().max(100), Name).optional(),

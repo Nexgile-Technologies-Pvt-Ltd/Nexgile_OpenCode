@@ -6,6 +6,7 @@ import { byQuestion, type Before, type Seen as SeenData } from '../earlier.ts'
 import { askerOf, type Now, toolName, type Approval } from '../words.ts'
 import { NowOfOne } from './Now.tsx'
 import { Section } from './parts.tsx'
+import { ProgramSeen } from './ProgramSeen.tsx'
 import { OutsideBox, Values } from './Values.tsx'
 
 /** Its words carry it: the colour and the sign only repeat them. */
@@ -27,6 +28,7 @@ export function WhyAsked({ view }: { view: Approval }) {
     <Section title={t('inbox.why')}>
       <p className="break-words">{askerOf(texts, view.askedBy, view.names)}</p>
       {view.hasOpenDocuments && view.askedBy !== 'documents-check' && <p className="mt-1 break-words">{t('inbox.why.documents')}</p>}
+      {view.isCalculated && view.askedBy !== 'calculation-check' && <p className="mt-1 break-words">{t('inbox.why.calculated')}</p>}
       {view.checks.map((check) => (
         <CompanyCheck key={check.name} {...check} />
       ))}
@@ -73,12 +75,13 @@ export function AllSeen({ view, times, now }: { view: Approval; times: Times; no
 function Seen({ seen, before, view, times, now }: { seen: SeenData; before: Before[]; view: Approval; times: Times; now: Now | undefined }) {
   const { t } = useTexts()
   const { source, at, forPerson, values, question } = seen
-  const name = source.kind === 'unknown' ? t('inbox.data.unknown') : toolName(view.names, source.kind, source.id)
-  const note = [at && t('inbox.data.at', { at: times.moment(at) }), forPerson && t('inbox.data.for', { person: visible(forPerson) }), values === 'shown' && t('inbox.fromOutside')].filter(Boolean).join(' · ')
+  const isCode = source.kind === 'code'
+  const name = isCode ? t('inbox.data.code') : source.kind === 'unknown' ? t('inbox.data.unknown') : toolName(view.names, source.kind, source.id)
+  const note = [at && !isCode && t('inbox.data.at', { at: times.moment(at) }), forPerson && t('inbox.data.for', { person: visible(forPerson) }), values === 'shown' && t('inbox.fromOutside')].filter(Boolean).join(' · ')
   return (
     <OutsideBox source={name} note={note}>
       <NowOfOne now={now} receipt={seen.receipt} fields={seen.fields} times={times} />
-      {values === 'shown' && question !== null && question !== undefined && (
+      {values === 'shown' && !isCode && question !== null && question !== undefined && (
         <details className="mb-2">
           <summary className="min-h-6 cursor-pointer text-secondary pointer-coarse:min-h-11">{t('inbox.data.question')}</summary>
           <Values value={question} fields={seen.questionFields} times={times} />
@@ -90,8 +93,11 @@ function Seen({ seen, before, view, times, now }: { seen: SeenData; before: Befo
   )
 }
 
-function Answer({ seen: { values, data, fields, forPerson }, times }: { seen: SeenData; times: Times }) {
+function Answer({ seen: { source, values, question, data, fields, forPerson }, times }: { seen: SeenData; times: Times }) {
   const { t } = useTexts()
+  if (source.kind === 'code' && values === 'shown') return <ProgramSeen question={question} data={data} />
+  // a program does not say whose data it has used
+  if (source.kind === 'code' && values === 'other_person') return <p className="font-medium">{t('inbox.data.other_person.code')}</p>
   return values === 'shown' ? <Values value={data} fields={fields} times={times} /> : <p className="font-medium">{t(`inbox.data.${values}`, { person: visible(forPerson ?? '') })}</p>
 }
 
