@@ -66,6 +66,28 @@ describe('who answers', () => {
     expect(asked()).toEqual(['first', 'first', 'first'])
   })
 
+  test('ten that see the same trouble: one waits and asks once more, the others go to the next one at once', async () => {
+    planFor({ 'made-up-first': DOWN })
+    const { client, clock } = made(settings())
+    // the second is over when nine of them have their answer
+    const { waitUntil } = clock
+    const { promise: nineAnswered, resolve } = Promise.withResolvers<void>()
+    clock.waitUntil = async (time, signal) => {
+      await nineAnswered
+      await waitUntil(time, signal)
+    }
+    let count = 0
+    const ask = async () => {
+      const answer = await client.call(request())
+      if (++count === 9) resolve()
+      return answer as Answered
+    }
+    const answers = await Promise.all(Array.from({ length: 10 }, ask))
+    expect(answers.map(({ model }) => model.model)).toEqual(Array(10).fill('made-up-second'))
+    expect(clock.waits).toEqual([1_000])
+    expect(asked().filter((which) => which === 'first')).toHaveLength(11)
+  })
+
   test.each([
     ['503', DOWN, 'away'],
     ['429', { kind: 'error', status: 429 }, 'limit'],
