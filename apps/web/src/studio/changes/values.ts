@@ -263,7 +263,7 @@ export const keyParts: Phrase = (value, say) => (Array.isArray(value) && value.l
 
 export const callKind: Phrase = (value, say) => {
   const call = fieldsOf(value)
-  const kind = 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'skill' in call ? 'skill' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
+  const kind = 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'skill' in call ? 'skill' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
   return kind ? wordOf('call', kind, say) : any(value, say)
 }
 export const callPerson: Phrase = (value, say) => {

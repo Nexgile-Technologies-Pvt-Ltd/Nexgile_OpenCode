@@ -38,15 +38,17 @@ function hasValue({ values, pairs, entries = {} }: Draft, place: string): boolea
   return (values[place] ?? '') !== '' || [pairs[place], entries[place]].some((all) => all !== undefined && all.length > 0)
 }
 
-export function Fields({ fields, place, draft, change, wrong, beside, more: aboutMore, words }: FieldsProps) {
+export function Fields({ fields: all, place, draft, change, wrong, beside, more: aboutMore, words }: FieldsProps) {
   const { t } = useTexts()
+  const standsAt = ({ name }: FormField) => words?.stands?.(placeIn(place, name), draft)
+  const fields = all.filter((field) => standsAt(field) !== null || hasValue(draft, placeIn(place, field.name)))
   const filled = fields.filter((field) => !field.isRequired && hasValue(draft, placeIn(place, field.name))).map(({ name }) => name)
   // nothing that holds is hidden, and nothing moves while somebody writes behind "More"
   const [upFront, setUpFront] = useState<ReadonlySet<string>>(() => new Set(filled))
   const [isOpen, setOpen] = useState(false)
   if (!isOpen && filled.some((name) => !upFront.has(name))) setUpFront(new Set([...upFront, ...filled]))
   // one alone is what the form is about, such as the functions of a worker
-  const isShownAtOnce = ({ isRequired, name }: FormField): boolean => isRequired || fields.length === 1 || upFront.has(name)
+  const isShownAtOnce = (field: FormField): boolean => field.isRequired || fields.length === 1 || upFront.has(field.name) || standsAt(field) === 'first'
   const [needed, more] = [fields.filter(isShownAtOnce), fields.filter((field) => !isShownAtOnce(field))]
   const isWrong = more.some(({ name }) => [...wrong.keys()].some((one) => one === placeIn(place, name) || one.startsWith(`${placeIn(place, name)}.`)))
   const shared = { place, draft, change, wrong, ...(words && { words }) }
@@ -109,7 +111,7 @@ export function OneField({ field, place, draft, change, wrong, words = OF_SERVIC
         {(given) =>
           field.type === 'choice' ? (
             <select {...given} value={chosenOf(field, value === '' ? undefined : value)} onChange={(event) => set(event.target.value)}>
-              {!field.isRequired && <option value="">{field.usual === undefined ? t('connect.notAtAll') : t('connect.asUsual', { what: choiceName(String(field.usual)) })}</option>}
+              {!field.isRequired && <option value="">{field.usual === undefined ? t(words.none?.(here) ?? 'connect.notAtAll') : t('connect.asUsual', { what: choiceName(String(field.usual)) })}</option>}
               {(field.choices ?? []).map((one) => (
                 <option key={one} value={one}>
                   {choiceName(one)}

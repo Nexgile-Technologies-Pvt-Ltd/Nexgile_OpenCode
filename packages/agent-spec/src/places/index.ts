@@ -640,6 +640,11 @@ export function placesOfRead(read: Read): Place[] {
     const one = (name: 'facts' | 'to', text: string): Place => ({ form: 'template', path: ['call', name], text, types, result: ONE_VALUE, ...(name === 'to' && { mayLack: true }) })
     return [one('facts', call.facts), ...(call.to === undefined ? [] : [one('to', call.to)])]
   }
+  if ('page' in call) {
+    const one = (name: 'page' | 'about', text: string): Place => ({ form: 'template', path: ['call', name], text, types, result: ONE_VALUE, ...(name === 'about' && { mayLack: true }) })
+    return [one('page', call.page), ...(call.about === undefined ? [] : [one('about', call.about)])]
+  }
+  if ('browse' in call) return [{ form: 'template', path: ['call', 'browse'], text: call.browse, types, result: ONE_VALUE }, ...(call.steps === undefined ? [] : [{ form: 'value' as const, path: ['call', 'steps'], value: call.steps, types, mayLack: true as const }])]
   if ('skill' in call) return placesOfSkill(call, types)
   if ('prompt' in call) return textsIn(call.values ?? {}, ['call', 'values'], types)
   if (!('columns' in call)) return []

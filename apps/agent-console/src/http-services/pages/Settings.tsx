@@ -1,11 +1,13 @@
 /** What the settings of a connection say, for whoever may not change it here. */
 import { CardHead } from '../../connections/pages/Frame.tsx'
+import { PERSONAL } from '../../pages/kinds.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { SHOWS_CERTIFICATE, claimText, CERTIFICATE } from '../form.ts'
 import { choiceWords, type FormWords, labelIn, OF_SERVICE } from '../words.ts'
 import type { Held } from './use-edit.tsx'
 
+const isKind = (value: unknown): value is (typeof PERSONAL)[number] | 'secret' => value === 'secret' || (PERSONAL as readonly unknown[]).includes(value)
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** Each field with its place, as the form has them. */
@@ -25,7 +27,7 @@ export function SettingsShown({ held: { settings, test }, words = OF_SERVICE }: 
     if (value === true) return t('connect.yes')
     const known = typeof value === 'string' ? choiceWords(place, value) : null
     if (known) return t(known)
-    if (Array.isArray(value)) return value.map(String).join(', ')
+    if (Array.isArray(value)) return value.map((one) => (place === 'hide' && isKind(one) ? t(`content.kind.${one}`) : String(one))).join(', ')
     return isObject(value) ? Object.entries(value).map(([name, one]) => entryOf(place, name, one)).join('\n') : String(value)
   }
   /** One line for each entry. A claim is shown as it goes into the token; everything else in words, such as a function with its secrets. */

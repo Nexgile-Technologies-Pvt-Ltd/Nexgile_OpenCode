@@ -18,6 +18,7 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/deliveries` | Steps with [code of their own](../../../docs/agents/scripts.md): a script in Python and one in JavaScript, whose results decide which way the case goes |
 | `v1/parcels` | [An agent of another platform](../../../docs/agents/other-agents.md) is asked where a parcel is, and to deliver it on another day |
 | `v1/helpdesk` | An agent that [people talk with](../../../docs/agents/conversations.md), without a workflow around it |
+| `v1/opening-hours` | [The web](../../../docs/agents/web.md): a search on named sites, the text of one page, and a browser that fills in and clicks |
 | `v1/incoming-letters` | [Steps with scores](../../../docs/agents/scores.md): what a letter is about and how sure that is, the best of the earlier answers first, and an answer that is written until it is good enough |
 | `v1/judges` | One agent, and [judges](../../../docs/agents/judges.md) of every kind that say whether its answers are good |
 | `v1/complaints` | An agent that writes to a customer: a person looks at each answer before it is sent |

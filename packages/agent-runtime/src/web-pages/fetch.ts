@@ -149,6 +149,9 @@ async function beginningOf(response: Response, most: number, late: AbortSignal, 
   let isCut = false
   const reader = response.body?.getReader()
   if (!reader) return { bytes: new Uint8Array(), isCut }
+  // a line that nobody tells of the end goes on
+  const stop = () => void reader.cancel().catch(() => undefined)
+  for (const one of [late, signal]) one.addEventListener('abort', stop, { once: true })
   try {
     for (;;) {
       const { done, value } = await reader.read()
@@ -166,8 +169,10 @@ async function beginningOf(response: Response, most: number, late: AbortSignal, 
     // the line broke, or the time is over
     isCut = true
   } finally {
+    for (const one of [late, signal]) one.removeEventListener('abort', stop)
     await reader.cancel().catch(() => undefined)
   }
+  signal.throwIfAborted()
   if (late.aborted) isCut = true
   const bytes = new Uint8Array(length)
   let at = 0

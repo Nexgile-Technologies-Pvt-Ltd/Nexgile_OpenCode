@@ -150,6 +150,8 @@ export const PACKAGE_LIMITS = {
   choices: 500,
   /** Conditions of a read, columns of an order, parts of a key. */
   conditions: 20,
+  /** Sites that a connection to the web names. */
+  sites: 100,
   keyParts: 10,
   /** Limits of one action. */
   limitsOfAction: 5,

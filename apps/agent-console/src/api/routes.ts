@@ -80,7 +80,7 @@ export interface ApiRoutes {
           bases?: boolean
           alerts?: boolean
         }
-        features?: Array<"a2a" | "alerts" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage">
+        features?: Array<"a2a" | "alerts" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
       }>
       version: string
       development: boolean
@@ -460,7 +460,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "alerts" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage">
+      features?: Array<"a2a" | "alerts" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -600,7 +600,7 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       forms: Array<{
-        kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker" | "a2a"
+        kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "web" | "worker" | "a2a"
         system: {
           id: string
           title: string
@@ -767,7 +767,7 @@ export interface ApiRoutes {
       test: boolean
       replaces: number | null
       reason: string
-      kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker"
+      kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "web" | "worker"
     }
     answer: {
       state: "changed" | "waits"
@@ -1299,7 +1299,7 @@ export interface ApiRoutes {
       hosts: Array<string>
       form: {
         forms: Array<{
-          kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker" | "a2a"
+          kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "web" | "worker" | "a2a"
           system: {
             id: string
             title: string

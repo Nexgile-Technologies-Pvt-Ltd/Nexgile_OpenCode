@@ -84,6 +84,7 @@ test.skipIf(!uv).each([
   ['supplier-claims', 'tests/packages/supplier_claims.py'],
   ['signed-contract', 'tests/packages/signed_contract.py'],
   ['incoming-letters', 'tests/packages/incoming_letters.py'],
+  ['opening-hours', 'tests/packages/opening_hours.py'],
   // what tables mean, whose rows a role sees, and numbers that have one meaning
   ['sales', 'tests/packages/sales.py'],
 ])('the package %s in Python says the same as the one in YAML, with the bytes that TypeScript writes', async (name, source) => {

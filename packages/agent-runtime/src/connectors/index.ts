@@ -20,6 +20,7 @@ import { createServiceNowConnector } from './servicenow/index.ts'
 import { createSharePointConnector } from './sharepoint/index.ts'
 import { areaSignInOf, personSignInOf, settingsAt } from './sign-in.ts'
 import { createSqlConnector, type SqlConnector } from './sql/index.ts'
+import { createWebConnector, USUALLY_HIDDEN, type WebConnectorOptions, type WebSettings } from './web/index.ts'
 
 export interface ConnectorsParts {
   store: Store
@@ -35,6 +36,10 @@ export interface ConnectorsParts {
   mayAskAgents?(areaId: string): boolean
   /** Where such an agent tells that a task has gone on. Null: nobody can reach this program from outside. */
   callBackAt?: A2aConnectorOptions['callBackAt']
+  /** Whether the web may be read from this area (CNX-10). Without it, from none. */
+  mayReadWeb?(areaId: string): boolean
+  /** How the program reaches the internet. Without it, by the names that this machine knows and by the proxy of its environment. */
+  web?: Pick<WebConnectorOptions, 'browserFor' | 'fetch' | 'lookUp' | 'pagesFor' | 'reach'>
   /** Whether the new parts of MCP are on in this area: texts, prompts, and what a server asks back. */
   hasNewMcp?(areaId: string): boolean
   /** The area reads Excel, PowerPoint, emails and more in documents that it finds (FIL-3). */
@@ -111,11 +116,11 @@ export { CallFailure } from './failure.ts'
 export { needsNoSecret } from './settings.ts'
 export { areaSignInOf, type Lacking, personSignInOf, rightsLacking, settingsAt, systemWithFields } from './sign-in.ts'
 export type { FormField } from './form-fields.ts'
-export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms, titleOfDatabase, type WayToSignIn } from './forms.ts'
+export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms, formsWithoutBrowser, titleOfDatabase, type WayToSignIn } from './forms.ts'
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, people, accounts, toolChanged, mayAskAgents, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, basesOf, urlOf, readsEveryKind, documents, dayLimits, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, web: ofWeb, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, basesOf, urlOf, readsEveryKind, documents, dayLimits, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
@@ -138,7 +143,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, m
     fetch,
     now,
   })
-  const connectionsOf = (kind: 'http' | 'mcp' | 'a2a' | 'servicenow' | 'sharepoint' | 'app') => async (areaId: string, name: string, forPerson: string | null) => {
+  const connectionsOf = (kind: 'http' | 'mcp' | 'a2a' | 'servicenow' | 'sharepoint' | 'app' | 'web') => async (areaId: string, name: string, forPerson: string | null) => {
     const row = await rowOf(areaId, name)
     if (row?.kind !== kind) return null
     const { settings } = row
@@ -164,6 +169,15 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, m
   const fileFetcher = createFileFetcher({ connectionOf: httpOf, fetch, now })
   const servicenow = createServiceNowConnector({ connectionOf: connectionsOf('servicenow'), fetch, now })
   const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch: documentsFetch, now, ...(readsEveryKind && { readsEveryKind }), ...(documents && { reader: documents }) })
+  const connectionToWeb = connectionsOf('web')
+  const web = createWebConnector({
+    async connectionOf(areaId, name, forPerson) {
+      const connection = mayReadWeb?.(areaId) ? await connectionToWeb(areaId, name, forPerson) : null
+      // the search of a test takes any key, and gets none that opens something
+      return connection && ofWeb?.pagesFor ? { ...connection, secret: 'a-key-for-tests' } : connection
+    },
+    fetch, now, ...ofWeb, ...(readsEveryKind && { readsEveryKind }), ...(documents && { reader: documents }),
+  })
   const mcp = createMcpConnector({
     connectionOf: connectionsOf('mcp'),
     confirmed: ({ areaId, connection, tool, digest }) => store.inArea(areaId, (tx) => confirmedToolDigests(tx, { connection, tool, pinnedDigest: digest }), 'connectors.confirmed_tools'),
@@ -185,7 +199,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, m
     now,
   })
   const app = createAppConnector({ connectionOf: connectionsOf('app'), fetch, now, dayLimits })
-  const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow], ['sharepoint', sharepoint], ['app', app]])
+  const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow], ['sharepoint', sharepoint], ['app', app], ['web', web]])
   return {
     async of(areaId, connection) {
       if (baseOfAccount(connection) !== null) return basesOf?.(areaId) ?? null
@@ -196,6 +210,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, m
         const settings = row.settings as unknown as A2aSettings
         return { ...agents, notAllowed: (operation, way) => skillNotAllowed(settings, way, operation), ...(settings.hide && { hides: settings.hide }) }
       }
+      if (row?.kind === 'web') return mayReadWeb?.(areaId) ? { ...web, hides: (row.settings as unknown as WebSettings).hide ?? USUALLY_HIDDEN } : null
       return (row && byKind.get(row.kind)) ?? null
     },
     inspectDatabase: sql.inspect,

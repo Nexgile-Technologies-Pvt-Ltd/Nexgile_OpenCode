@@ -4,9 +4,10 @@ import { ConnectionForm } from '../../http-services/pages/ConnectionForm.tsx'
 import type { EditProps } from '../../http-services/pages/use-edit.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 
-/** Most connections need neither of them. */
+/** Most connections need none of them. */
 const DATABASE = { path: 'connections/form/sql', load: async () => (await import('../../databases/pages/DatabaseForm.tsx')).DatabaseForm }
 const APP = { path: 'connections/form/app', load: async () => (await import('./AppForm.tsx')).AppForm }
+const WEB = { path: 'connections/form/web', load: async () => (await import('./WebForm.tsx')).WebForm }
 
 interface FormOfProps extends EditProps {
   /** Of a ready system: which one of the catalogue. */
@@ -23,5 +24,6 @@ export function FormOf({ app, proposed, heard, ...props }: FormOfProps) {
   const { form } = props
   // another system is another database: the form and what somebody typed into it begin anew
   if (form.system) return <OpenPage key={form.system.id} page={DATABASE} {...props} form={{ ...form, system: form.system }} {...(heard && { heard })} />
+  if (form.kind === 'web') return <OpenPage page={WEB} {...props} {...(proposed !== undefined && { proposed })} />
   return app !== null ? <OpenPage page={APP} {...props} app={app} /> : <ConnectionForm {...props} kind={form.kind} {...(proposed !== undefined && { proposed })} />
 }

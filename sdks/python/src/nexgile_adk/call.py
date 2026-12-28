@@ -17,6 +17,7 @@ kind of the connection    call
 ``sharepoint``            ``call.search``, for a read
 ``documents``             ``call.search`` or ``call.facts``, for a read
 ``knowledge``             ``call.search``, for a read
+``web``                   ``call.search``, ``call.page`` or ``call.browse``, for a read
 ``worker``                ``call.function``
 ``app``                   ``call.app``, with an action of the catalogue of ready connections
 ========================  ================================================================
@@ -33,7 +34,7 @@ from nexgile_adk.part import Answered, Condition, Duration, Requested, Value, ma
 
 __all__ = [
     "ActionCall", "AnyAnswer", "AnyCall", "Comparison", "Fits", "ReadAnswer", "ReadCall", "Soap", "Where", "app", "as_csv", "as_file", "as_json", "as_text", "as_xml",
-    "create", "facts", "fits", "function", "http", "prompt", "query", "resource", "search", "skill", "soap", "table", "tool", "update", "where",
+    "browse", "create", "facts", "fits", "function", "http", "page", "prompt", "query", "resource", "search", "skill", "soap", "table", "tool", "update", "where",
 ]  # fmt: skip
 
 
@@ -418,6 +419,26 @@ def facts(
     """
     other = None if to is None else value_with(to, Requested())
     return ReadCall(written(facts=value_with(thing, Requested()), to=other, steps=steps, limit=limit))
+
+
+def page(address: str | Callable[[Requested], Value], *, about: str | Callable[[Requested], Value] | None = None, limit: int) -> ReadCall:
+    """The text of one page of the web: ``call.page(lambda c: c.input.address, about=lambda c: c.input.question, limit=8)``.
+
+    Its site has to be one that the area and the connection allow. With ``about`` only the parts that fit are given, and without it the page
+    from its beginning.
+    """
+    wanted = None if about is None else value_with(about, Requested())
+    return ReadCall(written(page=value_with(address, Requested()), about=wanted, limit=limit))
+
+
+def browse(address: str | Callable[[Requested], Value], *, steps: str | Callable[[Requested], Value] | None = None) -> ReadCall:
+    """A page of the web in a browser: ``call.browse(lambda c: c.input.address, steps=lambda c: c.input.steps)``.
+
+    ``steps`` is a field of the input with what the browser does there, one after the other: a list of objects with ``do`` (``open``,
+    ``click``, ``fill``, ``choose`` or ``enter``), ``on`` and ``with``. Each call begins with a new browser, so all steps stand in it.
+    """
+    done = None if steps is None else value_with(steps, Requested())
+    return ReadCall(written(browse=value_with(address, Requested()), steps=done))
 
 
 def create(table: str, values: Asked) -> ActionCall:

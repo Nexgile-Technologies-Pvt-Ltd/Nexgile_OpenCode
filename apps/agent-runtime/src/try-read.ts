@@ -1,8 +1,8 @@
 /**
- * Tries a connection to a database, an HTTP service, an MCP server, an agent of another platform, a system of the catalogue, ServiceNow or
- * SharePoint, and a read of a package with it, before an agent uses them. It reads the way the Runtime reads, needs no settings and no
- * running Runtime, and changes nothing. docs/agents/databases.md, http.md, mcp.md, other-agents.md, ready-connections.md, servicenow.md and
- * sharepoint.md are the guides.
+ * Tries a connection to a database, an HTTP service, an MCP server, an agent of another platform, a system of the catalogue, ServiceNow,
+ * SharePoint or the web, and a read of a package with it, before an agent uses them. It reads the way the Runtime reads, needs no settings and no
+ * running Runtime, and changes nothing. docs/agents/databases.md, http.md, mcp.md, other-agents.md, ready-connections.md, servicenow.md,
+ * sharepoint.md and web.md are the guides.
  *
  *     try-read --connection warehouse.yaml                                            what the account may do
  *     try-read --connection warehouse.yaml --read ontology/reads/order.yaml --input '{"orderId":"A-1"}'
@@ -36,6 +36,8 @@ const USAGE = `Usage: try-read --connection <file> [--tool <name> | --skill <nam
                        and as the secret its key, or an access token when somebody agrees on a page of the system.
                        For SharePoint "kind: sharepoint" and "settings:" as in docs/agents/sharepoint.md, and as the
                        secret an access token of the person who reads
+                       For the web "kind: web" and "settings:" as in docs/agents/web.md, and as the secret the key of
+                       the search. Without "search", there is none
   --tool <name>        Everything about one tool of an MCP server. Without it, all tools are named with their digests, and
                        with them the texts and the prompts of the server
   --skill <name>       Everything about one skill of an agent of another platform. Without it, all skills of its card are
@@ -50,6 +52,8 @@ const USAGE = `Usage: try-read --connection <file> [--tool <name> | --skill <nam
   --for <person>       In the name of this person, such as mia@example.com. For databases only`
 
 const TIMEOUT_MS = 10_000
+/** A search by a model, or a site that is slow. */
+const PAGE_MS = 60_000
 /** A command knows one connection, and no area. */
 const ONE = { areaId: '', connection: 'connection', forPerson: null }
 /** The system knows by the token who it is. */
@@ -124,7 +128,7 @@ const bytes = (of: number | null): string => (of === null ? 'unknown' : of === 1
 /** The file, when it is of this kind. */
 type Opened<Kind extends OpenedConnection['kind']> = Extract<OpenedConnection, { kind: Kind }>
 
-const NAMES: Record<OpenedConnection['kind'], string> = { a2a: 'an agent of another platform', sql: 'a database', app: 'a ready connection', http: 'an HTTP service', mcp: 'an MCP server', servicenow: 'ServiceNow', sharepoint: 'SharePoint' }
+const NAMES: Record<OpenedConnection['kind'], string> = { a2a: 'an agent of another platform', sql: 'a database', app: 'a ready connection', http: 'an HTTP service', mcp: 'an MCP server', servicenow: 'ServiceNow', sharepoint: 'SharePoint', web: 'the web' }
 
 function triedIn(options: Options, output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Tried {
   const opened = openConnectionFile(options.connection, env)
@@ -138,6 +142,7 @@ function triedIn(options: Options, output: Output, env: Record<string, string | 
     case 'app': return appIn(opened, options, output, signal)
     case 'http': return serviceIn(opened, options, output, signal)
     case 'sharepoint': return documentsIn(opened, options, output, signal)
+    case 'web': return pagesIn(opened, options, output, signal)
     case 'servicenow': return serviceNowIn(opened, options, output, signal)
     case 'mcp': return serverIn(opened, options, output, signal)
   }
@@ -231,6 +236,21 @@ function documentsIn({ kind, connector }: Opened<'sharepoint'>, options: Options
       if (options.read !== undefined) return true
       const isGood = sayTest(await connector.test({ ...ONE, forPerson: OF_THE_TOKEN, signal }), output)
       if (isGood) output.err('Name a read with --read to see what this person finds.')
+      return isGood
+    },
+  }
+}
+
+function pagesIn({ kind, connector }: Opened<'web'>, options: Options, output: Output, signal?: AbortSignal): Tried {
+  return {
+    what: NAMES[kind],
+    reads: ({ call }) => 'search' in call || 'page' in call || 'browse' in call,
+    timeoutMs: PAGE_MS,
+    connector,
+    async look() {
+      if (options.read !== undefined) return true
+      const isGood = sayTest(await connector.test({ ...ONE, signal }), output)
+      if (isGood) output.err('Name a read with --read to see what it finds.')
       return isGood
     },
   }

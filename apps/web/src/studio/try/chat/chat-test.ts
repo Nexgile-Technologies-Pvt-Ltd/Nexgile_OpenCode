@@ -6,7 +6,7 @@ import { holdsWords, plainWords, readOut } from '@nexgile/agent-spec/answer-text
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
 import { writeFile, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { SaidByOthers } from '@nexgile/agent-spec/make-tests'
-import { byPlace, DOCUMENT_KINDS, filePath, type AgentPackage, type Json, type PackageTest, type Recorded, type SaidInTest } from '@nexgile/agent-spec/schema'
+import { byPlace, DOCUMENT_KINDS, filePath, type AgentPackage, type Json, type PackageTest, type Recorded, type SaidInTest, TestPageSchema } from '@nexgile/agent-spec/schema'
 import type { TryTool } from '@nexgile/agent-spec/studio-link'
 import type { StudioTryMessageFile } from '@nexgile/platform-client'
 import { answersOf, idFrom, type KeptAsMadeUp } from '../as-test'
@@ -74,10 +74,13 @@ interface Systems {
   tooLong: string[]
 }
 
+/** A document or a page of the web, as a test has it. */
+type FoundText = { address?: string; title: string; text: string; changed_at?: string }
+
 function systemsOf(model: PackageModel, turns: readonly TestedTurn[]): Systems {
   const others = new SaidByOthers()
   const recorded: Recorded[] = []
-  const found = new Map<string, Map<string, { title: string; text: string; changed_at?: string }>>()
+  const found = new Map<string, Map<string, FoundText>>()
   const actions = new Map<string, { action: string; with: JsonObject; times: number }>()
   const wanted = new Set<string>()
   const tooLong = new Set<string>()
@@ -98,7 +101,7 @@ function systemsOf(model: PackageModel, turns: readonly TestedTurn[]): Systems {
       }
       const connection = own(model.connections?.connections ?? {}, one.connection)
       if (connection && DOCUMENT_KINDS.has(connection.kind)) {
-        if (connection.kind !== 'documents' && state === 'done' && output && 'value' in output) addDocuments(found, one.connection, output.value)
+        if (connection.kind !== 'documents' && state === 'done' && output && 'value' in output) addDocuments(found, one.connection, output.value, connection.kind === 'web')
         if (output && 'value' in output) others.add(output.value as Json)
         continue
       }
@@ -127,13 +130,17 @@ function systemsOf(model: PackageModel, turns: readonly TestedTurn[]): Systems {
 const own = <T,>(entries: Readonly<Record<string, T>>, id: string): T | undefined => (Object.hasOwn(entries, id) ? entries[id] : undefined)
 
 /** Each document with the parts of it that the agent has read: a test searches them as in real work. */
-function addDocuments(found: Map<string, Map<string, { title: string; text: string; changed_at?: string }>>, connection: string, given: unknown): void {
-  const of = found.get(connection) ?? new Map<string, { title: string; text: string; changed_at?: string }>()
-  for (const one of Array.isArray(given) ? given : []) {
+/** `isWeb`: the pages are told apart by their address, because two of them may have one title. */
+function addDocuments(found: Map<string, Map<string, FoundText>>, connection: string, given: unknown, isWeb: boolean): void {
+  const of = found.get(connection) ?? new Map<string, FoundText>()
+  // a browser gives one page, and everything else a list
+  for (const one of Array.isArray(given) ? given : [given]) {
     if (!isGroup(one) || typeof one.title !== 'string' || typeof one.text !== 'string' || one.is_read === false) continue
+    const address = isWeb && TestPageSchema.shape.address.safeParse(one.address).success ? (one.address as string) : undefined
+    if (isWeb && address === undefined) continue
     const text = typeof one.place === 'string' && one.place !== '' ? `# ${one.place.split(' > ').at(-1)}\n${one.text}` : one.text
-    const known = of.get(one.title)
-    if (!known) of.set(one.title, { title: one.title, text, ...(typeof one.changed_at === 'string' && { changed_at: one.changed_at }) })
+    const known = of.get(address ?? one.title)
+    if (!known) of.set(address ?? one.title, { ...(address !== undefined && { address }), title: one.title, text, ...(typeof one.changed_at === 'string' && { changed_at: one.changed_at }) })
     else if (!known.text.includes(one.text)) known.text = `${known.text}\n\n${text}`
   }
   if (of.size > 0) found.set(connection, of)

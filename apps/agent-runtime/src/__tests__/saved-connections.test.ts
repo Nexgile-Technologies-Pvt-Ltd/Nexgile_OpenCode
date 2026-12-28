@@ -261,6 +261,24 @@ describe('the other kinds', () => {
     expect(said(app({ app: 'nobody' }), '', ON)).toEqual([expect.stringMatching(/^settings\.app: The catalogue here has no system "nobody"/)])
   })
 
+  test('the web: a search with its key, sites without one, and inside only what the settings file names', () => {
+    const WEB = `${ON}, web`
+    const web = (settings: { [name: string]: Json }, more: object = KEPT): Json => ({ kind: 'web', settings: { sites: ['customs.example.com'], ...settings }, ...more })
+    expect(said(web({ search: 'brave' }), '', ON)).toEqual([expect.stringMatching(/^kind: is the web, which is off in this area/)])
+    expect(said(web({ search: 'brave' }), '', WEB)).toEqual([])
+    expect(said(web({ search: 'brave' }, {}), '', WEB)).toEqual([expect.stringMatching(/^secret: is missing/)])
+    // whoever only opens pages signs in nowhere
+    expect(said(web({}, {}), '', WEB)).toEqual([])
+    expect(said(web({}), '', WEB)).toEqual([expect.stringMatching(/^secret: /)])
+    expect(said(web({ search: 'brave', url: 'https://10.0.0.1/search' }), '', WEB)).toEqual([expect.stringMatching(/^settings\.url: leads into the network/)])
+    expect(said(web({ search: 'altavista' }), '', WEB)).toEqual([expect.stringMatching(/^settings\.search: /)])
+    expect(said(web({ sites: ['https://customs.example.com/x'] }, {}), '', WEB)).toEqual([expect.stringMatching(/^settings\.sites\.0: /)])
+    const inside = web({ sites: ['*.corp.example.com'], inside: ['wiki.corp.example.com'] }, {})
+    expect(said(inside, '', WEB)).toEqual([expect.stringMatching(/^settings\.inside\.0: leads into the network of the Runtime\..*connectionHosts/)])
+    expect(said(inside, '    connectionHosts: [wiki.corp.example.com]\n', WEB)).toEqual([])
+    expect(said(web({ sites: ['*.corp.example.com'], inside: ['*.corp.example.com'] }, {}), '    connectionHosts: [wiki.corp.example.com]\n', WEB)).toEqual(['settings.inside.0: is a whole part of your network, and only the settings file can open one'])
+  })
+
   test('a worker with the secrets of its functions, each kept in the Runtime', () => {
     const worker = (more: { [name: string]: Json } = {}): Json => ({ kind: 'worker', settings: { functions: { 'send-tax': { secrets: ['tax-key'] } } }, secrets: { 'tax-key': 'stored' }, ...more })
     same(worker())

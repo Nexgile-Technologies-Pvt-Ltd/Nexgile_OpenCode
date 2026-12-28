@@ -473,7 +473,8 @@
                                 "settings",
                                 "signs",
                                 "tours",
-                                "usage"
+                                "usage",
+                                "web"
                               ]
                             }
                           }
@@ -3674,7 +3675,8 @@
                           "settings",
                           "signs",
                           "tours",
-                          "usage"
+                          "usage",
+                          "web"
                         ]
                       }
                     }
@@ -4735,6 +4737,7 @@
                               "servicenow",
                               "sharepoint",
                               "sql",
+                              "web",
                               "worker",
                               "a2a"
                             ]
@@ -5865,6 +5868,7 @@
                       "servicenow",
                       "sharepoint",
                       "sql",
+                      "web",
                       "worker"
                     ]
                   }
@@ -10378,6 +10382,7 @@
                                   "servicenow",
                                   "sharepoint",
                                   "sql",
+                                  "web",
                                   "worker",
                                   "a2a"
                                 ]

@@ -149,6 +149,8 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
       if (isOfMachine(settings)) return wrong(['settings', 'sign_in', 'aws', 'access'], 'is "keys" on a page: only the settings file says that the Runtime signs in as its own machine')
       const asMachine = kindOfPages(kind).machineAt?.(settings) ?? null
       if (asMachine !== null && development === null && !connectionHosts.includes(asMachine.toLowerCase())) return wrong(['settings', 'sign_in'], `is the identity of the installation, so the settings file says where it signs in. Whoever runs the Runtime can name the host "${asMachine}" there, under "connectionHosts" of the area`)
+      const inside = development === null ? (kindOfPages(kind).inside?.(settings) ?? []).filter(({ host }) => !connectionHosts.includes(host)) : []
+      if (inside.length > 0) return { ok: false, problems: inside.map(({ path, host }) => ({ path, message: host.startsWith('*.') ? 'is a whole part of your network, and only the settings file can open one' : `leads into the network of the Runtime. ${nameIt(kind)}` })) }
       const problems = addressesOf(connection).map((one, at) => problemOf(id, one, kind, at === 0 && kind === 'mcp' ? mcpServers : null)).filter(isProblem)
       return problems.length > 0 ? { ok: false, problems } : { ok: true, value: { ...connection, forTests: development !== null || connection.forTests } }
     },

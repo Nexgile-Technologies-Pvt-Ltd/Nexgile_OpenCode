@@ -1,0 +1,7 @@
+# What is asked here changes from day to day, and it stands on the pages of others. The agent searches them on the sites that are named.
+format: nexgile.agents/v1
+name: opening-hours
+version: "1.0.0"
+title: Questions about customs and post
+description: Answers questions about opening hours, forms and rates from the pages of customs and of the post, with the address of each page.
+owner: role:logistics-lead

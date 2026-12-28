@@ -27,6 +27,8 @@ export interface WebPage {
 const MOST_LINKS = 2_000
 /** A part of the page with less text than this is not the page itself. */
 const LEAST_MAIN = 80
+/** With less than this, the menu and the notices are all that there is. */
+const LEAST = 20
 /** A page with programs and less text than this shows more in a browser. */
 const LITTLE = 200
 
@@ -58,7 +60,7 @@ export function readWebPage(html: string, address: string): WebPage {
   const ways: OfPage[] = [...(about.mains > 0 ? [{ isIn: outermost(isMain), isOut }] : []), ...(about.articles === 1 ? [{ isIn: outermost(isArticle), isOut }] : []), { isOut: isBeside }, { isOut }, {}]
   let text: Converted = textOf(html, ways[0]!)
   for (const way of ways.slice(1)) {
-    if (lengthOf(text) >= LEAST_MAIN) break
+    if (lengthOf(text) >= (way === ways.at(-1) ? LEAST : LEAST_MAIN)) break
     const next = textOf(html, way)
     if (lengthOf(next) > lengthOf(text)) text = next
   }
@@ -83,7 +85,8 @@ const PUBLISHED = new Set(['article:published_time', 'date', 'dcterms.date', 'dc
 export function dateOf(written: string | undefined): string | null {
   const text = written?.trim() ?? ''
   if (!/\d{4}/.test(text) || text.length > 60) return null
-  const at = Date.parse(text)
+  // without a zone, the clock of this machine would say which day it was
+  const at = Date.parse(/^\d{4}-\d\d-\d\d$|(?:Z|GMT|UTC?|[+-]\d\d:?\d\d|\([A-Z]+\))\s*$/i.test(text) ? text : /^\d{4}-\d\d-\d\dT[\d:.]+$/.test(text) ? `${text}Z` : `${text} UTC`)
   return Number.isNaN(at) || at < 0 || at > 4_102_444_800_000 ? null : new Date(at).toISOString()
 }
 

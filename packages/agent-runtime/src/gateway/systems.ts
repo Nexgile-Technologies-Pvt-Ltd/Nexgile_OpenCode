@@ -5,7 +5,8 @@
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
 import { type AnsweredBack, type ApprovedVersion, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, placeOfFile, type ReadUse, type RunScope, type SentFile, type ToolCall, type ToolConnector, type TakeFile, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
-import { signsIn } from '../content-checks/signs.ts'
+import { LABELS, signsIn } from '../content-checks/signs.ts'
+import { asWritten, eachText } from '../content-checks/stands-in.ts'
 import { NoRoom } from '../engine/large.ts'
 import { fieldOf, filePlaces } from '../files/index.ts'
 import { withNumbers } from '../files/in-answer.ts'
@@ -25,8 +26,10 @@ import { isSignInRefused } from './sign-ins.ts'
 export const READ_WITHIN_MS = 30_000
 /** How long the call of an action may take. */
 export const WRITE_WITHIN_MS = 60_000
+/** A browser has to be started, and then it does up to twenty steps. */
+export const BROWSE_WITHIN_MS = 90_000
 /** A function of an action worker has this time from its begin, and waits for a worker on top of it. */
-const whole = ({ connection }: Pick<PreparedRead, 'connection'>, ms: number): number => ms + (connection.kind === 'worker' ? BEGIN_WITHIN_MS : 0)
+const whole = ({ connection, operation }: Pick<PreparedRead, 'connection' | 'operation'>, ms: number): number => (connection.kind === 'web' && 'browse' in operation ? BROWSE_WITHIN_MS : ms + (connection.kind === 'worker' ? BEGIN_WITHIN_MS : 0))
 export const writeWithinMs = (tool: PreparedAction): number => whole(tool, WRITE_WITHIN_MS)
 /** A connector ends its call by itself. When it does not, nobody waits longer than this after the time is over. */
 const GRACE_MS = 5_000
@@ -81,6 +84,7 @@ export interface Back {
 /** What the call of an action needs beside what the package says. */
 type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory'>
 type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
+type Refusal = Extract<ToolOutcome, { kind: 'refused' }>
 /** What the read of a check can show. */
 type CheckEvidence = Exclude<Evidence, { saw: 'at_work' }>
 type Parts = Pick<GatewayParts, 'aroundCalls' | 'cameAlong' | 'clock' | 'connectors' | 'content' | 'filesToSend' | 'log' | 'signIns' | 'trySystems' | 'uses'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
@@ -322,10 +326,43 @@ export class Systems {
   }
 
   /**
+   * What goes to the web is read by strangers: the words of a search, an address, what is written into a field. A sign in the place of a value would
+   * find nothing, so nothing of it leaves when something in it is hidden from models or from systems, or belongs to what its connection never tells.
+   */
+  private async toldToWeb({ scope: { areaId, caseId }, about, signal, noteTold }: Asking, { hides = [] }: ToolConnector, call: ToolCall): Promise<ToolCall | Refusal> {
+    const { content } = this.parts
+    // the words name kinds and no sign: they come back as words from outside, where nobody of this case may write one
+    const refused = (signs: readonly string[]): Refusal => {
+      const kinds = [...new Set(signs.flatMap((sign) => signsIn(sign).map(({ kind }) => LABELS[kind])))]
+      return { kind: 'refused', code: 'content', message: `Something in it${kinds.length === 0 ? '' : ` (${kinds.join(', ')})`} may not leave this area for the web, so nothing was asked there. Ask again without it, in general words: no name, no number and no address of a person or a company.` }
+    }
+    const texts = eachText(call.input, asWritten)
+    // whatever the case hides stays here, also where a rule would not find it once more in these few words
+    const known = await content.knownIn({ areaId, caseId, value: texts })
+    if (known.length > 0) return refused(known)
+    const looks = [
+      { place: 'to_model' as const, onlyHere: true as const }, ...(hides.length > 0 ? [{ place: 'to_system' as const, onlyHere: true as const, hides }] : []),
+      // a server of the company is asked last, when what is known here lets it go
+      { place: 'to_system' as const },
+    ]
+    for (const look of looks) {
+      const checked = await content.check({ areaId, caseId, value: texts, about, ...look }, signal)
+      const signs = [...new Set(signsIn(JSON.stringify(checked.value)).map(({ sign }) => sign))]
+      if (checked.verdict === 'pass' && signs.length === 0) continue
+      await noteTold?.({ ...checked, verdict: 'pass', marks: [], raisesApproval: false })
+      return refused(signs)
+    }
+    return call
+  }
+
+  /**
    * An agent of another platform is no business system: it is a model in another company. So it does not get what the area hides from models, or
    * what its connection says, and signs stand in the place of it.
    */
-  private async told({ scope: { areaId, caseId }, about, signal, noteTold }: Asking, { kind, hides }: ToolConnector, call: ToolCall): Promise<ToolCall | NotSent> {
+  private async told(asking: Asking, connector: ToolConnector, call: ToolCall): Promise<ToolCall | NotSent | Refusal> {
+    const { scope: { areaId, caseId }, about, signal, noteTold } = asking
+    const { kind, hides } = connector
+    if (kind === 'web') return this.toldToWeb(asking, connector, call)
     if (kind !== 'a2a' && hides === undefined) return call
     const { content } = this.parts
     const responses = call.answers?.map((round) => round.responses) ?? []

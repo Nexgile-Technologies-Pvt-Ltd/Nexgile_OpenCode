@@ -20,6 +20,7 @@ These rules do not depend on a model. No agent can add, change or read the setti
 | `servicenow` | ServiceNow | [servicenow.md](servicenow.md) | The address, the way to sign in |
 | `sharepoint` | SharePoint and OneDrive | [sharepoint.md](sharepoint.md) | The address, the way to sign in |
 | `sql` | A database or a warehouse, from PostgreSQL to Snowflake | [databases.md](databases.md#connect-a-database-on-a-page) | The machine, the database, the user, the way to sign in, `tls`, and under which name the database hears for whom it reads |
+| `web` (with the switch `web`) | A search and pages on allowed sites | [web.md](web.md) | Who searches and where, a site more, a site less that is never opened, a site that lies inside, a form more, less that never goes out, and the browser |
 | `worker` | Your own functions | [workers.md](workers.md) | Nothing. A worker comes to the Runtime with a key of its own |
 
 For every kind a second administrator also agrees before an existing connection gets `test: true`, because then [tests of packages and drafts](tests.md#business-systems-for-tests) reach the system, and before a name gets a connection of another kind. A new name needs one administrator, and so does another limit or description.
@@ -52,6 +53,7 @@ For every kind a second administrator also agrees before an existing connection 
 Whoever writes the settings file runs the machine. Whoever uses a page does not, so its rules are stricter:
 
 - **It leads outside.** Only encrypted addresses are taken: `https:`, and for a database `tls` that is on. An address inside of your network is refused until the file names its host in `connectionHosts` of the area. So a page cannot lead agents to the machine itself or to the place where a cloud hands out its keys. Most databases and many own services stand inside, so name their hosts there: `connectionHosts: [db.internal.example.com]`.
+- **It says of no site of the web that it lies inside of your network** (`inside`), unless the file names this host in `connectionHosts`.
 - **It names no place of a secret.** No file, no variable, no key service: the Runtime keeps the secret itself ([secrets.md](secrets.md#give-a-secret-to-the-runtime)).
 - **It does not sign in as the machine** (`access: machine`), because then it could do what the machine may do in your cloud. For a database there is one way: when the file names its host in `connectionHosts`, a page may use the service account of the machine for BigQuery and its role for Redshift.
 - **A name of the file stays with the file,** until an administrator [takes it over](#take-one-over-from-the-settings-file). When the file names a connection that a page has made, the one of the file holds. The other one is there again when the file no longer names it.

@@ -80,13 +80,13 @@ export function wayWord(t: TFunction, ids: readonly string[], id: string, path: 
 }
 const groupOf = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : WAYS[ids[0] ?? '']) ?? (ids.includes('says') ? 'talk' : ids.includes('expr') ? 'cell' : ids.includes('one') && ids.includes('list') ? 'values' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
 
-/** What a form offers only where a new part is switched on: what comes with the ready connections (CNX-3), the rows of a file (FIL-3), and questions about tables (DAT-5). */
+/** What a form offers only where a new part is switched on: what comes with the ready connections (CNX-3) and with the web (CNX-10), the rows of a file (FIL-3), and questions about tables (DAT-5). */
 export interface NewParts {
   hasConnections?: boolean
   hasFiles?: boolean
   hasQuestions?: boolean
 }
-const NEW_WAYS: Readonly<Record<string, keyof NewParts>> = { 'call.action': 'hasConnections', 'call.question': 'hasQuestions', 'key.connection': 'hasConnections', 'start.app': 'hasConnections', 'result.rows_of': 'hasFiles', 'answer.file': 'hasFiles' }
+const NEW_WAYS: Readonly<Record<string, keyof NewParts>> = { 'call.action': 'hasConnections', 'call.browse': 'hasConnections', 'call.page': 'hasConnections', 'call.question': 'hasQuestions', 'key.connection': 'hasConnections', 'start.app': 'hasConnections', 'result.rows_of': 'hasFiles', 'answer.file': 'hasFiles' }
 export function isOfferedWay(ids: readonly string[], id: string, path: StepPath, parts: NewParts): boolean {
   const needs = NEW_WAYS[`${groupOf(ids, path)}.${id}`]
   return needs === undefined || parts[needs] === true
@@ -95,6 +95,7 @@ export function isOfferedWay(ids: readonly string[], id: string, path: StepPath,
 const NEW_KINDS: Readonly<Record<string, { needs: 'hasConnections' | 'hasBases'; fields: readonly string[] }>> = {
   app: { needs: 'hasConnections', fields: ['app'] },
   knowledge: { needs: 'hasBases', fields: ['base', 'test_documents'] },
+  web: { needs: 'hasConnections', fields: ['sites'] },
 }
 /** What came with the knowledge bases (KBS-4) beside their kind of connection: which documents are searched, and what is known about one. */
 export function isOfBases(part: PartName, path: StepPath, call: unknown): boolean {

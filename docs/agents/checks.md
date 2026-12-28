@@ -664,17 +664,17 @@ A link, an action or the currency of an amount names a field that the object doe
 
 A call has the form of another kind of system than its connection, or a read asks about a table that lies in another database. A database has no methods and paths, and a web service has no tables. One question goes to one database.
 
-`ontology/reads/get-letter.yaml`, where `-` is wrong and `+` is right:
+`ontology/reads/use-browser.yaml`, where `-` is wrong and `+` is right:
 
 ```diff
- object: letter
--connection: archive
-+connection: post-room
- call: { method: GET, path: "/letters/{letterId}" }
+ properties:
+-  do: { type: string, title: What it does, enum: [open, press, fill, choose, enter] }
++  do: { type: string, title: What it does, enum: [open, click, fill, choose, enter] }
+   on: { type: string, title: The button or the field, maxLength: 300 }
 ```
 
-- **The check says:** The connection "archive" is of the kind "sql", and this call is written for "http".
-- **Repair:** Write "table" with "columns", "query" or "question" into "call", or name another connection.
+- **The check says:** The browser does the steps in "${input.steps}", and this has "press", which no browser does.
+- **Repair:** Name a field of the input in line 5 of ontology/reads/use-browser.yaml: a list of objects with "do" (one of "open", "click", "fill", "choose" and "enter"), "on" and "with".
 
 ### CASE_WITHOUT_FIELD
 
@@ -1091,7 +1091,7 @@ A read searches in the documents of the package, and the package has none. Every
 
 ### DOCUMENTS_CANNOT_DECIDE
 
-A read for a decision searches in the documents of the package. For a decision, the owner of a document approves its version in the document system. The documents of a package have no owner there, so the Runtime would refuse the read.
+A read for a decision searches in the documents of the package, or on the web. For a decision, the owner of a document approves its version in the document system. The documents of a package and the pages of the web have no owner there, so the Runtime would refuse the read.
 
 `ontology/reads/find-letters.yaml`, where `-` is wrong and `+` is right:
 
@@ -1104,6 +1104,22 @@ A read for a decision searches in the documents of the package. For a decision, 
 
 - **The check says:** The read "find-letters" searches in the documents of this package for a decision. Nobody approves them one by one, so they can only explain.
 - **Repair:** Write "use: explain" in line 3 of ontology/reads/find-letters.yaml, and put what decides into a rule of the business map. Or search in a document system in which each document has an owner.
+
+### PAGE_NOT_ALLOWED
+
+**A warning.** A test begins with a page of the web on a site that the connection does not allow. Nothing reaches this page, in the test as in real work. That can be what the test is about, or a slip of the pen.
+
+`tests/customs-in-hamburg.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     [Hamburg](https://customs.example.test/offices/hamburg)
+-- address: https://posts.example.test/branches/hamburg
++- address: https://post.example.test/branches/hamburg
+   title: Branches in Hamburg
+```
+
+- **The check says:** The connection "the-web" allows only ""customs.example.test"", ""\*.post.example.test"" and ""post.example.test"", so nothing in this test reaches the page on "posts.example.test".
+- **Repair:** Add "posts.example.test" to "sites" in connections.yaml, or leave the page here to test that it stays out of reach.
 
 ### FACTS_WITHOUT_DOCUMENT
 

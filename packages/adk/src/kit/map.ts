@@ -50,6 +50,8 @@ export const MAP_FIELDS = {
   searchCall: ['search', 'by', 'where', 'limit'],
   documentCondition: ['field', 'is', 'value', 'case', 'today', 'orEmpty'],
   factsCall: ['facts', 'to', 'steps', 'limit'],
+  pageCall: ['page', 'about', 'limit'],
+  browseCall: ['browse', 'steps'],
   recordCall: ['table', 'change', 'record', 'values'],
 } as const
 
@@ -493,6 +495,20 @@ interface FactsCall {
   /** The most facts. */
   limit: number
 }
+interface PageCall {
+  /** The address of one page of the web: a field of the input. Its site has to be allowed. */
+  page: string | AnyExpr
+  /** What of the page is wanted. Then only the parts that fit are given. Without it, the page from its beginning. */
+  about?: string | AnyExpr
+  /** The most parts of the page. */
+  limit: number
+}
+interface BrowseCall {
+  /** The address with which a browser begins. */
+  browse: string | AnyExpr
+  /** A field of the input with what it does there: a list of `{ do, on, with }`. Without it, the page is only opened, with its scripts. */
+  steps?: string | AnyExpr
+}
 interface RecordCall {
   /** The table of the record: "incident". */
   table: string
@@ -503,7 +519,7 @@ interface RecordCall {
   values: { readonly [column: string]: Sent }
 }
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | QuestionCall | SearchCall | FactsCall | FunctionCall | AppReadCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | QuestionCall | SearchCall | FactsCall | PageCall | BrowseCall | FunctionCall | AppReadCall
 export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | SkillCall<'person' | 'nobody'> | RecordCall | FunctionCall | AppCall
 
 /**
@@ -589,6 +605,14 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
   if ('facts' in call) {
     only(call, 'A call with "facts"', MAP_FIELDS.factsCall)
     return said({ facts: templateText(call.facts, 'call.facts'), to: call.to === undefined ? undefined : templateText(call.to, 'call.to'), steps: call.steps, limit: call.limit })
+  }
+  if ('page' in call) {
+    only(call, 'A call with "page"', MAP_FIELDS.pageCall)
+    return said({ page: templateText(call.page, 'call.page'), about: call.about === undefined ? undefined : templateText(call.about, 'call.about'), limit: call.limit })
+  }
+  if ('browse' in call) {
+    only(call, 'A call with "browse"', MAP_FIELDS.browseCall)
+    return said({ browse: templateText(call.browse, 'call.browse'), steps: call.steps === undefined ? undefined : templateText(call.steps, 'call.steps') })
   }
   // the format says which forms there are, with its own sentence
   return { ...call }

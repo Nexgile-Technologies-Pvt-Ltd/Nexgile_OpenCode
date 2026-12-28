@@ -126,5 +126,7 @@ export function partsOfKind(kind: string, settings: Readonly<Record<string, unkn
     return settings.sign_in === 'certificate' && CERTIFICATE_ALONE.includes(settings.system) ? parts.filter(({ name }) => name !== 'password') : parts
   }
   if (kind === 'worker') return secretsOfFunctions(settings.functions).map((name) => ({ name, isRequired: true, isLong: true }))
+  // whoever only opens pages signs in nowhere
+  if (kind === 'web') return settings.search === undefined ? [] : [{ name: 'key', isRequired: true, isLong: false }]
   return partsFor(settings)
 }

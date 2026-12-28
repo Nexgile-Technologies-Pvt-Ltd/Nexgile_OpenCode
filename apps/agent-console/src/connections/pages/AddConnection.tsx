@@ -57,14 +57,14 @@ function Closed({ area, above }: { area: AreaOfMe; above: ReactNode }) {
 export const About = ({ children }: { children: ReactNode }) => <p className="-mt-3 mb-4 max-w-prose text-secondary sm:-mt-5">{children}</p>
 
 /** What people look for first stands first. A kind that this page does not know yet comes behind them, with the name that the settings have for it. */
-const IN_ORDER = ['app', 'http', 'sql', 'mcp', 'a2a', 'servicenow', 'sharepoint', 'worker']
+const IN_ORDER = ['app', 'http', 'sql', 'mcp', 'a2a', 'servicenow', 'sharepoint', 'web', 'worker']
 
 export function Choose({ area, above }: { area: AreaOfMe; above: ReactNode }) {
   const { t } = useTexts()
   const forms = useAnswer('connections.forms', { params: { area: area.id } })
   const known = new Set<string>(forms.data?.forms.map(({ kind }) => kind))
-  // these have pages of their own, each behind a switch of its own
-  const isOff = (kind: string): boolean => (kind === 'mcp' || kind === 'a2a') && !isHere({ feature: kind }, area)
+  // each of these has a switch of its own
+  const isOff = (kind: string): boolean => (kind === 'mcp' || kind === 'a2a' || kind === 'web') && !isHere({ feature: kind }, area)
   const kinds = [...IN_ORDER.filter((kind) => known.has(kind) || kind === 'a2a'), ...[...known].filter((kind) => !IN_ORDER.includes(kind))].filter((kind) => !isOff(kind))
   const pathOf = (kind: string): string =>
     kind === 'app' ? cataloguePath(area.id) : kind === 'sql' ? databasePath(area.id, null) : kind === 'mcp' ? newServerPath(area.id) : kind === 'a2a' ? agentPath(area.id, null) : addPath(area.id, { kind })

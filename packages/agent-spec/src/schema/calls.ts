@@ -12,6 +12,7 @@
  * | `worker` | function | function |
  * | `documents` | search, or the facts about a thing | not possible |
  * | `knowledge` | search | not possible |
+ * | `web` | search, the address of one page, or an address with the steps of a browser | not possible |
  * | `app` | an action of the ready connection that changes nothing | one that changes something |
  *
  * No address and no secret stands here: they are in the settings of the area.
@@ -23,6 +24,7 @@ import { PERSON_PARAMETER, readQuery } from './query.ts'
 import { FieldNameSchema, IdSchema, text } from './text.ts'
 import { DurationSchema, ExpressionSchema, JsonSchema, Sha256Schema, TemplateSchema } from './values.ts'
 import { checkSentFiles, SentAsSchema } from './sent-files.ts'
+import { BrowseReadCallSchema, PageReadCallSchema } from './web.ts'
 import { ActionAnswerSchema, checkForms, ReadAnswerSchema, SoapSchema, XmlSchema } from './xml.ts'
 
 const name = text({ max: PACKAGE_LIMITS.value, lines: 'one' })
@@ -322,8 +324,8 @@ export const AppReadCallSchema = z.strictObject({
 export const AppActionCallSchema = z.strictObject(appCall)
 
 export const ReadCallSchema = z
-  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, SkillReadCallSchema, TableReadCallSchema, QueryReadCallSchema, QuestionReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, FunctionCallSchema, AppReadCallSchema], {
-    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "skill" and "digest" of another agent, "table" with "columns", "query", "question", "search", "facts", "function" and "version", or "action" and "version" of a ready connection.',
+  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, SkillReadCallSchema, TableReadCallSchema, QueryReadCallSchema, QuestionReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, PageReadCallSchema, BrowseReadCallSchema, FunctionCallSchema, AppReadCallSchema], {
+    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "skill" and "digest" of another agent, "table" with "columns", "query", "question", "search", "facts", "page" or "browse" of the web, "function" and "version", or "action" and "version" of a ready connection.',
   })
   .meta({ id: 'ReadCall' })
 export type ReadCall = z.infer<typeof ReadCallSchema>

@@ -24,12 +24,14 @@ const DAY_MS = 86_400_000
 type State = Pick<TestDocument, 'title' | 'text' | 'seen_by'> & { version: string; changedAt: string }
 
 export interface Shelf {
+  /** The kind of its connection. */
+  kind: 'sharepoint' | 'web'
   /** Nobody can change a document, so nothing is ever different at the end. */
   system: TestSystem
   /** The settings of the connection in the area of this test. */
   settings: JsonObject
-  /** The access of a person, as if they had agreed at Microsoft. */
-  accountOf(account: string): GivenAccount
+  /** The access of a person, as if they had agreed at Microsoft. Null: nobody has one there. */
+  accountOf(account: string): GivenAccount | null
   /** What the owners have approved, as the table of the area has it. */
   approved(): Array<NewApprovedPage>
   close(): void
@@ -51,7 +53,7 @@ interface Open {
   addressOf(at: number): string
   count: number
   /** What goes wrong with the next questions, in the order in which the test names it. */
-  faults: FaultOrder[]
+  faults: FaultsOfReads
 }
 
 export class TestDocuments {
@@ -73,17 +75,14 @@ export class TestDocuments {
         { title, text, seen_by, version, changedAt },
       )
     }
-    const faults: FaultOrder[] = []
+    const faults = new FaultsOfReads(connection, 'Documents')
     this.open.set(name, { site, now, stateOf, addressOf, count: documents.length, faults })
     return {
+      kind: 'sharepoint',
       system: {
         state: () => Promise.resolve({}),
         settle: () => Promise.resolve(),
-        async fault(order) {
-          if (!Object.hasOwn(FAULTS, order.fault)) throw new CannotTest('bad_fault', `The test orders "${order.fault}" of "${connection}". Documents are only read, so it is one of ${Object.keys(FAULTS).join(', ')}.`)
-          if (order.call !== null) throw new CannotTest('bad_fault', `The test orders "${order.fault}" for one read of "${connection}". For documents, only an order without "tool" is possible.`)
-          faults.push({ ...order })
-        },
+        fault: (order) => faults.order(order),
       },
       settings: {
         sites: [site], url: `${HOST}/${name}`,
@@ -108,7 +107,7 @@ export class TestDocuments {
     const shelf = this.open.get(`${area}/${connection}`)
     const token = /^Bearer (\S+)$/.exec(request.headers.get('authorization') ?? '')?.[1]
     if (!shelf || !token) return problem(401, 'InvalidAuthenticationToken')
-    const failure = await failureOf(shelf.faults)
+    const failure = await shelf.faults.next()
     if (failure) return failure
     const reader = Buffer.from(token, 'base64url').toString()
     if (path.join('/') === 'search/query') return Response.json(found(shelf, reader, (await request.json()) as SearchRequest))
@@ -130,11 +129,28 @@ const FAULTS: Partial<Record<FaultOrder['fault'], (delayMs: number | null) => Pr
   wrong_shape: async () => Response.json({ value: 'another shape' }),
 }
 
-async function failureOf(faults: FaultOrder[]): Promise<Response | null> {
-  const [next] = faults
-  if (!next) return null
-  if (--next.times <= 0) faults.shift()
-  return FAULTS[next.fault]!(next.delayMs)
+/** What the test has ordered for the next reads of one connection, in the order in which it names them. */
+export class FaultsOfReads {
+  private readonly waiting: FaultOrder[] = []
+
+  constructor(
+    private readonly connection: string,
+    private readonly what: 'Documents' | 'Pages',
+  ) {}
+
+  async order(order: FaultOrder): Promise<void> {
+    if (!Object.hasOwn(FAULTS, order.fault)) throw new CannotTest('bad_fault', `The test orders "${order.fault}" of "${this.connection}". ${this.what} are only read, so it is one of ${Object.keys(FAULTS).join(', ')}.`)
+    if (order.call !== null) throw new CannotTest('bad_fault', `The test orders "${order.fault}" for one read of "${this.connection}". For ${this.what.toLowerCase()}, only an order without "tool" is possible.`)
+    this.waiting.push({ ...order })
+  }
+
+  /** How the next question ends. Null: well. */
+  async next(): Promise<Response | null> {
+    const [next] = this.waiting
+    if (!next) return null
+    if (--next.times <= 0) this.waiting.shift()
+    return FAULTS[next.fault]!(next.delayMs)
+  }
 }
 
 const problem = (status: number, code: string): Response => Response.json({ error: { code, message: code } }, { status })
@@ -180,7 +196,7 @@ const pageOf = ({ title, text, version, changedAt }: State, address: string): Js
 const escaped = (text: string): string => text.replace(/[&<>]/g, (sign) => `&#${sign.charCodeAt(0)};`)
 
 /** Headings, quotes and paragraphs, as a page of a site has them. */
-function htmlOf(text: string): string {
+export function htmlOf(text: string): string {
   let html = ''
   let lines: string[] = []
   let isQuoted = false

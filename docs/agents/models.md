@@ -396,7 +396,13 @@ Most requests are easy: a greeting, one question with one answer. A role can hav
 It was tried with made-up models that answer as they are told, and not yet with two real ones ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)). How much it saves depends on the requests, so the tests of each package say it.
 
 ```yaml
+areas:
+  finance:
+    features: [models]                         # beside its other fields
 models:
+  connections:
+    aws: { kind: amazon-bedrock, region: eu-central-1, access: machine }
+    own-server: { kind: openai-compatible, address: "http://models.internal.example.com:8000/v1", key: none }
   areas:
     finance:
       main:

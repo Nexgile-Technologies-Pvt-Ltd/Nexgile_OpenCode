@@ -62,3 +62,41 @@ describe('a service account that works in the name of people', () => {
     expect(allowsMore(program('one'), mail([desk]))).toEqual([])
   })
 })
+
+describe('the web', () => {
+  const web = (settings: JsonObject): ConnectionSettings => ({ ...agent({}, 'web'), settings: { search: 'brave', sites: ['post.example.com', '*.customs.example.com'], ...settings } })
+
+  test('something is sent only to the search, wherever it is, and no site is asked for', () => {
+    const { addresses } = kindOfPages('web')
+    expect(addresses(web({}).settings)).toEqual([{ path: ['settings', 'search'], address: 'https://api.search.brave.com/res/v1' }])
+    expect(addresses(web({ url: 'https://search.example.com/v1' }).settings)).toEqual([{ path: ['settings', 'url'], address: 'https://search.example.com/v1' }])
+    expect(addresses({ sites: ['post.example.com'] })).toEqual([])
+    expect(kindOfPages('web').inside!(web({ inside: ['a.example.com', 'b.example.com'] }).settings)).toEqual([{ path: ['settings', 'inside', '0'], host: 'a.example.com' }, { path: ['settings', 'inside', '1'], host: 'b.example.com' }])
+  })
+
+  test('another search leads elsewhere, also under the same address, and other sites do not', () => {
+    expect(placesOf(otherWay(web({}), web({ search: 'tavily' })))).toEqual(['settings.search', 'settings.url'])
+    expect(placesOf(otherWay(web({}), web({ url: 'https://search.example.com/v1' })))).toEqual(['settings.url'])
+    expect(otherWay(web({}), web({ url: 'https://api.search.brave.com/res/v1' }))).toEqual([])
+    expect(placesOf(otherWay(web({}), web({ tls: 'off' })))).toEqual(['settings.tls'])
+    expect(otherWay(web({}), web({ sites: ['*'], country: 'DE', at_once: 2 }))).toEqual([])
+  })
+
+  test('a site more, a rule less and a browser need a second administrator, and the other way round nobody is needed', () => {
+    const strict = web({ never: ['old.customs.example.com'], hide: ['iban', 'name'] })
+    const more = allowsMore(strict, web({ sites: ['post.example.com', '*.customs.example.com', 'news.example.com'], inside: ['post.example.com'], hide: ['iban'], browser: true, forms: ['post.example.com'] }))
+    expect(more.map(({ path, message }) => `${path.join('.')} ${message}`)).toEqual([
+      'settings.sites has more in it: news.example.com', 'settings.inside has more in it: post.example.com', 'settings.forms has more in it: post.example.com',
+      'settings.never has less in it: old.customs.example.com could be opened', 'settings.hide has less in it: a search could say name', 'settings.browser is new: pages would be opened in a browser, too',
+    ])
+    expect(allowsMore(web({ inside: ['post.example.com'], browser: true, forms: ['post.example.com'] }), strict).map(({ path }) => path)).toEqual([['settings', 'hide']])
+    expect(allowsMore(web({ hide: ['iban'], browser: true }), web({ hide: ['iban', 'name'] }))).toEqual([])
+    // one page below what was allowed is no more, and all below one page is
+    expect(allowsMore(web({}), web({ sites: ['post.example.com', 'import.customs.example.com', '*.import.customs.example.com'] }))).toEqual([])
+    expect(placesOf(allowsMore(web({ sites: ['post.example.com'] }), web({ sites: ['*.post.example.com'] })))).toEqual(['settings.sites'])
+    expect(placesOf(allowsMore(web({}), web({ sites: ['*'] })))).toEqual(['settings.sites'])
+    expect(allowsMore(web({ sites: ['*'] }), web({}))).toEqual([])
+    // what is hidden anyway counts as written
+    expect(placesOf(allowsMore(web({}), web({ hide: [] })))).toEqual(['settings.hide'])
+  })
+})
