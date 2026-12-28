@@ -84,6 +84,10 @@ describe('cases that people mark', () => {
     const { cases: left } = await w.j.ok(A.editor, 'POST', w.at(project, '/cases/delete'), { cases: [cases[0]!.id, cases[2]!.id, crypto.randomUUID()] })
     expect(left.map(({ id }: { id: string }) => id)).toEqual([cases[1]!.id])
     expect((await w.audited('studio.classes.cases_deleted')).at(-1)).toMatchObject({ cases: 2 })
+    // what is not there is not deleted, and the record says nothing about it
+    const before = (await w.audited('studio.classes.cases_deleted')).length
+    await w.j.ok(A.editor, 'POST', w.at(project, '/cases/delete'), { cases: [cases[0]!.id] })
+    expect(await w.audited('studio.classes.cases_deleted')).toHaveLength(before)
     await w.j.refused(A.viewer, 'GET', w.at(project, `/cases/${cases[0]!.id}`), undefined, 404, 'not_found')
   })
 
@@ -108,6 +112,34 @@ describe('cases that people mark', () => {
     expect((await w.audited('studio.classes.cases_moved')).at(-1)).toEqual({ workflow: 'mailbox', step: 'sort', fromWorkflow: 'mailbox', fromStep: 'kind', cases: 2 })
     await w.j.refused(A.editor, 'POST', w.at(project, '/take'), { workflow: 'mailbox', step: 'kind' }, 404, 'not_found')
     await w.j.refused(A.editor, 'POST', w.at(project, '/take'), { workflow: 'mailbox', step: 'sort' }, 400, 'validation_failed')
+  })
+})
+
+describe('the cases of a step that go to another one', () => {
+  const TAKE = { workflow: 'mailbox', step: 'sort' }
+  const list = async (project: string) => (await w.j.ok(A.viewer, 'GET', `/projects/${project}/classes`)).steps
+
+  test('bring the results along, wait for a measurement that goes on, and need room there', async () => {
+    const project = await w.project()
+    await w.letters(project, ['order', 'question'])
+    await w.measure(project)
+    const refused = await w.j.refused(A.editor, 'POST', w.at(project, '/take', 'mailbox/kind'), TAKE, 409, 'conflict')
+    expect(refused.details).toEqual({ reason: 'measuring' })
+    await w.answer(await w.order(), () => ['order', '0.80'])
+    // what the last failed one says does not hide the one before it
+    w.j.m.w.clock.now += 5_000
+    await w.measure(project)
+    await w.runtime.answer((await w.order()).id, { failed: 'could_not_run', message: 'The model is away.' })
+    expect(await list(project)).toEqual([{ workflow: 'mailbox', step: 'sort', cases: 2, marked: 2, measured: { of: DIGEST, at: (await w.state(project)).results!.endedAt } }])
+
+    const taken = await w.j.ok(A.editor, 'POST', w.at(project, '/take', 'mailbox/kind'), TAKE)
+    expect([taken.results.state, taken.cases[0].said]).toEqual(['done', { class: 'order', score: '0.80' }])
+    expect(await list(project)).toMatchObject([{ step: 'kind', measured: { of: DIGEST } }])
+
+    await w.add(project, Array.from({ length: L.cases - 1 }, (_, n) => ({ of: `Letter ${n}` })))
+    expect((await w.j.refused(A.editor, 'POST', w.at(project, '/take', 'mailbox/kind'), TAKE, 422, 'limit_reached')).details).toEqual({ limit: 'studio_class_cases', max: L.cases })
+    // nothing of it went over
+    expect((await list(project)).map(({ step, cases }: { step: string; cases: number }) => [step, cases])).toEqual([['kind', 2], ['sort', L.cases - 1]])
   })
 })
 
@@ -223,6 +255,41 @@ describe('a Runtime says how sure its model is', () => {
     await w.answer({ ...order, cases }, () => ['order', '0.70'])
     const [stored] = await w.j.m.w.t.admin`select results from studio_class_measurements where project_id = ${project}`
     expect(Object.keys(stored.results)).toEqual([two!.id])
+  })
+})
+
+describe('a measurement', () => {
+  test('that somebody stops stays stopped, also when nobody knows its order any more, and has its place at one step', async () => {
+    const project = await w.project()
+    await w.letters(project, ['order'])
+    const { id } = await w.measure(project)
+    for (const step of ['mailbox/kind', 'other/sort']) await w.j.refused(A.editor, 'POST', w.at(project, `/measure/${id}/stop`, step), undefined, 404, 'not_found')
+    await w.j.refused(A.editor, 'POST', w.at(await w.project(), `/measure/${id}/stop`), undefined, 404, 'not_found')
+    expect((await w.state(project)).measurement).toMatchObject({ id, state: 'waiting' })
+    expect(await w.j.ok(A.editor, 'POST', w.at(project, `/measure/${id}/stop`))).toMatchObject({ state: 'stopped' })
+    await w.j.m.w.t.admin`delete from studio_runtime_orders where id = ${id}`
+    expect((await w.state(project)).measurement).toMatchObject({ id, state: 'stopped' })
+  })
+
+  test('whose result nobody needs any more changes nothing, and of the others the last twenty stay', async () => {
+    const project = await w.project()
+    await w.letters(project, ['order'])
+    const { id } = await w.measure(project)
+    const order = await w.order()
+    await w.j.m.w.t.admin`delete from studio_class_measurements where id = ${id}`
+    await w.answer(order, () => ['order', '0.80'])
+    expect(await w.state(project)).toMatchObject({ measurement: null, results: null })
+    const [stored] = await w.j.m.w.t.admin`select state, failed from studio_runtime_orders where id = ${id}`
+    expect(stored).toEqual({ state: 'failed', failed: 'could_not_run' })
+
+    const all: string[] = []
+    for (let n = 0; n < L.measurements + 2; n++) {
+      w.j.m.w.clock.now += 61_000
+      all.push((await w.measure(project)).id)
+      await w.answer(await w.order(), () => ['order', '0.80'])
+    }
+    const kept = await w.j.m.w.t.admin`select id from studio_class_measurements where project_id = ${project} order by id`
+    expect(kept.map((row: Record<string, any>) => row.id)).toEqual(all.slice(2))
   })
 })
 

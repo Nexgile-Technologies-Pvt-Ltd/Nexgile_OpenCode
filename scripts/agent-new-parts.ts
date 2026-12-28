@@ -231,9 +231,9 @@ export const STEP_PLACES: readonly Place[] = [
   { file: 'apps/agent-runtime/src/__tests__/made-up-values.ts', what: 'The step in workflows made at random that hand texts from step to step: nobody reads through it what only somebody else may read.', knows: has((name) => `kind: ${quoted(name)}`) },
   {
     file: 'apps/agent-runtime/src/runs/package-names.ts',
-    what: 'The names of the steps that it holds.',
+    what: 'The names of the steps that it holds, and of the classes between which it decides.',
     knows: compared,
-    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'end'], because: 'they hold no steps but those after a failure, as every kind does' },
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'rank', 'improve', 'end'], because: 'they hold no steps but those after a failure, as every kind does' },
   },
   {
     file: 'apps/agent-console/src/runs/story.ts',

@@ -1,4 +1,4 @@
-/** The marked cases of the steps `classify` in the database (FLW-6; migration 0515_studio_class_cases.sql says what the rows mean). Every function runs in the caller's organisation transaction. */
+/** The marked cases of the steps `classify` in the database (FLW-6; migration 0518_studio_class_cases.sql says what the rows mean). Every function runs in the caller's organisation transaction. */
 import type { OrgTx } from '@nexgile/db'
 import { textArray } from '../../modules/oauth/clients.ts'
 

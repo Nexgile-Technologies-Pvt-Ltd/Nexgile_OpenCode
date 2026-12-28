@@ -57,7 +57,7 @@ test('while somebody changes the step it can hold anything, and the scores stay 
   // the rest of the step is not finished: the workflow is not in the model, and its picture still says what came out
   expect(scoresOf(stepIn(pictureIn(changed(',"model":"small"', '')), 'about'), last)).not.toBeNull()
   for (const classes of [undefined, 'order', [null, 7, { id: 3 }]]) expect(scoresOf({ ...now, value: { ...now.value, classes } }, last)).toBeNull()
-  expect(classesNow({ ...now, value: { classes: [{ id: 'order', title: { a: 1 } }, { id: 'question', title: '' }] } })?.classes).toEqual([{ id: 'order', title: 'order' }, { id: 'question', title: 'question' }])
+  expect(classesNow({ ...now, value: { classes: [{ id: 'order', title: { a: 1 } }, { id: 'question', title: '' }, { id: 3 }, null] } })?.classes).toEqual([{ id: 'order', title: 'order' }, { id: 'question', title: 'question' }])
 })
 
 test('the card says how sure each class is, a list its first entries, and says that this comes from the newest try', () => {

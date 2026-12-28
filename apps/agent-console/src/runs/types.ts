@@ -26,6 +26,8 @@ export interface StepName {
   parent: string | null
   /** The title of the branch of a `choose` or a `parallel` in which it stands. */
   branch?: string
+  /** The titles of the classes between which a step `classify` decides, by their ids. */
+  classes?: Record<string, string>
 }
 
 /**

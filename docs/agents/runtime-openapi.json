@@ -87025,6 +87025,15 @@
                               },
                               "branch": {
                                 "type": "string"
+                              },
+                              "classes": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
@@ -91264,6 +91273,15 @@
                               },
                               "branch": {
                                 "type": "string"
+                              },
+                              "classes": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
@@ -91976,6 +91994,15 @@
                                   },
                                   "branch": {
                                     "type": "string"
+                                  },
+                                  "classes": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
                                   }
                                 },
                                 "required": [
@@ -94372,6 +94399,15 @@
                               },
                               "branch": {
                                 "type": "string"
+                              },
+                              "classes": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
@@ -96451,6 +96487,15 @@
                                   },
                                   "branch": {
                                     "type": "string"
+                                  },
+                                  "classes": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
                                   }
                                 },
                                 "required": [
@@ -98329,6 +98374,15 @@
                                   },
                                   "branch": {
                                     "type": "string"
+                                  },
+                                  "classes": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
                                   }
                                 },
                                 "required": [
@@ -100188,6 +100242,15 @@
                                   },
                                   "branch": {
                                     "type": "string"
+                                  },
+                                  "classes": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
                                   }
                                 },
                                 "required": [
@@ -103892,6 +103955,15 @@
                               },
                               "branch": {
                                 "type": "string"
+                              },
+                              "classes": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
@@ -104559,6 +104631,15 @@
                                   },
                                   "branch": {
                                     "type": "string"
+                                  },
+                                  "classes": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
                                   }
                                 },
                                 "required": [
@@ -105216,6 +105297,15 @@
                                   },
                                   "branch": {
                                     "type": "string"
+                                  },
+                                  "classes": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
                                   }
                                 },
                                 "required": [

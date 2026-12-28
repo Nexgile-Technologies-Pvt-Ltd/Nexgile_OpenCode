@@ -10823,6 +10823,7 @@ export interface ApiRoutes {
           kind: string
           parent: string | null
           branch?: string
+          classes?: Record<string, string>
         }>
         tools: Record<string, string>
         undo: Array<string>
@@ -11333,6 +11334,7 @@ export interface ApiRoutes {
           kind: string
           parent: string | null
           branch?: string
+          classes?: Record<string, string>
         }>
         tools: Record<string, string>
         undo: Array<string>
@@ -11434,6 +11436,7 @@ export interface ApiRoutes {
             kind: string
             parent: string | null
             branch?: string
+            classes?: Record<string, string>
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -11760,6 +11763,7 @@ export interface ApiRoutes {
           kind: string
           parent: string | null
           branch?: string
+          classes?: Record<string, string>
         }>
         tools: Record<string, string>
         undo: Array<string>
@@ -12049,6 +12053,7 @@ export interface ApiRoutes {
             kind: string
             parent: string | null
             branch?: string
+            classes?: Record<string, string>
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -12313,6 +12318,7 @@ export interface ApiRoutes {
             kind: string
             parent: string | null
             branch?: string
+            classes?: Record<string, string>
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -12575,6 +12581,7 @@ export interface ApiRoutes {
             kind: string
             parent: string | null
             branch?: string
+            classes?: Record<string, string>
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -13057,6 +13064,7 @@ export interface ApiRoutes {
           kind: string
           parent: string | null
           branch?: string
+          classes?: Record<string, string>
         }>
         tools: Record<string, string>
         undo: Array<string>
@@ -13155,6 +13163,7 @@ export interface ApiRoutes {
             kind: string
             parent: string | null
             branch?: string
+            classes?: Record<string, string>
           }>
           tools: Record<string, string>
           undo: Array<string>
@@ -13250,6 +13259,7 @@ export interface ApiRoutes {
             kind: string
             parent: string | null
             branch?: string
+            classes?: Record<string, string>
           }>
           tools: Record<string, string>
           undo: Array<string>

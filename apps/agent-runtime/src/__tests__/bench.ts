@@ -63,6 +63,7 @@ import { until } from './test-runs.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
 import { longTalk, manyTalks } from './many-talks.ts'
 import { FIGURE_AREAS, FiguresDesk } from './figures-desk.ts'
+import { SCORED_AREAS, ScoredLettersDesk } from './scored-letters-desk.ts'
 import { COUNT_AREAS, TALK_AREAS, TalkDesk, TALKS_OUTSIDE, WORK_AREAS } from './talk-desk.ts'
 import { FILES as SHOP_FILES, openShopIn, shopWorkflow } from './worker-shop.ts'
 import { DELIVERIES, delivery } from './yardly-things.ts'
@@ -436,6 +437,9 @@ const WITH_DESK = [...TALK_AREAS, ...WORK_AREAS]
 // and those where the agent is asked about tables (#2007)
 const figures = await FiguresDesk.open()
 BOOKING_AREAS.push(...FIGURE_AREAS)
+// and those where letters are answered with scores (#2067)
+const scoredLetters = new ScoredLettersDesk()
+BOOKING_AREAS.push(...SCORED_AREAS)
 const twice = BOOKING_AREAS.filter((area, at) => BOOKING_AREAS.indexOf(area) !== at)
 if (twice.length > 0) throw new Error(`two groups of tests have an area with the same name, so one of them needs another: ${twice.join(', ')}`)
 /** The new parts that are switched on in an area. */
@@ -465,8 +469,8 @@ const CLINIC = `  clinic:
 /** Beside the model that `withLedgerly` gives to `finance`. */
 const withBookings = (text: string): string =>
   `${text
-    .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n${desk.connection}${figures.connection}${MODEL_CONNECTIONS()}`)
-    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n${THOUSAND_PROVIDERS}$&${BOOKING_AREAS.map((id) => WITH_DESK.includes(id) ? `    ${id}: ${desk.models()}\n` : FIGURE_AREAS.includes(id) ? `    ${id}: ${figures.models}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}releases: { keys: [{ name: Test, publicKey: { file: ./release-key.pem } }, { name: Organization, publicKey: ${JSON.stringify(rulesKey.trusted.public_key)} }] }\nnetwork: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
+    .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n${desk.connection}${figures.connection}${scoredLetters.connection}${MODEL_CONNECTIONS()}`)
+    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n${THOUSAND_PROVIDERS}$&${BOOKING_AREAS.map((id) => WITH_DESK.includes(id) ? `    ${id}: ${desk.models()}\n` : FIGURE_AREAS.includes(id) ? `    ${id}: ${figures.models}\n` : SCORED_AREAS.includes(id) ? `    ${id}: ${scoredLetters.models}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}releases: { keys: [{ name: Test, publicKey: { file: ./release-key.pem } }, { name: Organization, publicKey: ${JSON.stringify(rulesKey.trusted.public_key)} }] }\nnetwork: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
 
 /** What `starts` adds for a workflow that reads with the access of a person. */
 const READ_AS_PERSON = {
@@ -1573,6 +1577,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async figures({ area }: { area: string }) {
     await figures.openIn(program!, area)
   },
+  /** Letters are answered there with scores: `{ area }`. */
+  async scoredLetters({ area }: { area: string }) {
+    await scoredLetters.openIn(program!, area)
+  },
   /** Somebody asks the help desk in a thread, in which others have written before: `{ area, person, text, before: [{ by, at, text }] }`. */
   async askedInThread({ area, person, text, before }) {
     const said = await program!.runtime.conversations.begin({ areaId: area, person: { id: person, roles: ['employee'] }, package: 'helpdesk', agent: 'refunds', key: crypto.randomUUID(), text, before })
@@ -1723,4 +1731,5 @@ await models.close()
 await Promise.all([foundry.close(), cloud.close()])
 await desk.world.stop()
 await figures.world.stop()
+await scoredLetters.world.stop()
 process.exit(0)

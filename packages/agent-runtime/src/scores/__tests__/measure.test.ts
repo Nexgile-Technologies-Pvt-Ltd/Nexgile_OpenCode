@@ -45,6 +45,17 @@ describe('marked cases', () => {
     expect(flow.record.of('run-flow', 'step.finished').find((event) => event.step === 'sort')?.output).toMatchObject({ class: one!.said!.class, score: one!.said!.score })
   })
 
+  test('what the vendor says about how likely each class was counts here as in a run', async () => {
+    const models = new ScriptedModel((request) => ({ text: orders(request) as string, chances: Object.fromEntries((request.chances?.of ?? []).map((letter) => [letter, 0])) }))
+    const likely = new ScriptedModel((request) => ({ text: scoreReply(request, { classOf: () => ({ Order: 100 }) })!, chances: Object.fromEntries((request.chances?.of ?? []).map((letter, at) => [letter, [0.7, 0.2, 0.1][at]!])) }))
+    // without a number for the class that it wrote, its own word counts
+    expect((await run(models, cases(1))).cases[0]!.said).toEqual({ class: 'order', score: '0.80' })
+    const { cases: [one] } = await run(likely, cases(1))
+    // asked twice, with the classes the other way round: each of the outer two was likely once and unlikely once
+    expect(likely.requests).toHaveLength(2)
+    expect(one!.said).toEqual({ class: 'order', score: '0.40' })
+  })
+
   test('what sets the scores right is left out: it is what somebody looks for', async () => {
     const of = { ...step, set_right: { cases: 60, of: `sha256:${'0'.repeat(64)}`, points: [{ said: 80, right: 40 }] } }
     expect((await run(new ScriptedModel(orders), cases(1), { of })).cases[0]!.said).toEqual({ class: 'order', score: '0.80' })
@@ -93,9 +104,16 @@ describe('a case without a result says why, and the others go on', () => {
       if (models.requests.length === 5) over.abort(new Error('Nobody waits for it.'))
       return orders(request)
     })
-    expect(run(models, cases(200), { signal: over.signal })).rejects.toThrow('Nobody waits for it.')
-    await Bun.sleep(5)
+    await expect(run(models, cases(200), { signal: over.signal })).rejects.toThrow('Nobody waits for it.')
     expect(models.requests.length).toBeLessThan(40)
+  })
+
+  test('nothing is looked at for an order that is over, also where no model would hear of it', async () => {
+    const models = new ScriptedModel(orders)
+    const policy = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, to_model: { ...DEFAULT_CONTENT_POLICY.places.to_model, card: 'refuse' as const } } }
+    const refused = Array.from({ length: 3 }, (_, n) => ({ id: `case-${n}`, of: 'My card is 4111 1111 1111 1111.' }))
+    await expect(run(models, refused, { policy, signal: AbortSignal.abort(new Error('Nobody waits for it.')) })).rejects.toThrow('Nobody waits for it.')
+    expect(models.requests).toHaveLength(0)
   })
 })
 
