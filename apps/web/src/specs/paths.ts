@@ -178,6 +178,7 @@ export type SpecsRoute =
   | { page: 'project'; key: string }
   /** SHL-1: the specs of the project, and the places that are not in its menu. */
   | { page: 'requirements'; key: string }
+  | { page: 'newChange'; key: string }
   | { page: 'tools'; key: string }
   /** `tab` null: `/settings` alone, which shows the first tab the person may see. */
   | { page: 'settings'; key: string; tab: SettingsTab | null }
@@ -430,6 +431,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   const key = first
   if (second === undefined) return { page: 'project', key }
   if (second === 'requirements') return third === undefined ? { page: 'requirements', key } : NOT_FOUND
+  if (second === 'new') return third === undefined ? { page: 'newChange', key } : NOT_FOUND
   if (second === 'tools') return third === undefined ? { page: 'tools', key } : NOT_FOUND
   if (second === 'history') return third === undefined ? { page: 'history', key } : NOT_FOUND
   if (second === 'knowledge') {
@@ -751,6 +753,12 @@ export function projectPath(orgSlug: string, key: string): string {
 
 /** SHL-1: the project's specs. Its home stands at `projectPath`. */
 export const requirementsPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}/requirements`
+
+/** HLP-2: a new change of the project. `folderId`: where its page goes; `chatId`: the chat that proposes the page. */
+export function startChangePath(orgSlug: string, key: string, { folderId = null, chatId = null }: { folderId?: string | null; chatId?: string | null } = {}): string {
+  const query = new URLSearchParams({ ...(folderId ? { folder: folderId } : {}), ...(chatId ? { chat: chatId } : {}) }).toString()
+  return `${projectPath(orgSlug, key)}/new${query && `?${query}`}`
+}
 
 /** SHL-1: the steps to get started, on the project's home. */
 export const GET_STARTED_HASH = '#get-started'

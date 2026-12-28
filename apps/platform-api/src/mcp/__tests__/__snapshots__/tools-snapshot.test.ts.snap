@@ -24687,6 +24687,33 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
     },
     "inputSchema": {
       "properties": {
+        "change": {
+          "description": "Only when your prompt asks for the one card of a new change: a spec with an empty markdown, which you write once the person agreed",
+          "properties": {
+            "existing": {
+              "description": "The slug (or id) of the spec that is about it already: the person is offered to change that one",
+              "maxLength": 100,
+              "type": "string",
+            },
+            "template": {
+              "description": "data_migration (data moves from one system or format to another) or ai_feature (a model answers, writes or decides); leave it out for the usual one",
+              "enum": [
+                "data_migration",
+                "ai_feature",
+              ],
+              "type": "string",
+            },
+            "why": {
+              "description": "One sentence for the person: what you chose, and which of their words made you choose it",
+              "maxLength": 400,
+              "type": "string",
+            },
+          },
+          "required": [
+            "why",
+          ],
+          "type": "object",
+        },
         "evidence": {
           "description": "As in suggest_spec_change",
           "items": {

@@ -29,7 +29,8 @@ specs by their last change. A project with folders opens with its contents. What
 browser.
 
 - **New folder** makes one at the top. **New folder here** and **New spec here** are in the menu (⋯) of a folder; the New spec dialog also
-  asks for the folder.
+  asks for the folder. With the new screens on it is **New change here**, and the card of the agent has that folder already
+  ([getting-started.md](getting-started.md#say-what-you-want-to-build)).
 - **Move something** by dragging its row: on a folder to put it in, on the upper or lower edge of a row to put it before or after. Or use
   **Move to…** in its menu, which shows every folder and works on a phone. A closed folder opens when you hold something over it.
 - **Move several at once**: tick them (Shift takes all between two), then **Move to…**, **New folder with these** or **Take out of its folder**.

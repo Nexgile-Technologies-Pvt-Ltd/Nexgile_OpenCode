@@ -74,7 +74,7 @@ import { projectAllows, seesLess } from '../permissions'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { specsProblem } from '../specs-errors'
 import { openChatWithSkill } from '../tests/draft-with-agent'
-import { NewSpecInFolders, SpecsSection, type Creating } from './SpecsSection'
+import { SpecsSection, type Creating } from './SpecsSection'
 
 /** How often an open project home reads its lists again when no event came (and on focus). */
 export const PROJECT_REFRESH_MS = 60_000
@@ -265,7 +265,6 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         onLoadMore={() => void activityList.loadMore()}
         onRetry={() => void (activity.status === 'error' ? activityList.load() : activityList.loadMore())}
       />
-      {newScreens && creating && <NewSpecInFolders org={org} project={project} client={client} onClose={() => setCreating(null)} />}
     </ProjectFrame>
   )
 }

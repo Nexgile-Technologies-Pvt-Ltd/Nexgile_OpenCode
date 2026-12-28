@@ -17,7 +17,7 @@ import './components/segments.css'
 import { SpecsPageContext } from './areas/places'
 import { SpecsPageBoundary } from './components/SpecsPageBoundary'
 import { useNewScreens } from './hooks/useNewScreens'
-import { matchSpecsRoute, projectPath, type SpecsRoute } from './paths'
+import { matchSpecsRoute, projectPath, specStartPath, type SpecsRoute } from './paths'
 import { SpecsSearchBar } from './search/SearchBox'
 import { AgentDrawerHost } from './agent/chat/AgentDrawer'
 import { SideSheetHost } from './components/SideSheet'
@@ -67,6 +67,7 @@ const AllToolsPage = lazy(() => import('./pages/AllToolsPage'))
 const NewProjectPage = lazy(() => import('./pages/NewProjectPage'))
 const ProjectHomePage = lazy(() => import('./pages/ProjectHomePage'))
 const ProjectSettingsPage = lazy(() => import('./pages/ProjectSettingsPage'))
+const NewChangePage = lazy(() => import('./new-change/NewChangePage'))
 const RequirementsPage = lazy(() => import('./pages/RequirementsPage'))
 const SpecPage = lazy(() => import('./editor/SpecPage'))
 const SharedDocumentPage = lazy(() => import('./shares/SharedDocumentPage'))
@@ -180,6 +181,12 @@ function ToProjectHome({ projectKey }: { projectKey: string }) {
   return null
 }
 
+function ToSpecStart({ projectKey }: { projectKey: string }) {
+  const org = useCurrentOrg()
+  useEffect(() => navigateShell(specStartPath(org.slug, projectKey), { replace: true }), [org.slug, projectKey])
+  return null
+}
+
 function SpecsPage({ route }: { route: SpecsRoute }) {
   const newScreens = useNewScreens()
   switch (route.page) {
@@ -231,6 +238,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <ProjectHomePage key={route.key} projectKey={route.key} />
     case 'requirements':
       return newScreens ? <RequirementsPage key={`${route.key}/requirements`} projectKey={route.key} /> : <ProjectHomePage key={route.key} projectKey={route.key} />
+    case 'newChange':
+      return newScreens ? <NewChangePage key={`${route.key}/new`} projectKey={route.key} /> : <ToSpecStart projectKey={route.key} />
     case 'tools':
       return newScreens ? <AllToolsPage key={`${route.key}/tools`} projectKey={route.key} /> : <ToProjectHome projectKey={route.key} />
     case 'settings':

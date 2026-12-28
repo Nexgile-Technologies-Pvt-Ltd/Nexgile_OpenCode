@@ -12,6 +12,7 @@ import { ListSearch } from '../components/ListSearch'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_SELECT } from '../components/specs-styles'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { contentsPath } from '../paths'
 import { phaseChoices, PHASE_FILTER_KEYS, TYPE_KEYS } from '../phase'
 import type { ContentsAgent } from './ask-agent'
@@ -53,6 +54,7 @@ export interface ContentsViewProps {
 
 export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, now, view, onView, onRetry, onNewSpec, onSetUp, agent = null, downloads = null, download }: ContentsViewProps) {
   const { t } = useTranslation()
+  const newScreens = useNewScreens()
   const [filter, setFilter] = useState<PartFilter>(NO_FILTER)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [dialog, setDialog] = useState<Dialog | null>(null)
@@ -202,7 +204,7 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
       {filtered && rows.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.project.filter.noMatch')}</p>}
       {all.length === 0 && !noFolders && <p className="text-label-sm text-foreground/70">{t('specs.contents.nothing')}</p>}
       {!noFolders && mayCreate && specs.length === 0 && (
-        <div><SecondaryButton className="gap-2" onClick={() => onNewSpec(null)}><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.project.specs.newSpec')}</SecondaryButton></div>
+        <div><SecondaryButton className="gap-2" onClick={() => onNewSpec(null)}><Plus aria-hidden="true" className="size-4 shrink-0" />{t(newScreens ? 'specs.newChange.title' : 'specs.project.specs.newSpec')}</SecondaryButton></div>
       )}
       {dialog?.is === 'newFolder' && <FolderDialog folders={contents.tree.folders} actions={actions} parentId={dialog.parentId} entries={dialog.entries} onClose={() => setDialog(null)} onDone={() => { if (dialog.parentId && closed.has(dialog.parentId)) toggle(dialog.parentId, true); done() }} />}
       {dialog?.is === 'rename' && <FolderDialog folders={contents.tree.folders} actions={actions} folder={dialog.folder} onClose={() => setDialog(null)} onDone={() => setDialog(null)} />}

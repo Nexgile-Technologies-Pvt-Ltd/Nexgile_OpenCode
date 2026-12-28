@@ -172,7 +172,7 @@ project do not see them.
 | Add documents or a recording | the project has a file or a note that is being read or is ready | the button that chooses files, under [Knowledge](knowledge.md) |
 | Connect your code | a repository is connected. The step then says [how much of it is read](../cloud/connect-a-repository.md) | the choice of the repository in the project's settings. Whoever may not connect one reads who can |
 | **Build one change** | | |
-| Write a requirement | a spec has requirements or a bug report of its own, or approved ones | the start page, with the cursor in "Say what you want to build". A spec that is begun opens, with a first sentence in the agent's box |
+| Write a requirement | a spec has requirements or a bug report of its own, or approved ones | [**New change**](#say-what-you-want-to-build), with the cursor in "Say what you want to build". A spec that is begun opens, with a first sentence in the agent's box |
 | Agree on the design | the design of a spec is approved, or a written design document belongs to a spec | the design of that spec, with a first sentence in the agent's box |
 | Make the work items | the project has a work item that is not canceled | the button that makes work items from the plan, or the plan and a first sentence in the agent's box |
 | Let Cowork build one | a run of Cowork is finished or has made a pull request, or a pull request is linked to a work item | **Run in cloud** of the first work item that can be built |
@@ -411,9 +411,44 @@ documents (`.nexgile/steering`), and select **Connect**. The list only offers re
 GitHub installation; if there is none yet, the page links to the organisation's **Git** settings, where an
 organisation admin installs the GitHub App first.
 
+## Say what you want to build
+
+With the new screens on, there is one door for a new change: **New change**, on the project's home, over the tree of a document, in the
+menu of a folder and on **Requirements** (editors and above). It opens `/o/<short name>/specs/<KEY>/new` (HLP-2):
+
+1. Say in one field what you want. Two sentences are enough; a pasted text of 5,000 words fits too. Add notes, pictures or a recording
+   with the paperclip, by dropping them or by pasting them: they go into the project's [Knowledge](knowledge.md), where everybody of the
+   project can read them, and are read before the agent answers.
+2. Press **Draft it with me**. The agent answers with one card, such as "I would make a requirement page Saved basket under Basket, for a
+   feature", and says why. **Change** lets you give it another name, kind, folder or template. When the project has a page about it, the
+   card offers to change that one instead of making a second.
+3. Press **Yes, make it**. The page is made now, and not before. It opens with the agent beside it, which asks three questions at most
+   and writes the first draft as suggestions that you accept.
+
+| Your words | The agent makes |
+| --- | --- |
+| say that something is wrong, broken or shows an error, or is so since an update | a bug page |
+| change a small thing: rename, hide, another text, a typo | a small change (Quick Spec) |
+| say anything else | a feature, requirements first |
+
+The rules stand in the section "A new change" of the project's skill [Get started](skills.md#get-started), so a project can change them.
+
+Three quiet ways stand below the field:
+
+- **Write it myself** opens a page at once, with your words in it. The page takes its name from the first of them, and you change it on
+  the page. When there is a page about it, you are asked first.
+- **Read it from existing code** lets the agent read a repository of the project, or one folder of it, and write down what it does today.
+- **Bring documents** takes files; the agent reads them and proposes the pages they need, one card for each.
+
+**More choices** opens the form of [the next section](#create-a-spec). Your words stay in this browser until the page is made, for 60 days
+at most. The address holds the chat, so a reload and a second tab show the same card.
+
+Without an AI provider, or when an administrator switched the agent off, **Write it myself** is the main button, and one line says who can
+change that. A commenter who opens the page reads who can give them the role Editor.
+
 ## Create a spec
 
-On the project's page, select **New spec** (editors and above), then:
+On the project's page, select **New spec** (editors and above; with the new screens on, **More choices** on **New change**), then:
 
 1. Name it, for example "Dark mode toggle". The name becomes the spec's address (`dark-mode-toggle`). A name in a
    script without Latin letters, such as "登录" or "כניסה", is kept as the title and gets the address `spec`, `spec-2`

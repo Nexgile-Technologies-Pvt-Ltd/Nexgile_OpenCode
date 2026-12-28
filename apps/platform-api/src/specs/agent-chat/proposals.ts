@@ -19,7 +19,7 @@
  *   WI-2's `work_item_changes` sets phases and cancels or merges items (`applyItemChanges`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTarget, type AgentChatTargetType, type SpecStarterTemplate } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { agentChatDocumentSections, type AgentChatPastProposal } from '@nexgile/shared/specs/agent-chat-prompt'
 import { MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
@@ -61,6 +61,7 @@ import { uuidArray } from '../work-items/rules.ts'
 import { planItems, projectPhases } from '../work-items/planning.ts'
 import { findItem, keyOf, readItem } from '../work-items/records.ts'
 import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
+import { openChange } from './new-change.ts'
 import { eachSpecOnce, inFolders } from './planned-specs.ts'
 import { readMessage } from './store.ts'
 
@@ -99,6 +100,9 @@ export const nextProposalNumber = (proposals: readonly Pick<AgentChatProposal, '
 const isSameDocument = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean =>
   a.kind === 'document' && b.kind === 'document' && a.documentType === b.documentType && a.documentType !== 'spec' && (a.name ?? a.title) === (b.name ?? b.title)
 
+/** HLP-2: an answer has one card for a new change: the one that comes later is the corrected one. */
+const isSameChange = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean => a.kind === 'document' && b.kind === 'document' && a.change !== undefined && b.change !== undefined
+
 /** DOC-7: an answer proposes one structure: one it proposes again is the corrected one. */
 const isSameStructure = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean => a.kind === 'structure' && b.kind === 'structure'
 
@@ -113,7 +117,7 @@ export async function addTurnProposal(tx: OrgTx, messageId: string, proposal: Ne
   const message = await readMessage(tx, messageId, { lock: true })
   if (!message || message.role !== 'agent' || message.status !== 'streaming') throw new ApiError('forbidden', 'This answer has ended; nothing more can be proposed from it.')
   const max = AGENT_CHAT_LIMITS.proposalsPerMessage
-  const kept = message.proposals.filter((p) => !isSameDocument(p, proposal) && !isSameStructure(p, proposal))
+  const kept = message.proposals.filter((p) => !isSameDocument(p, proposal) && !isSameChange(p, proposal) && !isSameStructure(p, proposal))
   if (kept.length >= max) {
     throw new ApiError('limit_reached', `An answer carries at most ${max} proposals: say what else you would change in the answer instead.`, { details: { limit: 'proposals_per_message', max } })
   }
@@ -330,6 +334,8 @@ export interface ProposalServices {
   comments?: CommentsEnv
   /** DOC-7: the kill switch `specs.folders`. */
   foldersEnabled?: (ctx: { orgId: string; userId: string }) => boolean
+  /** HLP-2: a template that is not the usual one can be turned off for an organisation. */
+  templateOn?: (ctx: { orgId: string; userId: string }, template: SpecStarterTemplate) => boolean
   knowledge?: {
     objects: ObjectsService
     context: KnowledgeContext
@@ -364,6 +370,7 @@ export async function createProposedDocument(
   proposal: DocumentProposal,
   answer: readonly AgentChatProposal[] = [],
 ): Promise<NonNullable<AgentChatApplied['created']>> {
+  if (proposal.change) return openChange(tx, s, person, projectId, { ...proposal, change: proposal.change })
   if (proposal.documentType === 'spec') {
     await s.checkSpecs(tx, person, 'spec.create', { projectId })
     // DOC-7: made since from a structure that planned it, or by somebody: a second one would be beside it under `<name>-2`

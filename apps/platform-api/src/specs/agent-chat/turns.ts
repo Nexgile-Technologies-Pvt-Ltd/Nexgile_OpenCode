@@ -138,6 +138,7 @@ import { fitText } from '../fit-text.ts'
 import { decidedSince, leftOutOf } from '../restricted/held.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { promptTerms, textsIn } from '../terms.ts'
+import { isAboutNewChange, newChangeLines } from './new-change.ts'
 import { proposalStates } from './proposals.ts'
 import { recoveryPrompt } from './recovery-turn.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
@@ -160,7 +161,7 @@ const TASK_TOLD = {
   propose_difference_reasons: 'runDifferencesAvailable',
   check_platform_upgrade: 'platformUpgradeAvailable',
   propose_merge: 'mergeAvailable',
-} as const satisfies Record<AgentChatTask, string>
+} as const satisfies Record<Exclude<AgentChatTask, 'new_change'>, string>
 /** AGT-9: a send refused because the chat's turn before is still ending is sent again this often, this many times. */
 const SEND_BUSY_RETRY_MS = 1_000
 const SEND_BUSY_TRIES = 8
@@ -681,7 +682,10 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const carryOutLines = (withTools: boolean) =>
         question.answers && planned?.planOnly ? agentChatCarryOutPlanLines({ toolsAvailable: withTools, writesAvailable: writes, skipped: question.answers.skipped }) : []
       // a button's request names its tool, where the turn has it: the agent calls it before it reads the project's documents
-      const taskLines = question.task !== null && base[TASK_TOLD[question.task]] === true && writes ? agentChatTaskLines(question.task) : []
+      const toolLines = question.task !== null && question.task !== 'new_change' && base[TASK_TOLD[question.task]] === true && writes ? agentChatTaskLines(question.task) : []
+      // HLP-2: the one card of a new change, and its first draft once the person agreed (also after the answers to the agent's questions)
+      const changes = writes && isAboutNewChange(all, question)
+      const taskLines = changes ? await newChangeLines(tx, project.id, { agreed: all.some((m) => m.proposals.some((p) => p.kind === 'document' && p.change !== undefined && p.applied !== null)), canAsk: questions }) : toolLines
       // TRC-9: what became of the texts that waited for the person when they wrote this question
       const texts = before ? await decidedSince(tx, chat.id, before.createdAt) : null
       const heldLines = texts ? agentChatHeldTextLines(texts.decided, texts.waiting) : []

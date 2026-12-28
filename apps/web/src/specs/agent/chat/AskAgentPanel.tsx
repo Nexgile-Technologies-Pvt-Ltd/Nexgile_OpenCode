@@ -61,6 +61,8 @@ import { ShellLink } from '../../components/parts'
 import { STATUS_KEYS } from '../../items/model'
 import { automationRunPath, workItemPath } from '../../paths'
 import { useNewScreens } from '../../hooks/useNewScreens'
+import { askForDraft } from '../../new-change/ask-agent'
+import { isChange } from '../../new-change/change-card'
 import { announceThreadJump } from '../../search/jump'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import { driftCardAnswer, useDriftOffer } from '../../automations/drift-offer'
@@ -691,7 +693,7 @@ function ProposalCard({
           {t(proposal.phase.id ? 'specs.agent.chat.proposal.phase' : 'specs.agent.chat.proposal.newPhase', { name: proposal.phase.name })}
         </p>
       )}
-      {proposal.kind === 'document' && proposal.folder && (
+      {proposal.kind === 'document' && proposal.folder && !proposal.change && (
         <p className="break-words text-label-sm text-foreground/70" data-proposal-folder="">
           {t('specs.agent.chat.proposal.inFolder', { path: proposal.folder.join(' / ') })}
         </p>
@@ -1690,6 +1692,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   const create = async (messageId: string, proposalId: string, confirm?: boolean): Promise<boolean> => {
     const proposal = await store.apply(messageId, proposalId, confirm)
     if (proposal && !proposal.applied) writeAgain()
+    // HLP-2: the page is there, or was: the agent goes on with its first draft
+    if (proposal?.applied?.created && isChange(proposal)) void askForDraft(store, proposal, proposal.applied.created, t)
     return Boolean(proposal?.applied)
   }
   const createAll = async (messageId: string, proposalIds: readonly string[]) => {

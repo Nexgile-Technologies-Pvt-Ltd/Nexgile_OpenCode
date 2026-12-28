@@ -22,7 +22,7 @@ import { ItemSheet } from '../items/ItemSheet'
 import { useItemMemories } from '../items/item-memory'
 import { useItemLookups } from '../items/use-item-lookups'
 import { WithProject } from '../pages/ProjectHomePage'
-import { specPlanPath, specStartPath } from '../paths'
+import { specPlanPath, specStartPath, startChangePath } from '../paths'
 import { TYPE_KEYS } from '../phase'
 import { specsProblem } from '../specs-errors'
 import { KindsNav } from '../views/KindsNav'
@@ -150,7 +150,7 @@ function Epics({ org, project, client }: { org: CurrentOrg; project: SpecProject
       {state.status === 'loading' && <SkeletonRows rows={5} label={t('specs.plan.epics.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
       {state.status === 'ready' && epics.length === 0 && (
-        <p className="text-label text-secondary" data-epics-empty="">{t('specs.plan.epics.empty')} <ShellLink href={specStartPath(org.slug)} className="font-medium underline underline-offset-2">{t('specs.plan.epics.emptyLink')}</ShellLink></p>
+        <p className="text-label text-secondary" data-epics-empty="">{t('specs.plan.epics.empty')} <ShellLink href={opensSheet ? startChangePath(org.slug, project.key) : specStartPath(org.slug)} className="font-medium underline underline-offset-2">{t('specs.plan.epics.emptyLink')}</ShellLink></p>
       )}
       {epics.length > 0 && (
         <ItemLinksContext.Provider value={opensSheet ? 'list' : 'page'}>

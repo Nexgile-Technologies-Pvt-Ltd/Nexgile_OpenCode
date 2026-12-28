@@ -273,6 +273,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   sourceQuestions: 'specs',
   // The page where a spec begins with one question (docs/cloud/home.md).
   start: 'specs',
+  // HLP-2 (#1888). The page New change of a project, and the one card with which the agent answers
+  newChange: 'specs',
   // A spec as epic, stories and tasks (docs/specs/work-items.md).
   plan: 'specs',
   // Specs product: DBR epic (imported databases, DBR-1.2).

@@ -135,6 +135,7 @@ import { pickRule } from '../../src/specs/open-points/behaviour.ts'
 import { passageOf } from '../../src/specs/open-points/service.ts'
 import { neededBy, neededText, rulesOfDrafts, type DraftableRule, type NamedRuleOfCase } from '../../src/testing/rule-drafts.ts'
 import { wordingKey } from '../../src/specs/rule-certainty.ts'
+import { changeLines, nearlySame } from '../../src/specs/agent-chat/new-change.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
 import { nameTaken, PROTOTYPE_NOT_LIVE, refuseKeysOfPrototype, takenInRun, ticketTwice } from '../../src/mcp/tools/propose.ts'
 import { turnHidesTool, type AgentTurnRef } from '../../src/mcp/agent-turn.ts'
@@ -839,6 +840,8 @@ export interface SkillCardAnswers {
 export interface SkillAskOptions {
   /** A skill of the project, by name, that the question chooses (the "/" menu, or Ask on the skill's page). */
   chosen?: string | null
+  /** HLP-2: the question is one of the page **New change**: before the person agreed to its card, or after. */
+  newChange?: 'card' | 'draft'
   /** Steps of the model at most (default 40). */
   maxSteps?: number
   /**
@@ -1032,6 +1035,7 @@ interface PersonMessage {
   text: string
   chosen: FixtureSkill | null
   attachments: FixtureAttachment[]
+  newChange?: SkillAskOptions['newChange']
 }
 
 interface AgentMessage {
@@ -1233,6 +1237,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       project: fixture.language,
       document: contextDocument?.markdown ? writingLanguageOf({ kind: contextDocument.kind, markdown: contextDocument.markdown }, [], fixture.language) : null,
     })
+    // HLP-2: how a new change is answered, from the project's copy of Get started (turns.ts)
+    const taskLines = person.newChange ? changeLines(fixture.skills.find((s) => s.skillSource === 'builtin/get-started')?.markdown ?? null, { agreed: person.newChange === 'draft', canAsk: switches.tools && switches.questions }) : []
     const prompts = area?.prompts ?? agentChatTurnPrompts({
       base: {
         project: { name: fixture.name, key: fixture.key, orgId: fixture.org.id, orgSlug: fixture.org.slug, projectId: fixture.projectId },
@@ -1286,8 +1292,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       questionSets: switches.tools && switches.questionSets !== false,
       openPoints: switches.tools && switches.points !== false,
       messages: conversation(),
-      skill: (withTools) => [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines],
-      followUpSkill: [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, true).lines],
+      skill: (withTools) => [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...(withTools ? taskLines : [])],
+      followUpSkill: [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, true).lines, ...taskLines],
       references: (withTools, budget) =>
         agentChatReferenceLines(
           person.attachments.map((a) => ({ kind: 'attachment' as const, attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height, text: a.text, ...ticketExportField(a.text) } })),
@@ -1485,6 +1491,23 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       if (type === 'spec') store.proposals.push({ turn, type, name: slugifySpecName(String(input.title)), title: String(input.title).toLowerCase() })
     }
     return { proposal: { id, kind } }
+  }
+
+  /** HLP-2: the one card of a new change (propose.ts `changeProposal`): it writes nothing, so it needs no writing rules. */
+  function proposeChange(turn: SkillTurn, input: Record<string, unknown>): unknown {
+    const { existing } = input.change as NonNullable<SpecsMcpToolInput<'propose_document'>['change']>
+    if (input.type !== 'spec') throw new Refusal('invalid_input', 'type: a new change is a spec.')
+    if (String(input.markdown).trim()) throw new Refusal('invalid_input', 'markdown: leave it empty. The person agrees to the card first, and you write the draft after that.')
+    const specs = docs().flatMap((d) => (d.spec ? [{ id: d.spec.id, slug: d.spec.slug, title: d.spec.title }] : []))
+    if (existing !== undefined) {
+      if (!may('document.suggest')) throw new Refusal('forbidden', "The person's role in this project does not allow them to suggest changes.")
+      if (!specs.some((s) => s.slug === existing)) throw new Refusal('not_found', `change.existing: this project has no spec "${existing}".`)
+      return propose(turn, 'propose_document', input, 'document')
+    }
+    if (!may('spec.create')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create specs or project documents, so you cannot propose it. Tell them so in your answer.")
+    const same = nearlySame(specs, String(input.title))
+    if (same) throw new Refusal('invalid_input', `title: the project has the spec "${same.title}" (${same.slug}) already.`)
+    return propose(turn, 'propose_document', input, 'document')
   }
 
   function simulate(turn: SkillTurn, name: SpecsMcpToolName, input: Record<string, unknown>): unknown {
@@ -2115,6 +2138,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (sections.length > SPECS_MCP_LIMITS.proposalSections) throw new Refusal('invalid_input', `The Markdown has ${sections.length} top-level sections; at most ${SPECS_MCP_LIMITS.proposalSections}.`)
         const type = str('type')!
         const title = str('title')!
+        if (input.change) return proposeChange(turn, input)
         if (type === 'note') {
           const problem = knowledgeNameProblem(title)
           if (problem) throw new Refusal('invalid_input', `title: a note's title is its name, which ${problem}.`)
@@ -3498,7 +3522,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (!a) throw new Error(`no attachment ${name} in the fixture ${fixture.folder}`)
         return a.text === null ? a : { ...a, text: kept(a.text) }
       })
-      return run({ role: 'person', text: question, chosen: chosen ?? null, attachments }, model, opts.maxSteps ?? 40)
+      return run({ role: 'person', text: question, chosen: chosen ?? null, attachments, newChange: opts.newChange }, model, opts.maxSteps ?? 40)
     },
     async answer(given, model, opts = {}) {
       const last = turns.at(-1)
@@ -3523,7 +3547,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         ...(given.note !== undefined ? { note: given.note } : {}),
       }
       const checked = checkedAnswers(card, answers)
-      return run({ role: 'person', text: renderAgentChatAnswers(card, checked), chosen: null, attachments: [] }, model, opts.maxSteps ?? 40)
+      return run({ role: 'person', text: renderAgentChatAnswers(card, checked), chosen: null, attachments: [], newChange: opts.newChange }, model, opts.maxSteps ?? 40)
     },
     apply(proposalId, turnIndex) {
       const turn = turnIndex === undefined ? turns.at(-1) : turns[turnIndex]

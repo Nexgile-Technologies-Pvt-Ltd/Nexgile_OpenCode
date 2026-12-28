@@ -5,6 +5,8 @@ import type { AppDeps } from '../http/deps.ts'
 import { AI_FEATURES_FLAG, aiFeaturesOn } from '../testing/ai-sets/flag.ts'
 import { DATA_MIGRATION_FLAG } from './rehearsals.ts'
 
+export const STARTER_FLAGS = { data_migration: DATA_MIGRATION_FLAG, ai_feature: AI_FEATURES_FLAG } as const satisfies Record<SpecStarterTemplate, string>
+
 /** 403 `feature_disabled` while `template` is turned off; nothing for the usual one. */
 export function requireTemplateOn(flags: AppDeps['flags'], orgId: string, userId: string, template: SpecStarterTemplate | undefined): void {
   if (template === 'data_migration' && !flags.isEnabled(DATA_MIGRATION_FLAG, { orgId, userId })) {

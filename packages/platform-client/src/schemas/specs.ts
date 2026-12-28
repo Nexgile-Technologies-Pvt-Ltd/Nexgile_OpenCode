@@ -447,8 +447,8 @@ export const CreateSpecBody = z.strictObject({
   designLevel: SpecDesignLevelSchema.optional(),
   /** Ignored for a bugfix spec. 403 `feature_disabled` while the template is turned off (`specs.data_migration`, `specs.ai_features`). */
   template: z.enum(SPEC_STARTER_TEMPLATES).optional(),
-  /** Written into the starter documents. */
-  description: descriptionText(10_000).optional(),
+  /** Written into the starter documents. HLP-2: a text of 5,000 words that somebody pasted fits. */
+  description: descriptionText(40_000).optional(),
   repositoryId: Id.nullable().optional(),
   /**
    * DOC-1: the feature documents the spec changes (`specs-features.ts`: live features of the project, else 404; more

@@ -56,7 +56,7 @@ import { CodeCoverage, DOCUMENT_LINK_STATUSES } from './schemas/specs-design-doc
 import { RECOVERY_RUN_STATES } from './schemas/specs-recovery.ts'
 import { CONTENTS_DOCUMENTS, SPEC_CONTENTS_LIMITS } from './schemas/specs-contents.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema, NO_DEVICE_NAME, PROJECT_DOC_DEVICE_NAME, PROJECT_DOC_NAME_PATTERN } from './schemas/specs-project-docs.ts'
-import { PROJECT_REPOSITORIES_MAX, SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema, SpecFlowSchema, SpecsRoleSchema, SpecTypeSchema } from './schemas/specs.ts'
+import { PROJECT_REPOSITORIES_MAX, SPEC_PROJECT_KEY_PATTERN, SPEC_STARTER_TEMPLATES, SpecDocumentKindSchema, SpecFlowSchema, SpecsRoleSchema, SpecTypeSchema } from './schemas/specs.ts'
 import { PROJECT_WAIT_KINDS, ProjectWaitCommon, ProjectWaitId, ProjectWaitList } from './schemas/specs-home.ts'
 import { SECURITY_FINDING_LIMITS, SecurityFindingKindSchema, SecurityFindingSeveritySchema } from './schemas/specs-findings.ts'
 import { IMPACT_GROUPS, IMPACT_LIMITS, IMPACT_OLD_REASONS, IMPACT_WAYS, ImpactApi, ImpactCounts, ImpactHold, ImpactReport, ImpactStart } from './schemas/specs-impact.ts'
@@ -2662,6 +2662,14 @@ const ProposeDocumentInput = z.strictObject({
     .describe(
       "The text to start with, as Markdown (at most 20000 characters). Each top-level section becomes one suggestion the person reviews, after the document's starter text; for a spec it goes into its first document (requirements, design for design-first, the bug report for a bugfix). A note gets it as its whole text.",
     ),
+  change: z
+    .strictObject({
+      why: z.string().trim().min(1).max(AGENT_CHAT_LIMITS.changeWhyChars).refine(oneLine, { message: 'must not contain control characters' }).describe('One sentence for the person: what you chose, and which of their words made you choose it'),
+      template: z.enum(SPEC_STARTER_TEMPLATES).optional().describe('data_migration (data moves from one system or format to another) or ai_feature (a model answers, writes or decides); leave it out for the usual one'),
+      existing: SpecRef.optional().describe('The slug (or id) of the spec that is about it already: the person is offered to change that one'),
+    })
+    .optional()
+    .describe('Only when your prompt asks for the one card of a new change: a spec with an empty markdown, which you write once the person agreed'),
   sources: NamedSources,
   evidence: NamedEvidenceList,
   states: NamedRuleStates,

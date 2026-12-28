@@ -45,6 +45,7 @@ import {
   type AgentChatMessageContext,
   type AgentChatReference,
   type AgentChatTask,
+  type ApplyAgentChatProposalBody,
   type CreateAgentChatBody,
 } from '@nexgile/platform-client'
 import {
@@ -132,6 +133,8 @@ import {
   type ProposalServices,
   type TargetProposal,
 } from './proposals.ts'
+import { agreedChange, notChangeable } from './new-change.ts'
+import { STARTER_FLAGS } from '../starter-templates.ts'
 import { checkedAnswers } from './questions.ts'
 import { deliverSteer, enqueueQueueStart, startQueuedIn, storeWaiting, type QueuedStart } from './queue.ts'
 import { mayOnTests } from '../../testing/authz.ts'
@@ -247,7 +250,9 @@ export interface AgentChatEnv {
       | 'specs.code_releases'
       | 'specs.scope'
       | 'specs.restricted_sources'
-      | 'specs.folders',
+      | 'specs.folders'
+      | 'specs.data_migration'
+      | 'specs.ai_features',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
@@ -1249,6 +1254,8 @@ export interface ApplyInput {
   acceptRestricted?: string | undefined
   /** TRC-9: Leave out: the card is not carried out, and the chat's agent does not get the files any more. */
   leaveOutRestricted?: boolean | undefined
+  /** HLP-2: the card of a new change as the person changed it before they agreed. */
+  change?: ApplyAgentChatProposalBody['change']
   actor: ChatActor
   /** SPC-10's context of the request (work items). */
   workItems: WorkItemsContext
@@ -1328,6 +1335,7 @@ function servicesOf(env: AgentChatEnv, input: ApplyInput): ProposalServices {
     suggestions: env.suggestions,
     ...(env.comments ? { comments: env.comments } : {}),
     foldersEnabled: (ctx) => env.flagEnabled(FOLDERS_FLAG, ctx),
+    templateOn: (ctx, template) => env.flagEnabled(STARTER_FLAGS[template], ctx),
     ...(env.knowledge ? { knowledge: { ...env.knowledge, enabled: (ctx) => env.flagEnabled('specs.knowledge', ctx), foldersEnabled: (ctx) => env.flagEnabled('specs.knowledge_folders', ctx), documentsEnabled: (ctx) => env.flagEnabled('specs.knowledge_documents', ctx) } } : {}),
   }
 }
@@ -1380,8 +1388,13 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
   const rest: Rest = await env.db.withOrg(
     input.orgId,
     async (tx): Promise<Rest> => {
-      const { chat, message, proposal } = await lockedProposal(tx, input)
-      if (proposal.applied) throw new ApiError('proposal_applied', 'This proposal was applied already.', { details: { applied: proposal.applied } })
+      const locked = await lockedProposal(tx, input)
+      const { chat } = locked
+      if (locked.proposal.applied) throw new ApiError('proposal_applied', 'This proposal was applied already.', { details: { applied: locked.proposal.applied } })
+      if (input.change && locked.proposal.kind !== 'document') throw notChangeable()
+      const proposal = input.change && locked.proposal.kind === 'document' ? agreedChange(locked.proposal, input.change) : locked.proposal
+      // the answer keeps the card as the person agreed to it
+      const message = proposal === locked.proposal ? locked.message : { ...locked.message, proposals: locked.message.proposals.map((p) => (p.id === proposal.id ? proposal : p)) }
       if (AGENT_CHAT_CONFIRMED_KINDS.includes(proposal.kind) && input.confirm !== true) {
         const target = 'target' in proposal ? proposal.target : null
         throw new ApiError('confirmation_required', `Confirm the ${proposal.kind} first: the person is asked in a dialog naming the item.`, { details: { kind: proposal.kind, target } })

@@ -19,7 +19,6 @@ import { navigateShell, useShellHash, useShellPath } from '../../shell/router'
 import { useMoveQuestion } from '../areas/PartReaders'
 import { RenameItemDialog, type ChangeableItem } from '../components/ItemActions'
 import type { RowAction } from '../components/ListRow'
-import { NewSpecDialog } from '../components/NewSpecDialog'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { InFrame } from '../editor/DocumentFrame'
 import { askForPlace } from '../editor/follow-place'
@@ -28,11 +27,11 @@ import { movedText, refusalText } from '../features/FeatureTree'
 import { applyMove, dropMove, dropZoneAt, keyMove, type MovePlan } from '../features/tree-model'
 import { useLastRead } from '../hooks/useLastRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { contentsPath, featurePath, featuresPath, projectDocPath, designDocPath, specPath } from '../paths'
-import { mayChangeFeatures, projectAllows } from '../permissions'
+import { contentsPath, featurePath, featuresPath, projectDocPath, designDocPath, startChangePath } from '../paths'
+import { mayChangeFeatures, projectAllows, seesNewChange } from '../permissions'
 import { documentLook } from './document-look'
 import { DeleteFolderDialog, FolderDialog, MoveDialog } from './FolderDialogs'
-import { arrowMove, dropOn, entryOf, folderChoices, zoneAt, type PartMove } from './model'
+import { arrowMove, dropOn, entryOf, zoneAt, type PartMove } from './model'
 import { movedWords, refusedWords, stayedWords } from './move-words'
 import { contentsProblem } from './problems'
 import { anchorOfHash, FEATURES_KEY, filterNodes, foundIn, halfAt, isMovable, isOpenIn, isTreeFiltered, openAt, TREE_CHOICES, treeNodes, treeRows, type TreeArrow, type TreeChoice, type TreeFilter, type TreeNode, type TreeRow } from './spec-tree'
@@ -49,7 +48,6 @@ export interface DocumentTreeProps {
 }
 
 type Dialog =
-  | { is: 'newSpec'; folderId: string | null }
   | { is: 'newFolder'; parentId: string | null }
   | { is: 'renameFolder' | 'deleteFolder'; folder: SpecFolder }
   | { is: 'move'; row: TreeRow }
@@ -101,7 +99,7 @@ export function DocumentTree({ client, orgId, orgSlug, project }: DocumentTreePr
           isFiltered={isFiltered}
           onFilter={() => (isFilterOpen ? closeFilter() : setFilterOpen(true))}
           adds={[
-            ...(mayCreate ? [{ id: 'spec', icon: FilePlus2, label: t('specs.project.specs.newSpec'), run: () => setDialog({ is: 'newSpec', folderId: null }) }] : []),
+            ...(seesNewChange(project) ? [{ id: 'spec', icon: FilePlus2, label: t('specs.newChange.title'), run: () => navigateShell(startChangePath(orgSlug, project.key)) }] : []),
             ...(mayEdit ? [{ id: 'folder', icon: FolderPlus, label: t('specs.contents.newFolder'), run: () => setDialog({ is: 'newFolder', parentId: null }) }] : []),
           ]}
         />
@@ -289,7 +287,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
     if (node.kind === 'folder') {
       const { folder } = node
       return [
-        ...(mayCreate ? [{ id: 'newSpec', label: t('specs.contents.row.newSpec'), icon: FilePlus2, run: () => onDialog({ is: 'newSpec', folderId: folder.id }) }] : []),
+        ...(mayCreate ? [{ id: 'newSpec', label: t('specs.newChange.here'), icon: FilePlus2, run: () => navigateShell(startChangePath(orgSlug, project.key, { folderId: folder.id })) }] : []),
         ...(tree.mayEdit
           ? [
               ...(row.level < SPEC_CONTENTS_LIMITS.depth ? [{ id: 'newFolder', label: t('specs.contents.row.newFolder'), icon: FolderPlus, run: () => onDialog({ is: 'newFolder', parentId: folder.id }) }] : []),
@@ -386,21 +384,6 @@ function Dialogs({ dialog, state: { tree, items }, client, orgId, orgSlug, proje
   const { folders } = tree.tree
   const close = () => onDialog(null)
   switch (dialog.is) {
-    case 'newSpec':
-      return (
-        <NewSpecDialog
-          orgId={orgId}
-          projectId={project.id}
-          client={client}
-          folders={tree.enabled && tree.mayEdit ? folderChoices(folders, items) : []}
-          folderId={dialog.folderId}
-          onClose={close}
-          onCreated={(spec) => {
-            close()
-            navigateShell(specPath(orgSlug, project.key, spec.slug))
-          }}
-        />
-      )
     case 'newFolder':
       return <FolderDialog folders={folders} actions={actions} parentId={dialog.parentId} onClose={close} onDone={close} />
     case 'renameFolder':

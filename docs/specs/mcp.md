@@ -1863,6 +1863,13 @@ holds 16 or more letters and digits in a row that take turns at least four times
 use, a title with nothing to make a name of, too many sections), `source_refused`, `secret_found` (a chat about a prototype), `limit_reached` (30 proposals in an
 answer), `request_id_reused`.
 
+HLP-2: with `change` the proposal is the one card of a new change ([getting-started.md](getting-started.md#say-what-you-want-to-build)): a
+`spec` whose `markdown` is empty, with `why` (one sentence for the person, up to 400 characters), `template` (`data_migration` or
+`ai_feature`, for a feature) or `existing` (the slug of the spec that is about it already; it needs the right to suggest changes there, and
+nothing is made). It needs no writing rules, since it writes nothing. A `title` that people would take for that of a spec that is there is
+`invalid_input` and names that spec, another `type` and a text are `invalid_input`, and an `existing` that the project does not have is
+`not_found`. The person can change the name, the kind, the folder and the template before they agree.
+
 DOC-7: `folder` is the folder of the specification that a `spec`, `product`, `steering` or `system_design` document goes into, as its names from
 the top (`["Shop", "Checkout"]`, at most 5). One that is there under that name, in any case, is the one it means; one that is not there is made
 when the person presses **Create**, and the answer says so. On another `type` it is `invalid_input`. While `specs.folders` is off it is left out.
@@ -2910,6 +2917,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   item, as data ([work-items.md](work-items.md#comments)).
 - **2026-12 (STU-3):** `read_package`, `read_package_format`, `read_business_map`, `read_documents` and `propose_package_change`, the
   tools of an answer of Studio's assistant, and of nothing else ([docs/agents/assistant.md](../agents/assistant.md)). Kill switch `studio.enabled`.
+- **2026-12 (HLP-2):** `propose_document` takes `change`: the one card of a new change, or the spec that is about it already.
 - **2026-12 (#1443):** `propose_document` refuses a feature document written from the code in which not one rule names its lines, and
   names the rules without evidence also when the call has only `states`.
 - **2026-12 (#1118):** a list that is asked for by its name and not found: the tools for demands say that the project has a list

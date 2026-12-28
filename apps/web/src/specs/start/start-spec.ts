@@ -71,6 +71,12 @@ export interface StartSpec {
 /** What a start does at the moment; `documents` with how many of them are read. */
 export type StartStep = { at: 'project' | 'code' | 'systems' | 'places' | 'spec' } | { at: 'documents'; read: number; total: number }
 
+/** The project with what the person has already, before the first page of it. */
+export interface PreparedProject {
+  project: { id: string; key: string }
+  documents: ReadDocuments
+}
+
 export interface StartedSpec {
   projectKey: string
   spec: Pick<Spec, 'id' | 'slug'>
@@ -123,7 +129,8 @@ export class SpecStarter {
     return documents
   }
 
-  async start({ text, number, project: chosen, repositoryId, files = [], sourceIds = [], systemIds = [] }: StartSpec, onStep: (step: StartStep) => void = () => {}): Promise<StartedSpec> {
+  /** The project, its code, and what is read before a word is written. On the new screens the page **New change** goes on from here. */
+  async prepare({ project: chosen, repositoryId, files = [], sourceIds = [], systemIds = [] }: Omit<StartSpec, 'text' | 'number'>, onStep: (step: StartStep) => void = () => {}): Promise<PreparedProject> {
     onStep({ at: 'project' })
     const project = 'id' in chosen ? chosen : await this.project(chosen.name)
     if (repositoryId) {
@@ -139,6 +146,11 @@ export class SpecStarter {
       onStep({ at: 'places' })
       await placesRead({ ...this.deps, client: this.client }, { orgId: this.orgId, projectId: project.id }, sourceIds)
     }
+    return { project, documents }
+  }
+
+  async start({ text, number, ...there }: StartSpec, onStep: (step: StartStep) => void = () => {}): Promise<StartedSpec> {
+    const { project, documents } = await this.prepare(there, onStep)
     onStep({ at: 'spec' })
     const body = { name: specNameOf(text, number), type: 'feature' as const, flow: 'requirements-first' as const, designLevel: 'high-level' as const, description: text.trim() }
     const spec = await this.once({ ...body, project: project.id }, idempotencyKey => this.client.call('specs.specs.create', { params: { orgId: this.orgId, projectId: project.id }, body }, { idempotencyKey }))

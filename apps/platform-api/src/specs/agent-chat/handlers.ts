@@ -280,6 +280,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
           ...(body.confirm === true ? { confirm: true } : {}),
           acceptRestricted: body.acceptRestricted,
           leaveOutRestricted: body.leaveOutRestricted,
+          ...(body.change ? { change: body.change } : {}),
           actor: chatActor(actorOf(ctx)),
           workItems: workItemsContext(deps, ctx),
           specs: specsContext(deps, ctx),

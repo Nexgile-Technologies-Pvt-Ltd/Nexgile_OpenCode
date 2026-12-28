@@ -202,8 +202,7 @@ test('each button leads to the exact control in one press, or to the document wi
   await leadsTo('documents', `${base}/knowledge`, page.locator('[data-knowledge-choose]'))
   // no Git server is connected to the organisation yet: that comes first
   await leadsTo('code', specsPaths.settings(team.orgSlug, 'SHOP', 'repositories'), page.locator('[data-repositories-settings] [data-git-settings-link]'))
-  await leadsTo('requirement', `/o/${team.orgSlug}/specs/start`, page.locator('[data-spec-start] textarea'))
-  await expect(page.locator('[data-spec-start-project] option:checked')).toHaveText('The shop')
+  await leadsTo('requirement', `${base}/new`, page.locator('[data-change-form] textarea'))
   await press('design')
   await expect(page).toHaveURL((url) => url.pathname === `${base}/design`)
   await press('work_items')
@@ -441,7 +440,7 @@ test('six of six: "Your first change is built" with three ways on; then they are
   await expect(count(page)).toHaveAttribute('data-get-started-count', '6')
   await expect(drawer(page).locator('[data-first-steps-old]')).toHaveCount(0)
   const ways = built(page).getByRole('link')
-  expect(await ways.evaluateAll((all) => all.map((e) => (e as HTMLAnchorElement).pathname))).toEqual([`/o/${team.orgSlug}/specs/start`, `/o/${team.orgSlug}/specs/connect-agent`, specsPaths.settings(team.orgSlug, 'SHOP', 'members')])
+  expect(await ways.evaluateAll((all) => all.map((e) => (e as HTMLAnchorElement).pathname))).toEqual([`${base}/new`, `/o/${team.orgSlug}/specs/connect-agent`, specsPaths.settings(team.orgSlug, 'SHOP', 'members')])
   await expectNoSeriousViolations(page)
   // a reload does not take it away before the person has read it; the next page does
   await reloadShown(page, team, built(page))
@@ -682,9 +681,9 @@ test('all six in a new project, from the first document to the pull request that
     await page.locator('[data-repository-select]').selectOption({ index: 1 })
     await page.locator('[data-connect-button]').click()
     // 3. what to build
-    await goOn('requirement', page.locator('[data-spec-start] textarea'))
+    await goOn('requirement', page.locator('[data-change-form] textarea'))
     await page.keyboard.type('Buyers should keep their basket when they sign in.')
-    await page.locator('[data-spec-start-go]').click()
+    await page.getByRole('button', { name: en('specs.newChange.ways.write') }).click()
     await expect(page.locator('[data-spec-page]')).toBeVisible({ timeout: 60_000 })
     const spec = (await clientOf(team).call('specs.specs.list', { params: { orgId: org.id, projectId: project.id }, query: {} })).items[0]!
     const { documents } = await clientOf(team).call('specs.specs.get', { params: { orgId: org.id, specId: spec.id } })
