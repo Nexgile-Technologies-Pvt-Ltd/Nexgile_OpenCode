@@ -12,6 +12,21 @@ areas:
 
 Nobody is told anything before the first alert is there. **Turn on the proposed alerts** on the page makes five that are useful in most areas. For customers with Prometheus there are also [rules](telemetry.md#charts-and-alerts). Where both ask the same, both have the same numbers.
 
+## Setting one up on the page
+
+**Alerts** stands in the menu of the area. On the left are all alerts with a switch, whom each tells, and when that was the last time. Below is what was told in the last seven days. Press the name of an alert, or **New alert**, and its form opens beside the list.
+
+1. Choose what the alert asks. The numbers that stand there are good ones to begin with.
+2. Switch on whom it tells: an email, a chat, a webhook, or several of them. A way that stands below another one can wait until that one does not work.
+3. Press **Send a test**. Below each way stands whether it arrived, or why not. Nothing is saved before.
+4. Press **Keep** and write a reason, for the record.
+
+A form that nobody has kept yet stays while you look at another page of the Console. Only the address of a chat has to be typed again, because it is a secret. When somebody else changes the same alert meanwhile, the page says who, and nothing is written over without a word.
+
+**When an alert comes,** open the link in the message. The page says what is wrong, since when, who was told and whether it arrived, and leads to the place where you can repair it. Press **I take it**, and everybody sees that you look after it.
+
+**Everything that was told** lists the last ninety days, with a search by the name of a connection, a package, an agent or an alert.
+
 ## What an alert can ask
 
 | Kind | There is a cause when | Needs the part |
@@ -61,7 +76,6 @@ A message can come twice, when a program is killed at the moment at which it sen
 - **Quiet times.** With `quiet`, such as from 22:00 to 07:00 or on weekends, in the time zone of the area, nobody is told. What still lasts afterwards is told then. The end is not told in quiet times either, but after them.
 - **Switched off or taken away** while it lasts: whoever was told hears that.
 
-The page shows what was told in the last seven days, and keeps ninety.
 
 ## The settings
 

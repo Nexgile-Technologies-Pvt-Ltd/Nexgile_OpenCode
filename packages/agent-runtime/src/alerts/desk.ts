@@ -507,6 +507,9 @@ export function reasonOf({ status, code }: { status: number | null; code: string
     case 'answer': return `the other side answered ${status ?? ''}`.trimEnd()
     case 'redirect': return `the other side sent us to another address (${status}), and the Runtime follows none`
     case 'timeout': return 'the other side did not answer in time'
+    case 'connection': return 'nobody answers at its address'
+    case 'certificate': return 'the other side shows a certificate that this installation does not trust'
+    case 'handshake': return 'the other side speaks no encryption that the Runtime takes'
     case 'no_such_host': return 'nobody knows the name of its host'
     case 'host_inside': return 'its address leads into your own network, and the settings of the installation do not allow that'
     case 'host_never': return 'its address leads to a place that the Runtime never calls'

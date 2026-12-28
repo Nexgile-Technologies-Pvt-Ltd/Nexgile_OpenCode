@@ -14,13 +14,17 @@ export function alertProblems({ when, tell }: AlertRule, features: readonly Area
   const part = PART_OF_KIND[when.kind]
   return [
     ...(part === undefined || features.includes(part) ? [] : [{ path: ['when', 'kind'], message: `asks about a part that is off in this area. The settings file switches it on: "features: [${part}]"` }]),
-    ...tell.flatMap((way, place) => {
-      if (way.by !== 'webhook') return []
-      const url = webhookAddress(way.address, { plain })
-      return typeof url === 'string' ? [{ path: ['tell', place, 'address'], message: ADDRESS_WORDS[url] }] : []
-    }),
+    ...addressProblems(tell, { plain }),
   ]
 }
+
+/** Addresses that nothing is ever sent to, not even a test. */
+export const addressProblems = (tell: AlertRule['tell'], { plain }: { plain: boolean }): SettingProblem[] =>
+  tell.flatMap((way, place) => {
+    if (way.by !== 'webhook') return []
+    const url = webhookAddress(way.address, { plain })
+    return typeof url === 'string' ? [{ path: ['tell', place, 'address'], message: ADDRESS_WORDS[url] }] : []
+  })
 
 /** On the machine of a developer, the programs that are called run on it too. */
 const DEVELOPER_HOSTS = ['localhost', '127.0.0.1', '::1']

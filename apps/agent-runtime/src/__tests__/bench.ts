@@ -34,6 +34,7 @@ import { type FaultOrder, isOver } from '../../../../infra/dev/fake-warehouses/c
 import { startWarehouses, type SystemName } from '../../../../infra/dev/fake-warehouses/world.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
 import { partsOf, type Program } from '../program.ts'
+import { endRuns, forgetRuns, releaseForRuns } from './alerts-world.ts'
 import { allowDomain, askedOutside, invitedTo, JONAS } from './asked-outside.ts'
 import { approvedPage, document, documents, HANDBOOK, refusedTo, sourceAnswer } from './approved-page.ts'
 import { activeBookings, bookingFiles, startOutsideOfBookings } from './agent-things.ts'
@@ -125,9 +126,13 @@ BOOKING_AREAS.push(...WITH_PROGRAMS)
 const programsSay = new Map<string, number>()
 /** What came there. */
 const programsGot: Array<{ host: string; type: string; id: string }> = []
+/** The same, whole, for the alerts: a chat gets no type. */
+const saidAt = new Map<string, string[]>()
 const programAt = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
   const { host } = new URL(url instanceof Request ? url.url : url)
-  programsGot.push({ host, type: (JSON.parse(new TextDecoder().decode(init!.body as Uint8Array)) as { type: string }).type, id: new Headers(init!.headers).get('webhook-id')! })
+  const text = await new Response(init!.body).text()
+  programsGot.push({ host, type: (JSON.parse(text) as { type: string }).type, id: new Headers(init!.headers).get('webhook-id')! })
+  saidAt.set(host, [...(saidAt.get(host) ?? []), text])
   await Bun.sleep(5)
   return new Response(null, { status: programsSay.get(host) ?? 200 })
 }
@@ -201,6 +206,11 @@ BUDGET_AREAS.farthing = { parts: ['usage'] }
 // and those of the short tours (LIB-5): with a help desk and every part that has a tour. Two have a budget, and the last ones begin with nothing. No other area has the tours, so that no card lies on the pages of other tests
 const TOUR_AREAS = ['compass', 'sextant', 'astrolabe', 'quadrant', 'gnomon']
 for (const [i, id] of TOUR_AREAS.entries()) BUDGET_AREAS[id] = { parts: ['budgets', 'knowledge', 'memory', 'quality', 'settings', 'tours', 'usage'], ...(i < 2 && { settings: '    budgets: { all: { for: area, per: day, money: "20.00", atEnd: wait } }\n' }) }
+// and those with alerts (OBS-4): for the normal way twice, for what goes wrong, for many, where two people have to agree, where the file holds them and no page changes them, and one in which the buttons are pressed
+const ALERT_PARTS = ['alerts', 'budgets', 'connections', 'quality', 'settings', 'usage']
+for (const id of ['penny', 'ducat', 'thaler', 'tuppence', 'moidore']) BUDGET_AREAS[id] = { parts: ALERT_PARTS }
+BUDGET_AREAS.groat = { parts: ALERT_PARTS, settings: '    twoPeople: [alerts]\n' }
+BUDGET_AREAS.sixpence = { parts: ALERT_PARTS, settings: '    locked: [alerts]\n    alerts: { runs-fail: { when: { kind: runs_failed, percent: 5 }, tell: [{ by: email, roles: [operator] }] } }\n' }
 BOOKING_AREAS.push(...Object.keys(BUDGET_AREAS))
 /** Says no to a refund above 500 and asks a person above 100. */
 const exportControl = await companyServer(({ tool, value }) => {
@@ -595,7 +605,7 @@ Object.assign(installation.env, boxes.env, { CHECK_SECRET: COMPANY_SECRET })
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key' }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), callsWith: programAt, channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key' }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), callsWith: programAt, channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
@@ -956,6 +966,33 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       'area_id', ${area}::text, 'id', ${id} || '-' || i, 'webhook_id', ${webhook}::text, 'run_id', ${run}::text, 'number', i, 'event', 'run.done', 'created_at', now() - i * interval '1 second', 'since', now() - i * interval '1 second',
       'state', 'sent', 'ended_at', now() - i * interval '1 second', 'tries', 1, 'tried_at', now() - i * interval '1 second', 'status', 200, 'took_ms', 41) || ${JSON.stringify(more)}::text::jsonb)).* from generate_series(1, ${count}::int) i`
     return { run, id: `${id}-1` }
+  },
+  /** So many runs that ended a moment ago, for an alert (OBS-4): `{ area, state: 'failed', count }`. */
+  async endedRuns({ area, state, count }) {
+    const releases = (await installation.owner`select 1 from releases where area_id = ${area} and package = 'refunds'`) as unknown[]
+    if (releases.length === 0) await releaseForRuns(program!, area)
+    await endRuns(installation, state, count, 'refund', area)
+  },
+  /** What there was a cause for is over since a quarter of an hour, without the wait. */
+  async alertsCalm({ area }) {
+    await forgetRuns(installation, area)
+    await until('the alert sees that it is over', async () => ((await installation.owner`select 1 from alert_times where area_id = ${area} and over_at is null and opened_at is not null and fine_since is null`) as unknown[]).length === 0)
+    await installation.owner`update alert_times set fine_since = now() - interval '15 minutes' where area_id = ${area} and over_at is null`
+  },
+  /** Whole messages, as they came at this host. */
+  async saidAt({ host }) {
+    return { texts: saidAt.get(host) ?? [] }
+  },
+  /** So many times at which somebody was told, each ten minutes after the other and long over: `{ area, alert, count, about, person }`. */
+  async pastAlerts({ area, alert, count, about = {}, person = null }) {
+    const asked = { when: { kind: 'runs_failed', percent: 5, withinMinutes: 60, atLeast: 3 }, forMinutes: 0 }
+    const id = `${alert}-${crypto.randomUUID().slice(0, 8)}`
+    await installation.owner`insert into alert_times (area_id, id, alert, about, asked, found, since, seen_at, opened_at, telling, over_at, over_why, end_told)
+      select ${area}, ${id} || '-' || lpad(i::text, 5, '0'), ${alert}, ${JSON.stringify(about)}::text::jsonb, ${JSON.stringify(asked)}::text::jsonb, '{"percent":6.1,"failed":4,"ended":66}', at, at, at, 1, at + interval '40 minutes', 'fine', true
+      from (select i, now() - i * interval '10 minutes' - interval '1 hour' as at from generate_series(1, ${count}::int) i) those`
+    await installation.owner`insert into alert_messages (area_id, id, time_id, kind, telling, way, place, by, target, person_id, says, state, tries, status, created_at, ended_at)
+      select area_id, id || '-m', id, 'open', 1, 'email', 0, 'email', 'made-up@acme.test', ${person}::text, '{}', 'sent', 1, null, opened_at, opened_at from alert_times where area_id = ${area} and id like ${`${id}-%`}`
+    for (const table of ['alert_times', 'alert_messages']) await installation.owner`analyze ${installation.owner(table)}`
   },
   /** The emails to an address with these words in them, whole, the newest one at the end. */
   async mails({ to, words }) {

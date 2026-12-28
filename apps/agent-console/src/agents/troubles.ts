@@ -8,6 +8,7 @@ export type Trouble = Answer<'troubles.list'>['troubles'][number]
 /** Each has a text `problems.about.<code>`. One that is not here yet is shown too, with its code. */
 export const TROUBLES = [
   'agent.silent',
+  'alert.not_sent',
   'area.recovering',
   'budget.near',
   'budget.used_up',
@@ -98,6 +99,7 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   if ((code === 'record.wrong' || code === 'content.harm') && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
   if (group === 'budget') return { parts: ['cost', 'budgets'], text: 'problems.to.cost' }
+  if (group === 'alert') return { parts: ['alerts'], text: 'problems.to.alerts', feature: 'alerts' }
   if (group === 'channel') return { parts: ['channels'], text: 'problems.to.channels' }
   // a new secret is one that somebody gave on a page, and there it has the name of its connection
   const connection = group === 'connection' || group === 'worker' ? about.connection : code === 'secret.new_refused' ? about.secret : undefined

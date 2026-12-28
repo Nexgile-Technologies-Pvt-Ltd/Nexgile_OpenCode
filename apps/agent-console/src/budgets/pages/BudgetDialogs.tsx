@@ -1,5 +1,6 @@
 /** Makes, changes and takes away a budget. It is a setting of the area, so each change has a reason, stands in the list of changes, and may need a second administrator. */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
+import { type AgentChoices, useAgentChoices } from '../../agents/use-agent-choices.ts'
 import type { Answer } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { Refused } from '../../settings/pages/Refused.tsx'
@@ -13,7 +14,6 @@ import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { type BudgetDraft, type DraftField, draftOf, EMPTY_DRAFT, newName, type Problems, valueOf } from '../form.ts'
 import { AT_END, FOR, limitIn, nameOf, type OwnBudget, PER, WHAT, writtenAmount } from '../words.ts'
 
-type Agents = Answer<'agents.list'>['agents']
 /** The setting of a budget. */
 export const settingOf = (id: string): string => `budgets.${id}`
 
@@ -26,7 +26,7 @@ interface DraftProps {
   draft: BudgetDraft
   problems: Problems
   /** Of a new budget: for whom it is. */
-  choices?: { agents: Agents; packages: ReadonlyArray<{ id: string; title: string }> } | null
+  choices?: AgentChoices | null
   isTwo: boolean
   change(draft: BudgetDraft): void
 }
@@ -151,37 +151,12 @@ function useDraft(first: () => BudgetDraft) {
   }
 }
 
-/** All agents and packages of the area: a list of them comes in pages. It is asked for when the dialog opens. */
-function useChoices(area: string, isOpen: boolean): DraftProps['choices'] {
-  const { client } = useConsole()
-  const [choices, setChoices] = useState<NonNullable<DraftProps['choices']> | null>(null)
-  useEffect(() => {
-    if (!isOpen) return
-    const over = new AbortController()
-    const ask = async (): Promise<void> => {
-      const agents: Agents = []
-      for (let found = Infinity; agents.length < found; ) {
-        const page = await client('agents.list', { params: { area }, query: { from: agents.length, limit: 200 } }, { signal: over.signal })
-        agents.push(...page.agents)
-        found = page.agents.length === 0 ? 0 : page.found
-      }
-      const { packages } = await client('releases.list', { params: { area }, query: { limit: 1 } }, { signal: over.signal })
-      const titles = new Map(agents.map((one) => [one.package, one.packageTitle]))
-      setChoices({ agents, packages: [...new Set([...packages, ...titles.keys()])].map((id) => ({ id, title: titles.get(id) ?? id })).toSorted((a, b) => a.title.localeCompare(b.title)) })
-    }
-    // the connection of the Console says it already when nobody answers, and the list stays empty
-    ask().catch(() => undefined)
-    return () => over.abort()
-  }, [client, area, isOpen])
-  return choices
-}
-
 export function NewBudget({ area, me, settings, proposals, at, refresh, isTwo }: Omit<BudgetSettings, 'area'> & { area: AreaOfMe; isTwo: boolean }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const form = useDraft(() => EMPTY_DRAFT)
   const [isOpen, setOpen] = useState(false)
-  const choices = useChoices(area.id, isOpen)
+  const choices = useAgentChoices(area.id, isOpen)
   const sent = useRef<string | null>(null)
   const state = useRef<Answer<'settings.set'>['state']>('changed')
   const isMine = (one: { by: { id: string }; reason: string }, reason: string): boolean => one.by.id === me && one.reason === reason

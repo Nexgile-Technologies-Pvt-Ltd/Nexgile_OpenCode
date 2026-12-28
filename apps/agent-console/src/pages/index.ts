@@ -14,7 +14,7 @@ export interface AreaOfMe {
   name: string
   roles: readonly string[]
   /** Whether there are starts and runs that they see: whoever has only a role that a package names may have none. */
-  sees: { starts: boolean; runs: boolean; /** Whether there is a knowledge base for them, or they may make one. Left out where the area has none of it. */ bases?: boolean | undefined }
+  sees: { starts: boolean; runs: boolean; /** Whether there is a knowledge base for them, or they may make one. Left out where the area has none of it. */ bases?: boolean | undefined; /** Whether they see the alerts, or were told of one. Left out where the area has none. */ alerts?: boolean | undefined }
   /** The new parts that are on in this area. */
   features?: readonly Feature[] | undefined
 }
@@ -64,6 +64,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'memory', title: 'memory.title', needs: 'memory.list', forAll: 'memory', load: async () => (await withLateTexts(import('./Memory.tsx'), 'documents', 'keeps', 'memories', 'memory', 'sending', 'starts.form')).Memory },
   { path: 'models', title: 'models.title', needs: 'models.list', feature: 'models', load: async () => (await withLateTexts(import('./Models.tsx'), 'changes', 'connect', 'models')).Models },
   { path: 'channels', title: 'channels.title', needs: 'my_channel_links.list', feature: 'channels', load: async () => (await withLateTexts(import('./Channels.tsx'), 'access', 'changes', 'channels', 'connect', 'inbox.list', 'keys', 'setting')).Channels },
+  { path: 'alerts', title: 'alerts.title', needs: 'alerts.list', sees: 'alerts', feature: 'alerts', load: async () => (await withLateTexts(import('./Alerts.tsx'), 'alerts', 'budgets', 'changes', 'setting')).Alerts },
   { path: 'programs', title: 'programs.title', needs: 'webhooks.list', feature: 'programs', load: async () => (await withLateTexts(import('./Programs.tsx'), 'box', 'keys', 'programs')).Programs },
   { path: 'outside', title: 'outside.title', needs: 'outside_rules.get', feature: 'flows', load: async () => (await withLateTexts(import('./Outside.tsx'), 'box', 'outside.always', 'outside.domain', 'outside.domains', 'outside.kinds')).Outside },
   { path: 'sealed-box', title: 'box.title', needs: 'box.get', feature: 'sealed_box', load: async () => (await withLateTexts(import('./SealedBox.tsx'), 'box')).SealedBox },

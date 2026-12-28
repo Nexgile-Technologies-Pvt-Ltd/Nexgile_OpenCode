@@ -72,6 +72,10 @@ test('each page has an address of its own, and shows for the roles that may ask 
   const page = { needs: 'area.get', feature: 'sealed_box' } as const
   const at = (features?: AreaOfMe['features'], roles = ['auditor']) => isInNavigation(page, { roles, sees: all, features })
   expect([at(), at([]), at(['files']), at(['files', 'sealed_box']), at(['sealed_box'], [])]).toEqual([false, false, false, true, false])
+  // whoever was told of one finds the alerts too, and nobody whose area has none
+  const alerts = PAGES.find(({ path }) => path === 'alerts')!
+  const told = (is: boolean | undefined, features: AreaOfMe['features'] = ['alerts']) => isInNavigation(alerts, { roles: ['finance-lead'], sees: { ...all, alerts: is }, features })
+  expect([told(true), told(false), told(undefined), told(true, [])]).toEqual([true, false, false, false])
   expect([seesAllRuns(['finance-lead']), seesAllRuns(['finance-lead', 'approver']), seesAllRuns([])]).toEqual([false, true, false])
 })
 

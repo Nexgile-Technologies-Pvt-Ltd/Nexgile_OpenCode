@@ -4,8 +4,9 @@
  */
 import { ALERT_ID, ALERT_KINDS, type AlertRule, alertSchema, NOT_SENT, reasonOf } from '@nexgile/agent-runtime/alerts'
 import type { Json } from '@nexgile/agent-runtime/contracts'
-import { type AlertTimeRow, getPersonInArea, listConnections, listLastAlerts, listToldAlerts, listTroubles, type PersonInArea, type ToldAlertRow } from '@nexgile/agent-runtime/store'
+import { type AlertTimeRow, countRoles, getPersonInArea, listConnections, listLastAlerts, listToldAlerts, listTroubles, type PersonInArea, type ToldAlertRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
+import { addressProblems } from '../alert-problems.ts'
 import { hasFeature } from '../features.ts'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -21,6 +22,7 @@ import { ChangedBy, personOf } from './people.ts'
 const AREA = '/api/v1/areas/:area'
 /** Whoever sees all alerts of the area. Everybody else sees those of which they were told. */
 const SEE_ALL = ['administrator', 'operator', 'builder', 'auditor'] as const
+export const seesAllAlerts = (roles: Iterable<string>): boolean => [...roles].some((role) => (SEE_ALL as readonly string[]).includes(role))
 const CHANGES = { kind: 'roles', roles: ['administrator'], people: true } as const
 const PAGE = 50
 
@@ -64,36 +66,36 @@ const Told = z.object({
     tries: z.int(),
     /** What the other side answered. */
     status: z.int().nullable(),
-    /** Why it did not arrive, in words. */
+    /** Why it did not arrive, as one word for a program and in words. */
+    code: z.string().nullable(),
     problem: z.string().nullable(),
     at: Time,
     endedAt: Time.nullable(),
   })),
 })
 
-const NotNow = z.object({ id: Id, openedAt: Time, overAt: Time.nullable(), about: Names, isTaken: z.boolean() })
+const NotNow = z.object({ id: Id, /** When it began, before somebody was told. */ since: Time, openedAt: Time, overAt: Time.nullable(), about: Names, isTaken: z.boolean() })
 
 type Titles = ReturnType<typeof titlesIn>
+function titlesOf(titles: Titles, { package: name, agent, workflow }: { package?: string | undefined; agent?: string | undefined; workflow?: string | undefined }): Record<string, string> {
+  const title = { package: name && titles.package(name), agent: name && agent && titles.agent(name, agent), workflow: name && workflow && titles.workflow(name, workflow) }
+  return Object.fromEntries(Object.entries(title).filter((one): one is [string, string] => Boolean(one[1])))
+}
 function shownTold(row: ToldAlertRow, titles: Titles): z.input<typeof Told> {
   const { id, alert, about, asked, found, since, openedAt, takenBy, takenByName, takenAt, overAt, overWhy, againAt, messages } = row
-  const { package: name, agent, workflow } = about
-  const title = { package: name && titles.package(name), agent: name && agent && titles.agent(name, agent), workflow: name && workflow && titles.workflow(name, workflow) }
   return {
-    id, alert, about, titles: Object.fromEntries(Object.entries(title).filter((one): one is [string, string] => Boolean(one[1]))), asked: asked as z.input<typeof Told>['asked'], found, since, openedAt: openedAt!, overAt, overWhy,
+    id, alert, about, titles: titlesOf(titles, about), asked: asked as z.input<typeof Told>['asked'], found, since, openedAt: openedAt!, overAt, overWhy,
     againAt: overAt === null && takenBy === null ? againAt : null,
     taken: takenBy === null ? null : { by: { id: takenBy, name: takenByName }, at: takenAt! },
     messages: messages.map(({ kind, way, by, target, personId, personName, state, tries, status, code, at, endedAt }) => ({
-      kind, isLast: way === 'last', by, to: personName ?? personId ?? target, state, tries, status, problem: code === null ? null : reasonOf({ status, code }), at, endedAt,
+      kind, isLast: way === 'last', by, to: personName ?? personId ?? target, state, tries, status, code, problem: code === null ? null : reasonOf({ status, code }), at, endedAt,
     })),
   }
 }
 
 type Context = Pick<RouteContext, 'runtime' | 'area' | 'caller'>
 const zoneOf = ({ settings }: Runtime, area: string): string => settings.areas.find(({ id }) => id === area)!.timeZone
-const seesAll = (caller: Caller, area: string): boolean => {
-  const roles = rolesOf(caller, area)
-  return SEE_ALL.some((role) => roles.has(role))
-}
+const seesAll = (caller: Caller, area: string): boolean => seesAllAlerts(rolesOf(caller, area))
 /** What a question about told alerts is held to. A program with a key and none of these roles was told of nothing. */
 const heldTo = ({ caller, area }: Context): { forPerson?: string } => (seesAll(caller, area) ? {} : { forPerson: caller.kind === 'person' ? caller.id : '' })
 
@@ -128,10 +130,13 @@ function refusalOf(answer: AlertAnswer & { kind: 'refused' | 'wrong_secret' }): 
 function assertPages(runtime: Runtime, area: string): void {
   if (!hasFeature(runtime.settings, area, 'settings')) throw new HttpError('conflict', 'In this area only the settings file of the installation sets up alerts: the part "settings" is off.', { reason: 'only_in_file' })
 }
-function readTell(tell: unknown): AlertRule['tell'] {
+/** What a test goes to, by the same rules as what is kept: no secret goes out without encryption. */
+function readTell({ settings }: Runtime, tell: unknown): AlertRule['tell'] {
+  const plain = settings.development !== null
   const read = alertSchema.shape.tell.safeParse(tell)
-  if (read.success) return read.data
-  const fields = read.error.issues.map(({ path, message }) => ({ field: ['tell', ...path].join('.'), message }))
+  const problems = read.success ? addressProblems(read.data, { plain }) : read.error.issues.map(({ path, message }) => ({ path: ['tell', ...path], message }))
+  if (read.success && problems.length === 0) return read.data
+  const fields = problems.map(({ path, message }) => ({ field: path.join('.'), message }))
   throw new HttpError('bad_request', `The field "${fields[0]!.field}" ${fields[0]!.message}.`, { fields })
 }
 
@@ -154,12 +159,16 @@ export const alertRoutes = [
       /** The settings file locks the alerts, or no page changes a setting of this area. */
       locked: z.boolean(),
       twoPeople: z.boolean(),
+      /** The roles that people have in this area, and how many have each: an email goes to all of them. */
+      roles: z.array(z.object({ role: z.string(), people: z.int() })),
       /** What an alert can ask about here: the others belong to parts that are off. */
       kinds: z.array(z.enum(ALERT_KINDS as [string, ...string[]])),
       alerts: z.array(z.object({
         alert: z.string(),
         /** With everything that goes without saying. */
         rule: Rule,
+        /** The titles of the package and the agent that it names, where a release in use has them. */
+        titles: Names,
         /** In the order of the ways of the rule. Null: this way needs none. `missing`: nothing can go this way until an administrator gives it. */
         secrets: z.array(z.object({ state: z.enum(['kept', 'missing']), changedBy: ChangedBy.nullable(), changedAt: Time.nullable(), /** The one of before signs too until then. */ oldUntil: Time.nullable() }).nullable()),
         from: z.enum(['file', 'page']),
@@ -186,26 +195,29 @@ export const alertRoutes = [
       // another copy of the Runtime may have changed one a moment ago
       await areaSettings.look()
       const rules = all ? areaSettings.of(area, 'alerts') : {}
-      const [secrets, { lasts, connections, failing }] = await Promise.all([
+      const [secrets, { lasts, connections, failing, roles }, packages] = await Promise.all([
         savedAlerts.secretsOf(area, rules),
         store.inArea(area, async (tx) => ({
           lasts: await listLastAlerts(tx),
           connections: new Set((await listConnections(tx)).map(({ name }) => name)),
           failing: new Set((await listTroubles(tx, { limit: 200 })).filter(({ code }) => code === NOT_SENT).map(({ about }) => about.alert)),
+          roles: all ? await countRoles(tx) : [],
         }), 'alerts.list'),
+        packagesForTitles(runtime, area),
       ])
+      const titles = titlesIn(packages)
       const budgets = areaSettings.of(area, 'budgets')
       const isGone = ({ when }: AlertRule): boolean => (when.kind === 'budget' && when.budget !== undefined && !Object.hasOwn(budgets, when.budget)) || (when.kind === 'connection_away' && when.connection !== undefined && !connections.has(when.connection))
-      const short = ({ id, openedAt, overAt, about, takenBy }: AlertTimeRow) => ({ id, openedAt: openedAt!, overAt, about, isTaken: takenBy !== null })
+      const short = ({ id, since, openedAt, overAt, about, takenBy }: AlertTimeRow) => ({ id, since, openedAt: openedAt!, overAt, about, isTaken: takenBy !== null })
       const fresh = settingsDesk.one(area, 'alerts.new')
       return {
         timeZone: zoneOf(runtime, area), seesAll: all, sendsMail: settings.mail !== null, canChange: hasPages && !fresh.isLocked && rolesOf(caller, area).has('administrator') && caller.kind === 'person', locked: fresh.isLocked || !hasPages, twoPeople: fresh.second !== 'never',
-        kinds: ALERT_KINDS.filter((kind) => savedAlerts.isThere(area, kind)),
+        roles, kinds: ALERT_KINDS.filter((kind) => savedAlerts.isThere(area, kind)),
         alerts: Object.entries(rules).map(([alert, rule]) => {
           const { isLocked, second, change } = settingsDesk.one(area, `alerts.${alert}`)
           const isSet = change !== null && change.not === null && change.row.value !== null
           return {
-            alert, rule: rule as unknown as Record<string, unknown>, from: isSet ? ('page' as const) : ('file' as const), change: change?.row.number ?? null, locked: isLocked || !hasPages, twoPeople: second !== 'never',
+            alert, rule: rule as unknown as Record<string, unknown>, titles: titlesOf(titles, 'package' in rule.when ? rule.when : {}), from: isSet ? ('page' as const) : ('file' as const), change: change?.row.number ?? null, locked: isLocked || !hasPages, twoPeople: second !== 'never',
             secrets: secrets.get(alert)!.map((one) => (one === undefined ? null : one === null ? { state: 'missing' as const, changedBy: null, changedAt: null, oldUntil: null } : { state: 'kept' as const, changedBy: { id: one.changedBy, name: one.changedByName }, changedAt: one.changedAt, oldUntil: one.oldUntil })),
             isGone: isGone(rule), isFailing: failing.has(alert), last: lasts.has(alert) ? short(lasts.get(alert)!.last) : null, now: (lasts.get(alert)?.now ?? []).map(short),
           }
@@ -258,16 +270,16 @@ export const alertRoutes = [
     errors: [],
     answer: z.object({
       /** In the order of `tell`. */
-      ways: z.array(z.object({ by: z.enum(['email', 'teams', 'slack', 'webhook']), ok: z.boolean(), /** What the other side answered. */ status: z.int().nullable(), /** Why it did not arrive, in words. */ problem: z.string().nullable() })),
+      ways: z.array(z.object({ by: z.enum(['email', 'teams', 'slack', 'webhook']), ok: z.boolean(), /** What the other side answered. */ status: z.int().nullable(), /** Why it did not arrive, as one word for a program and in words. */ code: z.string().nullable(), problem: z.string().nullable() })),
     }),
     async handle(context) {
       const { runtime, area, params: { alert }, body } = context
-      const tell = readTell(body.tell)
+      const tell = readTell(runtime, body.tell)
       const by = await personIn(context)
       const tested = await runtime.savedAlerts.test(area, alert, tell, body.secrets, by)
       if ('kind' in tested) throw wrongSecret(tested)
       runtime.log.info('alert_tested', { area, alert, by: by.id, ok: tested.every(({ ok }) => ok) })
-      return { ways: tested.map(({ ok, status, code }, place) => ({ by: tell[place]!.by, ok, status, problem: ok ? null : reasonOf({ status, code }) })) }
+      return { ways: tested.map(({ ok, status, code }, place) => ({ by: tell[place]!.by, ok, status, code: ok ? null : code, problem: ok ? null : reasonOf({ status, code }) })) }
     },
   }),
   route({
@@ -286,7 +298,7 @@ export const alertRoutes = [
     async handle({ runtime, area, caller, body: { instead, reason: why } }) {
       assertPages(runtime, area)
       const by = personOf(caller).id
-      const [way] = instead ? readTell([instead.way]) : []
+      const [way] = instead ? readTell(runtime, [instead.way]) : []
       if (!way && runtime.settings.mail === null) throw new HttpError('bad_request', 'This installation sends no emails. Say where these alerts go.', { fields: [{ field: 'instead', message: 'is missing: this installation sends no emails' }] })
       const { made, waits, refused } = await runtime.savedAlerts.turnOn(area, { instead: way && instead ? { way, secret: instead.secret } : null, reason: why, by })
       runtime.log.info('alerts_turned_on', { area, by, made: made.length, waits: waits.length })
@@ -305,6 +317,8 @@ export const alertRoutes = [
       alert: AlertName.optional(),
       /** `now`: what is not over. */
       state: z.enum(['now', 'over']).optional(),
+      /** Only what was told in so many days, and what is not over yet. */
+      days: z.coerce.number().int().min(1).max(90).optional(),
       /** A part of the name of the alert or of what it was about. */
       search: Search.optional(),
       after: Cursor.optional(),
@@ -312,8 +326,9 @@ export const alertRoutes = [
     }),
     answer: z.object({ timeZone: z.string(), entries: z.array(Told), next: z.string().nullable() }),
     async handle(context) {
-      const { runtime, area, query: { after, ...query } } = context
-      const [rows, packages] = await Promise.all([runtime.store.inArea(area, (tx) => listToldAlerts(tx, { ...query, before: after, ...heldTo(context) }), 'alerts.told'), packagesForTitles(runtime, area)])
+      const { runtime, area, query: { after, days, ...query } } = context
+      const since = days === undefined ? {} : { since: new Date(runtime.clock.now().getTime() - days * 24 * 60 * 60_000) }
+      const [rows, packages] = await Promise.all([runtime.store.inArea(area, (tx) => listToldAlerts(tx, { ...query, ...since, before: after, ...heldTo(context) }), 'alerts.told'), packagesForTitles(runtime, area)])
       const titles = titlesIn(packages)
       const last = rows.length === query.limit ? rows.at(-1) : undefined
       return { timeZone: zoneOf(runtime, area), entries: rows.map((row) => shownTold(row, titles)), next: last ? cursorOf(last.openedAt!, last.id) : null }

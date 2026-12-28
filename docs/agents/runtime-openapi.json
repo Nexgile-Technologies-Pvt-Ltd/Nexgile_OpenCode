@@ -434,6 +434,9 @@
                               },
                               "bases": {
                                 "type": "boolean"
+                              },
+                              "alerts": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -22732,6 +22735,27 @@
                     "twoPeople": {
                       "type": "boolean"
                     },
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "people": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "people"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "kinds": {
                       "type": "array",
                       "items": {
@@ -22765,6 +22789,15 @@
                               "type": "string"
                             },
                             "additionalProperties": {}
+                          },
+                          "titles": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "type": "string"
+                            }
                           },
                           "secrets": {
                             "type": "array",
@@ -22887,6 +22920,11 @@
                                     "maxLength": 200,
                                     "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                                   },
+                                  "since": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
                                   "openedAt": {
                                     "type": "string",
                                     "format": "date-time",
@@ -22919,6 +22957,7 @@
                                 },
                                 "required": [
                                   "id",
+                                  "since",
                                   "openedAt",
                                   "overAt",
                                   "about",
@@ -22941,6 +22980,11 @@
                                   "minLength": 1,
                                   "maxLength": 200,
                                   "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                },
+                                "since": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                 },
                                 "openedAt": {
                                   "type": "string",
@@ -22974,6 +23018,7 @@
                               },
                               "required": [
                                 "id",
+                                "since",
                                 "openedAt",
                                 "overAt",
                                 "about",
@@ -22986,6 +23031,7 @@
                         "required": [
                           "alert",
                           "rule",
+                          "titles",
                           "secrets",
                           "from",
                           "change",
@@ -23030,6 +23076,7 @@
                     "canChange",
                     "locked",
                     "twoPeople",
+                    "roles",
                     "kinds",
                     "alerts",
                     "proposals"
@@ -23430,6 +23477,12 @@
                               }
                             ]
                           },
+                          "code": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "problem": {
                             "type": [
                               "string",
@@ -23441,6 +23494,7 @@
                           "by",
                           "ok",
                           "status",
+                          "code",
                           "problem"
                         ],
                         "additionalProperties": false
@@ -23774,6 +23828,16 @@
             }
           },
           {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90
+            }
+          },
+          {
             "name": "search",
             "in": "query",
             "required": false,
@@ -24019,6 +24083,12 @@
                                     }
                                   ]
                                 },
+                                "code": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
                                 "problem": {
                                   "type": [
                                     "string",
@@ -24051,6 +24121,7 @@
                                 "state",
                                 "tries",
                                 "status",
+                                "code",
                                 "problem",
                                 "at",
                                 "endedAt"
@@ -24401,6 +24472,12 @@
                               }
                             ]
                           },
+                          "code": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "problem": {
                             "type": [
                               "string",
@@ -24433,6 +24510,7 @@
                           "state",
                           "tries",
                           "status",
+                          "code",
                           "problem",
                           "at",
                           "endedAt"

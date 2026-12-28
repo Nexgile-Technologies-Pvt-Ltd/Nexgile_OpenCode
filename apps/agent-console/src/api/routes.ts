@@ -78,6 +78,7 @@ export interface ApiRoutes {
           starts: boolean
           runs: boolean
           bases?: boolean
+          alerts?: boolean
         }
         features?: Array<"a2a" | "alerts" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage">
       }>
@@ -2772,10 +2773,15 @@ export interface ApiRoutes {
       canChange: boolean
       locked: boolean
       twoPeople: boolean
+      roles: Array<{
+        role: string
+        people: number
+      }>
       kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "connection_away" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown">
       alerts: Array<{
         alert: string
         rule: Record<string, unknown>
+        titles: Record<string, string>
         secrets: Array<{
           state: "kept" | "missing"
           changedBy: {
@@ -2793,6 +2799,7 @@ export interface ApiRoutes {
         isFailing: boolean
         last: {
           id: string
+          since: string
           openedAt: string
           overAt: string | null
           about: Record<string, string>
@@ -2800,6 +2807,7 @@ export interface ApiRoutes {
         } | null
         now: Array<{
           id: string
+          since: string
           openedAt: string
           overAt: string | null
           about: Record<string, string>
@@ -2847,6 +2855,7 @@ export interface ApiRoutes {
         by: "email" | "teams" | "slack" | "webhook"
         ok: boolean
         status: number | null
+        code: string | null
         problem: string | null
       }>
     }
@@ -2877,6 +2886,7 @@ export interface ApiRoutes {
     query: {
       alert?: string
       state?: "now" | "over"
+      days?: number
       search?: string
       after?: string
       limit?: number
@@ -2914,6 +2924,7 @@ export interface ApiRoutes {
           state: "waits" | "sent" | "failed" | "not_needed"
           tries: number
           status: number | null
+          code: string | null
           problem: string | null
           at: string
           endedAt: string | null
@@ -2960,6 +2971,7 @@ export interface ApiRoutes {
         state: "waits" | "sent" | "failed" | "not_needed"
         tries: number
         status: number | null
+        code: string | null
         problem: string | null
         at: string
         endedAt: string | null

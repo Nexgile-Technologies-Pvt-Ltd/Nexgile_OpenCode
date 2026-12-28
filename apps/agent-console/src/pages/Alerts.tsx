@@ -1,0 +1,166 @@
+/**
+ * `areas/<area>/alerts`: who is told when agents fail, cost too much or get worse, and what was told (docs/agents/alerts.md). `?open=runs-fail`: with one of them beside
+ * the list, `?new=yes`: with a new one. `alerts/<id>`: one time at which somebody was told, where the links of the messages lead. `alerts/told`: all of these times.
+ */
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type Open, openOf, pathTo } from '../alerts/asked.ts'
+import { AlertFacts } from '../alerts/pages/AlertFacts.tsx'
+import { ALERT_HEADING, AlertForm } from '../alerts/pages/AlertForm.tsx'
+import { AlertList, type Changing } from '../alerts/pages/AlertList.tsx'
+import { OneTold } from '../alerts/pages/OneTold.tsx'
+import { Proposals } from '../alerts/pages/Proposals.tsx'
+import { EverythingTold, ToldCard } from '../alerts/pages/ToldList.tsx'
+import { type AlertsOfArea, ruleOf, whenTitle } from '../alerts/words.ts'
+import type { TextKey, TextValues } from '../i18n/index.ts'
+import { useSettings } from '../settings/pages/state.ts'
+import { areaPath } from '../state/address.ts'
+import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
+import { Button } from '../ui/Button.tsx'
+import { Link, LinkButton } from '../ui/Link.tsx'
+import { Notice } from '../ui/Notice.tsx'
+import { Page } from '../ui/Page.tsx'
+import { Said } from '../ui/Voice.tsx'
+import type { AreaOfMe, ConsolePageProps } from './index.ts'
+
+type Known = Shown<AlertsOfArea>
+
+export function Alerts({ area, me, rest: [id] }: ConsolePageProps) {
+  usePlace()
+  if (id === 'told') return <EverythingTold key={area.id} area={area} />
+  return id === undefined ? <All key={area.id} area={area} me={me} /> : <OneTold key={`${area.id}/${id}`} area={area} me={me} id={id} />
+}
+
+function All({ area, me }: { area: AreaOfMe; me: { id: string } }) {
+  const known = useAnswer('alerts.list', { params: { area: area.id } })
+  return known.data?.canChange ? <Changeable area={area} me={me} known={known} /> : <Everything area={area} known={known} changing={null} />
+}
+
+/** Whoever changes an alert has to name its newest change. */
+function Changeable({ area, me, known }: { area: AreaOfMe; me: { id: string }; known: Known }) {
+  const { settings, proposals, known: ofSettings } = useSettings(area, me, () => undefined)
+  const refresh = (): void => {
+    void known.refresh()
+    void ofSettings.refresh()
+  }
+  const ours = <T extends { name: string }>(all: readonly T[]): T[] => all.filter(({ name }) => name.startsWith('alerts.'))
+  return <Everything area={area} known={known} changing={{ me: me.id, settings: ours(settings), proposals: ours(proposals), at: ofSettings.at, refresh }} />
+}
+
+function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; changing: Changing | null }) {
+  const { t } = useTexts()
+  const { address } = useConsole()
+  const { data } = known
+  const asked = openOf(address.query())
+  const open: Open = asked.kind === 'new' && changing === null ? { kind: 'nothing' } : asked
+  /** What was done, and the address at which it is said: whoever goes on to another alert reads it no longer. */
+  const [done, setDone] = useState<{ text: TextKey; values?: TextValues; at: string } | null>(null)
+  const here = pathTo(area.id, open)
+  const said = done?.at === here ? done : null
+  const go = (to: Open): void => address.go(pathTo(area.id, to))
+  const waiting = data && changing ? changing.proposals.filter(({ name }) => !data.alerts.some(({ alert }) => name === `alerts.${alert}`)).length : 0
+  const one = open.kind === 'alert' ? data?.alerts.find(({ alert }) => alert === open.alert) : undefined
+  return (
+    <Page
+      title={t('alerts.title')}
+      known={known}
+      actions={
+        changing &&
+        open.kind !== 'new' && (
+          <LinkButton look="main" to={pathTo(area.id, { kind: 'new' })}>
+            <span aria-hidden>+</span> {t('alerts.new')}
+          </LinkButton>
+        )
+      }
+    >
+      <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t(data?.seesAll === false ? 'alerts.what.told' : 'alerts.what')}</p>
+      {data && (
+        <div className={open.kind === 'nothing' ? 'max-w-5xl space-y-6' : 'grid items-start gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:grid-rows-[auto_1fr]'}>
+          {data.seesAll && (
+            <section aria-label={t('alerts.title')} className="min-w-0 space-y-4">
+              <Said when={said} className="empty:hidden">
+                {said && <Notice kind="good">{t(said.text, said.values)}</Notice>}
+              </Said>
+              {data.locked && <Notice>{t('alerts.locked.all')}</Notice>}
+              {waiting > 0 && (
+                <Notice>
+                  {t('alerts.waiting', { count: waiting })}{' '}
+                  <Link to={areaPath(area.id, 'changes')} className="font-medium underline underline-offset-2">
+                    {t('alerts.toChanges')}
+                  </Link>
+                </Notice>
+              )}
+              {data.alerts.length > 0 ? (
+                <AlertList area={area.id} data={data} open={open} changing={changing} />
+              ) : (
+                (changing === null || data.proposals.length === 0) && <p className="text-label">{t(changing ? 'alerts.none' : 'alerts.none.see')}</p>
+              )}
+              {changing && data.proposals.length > 0 && waiting === 0 && (
+                <Proposals
+                  area={area.id}
+                  all={data}
+                  changing={changing}
+                  onDone={({ made, waits }) => setDone(waits.length > 0 ? { text: 'alerts.said.proposals.wait', values: { count: waits.length }, at: here } : { text: 'alerts.said.proposals', values: { count: made.length }, at: here })}
+                />
+              )}
+            </section>
+          )}
+          {open.kind !== 'nothing' && (
+            <Box
+              key={open.kind === 'new' ? '' : open.alert}
+              title={open.kind === 'new' ? t('alerts.new') : one ? undefined : t('alerts.title')}
+              one={one}
+              close={() => go({ kind: 'nothing' })}
+            >
+              {open.kind === 'alert' && !one ? (
+                <p className="text-label">{t('alerts.isGone')}</p>
+              ) : changing && !(one?.locked ?? false) ? (
+                <AlertForm
+                  area={area}
+                  all={data}
+                  one={one ?? null}
+                  changing={changing}
+                  onSaved={(text, alert) => {
+                    const next: Open = open.kind !== 'new' ? open : text === 'alerts.said.waits' ? { kind: 'nothing' } : { kind: 'alert', alert }
+                    setDone({ text, at: pathTo(area.id, next) })
+                    if (open.kind === 'new') go(next)
+                  }}
+                  onRemoved={() => {
+                    setDone({ text: 'alerts.said.removed', at: pathTo(area.id, { kind: 'nothing' }) })
+                    go({ kind: 'nothing' })
+                  }}
+                />
+              ) : (
+                one && <AlertFacts area={area} one={one} />
+              )}
+            </Box>
+          )}
+          <div className={open.kind === 'nothing' ? '' : 'min-w-0 xl:col-start-1'}>
+            <ToldCard area={area.id} seesAll={data.seesAll} />
+          </div>
+        </div>
+      )}
+    </Page>
+  )
+}
+
+/** The box beside the list, and on a narrow page below it. */
+function Box({ title, one, close, children }: { title: string | undefined; one: AlertsOfArea['alerts'][number] | undefined; close(): void; children: ReactNode }) {
+  const texts = useTexts()
+  const { address } = useConsole()
+  const heading = useRef<HTMLHeadingElement>(null)
+  // whoever opens it from the list goes on in it. Whoever comes by a link begins at the top of the page
+  useEffect(() => {
+    if (address.hasMoved) heading.current?.focus()
+  }, [])
+  return (
+    <section aria-labelledby={ALERT_HEADING} className="min-w-0 rounded-lg border bg-paper p-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+        <h2 ref={heading} tabIndex={-1} id={ALERT_HEADING} className="min-w-0 flex-1 text-title wrap-anywhere">
+          {title ?? whenTitle(texts, ruleOf(one!).when)}
+        </h2>
+        <Button onClick={close}>{texts.t('alerts.close')}</Button>
+      </div>
+      {children}
+    </section>
+  )
+}

@@ -198,15 +198,19 @@ describe('an administrator', () => {
     w.receiver.says = ({ path }) => (path === '/gone' ? 410 : 200)
     const tell = [MAIL, HOOK(), { by: 'teams', name: 'Finance agents' }, { by: 'webhook', address: gone }]
     const { status, body } = await ask('POST', '/alerts/not-saved/test', { tell, secrets: { 1: SECRET, 2: w.receiver.address('workflows/a1'), 3: SECRET } })
-    expect([status, body.ways]).toEqual([200, [{ by: 'email', ok: true, status: null, problem: null }, { by: 'webhook', ok: true, status: 200, problem: null }, { by: 'teams', ok: true, status: 200, problem: null }, { by: 'webhook', ok: false, status: 410, problem: expect.any(String) }]])
+    expect([status, body.ways]).toEqual([200, [{ by: 'email', ok: true, status: null, code: null, problem: null }, { by: 'webhook', ok: true, status: 200, code: null, problem: null }, { by: 'teams', ok: true, status: 200, code: null, problem: null }, { by: 'webhook', ok: false, status: 410, code: 'answer', problem: expect.any(String) }]])
     expect((await mailsOf(w.t)).slice(before).map((mail) => /^To: (.*)$/m.exec(mail)![1]!.trim())).toEqual(['ada@acme.test'])
     expect(w.receiver.got.map(({ text }) => text.includes('This is a test, and nothing is wrong'))).toEqual([true, true, true])
     // without what it needs, it says so and calls nobody
     w.receiver.got.length = 0
-    expect((await ask('POST', '/alerts/not-saved/test', { tell: [HOOK()] })).body.ways).toEqual([{ by: 'webhook', ok: false, status: null, problem: expect.stringMatching(/secret/) }])
+    expect((await ask('POST', '/alerts/not-saved/test', { tell: [HOOK()] })).body.ways).toEqual([{ by: 'webhook', ok: false, status: null, code: 'no_secret', problem: expect.stringMatching(/secret/) }])
     expect(w.receiver.got).toEqual([])
     for (const wrong of [{ tell: [] }, { tell: [{ by: 'pigeon' }] }, {}, { tell: [MAIL], more: 1 }]) expect((await ask('POST', '/alerts/not-saved/test', wrong)).status).toBe(400)
-    expect((await ask('POST', '/alerts/not-saved/test', { tell: [{ by: 'webhook', address: 'x' }, { by: 'webhook', address: 'https://10.0.0.7/x' }], secrets: { 0: SECRET, 1: SECRET } })).body.ways.map(({ ok, problem }: { ok: boolean; problem: string }) => [ok, problem])).toEqual([[false, expect.stringMatching(/address/)], [false, expect.stringMatching(/network/)]])
+    expect((await ask('POST', '/alerts/not-saved/test', { tell: [{ by: 'webhook', address: 'https://10.0.0.7/x' }], secrets: { 0: SECRET } })).body.ways).toEqual([{ by: 'webhook', ok: false, status: null, code: 'host_inside', problem: expect.stringMatching(/network/) }])
+    // what is never kept is not called for a test either
+    const unsafe = await ask('POST', '/alerts/not-saved/test', { tell: [HOOK(), { by: 'webhook', address: HOOK().address.replace('https:', 'http:') }, { by: 'webhook', address: 'x' }], secrets: { 0: SECRET, 1: SECRET, 2: SECRET } })
+    expect([unsafe.status, unsafe.body.error.fields]).toEqual([400, [{ field: 'tell.1.address', message: expect.stringMatching(/https/) }, { field: 'tell.2.address', message: expect.stringMatching(/address/) }]])
+    expect(w.receiver.got).toEqual([])
     expect(await told()).toEqual([])
   })
 
@@ -236,11 +240,15 @@ describe('whoever was told', () => {
   test('without a role that sees runs sees this alert and no other, takes it, and nobody else has to', async () => {
     await save('runs-fail', { when: FAILED, tell: [{ by: 'email', people: ['mia@acme.test'] }] })
     await save('other', { when: { ...FAILED, percent: 6 }, tell: [MAIL] })
+    const pages = async (who: TestCaller) => (await call(program, who, 'GET', '/api/v1/me')).body.areas.map(({ sees }: { sees: { alerts?: boolean } }) => sees.alerts)
+    expect([await pages(otto), await pages(mia)]).toEqual([[true], [false]])
     await endRuns(w.t, 'failed', 3)
     await until('both are told', async () => (await told()).filter(({ messages }: { messages: Array<{ state: string }> }) => messages[0]?.state === 'sent').length === 2)
     expect(await listed(mia)).toMatchObject({ seesAll: false, canChange: false, alerts: [], proposals: [] })
     const [hers, ...more] = await told(mia)
     expect([hers.alert, more]).toEqual(['runs-fail', []])
+    // the page is in her navigation from now on
+    expect(await pages(mia)).toEqual([true])
     const other = (await told()).find(({ alert }: { alert: string }) => alert === 'other').id
     for (const [method, path] of [['GET', ''], ['PUT', '/taker'], ['DELETE', '/taker']] as const) expect((await ask(method, `/told-alerts/${other}${path}`, undefined, mia)).status).toBe(404)
     expect([await mayTake(hers.id, mia), await mayTake(hers.id, otto), await mayTake(other, otto)]).toEqual([true, true, true])
@@ -268,10 +276,14 @@ describe('whoever was told', () => {
     const first = (await ask('GET', '/told-alerts?limit=1')).body
     const second = (await ask('GET', `/told-alerts?limit=1&after=${encodeURIComponent(first.next)}`)).body
     expect([first.entries[0].alert, second.entries[0].alert].toSorted()).toEqual(['of-a-package', 'runs-fail'])
-    for (const query of ['?after=x', '?limit=0', '?state=soon', '?alert=A']) expect((await ask('GET', `/told-alerts${query}`)).status).toBe(400)
+    // what is not over stands there however long ago it was told
+    await w.t.owner`update alert_times set opened_at = opened_at - interval '8 days', since = since - interval '8 days' where area_id = 'finance'`
+    expect(await names('?days=7')).toEqual(['of-a-package', 'runs-fail'])
+    for (const query of ['?after=x', '?limit=0', '?state=soon', '?alert=A', '?days=91']) expect((await ask('GET', `/told-alerts${query}`)).status).toBe(400)
     await save('runs-fail', { when: FAILED, tell: [HOOK()], on: false })
     const over = await until('it is over', async () => (await told(ada, '?state=over'))[0])
     expect([over.alert, over.overWhy]).toEqual(['runs-fail', 'off'])
+    expect([await names('?days=7'), await names('?days=9')]).toEqual([['of-a-package'], ['of-a-package', 'runs-fail']])
     expect((await ask('PUT', `/told-alerts/${over.id}/taker`, undefined, otto)).body.error.reason).toBe('over')
     expect(await mayTake(over.id, otto)).toBe(false)
   })
@@ -286,7 +298,10 @@ test('who may do what: whoever looks after the area reads, only an administrator
   for (const who of [otto, builder, auditor, mia]) expect(await statuses(who)).toEqual([200, 403, 403, 403, 200])
   expect(await statuses(await addKey(program, 'finance', 'administrator'))).toEqual([200, 403, 403, 403, 200])
   expect(await statuses(other)).toEqual([404, 404, 404, 404, 404])
-  for (const who of [otto, builder, auditor]) expect(await listed(who)).toMatchObject({ seesAll: true, canChange: false, alerts: [{ alert: 'runs-fail' }] })
+  for (const who of [otto, builder, auditor]) expect(await listed(who)).toMatchObject({ seesAll: true, canChange: false, alerts: [{ alert: 'runs-fail', titles: {} }], roles: expect.arrayContaining([{ role: 'operator', people: 1 }]) })
+  expect((await listed(mia)).roles).toEqual([])
+  await save('runs-fail', { when: { ...FAILED, package: 'refunds', agent: 'clerk' }, tell: [MAIL] })
+  expect(await one('runs-fail')).toMatchObject({ titles: {} })
 })
 
 describe('the settings file', () => {

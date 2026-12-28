@@ -418,6 +418,15 @@ The page **People outside** (`areas/<area>/outside`) is there when the area has 
 
 The page behind the link of an email (`answer/<area>`) is for whoever is asked. It belongs to the Console and has nothing of it: no menu, no sign-in, and no way to another page.
 
+## Alerts
+
+The page **Alerts** (`areas/<area>/alerts`) is there when the area has the part [`alerts`](alerts.md): somebody is told by email, in Teams or Slack, or with a signed call when agents fail, cost too much or get worse. Its guide says what an alert can ask, and what a message holds.
+
+- **For administrators** each alert has a switch, and its form opens beside the list (`alerts?open=<name>`, `alerts?new=yes`). An area without alerts gets the proposed ones with one press. Every change asks for a reason and stands under **Changes**.
+- **Operators, builders and auditors** see the same without the form. Everybody else sees the page as soon as they were told of an alert, and only what they were told.
+- **`alerts/<id>`** is where the link of a message leads: what is wrong, since when, who was told, and **I take it**. `alerts/told` has the last ninety days.
+- **Secrets.** The address of a chat and the secret of a webhook are typed or made there once, and nobody reads them back. The page keeps an unfinished form while the person looks at another page, but never the address of a chat.
+
 ## Sealed box
 
 The page **Sealed box** (`areas/<area>/sealed-box`) is there when the area has the part [`sealed_box`](sealed-box.md). Administrators, operators and auditors see what code in a box can do, what a program of the Runtime tried from the inside on this server and was refused, which walls are in use, how many boxes are at work, and what was broken off today in the area. When the service does not work or does not answer, the page says why, and something that was *not* refused stands there in red. Administrators allow code in the area, and forbid it again, each time with a reason for the record.

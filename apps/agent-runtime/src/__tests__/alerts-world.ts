@@ -30,19 +30,19 @@ export async function alertsInstallation(change: (text: string) => string = (tex
 }
 
 /** Before `endRuns`: the release of the runs. */
-export const releaseForRuns = (program: Program) => addTestRelease(program.runtime.store, 'finance')
+export const releaseForRuns = (program: Program, area = 'finance') => addTestRelease(program.runtime.store, area)
 
 let runs = 0
 /** Runs of a workflow that ended a moment ago, in this state. */
-export async function endRuns({ owner }: TestInstallation, state: 'done' | 'failed', count: number, workflow = 'refund'): Promise<void> {
+export async function endRuns({ owner }: Pick<TestInstallation, 'owner'>, state: 'done' | 'failed', count: number, workflow = 'refund', area = 'finance'): Promise<void> {
   const ids = JSON.stringify(Array.from({ length: count }, () => `made-up-${process.pid}-${++runs}`))
-  await owner`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) select 'finance', r, 'refunds', ${workflow}, r, r, ${LATER}, now() from jsonb_array_elements_text(${ids}::text::jsonb) r`
+  await owner`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) select ${area}, r, 'refunds', ${workflow}, r, r, ${LATER}, now() from jsonb_array_elements_text(${ids}::text::jsonb) r`
   await owner`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, is_test, created_at, ended_at)
-    select 'finance', r, r, 'finance-refunds-1.0.0', 'refunds', ${workflow}, ${state}, 'api', 'key', false, now() - interval '1 minute', now() from jsonb_array_elements_text(${ids}::text::jsonb) r`
+    select ${area}, r, r, ${`${area}-refunds-1.0.0`}, 'refunds', ${workflow}, ${state}, 'api', 'key', false, now() - interval '1 minute', now() from jsonb_array_elements_text(${ids}::text::jsonb) r`
 }
 /** As if there had never been a run. */
-export async function forgetRuns({ owner }: TestInstallation): Promise<void> {
-  for (const table of ['run_facts', 'runs', 'cases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+export async function forgetRuns({ owner }: Pick<TestInstallation, 'owner'>, area = 'finance'): Promise<void> {
+  for (const table of ['run_facts', 'runs', 'cases']) await owner.unsafe(`delete from ${table} where area_id = $1`, [area])
 }
 
 /** The emails in the folder of the settings, whole. */
