@@ -1,15 +1,17 @@
 /** What the agent used for an answer: one line that says how much it was, and behind it a line for each tool, with what it was asked and what came back. */
 import { useState } from 'react'
-import { Values } from '../../inbox/pages/Values.tsx'
+import { withLateTexts } from '../../i18n/index.ts'
 import { lengthIn } from '../../runs/find-words.ts'
 import type { Times } from '../../runs/times.ts'
-import { useAnswer, useTexts } from '../../state/console.tsx'
-import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { OpenPage } from '../../shell/OpenPage.tsx'
+import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
-import { Waiting } from '../../ui/Page.tsx'
 import { type AnswerMessage, type Part, partsOf } from '../talk.ts'
 import { usedInWords } from '../words.ts'
 import type { TalkPlace } from './Card.tsx'
+
+/** Loaded when somebody opens a line: few do. */
+const BEHIND = { path: 'chat/behind-tool', load: async () => (await withLateTexts(import('./BehindTool.tsx'))).BehindTool }
 
 export interface ToolLinesProps {
   place: TalkPlace
@@ -54,55 +56,7 @@ function ToolLine({ place, conversation, tool, times }: Omit<ToolLinesProps, 'an
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="min-h-6 cursor-pointer pointer-coarse:min-h-11">{line}</summary>
-      {isOpen && <Behind place={place} conversation={conversation} id={tool.id} times={times} />}
+      {isOpen && <OpenPage page={BEHIND} area={place.area.id} conversation={conversation} id={tool.id} times={times} />}
     </details>
-  )
-}
-
-/** It is read when somebody looks at it. What an agent has read with the access of the company is not for everybody who talks with it. */
-function Behind({ place, conversation, id, times }: Omit<ToolLinesProps, 'answer'> & { id: string }) {
-  const { t } = useTexts()
-  const { data, error } = useAnswer('conversations.tool', { params: { area: place.area.id, conversation, tool: id } })
-  if (error) return <ErrorNotice error={error} />
-  if (!data) return <Waiting />
-  const isAction = data.tool.kind === 'action'
-  return (
-    <div className="mt-2 space-y-3">
-      {data.question !== null && (
-        <div>
-          <p className="font-medium">{t(isAction ? 'chat.tool.with' : 'chat.tool.asked')}</p>
-          <Values value={data.question} fields={data.questionFields} times={times} />
-        </div>
-      )}
-      {data.documents.length > 0 && (
-        <div>
-          <p className="font-medium">{t('chat.tool.documents')}</p>
-          <ul className="space-y-1">
-            {data.documents.map((one, index) => (
-              <li key={index} className="break-words">
-                <Document title={one.title} address={one.address} />
-                <span className="text-secondary">
-                  {one.changedAt !== null && ` · ${t('chat.tool.changed', { at: times.moment(one.changedAt) })}`}
-                  {!one.isUsed && ` · ${t('chat.tool.notUsed')}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <div>
-        <p className="font-medium">{t('chat.tool.said')}</p>
-        {data.values === 'shown' ? <Values value={data.data} fields={data.fields} times={times} /> : <p className="text-secondary">{t(`chat.tool.values.${data.values}`)}</p>}
-      </div>
-    </div>
-  )
-}
-
-function Document({ title, address }: { title: string; address: string }) {
-  if (!/^https?:\/\//.test(address)) return <bdi>{visible(title)}</bdi>
-  return (
-    <a href={address} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
-      <bdi>{visible(title)}</bdi>
-    </a>
   )
 }

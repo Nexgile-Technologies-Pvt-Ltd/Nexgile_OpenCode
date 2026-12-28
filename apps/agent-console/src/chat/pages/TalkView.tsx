@@ -1,9 +1,11 @@
 /** A conversation: what was said, the cards for what somebody has to decide, what the agent used for each answer, and the field to go on. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { addressOf, ApiError, Unreachable, type Answer } from '../../api/client.ts'
+import { withLateTexts } from '../../i18n/index.ts'
 import { toldSentence } from '../../runs/budget.ts'
 import type { Times } from '../../runs/times.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { sizeOf } from '../../ui/FormField.tsx'
@@ -14,14 +16,14 @@ import { entriesOf, type Entry } from '../entries.ts'
 import { type AnswerMessage, isOver, type Part, partsOf, type PersonMessage, Talk, type TalkState, textOf } from '../talk.ts'
 import { problemWords, refusalWords, standingOf } from '../words.ts'
 import { AnswerText, spoken } from './AnswerText.tsx'
-import { ApprovalCard } from './ApprovalCard.tsx'
 import type { TalkPlace } from './Card.tsx'
 import { Composer } from './Composer.tsx'
-import { QuestionCard } from './QuestionCard.tsx'
 import { ToolLines } from './ToolLines.tsx'
 import { deedOf } from '../../inbox/words.ts'
 
 type Conversation = Answer<'conversations.get'>
+/** Loaded with the first thing that somebody is asked: most answers ask nothing. */
+const CARD = { path: 'chat/card', load: async () => (await withLateTexts(import('./AskedCard.tsx'))).AskedCard }
 
 /** The conversation as the Runtime tells it, as long as the page is open. */
 export function useTalk(area: string, conversation: string): { talk: Talk; state: TalkState } {
@@ -232,10 +234,8 @@ function Answered({ entry: { message, blocks, isFirst, isLast }, place, about, a
         {blocks.map((block, index) =>
           block.kind === 'text' ? (
             <AnswerText key={index} text={block.text} sources={partsOf(message, 'source')} isWritten={isWritten && index === blocks.length - 1} />
-          ) : block.asked.kind === 'approval' ? (
-            <ApprovalCard key={block.asked.id} place={place} asked={block.asked} tool={tools.find(({ call }) => call === block.asked.call)} times={times} />
           ) : (
-            <QuestionCard key={block.asked.id} place={place} asked={block.asked} times={times} />
+            <OpenPage key={block.asked.id} page={CARD} place={place} asked={block.asked} tool={tools.find(({ call }) => call === block.asked.call)} times={times} />
           ),
         )}
         {isLast && <HowItStands place={place} answer={message} about={about} talk={talk} times={times} />}

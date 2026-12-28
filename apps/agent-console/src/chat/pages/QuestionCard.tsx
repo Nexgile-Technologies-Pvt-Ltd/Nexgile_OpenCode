@@ -1,8 +1,8 @@
 /** A question in the middle of a conversation, with its form. It is the same one as in the inbox: the first answer that fits counts, wherever it was given. */
 import { fieldsOf } from '@nexgile/agent-spec/answers'
+import { Answered, Connect } from '../../inbox/pages/Answered.tsx'
 import { QuestionForm } from '../../inbox/pages/AnswerForm.tsx'
 import { TrueValues, Until } from '../../inbox/pages/parts.tsx'
-import { Answered, Connect } from '../../inbox/pages/QuestionPage.tsx'
 import { LongText, OutsideBox } from '../../inbox/pages/Values.tsx'
 import type { Question } from '../../inbox/words.ts'
 import { useAnswer, useConsole, useNow, useTexts, type Shown } from '../../state/console.tsx'
