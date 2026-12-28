@@ -2,6 +2,7 @@
  * Tells whoever follows a run, or the runs of an area, what happens there (OPN-2): each event of the record once, in its order, as `told.ts` shows
  * it to them. Nothing is kept for anybody: there is only the number of the last event, and what comes after it is read when they are ready for it.
  */
+import { pause } from '@nexgile/agent-runtime/clock'
 import type { PageEvent } from '@nexgile/agent-runtime/record'
 import { saidBy } from '@nexgile/agent-runtime/programs'
 import { FINAL_RUN_STATES, getNewsState, isDown, listRunNews, listRuns, type News, type NewsFilter, type NewsState, openAccessKeys, rolesInAreas, type RunState } from '@nexgile/agent-runtime/store'
@@ -53,7 +54,7 @@ function follow(runtime: Runtime, { area, run }: { area: string; run: string | n
         // the database is away: whoever follows stays, and hears everything afterwards
         if (!isAway) log.warn('stream_waits', errorWords(error))
         isAway = true
-        await clock.waitUntil(new Date(clock.now().getTime() + AGAIN_MS), closed.signal).catch(() => {})
+        await pause(clock, AGAIN_MS, closed.signal).catch(() => {})
         isMore = true
       }
     }
