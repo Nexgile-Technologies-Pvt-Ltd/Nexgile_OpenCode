@@ -5,13 +5,13 @@
  *   each choice, and the file says what the package format says.
  * - The same with the keyboard alone, and with nothing but a finger's width of screen (390 and 320 px), at twice the size, in both themes.
  * - No try yet, a slow answer, no answer, a value that was too long to be kept, a list of 1,000 entries, names that nobody would type.
- * - What is not put in yet is there again after a reload. A result that somebody else changed meanwhile is not overwritten in silence.
+ * - What is not put in yet is there again after a reload, after another page and after a session that ended. A second tab shows the same. A result that somebody else changed meanwhile is not overwritten in silence.
  * - Mistakes are said in the words of the check. By hand everything else can be written.
  * - A viewer changes nothing, another organisation finds nothing, and without the switch all is as before.
  */
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, signedInRequestContext, test } from '../support/fixtures.ts'
+import { expect, signInAs, signedInRequestContext, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { budgetCounts } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
@@ -333,6 +333,52 @@ test('what is not put in is there after a reload, and what a colleague changed i
   await expect(card(page, 'all')).toBeVisible()
   await expect(recipe(page)).toHaveCount(0)
   expect(await flowOf(page, org, project)).toContain('"part = number", "all"')
+})
+
+test('a session that ends, Back and Forward, and a second tab take nothing away', async ({ page: ofTheRun, org, browser }) => {
+  test.slow()
+  const project = await makeProject(ofTheRun.request, org, 'Price orders', withFlow(whole))
+  await triedBefore(ofTheRun, org, project)
+  const here = projectPath(org, project, { workflow: 'price-order', step: 'together' })
+  const both = (page: Page) => recipe(page).getByLabel(en('studio.reshape.merge.keeps.both'))
+  // a browser of its own: this test ends a session, and other tests act as the same person with the one that is kept for all of them
+  const context = await browser.newContext()
+  try {
+    const page = await context.newPage()
+    await signInAs(page, 'owner@acme.test', here, { fresh: true })
+    await card(page, 'all').locator('[data-change-result]').click()
+    await both(page).check()
+
+    // Another page and back
+    await page.goto(projectPath(org, project))
+    await page.goBack()
+    await expect(both(page)).toBeChecked()
+    await page.goForward()
+    await page.goBack()
+    await expect(both(page)).toBeChecked()
+
+    // The session ends while the form is open, and the same person signs in again
+    await context.clearCookies()
+    await page.reload()
+    await page.waitForURL(/sign-in/)
+    await signInAs(page, 'owner@acme.test', here, { fresh: true })
+    await expect(both(page)).toBeChecked()
+    await recipe(page).locator('[data-put-in]').click()
+    await expect(recipe(page)).toHaveCount(0)
+    await expect.poll(() => flowOf(page, org, project)).toContain('"part = number", "both"')
+
+    // The same page in a second tab shows the same, also after a change in the first one
+    const second = await context.newPage()
+    await second.goto(here)
+    await expect(card(second, 'all').locator('[data-outcome-count]')).toHaveAttribute('data-outcome-count', '3')
+    await card(page, 'all').locator('[data-change-result]').click()
+    await recipe(page).getByLabel(en('studio.reshape.merge.keeps.left')).check()
+    await recipe(page).locator('[data-put-in]').click()
+    await expect(card(second, 'all').locator('[data-outcome-count]')).toHaveAttribute('data-outcome-count', '4', { timeout: 30_000 })
+    expect((await flowOf(page, org, project)).match(/"part = number", "left"/g)).toHaveLength(1)
+  } finally {
+    await context.close()
+  }
 })
 
 test('what no form can say is written by hand, and a result gets another name there', async ({ page, org }) => {
