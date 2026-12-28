@@ -1397,6 +1397,13 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     batch: true,
   },
+  // LIB-1 (#2076): somebody who answered for agents left: to the Owners and Admins, once. How many agents, never which ones.
+  'studio.agents.nobody': {
+    category: 'agents',
+    owner: 'LIB-1',
+    payload: z.strictObject({ personName: Display.nullable(), count: z.number().int().positive() }),
+    defaults: { inApp: true, email: true },
+  },
 } as const satisfies Record<string, NotificationTypeSpec>
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES

@@ -13,6 +13,8 @@ export interface AgentSays {
   does: StudioAgentDoes
   tools: StudioAgentItem['tools']
   helpers: string[]
+  /** Its package has a harmless question for it, which a Runtime asks to see whether it answers (LIB-1). */
+  hasQuestion: boolean
 }
 
 const TITLE_CHARS = 200
@@ -46,6 +48,7 @@ export function agentSays(value: unknown): AgentSays | null {
     does: agent.mode === 'act' && tools.some(({ kind }) => kind === 'action') ? 'acts' : tools.length > 0 ? 'looks' : 'answers',
     tools: tools.slice(0, L.tools),
     helpers: list(team.helpers).map((helper) => text(record(helper).agent, NAME_CHARS)).filter(Boolean).slice(0, HELPERS),
+    hasQuestion: text(record(agent.sign_of_life).question, 1) !== '',
   }
 }
 

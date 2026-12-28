@@ -18,6 +18,8 @@ export interface ReleaseFacts {
   reasons: Looked['reasons'] | null
   /** The numbers that the organisation gave this package, the one that Runtimes have now first. */
   numbers: readonly ReleasedNumber[]
+  /** The agents of the package, and those for which nobody answers. Null: this organisation does not ask for it. */
+  owners: { nobody: readonly string[]; total: number } | null
   isPersonal: boolean
   /** How many people may approve a release and changed nothing in this one. */
   others: number
@@ -38,7 +40,7 @@ export function compareNumbers(a: string, b: string): number {
 /** In the order in which a page shows them. */
 export function needsFor(facts: ReleaseFacts, forTests: boolean): StudioReleaseNeed[] {
   if (forTests) return [checkNeed(facts, true), numberNeed(facts, true), keyNeed(facts)]
-  return [checkNeed(facts, false), mapNeed(facts), testsNeed(facts), numberNeed(facts, false), personNeed(facts), keyNeed(facts)]
+  return [checkNeed(facts, false), mapNeed(facts), testsNeed(facts), numberNeed(facts, false), ...ownersNeed(facts), personNeed(facts), keyNeed(facts)]
 }
 
 /** A request needs everything but the key, which only the signature needs. */
@@ -79,6 +81,14 @@ function numberNeed({ package: named, numbers, digest }: ReleaseFacts, forTests:
   if (taken) return need('taken', taken.digest === digest ? `${name} ${version} is released already.` : `${name} ${version} was released with other files, and a number stands for one set of files for ever. Write a new number into "agent-package.yaml".`)
   const highest = numbers.filter((one) => !one.forTests).reduce<string | null>((high, one) => (high === null || compareNumbers(one.version, high) > 0 ? one.version : high), null)
   return need('none', '', highest !== null && compareNumbers(version, highest) < 0 ? highest : null)
+}
+
+/** Only for the real work: a release for tests is a try, and an agent can get its owner after it. */
+function ownersNeed({ owners }: ReleaseFacts): StudioReleaseNeed[] {
+  if (!owners) return []
+  const { nobody, total } = owners
+  const message = nobody.length === 0 ? '' : `Nobody answers for ${nobody.length} of ${count(total, 'agent', 'agents')}: ${nobody.slice(0, 5).join(', ')}${nobody.length > 5 ? ' and others' : ''}. This organisation wants somebody for each one. Name them in the list of all agents.`
+  return [{ code: 'owners', ok: nobody.length === 0, message, waiting: nobody.slice(0, L.entries), left: nobody.length, total }]
 }
 
 function personNeed({ isPersonal, others, isApproved }: ReleaseFacts): StudioReleaseNeed {

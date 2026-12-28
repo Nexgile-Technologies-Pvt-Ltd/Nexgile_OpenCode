@@ -43,6 +43,7 @@ signed before all of it is there, and the server looks again at every step.
 | `map` | Every entry of the [business map](map-review.md) is approved, for exactly what its file says |
 | `tests` | There is a [test report](test-report.md) about exactly these files, it passes the rules of the report, and it is not older than the organisation allows |
 | `number` | The package has a number of three parts that no other files have. A number lower than the newest release is possible, and the page says so: 1.9.1 can come after 1.10.0 |
+| `owners` | For each agent of the package somebody [answers](agents-list.md). Only when an Owner or Admin wants it for the organisation (and while the switch `studio.gaps.lib` is on), and never for a release that is only for tests. `waiting` names the agents without one |
 | `second_person` | Somebody can approve it who changed nothing in it, or a second person has approved exactly these files already |
 | `key` | The organisation has a key. Only the signature needs it |
 

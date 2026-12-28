@@ -49,6 +49,7 @@ import { STUDIO_ROUTES } from './schemas/studio.ts'
 import { STUDIO_ASSISTANT_ROUTES } from './schemas/studio-assistant.ts'
 import { STUDIO_DOCUMENT_ROUTES } from './schemas/studio-documents.ts'
 import { STUDIO_AGENT_ROUTES } from './schemas/studio-agents.ts'
+import { STUDIO_REGISTRY_ROUTES } from './schemas/studio-registry.ts'
 import { STUDIO_PROGRESS_ROUTES } from './schemas/studio-progress.ts'
 import { STUDIO_STORE_ROUTES } from './schemas/studio-store.ts'
 import { STUDIO_TEXT_ROUTES } from './schemas/studio-texts.ts'
@@ -357,6 +358,7 @@ export const ROUTES = {
   ...STUDIO_STORE_ROUTES,
   ...STUDIO_TEXT_ROUTES,
   ...STUDIO_AGENT_ROUTES,
+  ...STUDIO_REGISTRY_ROUTES,
   ...STUDIO_PROGRESS_ROUTES,
   ...STUDIO_GIT_ROUTES,
   ...STUDIO_MAP_ROUTES,

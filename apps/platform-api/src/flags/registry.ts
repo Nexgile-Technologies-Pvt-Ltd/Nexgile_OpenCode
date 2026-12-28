@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, type FlagKey, type StudioGapsGroup } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, STUDIO_REGISTRY_ROUTES, type FlagKey, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -74,7 +74,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   opn: { about: 'Open for others: interfaces for programs, pipelines and agents of other makers.', routes: [] },
   flw: { about: 'Flows: new steps, new starts and new ways to repair a flow.', routes: [] },
   sbx: { about: 'Sealed box: code and a computer in a closed place.', routes: [] },
-  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects.', routes: [] },
+  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms.', routes: Object.keys(STUDIO_REGISTRY_ROUTES) },
   mem: { about: 'Memory: what agents remember, and the pages that show it.', routes: [] },
   hst: { about: 'Hosted Runtime: a first try on a Runtime that nobody has to install.', routes: [] },
 }

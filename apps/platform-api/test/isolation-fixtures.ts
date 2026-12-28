@@ -3778,6 +3778,35 @@ function studioTextFixture(request: { ofVersion?: true; ofProject?: true; body?:
   }
 }
 
+/** LIB-1: a fixture of a route of what A noted about its agents: one of a project in a folder with a tag and a role, and one of another platform. */
+function studioRegistryFixture(request: (ids: { folderId: string; outsideId: string; projectId: string; folder: string }) => { params?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: true } = () => ({ namesNothing: true })): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [folderId, outsideId, folder] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `a-secret-folder-${++n}`]
+      const { userId } = ctx.members.A.editor
+      const words = ['a secret tag of A', 'a secret role of A', `a-secret-platform-${n}`, 'a secret purpose of A']
+      // Every route makes one for each role and pass, which is more than an organisation may have: those of long ago go
+      await ctx.world.t.admin`delete from studio_registry_folders where org_id = ${A(ctx)} and id not in (select id from studio_registry_folders where org_id = ${A(ctx)} order by id desc limit 20)`
+      await ctx.world.t.admin`delete from studio_registry_outside where org_id = ${A(ctx)} and id not in (select id from studio_registry_outside where org_id = ${A(ctx)} order by id desc limit 20)`
+      await ctx.world.t.admin`insert into studio_registry_folders (id, org_id, name, name_key, created_by) values (${folderId}, ${A(ctx)}, ${folder}, ${folder}, ${userId})`
+      await ctx.world.t.admin`
+        insert into studio_registry_notes (org_id, project_id, agent, folder_id, owner_role, tags, changed_by, changed_at)
+        values (${A(ctx)}, ${p.projectId}, 'secret-of-a', ${folderId}, ${words[1]!}, array[${words[0]!}], ${userId}, now())`
+      await ctx.world.t.admin`
+        insert into studio_registry_outside (id, org_id, name, platform, purpose, does, sees, folder_id, tags, created_by, created_at, changed_by, changed_at)
+        values (${outsideId}, ${A(ctx)}, ${`outside ${folder}`}, ${words[2]!}, ${words[3]!}, 'answers', 'nothing', ${folderId}, array[${words[0]!}], ${userId}, now(), ${userId}, now())`
+      const make = (orgId: string): FixtureRequest => {
+        const { params, namesNothing: _, ...rest } = request({ folderId, outsideId, projectId: p.projectId, folder })
+        return { params: { orgId, ...params }, ...rest }
+      }
+      const { namesNothing } = request({ folderId, outsideId, projectId: p.projectId, folder })
+      return { input: make(A(ctx)), ids: [...p.ids, folderId, outsideId, folder, ...words], ...(!namesNothing && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+const OUTSIDE_BY_B = { name: 'By B', platform: 'p', purpose: 'x', does: 'answers', sees: 'nothing' }
+
 /** EVL-4: a fixture of a route of a set of settled cases in a project of A. The one case in it is locked. */
 function studioTestsFixture(request: { ofCase?: true; ofSet?: true; query?: Record<string, string>; body?: unknown } = {}): IsolationFixture {
   return {
@@ -6346,6 +6375,35 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx) } }, ids: p.ids }
     },
   },
+  // LIB-1: who answers for them, their folders and tags, and those of other platforms
+  'studio.registry.list': studioRegistryFixture(),
+  'studio.registry.csv': studioRegistryFixture(),
+  'studio.registry.agent': studioRegistryFixture(({ projectId }) => ({ params: { projectId, agent: 'secret-of-a' } })),
+  'studio.registry.note': studioRegistryFixture(({ projectId }) => ({ body: { agents: [{ projectId, agent: 'secret-of-a', revision: 1 }], addTags: ['by B'] } })),
+  'studio.registry.makeFolder': studioRegistryFixture(() => ({ namesNothing: true, body: { name: `By B ${++n}` } })),
+  'studio.registry.renameFolder': studioRegistryFixture(({ folderId, folder }) => ({ params: { folderId }, body: { name: `By B ${++n}`, before: folder } })),
+  'studio.registry.deleteFolder': studioRegistryFixture(({ folderId }) => ({ params: { folderId } })),
+  'studio.registry.addOutside': studioRegistryFixture(() => ({ namesNothing: true, body: OUTSIDE_BY_B })),
+  'studio.registry.outside': studioRegistryFixture(({ outsideId }) => ({ params: { outsideId } })),
+  'studio.registry.changeOutside': studioRegistryFixture(({ outsideId }) => ({ params: { outsideId }, body: { ...OUTSIDE_BY_B, revision: 1 } })),
+  'studio.registry.deleteOutside': studioRegistryFixture(({ outsideId }) => ({ params: { outsideId } })),
+  'studio.registry.readCard': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { card: '{"name":"By B","url":"https://b.example.test"}' } }, ids: [] }) },
+  'studio.registry.views': {
+    setup: async (ctx) => {
+      const [id, name] = [Bun.randomUUIDv7(), `a-secret-view-${++n}`]
+      for (const { userId } of Object.values(ctx.members.A)) await ctx.world.t.admin`insert into studio_registry_views (id, org_id, user_id, name, name_key, query, created_at) values (${Bun.randomUUIDv7()}, ${A(ctx)}, ${userId}, ${name}, ${name}, '{}', now())`
+      return { input: { params: { orgId: A(ctx) } }, ids: [id, name] }
+    },
+  },
+  'studio.registry.keepView': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'By B', filters: {}, again: true } }, ids: [] }) },
+  'studio.registry.deleteView': {
+    setup: async (ctx) => {
+      const [id, name] = [Bun.randomUUIDv7(), `a-secret-view-${++n}`]
+      await ctx.world.t.admin`insert into studio_registry_views (id, org_id, user_id, name, name_key, query, created_at) values (${id}, ${A(ctx)}, ${ctx.members.A.viewer.userId}, ${name}, ${name}, '{}', now())`
+      return { input: { params: { orgId: A(ctx), viewId: id } }, ids: [id, name], mixed: { params: { orgId: B(ctx), viewId: id } } }
+    },
+  },
+  'studio.registry.settings': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { ownersNeeded: false } }, ids: [] }) },
   // the five steps of each project
   'studio.progress.list': {
     setup: async (ctx) => {

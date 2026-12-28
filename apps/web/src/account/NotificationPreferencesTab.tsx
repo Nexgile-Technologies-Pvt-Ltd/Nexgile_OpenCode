@@ -13,7 +13,7 @@
  */
 import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NOTIFICATION_TYPES_PUBLIC } from '@nexgile/platform-client'
+import { NOTIFICATION_TYPES_PUBLIC, type FlagKey } from '@nexgile/platform-client'
 import { Bell, Building2, Layers, Monitor, UserRound } from 'lucide-react'
 import { ChoiceMenu } from '../shell/ChoiceMenu'
 import { SecondaryButton } from '../pages/page-parts'
@@ -31,14 +31,14 @@ import { hasOwnRows, hasSwitch, PreferencesStore, switchValue, typesByCategory, 
 const EVERY_ORG = 'all'
 const SAVED_MS = 2000
 
-/** Studio is opened for one organisation at a time (`studio.enabled`): where none of these has it, nothing here speaks of it. */
-function useStudioIn(orgIds: readonly string[]): boolean {
+/** Studio, and each new part of it, is opened for one organisation at a time: where none of these has it, nothing here speaks of it. */
+function useStudioIn(orgIds: readonly string[], ...keys: FlagKey[]): boolean {
   useSyncExternalStore(flagsStore.subscribe, flagsStore.snapshot, flagsStore.snapshot)
   const asked = orgIds.join()
   useEffect(() => {
     for (const orgId of asked.split(',')) if (orgId && !flagsStore.hasAnswer(orgId)) void flagsStore.load(orgId)
   }, [asked])
-  return orgIds.some(orgId => flagsStore.isSetOn(orgId, 'studio.enabled'))
+  return orgIds.some(orgId => ['studio.enabled' as const, ...keys].every(key => flagsStore.isSetOn(orgId, key)))
 }
 
 const FAILED_KEYS = {
@@ -105,8 +105,10 @@ export default function NotificationPreferencesTab() {
   const wording = spaceWording(space)
   // and without the types a personal space is never sent (a new member, single sign-on, the space's own deletion)
   const personal = space?.personal === true
-  const studio = useStudioIn(scoped ? [scoped.orgId] : memberships.map(m => m.orgId))
-  const groups = useMemo(() => typesByCategory(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, studio })), [personal, studio])
+  const spaces = scoped ? [scoped.orgId] : memberships.map(m => m.orgId)
+  const studio = useStudioIn(spaces)
+  const studioLib = useStudioIn(spaces, 'studio.gaps.lib')
+  const groups = useMemo(() => typesByCategory(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, studio, studioLib })), [personal, studio, studioLib])
 
   const change = (info: NotificationTypeInfo, channel: PreferenceChannel, enabled: boolean) => store.set({ orgId, type: info.type, channel, enabled }, info)
 

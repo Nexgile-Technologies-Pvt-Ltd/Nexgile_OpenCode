@@ -3,7 +3,8 @@
  * `studio-versions.json`: when, in which project, and the sentence they wrote; and what they decided about the entries of business maps,
  * `studio-decisions.json` (ONT-6); and in which settled cases they said who was right, `studio-test-decisions.json` (EVL-4), without the
  * cases; what they did with releases, `studio-releases.json` (STU-8); and what they put in the app store or decided about it,
- * `studio-store.json` (#1775); and the versions of shared texts that they wrote, `studio-texts.json` (#1771), each with their words about it. The files, the entries, the cases and the
+ * `studio-store.json` (#1775); and the versions of shared texts that they wrote, `studio-texts.json` (#1771), each with their words about it; and
+ * the agents that they answer for with the lists of agents that they keep, `studio-agents.json` (LIB-1). The files, the entries, the cases and the
  * reports belong to the organisation, whose export has them (privacy/export-studio-tables.ts).
  *
  * The chats with the assistant (STU-3) are for their own person only, so this export alone has them (`studio-chats.json`), and they go
@@ -73,6 +74,12 @@ interface TextRow {
   note: string
 }
 
+interface AgentsRow {
+  org_id: string
+  answers_for: Array<{ projectId: string; agent: string } | { outsideId: string; name: string }>
+  views: Array<{ name: string; filters: unknown; createdAt: string }>
+}
+
 interface StoreStepRow {
   org_id: string
   entry_id: string
@@ -107,6 +114,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   const releases: ReleaseStepRow[] = []
   const store: StoreStepRow[] = []
   const texts: TextRow[] = []
+  const agents: AgentsRow[] = []
   const chats: Array<Record<string, unknown>> = []
   for (const { org_id } of orgs) {
     versions.push(
@@ -161,6 +169,18 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
+    agents.push(
+      ...(await ctx.db.withOrg(
+        org_id,
+        (tx) => tx.named('studio.export_agents')<AgentsRow>`
+          select * from (select ${tx.orgId}::uuid as org_id,
+            coalesce((select jsonb_agg(jsonb_build_object('projectId', project_id, 'agent', agent) order by project_id, agent) from studio_registry_notes where org_id = ${tx.orgId} and owner_id = ${ctx.userId}), '[]')
+              || coalesce((select jsonb_agg(jsonb_build_object('outsideId', id, 'name', name) order by id) from studio_registry_outside where org_id = ${tx.orgId} and owner_id = ${ctx.userId}), '[]') as answers_for,
+            coalesce((select jsonb_agg(jsonb_build_object('name', name, 'filters', query, 'createdAt', created_at) order by created_at, id) from studio_registry_views where org_id = ${tx.orgId} and user_id = ${ctx.userId}), '[]') as views) a
+          where answers_for <> '[]' or views <> '[]'`,
+        { name: 'studio.export', userId: ctx.userId },
+      )),
+    )
     store.push(
       ...(await ctx.db.withOrg(
         org_id,
@@ -203,6 +223,11 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
     texts.map((r) => ({ orgId: r.org_id, textId: r.text_id, title: r.title, version: r.version, at: new Date(r.written_at).toISOString(), words: r.note })),
   )
   ctx.count('studioTexts', texts.length)
+  ctx.archive.addRedactedJson(
+    'studio-agents.json',
+    agents.map((r) => ({ orgId: r.org_id, answersFor: r.answers_for, views: r.views.map((view) => ({ ...view, createdAt: new Date(view.createdAt).toISOString() })) })),
+  )
+  ctx.count('studioAgents', agents.reduce((sum, r) => sum + r.answers_for.length + r.views.length, 0))
   ctx.archive.addRedactedJson('studio-chats.json', chats)
   ctx.count('studioChats', chats.length)
 }

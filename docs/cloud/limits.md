@@ -1521,6 +1521,22 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.projects.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.list` (GET /api/v1/orgs/:orgId/studio/projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.update` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
+| `studio.registry.addOutside` (POST /api/v1/orgs/:orgId/studio/registry/outside) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.agent` (GET /api/v1/orgs/:orgId/studio/registry/agents/:projectId/:agent) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.changeOutside` (PATCH /api/v1/orgs/:orgId/studio/registry/outside/:outsideId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.csv` (GET /api/v1/orgs/:orgId/studio/registry/csv) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.deleteFolder` (DELETE /api/v1/orgs/:orgId/studio/registry/folders/:folderId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.deleteOutside` (DELETE /api/v1/orgs/:orgId/studio/registry/outside/:outsideId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.deleteView` (DELETE /api/v1/orgs/:orgId/studio/registry/views/:viewId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.keepView` (POST /api/v1/orgs/:orgId/studio/registry/views) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.list` (GET /api/v1/orgs/:orgId/studio/registry) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.makeFolder` (POST /api/v1/orgs/:orgId/studio/registry/folders) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.note` (POST /api/v1/orgs/:orgId/studio/registry/notes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.outside` (GET /api/v1/orgs/:orgId/studio/registry/outside/:outsideId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.readCard` (POST /api/v1/orgs/:orgId/studio/registry/card) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.renameFolder` (PATCH /api/v1/orgs/:orgId/studio/registry/folders/:folderId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.settings` (PUT /api/v1/orgs/:orgId/studio/registry/settings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
+| `studio.registry.views` (GET /api/v1/orgs/:orgId/studio/registry/views) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-1 |
 | `studio.releases.addReport` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/test-reports) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.allow` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/test-reports/:reportId/exceptions) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.approve` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/approve) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
@@ -1841,6 +1857,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.map.decide` | request | 2 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.map.drafts` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.projects.create` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
+| A request body of `studio.registry.note` | request | 512 KiB | — | 413 `payload_too_large` | LIB-1 |
+| A request body of `studio.registry.readCard` | request | 512 KiB | — | 413 `payload_too_large` | LIB-1 |
 | A request body of `studio.releases.addReport` | request | 15 MiB | — | 413 `payload_too_large` | STU-8 |
 | A request body of `studio.tests.keepPast` | request | 15 MiB | — | 413 `payload_too_large` | EVL-4 |
 | A request body of `studio.tests.lookPast` | request | 15 MiB | — | 413 `payload_too_large` | EVL-4 |
@@ -2733,6 +2751,14 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Sign-in before a person approves or signs a release, makes a signing key or allows an exception | person | not older than 15 minutes | — | 401 `reauth_required` | STU-8 |
 | Days that a test report counts at most, when an organisation says so, and that an exception from a rule of the tests lasts | organisation; exception | 1 to 3,650; 366 | — | 400 `validation_failed` | STU-8 |
 | Agents that the list of all agents looks at | organisation | 10,000 | — | those of the projects that changed last are in it, and the page says that there are more | #1770 |
+| Agents that one request puts into a folder, gives a tag or somebody who answers for them, and agents on one page of the list | request | 1,000 and 50 | — | 400 `validation_failed`; the page says where the next one begins | LIB-1 |
+| Folders for agents | organisation | 200 | — | 422 `limit_reached` (`details.limit`: `studio_registry_folders`) | LIB-1 |
+| Tags of an agent, and the characters of one | agent | 20 and 60 | — | 422 `limit_reached` (`details.limit`: `studio_agent_tags`); 400 `validation_failed` for the characters | LIB-1 |
+| Agents of other platforms | organisation | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_registry_outside`) | LIB-1 |
+| The card of an agent of another platform, and the skills in it that are kept | card | 256 KiB and 100 | — | 400 `validation_failed` (`details.reason`: `too_large`); the other skills are left out | LIB-1 |
+| Asking an agent of another platform for its card | agent | 1 | 1 hour | the next one waits | LIB-1 |
+| Lists of agents that a person keeps | person and organisation | 50 | — | 422 `limit_reached` (`details.limit`: `studio_registry_views`) | LIB-1 |
+| Choices that a filter of the list offers | answer | 300 | — | those with the most agents are offered | LIB-1 |
 | Projects in the app store, those that were taken out too | organisation | 200 | — | 422 `limit_reached` (`details.limit`: `studio_store_entries`) | #1775 |
 | What all versions in the app store have together | organisation | 500 MiB | — | 422 `limit_reached` (`details.limit`: `studio_store_bytes`) | #1775 |
 | Approved versions of a project in the app store that are kept | project in the store | 30 | — | the oldest one goes. What was made from it stays, and nobody can compare it with a newer one | #1775 |

@@ -33,7 +33,7 @@ const GZIP = 'application/gzip'
 
 export function studioReleaseHandlers(deps: AppDeps): Handlers<typeof STUDIO_RELEASE_ROUTES> {
   const env: ReleaseEnv = {
-    audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db), notifier: deps.notifier,
+    audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db), notifier: deps.notifier, namesOwners: (orgId) => deps.flags.isEnabled('studio.gaps.lib', { orgId }),
     encryptForOrg: (tx, c, plaintext) => deps.keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => deps.keys.decryptForOrg(tx, c, value),
   }
   const who = (ctx: RequestContext): ReleaseActor => ({ ...actorOf(ctx), role: orgScope(ctx).role, studioApprover: orgScope(ctx).studioApprover })

@@ -172,7 +172,7 @@ export type StudioTestRun = z.infer<typeof StudioTestRun>
 // ── what a release needs ─────────────────────────────────────────────────────
 
 /** In the order in which a page shows them. `key` is needed for the signature and not for a request. */
-export const STUDIO_RELEASE_NEEDS = ['check', 'map', 'tests', 'number', 'second_person', 'key'] as const
+export const STUDIO_RELEASE_NEEDS = ['check', 'map', 'tests', 'number', 'owners', 'second_person', 'key'] as const
 export type StudioReleaseNeedCode = (typeof STUDIO_RELEASE_NEEDS)[number]
 
 const need = <C extends StudioReleaseNeedCode, T extends z.ZodRawShape>(code: C, more: T) =>
@@ -195,6 +195,11 @@ export const StudioReleaseNeed = z.discriminatedUnion('code', [
    * Two projects may do that, and whoever approves has to know it. `project`: its title, null when the project is deleted.
    */
   need('number', { problem: z.enum(['none', 'taken', 'draft', 'missing']), lowerThan: PackageVersion.nullable(), elsewhere: z.strictObject({ version: PackageVersion, project: z.string().nullable() }).nullable() }),
+  /**
+   * Somebody answers for each agent of the package (docs/agents/agents-list.md). Only where the organisation wants that (LIB-1): else it is not
+   * in the list. `waiting`: the agents for which nobody answers, the first ones.
+   */
+  need('owners', { waiting: z.array(z.string()).max(L.entries), left: Count, total: Count }),
   /** Somebody may approve it who changed nothing since the last release. `people`: how many there are. */
   need('second_person', { people: Count }),
   /** The organisation has a key to sign with. */

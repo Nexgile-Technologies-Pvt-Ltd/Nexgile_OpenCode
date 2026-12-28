@@ -1738,6 +1738,12 @@ The base tables:
   hangs on a file or a document ask a function, `private_file_shut` or `private_document_shut`, which PostgreSQL does not
   plan again for each table a statement names. An organisation where nobody has a private area gets its lists as fast as
   before 0429.
+- `0441_studio_registry.sql` (LIB-1, [All agents](../agents/agents-list.md)) adds six tables on the tenant convention. `studio_registry_notes`:
+  who answers for an agent of a project, its folder and its tags; only for agents about which somebody noted something.
+  `studio_registry_folders`: the folders. `studio_registry_outside`: the agents that run on other platforms, with the public card of each and
+  whether its address answers. `studio_registry_views`: the filters that a person keeps, for themselves. `studio_runtime_agent_numbers` and
+  `studio_runtime_agents`: runs and cost of each agent for each day and area, when it worked last and whether it answers, as the Runtime tells
+  it. `studio_release_settings.owners_needed`: a release needs somebody who answers for each agent. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

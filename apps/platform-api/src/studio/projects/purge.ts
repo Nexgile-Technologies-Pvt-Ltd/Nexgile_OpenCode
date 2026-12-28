@@ -137,6 +137,12 @@ export const PARTS: readonly Part[] = [
         select ctid from studio_files where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_registry_notes', rows: 1_000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_notes')`
+      delete from studio_registry_notes where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_registry_notes where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_versions', rows: 1_000,
     go: (tx, id, rows) => tx.named('studio.projects.purge_versions')`
       delete from studio_versions where org_id = ${tx.orgId} and ctid = any(array(
@@ -191,6 +197,21 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
     table: 'studio_runtime_numbers', rows: 2_000,
     go: (tx, rows) => tx.named('studio.org.purge_runtime_numbers')`
       delete from studio_runtime_numbers where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_runtime_numbers where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_runtime_agent_numbers', rows: 2_000,
+    go: (tx, rows) => tx.named('studio.org.purge_runtime_agent_numbers')`
+      delete from studio_runtime_agent_numbers where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_runtime_agent_numbers where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_runtime_agents', rows: 2_000,
+    go: (tx, rows) => tx.named('studio.org.purge_runtime_agents')`
+      delete from studio_runtime_agents where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_runtime_agents where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_registry_outside', rows: 200,
+    go: (tx, rows) => tx.named('studio.org.purge_outside_agents')`
+      delete from studio_registry_outside where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_registry_outside where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
     table: 'studio_runtime_nonces', rows: 2_000,

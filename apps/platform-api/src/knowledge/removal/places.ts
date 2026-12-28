@@ -461,6 +461,15 @@ export const SCANS: readonly Scan[] = [
       where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
   },
   {
+    // LIB-1: what people wrote about an agent of another platform, and what its card says
+    kind: 'studio_outside_agent',
+    tables: ['studio_registry_outside'],
+    rows: 100,
+    read: (tx, after, limit) => tx.named('knowledge.places.studio_outside_agents')<ScanRow>`
+      select o.id::text as id, o.id::text as object, null::uuid as "projectId", null::uuid as "documentId", jsonb_build_array(o.name, o.platform, o.purpose, o.sees, o.card) as text
+      from studio_registry_outside o where o.org_id = ${tx.orgId} and o.id > ${after}::uuid order by o.id limit ${limit}`,
+  },
+  {
     kind: 'project_request',
     tables: ['project_requests'],
     rows: 200,

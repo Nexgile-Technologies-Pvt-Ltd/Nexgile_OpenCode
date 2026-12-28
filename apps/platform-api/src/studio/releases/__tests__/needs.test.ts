@@ -5,7 +5,7 @@ import { compareNumbers, missingFor, needsFor, type ReleaseFacts } from '../need
 const digest = 'a'.repeat(64)
 const finding = (file: string) => ({ code: 'WRITE_NOT_APPROVED', severity: 'error' as const, file, path: ['state'], message: 'This action is a draft.', fix: 'Let its owner approve it.' })
 const READY: ReleaseFacts = {
-  digest, package: { name: 'refund', version: '1.4.0' }, errors: 0, findings: [], warnings: 0, warned: [], notApproved: [], map: { approved: ['ontology/rules/one.yaml'], notApproved: [] }, reasons: [], numbers: [], isPersonal: false, others: 1, isApproved: false, hasKey: true,
+  digest, package: { name: 'refund', version: '1.4.0' }, errors: 0, findings: [], warnings: 0, warned: [], notApproved: [], map: { approved: ['ontology/rules/one.yaml'], notApproved: [] }, reasons: [], numbers: [], owners: { nobody: [], total: 2 }, isPersonal: false, others: 1, isApproved: false, hasKey: true,
 }
 const needs = (change: Partial<ReleaseFacts> = {}, forTests = false) => needsFor({ ...READY, ...change }, forTests)
 const missing = (change: Partial<ReleaseFacts>, forTests = false) => needs(change, forTests).filter(({ ok }) => !ok).map((need) => (StudioReleaseNeed.parse(need), expect(need.message).toMatch(/\.$/), need.code))
@@ -33,11 +33,24 @@ describe('what a release needs', () => {
     expect(missing({ reasons: null })).toEqual(['tests'])
     expect(missing({ reasons: [{ code: 'failed', message: 'The tests do not allow a release.' }] })).toEqual(['tests'])
     expect(missing({ package: null })).toEqual(['number'])
+    expect(missing({ owners: { nobody: ['booker'], total: 2 } })).toEqual(['owners'])
     expect(missing({ others: 0 })).toEqual(['second_person'])
     // it stays approved when whoever did it has gone
     expect(missing({ others: 0, isApproved: true })).toEqual([])
     expect(missing({ isPersonal: true })).toEqual(['second_person'])
     expect(missing({ hasKey: false })).toEqual(['key'])
+  })
+
+  test('somebody has to answer for each agent only where the organisation wants it', () => {
+    const owners = (of: ReleaseFacts['owners'], forTests = false) => needs({ owners: of }, forTests).find(({ code }) => code === 'owners')
+    expect(owners(null)).toBeUndefined()
+    expect(owners({ nobody: ['booker'], total: 1 }, true)).toBeUndefined()
+    expect(owners({ nobody: [], total: 0 })).toMatchObject({ ok: true, message: '', waiting: [], left: 0, total: 0 })
+    // the first ones are named, and all of them counted
+    const many = Array.from({ length: 1_000 }, (_, n) => `agent-${n}`)
+    const need = owners({ nobody: many, total: 1_000 })
+    expect(StudioReleaseNeed.parse(need)).toMatchObject({ ok: false, left: 1_000, total: 1_000 })
+    expect(need!.message.length).toBeLessThan(1_000)
   })
 
   test('for tests nobody has to approve, and no report is asked for', () => {

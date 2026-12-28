@@ -1214,6 +1214,18 @@
   "studio_projects": {
     "optional": true
   },
+  "studio_registry_folders": {
+    "optional": true
+  },
+  "studio_registry_notes": {
+    "optional": true
+  },
+  "studio_registry_outside": {
+    "optional": true
+  },
+  "studio_registry_views": {
+    "optional": true
+  },
   "studio_release_files": {
     "optional": true
   },
@@ -1221,6 +1233,12 @@
     "optional": true
   },
   "studio_releases": {
+    "optional": true
+  },
+  "studio_runtime_agent_numbers": {
+    "optional": true
+  },
+  "studio_runtime_agents": {
     "optional": true
   },
   "studio_runtime_nonces": {

@@ -8,16 +8,19 @@ import { ShellLink } from '../../shell/ShellLink'
 import { FindingLine } from '../canvas/Findings'
 import { InCode } from '../canvas/in-code'
 import { LINK } from '../changes/parts'
-import { studioProjectPath, studioRuntimesPath } from '../paths'
+import { studioAgentsPath, studioProjectPath, studioRuntimesPath } from '../paths'
 import { SUMMARY } from './parts'
 import { elsewhereWords } from './words'
 import './release.css'
 
 const TITLES: Readonly<Record<StudioReleaseNeed['code'], string>> = {
   check: 'studio.releases.need.check.title', map: 'studio.releases.need.map.title', tests: 'studio.releases.need.tests.title',
-  number: 'studio.releases.need.number.title', second_person: 'studio.releases.need.person.title', key: 'studio.releases.need.key.title',
+  number: 'studio.releases.need.number.title', owners: 'studio.releases.need.owners.title', second_person: 'studio.releases.need.person.title', key: 'studio.releases.need.key.title',
 }
 const NUMBERS = { none: 'studio.releases.need.number.ok', taken: 'studio.releases.need.number.taken', draft: 'studio.releases.need.number.draft', missing: 'studio.releases.need.number.missing' } as const
+
+/** So many agents without somebody who answers for them are named. */
+const NAMED = 5
 
 export interface NeedsProps {
   needs: readonly StudioReleaseNeed[]
@@ -51,6 +54,8 @@ function More({ need, orgSlug, projectId, keyHref }: { need: StudioReleaseNeed }
       return need.reasons.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1" data-need-reasons="">{need.reasons.map(({ message }, index) => <li key={index} dir="auto" className="min-w-0 wrap-anywhere">{message}</li>)}</ul>
     case 'number':
       return link(studioProjectPath(orgSlug, projectId, 'code', { file: 'agent-package.yaml' }), t('studio.releases.need.number.link'), 'number')
+    case 'owners':
+      return link(studioAgentsPath(orgSlug, { project: projectId, owner: 'nobody' }), t('studio.releases.need.owners.link'), 'owners')
     case 'second_person':
       return null
     case 'key':
@@ -93,6 +98,10 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, keyHref, w
         const { name = '', version = '' } = named ?? {}
         return `${t(NUMBERS[need.problem], { name, version, without: version.replace(/[-+].*$/, '') })}${need.lowerThan === null ? '' : ` ${t('studio.releases.need.number.lower', { version: need.lowerThan })}`}`
       }
+      case 'owners':
+        return need.ok
+          ? need.total === 0 ? t('studio.releases.need.owners.none') : t('studio.releases.need.owners.ok', { count: need.total, number: formatNumber(need.total) })
+          : t('studio.releases.need.owners.missing', { count: need.left, number: formatNumber(need.left), all: formatNumber(need.total), names: formatList(need.waiting.slice(0, NAMED)) })
       case 'second_person':
         // approved already, and it stays so when whoever could have done it has left
         return need.ok && need.people === 0 ? t('studio.releases.need.person.done') : need.ok ? t('studio.releases.need.person.ok', { count: need.people, number: formatNumber(need.people) }) : t(isPersonal ? 'studio.releases.need.person.alone' : 'studio.releases.need.person.missing')

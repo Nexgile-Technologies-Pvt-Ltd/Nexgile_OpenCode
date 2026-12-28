@@ -6627,6 +6627,43 @@ export const AUDIT_ACTIONS = {
     description: 'A person took a shared text into a project, or its newer version (`number`) in place of an older one (`from`). `version`: that of the project. `agents`: how many of its agents read the text from now on and did not before.',
     sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', from: 1, number: 2, version: 9, agents: 1 },
   },
+  // LIB-1: what people note about agents (ids and numbers; never a name of a folder, a tag, a role or an address)
+  'studio.registry.noted': {
+    targetType: 'studio_registry',
+    details: z.strictObject({ agents: Count, projects: z.array(Uuid).max(20), what: z.array(z.enum(['folder', 'owner', 'tags'])).max(3), owner: z.enum(['nobody', 'person', 'role']).optional(), ownerId: Uuid.optional() }),
+    description: 'A person put agents into a folder, changed their tags, or said who answers for them. `agents`: how many are different now. `projects`: those that they belong to, at most 20. `ownerId`: the member who answers for them now.',
+    sample: { agents: 3, projects: ['01934f5e-7a1b-7c3d-8e9f-000000000f02'], what: ['owner'], owner: 'person', ownerId: '01934f5e-7a1b-7c3d-8e9f-000000000f03' },
+  },
+  'studio.registry.folder_changed': {
+    targetType: 'studio_registry',
+    details: z.strictObject({ folderId: Uuid, change: z.enum(['made', 'renamed', 'deleted']), agents: Count }),
+    description: 'A person made a folder for agents, gave it another name, or deleted it. `agents`: how many lay in a deleted one, and are in no folder now.',
+    sample: { folderId: '01934f5e-7a1b-7c3d-8e9f-000000000f04', change: 'deleted', agents: 12 },
+  },
+  'studio.registry.outside_changed': {
+    targetType: 'studio_registry',
+    details: z.strictObject({ outsideId: Uuid, change: z.enum(['added', 'changed', 'deleted']), hasCard: z.boolean() }),
+    description: 'A person added an agent of another platform to the list of agents, changed what is written about it, or took it out. `hasCard`: Studio asks for its card each hour.',
+    sample: { outsideId: '01934f5e-7a1b-7c3d-8e9f-000000000f05', change: 'added', hasCard: true },
+  },
+  'studio.registry.owner_left': {
+    targetType: 'studio_registry',
+    details: z.strictObject({ userId: Uuid, agents: Count }),
+    description: 'A person who answered for agents is no member any more, so nobody answers for these agents now.',
+    sample: { userId: '01934f5e-7a1b-7c3d-8e9f-000000000f03', agents: 4 },
+  },
+  'studio.registry.settings_changed': {
+    targetType: 'studio_registry',
+    details: z.strictObject({ ownersNeeded: z.boolean() }),
+    description: 'An Owner or Admin decided whether a release for the real work needs somebody who answers for each of its agents.',
+    sample: { ownersNeeded: true },
+  },
+  'studio.registry.exported': {
+    targetType: 'studio_registry',
+    details: z.strictObject({ agents: Count }),
+    description: 'A person saved the list of agents as a file. `agents`: how many are in it.',
+    sample: { agents: 214 },
+  },
   // STU-3: ids, counts and cost, and never a word of the chat or of a file
   'studio.assistant.answered': {
     targetType: 'studio_project',

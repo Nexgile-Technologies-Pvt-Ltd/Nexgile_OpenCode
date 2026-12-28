@@ -9,6 +9,8 @@ export interface ReleaseEnv extends StudioEnv {
   encryptForOrg: EncryptForOrg
   decryptForOrg: DecryptForOrg
   notifier: Notifier
+  /** Whether the organisation can say who answers for its agents (`studio.gaps.lib`): without it no release asks for that. */
+  namesOwners: (orgId: string) => boolean
 }
 
 /** 409 of a step of a release. The page reads the reason, and shows what is there now. */

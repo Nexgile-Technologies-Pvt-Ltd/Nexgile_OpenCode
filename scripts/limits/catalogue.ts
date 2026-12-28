@@ -189,6 +189,7 @@ import {
   STUDIO_RELEASE_LIMITS,
   STUDIO_RUNTIME_LIMITS,
   STUDIO_AGENTS_LIMITS,
+  STUDIO_REGISTRY_LIMITS,
   STUDIO_STORE_LIMITS,
   STUDIO_TEXT_LIMITS,
   STUDIO_TEST_RUNTIME_LIMITS,
@@ -526,6 +527,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.store.*', '#1775'],
   ['studio.texts.*', '#1771'],
   ['studio.agents.*', '#1770'],
+  ['studio.registry.*', 'LIB-1'],
   ['studio.tests.*', 'EVL-4'],
   ['studio.tries.*', 'STU-10'],
   ['studio.releases.*', 'STU-8'],
@@ -1863,6 +1865,7 @@ function studioArea(): LimitArea {
   const a = STUDIO_ASSISTANT_LIMITS
   const e = STUDIO_RELEASE_LIMITS
   const o = STUDIO_STORE_LIMITS
+  const y = STUDIO_REGISTRY_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-2' })
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   const files = '400 `validation_failed` naming each file'
@@ -1908,6 +1911,14 @@ function studioArea(): LimitArea {
       { what: 'Sign-in before a person approves or signs a release, makes a signing key or allows an exception', key: 'person', limit: `not older than ${num(e.recentMinutes)} minutes`, window: '—', over: '401 `reauth_required`', owner: 'STU-8' },
       { what: 'Days that a test report counts at most, when an organisation says so, and that an exception from a rule of the tests lasts', key: 'organisation; exception', limit: `1 to ${num(e.reportDays)}; ${num(e.exceptionDays)}`, window: '—', over: '400 `validation_failed`', owner: 'STU-8' },
       { what: 'Agents that the list of all agents looks at', key: 'organisation', limit: num(STUDIO_AGENTS_LIMITS.looked), window: '—', over: 'those of the projects that changed last are in it, and the page says that there are more', owner: '#1770' },
+      { what: 'Agents that one request puts into a folder, gives a tag or somebody who answers for them, and agents on one page of the list', key: 'request', limit: `${num(y.atOnce)} and ${num(y.page)}`, window: '—', over: '400 `validation_failed`; the page says where the next one begins', owner: 'LIB-1' },
+      { what: 'Folders for agents', key: 'organisation', limit: num(y.folders), window: '—', over: reached('studio_registry_folders'), owner: 'LIB-1' },
+      { what: 'Tags of an agent, and the characters of one', key: 'agent', limit: `${num(y.tags)} and ${num(y.tag)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `studio_agent_tags`); 400 `validation_failed` for the characters', owner: 'LIB-1' },
+      { what: 'Agents of other platforms', key: 'organisation', limit: num(y.outside), window: '—', over: reached('studio_registry_outside'), owner: 'LIB-1' },
+      { what: 'The card of an agent of another platform, and the skills in it that are kept', key: 'card', limit: `${bytes(y.card)} and ${num(y.skills)}`, window: '—', over: '400 `validation_failed` (`details.reason`: `too_large`); the other skills are left out', owner: 'LIB-1' },
+      { what: 'Asking an agent of another platform for its card', key: 'agent', limit: '1', window: duration(y.askMinutes * 60), over: 'the next one waits', owner: 'LIB-1' },
+      { what: 'Lists of agents that a person keeps', key: 'person and organisation', limit: num(y.views), window: '—', over: reached('studio_registry_views'), owner: 'LIB-1' },
+      { what: 'Choices that a filter of the list offers', key: 'answer', limit: num(y.choices), window: '—', over: 'those with the most agents are offered', owner: 'LIB-1' },
       { what: 'Projects in the app store, those that were taken out too', key: 'organisation', limit: num(o.entries), window: '—', over: reached('studio_store_entries'), owner: '#1775' },
       { what: 'What all versions in the app store have together', key: 'organisation', limit: bytes(o.storedBytes), window: '—', over: reached('studio_store_bytes'), owner: '#1775' },
       { what: 'Approved versions of a project in the app store that are kept', key: 'project in the store', limit: num(o.versions), window: '—', over: 'the oldest one goes. What was made from it stays, and nobody can compare it with a newer one', owner: '#1775' },

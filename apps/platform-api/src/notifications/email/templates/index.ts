@@ -705,6 +705,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'skills.version.decided': (data, ctx) => skillVersionEmail(data.decision, data, ctx),
   'studio.release.waits': (data, ctx) => studioReleaseEmail('waits', data, ctx),
   'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
+  'studio.agents.nobody': agentsOfNobodyEmail,
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx, data.kind === 'declined' ? data.connectionName : undefined),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -1237,6 +1238,19 @@ function studioReleaseEmail(kind: 'waits' | NotificationPayload<'studio.release.
     heading: subject,
     paragraphs: [{ key: `${P}.studio.release.${kind}.body`, params }],
     action: { label: { key: `${P}.studio.release.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/releases?release=${enc(data.releaseId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** LIB-1 (#2076): somebody who answered for agents left. Which agents they are is read in the list, with the rights that the recipient has. */
+function agentsOfNobodyEmail(data: NotificationPayload<'studio.agents.nobody'>, ctx: RenderContext): EmailBody {
+  const params = { count: data.count, name: data.personName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.agents.nobody.subject`, params } : { key: `${P}.studio.agents.nobody.subjectMinimal`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.agents.nobody.body`, params }],
+    action: { label: { key: `${P}.studio.agents.nobody.action` }, href: `${orgPath(ctx)}/studio/agents?owner=nobody` },
     reason: reason(ctx),
   }
 }

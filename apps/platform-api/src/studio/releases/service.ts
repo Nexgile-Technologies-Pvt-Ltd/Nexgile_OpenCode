@@ -29,6 +29,8 @@ import { releaseApprovalOf, requireSecondPerson } from '../rights.ts'
 import { releasesChanged } from '../runtimes/releases.ts'
 import { casesAsTests } from '../tests/service.ts'
 import { changesSinceRelease, type Change } from './editors.ts'
+import { idOf } from '../agents/service.ts'
+import { agentsWithOwner, ownersNeeded } from '../registry/store.ts'
 import { refuseStep, type ReleaseEnv } from './env.ts'
 import { signWith } from './keys.ts'
 import { missingFor, needsFor, type ReleaseFacts } from './needs.ts'
@@ -121,6 +123,15 @@ function reasonsWith(looked: Looked, days: number | null): Looked['reasons'] {
 
 const ASK_AGAIN = 'This release was approved with exactly these tests. When the new report is there, withdraw the request and ask again, so that somebody approves the release with it.'
 
+/** Who answers for the agents of these files, where the organisation wants somebody for each one. */
+async function ownersIn(env: ReleaseEnv, tx: OrgTx, projectId: string, files: Texts): Promise<ReleaseFacts['owners']> {
+  if (!env.namesOwners(tx.orgId) || !(await ownersNeeded(tx))) return null
+  const agents = files.flatMap(([path]) => (AGENT_FILE.test(path) ? [idOf(path)] : [])).toSorted()
+  const named = await agentsWithOwner(tx, projectId)
+  return { nobody: agents.filter((id) => !named.has(id)), total: agents.length }
+}
+const AGENT_FILE = /^agents\/[^/]+\.yaml$/
+
 /** Everything that decides about a release of the newest version. `approvedReport`: this report has to prove it too, the one that somebody approved. */
 async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedReport: string | null = null): Promise<Situation> {
   const [digest, files] = [await digestOf(tx, project), await textsOf(tx, project)]
@@ -147,7 +158,7 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedR
     facts: {
       digest, package: named, errors: looked.errors, findings: looked.findings, warnings: looked.warnings, warned: looked.warned, notApproved: looked.notApproved,
       map: await approvedHere(tx, project), reasons: newest ? reasons : null, numbers: named ? await numbersOf(tx, named.name, project.id) : [],
-      isPersonal: personal, others: others.length, isApproved: approvedReport !== null, hasKey: (await activeKey(tx)) !== null,
+      owners: await ownersIn(env, tx, project.id, files), isPersonal: personal, others: others.length, isApproved: approvedReport !== null, hasKey: (await activeKey(tx)) !== null,
     },
   }
 }

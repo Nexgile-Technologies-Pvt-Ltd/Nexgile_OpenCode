@@ -2,7 +2,8 @@
  * Studio's tables in an organisation's export: every project with all its versions and files (STU-2), its business map with every
  * decision about it (ONT-6), its sets of settled cases (EVL-4), the connected Runtimes with their numbers (STU-12), and a project's folder
  * in a repository with the commits of its versions (STU-11), its releases with the reports of their tests and the public keys (STU-8), and the
- * app store of the organisation with what each project was made from (#1775) and its shared texts (#1771), as `tables/studio_*.jsonl`. A private key is in none of them, and a signed file is what the files, the report and the statement make.
+ * app store of the organisation with what each project was made from (#1775), its shared texts (#1771), and what it noted about its agents (LIB-1), as
+ * `tables/studio_*.jsonl`. A private key is in none of them, and a signed file is what the files, the report and the statement make.
  *
  * What a checksum or a signature is about is written as it is (`exact`): a business system often has a column that is called `token`, and the
  * rule that hides secrets would change it. A package holds no secrets, and whoever may ask for the export reads all of this in Studio.
@@ -146,6 +147,46 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
           or (runtime_id, day, area, package) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'day')}::date, ${id(after, 'area')}::text, ${id(after, 'package')}::text))
       order by runtime_id, day, area, package limit ${limit}`,
   },
+  // LIB-1: the same for each agent
+  studio_runtime_agent_numbers: {
+    columns: ['org_id', 'runtime_id', 'day', 'area', 'package', 'agent', 'runs', 'failed', 'cost_usd', 'told_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtime_agent_numbers')<Row>`
+      select org_id, runtime_id, to_char(day, 'YYYY-MM-DD') as day, area, package, agent, runs, failed, trim_scale(cost_usd)::text as cost_usd, told_at
+      from studio_runtime_agent_numbers where org_id = ${tx.orgId}
+        and (${id(after, 'runtime_id')}::uuid is null
+          or (runtime_id, day, area, package, agent) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'day')}::date, ${id(after, 'area')}::text, ${id(after, 'package')}::text, ${id(after, 'agent')}::text))
+      order by runtime_id, day, area, package, agent limit ${limit}`,
+  },
+  studio_runtime_agents: {
+    columns: ['org_id', 'runtime_id', 'area', 'package', 'agent', 'known_since', 'last_used_at', 'asked_at', 'answers', 'took_ms', 'since', 'problem', 'told_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtime_agents')<Row>`
+      select org_id, runtime_id, area, package, agent, known_since, last_used_at, asked_at, answers, took_ms, since, problem, told_at
+      from studio_runtime_agents where org_id = ${tx.orgId}
+        and (${id(after, 'runtime_id')}::uuid is null
+          or (runtime_id, area, package, agent) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'area')}::text, ${id(after, 'package')}::text, ${id(after, 'agent')}::text))
+      order by runtime_id, area, package, agent limit ${limit}`,
+  },
+  studio_registry_folders: {
+    columns: ['id', 'org_id', 'name', 'created_by', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_registry_folders')<Row>`
+      select id, org_id, name, created_by, created_at from studio_registry_folders
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_registry_notes: {
+    columns: ['org_id', 'project_id', 'agent', 'folder_id', 'owner_id', 'owner_role', 'tags', 'revision', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_registry_notes')<Row>`
+      select org_id, project_id, agent, folder_id, owner_id, owner_role, to_jsonb(tags) as tags, revision, changed_by, changed_at from studio_registry_notes
+      where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or (project_id, agent) > (${id(after, 'project_id')}::uuid, ${id(after, 'agent')}::text))
+      order by project_id, agent limit ${limit}`,
+  },
+  studio_registry_outside: {
+    columns: ['id', 'org_id', 'name', 'platform', 'address', 'purpose', 'does', 'sees', 'contract_until', 'card_address', 'card', 'asked_at', 'answers', 'took_ms', 'since', 'problem', 'folder_id', 'owner_id', 'owner_role', 'tags', 'revision', 'created_by', 'created_at', 'changed_by', 'changed_at'],
+    // a card can have 64 KB
+    pageRows: 100,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_registry_outside')<Row>`
+      select id, org_id, name, platform, address, purpose, does, sees, to_char(contract_until, 'YYYY-MM-DD') as contract_until, card_address, card, asked_at, answers, took_ms, since, problem, folder_id, owner_id, owner_role, to_jsonb(tags) as tags, revision, created_by, created_at, changed_by, changed_at
+      from studio_registry_outside where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
   // private_key_encrypted is in no export
   studio_signing_keys: {
     columns: ['id', 'org_id', 'name', 'public_key', 'key_id', 'created_by', 'created_at', 'replaced_at'],
@@ -155,9 +196,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   studio_release_settings: {
-    columns: ['org_id', 'report_days'],
+    columns: ['org_id', 'report_days', 'owners_needed'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_release_settings')<Row>`
-      select org_id, report_days from studio_release_settings where org_id = ${tx.orgId} and ${after === null} limit ${limit}`,
+      select org_id, report_days, owners_needed from studio_release_settings where org_id = ${tx.orgId} and ${after === null} limit ${limit}`,
   },
   studio_test_reports: {
     columns: ['id', 'org_id', 'project_id', 'project_version', 'digest', 'source', 'order_id', 'report', 'added_by', 'added_at'],

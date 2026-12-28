@@ -533,6 +533,10 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_store_versions: ['org_id', 'entry_id', 'number', 'title', 'state', 'put_in_by', 'put_in_at', 'note', 'decided_by', 'decided_at', 'reason'],
     // studio-texts.json (#1771): the versions of shared texts that the person wrote
     studio_text_versions: ['org_id', 'text_id', 'version', 'title', 'note', 'written_by', 'written_at'],
+    // studio-agents.json (LIB-1): the agents that the person answers for, and the lists of agents that they keep
+    studio_registry_notes: ['org_id', 'project_id', 'agent', 'owner_id'],
+    studio_registry_outside: ['id', 'org_id', 'name', 'owner_id'],
+    studio_registry_views: ['id', 'org_id', 'user_id', 'name', 'query', 'created_at'],
     // differences.json (DFT-1's part, drift/differences/privacy.ts): whom the person asked which side is right, and what they decided
     drift_differences: ['org_id', 'project_id', 'number', 'state', 'asked_by', 'asked_at', 'asked_words', 'decided_by', 'decided_at', 'decide_reason'],
     // AGT-4.2: the files of the person's chats (agent-chat-files.json, and each file itself)

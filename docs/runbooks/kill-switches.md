@@ -2716,6 +2716,12 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   Studio asks hosts at addresses that people type and that harms somebody, or when the page takes in what it should not. An
   open page of it then says "This feature is turned off for now." **Keeps working**: every entry that was taken in, its
   review and its approval, and the commands `draft-map` and `nexgile-adk map draft` with "A file for the map".
+- **`studio.gaps.lib`** (epic LIB, #1976) gates every route whose id begins with `studio.registry.`
+  ([the list of all agents](../agents/agents-list.md)), the rule that a release needs somebody who answers for each agent, the
+  notice that somebody who answered for agents has left, and the hourly question to agents of other platforms. Take it away when
+  the list is slow or wrong, or when an address that a customer wrote down is asked too often. The page Agents is then as it was
+  before, without folders, tags, people who answer and agents of other platforms, and no release is refused because nobody
+  answers for an agent. **Keeps working**: what people noted stays stored, and somebody who leaves is still taken out of it.
 
 The flags expire on 2027-06-20: the issue that opens a group for everyone removes its flag, and the last one this section.
 

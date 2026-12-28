@@ -247,6 +247,8 @@ import { registerStudioGitPushes } from './studio/git/pushes.ts'
 import { studioGitEnv } from './studio/git/routes.ts'
 import { registerStudioJobs } from './studio/projects/jobs.ts'
 import { closePackageReading } from './studio/reading/index.ts'
+import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
+import { registerStudioRegistryLeavers } from './studio/registry/leavers.ts'
 import { registerStudioRuntimeJobs } from './studio/runtimes/jobs.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
@@ -541,6 +543,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // PLT-14: the tokens of a removed member, a deleted organisation or a disabled person are revoked.
   const removeTokenHooks = once(() => registerApiTokenHooks({ auditSink: deps.auditSink, logger }))
   deps.lifecycle.onShutdown('api_tokens.hooks', async () => removeTokenHooks())
+  const studioRegistryOn = (orgId: string): boolean => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.lib', { orgId })
+  // LIB-1: nobody answers any more for the agents of somebody who is no member, and the Owners and Admins hear so
+  const removeLeavers = once(() => registerStudioRegistryLeavers({ notifier: deps.notifier, enabled: studioRegistryOn }))
+  deps.lifecycle.onShutdown('studio.registry.leavers', async () => removeLeavers())
   // CAG-2: a new organisation's Skills Library gets the skills Nexgile ships (the job runs where workers do)
   const removeSeedHook = once(() => registerBuiltinSeedHook())
   deps.lifecycle.onShutdown('skills_library.seed_hook', async () => removeSeedHook())
@@ -1057,6 +1063,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // STU-3: old chats with Studio's assistant go, and an answer ends whose instance went away
     registerStudioAssistantJobs(registry, config.specsAgent.chatRetentionDays, () => assistantEnvOf(deps))
     registerStudioRuntimeJobs(registry)
+    // LIB-1: the agents of other platforms are asked for their cards
+    registerStudioRegistryJobs(registry, studioRegistryOn)
     registerStudioExportPart()
     registerStudioDeletionStep()
     // STU-11: each version of a connected project is a commit, and a push that changes its folder is a version

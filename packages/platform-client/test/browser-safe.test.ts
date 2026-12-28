@@ -1113,6 +1113,11 @@
  *
  * DFT-1 (2026-12-28): the differences between code and documents (six routes) come after them. About sixty more issues of the same
  * redesign (#1848) add routes in the next days, so the budget is now 1,184 KB minified and 284 KB gzip.
+ *
+ * LIB-1 (2026-12-28): the list of all agents (sixteen routes: notes, folders, kept lists, agents of other platforms), which Studio's page
+ * Agents calls, comes after old systems and the feedback button of an application (1,204,886 before it, 1,215,963 with it; gzip 286,914
+ * and 289,630). About a hundred more issues of "Studio without gaps" (#1959) and the rest of the redesign add routes, so the budget is
+ * now 1,248 KB minified and 300 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1128,7 +1133,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 1184 * 1024, gzipBytes: 284 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 1248 * 1024, gzipBytes: 300 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

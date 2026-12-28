@@ -8,6 +8,10 @@ const [PROJECT, RELEASE] = ['0195d8a4-6c1e-7a00-8000-0000000000f1', '0195d8a4-6c
 const ORG = { slug: 'acme-dev' }
 const link = (payload: unknown) => studioReleaseLink({ payload } as Pick<InboxItem, 'payload'>, ORG)
 
+test('agents for which nobody answers: the list with exactly those', () => {
+  expect(linkFor({ type: 'studio.agents.nobody', payload: { personName: 'Kim', count: 2 } } as unknown as InboxItem, ORG)).toBe('/o/acme-dev/studio/agents?owner=nobody')
+})
+
 describe('a release', () => {
   test('its own page, for both kinds of notices', () => {
     for (const type of ['studio.release.waits', 'studio.release.decided']) {

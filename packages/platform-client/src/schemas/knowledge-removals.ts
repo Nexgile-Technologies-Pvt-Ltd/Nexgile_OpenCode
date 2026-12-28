@@ -61,6 +61,7 @@ export const KNOWLEDGE_REMOVAL_PLACE_KINDS = [
   'studio_project',
   'studio_store',
   'studio_text',
+  'studio_outside_agent',
   'quality_question',
   'topic',
   'knowledge_file',

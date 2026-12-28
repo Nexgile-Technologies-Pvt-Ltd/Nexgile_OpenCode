@@ -29,7 +29,9 @@ export async function watchRuntimes(db: Db, now: number): Promise<{ ended: numbe
       const lent = await endLent(tx, at)
       const deleted = await tx.named('studio.runtimes.old_orders')`delete from studio_runtime_orders where created_at < ${new Date(now - ORDER_DAYS * DAY_MS)} returning 1`
       await tx.named('studio.runtimes.old_words')`delete from studio_runtime_nonces where until < ${at}`
-      await tx.named('studio.runtimes.old_numbers')`delete from studio_runtime_numbers where day < ${new Date(now - STUDIO_RUNTIME_LIMITS.numberDays * DAY_MS).toISOString().slice(0, 10)}::date`
+      const oldest = new Date(now - STUDIO_RUNTIME_LIMITS.numberDays * DAY_MS).toISOString().slice(0, 10)
+      await tx.named('studio.runtimes.old_numbers')`delete from studio_runtime_numbers where day < ${oldest}::date`
+      await tx.named('studio.runtimes.old_agent_numbers')`delete from studio_runtime_agent_numbers where day < ${oldest}::date`
       return { ended: ended.length + lent, deleted: deleted.length }
     },
     { name: 'studio.runtimes.watch' },

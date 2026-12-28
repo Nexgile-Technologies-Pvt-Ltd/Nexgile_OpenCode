@@ -6,7 +6,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_AGENT_DOES, STUDIO_AGENT_STAGES, STUDIO_AGENTS_LIMITS as L, type StudioAgentItem, type StudioAgentList, type StudioAgentPlace, type StudioAgentQuery } from '@nexgile/platform-client'
 import { packageReading } from '../reading/index.ts'
-import { listRuntimes } from '../runtimes/store.ts'
+import { listRuntimes, type RuntimeRow } from '../runtimes/store.ts'
 import type { AgentSays } from './says.ts'
 import * as db from './store.ts'
 
@@ -86,18 +86,24 @@ async function readAll(tx: OrgTx, files: readonly db.AgentFile[]): Promise<Map<s
 
 /** The marks that people and keyboards write for an apostrophe, as in apps/web/src/shell/find-words.ts. */
 const APOSTROPHES = /['’‘ʼʹʻ`´′]/g
-const folded = (text: string): string => text.replace(APOSTROPHES, '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+export const folded = (text: string): string => text.replace(APOSTROPHES, '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 
-const idOf = (path: string): string => path.slice('agents/'.length, -'.yaml'.length)
-const ORDER = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+export const idOf = (path: string): string => path.slice('agents/'.length, -'.yaml'.length)
+export const ORDER = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+
+/** A place where a release is active, with the name of its package: by that name a Runtime tells how it does there. */
+export interface ActivePlace extends StudioAgentPlace {
+  package: string
+}
+export const placeOf = ({ package: _, ...place }: ActivePlace): StudioAgentPlace => place
 
 /** The places where a release is active, by the digest of its files. A Runtime whose key was taken back is not heard any more. */
-export async function activePlaces(tx: OrgTx): Promise<Map<string, StudioAgentPlace[]>> {
-  const places = new Map<string, StudioAgentPlace[]>()
-  for (const { id, name, said, takenBackAt } of await listRuntimes(tx)) {
+export async function activePlaces(tx: OrgTx, runtimes?: readonly RuntimeRow[]): Promise<Map<string, ActivePlace[]>> {
+  const places = new Map<string, ActivePlace[]>()
+  for (const { id, name, said, takenBackAt } of runtimes ?? (await listRuntimes(tx))) {
     if (takenBackAt || !('areas' in said)) continue
     for (const { id: area, isTest, active } of said.areas) {
-      for (const { digest, version } of active) places.set(digest, [...(places.get(digest) ?? []), { runtime: { id, name }, area, isTest, version }])
+      for (const { digest, version, package: named } of active) places.set(digest, [...(places.get(digest) ?? []), { runtime: { id, name }, area, isTest, version, package: named }])
     }
   }
   return places
@@ -109,10 +115,21 @@ interface Found {
   inNewest: boolean
 }
 
-export async function listAgents(tx: OrgTx, { search, does, stage, after }: StudioAgentQuery): Promise<StudioAgentList> {
+export interface AgentFound {
+  item: StudioAgentItem
+  /** Its name and its id, and everything that a search looks at, `folded`. */
+  title: string
+  all: string
+  /** Every place, also those that `item.places` has no room for. Real work comes first. */
+  at: ActivePlace[]
+  hasQuestion: boolean
+}
+
+/** Every agent that stands in the newest version of a project, or in a release that is active somewhere. `waiting`: files that were not read yet. */
+export async function findAgents(tx: OrgTx, runtimes?: readonly RuntimeRow[]): Promise<{ agents: AgentFound[]; waiting: number; isCut: boolean }> {
   const projects = new Map((await db.listOfProjects(tx)).map((project) => [project.id, project]))
   const newest = await db.newestAgents(tx, L.looked + 1)
-  const places = await activePlaces(tx)
+  const places = await activePlaces(tx, runtimes)
   const releases = await db.releasesOf(tx, [...places.keys()])
   const versions = [...new Map(releases.map(({ projectId, projectVersion: version }) => [`${projectId} ${version}`, { projectId, version }])).values()]
   const released = await db.agentsIn(tx, versions)
@@ -136,7 +153,7 @@ export async function listAgents(tx: OrgTx, { search, does, stage, after }: Stud
   const releasesBy = Map.groupBy(releases, ({ projectId }) => projectId)
   const said = await readAll(tx, [...found.values()].map(({ file }) => file))
 
-  const items = [...found.entries()].flatMap(([key, { file, project, inNewest }]): Array<{ item: StudioAgentItem; title: string; all: string }> => {
+  const agents = [...found.entries()].flatMap(([key, { file, project, inNewest }]): AgentFound[] => {
     if (!said.has(file.sha256)) return []
     const says = said.get(file.sha256)!
     const having = (releasesBy.get(project.id) ?? []).filter(({ projectVersion }) => standsIn.has(`${key} ${projectVersion}`))
@@ -148,14 +165,23 @@ export async function listAgents(tx: OrgTx, { search, does, stage, after }: Stud
       id, title: says?.title ?? null, description: says?.description ?? '', isBroken: says === null, inNewest,
       model: says?.model ?? null, does: says?.does ?? 'answers', tools: says?.tools ?? [], helpers: says?.helpers ?? [],
       stage: at.some(({ isTest }) => !isTest) ? 'works' : at.length > 0 ? 'tried' : last ? 'released' : 'draft',
-      release: last ? { version: last.version, at: last.publishedAt.toISOString() } : null, places: at.slice(0, L.places),
+      release: last ? { version: last.version, at: last.publishedAt.toISOString() } : null, places: at.slice(0, L.places).map(placeOf),
     }
     const title = folded(`${item.title ?? ''} ${id}`)
-    return [{ item, title, all: folded([title, item.description, project.title, project.description, ...item.tools.map(({ id }) => `${id} ${id.replaceAll('-', ' ')}`)].join('\n')) }]
+    return [{ item, title, at, hasQuestion: says?.hasQuestion ?? false, all: folded([title, item.description, project.title, project.description, ...item.tools.map(({ id }) => `${id} ${id.replaceAll('-', ' ')}`)].join('\n')) }]
   })
+  return { agents, waiting: found.size - agents.length, isCut: newest.length > L.looked }
+}
 
+/** Whether a text, `folded`, has all of these words, in any order. */
+export const holdsWords = (search: string): ((text: string) => boolean) => {
   const words = folded(search).split(/\s+/).filter(Boolean)
-  const holds = (text: string): boolean => words.every((word) => text.includes(word))
+  return (text) => words.every((word) => text.includes(word))
+}
+
+export async function listAgents(tx: OrgTx, { search, does, stage, after }: StudioAgentQuery): Promise<StudioAgentList> {
+  const { agents: items, waiting, isCut } = await findAgents(tx)
+  const holds = holdsWords(search)
   const matching = items.filter(({ all }) => holds(all))
   const isDoing = ({ item }: (typeof items)[number]): boolean => !does || item.does === does
   const isAt = ({ item }: (typeof items)[number]): boolean => !stage || item.stage === stage
@@ -168,6 +194,6 @@ export async function listAgents(tx: OrgTx, { search, does, stage, after }: Stud
     next: after + L.page < wanted.length ? after + L.page : null,
     total: wanted.length, all: items.length, projects: new Set(items.map(({ item }) => item.project.id)).size,
     counts: { does: count(STUDIO_AGENT_DOES, matching.filter(isAt), (item) => item.does), stage: count(STUDIO_AGENT_STAGES, matching.filter(isDoing), (item) => item.stage) },
-    waiting: found.size - items.length, isCut: newest.length > L.looked,
+    waiting, isCut,
   }
 }
