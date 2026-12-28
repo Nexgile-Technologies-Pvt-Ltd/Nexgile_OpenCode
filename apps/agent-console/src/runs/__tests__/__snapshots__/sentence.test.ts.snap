@@ -462,7 +462,7 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
-"model.called: The model model-a answered, because model-away did not answer, model-slow was too slow, the limit of model-limit was used up, a person stopped model-stopped, the key for model-not_allowed was refused, the key for model-not_set_up could not be read, model-model_gone does not exist any more, model-bad_request refused the question, the text was too long for model-too_long, model-not_tested has no good test, model-not_for_agent lacks a label that this agent needs, and model-price_unknown has no price.
+"model.called: The model model-a answered, because model-away did not answer, model-slow was too slow, the limit of model-limit was used up, a person stopped model-stopped, the key for model-not_allowed was refused, the key for model-not_set_up could not be read, model-model_gone does not exist any more, model-bad_request refused the question, the text was too long for model-too_long, model-not_tested has no good test, model-not_for_agent isn't allowed for this agent, and model-price_unknown has no price.
     (plain)"
 ,
   
@@ -1567,7 +1567,7 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)"
 ,
   
-"model.called: Das Modell model-a hat geantwortet, weil model-away nicht geantwortet hat, model-slow zu langsam war, das Limit von model-limit aufgebraucht war, jemand model-stopped angehalten hat, der Schlüssel für model-not_allowed abgelehnt wurde, der Schlüssel für model-not_set_up nicht gelesen werden konnte, es model-model_gone nicht mehr gibt, model-bad_request die Frage abgelehnt hat, der Text für model-too_long zu lang war, model-not_tested keinen guten Test hat, model-not_for_agent ein Kennzeichen fehlt, das dieser Agent verlangt und model-price_unknown keinen Preis hat.
+"model.called: Das Modell model-a hat geantwortet, weil model-away nicht geantwortet hat, model-slow zu langsam war, das Limit von model-limit aufgebraucht war, jemand model-stopped angehalten hat, der Schlüssel für model-not_allowed abgelehnt wurde, der Schlüssel für model-not_set_up nicht gelesen werden konnte, es model-model_gone nicht mehr gibt, model-bad_request die Frage abgelehnt hat, der Text für model-too_long zu lang war, model-not_tested keinen guten Test hat, model-not_for_agent für diesen Agenten nicht erlaubt ist und model-price_unknown keinen Preis hat.
     (plain)"
 ,
   

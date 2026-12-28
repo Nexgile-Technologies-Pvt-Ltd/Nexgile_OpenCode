@@ -86,7 +86,7 @@ const isNothing = (value: unknown): boolean => value === null || value === undef
 /** Why the models before this one in the list of the role did not answer. */
 const WHY_NOT: Record<string, string> = {
   away: 'did not answer', slow: 'was too slow', limit: 'has used up its limit', stopped: 'is stopped', not_allowed: 'refused the key', not_set_up: 'has a key that cannot be read', model_gone: 'does not exist any more',
-  bad_request: 'refused the question', too_long: 'has no room for the text', not_tested: 'has no good test', not_for_agent: 'lacks a label that the agent needs', price_unknown: 'has no price',
+  bad_request: 'refused the question', too_long: 'has no room for the text', not_tested: 'has no good test', not_for_agent: 'is not allowed for the agent', price_unknown: 'has no price',
 }
 const placesTaken = (passedOver: unknown): string => {
   const all = (passedOver ?? []) as Array<{ model: string; reason: string }>

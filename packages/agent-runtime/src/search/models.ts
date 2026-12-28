@@ -26,6 +26,8 @@ export interface VectorModelsParts {
   connectionsOf(areaId: string): ModelSettings['connections']
   /** The model that an area has for the role `embedding`. It is asked each time, because a page of the Console can change it. */
   choiceOf(areaId: string): ModelChoice | undefined
+  /** Why nothing may be sent to this model at all: the rules of the organisation (SAF-1). Null: they allow it. Without them, words alone find the documents. */
+  whyNot?(model: string, connection: ConnectionSettings, at: { areaId: string; name: string }): string | null
   secrets: SecretSource
   network: Network
   clock: Clock
@@ -38,7 +40,7 @@ export interface VectorModelsParts {
 /** What has to be known to ask the same model again: nothing of it is a secret. */
 type Uses = Pick<ModelChoice, 'connection' | 'model' | 'knownAs' | 'dimensions'>
 
-export function createVectorModels({ connectionsOf, choiceOf, secrets, network, clock, google = googleAccess({ fetch: network.fetch, clock }), azure = azureTokens({ fetch: network.fetch, own: secrets, now: () => clock.now() }), here }: VectorModelsParts): VectorModels {
+export function createVectorModels({ connectionsOf, choiceOf, whyNot, secrets, network, clock, google = googleAccess({ fetch: network.fetch, clock }), azure = azureTokens({ fetch: network.fetch, own: secrets, now: () => clock.now() }), here }: VectorModelsParts): VectorModels {
   const made = new Map<string, VectorModel>()
   const onThisMachine = new Map<string, ReturnType<typeof modelHere>>()
 
@@ -59,7 +61,8 @@ export function createVectorModels({ connectionsOf, choiceOf, secrets, network, 
   const usesOf = ({ connection, model, knownAs, dimensions }: Uses): Uses => ({ connection, model, ...(knownAs !== undefined && { knownAs }), ...(dimensions !== undefined && { dimensions }) })
   const find = (areaId: string, uses: Uses): VectorModel | null => {
     const connections = connectionsOf(areaId)
-    return Object.hasOwn(connections, uses.connection) ? modelOf(connections[uses.connection]!, uses) : null
+    const connection = Object.hasOwn(connections, uses.connection) ? connections[uses.connection]! : null
+    return connection && (whyNot?.(uses.model, connection, { areaId, name: uses.connection }) ?? null) === null ? modelOf(connection, uses) : null
   }
 
   return {

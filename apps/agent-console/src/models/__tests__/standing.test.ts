@@ -6,7 +6,7 @@ const good: Test = { at: '2026-12-28T08:00:00.000Z', by: null, ms: 900, leftOut:
 const bad: Test = { ...good, problem: { code: 'model_gone', message: 'It is gone.' } }
 const price = { input: '3.00', output: '15.00', from: 'settings' as const }
 const model = (name: string, more: Partial<ModelOfRole> = {}): ModelOfRole =>
-  ({ connection: 'house', model: name, when: null, price, contextTokens: null, doesNotTake: [], test: good, isTesting: false, away: null, stopped: null, staysOut: null, notFor: [], moreNotFor: false, ...more }) as ModelOfRole
+  ({ connection: 'house', model: name, when: null, price, contextTokens: null, doesNotTake: [], test: good, isTesting: false, away: null, stopped: null, staysOut: null, notAllowed: null, notFor: [], moreNotFor: false, ...more }) as ModelOfRole
 const role = (models: ModelOfRole[]): Role => ({ role: 'main', thinking: 'off', temperature: 0.2, topP: null, models }) as unknown as Role
 const value = (names: string[]) => ({ connection: 'house', model: names[0], prices: { input: '3.00', output: '15.00' }, temperature: 0.2, ...(names.length > 1 && { next: names.slice(1).map((name) => ({ connection: 'house', model: name })) }) })
 const lines = (models: ModelOfRole[], draft = draftOf(value(models.map(({ model }) => model))), tests = new Map<string, Test>(), running = new Set<string>()) => linesOf(draft, role(models), tests, running)
@@ -18,6 +18,7 @@ describe('why a model steps in for nobody', () => {
     expect(found.map(({ staysOut }) => staysOut)).toEqual([null, null, 'not_tested', 'test_failed', 'no_price'])
     expect(found.map(toneOf)).toEqual(['good', 'good', 'waiting', 'bad', 'waiting'])
   })
+  test('the rules of the organisation do not allow it', () => expect(lines([model('a', { notAllowed: { labels: [] } }), model('b', { notAllowed: { labels: ['eu'] } })]).map(toneOf)).toEqual(['bad', 'bad']))
   test('the first one works without a test, so nothing is wrong with it', () => expect(lines([model('a', { test: null })]).map(toneOf)).toEqual(['plain']))
   test('without a price of the first one, nobody needs one', () => expect(linesOf(draftOf({ connection: 'house', model: 'a', temperature: 0.2, next: [{ connection: 'house', model: 'b' }] }), role([model('a', { price: null }), model('b', { price: null })]), new Map(), new Set()).map(({ staysOut }) => staysOut)).toEqual([null, null]))
   test('of a new one, nobody knows here whether it has a price', () => {

@@ -3,6 +3,7 @@
  * is not touched where the text has a whole entry: with `Rose & Partner` in the list, `Rose & Partner` stays, and `Petra Rose` is still a
  * person.
  */
+import { LONGEST_READABLE, READABLE_MOST } from '@nexgile/agent-spec/content-rules'
 import type { ContentShape } from '../contracts/index.ts'
 import { plainOf } from './meaning/features.ts'
 
@@ -12,9 +13,7 @@ const KINDS: ReadonlySet<ContentShape> = new Set<ContentShape>(READABLE_KINDS)
 
 const ONE_VALUE: ReadonlySet<ContentShape> = new Set<ContentShape>(['email', 'phone', 'user_name'])
 
-/** An area has at most so many entries of this length. */
-export const READABLE_MOST = 2_000
-export const LONGEST_READABLE = 200
+export { LONGEST_READABLE, READABLE_MOST }
 
 const WORD = /[\p{L}\p{M}\p{N}]+/gu
 interface Token {

@@ -1,0 +1,37 @@
+/** Which lines of what holds in an area come from the rules of the organisation, for the page that shows them: an area cannot make those looser. */
+import type { AreaChecks } from '../company-checks/index.ts'
+import { type ContentPolicy, type HarmPolicy, NOTHING_ASKED } from '../content-checks/index.ts'
+import { CONTENT_PLACES, CONTENT_SHAPES, type ContentShape, ORDER_MARKS } from '../contracts/index.ts'
+import type { HeldRules } from './held.ts'
+
+export interface RulesLines {
+  /**
+   * `places.input.email`, `marks.<mark>`, `checks.<id>`, and `own.0` or `topics.2`: which one of the list that holds,
+   * because the organisation and the area can use one name for two things. A line that the area makes stricter is the area's.
+   */
+  from: string[]
+  /** What the organisation asks for about harmful content. Null: nothing. */
+  harm: Pick<HarmPolicy, 'places' | 'away'> | null
+  /** What the area lets stay readable, or lets people see, and the organisation does not. It counts for nothing. */
+  leftOut: { readable: string[]; shownToPeople: ContentShape[] }
+}
+
+/** `own`: what the settings of the area alone say. `holds`: the two together, as `above` gives them. */
+export function linesOf({ content, checks }: HeldRules, own: ContentPolicy, holds: ContentPolicy): RulesLines {
+  const asked: AreaChecks = checks
+  const from = Object.keys(asked).map((id) => `checks.${id}`)
+  if (!content) return { from, harm: null, leftOut: { readable: [], shownToPeople: [] } }
+  const says = (path: string, rule: string, neutral: string, held: string): void => void (rule !== neutral && rule === held && from.push(path))
+  for (const place of CONTENT_PLACES) for (const kind of CONTENT_SHAPES) says(`places.${place}.${kind}`, content.places[place][kind], NOTHING_ASKED.places[place][kind], holds.places[place][kind])
+  for (const mark of ORDER_MARKS) says(`marks.${mark}`, content.marks[mark], NOTHING_ASKED.marks[mark], holds.marks[mark])
+  for (const list of ['own', 'topics'] as const) {
+    const asks: readonly unknown[] = content[list]
+    // one that the area has in a stricter form is not in what holds any more
+    from.push(...holds[list].flatMap((rule, index) => (asks.includes(rule) ? [`${list}.${index}`] : [])))
+  }
+  return {
+    from,
+    harm: content.harm && { places: content.harm.places, away: content.harm.away },
+    leftOut: { readable: own.readable.filter((entry) => !holds.readable.includes(entry)), shownToPeople: own.shownToPeople.filter((kind) => !holds.shownToPeople.includes(kind)) },
+  }
+}

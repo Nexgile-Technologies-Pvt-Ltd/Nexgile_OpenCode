@@ -48,6 +48,8 @@ For each place and kind one of `let_through`, `note` (it goes on, and the record
 settings of the area ([runtime.md](runtime.md#settings)). What is missing gets the careful value of the table above, and a word
 that is not known is a mistake in the settings: the Runtime says so and does not start.
 
+An organization can have [rules above those of its areas](content-rules.md): the stricter one holds, and an area cannot make them looser.
+
 ```yaml
 areas:
   finance:

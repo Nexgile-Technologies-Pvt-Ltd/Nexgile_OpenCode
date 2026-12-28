@@ -346,6 +346,10 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'quality.unmark': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/mark` }) },
   'budgets.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/budgets') },
   'budgets.give': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, limit, until } = await newBudget(program); return { path: `/api/v1/areas/finance/budgets/${id}/more`, body: { amount: '5', reason: 'The end of the month', limit, until } } } },
+  'organization_rules.get': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/organization-rules') },
+  // the rules hold in every area, and nobody here administers both: organization-rules.integration.ts
+  'organization_rules.take': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/organization-rules/versions', body: new Blob(['{}'], { type: 'application/json' }) }) },
+  'organization_rules.choose': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/organization-rules/from-studio', body: { takes: true, reason: 'We follow the organization' } }) },
   'studio.releases': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/studio/releases') },
   // this Runtime is not connected, so Studio has none for it
   'studio.install': { who: ['operator'], status: 404, request: at(`/api/v1/areas/finance/studio/releases/${'a'.repeat(64)}/install`) },

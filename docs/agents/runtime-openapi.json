@@ -456,6 +456,7 @@
                                 "mcp",
                                 "memory",
                                 "models",
+                                "organization_rules",
                                 "outside_index",
                                 "programs",
                                 "quality",
@@ -2577,6 +2578,776 @@
                             "additionalProperties": false
                           }
                         },
+                        "organization": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "number": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "from": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "harm": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "places": {
+                                          "type": "object",
+                                          "properties": {
+                                            "input": {
+                                              "type": "object",
+                                              "properties": {
+                                                "hate": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "low": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "medium": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "high": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "low",
+                                                    "medium",
+                                                    "high"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "threats": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "low": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "medium": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "high": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "low",
+                                                    "medium",
+                                                    "high"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "sexual": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "low": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "medium": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "high": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "low",
+                                                    "medium",
+                                                    "high"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "self_harm": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "low": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "medium": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "high": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "low",
+                                                    "medium",
+                                                    "high"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              },
+                                              "required": [
+                                                "hate",
+                                                "threats",
+                                                "sexual",
+                                                "self_harm"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            "from_outside": {
+                                              "type": "object",
+                                              "properties": {
+                                                "hate": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "low": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "medium": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "high": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "low",
+                                                    "medium",
+                                                    "high"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "threats": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "low": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "medium": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "high": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "low",
+                                                    "medium",
+                                                    "high"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "sexual": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "low": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "medium": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "high": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "low",
+                                                    "medium",
+                                                    "high"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "self_harm": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "low": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "medium": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "high": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "low",
+                                                    "medium",
+                                                    "high"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              },
+                                              "required": [
+                                                "hate",
+                                                "threats",
+                                                "sexual",
+                                                "self_harm"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            "to_model": {
+                                              "type": "object",
+                                              "properties": {
+                                                "hate": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "low": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "medium": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "high": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "low",
+                                                    "medium",
+                                                    "high"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "threats": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "low": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "medium": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "high": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "low",
+                                                    "medium",
+                                                    "high"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "sexual": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "low": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "medium": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "high": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "low",
+                                                    "medium",
+                                                    "high"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "self_harm": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "low": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "medium": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "high": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "low",
+                                                    "medium",
+                                                    "high"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              },
+                                              "required": [
+                                                "hate",
+                                                "threats",
+                                                "sexual",
+                                                "self_harm"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            "to_system": {
+                                              "type": "object",
+                                              "properties": {
+                                                "hate": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "low": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "medium": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "high": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "low",
+                                                    "medium",
+                                                    "high"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "threats": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "low": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "medium": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "high": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "low",
+                                                    "medium",
+                                                    "high"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "sexual": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "low": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "medium": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "high": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "low",
+                                                    "medium",
+                                                    "high"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "self_harm": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "low": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "medium": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    },
+                                                    "high": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "let_through",
+                                                        "note",
+                                                        "ask",
+                                                        "refuse"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "low",
+                                                    "medium",
+                                                    "high"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              },
+                                              "required": [
+                                                "hate",
+                                                "threats",
+                                                "sexual",
+                                                "self_harm"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "required": [
+                                            "input",
+                                            "from_outside",
+                                            "to_model",
+                                            "to_system"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "away": {
+                                          "type": "string",
+                                          "enum": [
+                                            "wait",
+                                            "go_on"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "places",
+                                        "away"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "leftOut": {
+                                  "type": "object",
+                                  "properties": {
+                                    "readable": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "shownToPeople": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "card",
+                                          "iban",
+                                          "us_ssn",
+                                          "email",
+                                          "phone",
+                                          "secret",
+                                          "name",
+                                          "address",
+                                          "birth_date",
+                                          "user_name",
+                                          "tax_id",
+                                          "national_id",
+                                          "health_id",
+                                          "passport",
+                                          "driving_licence",
+                                          "number_plate",
+                                          "bank_code",
+                                          "ip_address",
+                                          "mac_address",
+                                          "location"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "readable",
+                                    "shownToPeople"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "number",
+                                "from",
+                                "harm",
+                                "leftOut"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "limits": {
                           "type": "array",
                           "items": {
@@ -2605,6 +3376,7 @@
                         "harm",
                         "harmWords",
                         "checks",
+                        "organization",
                         "limits"
                       ],
                       "additionalProperties": false
@@ -2626,6 +3398,7 @@
                           "mcp",
                           "memory",
                           "models",
+                          "organization_rules",
                           "outside_index",
                           "programs",
                           "quality",
@@ -23680,6 +24453,1176 @@
         ]
       }
     },
+    "/api/v1/areas/{area}/organization-rules": {
+      "get": {
+        "operationId": "organization_rules.get",
+        "summary": "The rules of the whole organisation: which version holds in every area of this Runtime, what of it does not hold here, and whether newer ones come in from Studio by themselves.",
+        "description": "Needs the role builder or approver or operator or auditor or administrator in the area. Only where the area has \"organization_rules\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "organization": {
+                              "type": "string"
+                            },
+                            "approvedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "reason": {
+                              "type": "string"
+                            },
+                            "writtenBy": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "approvedBy": {
+                              "type": "string"
+                            },
+                            "digest": {
+                              "type": "string"
+                            },
+                            "takenAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "through": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "studio",
+                                    "person",
+                                    "server"
+                                  ]
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "models": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "names": {
+                                      "anyOf": [
+                                        {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "labels": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "names",
+                                    "labels"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "organization",
+                            "approvedAt",
+                            "reason",
+                            "writtenBy",
+                            "approvedBy",
+                            "digest",
+                            "takenAt",
+                            "through",
+                            "models"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "notHeld": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "what": {
+                            "type": "string"
+                          },
+                          "why": {
+                            "type": "string",
+                            "enum": [
+                              "not_known",
+                              "no_server",
+                              "no_places",
+                              "no_judge"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "what",
+                          "why"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "takes": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "isLocked": {
+                      "type": "boolean"
+                    },
+                    "choice": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "by": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "studio",
+                                    "person",
+                                    "server"
+                                  ]
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "reason": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "by",
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "studio": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "organization": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "organization"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "offered": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "problem": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "problem"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "mayDecide": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "notHeld",
+                    "takes",
+                    "isLocked",
+                    "choice",
+                    "studio",
+                    "offered",
+                    "mayDecide"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "approver",
+          "operator",
+          "auditor",
+          "administrator"
+        ],
+        "x-feature": "organization_rules"
+      }
+    },
+    "/api/v1/areas/{area}/organization-rules/versions": {
+      "post": {
+        "operationId": "organization_rules.take",
+        "summary": "Takes a version from its signed file, for every area of this Runtime: only for an administrator of all of them. Its signature has to be of a key that the settings trust (\"releases.keys\"). `error.reason` says why one is refused: not_rules, unknown_key, key_revoked, key_expired, bad_signature, format_too_new, other_organization, older_number.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"organization_rules\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "At most 6000000 bytes.",
+          "content": {
+            "application/json": {},
+            "application/vnd.nexgile.organization-rules+json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "organization": {
+                              "type": "string"
+                            },
+                            "approvedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "reason": {
+                              "type": "string"
+                            },
+                            "writtenBy": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "approvedBy": {
+                              "type": "string"
+                            },
+                            "digest": {
+                              "type": "string"
+                            },
+                            "takenAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "through": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "studio",
+                                    "person",
+                                    "server"
+                                  ]
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "models": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "names": {
+                                      "anyOf": [
+                                        {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "labels": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "names",
+                                    "labels"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "organization",
+                            "approvedAt",
+                            "reason",
+                            "writtenBy",
+                            "approvedBy",
+                            "digest",
+                            "takenAt",
+                            "through",
+                            "models"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "notHeld": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "what": {
+                            "type": "string"
+                          },
+                          "why": {
+                            "type": "string",
+                            "enum": [
+                              "not_known",
+                              "no_server",
+                              "no_places",
+                              "no_judge"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "what",
+                          "why"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "takes": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "isLocked": {
+                      "type": "boolean"
+                    },
+                    "choice": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "by": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "studio",
+                                    "person",
+                                    "server"
+                                  ]
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "reason": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "by",
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "studio": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "organization": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "organization"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "offered": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "problem": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "problem"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "mayDecide": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "notHeld",
+                    "takes",
+                    "isLocked",
+                    "choice",
+                    "studio",
+                    "offered",
+                    "mayDecide"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "organization_rules"
+      }
+    },
+    "/api/v1/areas/{area}/organization-rules/from-studio": {
+      "put": {
+        "operationId": "organization_rules.choose",
+        "summary": "Decides whether new versions of Studio come in by themselves, for every area of this Runtime: only for an administrator of all of them. The version that holds goes on holding after a no.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"organization_rules\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "takes": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "takes",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "organization": {
+                              "type": "string"
+                            },
+                            "approvedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "reason": {
+                              "type": "string"
+                            },
+                            "writtenBy": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "approvedBy": {
+                              "type": "string"
+                            },
+                            "digest": {
+                              "type": "string"
+                            },
+                            "takenAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "through": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "studio",
+                                    "person",
+                                    "server"
+                                  ]
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "models": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "names": {
+                                      "anyOf": [
+                                        {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "labels": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "names",
+                                    "labels"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "organization",
+                            "approvedAt",
+                            "reason",
+                            "writtenBy",
+                            "approvedBy",
+                            "digest",
+                            "takenAt",
+                            "through",
+                            "models"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "notHeld": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "what": {
+                            "type": "string"
+                          },
+                          "why": {
+                            "type": "string",
+                            "enum": [
+                              "not_known",
+                              "no_server",
+                              "no_places",
+                              "no_judge"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "what",
+                          "why"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "takes": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "isLocked": {
+                      "type": "boolean"
+                    },
+                    "choice": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "by": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "studio",
+                                    "person",
+                                    "server"
+                                  ]
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "reason": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "by",
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "studio": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "organization": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "organization"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "offered": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "problem": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "problem"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "mayDecide": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "notHeld",
+                    "takes",
+                    "isLocked",
+                    "choice",
+                    "studio",
+                    "offered",
+                    "mayDecide"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "organization_rules"
+      }
+    },
     "/api/v1/areas/{area}/studio/releases": {
       "get": {
         "operationId": "studio.releases",
@@ -38701,6 +40644,28 @@
                                     }
                                   ]
                                 },
+                                "notAllowed": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "labels": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "labels"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "notFor": {
                                   "type": "array",
                                   "items": {
@@ -38754,6 +40719,7 @@
                                 "away",
                                 "stopped",
                                 "staysOut",
+                                "notAllowed",
                                 "notFor",
                                 "moreNotFor"
                               ],

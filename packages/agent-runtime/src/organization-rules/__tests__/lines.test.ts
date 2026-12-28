@@ -1,0 +1,50 @@
+/** Which lines of an area come from the rules of the organisation, for the page that shows them (SAF-1, #2033). */
+import { describe, expect, test } from 'bun:test'
+import type { OrganizationRules } from '@nexgile/agent-spec/content-rules'
+import { parseContentPolicy } from '../../content-checks/index.ts'
+import { holdRules, linesOf, withRules } from '../index.ts'
+
+const held = (rules: OrganizationRules) =>
+  holdRules({ organization: { id: 'org-acme', name: 'Acme' }, number: 8, time: '2027-01-01T00:00:00Z', reason: 'why', written_by: ['person:adam@acme.test'], approved_by: 'person:olivia@acme.test', digest: 'd', signed_by: [], rules, notKnown: [] }, [{ id: 'house', kind: 'http' }])
+const lines = (rules: OrganizationRules, area: unknown = {}) => {
+  const [of, own] = [held(rules), parseContentPolicy(area)]
+  return linesOf(of, own, withRules(of, own))
+}
+
+describe('a line comes from the organisation', () => {
+  test('when what holds is what it asks for, also when the area asks for the same', () => {
+    const rules: OrganizationRules = { content: { places: { input: { birth_date: 'hide', email: 'note' }, to_model: { card: 'refuse' } }, marks: { coded_part: 'approval' } } }
+    expect(lines(rules).from).toEqual(['places.input.email', 'places.input.birth_date', 'places.to_model.card', 'marks.coded_part'])
+    expect(lines(rules, { places: { input: { birth_date: 'hide' } } }).from).toContain('places.input.birth_date')
+  })
+
+  test('and not when the area is stricter, or the organisation only lets it through', () => {
+    const { from } = lines({ content: { places: { input: { birth_date: 'note', phone: 'let_through' } } } }, { places: { input: { birth_date: 'hide' } } })
+    expect(from).toEqual([])
+  })
+
+  test('words and topics by their place in the list that holds, because both sides can use one name', () => {
+    const own = (then: 'note' | 'refuse') => ({ name: 'Projects', words: ['Bluebird'], then })
+    const rules: OrganizationRules = { content: { own: [own('refuse')], topics: [{ name: 'Law', about: 'Advice on the law', then: 'refuse' }] } }
+    const [of, area] = [held(rules), parseContentPolicy({ own: [{ name: 'Projects', words: ['Kingfisher'] }], topics: [{ name: 'Taxes', about: 'Advice on taxes' }] })]
+    const holds = withRules(of, area)
+    const { from } = linesOf(of, area, holds)
+    const named = from.map((path) => path.split('.')).map(([list, at]) => holds[list as 'own' | 'topics'][Number(at)]!)
+    expect(named).toEqual([expect.objectContaining({ words: ['Bluebird'] }), expect.objectContaining({ about: 'Advice on the law' })] as never)
+  })
+
+  test('servers, and harmful content as the organisation says it', () => {
+    const { from, harm } = lines({ content: { harm: { places: { input: { threats: { medium: 'refuse' } } } } }, checks: { house: { away: 'ask' } } }, { harm: { places: { input: { threats: 'refuse' } } } })
+    expect(from).toEqual(['checks.house'])
+    expect(harm?.places.input.threats).toEqual({ low: 'let_through', medium: 'refuse', high: 'refuse' })
+    expect(lines({ checks: { house: {} } })).toEqual({ from: ['checks.house'], harm: null, leftOut: { readable: [], shownToPeople: [] } })
+  })
+})
+
+test('what the area says in vain is named', () => {
+  const area = { readable: ['Rose & Partner', 'Ada Lovelace'], shownToPeople: ['birth_date', 'email'] }
+  const rules: OrganizationRules = { content: { places: { input: { name: 'hide', birth_date: 'hide' } }, readable: ['Rose & Partner'], shownToPeople: [] } }
+  expect(lines(rules, area).leftOut).toEqual({ readable: ['Ada Lovelace'], shownToPeople: ['birth_date'] })
+  // where the organisation hides nothing of the kind, only the area says it
+  expect(lines({ content: { places: { input: { iban: 'hide' } } } }, area).leftOut).toEqual({ readable: [], shownToPeople: [] })
+})

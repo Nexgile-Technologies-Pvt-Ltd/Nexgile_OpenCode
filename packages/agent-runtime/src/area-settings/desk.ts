@@ -108,7 +108,8 @@ export class SettingsDesk {
     if (!named) return { name, how: null, isLocked: isLocked(areaId, name), second: 'never', forRuns: 'at_once', value: null, file: null, change }
     const { kind, key } = named
     const isFiles = isOfFileAlone(named, areaId)
-    const now = live.of(areaId, named.id) as Readonly<Record<string, unknown>>
+    // what stands above every area is not a value of this one, and a change of it would take that into it
+    const now = live.ownOf(areaId, named.id) as Readonly<Record<string, unknown>>
     const has = !isFiles && (!kind.keyed || Object.hasOwn(now, key!))
     const file = isFiles ? undefined : inFile(named, areaId)
     return {
@@ -253,7 +254,7 @@ export class SettingsDesk {
     if (isOfFileAlone(named, areaId)) return { refused: refuse('locked', `The settings file of the installation names "${name}": what stands there holds, and no page changes it.`) }
     if (isLocked(areaId, name)) return { refused: refuse('locked', `The settings file of the installation locks "${name}": what stands there holds, and no page changes it.`) }
     const { kind, key } = named
-    const now = (other: string): unknown => live.of(areaId, other)
+    const now = (other: string): unknown => live.ownOf(areaId, other)
     let own: unknown
     if (value !== null) {
       if (!isNoDeeperThan(value, MOST_LEVELS)) return { refused: refuse('not_usable', 'The value cannot be used.', { problems: [{ path: [], message: `has more than ${MOST_LEVELS} levels` }] }) }
@@ -274,7 +275,7 @@ export class SettingsDesk {
     const after = value === null ? withoutChange(named, areaId)?.value : withChange(named, areaId, own)
     let needs: SettingProblem[] | undefined
     if (kind.keyed) {
-      const { [key!]: _, ...others } = live.of(areaId, named.id) as Readonly<Record<string, unknown>>
+      const { [key!]: _, ...others } = live.ownOf(areaId, named.id) as Readonly<Record<string, unknown>>
       needs = kind.needs?.(areaId, after === undefined ? others : { ...others, [key!]: after }, now, key!)
     } else needs = kind.needs?.(areaId, after, now)
     if (needs && needs.length > 0) return { refused: refuse('not_usable', value === null ? 'Without this value, something else could not work.' : 'The value cannot be used.', { problems: needs }) }

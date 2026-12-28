@@ -6,6 +6,7 @@ import type { Json, JsonObject } from '../contracts/json.ts'
 import { toArea, type AreaRow } from './areas.ts'
 import { all, one, partOf, sqlOf, type AdminTx } from './internal.ts'
 import type { ReceiverName } from './events.ts'
+import type { RulesChangeOfStore, RulesChoiceRow, RulesRow, RulesVersionRow } from './organization-rules.ts'
 import type { KeyRole } from './people.ts'
 import type { StopRow } from './stops.ts'
 import type { StudioDay } from './studio.ts'
@@ -386,15 +387,18 @@ export interface StudioLinkRow {
   clockBehindMs: number
   releasesDigest: string | null
   rulesDigest: string | null
+  /** The newest version of the organisation's content rules of which Studio has told, whether or not it holds here (SAF-1). */
+  contentRules: { number: number; digest: string } | null
 }
 
 export async function getStudioLink(tx: AdminTx): Promise<StudioLinkRow | null> {
   const row = one(
-    await sqlOf(tx)<StudioLinkRow>`
+    await sqlOf(tx)<Omit<StudioLinkRow, 'contentRules'> & { contentRules: string | null }>`
       select runtime_id as "runtimeId", name, organization, public_key as "publicKey", private_key as "privateKey", key_id as "keyId", paired_by as "pairedBy", paired_at as "pairedAt",
-        heard_at as "heardAt", refused, refused_at as "refusedAt", clock_behind_ms::float8 as "clockBehindMs", releases_digest as "releasesDigest", rules_digest as "rulesDigest" from studio_link`,
+        heard_at as "heardAt", refused, refused_at as "refusedAt", clock_behind_ms::float8 as "clockBehindMs", releases_digest as "releasesDigest", rules_digest as "rulesDigest",
+        content_rules::text as "contentRules" from studio_link`,
   )
-  return row && { ...row, privateKey: new Uint8Array(row.privateKey) }
+  return row && { ...row, privateKey: new Uint8Array(row.privateKey), contentRules: row.contentRules === null ? null : (JSON.parse(row.contentRules) as StudioLinkRow['contentRules']) }
 }
 
 /** Keeps the key of a new pairing. False: there is one already, and somebody has to leave it first. Studio gets the numbers of every day again. */
@@ -429,6 +433,11 @@ export async function noteStudioAnswer(tx: AdminTx, publicKey: string, answer: {
 /** The list of the organisation's releases, as Studio said it last. The caller knows what is in it. */
 export async function putStudioReleases(tx: AdminTx, publicKey: string, list: { digest: string; releases: Json }): Promise<void> {
   await sqlOf(tx)`update studio_link set releases_digest = ${list.digest}, releases = ${JSON.stringify(list.releases)}::text::jsonb where public_key = ${publicKey}`
+}
+
+/** Studio has told of a newer version of the content rules of the organisation. */
+export async function putStudioContentRules(tx: AdminTx, publicKey: string, rules: NonNullable<StudioLinkRow['contentRules']>): Promise<void> {
+  await sqlOf(tx)`update studio_link set content_rules = ${JSON.stringify({ number: rules.number, digest: rules.digest })}::text::jsonb where public_key = ${publicKey}`
 }
 
 export async function getStudioReleases(tx: AdminTx): Promise<{ digest: string; releases: Json } | null> {
@@ -826,4 +835,54 @@ export async function beginNewSeries(tx: AdminTx, series: string): Promise<void>
 export async function listAreasWithNews(tx: AdminTx): Promise<string[]> {
   const rows = await sqlOf(tx)<{ area: string }>`select area_id as area from run_news_areas a where exists (select 1 from run_news_unnumbered u where u.area_id = a.area_id) order by 1`
   return rows.map(({ area }) => area)
+}
+
+// ── the rules of the whole organisation (`organization-rules.ts` says what a row is) ──
+
+interface RawRules extends RulesChangeOfStore {
+  kind: RulesRow['kind']
+  number: number | null
+  organization: string | null
+  digest: string | null
+  file: Uint8Array | null
+  takes: boolean | null
+}
+const rulesColumns = (tx: AdminTx) => partOf(tx)`change, kind, number, organization, digest, file, takes, by_id as by, reason, at, key_id as "keyId", seal`
+function toRulesRow({ kind, number, organization, digest, file, takes, ...change }: RawRules): RulesRow {
+  const common = { ...change, seal: new Uint8Array(change.seal) }
+  if (kind === 'version') return { kind, number: number!, organization: organization!, digest: digest!, file: new Uint8Array(file!), ...common }
+  return kind === 'choice' ? { kind, takes: takes!, ...common } : { kind, ...common }
+}
+
+/** The number of the newest change, 0 for none, and the areas whose record lacks some. Both are asked for every two seconds. */
+export async function lookAtOrganizationRules(tx: AdminTx): Promise<{ change: number; behind: string[] }> {
+  const row = one(await sqlOf(tx)<{ change: number; behind: string }>`
+    select n.change, coalesce((select jsonb_agg(id order by id) from areas where closed_at is null and organization_rules < n.change), '[]')::text as behind
+    from (select coalesce(max(change), 0) as change from organization_rules) n`)!
+  return { change: row.change, behind: JSON.parse(row.behind) as string[] }
+}
+
+/** Nobody else adds one until the end of the transaction. */
+export async function holdOrganizationRules(tx: AdminTx): Promise<void> {
+  await sqlOf(tx)`select pg_advisory_xact_lock(hashtextextended('organization_rules', 0))`
+}
+
+/** The changes of a kind, the newest first. */
+export async function listOrganizationRules(tx: AdminTx, kind: RulesRow['kind'], { before, limit = 1 }: { before?: number; limit?: number } = {}): Promise<RulesRow[]> {
+  const part = partOf(tx)
+  return all(await sqlOf(tx)<RawRules>`select ${rulesColumns(tx)} from organization_rules where kind = ${kind} ${before === undefined ? part`` : part`and change < ${before}`} order by change desc limit ${limit}`).map(toRulesRow)
+}
+
+/** Adds a change, after `holdOrganizationRules` in the same transaction. */
+export async function addOrganizationRules(tx: AdminTx, row: RulesRow): Promise<void> {
+  const { number = null, organization = null, digest = null, file = null, takes = null } = row as Partial<RulesVersionRow & Omit<RulesChoiceRow, 'kind'>>
+  await sqlOf(tx)`
+    insert into organization_rules (change, kind, number, organization, digest, file, takes, by_id, reason, at, key_id, seal)
+    values (${row.change}, ${row.kind}, ${number}, ${organization}, ${digest}, ${file}, ${takes}, ${row.by}, ${row.reason}, ${row.at}, ${row.keyId}, ${row.seal})`
+}
+
+/** What each change after `after` was, without its file, for the record of an area. */
+export async function listRulesForRecord(tx: AdminTx, after: number): Promise<Array<Omit<RulesRow, 'file' | 'keyId' | 'seal'>>> {
+  const rows = all(await sqlOf(tx)<Omit<RawRules, 'file' | 'keyId' | 'seal'>>`select change, kind, number, organization, digest, takes, by_id as by, reason, at from organization_rules where change > ${after} order by change`)
+  return rows.map((row) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null)) as Omit<RulesRow, 'file' | 'keyId' | 'seal'>)
 }

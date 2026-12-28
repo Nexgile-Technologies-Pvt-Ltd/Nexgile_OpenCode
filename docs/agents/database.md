@@ -44,7 +44,7 @@ An upgrade may skip versions: the migrations run in their order. Both are tested
 
 ## Areas
 
-An area is a part of the company with its own agents, people, connections and limits, such as Finance. Every table except `people`, `sign_ins`, `receivers`, `studio_link`, `installation`, `encryption_keys`, `program_versions` and `schema_migrations` has the area in each row, and two walls keep the areas apart:
+An area is a part of the company with its own agents, people, connections and limits, such as Finance. Every table except `people`, `sign_ins`, `receivers`, `studio_link`, `organization_rules`, `installation`, `encryption_keys`, `program_versions` and `schema_migrations` has the area in each row, and two walls keep the areas apart:
 
 1. Every function of the store works in a transaction of one area and names the area in its query. The functions over all areas are in one file, `admin.ts`.
 2. PostgreSQL shows a transaction only the rows of its area (row-level security on the setting `agent_runtime.area_id`). A query that forgets the area finds nothing. A row cannot point to a row of another area, because each foreign key holds the area too.
@@ -103,7 +103,8 @@ An area is a part of the company with its own agents, people, connections and li
 | `run_events` | The [record](record.md) of a run: what happened, in order, each with the digest of the event before it | Program, **only added** | With their run |
 | `area_events` | The record of the area: activations, roles, keys, stops | Program, **only added** | Always |
 | `receivers`, `unsent_events` | The customer's systems that hear of events ([telemetry](telemetry.md)), and which event each of them has not had yet. Only numbers, never a content | Program, a trigger with each event | Until the receiver has the event |
-| `studio_link` | The connection with Nexgile Studio ([connect-studio](connect-studio.md)): the name that the Runtime has there, its key (encrypted), when Studio answered last, the list of the organisation's releases, and [the rules of its units](units.md#in-a-runtime) (`rules`, `rules_digest`) | `studio pair`, program | Until `studio leave` |
+| `studio_link` | The connection with Nexgile Studio ([connect-studio](connect-studio.md)): the name that the Runtime has there, its key (encrypted), when Studio answered last, the list of the organisation's releases, [the rules of its units](units.md#in-a-runtime) (`rules`, `rules_digest`), and the newest version of the [content rules](content-rules.md) of which it has told (`content_rules`) | `studio pair`, program | Until `studio leave` |
+| `organization_rules` | The versions of the [rules of the whole organization](content-rules.md) as signed files, and who decided whether new ones come in from Studio. Sealed with an `encryptionKeys` | Program, `rules take`, **only added** | Always |
 | `encryption_keys` | The names of the `encryptionKeys` that programs have had, each with its public mark, and since when it encrypts (`in_use_since`). No key. A program that starts without one of them, or with another one under its name, sees it here ([change a key](change-secrets.md#the-encryption-key)) | Program at its start | Until a program starts without the key and nothing needs it |
 | `studio_days` | The numbers for Studio: how many runs each package had in an area on a day, how they ended, what the models cost, and whether Studio has them. No content | Program | 400 days |
 | `studio_agent_days` | The same for each agent: in how many runs it worked, how many of them failed, and what its calls of models cost. No content | Program | 400 days |

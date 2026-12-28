@@ -55,6 +55,9 @@ export class MadeUpStudio {
   /** What the units say. Null: it is older than they are, or nobody has said anything. */
   rules: StudioLinkRules | null = null
   readonly files = new Map<string, Uint8Array>()
+  /** The newest version of the organisation's content rules (SAF-1), and the files of all. */
+  contentRules: { number: number; digest: string } | null = null
+  readonly ruleFiles = new Map<string, Uint8Array>()
   /** What it does instead of its work: `away` cuts the line, a number is the status of an empty answer, a function answers itself. */
   does: 'work' | 'away' | number | ((request: SeenRequest) => Response | null) = 'work'
   /** Questions that stay open for longer than this are cut by something on the way. */
@@ -123,6 +126,12 @@ export class MadeUpStudio {
     this.tell()
   }
 
+  offerRules(number: number, digest: string, file: Uint8Array): void {
+    this.contentRules = { number, digest }
+    this.ruleFiles.set(digest, file)
+    this.tell()
+  }
+
   takeKeyBack(runtimeId: string): void {
     this.keys.delete(runtimeId)
     this.tell()
@@ -174,8 +183,9 @@ export class MadeUpStudio {
       for (const { id, agents } of areas) this.agents.set(id, agents)
       return new Response(null, { status: 204 })
     }
-    const [, kind, name, what] = /^\/api\/v1\/studio-link\/(releases|orders)\/([^/]+)(?:\/(package|answer|progress|files\/[^/]+))?$/.exec(path) ?? []
+    const [, kind, name, what] = /^\/api\/v1\/studio-link\/(releases|orders|content-rules)\/([^/]+)(?:\/(package|answer|progress|files\/[^/]+))?$/.exec(path) ?? []
     if (kind === 'releases') return this.files.has(name!) ? new Response(this.files.get(name!)) : refuse(404, 'not_found')
+    if (kind === 'content-rules') return this.ruleFiles.has(name!) ? new Response(this.ruleFiles.get(name!)) : refuse(404, 'not_found')
     const order = this.waiting.get(name ?? '')
     const handedIn = /\/files\/([^/]+)$/.exec(path)?.[1]
     if (handedIn !== undefined) return order?.takenUntil && this.handedIn.has(handedIn) ? new Response(this.handedIn.get(handedIn)) : refuse(404, 'not_found')
@@ -230,7 +240,8 @@ export class MadeUpStudio {
         const releases = ask.takes.includes('releases') && ask.releases !== this.releases.digest && !(ask.releases === null && this.releases.releases.length === 0) ? this.releases : null
         const rules = ask.takes.includes('rules') && this.rules !== null && ask.rules !== this.rules.digest ? this.rules : null
         const said = ask.busy.flatMap((order) => (this.saying.get(order) ?? []).flatMap((what, index) => (index + 1 > (ask.heard?.find((one) => one.order === order)?.number ?? 0) ? [{ order, number: index + 1, what }] : [])))
-        if (orders.length + stopped.length + said.length > 0 || releases || rules || !ask.wait || now >= since + WAIT_MS) return Response.json({ orders, stopped, said, releases, ...(rules && { rules }) })
+        const contentRules = ask.contentRules && this.contentRules && ask.contentRules.heard !== this.contentRules.digest ? this.contentRules : null
+        if (orders.length + stopped.length + said.length > 0 || releases || rules || contentRules || !ask.wait || now >= since + WAIT_MS) return Response.json({ orders, stopped, said, releases, ...(rules && { rules }), ...(contentRules && { contentRules }) })
         const until = new Date(Math.min(since + WAIT_MS, cutAt))
         await this.clock.waitUntil(until, AbortSignal.any([this.news.signal, line])).catch(() => {})
         line.throwIfAborted()

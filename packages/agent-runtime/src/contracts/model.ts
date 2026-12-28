@@ -104,7 +104,7 @@ export type ModelFailure =
   | 'not_set_up'
   /** A person stopped this model or its connection (RTM-10). */
   | 'stopped'
-  /** The connection of the model lacks a label that the agent asks for. Nothing was sent. */
+  /** The connection of the model lacks a label that the agent asks for, or the rules of the organisation do not allow the model (SAF-1). Nothing was sent. */
   | 'not_for_agent'
   | 'bad_request'
 

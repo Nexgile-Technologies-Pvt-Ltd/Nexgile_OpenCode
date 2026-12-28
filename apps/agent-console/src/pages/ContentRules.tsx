@@ -4,6 +4,7 @@ import { CloudChecks } from './CloudChecks.tsx'
 import { HarmfulContent } from './HarmfulContent.tsx'
 import type { ConsolePageProps } from './index.ts'
 import type { Content, Kind, Place } from './kinds.ts'
+import { fromOf, OfOrganization, OrganizationNote } from './organization.tsx'
 import { OwnChecks } from './OwnChecks.tsx'
 import { keysOf, PersonalData, StaysReadable } from './PersonalData.tsx'
 
@@ -21,10 +22,14 @@ export function ContentRules({ area, me, content, refresh }: Props) {
   const { places, marks, own, topics, limits, readable } = content
   const { t } = useTexts()
   const all = keysOf<Place>(places)
-  /** `Hidden everywhere`, or each rule with its places. */
-  const rulesOf = (ruleAt: (place: Place) => Content['places'][Place][Kind]): string[] => {
-    const byRule = Map.groupBy(all, ruleAt)
-    return [...byRule].map(([rule, at]) => (at.length === all.length ? t(`content.everywhere.${rule}`) : t(`content.in.${rule}`, { places: named(at) })))
+  const from = fromOf(content)
+  /** `Hidden everywhere`, or each rule with its places, those that the organisation asks for apart. */
+  const rulesOf = (ruleAt: (place: Place) => Content['places'][Place][Kind], isOf: (place: Place) => boolean = () => false): Array<{ words: string; isOfOrganization: boolean }> => {
+    const byRule = Map.groupBy(all, (place) => `${ruleAt(place)}/${isOf(place)}`)
+    return [...byRule.values()].map((at) => {
+      const rule = ruleAt(at[0]!)
+      return { words: at.length === all.length ? t(`content.everywhere.${rule}`) : t(`content.in.${rule}`, { places: named(at) }), isOfOrganization: isOf(at[0]!) }
+    })
   }
   const named = (at: readonly Place[]): string => at.map((place) => t(`content.place.${place}`)).join(', ')
   return (
@@ -34,27 +39,30 @@ export function ContentRules({ area, me, content, refresh }: Props) {
       </h2>
       <p className="mb-3 max-w-3xl text-secondary">{t('content.intro')}</p>
       {content.fromStudio && <p className="mb-3 max-w-3xl text-secondary">{t('content.fromStudio')}</p>}
+      <OrganizationNote organization={content.organization} />
       <PersonalData {...content} />
-      {(readable.length > 0 || all.some((place) => NEEDS_READABLE.some((kind) => places[place][kind] !== 'let_through'))) && <StaysReadable readable={readable} />}
-      <HarmfulContent area={area} me={me} harm={content.harm} words={content.harmWords} refresh={refresh} />
+      {(readable.length > 0 || all.some((place) => NEEDS_READABLE.some((kind) => places[place][kind] !== 'let_through'))) && <StaysReadable readable={readable} organization={content.organization} />}
+      <HarmfulContent area={area} me={me} harm={content.harm} words={content.harmWords} asked={content.organization?.harm ?? null} refresh={refresh} />
       <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
-        <CloudChecks area={area} me={me} servers={content.checks} refresh={refresh} />
-        <OwnChecks area={area} me={me} servers={content.checks} refresh={refresh} />
+        <CloudChecks area={area} me={me} servers={content.checks} from={from} refresh={refresh} />
+        <OwnChecks area={area} me={me} servers={content.checks} from={from} refresh={refresh} />
       </div>
       <h3 className="mt-4 mb-2 font-medium">{t('content.others')}</h3>
       <dl className="divide-y divide-subtle rounded-lg border bg-paper">
         <div className="px-4 py-3">
           <dt className="font-medium">{t('content.kind.secret')}</dt>
-          {rulesOf((place) => places[place].secret).map((rule) => (
-            <dd key={rule} className="text-secondary">
-              {rule}
+          {rulesOf((place) => places[place].secret, (place) => from.has(`places.${place}.secret`)).map(({ words, isOfOrganization }) => (
+            <dd key={`${words}/${isOfOrganization}`} className="text-secondary">
+              {words} {isOfOrganization && <OfOrganization />}
             </dd>
           ))}
         </div>
         {keysOf<Mark>(marks).map((mark) => (
           <div key={mark} className="px-4 py-3">
             <dt className="font-medium">{t(`content.mark.${mark}`)}</dt>
-            <dd className="text-secondary">{t(`content.marked.${marks[mark]}`)}</dd>
+            <dd className="text-secondary">
+              {t(`content.marked.${marks[mark]}`)} {from.has(`marks.${mark}`) && <OfOrganization />}
+            </dd>
           </div>
         ))}
       </dl>
@@ -62,12 +70,15 @@ export function ContentRules({ area, me, content, refresh }: Props) {
         <>
           <h3 className="mt-4 mb-2 font-medium">{t('content.own')}</h3>
           <dl className="divide-y divide-subtle rounded-lg border bg-paper">
-            {own.map((one) => (
-              <div key={one.name} className="px-4 py-3">
-                <dt className="font-medium break-words">{one.name}</dt>
-                {rulesOf((place) => one.places[place]).map((rule) => (
-                  <dd key={rule} className="text-secondary">
-                    {rule}
+            {/* the organisation and the area can use one name for two things */}
+            {own.map((one, index) => (
+              <div key={index} className="px-4 py-3">
+                <dt className="font-medium break-words">
+                  {one.name} {from.has(`own.${index}`) && <OfOrganization />}
+                </dt>
+                {rulesOf((place) => one.places[place]).map(({ words }) => (
+                  <dd key={words} className="text-secondary">
+                    {words}
                   </dd>
                 ))}
               </div>
@@ -79,9 +90,11 @@ export function ContentRules({ area, me, content, refresh }: Props) {
         <>
           <h3 className="mt-4 mb-2 font-medium">{t('content.topics')}</h3>
           <dl className="divide-y divide-subtle rounded-lg border bg-paper">
-            {topics.map((topic) => (
-              <div key={topic.name} className="px-4 py-3">
-                <dt className="font-medium break-words">{topic.name}</dt>
+            {topics.map((topic, index) => (
+              <div key={index} className="px-4 py-3">
+                <dt className="font-medium break-words">
+                  {topic.name} {from.has(`topics.${index}`) && <OfOrganization />}
+                </dt>
                 <dd className="text-secondary break-words">{topic.about}</dd>
                 <dd className="text-secondary">{t(`content.topic.${topic.then}`, { places: named(topic.places) })}</dd>
               </div>

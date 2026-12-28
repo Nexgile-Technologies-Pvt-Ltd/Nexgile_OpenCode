@@ -99,6 +99,9 @@ async function expectSecondPress(wrong: Wrong & { before: number }, says: readon
 
 for (const [name, button] of Object.entries(BUTTONS)) {
   test.describe(name, () => {
+    // they hold in every area, so the tests behind these would see them
+    if (button.route.startsWith('organization_rules.')) test.afterEach(({ bench }) => bench.tell('endRules'))
+
     test('the answer gets lost', async ({ bench, context }) => {
       const wrong = await pressed(button, 'lost', bench, context)
       await expect.poll(() => saysOneOf(wrong.page, NOT_KNOWN)).not.toEqual([])

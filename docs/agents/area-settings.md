@@ -42,6 +42,7 @@ A connection that is taken away here is gone at once, with the secret that was s
 1. What the settings file says holds first.
 2. The newest change from the Console lies on top of it. Where a page may only be stricter, the two are joined: for each kind of data in each place the stricter rule wins, words and subjects of both hold, and of two numbers the smaller one. So when somebody makes the file stricter later, that holds too.
 3. The page shows both when both exist.
+4. For `content` and `checks`, the [rules of the whole organization](content-rules.md) join last, and the stricter one wins again. The page says beside each line whether it comes from them. A change that is looser than they are can be saved, and holds nothing.
 
 A change holds in every running program of the Runtime within five seconds, without a restart. Each program looks every two seconds. While the database is away, the values of the last look hold, and the log says once a minute how old they are (`settings_not_looked_at`).
 

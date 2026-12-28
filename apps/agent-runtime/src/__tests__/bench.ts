@@ -10,6 +10,7 @@ import { cpSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSyn
 import { join } from 'node:path'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { HARMFUL } from '@nexgile/agent-runtime/company-checks'
+import { newRulesKey, rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
 import { COMPANY_SECRET, companyServer, KNOWN, MADE_UP_AWS, MADE_UP_KEY, opaServer, startContentVendors } from '@nexgile/agent-runtime/testing'
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { testClamd } from '@nexgile/agent-runtime/files/testing'
@@ -162,6 +163,11 @@ SETTING_AREAS.outpost = '    locked: [checks]\n    checks: { export-control: { p
 for (const area of ['levee', 'weir', 'sluice', 'culvert', 'spillway', 'floodgate']) SETTING_AREAS[area] = ''
 SETTING_AREAS.dyke = '    checks: { content-safety: { places: [input], away: ask, found: note } }\n'
 SETTING_AREAS.moat = '    locked: [checks]\n    checks: { content-safety: { places: [input, to_system] }, rails: { places: [to_model], away: go_on, found: refuse } }\n'
+// and those of the rules of the organisation (#2033): one whose settings say more than they do and less, and one without the page of the rules
+const RULES_AREA = 'assembly'
+SETTING_AREAS[RULES_AREA] = "    content: { places: { input: { email: hide, birth_date: note } }, own: [{ name: Project names, words: [Bluebird], then: note }], readable: [Rose & Partner, Ada Lovelace], shownToPeople: [birth_date, email] }\n"
+SETTING_AREAS.parish = ''
+const rulesKey = await newRulesKey('Organization')
 BOOKING_AREAS.push(...Object.keys(SETTING_AREAS))
 // and those of the budgets (#2054): one that begins without any, where two people have to agree, where the file holds them, where no page changes a setting, and one with a thousand. The buttons are pressed in `echo`
 const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = {
@@ -322,7 +328,7 @@ const servicesIn = (area: string): string => (area === MANY_SERVICES ? Array.fro
 const desk = new TalkDesk()
 BOOKING_AREAS.push(...TALK_AREAS)
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(TALK_AREAS.includes(area) ? ['chat', 'files'] : []), ...(Object.hasOwn(TEAMS_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(KEPT_AREAS.includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) ? ['settings'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
+const partsIn = (area: string): string[] => [...(TALK_AREAS.includes(area) ? ['chat', 'files'] : []), ...(Object.hasOwn(TEAMS_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(KEPT_AREAS.includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) ? ['settings'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
@@ -349,7 +355,7 @@ const CLINIC = `  clinic:
 const withBookings = (text: string): string =>
   `${text
     .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n${desk.connection}${MODEL_CONNECTIONS}`)
-    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n${THOUSAND_PROVIDERS}$&${BOOKING_AREAS.map((id) => TALK_AREAS.includes(id) ? `    ${id}: ${desk.models()}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}network: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
+    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n${THOUSAND_PROVIDERS}$&${BOOKING_AREAS.map((id) => TALK_AREAS.includes(id) ? `    ${id}: ${desk.models()}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}releases: { keys: [{ name: Test, publicKey: { file: ./release-key.pem } }, { name: Organization, publicKey: ${JSON.stringify(rulesKey.trusted.public_key)} }] }\nnetwork: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
 
 /** What `starts` adds for a workflow that reads with the access of a person. */
 const READ_AS_PERSON = {
@@ -1124,6 +1130,24 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     }
     await areaSettings.look()
     return answers
+  },
+  /**
+   * The signed file of a version of the organisation's rules (SAF-1), and every area, because only who administers all of them brings one in. `isTaken`: a
+   * command at the server has taken it.
+   */
+  async rules({ number, rules, reason, isTaken }) {
+    const file = await rulesFile(rulesKey.signer, number, rules, { ...(reason && { reason }) })
+    if (isTaken) {
+      const result = await program!.runtime.organizationRules.take(file, { kind: 'server', name: 'Otto' })
+      if (result.kind === 'refused') throw new Error(result.message)
+    }
+    return { file: Buffer.from(file).toString('base64'), areas: installation.settings().areas.map(({ id }) => id) }
+  },
+  /** Every area has only its own rules again, and nothing comes in from Studio. */
+  async endRules() {
+    const { organizationRules } = program!.runtime
+    await organizationRules.end({ kind: 'server', name: 'Otto' }, 'The test is over')
+    if (organizationRules.now.takes) await organizationRules.choose(false, { kind: 'server', name: 'Otto' }, 'The test is over')
   },
   /** From now on a made-up vendor, or one model there, answers so. Without a plan it is well again: `{ at: 'azure/large', plan: { kind: 'hang_up' } }`. */
   async models({ at, plan }) {

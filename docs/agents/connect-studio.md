@@ -18,6 +18,7 @@ as before, and tells its numbers when the line is back.
 | for each day, area and package: runs that started, how runs ended, what the models cost | "nobody waits for this try any more" |
 | for each day, area and agent: in how many runs it worked, how many of them failed, what its models cost | |
 | for each agent of a package that is active: when it worked last and [whether it answers](#whether-an-agent-answers) | |
+| which version of the [rules of the organisation](content-rules.md) holds there, whether it takes new ones, and which kinds of rules do not hold | the number of the newest version, and its signed file |
 | each step of a [try](try-a-draft.md) with its values, and the result of a try or of tests, because somebody in Studio asked for it | what this person says to the try: yes or no, an answer, "go on now" |
 | the models that an area for tests can try, by their names | |
 | | [the rules and budgets of units](units.md#in-a-runtime): allowed models and ready connections, content rules, and what a unit may still use this month |
@@ -143,6 +144,7 @@ areas:
 | --- | --- |
 | `studio.address` | The one address that the Runtime calls. It follows no redirect to another one. Without it the program calls no Studio |
 | `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do), which only ask a model of an area for tests. `tables`: [look at the tables of a database for tests](#the-tables-of-a-database). `rules`: hold [the rules and budgets of units](units.md#in-a-runtime) beside the own settings. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
+| `studio.contentRules` | Whether new versions of the [content rules of the organisation](content-rules.md) come in by themselves. Without it, an administrator of every area decides on the page "Overview" of the Console. Until then none comes in |
 | `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it. So a [try](try-a-draft.md#what-a-try-can-reach) reaches only the connections that have `test: true`. Give the area no connection to a system with real work all the same: its releases may use every one |
 | `studio.testDatabase` | A PostgreSQL server for the [tests of a draft](#the-tests-of-a-draft). `tests` needs it |
 
@@ -217,6 +219,7 @@ Agents work on in each of these cases. The log has a line for each, and what an 
 | `studio_numbers_left_out` | Studio keeps the numbers of 1,000 packages in areas for each day and Runtime, and of 5,000 agents, and there were more that day. The others are missing in Studio, and complete here |
 | `studio_rule_unknown` | A [unit](units.md#in-a-runtime) asks the content checks for something that this version does not know, with its name. The rest of the rules hold. Bring the Runtime up to date |
 | `studio_rules_not_read` | The rules of the units could not be read from the database. Those that were read before go on |
+| `studio_content_rules_not_taken` | Studio has a newer version of the [content rules](content-rules.md) that does not hold here. `why` says what is missing: nobody has decided (`undecided`), its file did not come (`away`, `not_found`), or it was [refused](content-rules.md#what-a-runtime-refuses). The version from before holds on |
 | `studio_refused` with `runtime_unknown` | The key was taken back in Studio, or the Runtime or its organisation was removed. The Runtime asks every 5 minutes. To connect it again: a new code, then `studio pair` |
 | `studio_refused` with `signature_invalid` | Another program was paired in the place of this one. The same way back |
 | `studio_refused` with `studio_off` | Studio is turned off for the organisation. Nothing has to be done here |
@@ -234,6 +237,7 @@ run `studio leave` in the copy.
 | `POST /api/v1/studio-link/numbers` | the numbers of the last days. They take the place of those that were told before. Answers with `leftOut` when a day has more lines than Studio keeps |
 | `POST /api/v1/studio-link/agents` | the numbers of the agents of the last days, and of each area the whole list of its agents: when each worked last, and whether it answers. A list takes the place of the one before. It is told when it changed, and every 6 hours. A Studio that does not know the request answers 404, and is asked again after an hour |
 | `GET /api/v1/studio-link/releases/:digest` | the file of a release |
+| `GET /api/v1/studio-link/content-rules/:digest` | the signed file of a version of the content rules |
 | `GET /api/v1/studio-link/orders/:orderId/package` | the draft of an order |
 | `GET /api/v1/studio-link/orders/:orderId/files/:fileId` | a file that somebody handed in for a try, for the Runtime whose order names it |
 | `POST /api/v1/studio-link/orders/:orderId/progress` | how far a try is |

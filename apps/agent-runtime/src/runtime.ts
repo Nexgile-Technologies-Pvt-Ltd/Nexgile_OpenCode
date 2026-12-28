@@ -22,6 +22,7 @@ import type { Network } from '@nexgile/agent-runtime/http'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
 import type { KnowledgeBases } from '@nexgile/agent-runtime/knowledge-bases'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
+import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { QualityDesk } from '@nexgile/agent-runtime/quality'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -58,6 +59,8 @@ export interface Runtime {
   readonly areaSettings: AreaSettingsNow
   /** Where administrators change them. */
   readonly settingsDesk: SettingsDesk
+  /** The rules of the whole organisation (SAF-1). `areaSettings` has them in its answers already. */
+  readonly organizationRules: OrganizationRules
   readonly store: Store
   readonly record: StoredRunRecord
   /** What checking the record needs: the public keys, and the copies of the signed lists in the other place. */

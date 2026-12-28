@@ -44,6 +44,7 @@ import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
 import { startRoutes } from './starts.ts'
 import { stopRoutes } from './stops.ts'
+import { organizationRulesRoutes } from './organization-rules.ts'
 import { studioRoutes } from './studio.ts'
 import { telemetryRoutes } from './telemetry.ts'
 import { toolRoutes } from './tools.ts'
@@ -73,6 +74,7 @@ export const ROUTES: readonly Route[] = [
   ...troubleRoutes,
   ...stopRoutes,
   ...recoveryRoutes,
+  ...organizationRulesRoutes,
   ...studioRoutes,
   ...sourceRoutes,
   ...pageRoutes,

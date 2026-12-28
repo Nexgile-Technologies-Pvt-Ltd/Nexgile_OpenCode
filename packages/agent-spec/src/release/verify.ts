@@ -4,8 +4,9 @@ import { PACKAGE_FORMAT, pathText, readPart, type AgentPackage } from '../schema
 import { BESIDE, RELEASE_LIMITS, REPORT_PATH, STATEMENT_PATH, unpackPackage } from './archive.ts'
 import { sha256, textOf } from './bytes.ts'
 import { digestPackage } from './digest.ts'
-import { readEnvelope, signedBytes, type Envelope } from './envelope.ts'
-import { isSignedBy, readPublicKey, TrustedKeySchema, type PublicKey, type TrustedKey } from './keys.ts'
+import { readEnvelope, type Envelope } from './envelope.ts'
+import { Refused, signersOf, trustedKeys } from './signers.ts'
+import type { TrustedKey } from './keys.ts'
 import { STATEMENT_TYPE, StatementSchema, type Statement } from './statement.ts'
 import { ArchiveError, entriesOf } from './tar.ts'
 
@@ -69,59 +70,6 @@ export type ReleaseFiles =
 /** As `VerifyResult`, with the model alone: whoever has read the files may be somewhere else. */
 export type VerifiedRelease = Omit<Extract<VerifyResult, { ok: true }>, 'package'> & { model: AgentPackage }
 
-class Refused extends Error {
-  readonly reason: ReleaseRefusal
-  readonly more: { file?: string; problems?: FileProblem[] }
-
-  constructor(reason: ReleaseRefusal, message: string, more: { file?: string; problems?: FileProblem[] } = {}) {
-    super(message)
-    this.reason = reason
-    this.more = more
-  }
-}
-
-const day = (time: string) => time.slice(0, 10)
-
-/** Finds the trusted keys that have signed the envelope and that may be used now. */
-async function signersOf(envelope: Envelope, trusted: readonly { key: PublicKey; trust: TrustedKey }[], now: Date): Promise<{ key_id: string; name: string }[]> {
-  const { type, body, signatures } = envelope
-  if (signatures.length === 0) throw new Refused('not_a_release', 'Nobody has signed this release.')
-  if (signatures.length > RELEASE_LIMITS.signatures) throw new Refused('not_a_release', `A release has at most ${RELEASE_LIMITS.signatures} signatures. This one has ${signatures.length}.`)
-  const bytes = signedBytes(type, body)
-  const good = new Map<string, string>()
-  const problems: Refused[] = []
-  for (const { keyid, signature } of signatures) {
-    // The id beside a signature is not signed. It only says which keys to try, and a wrong one finds none.
-    const named = trusted.filter(({ key }) => keyid === '' || key.id === keyid)
-    const fitting: typeof named = []
-    for (const one of named) if (await isSignedBy(one.key, signature, bytes)) fitting.push(one)
-    if (fitting.length === 0) {
-      problems.push(
-        keyid !== '' && named.length > 0
-          ? new Refused('bad_signature', `The signature of "${named[0]!.trust.name}" does not fit. The release was changed after it was signed, or the file is damaged.`)
-          : new Refused('unknown_key', `The key${keyid === '' ? '' : ` ${keyid.slice(0, 16)}`} of this release is not trusted here. If you know who has signed it, add the public key to the trusted keys.`),
-      )
-      continue
-    }
-    const revoked = fitting.find(({ trust }) => trust.state === 'revoked')
-    if (revoked) {
-      problems.push(new Refused('key_revoked', `The key "${revoked.trust.name}" was revoked, so nothing that it has signed is trusted. Sign the release again with another key.`))
-      continue
-    }
-    const usable = fitting.find(({ trust: { valid_from, valid_until } }) => !(valid_from && now < new Date(valid_from)) && !(valid_until && now >= new Date(valid_until)))
-    if (usable) {
-      good.set(usable.key.id, usable.trust.name)
-      continue
-    }
-    const { name, valid_from, valid_until } = fitting[0]!.trust
-    problems.push(new Refused('key_expired', valid_until && now >= new Date(valid_until) ? `The key "${name}" was valid until ${day(valid_until)}. Sign the release again with a new key.` : `The key "${name}" is valid from ${day(valid_from!)} on, and not yet.`))
-  }
-  if (good.size > 0) return [...good].map(([key_id, name]) => ({ key_id, name }))
-  // What says most about the release comes first
-  const order: ReleaseRefusal[] = ['key_revoked', 'key_expired', 'bad_signature', 'unknown_key']
-  throw problems.sort((a, b) => order.indexOf(a.reason) - order.indexOf(b.reason))[0]!
-}
-
 /** The statement of a trusted signer. */
 function readStatement({ type, body }: Envelope): Statement {
   if (type !== STATEMENT_TYPE) throw new Refused('not_a_release', `This is a signed file of the kind "${type.slice(0, 100)}", and no release of an agent package.`)
@@ -184,14 +132,7 @@ export async function verifyRelease(archive: Uint8Array, options: VerifyOptions)
 export async function verifyReleaseWith(
   archive: Uint8Array, { keys, now = new Date(), test_report = 'required' }: VerifyOptions, read: (archive: Uint8Array, digest: string) => Promise<ReleaseFiles>,
 ): Promise<VerifiedRelease | Extract<VerifyResult, { ok: false }>> {
-  const trusted = await Promise.all(
-    keys.map(async (one, index) => {
-      const trust = TrustedKeySchema.safeParse(one)
-      const key = trust.success ? await readPublicKey(trust.data.public_key) : null
-      if (!trust.success || !key) throw new TypeError(`The trusted key ${index + 1}${typeof one?.name === 'string' ? ` ("${one.name}")` : ''} cannot be used: ${trust.success ? 'its public key is no Ed25519 key.' : trust.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`).join(' ')}`)
-      return { key, trust: trust.data }
-    }),
-  )
+  const trusted = await trustedKeys(keys)
   if (Number.isNaN(now.getTime())) throw new TypeError('"now" is no time.')
 
   const entries = entriesOf(archive, { beside: BESIDE })
@@ -201,7 +142,7 @@ export async function verifyReleaseWith(
     if (first.done || first.value.path !== STATEMENT_PATH) throw new Refused('not_a_release', `Nobody has signed this package: "${STATEMENT_PATH}" is missing in it.`)
     const envelope = readEnvelope(first.value.bytes)
     if (!envelope) throw new Refused('not_a_release', 'The statement of this release cannot be read.', { file: STATEMENT_PATH })
-    const signed_by = await signersOf(envelope, trusted, now)
+    const signed_by = await signersOf(envelope, trusted, now, 'release')
     const signed = (statement = readStatement(envelope))
 
     // the report stands before the files, because an archive has one order

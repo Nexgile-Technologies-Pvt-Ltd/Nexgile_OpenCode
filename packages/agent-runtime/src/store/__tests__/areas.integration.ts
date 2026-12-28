@@ -76,6 +76,12 @@ const OVER_ALL_AREAS: Record<string, string> = {
   putStudioRules: 'what the units of the organisation say, which holds in every area',
   getStudioRules: 'as putStudioRules',
   listStudioCosts: 'a unit has one budget for all areas',
+  putStudioContentRules: 'as getStudioLink',
+  lookAtOrganizationRules: 'the rules of the organisation hold in every area',
+  holdOrganizationRules: 'as lookAtOrganizationRules',
+  listOrganizationRules: 'as lookAtOrganizationRules',
+  addOrganizationRules: 'as lookAtOrganizationRules',
+  listRulesForRecord: 'as lookAtOrganizationRules',
   holdInstallation: 'a backup brings back the whole database',
   putInstallation: 'as holdInstallation',
   readInstallation: 'as holdInstallation',
@@ -776,6 +782,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   noteTrouble: { call: (tx, ids) => store.noteTrouble(tx, ids.troubleId, { by: 'p', at, times: 1 }), answer: false },
   settleTroubles: { call: (tx) => store.settleTroubles(tx, TROUBLE.code, [], at), answer: undefined },
   deleteOldTroubles: { call: (tx) => store.deleteOldTroubles(tx, new Date('2030-01-01')), answer: 0 },
+  // organization-rules.ts: the other area has written change 3 into its record, and this one nothing
+  takeRulesForRecord: { call: (tx) => store.takeRulesForRecord(tx, 1), answer: 0 },
   // app-starts.ts: the start "tasks" of the other area is not there
   putAppStart: { call: (tx) => store.putAppStart(tx, { triggerId: 'daily', since: at }), answer: 'refused' },
   goOnWithAppStart: { call: (tx) => store.goOnWithAppStart(tx, { triggerId: 'tasks', isNewVersion: true, at }), answer: 'refused' },

@@ -2,16 +2,15 @@
  * Two sets of content rules for the same texts (BAS-2, #1981): what the settings file of the installation says, and what somebody has written on
  * top of it. The stricter one wins for each kind in each place, for each mark, word and subject. So nothing that is added makes a text freer.
  */
+import { MARK_RULES, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content-rules'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, ORDER_MARKS } from '../contracts/index.ts'
 import type { Json } from '../contracts/json.ts'
 import { joinHarm, looserHarm, writeHarmPolicy } from './harm/rules.ts'
 import type { OwnRule } from './own-rules.ts'
-import { type ContentPolicy, type MarkRule, type Topic, TOPIC_RULES } from './policy.ts'
+import type { ContentPolicy, Topic } from './policy.ts'
 import { READABLE_KINDS } from './readable.ts'
 
 /** Each list goes from what lets the most through to what lets the least. */
-const MARK_RULES = ['note', 'approval'] as const satisfies readonly MarkRule[]
-const FAILS = ['note', 'approval', 'refuse'] as const satisfies ReadonlyArray<ContentPolicy['outsideCheckFails']>
 const TOPIC_ORDER = ['note', 'approval', 'refuse'] as const satisfies ReadonlyArray<(typeof TOPIC_RULES)[number]>
 const MOST_NAME = 80
 
@@ -56,7 +55,22 @@ export function joinPolicies(one: ContentPolicy, other: ContentPolicy): ContentP
     readable: other.readable.filter(mayStay(one)),
     shownToPeople: other.shownToPeople.filter(maySee(one)),
     harm: joinHarm(one.harm, other.harm),
-    outsideCheckFails: stricter(FAILS, one.outsideCheckFails, other.outsideCheckFails),
+    outsideCheckFails: stricter(OUTSIDE_FAILS, one.outsideCheckFails, other.outsideCheckFails),
+  }
+}
+
+/**
+ * The rules of the organisation (SAF-1) and those of one of its areas: nobody has written one on top of the other. What stays readable is what both
+ * let stay, and people see behind a sign what both let them see. Of `one`, a list says something only where it hides something itself.
+ */
+export function joinEqual(one: ContentPolicy, other: ContentPolicy): ContentPolicy {
+  const all = <Entry>(a: readonly Entry[], b: readonly Entry[]): Entry[] => [...new Set([...a, ...b])]
+  const [stays, seen] = [[one, other].map(mayStay), [one, other].map(maySee)]
+  const readable = doesMore(one, READABLE_KINDS, 'let_through') ? one.readable : []
+  return {
+    ...joinPolicies(one, other),
+    readable: all(other.readable, readable).filter((entry) => stays.every((may) => may(entry))),
+    shownToPeople: all(other.shownToPeople, one.shownToPeople.filter((kind) => doesMore(one, [kind], 'note'))).filter((kind) => seen.every((may) => may(kind))),
   }
 }
 
@@ -84,7 +98,7 @@ export function looserPlaces(from: ContentPolicy, to: ContentPolicy): LooserPlac
     }
   }
   for (const mark of ORDER_MARKS) if (isLooser(MARK_RULES, from.marks[mark], to.marks[mark])) say(['marks', mark], `is "${to.marks[mark]}", and "${from.marks[mark]}" asks for more`)
-  if (isLooser(FAILS, from.outsideCheckFails, to.outsideCheckFails)) say(['outsideCheckFails'], `is "${to.outsideCheckFails}", and "${from.outsideCheckFails}" asks for more`)
+  if (isLooser(OUTSIDE_FAILS, from.outsideCheckFails, to.outsideCheckFails)) say(['outsideCheckFails'], `is "${to.outsideCheckFails}", and "${from.outsideCheckFails}" asks for more`)
   for (const rule of from.own) if (!to.own.some((one) => findsAsMuch(rule, one))) say(['own', rule.name], 'is missing, or finds less than before')
   for (const topic of from.topics) if (!to.topics.some((one) => keepsAsMuch(topic, one))) say(['topics', topic.name], 'is missing, or keeps out less than before')
   const [stayed, seen] = [mayStay(from), maySee(from)]

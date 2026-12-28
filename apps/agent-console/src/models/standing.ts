@@ -40,7 +40,7 @@ const newest = (a: Test | null, b: Test | null): Test | null => (a === null || b
 /** How the last column says it: the worst thing first. `plain`: nothing is known, and nothing is wrong with that. */
 export function toneOf({ known, staysOut, isTesting }: Line, index: number): Tone {
   if (isTesting) return 'waiting'
-  if (staysOut === 'test_failed' || known?.stopped) return 'bad'
+  if (staysOut === 'test_failed' || known?.stopped || known?.notAllowed) return 'bad'
   if (staysOut === 'not_tested') return index === 0 ? 'plain' : 'waiting'
   return staysOut !== null || known?.away || (known?.notFor.length ?? 0) > 0 ? 'waiting' : 'good'
 }

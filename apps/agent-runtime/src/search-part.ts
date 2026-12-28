@@ -31,6 +31,8 @@ interface Base {
   releases: Pick<StoredReleases, 'load'>
   stops: Stops
   policyOf(area: string): ContentPolicy
+  /** The rules of the organisation about models (SAF-1). */
+  whyNot: NonNullable<VectorModelsParts['whyNot']>
   /** Finds the names and addresses that an area hides. */
   meanings: MeaningFinder
   labelsOf: LabelsOfAgents
@@ -64,10 +66,10 @@ export interface SearchInProgram {
   part: Part | null
 }
 
-export function createSearch({ settings, areaSettings, secrets, network, azure, store, releases, stops, policyOf, meanings, labelsOf, rules, outside, clock, machineClock, log }: Base, { models: given, here, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
+export function createSearch({ settings, areaSettings, secrets, network, azure, store, releases, stops, policyOf, whyNot, meanings, labelsOf, rules, outside, clock, machineClock, log }: Base, { models: given, here, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const areas = settings.areas.map(({ id }) => id).filter(isOn)
-  const models = given ?? createVectorModels({ connectionsOf: (area) => areaSettings.of(area, 'modelConnections'), choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], secrets, network, azure, clock: machineClock, ...(here && { here }) })
+  const models = given ?? createVectorModels({ connectionsOf: (area) => areaSettings.of(area, 'modelConnections'), choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], whyNot, secrets, network, azure, clock: machineClock, ...(here && { here }) })
   const checks = createContentChecks({ values: forgottenValues, policyOf, meanings, outside })
 
   /** A text of the index belongs to no case. What the rules of the area hide from a model is hidden from this one too, and nothing of it is kept. */

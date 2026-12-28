@@ -389,7 +389,7 @@ Prices are US dollars for one million tokens, written as text, so that nothing i
 | The role has no model in this area | `not_set_up`, and an entry for the operators |
 | The text is too long, the vendor's filter refuses, or the request is wrong | `too_long`, `filtered` or `bad_request`. Never the reserve |
 | A person [stopped](stops.md) the model or its connection | `stopped`, and the step waits. The reserve or the next model answers only when the person allowed it with the stop |
-| The first model lacks a [label](#labels) that the agent asks for | `not_for_agent`, and an entry for the operators. Nothing was sent, and the step waits |
+| The first model lacks a [label](#labels) that the agent asks for, or [the rules of the organization](content-rules.md) do not allow it | `not_for_agent`, and an entry for the operators. Nothing was sent, and the step waits |
 
 **The reserve** is asked only for the role `main`, only for the first line of the table, and only when the release of the run has a [passed test report](test-report.md#a-reserve-model) with exactly this model. It is never asked because an answer is bad. A reserve without a price is not asked when the main model has one.
 

@@ -47,6 +47,8 @@ export const TROUBLES = [
   'release.revoked',
   'release.taken_back',
   'release.tests',
+  'rules.not_held',
+  'rules.not_taken',
   'schedule.same_case',
   'search.left_out',
   'search.model_away',
@@ -82,6 +84,7 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): { part
   if (group === 'model') return { parts: ['models'], text: 'problems.to.models' }
   if (group === 'pages') return { parts: ['pages'], text: 'problems.to.pages' }
   if (group === 'quality') return { parts: ['quality', ...(about.package && about.agent ? [about.package, about.agent] : [])], text: 'problems.to.quality' }
+  if (group === 'rules') return { parts: ['overview'], text: 'problems.to.overview' }
   if (group === 'tools') return { parts: ['tools'], text: 'problems.to.tools' }
   if (group === 'event' || group === 'start' || group === 'schedule') return { parts: ['starts'], text: 'problems.to.starts' }
   return null

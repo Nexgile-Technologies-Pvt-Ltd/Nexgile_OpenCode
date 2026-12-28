@@ -3,12 +3,13 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkDay, type StudioLinkNews, type StudioLinkRelease, StudioLinkReleases, type StudioLinkTakes, type TryProgress } from '@nexgile/agent-spec/studio-link'
+import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkDay, type StudioLinkNews, type StudioLinkRelease, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, type TryProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
+import type { OrganizationRules } from '../organization-rules/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { addTrouble, getStudioLink, getStudioReleases, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, noteStudioAnswer, putStudioReleases, putStudioRules, readStudioArea, sha256, type Store, type StudioLinkRow } from '../store/index.ts'
+import { addTrouble, getStudioLink, getStudioReleases, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, noteStudioAnswer, putStudioContentRules, putStudioReleases, putStudioRules, readStudioArea, sha256, type Store, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
@@ -22,6 +23,7 @@ export type StudioSaying =
   | { event: 'studio_clock_wrong'; behindSeconds: number }
   | { event: 'studio_releases'; releases: number }
   | { event: 'studio_rules'; sets: number; budgets: number }
+  | { event: 'studio_content_rules_not_taken'; number: number; why: string }
   | { event: 'studio_numbers_left_out'; lines: number; mostOfDay: number }
   | { event: 'studio_order_taken'; order: string; kind: string; area: string }
   | { event: 'studio_order_answered'; order: string; answer: string }
@@ -44,6 +46,8 @@ export interface StudioLinkOptions {
   /** What the settings let Studio order. */
   takes: readonly StudioLinkTakes[]
   runners?: OrderRunners
+  /** The content rules of the whole organisation (SAF-1). */
+  contentRules?: Pick<OrganizationRules, 'now' | 'notHeldIn' | 'take' | 'offer' | 'onChange'>
   /** The digests of packages that Studio's list calls taken back since this one. It is called before the list is kept, so again after a failure. */
   onTakenBack?(digests: string[]): Promise<void>
   /** Whether the program can work now, and which of its parts cannot. */
@@ -62,6 +66,8 @@ const LONGEST_WAIT_MS = MINUTE
 /** Studio said no. It is asked again after a while, because a switch can be turned on again. */
 const REFUSED_WAIT_MS = 5 * MINUTE
 const SAY_AGAIN_MS = 60 * MINUTE
+/** A version of the rules that did not come, or that was refused: somebody can have added the missing key in the settings of another program with this database. */
+const RULES_AGAIN_MS = { away: MINUTE, refused: 10 * MINUTE }
 /** Something on the way cuts questions that stay open. Then short ones go, with a pause, and after a while a long one is tried again. */
 const CUTS = 2
 const SHORT_FOR_MS = 10 * MINUTE
@@ -96,6 +102,11 @@ export class StudioLink {
 
   /** `teller`: of several programs, the one that counts also tells, so that no older number comes after a newer one. */
   start(teller: { readonly isTaken: boolean }): void {
+    // another version holds, or an administrator decided whether versions come in: Studio hears it at once, and what was offered is looked at again
+    this.stopHearing = this.options.contentRules?.onChange(() => {
+      this.triedRules = null
+      this.wake.abort()
+    })
     this.loops = Promise.all([this.askAgainAndAgain(), this.tellAgainAndAgain(teller)])
   }
 
@@ -104,6 +115,7 @@ export class StudioLink {
     const ended = new AbortController()
     const orders = Promise.allSettled([...this.working.values()].map(({ done }) => done)).then(() => ended.abort())
     this.isStopping = true
+    this.stopHearing?.()
     this.closing.abort()
     // the question ends at once. An order that ends can still be answered, because that is another request
     this.wake.abort()
@@ -112,6 +124,7 @@ export class StudioLink {
     await Promise.allSettled([this.loops, ...[...this.working.values()].map(({ done }) => done)])
   }
   private isStopping = false
+  private stopHearing: (() => void) | undefined
 
   /** The pairing and its client, or null while there is none. A new pairing is seen at the next look. */
   async open(): Promise<{ row: StudioLinkRow; client: StudioClient } | null> {
@@ -142,9 +155,12 @@ export class StudioLink {
         if (!link) {
           isThere = false
           restMs = LOOK_MS
+          this.options.contentRules?.offer(null)
         } else {
           this.wake = new AbortController()
           if (this.isStopping) return
+          await this.bringRules(link)
+          if (this.wake.signal.aborted) continue
           const asked = now()
           const news = await link.client.ask(await this.question(isLong), AbortSignal.any([this.over.signal, this.wake.signal]))
           await this.isBack(link)
@@ -209,22 +225,25 @@ export class StudioLink {
       active -= said.at(-1)!.active.length
     }
     const { row, client } = this.known!
+    const contentRules = this.options.contentRules && this.saidOfRules(this.options.contentRules, row)
     return StudioLinkAsk.parse({
       link: STUDIO_LINK_VERSION, version, takes: takesOf({ takes, runners }),
       health: { ready, parts: parts.filter((part) => WORD.test(part)).slice(0, 50), troubles: [...troubles].filter(([code]) => WORD.test(code)).slice(0, 100).map(([code, count]) => ({ code, count })) },
       areas: said, releases: takes.includes('releases') ? row.releasesDigest : null, ...(takes.includes('rules') && { rules: row.rulesDigest }), clockBehindMs: client.clockBehindMs,
       busy: [...this.working.keys()], free: L.atOnce - this.working.size, wait,
       heard: [...this.working].flatMap(([order, { said: { heard: number } }]) => (number > 0 ? [{ order, number }] : [])),
+      ...(contentRules && { contentRules }),
     } satisfies StudioLinkAsk)
   }
 
-  private async take({ row, client }: { row: StudioLinkRow; client: StudioClient }, { orders, stopped, said = [], releases, rules }: StudioLinkNews): Promise<void> {
+  private async take({ row, client }: { row: StudioLinkRow; client: StudioClient }, { orders, stopped, said = [], releases, rules, contentRules }: StudioLinkNews): Promise<void> {
     for (const id of stopped) {
       if (this.working.has(id)) this.options.say({ event: 'studio_order_stopped', order: id })
       this.working.get(id)?.stopped.abort()
     }
     for (const value of orders) this.begin(client, value)
     for (const { order, number, what } of said.toSorted((a, b) => a.number - b.number)) this.working.get(order)?.said.hear(number, what)
+    if (contentRules && this.options.contentRules) await this.options.store.asAdministrator((tx) => putStudioContentRules(tx, row.publicKey, contentRules), 'studio.content_rules')
     if (releases) {
       const known = new Set((await this.releases()).filter(({ state }) => state === 'taken_back').map(({ digest }) => digest))
       const since = releases.releases.filter(({ state, digest }) => state === 'taken_back' && !known.has(digest)).map(({ digest }) => digest)
@@ -260,6 +279,46 @@ export class StudioLink {
   fileForOrder(release: Pick<StudioLinkRelease, 'digest' | 'file'>, signal: AbortSignal): Promise<Uint8Array> {
     return this.untilThere((until) => this.fileOf(release, until), signal)
   }
+
+  // ── the content rules of the organisation ──────────────────────────────────
+
+  private saidOfRules(rules: NonNullable<StudioLinkOptions['contentRules']>, row: StudioLinkRow): StudioLinkContentRules {
+    const { held, takes, offered } = rules.now
+    const everywhere = held?.notHeld ?? []
+    const here = this.options.areas.slice(0, L.areas).flatMap(({ id }) => rules.notHeldIn(id).filter(({ area }) => area !== undefined))
+    return {
+      holds: held && { number: held.version.number, digest: held.version.digest },
+      heard: row.contentRules?.digest ?? null, takes, problem: offered?.problem ?? null,
+      notHeld: [...everywhere, ...here].slice(0, 100).map(({ what, why, area }) => ({ what: what.slice(0, 300), why, ...(area !== undefined && { area }) })),
+    }
+  }
+
+  /** Fetches the version that Studio has told of and takes it, where versions come in by themselves. Its signature is looked at like that of every other file. */
+  private async bringRules({ row: { contentRules: told }, client }: { row: StudioLinkRow; client: StudioClient }): Promise<void> {
+    const { contentRules: rules, clock, say } = this.options
+    if (!rules) return
+    const { held, takes } = rules.now
+    if (told === null || told.digest === held?.version.digest) return rules.offer(null)
+    if (takes !== true) return rules.offer({ number: told.number, problem: takes === null ? 'undecided' : 'not_wanted' })
+    const now = clock.now().getTime()
+    if (this.triedRules?.digest === told.digest && Math.abs(now - this.triedRules.at) < this.triedRules.waitMs) return
+    let problem: string | null
+    let waitMs = RULES_AGAIN_MS.refused
+    try {
+      const result = await rules.take(await client.contentRules(told.digest, this.over.signal), { kind: 'studio' })
+      problem = result.kind === 'refused' ? result.reason : null
+    } catch (err) {
+      if (err instanceof StudioRefused && err.code === 'not_found') problem = 'not_found'
+      else if (err instanceof StudioAway) [problem, waitMs] = ['away', RULES_AGAIN_MS.away]
+      else throw err
+    }
+    this.triedRules = { digest: told.digest, at: now, waitMs }
+    // somebody brought a newer one by hand
+    if (problem === 'older_number') problem = null
+    if (problem !== null) say({ event: 'studio_content_rules_not_taken', number: told.number, why: problem })
+    rules.offer(problem === null ? null : { number: told.number, problem })
+  }
+  private triedRules: { digest: string; at: number; waitMs: number } | null = null
 
   // ── orders ─────────────────────────────────────────────────────────────────
 

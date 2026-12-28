@@ -111,6 +111,17 @@ async function at(bench: Bench, context: BrowserContext, area: string, path: str
   return { page, id, name, get }
 }
 
+/** The rules of the organisation, for an administrator of every area. */
+async function atRules(bench: Bench, context: BrowserContext) {
+  await bench.tell('endRules')
+  const { areas } = await bench.tell('rules', { number: 1, rules: {} })
+  await bench.signInAs(context, unique('Pia'), Object.fromEntries(areas.map((area: string) => [area, ['administrator']])))
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/${AREA}/overview`)
+  const rules = async (): Promise<any> => (await page.request.get(`${bench.address}/api/v1/areas/${AREA}/organization-rules`)).json()
+  return { page, rules, version: (await rules()).version?.number ?? null }
+}
+
 /** An area with files. */
 const PHOTO_AREA = 'darkroom'
 /** An area with the made-up Todoist. */
@@ -1072,6 +1083,39 @@ export const BUTTONS: Record<string, PressedButton> = {
       const install = main(page).getByRole('region', { name: 'Install a release from a file' })
       await install.getByLabel('A signed release, such as').setInputFiles({ name: 'bookings.release.tar.gz', mimeType: 'application/gzip', buffer: carries })
       return { page, carries, button: () => install.getByRole('button', { name: 'Install' }), shows: says(page, /^bookings .* is installed$/), count: async () => (await get('releases?limit=100')).releases.length - before }
+    },
+  },
+  // the rules of the organisation hold in every area, so whoever brings them in administers all of them
+  'rules of the organization from a file': {
+    route: 'organization_rules.take',
+    hears: /^Version \d+ holds in every area now\./,
+    async open(bench, context) {
+      const { page, version, rules } = await atRules(bench, context)
+      const number = (version ?? 0) + 1
+      const { file } = await bench.tell('rules', { number, rules: {} })
+      const carries = Buffer.from(file, 'base64')
+      const card = main(page).getByRole('region', { name: 'Rules of the organization' })
+      await card.getByLabel('Signed file').setInputFiles({ name: 'rules.json', mimeType: 'application/json', buffer: carries })
+      return { page, carries, button: () => card.getByRole('button', { name: 'Take this version' }), shows: says(page, `Version ${number} holds in every area now.`), count: async () => ((await rules()).version?.number ?? 0) - (version ?? 0) }
+    },
+  },
+  'the rules of Studio come in': {
+    route: 'organization_rules.choose',
+    hears: /^New versions from Studio come in from now on\./,
+    async open(bench, context) {
+      // no Studio is here: that this Runtime is connected with one is made up, and nothing else
+      await context.route('**/organization-rules', async (route) => {
+        const answer = await route.fetch()
+        return route.fulfill({ response: answer, json: { ...(await answer.json()), studio: { organization: 'Acme' } } })
+      })
+      const { page, rules } = await atRules(bench, context)
+      await expect(main(page).getByRole('button', { name: 'Take the rules from Studio', exact: true })).toBeVisible()
+      await settled(page)
+      await main(page).getByRole('button', { name: 'Take the rules from Studio', exact: true }).click()
+      const form = page.getByRole('dialog')
+      const words = 'We follow the organization'
+      await form.getByRole('textbox').fill(words)
+      return { page, written: () => form.getByRole('textbox'), words, button: () => form.getByRole('button', { name: 'Take them from now on' }), shows: says(page, 'What Acme approves in Studio holds here within a minute.'), count: async () => ((await rules()).takes === true ? 1 : 0) }
     },
   },
   // no Studio is here: what it has is made up, and `studio.integration.ts` holds the way of a file from the real one

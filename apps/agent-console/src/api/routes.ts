@@ -76,7 +76,7 @@ export interface ApiRoutes {
           starts: boolean
           runs: boolean
         }
-        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
+        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
       }>
       version: string
       development: boolean
@@ -323,9 +323,111 @@ export interface ApiRoutes {
           found: "note" | "ask" | "refuse" | null
           ms: number | null
         }>
+        organization: {
+          name: string
+          number: number
+          from: Array<string>
+          harm: {
+            places: {
+              input: {
+                hate: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                threats: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                sexual: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                self_harm: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+              }
+              from_outside: {
+                hate: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                threats: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                sexual: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                self_harm: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+              }
+              to_model: {
+                hate: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                threats: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                sexual: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                self_harm: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+              }
+              to_system: {
+                hate: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                threats: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                sexual: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                self_harm: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+              }
+            }
+            away: "wait" | "go_on"
+          } | null
+          leftOut: {
+            readable: Array<string>
+            shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+          }
+        } | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
+      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -2953,6 +3055,159 @@ export interface ApiRoutes {
       opened: true
     }
   }
+  /** The rules of the whole organisation: which version holds in every area of this Runtime, what of it does not hold here, and whether newer ones come in from Studio by themselves. */
+  'organization_rules.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      version: {
+        number: number
+        organization: string
+        approvedAt: string
+        reason: string
+        writtenBy: Array<string>
+        approvedBy: string
+        digest: string
+        takenAt: string
+        through: {
+          kind: "studio" | "person" | "server"
+          name: string | null
+        }
+        models: {
+          names: Array<string> | null
+          labels: Array<string>
+        } | null
+      } | null
+      notHeld: Array<{
+        what: string
+        why: "not_known" | "no_server" | "no_places" | "no_judge"
+      }>
+      takes: boolean | null
+      isLocked: boolean
+      choice: {
+        by: {
+          kind: "studio" | "person" | "server"
+          name: string | null
+        }
+        at: string
+        reason: string
+      } | null
+      studio: {
+        organization: string
+      } | null
+      offered: {
+        number: number
+        problem: string
+      } | null
+      mayDecide: boolean
+    }
+  }
+  /** Takes a version from its signed file, for every area of this Runtime: only for an administrator of all of them. Its signature has to be of a key that the settings trust ("releases.keys"). `error.reason` says why one is refused: not_rules, unknown_key, key_revoked, key_expired, bad_signature, format_too_new, other_organization, older_number. */
+  'organization_rules.take': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: Blob
+    answer: {
+      version: {
+        number: number
+        organization: string
+        approvedAt: string
+        reason: string
+        writtenBy: Array<string>
+        approvedBy: string
+        digest: string
+        takenAt: string
+        through: {
+          kind: "studio" | "person" | "server"
+          name: string | null
+        }
+        models: {
+          names: Array<string> | null
+          labels: Array<string>
+        } | null
+      } | null
+      notHeld: Array<{
+        what: string
+        why: "not_known" | "no_server" | "no_places" | "no_judge"
+      }>
+      takes: boolean | null
+      isLocked: boolean
+      choice: {
+        by: {
+          kind: "studio" | "person" | "server"
+          name: string | null
+        }
+        at: string
+        reason: string
+      } | null
+      studio: {
+        organization: string
+      } | null
+      offered: {
+        number: number
+        problem: string
+      } | null
+      mayDecide: boolean
+    }
+  }
+  /** Decides whether new versions of Studio come in by themselves, for every area of this Runtime: only for an administrator of all of them. The version that holds goes on holding after a no. */
+  'organization_rules.choose': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      takes: boolean
+      reason: string
+    }
+    answer: {
+      version: {
+        number: number
+        organization: string
+        approvedAt: string
+        reason: string
+        writtenBy: Array<string>
+        approvedBy: string
+        digest: string
+        takenAt: string
+        through: {
+          kind: "studio" | "person" | "server"
+          name: string | null
+        }
+        models: {
+          names: Array<string> | null
+          labels: Array<string>
+        } | null
+      } | null
+      notHeld: Array<{
+        what: string
+        why: "not_known" | "no_server" | "no_places" | "no_judge"
+      }>
+      takes: boolean | null
+      isLocked: boolean
+      choice: {
+        by: {
+          kind: "studio" | "person" | "server"
+          name: string | null
+        }
+        at: string
+        reason: string
+      } | null
+      studio: {
+        organization: string
+      } | null
+      offered: {
+        number: number
+        problem: string
+      } | null
+      mayDecide: boolean
+    }
+  }
   /** The releases that Studio has for this Runtime, as it said last, and which of them this area has. `connection` is null while the two are not connected. */
   'studio.releases': {
     params: {
@@ -4778,6 +5033,9 @@ export interface ApiRoutes {
             allowsReserve: boolean
           } | null
           staysOut: "not_tested" | "test_failed" | "no_price" | null
+          notAllowed: {
+            labels: Array<string>
+          } | null
           notFor: Array<{
             package: string
             agent: string | null
@@ -10157,6 +10415,9 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'stops.lift': { method: 'DELETE', path: '/api/v1/areas/{area}/stops/{stop}', roles: ['operator'] },
   'recovery.get': { method: 'GET', path: '/api/v1/areas/{area}/recovery', roles: ['*'] },
   'recovery.open': { method: 'POST', path: '/api/v1/areas/{area}/recovery/open', roles: ['operator'] },
+  'organization_rules.get': { method: 'GET', path: '/api/v1/areas/{area}/organization-rules', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'organization_rules.take': { method: 'POST', path: '/api/v1/areas/{area}/organization-rules/versions', roles: ['administrator'], file: 'application/json' },
+  'organization_rules.choose': { method: 'PUT', path: '/api/v1/areas/{area}/organization-rules/from-studio', roles: ['administrator'] },
   'studio.releases': { method: 'GET', path: '/api/v1/areas/{area}/studio/releases', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'studio.install': { method: 'POST', path: '/api/v1/areas/{area}/studio/releases/{digest}/install', roles: ['operator'] },
   'sources.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/source-changes', roles: ['*'] },

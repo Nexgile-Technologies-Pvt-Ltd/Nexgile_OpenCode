@@ -7,7 +7,7 @@ import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
-import { type OrderRunners, StudioLink, StudioRules } from '@nexgile/agent-runtime/studio-link'
+import { type OrderRunners, StudioLink, type StudioLinkOptions, StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { errorWords, type Log } from './log.ts'
 import { lookingPart, type Part } from './parts.ts'
@@ -42,10 +42,10 @@ export async function createStudioRules({ settings, store, clock, log }: { setti
 }
 
 /** Null: the settings name no Studio, and the program calls none. */
-export function createStudio({ settings, areaSettings, store, network, releases, runners, code, clock, log, health }: { settings: Settings; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; code: Pick<CodeDesk, 'whyOff'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
+export function createStudio({ settings, areaSettings, store, network, releases, runners, code, contentRules, clock, log, health }: { settings: Settings; contentRules: StudioLinkOptions['contentRules'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; code: Pick<CodeDesk, 'whyOff'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
   if (!settings.studio) return null
   return new StudioLink({
-    store, clock, health, runners, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, files: hasFeature(settings, area.id, 'files'), databases: testDatabases(area), get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
+    store, clock, health, runners, contentRules, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, files: hasFeature(settings, area.id, 'files'), databases: testDatabases(area), get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
     async codeOf(area) {
       const off = await code.whyOff(area)
       return off === null ? 'on' : off.code === 'not_allowed' ? 'off' : 'not_here'
@@ -54,7 +54,7 @@ export function createStudio({ settings, areaSettings, store, network, releases,
     async onTakenBack(digests) {
       for (const { id: area } of settings.areas) for (const release of await releases.takeBack(area, digests)) log.warn('release_taken_back', { area, release: release.id, package: release.package, version: release.version })
     },
-    say: ({ event, ...fields }) => log[['studio_away', 'studio_refused', 'studio_clock_wrong', 'studio_numbers_left_out'].includes(event) ? 'warn' : 'info'](event, fields),
+    say: ({ event, ...fields }) => log[['studio_away', 'studio_refused', 'studio_clock_wrong', 'studio_numbers_left_out', 'studio_content_rules_not_taken'].includes(event) ? 'warn' : 'info'](event, fields),
     onError: (err) => log.error('studio_failed', errorWords(err)),
   })
 }

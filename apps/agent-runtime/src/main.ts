@@ -11,6 +11,7 @@
  *     bun run src/main.ts settings   says what administrators changed in the Console, and writes the settings file with these changes in it (settings-command.ts)
  *     bun run src/main.ts recovery   after the database came back from a backup: what waits, and the areas that are opened again (recovery-command.ts)
  *     bun run src/main.ts studio     connects this Runtime with Nexgile Studio, says how that is, and ends it (studio-command.ts)
+ *     bun run src/main.ts rules      the rules of the whole organisation: which version holds, and one from a signed file (rules-command.ts)
  *     bun run src/main.ts test       runs the tests of a package, with settings and a database for nothing else (test-command.ts). "nexgile-agents test" starts it
  *     bun run src/main.ts draft-map  drafts the business map from a SQL database, the OpenAPI file of a service or written procedures (draft-map.ts). It needs no settings and no Runtime
  *     bun run src/main.ts try-read   checks a connection to a database, an HTTP service or an MCP server, and tries a read of a package with it (try-read.ts). It needs no settings either
@@ -30,6 +31,7 @@ import { migrateDatabase, startProgram, type Program } from './program.ts'
 import { readRecordCommand, RECORD_USAGE, recordCommand } from './record-command.ts'
 import { readRecoveryCommand, RECOVERY_USAGE, recoveryCommand } from './recovery-command.ts'
 import type { Environment } from './models-part.ts'
+import { readRulesCommand, RULES_USAGE, rulesCommand } from './rules-command.ts'
 import { DEFAULT_SETTINGS, readSettings, type Settings, SettingsError } from './settings.ts'
 import { readSettingsCommand, SETTINGS_USAGE, settingsCommand } from './settings-command.ts'
 import { readStopsCommand, STOPS_USAGE, stopsCommand } from './stops-command.ts'
@@ -44,7 +46,7 @@ export interface Output {
   err(text: string): void
 }
 
-const COMMANDS = 'run, check, migrate, record, stops, keys, settings, recovery, studio, test, boxes, draft-map, check-map, try-read, try-models, version'
+const COMMANDS = 'run, check, migrate, record, stops, keys, settings, recovery, rules, studio, test, boxes, draft-map, check-map, try-read, try-models, version'
 
 /** In development nobody waits for the end of long work: an open run goes on at the next start. */
 const DEVELOPMENT_STOP_MS = 5_000
@@ -109,6 +111,7 @@ const OWN_ARGUMENTS: Record<string, ReturnType<typeof withArguments>> = {
   keys: withArguments(KEYS_USAGE, readKeysCommand, keysCommand),
   settings: withArguments(SETTINGS_USAGE, readSettingsCommand, settingsCommand),
   recovery: withArguments(RECOVERY_USAGE, readRecoveryCommand, recoveryCommand),
+  rules: withArguments(RULES_USAGE, readRulesCommand, rulesCommand),
   studio: withArguments(STUDIO_USAGE, readStudioCommand, studioCommand),
   test: withArguments(TEST_USAGE, readTestCommand, (command, settings, output, env) => {
     const stopped = untilStopped(command.area !== undefined || settings.development?.endsWithInput)

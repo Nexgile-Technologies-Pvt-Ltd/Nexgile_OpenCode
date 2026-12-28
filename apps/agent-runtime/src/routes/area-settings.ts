@@ -39,7 +39,7 @@ const Differences = { differences: z.array(Difference), /** There are more than 
 
 const Setting = z.object({
   name: z.string(),
-  /** What the Runtime works with, as the settings file writes it. Null: nothing. */
+  /** What holds in the area, as the settings file writes it. Null: nothing. The rules of the organisation can make it stricter: `area.get` says what the two are together. */
   value: Value,
   /** `file`: what the settings file says. `console`: what somebody has set here. `both`: the two joined, or the one from here in place of that of the file. `program`: nobody has said anything, and the Runtime takes this. */
   from: z.enum(['file', 'console', 'both', 'program', 'nothing']),
