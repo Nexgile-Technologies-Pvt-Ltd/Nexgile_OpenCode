@@ -42,7 +42,7 @@ import { canConnectPlaces } from './choose-model'
 import { DeletedPages } from './DeletedPages'
 import { ancestorsOf, folderPath } from './folders-model'
 import { KnowledgeFileView, NoFile } from './KnowledgeFileView'
-import { AboutKnowledge, KnowledgeConnectPage, KnowledgeFolderPage, KnowledgeHome, KnowledgeSearchPage, KnowledgeSourcePage, type KnowledgeAdds, type KnowledgeWhere } from './KnowledgeMiddle'
+import { AboutKnowledge, KnowledgeConnectPage, KnowledgeFolderPage, KnowledgeHome, KnowledgeSearchPage, KnowledgeSourcePage, isKnowledgeEmpty, type KnowledgeAdds, type KnowledgeWhere } from './KnowledgeMiddle'
 import type { KnowledgePreviewClient } from './KnowledgePreview'
 import { KnowledgeStrip, type StripNews } from './KnowledgeStrip'
 import { isFiltering, KnowledgeTree } from './KnowledgeTree'
@@ -128,6 +128,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const treeSearch = useTreeSearch(asked, useCallback((text: string) => knowledgeSearchPath(orgSlug, projectKey, text), [orgSlug, projectKey]), passages.again)
   const [round, setRound] = useState(0)
   const list = useFoundFiles(client, orgId, projectId, treeSearch.filter, isPart || isFiltering(treeSearch.filter), round)
+  const partFiles = isPart && list.found.state === 'ready' && !isFiltering(treeSearch.filter) ? list.found.files.length : null
   const names = usePeopleNames(client, scope, isGuest)
   const copies = useCopies(client, orgId, projectId, !isPart)
   const added = useAddedFiles(client, orgId)
@@ -549,7 +550,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
             where={where}
             data={data}
             isPart={isPart}
-            partFiles={list.found.state === 'ready' && !isFiltering(treeSearch.filter) ? list.found.files.length : null}
+            partFiles={partFiles}
             copies={copies.data}
             hasOldSpecs={hasOldSpecs}
             takesRecordings={uploads.recordingsOn}
@@ -608,7 +609,14 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     <>
       <ProjectFrame orgSlug={orgSlug} project={project} current="knowledge" whole word={isStart ? 'knowledge' : undefined} {...(name === null ? {} : { title: name })}>
         <div className="contents" data-knowledge-dropping={isDropping ? '' : undefined} {...dropping}>
-          <DocumentFrame label={name ?? t('specs.project.tabs.knowledge')} tree={tree} treeOf="files" isTreeFirst={isStart} tabsWithWords={fileId === null && !drawingId ? TABS_WITHOUT_DOCUMENT : undefined}>
+          <DocumentFrame
+            label={name ?? t('specs.project.tabs.knowledge')}
+            tree={tree}
+            treeOf="files"
+            isTreeFirst={isStart}
+            isTreeEmpty={isKnowledgeEmpty(data, isPart, partFiles)}
+            tabsWithWords={fileId === null && !drawingId ? TABS_WITHOUT_DOCUMENT : undefined}
+          >
             {isDropping && <p className="knowledge-drop" data-knowledge-drop="">{t(here === null ? 'specs.knowledge.drop.top' : 'specs.knowledge.drop.folder', { folder: data.folders.find((f) => f.id === here)?.name })}</p>}
             <p role="status" className="sr-only" data-knowledge-said="">{announcement}</p>
             {fileId === null && !drawingId && (

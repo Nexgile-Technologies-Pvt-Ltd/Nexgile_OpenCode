@@ -475,7 +475,7 @@ function NoAgent({ org, isOff, readiness }: { org: CurrentOrg; isOff: boolean; r
 function NotYours({ org, project, client }: OfProject) {
   const { t } = useTranslation()
   return org.role === 'viewer' && !org.guest
-    ? <div className="mx-auto w-full max-w-xl py-8"><AskForEditor orgId={org.orgId} title={t('specs.newChange.notAllowed.title')} /></div>
+    ? <div className="mx-auto w-full max-w-xl py-8"><AskForEditor orgId={org.orgId} title={t('specs.newChange.notAllowed.here')} /></div>
     : <AskManagers org={org} project={project} client={client} />
 }
 

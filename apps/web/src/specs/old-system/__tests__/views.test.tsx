@@ -161,7 +161,8 @@ describe('a piece of code', () => {
 })
 
 describe('the first visit', () => {
-  const first = (role: keyof typeof ALLOWED, view: Partial<Parameters<typeof FirstSystem>[0]['view']>) => render(<FirstSystem view={{ free: [POLICY], allowed: ['create'], ...view }} project={project({ allowed: ALLOWED[role] })} orgSlug="acme-dev" onAdd={nothing} />)
+  const first = (role: keyof typeof ALLOWED, view: Partial<Parameters<typeof FirstSystem>[0]['view']>, takesUploads = false) =>
+    render(<FirstSystem view={{ free: [POLICY], allowed: ['create'], ...view }} project={project({ allowed: ALLOWED[role] })} orgSlug="acme-dev" takesUploads={takesUploads} onAdd={nothing} />)
   test('says what it is for, with one button', () => {
     const html = first('editor', {})
     expect(textOf(html)).toBe('What does your old system do? Nexgile reads the code of an old system, writes its rules in plain words, and has your experts confirm them. It starts with reading, which costs nothing. Read an old system')
@@ -172,6 +173,12 @@ describe('the first visit', () => {
     const reader = first('viewer', { free: [] , allowed: ['create'] })
     expect(textOf(reader)).toEndWith('No repository is connected yet. Somebody who manages this project can connect one.')
     expect(reader).not.toContain('<button')
+  })
+  test('code that is in no repository comes as files, for who may add it, and only as long as there is nothing to read', () => {
+    const html = first('owner', { free: [] }, true)
+    expect(textOf(html)).toEndWith('Connect a repository Upload its files')
+    expect(html).toMatch(/<button[^>]*>Upload its files/)
+    for (const other of [first('owner', { free: [] }), first('owner', {}, true), first('viewer', { free: [] }, true), first('viewer', { allowed: [] }, true)]) expect(textOf(other)).not.toContain('Upload its files')
   })
   test('a reader sees what it is for and no button', () => {
     const html = first('viewer', { allowed: [] })

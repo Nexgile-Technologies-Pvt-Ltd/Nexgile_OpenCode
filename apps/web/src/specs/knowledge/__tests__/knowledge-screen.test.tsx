@@ -8,7 +8,7 @@ import type { KnowledgeFile, KnowledgeFileNeed, KnowledgeFolder, KnowledgeSource
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { placeOf } from '../../components/SpecsPageBoundary'
 import { fileFact, fileState, kindWords } from '../file-facts'
-import { AboutKnowledge, KnowledgeFolderPage, type KnowledgeWhere } from '../KnowledgeMiddle'
+import { AboutKnowledge, isKnowledgeEmpty, KnowledgeFolderPage, type KnowledgeWhere } from '../KnowledgeMiddle'
 import { KnowledgeStrip, percentOf, type KnowledgeStripProps } from '../KnowledgeStrip'
 import { kindIcon, knowledgeLook, NEEDS, sourceSaid } from '../tree-look'
 import type { KnowledgeRow, TreeLevel } from '../tree-model'
@@ -20,6 +20,19 @@ const aFile = (over: object = {}): KnowledgeFile =>
     documentState: { state: 'unknown', by: null, version: null, personName: null, at: null, word: null, found: null }, withdrawn: null, personalData: null, replacedBy: null, reading: null, attachedTo: null, attachedFiles: 0, ...over,
   }) as unknown as KnowledgeFile
 const item = (over: Partial<KnowledgeTreeItem> = {}): KnowledgeTreeItem => ({ kind: 'file', fileId: 'f', folderId: null, documentId: null, name: 'a.pdf', contentType: 'application/pdf', status: 'ready', below: 0, needs: null, connected: false, ...over })
+
+describe('a place with nothing', () => {
+  const data = (items: KnowledgeTreeItem[] | null, sources: { sources?: unknown[]; shared?: unknown[] } | null = null, state: 'loading' | 'ready' | 'failed' = 'ready') =>
+    ({ state, levels: new Map(items === null ? [] : [['ours/', { items, nextCursor: null }]]), sources: sources && { sources: [], shared: [], ...sources } }) as unknown as Parameters<typeof isKnowledgeEmpty>[0]
+  test('is known once it is read, and has no file, no source and nothing from the organisation', () => {
+    expect(isKnowledgeEmpty(data([]), false, null)).toBe(true)
+    expect(isKnowledgeEmpty(data([], {}), false, null)).toBe(true)
+    for (const [what, one] of Object.entries({ file: data([item()]), source: data([], { sources: [{}] }), shared: data([], { shared: [{}] }), unread: data(null), loading: data([], null, 'loading'), failed: data([], null, 'failed') })) expect([what, isKnowledgeEmpty(one, false, null)]).toEqual([what, false])
+  })
+  test('for a guest who sees a part, by the files of that part', () => {
+    expect([null, 0, 3].map((files) => isKnowledgeEmpty(data([]), true, files))).toEqual([false, true, false])
+  })
+})
 
 describe('a row says what it is', () => {
   test('by the symbol of its kind', () => {

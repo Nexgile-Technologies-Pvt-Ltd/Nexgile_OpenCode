@@ -126,12 +126,14 @@ export interface DocumentFrameProps {
   isWide?: boolean
   /** Nothing is open yet, so people come for the tree (KNW-1): where the page is small it stays and the panel folds, and a phone begins with it. */
   isTreeFirst?: boolean
+  /** The tree has nothing yet: a phone shows the page in the middle, which says what belongs there and has the button for it. */
+  isTreeEmpty?: boolean
   /** Nothing is open yet, so not every tab has something to say. The panel is folded where the tab of before has nothing here, and only these have a button beside the page. */
   tabsWithWords?: readonly SideTab[]
   children: ReactNode
 }
 
-export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = false, isTreeFirst = false, tabsWithWords, children }: DocumentFrameProps) {
+export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = false, isTreeFirst = false, isTreeEmpty = false, tabsWithWords, children }: DocumentFrameProps) {
   const { t } = useTranslation()
   const treeWords = TREE_WORDS[treeOf]
   const id = useId()
@@ -183,6 +185,9 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     hadRoom.current = isTreeFirst && isMeasured && !isPhone
     if (isTreeFirst && isPhone && !(isMadeSmall && text.current?.contains(document.activeElement))) setOver('tree')
   }, [isTreeFirst, isPhone, isMeasured])
+  useBeforePaint(() => {
+    if (isTreeFirst && isTreeEmpty && isPhone) setOver((part) => (part === 'tree' ? null : part))
+  }, [isTreeFirst, isTreeEmpty, isPhone, isMeasured])
   const tab: SideTab = askedTab ?? (isAgentOpen ? 'agent' : choice.tab)
   const isPanelShown = fit.panel.place === 'beside' || fit.panel.place === 'over'
   const isTreeShown = fit.tree.place === 'beside' || fit.tree.place === 'over'

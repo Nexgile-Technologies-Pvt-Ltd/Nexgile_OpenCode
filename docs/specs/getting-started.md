@@ -139,6 +139,8 @@ few places directly in the menu.
 - **Fold the menu** with the button in it: then it shows only the symbols, and the name when you point at one. It stays as you
   left it, in this browser. In a window under 1,280 pixels it folds by itself while the agent's panel is open.
 - **On a phone** the menu is behind the button with its name, at the top of the page.
+- **With the keyboard:** the first press of Tab on a page shows **Skip to main content**. Enter goes past the header and this menu, to the
+  page itself.
 - **The keys** work wherever you are not writing. Press `?` for the list of all keys. There you can switch the keys of one letter
   or sign off, for example when you speak to your computer.
 
@@ -196,8 +198,8 @@ All of this is on the new screens.
 
 With the new screens on, **Get started** at the lower end of the project's menu shows how far you are, for example "2 of 6", and
 opens the six steps beside the page (HLP-1). They stay there on every page of the project, until the first change is built or you
-close them. They are for people who may write in the whole project: a viewer, a commenter, a guest and somebody with a part of the
-project do not see them.
+close them. Whoever makes a project meets them at once. They are for people who may write in the whole project: a viewer, a commenter, a
+guest and somebody with a part of the project do not see them.
 
 | Step | It is ticked when | Where its button leads |
 | --- | --- | --- |

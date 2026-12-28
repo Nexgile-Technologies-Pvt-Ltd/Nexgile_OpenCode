@@ -222,7 +222,7 @@ test('who sees New change: an Editor; a Commenter and a Viewer read whom to ask'
 
   await openShown(viewer, team, home, viewer.locator('#main h1, #main h2').first())
   await expect(viewer.locator('[data-new-change-door]')).toHaveCount(0)
-  await openShown(viewer, team, pageOf(team, 'SHOP'), viewer.getByText(w('notAllowed.title')))
+  await openShown(viewer, team, pageOf(team, 'SHOP'), viewer.getByText(w('notAllowed.here')))
   await expect(field(viewer)).toHaveCount(0)
   await expectNoSeriousViolations(viewer)
 })

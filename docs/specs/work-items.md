@@ -175,7 +175,7 @@ with `invalid_input` when it proposes one.
 **Keeping them in step.** Changes go both ways within moments, for everyone who has the document or the item open:
 
 - From `tasks.md` to the item: the title, the parent, the requirement ids and the `_Depends:` dependencies of an item
-  with a line follow the line, so on the item page these are shown as "Set by task 2.1 in tasks.md" and cannot be
+  with a line follow the line, so on the item page these are shown as "Set by task 2.1 of the spec" and cannot be
   changed there. A dependency that would make a loop is left out.
 - A checkbox ticked in the document sets the item's status, and a status set on the item rewrites the checkbox, only
   when the box shown no longer matches the status, so the two never undo each other:

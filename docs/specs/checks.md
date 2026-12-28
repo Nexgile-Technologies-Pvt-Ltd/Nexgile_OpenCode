@@ -18,7 +18,8 @@ credential check. The same text gives the same findings in both.
   in a line that is not EARS) has its own line below. Hovering an underline shows its words; with the caret inside
   one, its words are shown (and said) under the editor.
 - On the new screens a document that nobody has written yet (headings, and the notes and blanks of its template) has no underlines: what is
-  still missing stands in the list alone. The words under the editor are said without the code of the check.
+  still missing stands in the list alone. In a sentence of the template that somebody has not finished, only the blanks are marked. The words
+  under the editor are said without the code of the check.
 - The checks read the text without what is only suggested. A line with a suggestion that waits keeps its underlines and
   the marks behind it (its tests, its sources) all the same.
 - Only the underlines in and near the part of the document on screen are drawn (about a screen of text either side,

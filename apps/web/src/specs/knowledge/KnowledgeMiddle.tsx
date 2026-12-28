@@ -59,7 +59,11 @@ export interface KnowledgeAdds {
   onNewFolder(): void
 }
 
-const isEmptyPlace = ({ levels, sources }: KnowledgeTreeData): boolean => levels.get('ours/')?.items.length === 0 && (sources?.sources.length ?? 0) === 0 && (sources?.shared.length ?? 0) === 0
+/** Whether the project's Knowledge is read and has nothing; `partFiles` is the number of files of a guest who sees a part of it. */
+export function isKnowledgeEmpty({ state, levels, sources }: Pick<KnowledgeTreeData, 'state' | 'levels' | 'sources'>, isPart: boolean, partFiles: number | null): boolean {
+  if (isPart) return partFiles === 0
+  return state === 'ready' && levels.get('ours/')?.items.length === 0 && (sources?.sources.length ?? 0) === 0 && (sources?.shared.length ?? 0) === 0
+}
 
 function Part({ id, title, children, action }: { id: string; title: string; children: ReactNode; action?: ReactNode }) {
   return (
@@ -127,17 +131,17 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
     heading?.scrollIntoView({ block: 'start' })
     heading?.focus({ preventScroll: true })
   }, [hasConnected])
+  const isEmpty = isKnowledgeEmpty(data, isPart, partFiles)
   const menu: PageBarGroup[] = [
     {
       id: 'more',
       entries: [
         hasOldSpecs && { id: 'old-specs', label: t('specs.oldSpecs.title'), icon: History, href: oldSpecsPath(orgSlug, projectKey) },
-        !isPart && data.state === 'ready' && !isEmptyPlace(data) && { id: 'download', label: t('specs.knowledge.pages.download'), icon: FileArchive, onSelect: onDownload },
+        !isPart && data.state === 'ready' && !isEmpty && { id: 'download', label: t('specs.knowledge.pages.download'), icon: FileArchive, onSelect: onDownload },
         canManage && { id: 'deleted', label: t('specs.knowledge.pages.deleted.title'), icon: Undo2, href: knowledgeDeletedPath(orgSlug, projectKey) },
       ],
     },
   ]
-  const isEmpty = isPart ? partFiles === 0 : data.state === 'ready' && isEmptyPlace(data)
   return (
     <>
       <InFrame part="bar">

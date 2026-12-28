@@ -559,6 +559,38 @@ describe('the checks of the open document', () => {
     await until(() => underlines(editor) > 0)
   })
 
+  test('on the new screens a sentence with a blank of the template is underlined at its blanks only; the list has its mistakes, and once it is filled in it is checked', async () => {
+    const over = (editor: ReturnType<typeof standIn>, text: string) => {
+      const found: string[] = []
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isTextblock && node.textContent === text) for (const { from, to, spec } of checkDecorationsKey.getState(editor.state)!.decorations.find(pos + 1, pos + 1 + node.content.size)) found.push(`${editor.state.doc.textBetween(from, to)}: ${(spec as { severity: string }).severity}`)
+      })
+      return found.sort()
+    }
+    const BLANKS = 'IF <unwanted condition> THEN THE <system> SHALL <response>'
+    const start = async (quiet: boolean) => {
+      stop?.()
+      checksStore.update(DOCUMENT_ID, { status: 'idle' as never, findings: [] })
+      const editor = standIn(DOC)
+      stop = startSpecChecks(editor as never, { orgId: 'o', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client: createChecksClient({ createWorker: fakeWorker().create }), api: null, t, report: () => {}, debounceMs: 5, quietUntilWritten: () => quiet })
+      await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
+      return editor
+    }
+    const blanks = ['<response>: info', '<system>: info', '<unwanted condition>: info']
+    expect(over(await start(false), BLANKS)).toEqual([...blanks, `${BLANKS}: error`].sort())
+    const editor = await start(true)
+    expect(over(editor, BLANKS)).toEqual(blanks)
+    expect(checksStore.get(DOCUMENT_ID).findings.filter((f) => f.severity === 'error').map((f) => f.text)).toContain('Criterion 1.4 still has template placeholders.')
+    // what somebody wrote is checked as before
+    expect(over(editor, 'the system should respond fast').length).toBeGreaterThan(0)
+    let at = -1
+    editor.state.doc.descendants((node, pos) => {
+      if (node.isTextblock && node.textContent === BLANKS) at = pos + 1
+    })
+    editor.view.dispatch(editor.state.tr.insertText('the system should be nice', at, at + BLANKS.length))
+    await until(() => over(editor, 'the system should be nice').some((one) => one.endsWith(': error')))
+  })
+
   test('what counts as written: any text but headings, front matter, a comment and a sentence of the template with a blank', () => {
     const doc = (...lines: string[]) => stateOf(lines.join('\n')).doc
     expect(isWritten(doc('# Title', '', '## Part', ''))).toBe(false)
@@ -568,6 +600,20 @@ describe('the checks of the open document', () => {
     for (const text of ['One word', '1. WHEN a THE SYSTEM SHALL b', '> quoted', '<!-- a --> and more <!-- b -->', '<b>bold</b>', '```\ncode\n```', '| a |\n|---|\n| b |']) expect([text, isWritten(doc('# Title', '', ...text.split('\n'), ''))]).toEqual([text, true])
     for (const text of ['<What it is>', '1. WHEN <trigger> THEN THE <system> SHALL save it', '- As a **<role>**, I want it']) expect([text, isWritten(doc('# Title', '', text, ''))]).toEqual([text, false])
     for (const text of ['`<trigger>` is a blank', 'less than < 5 kg and more than > 3 kg', 'See <https://example.test/a>']) expect([text, isWritten(doc('# Title', '', text, ''))]).toEqual([text, true])
+  })
+
+  test('a draft of the agent that waits for a decision is not written yet; accepted, it is', () => {
+    const state = stateOf('# Title\n\n## Part\n\nCustomers find their basket.\n')
+    let at = { from: 0, to: 0 }
+    state.doc.descendants((node, pos) => {
+      if (node.type.name === N.paragraph) at = { from: pos + 1, to: pos + 1 + node.content.size }
+    })
+    const mark = (name: string, to = at.to) => state.tr.addMark(at.from, to, schema.marks[name]!.create({ suggestionId: 's' })).doc
+    expect(isWritten(mark(N.suggestionInsert))).toBe(false)
+    expect(isWritten(state.doc)).toBe(true)
+    // one word of the person beside it, and text that somebody wants to take out, are text of the page
+    expect(isWritten(mark(N.suggestionInsert, at.to - 3))).toBe(true)
+    expect(isWritten(mark(N.suggestionDelete))).toBe(true)
   })
 
   test('the text a page starts with is nobody\'s, in every language', () => {

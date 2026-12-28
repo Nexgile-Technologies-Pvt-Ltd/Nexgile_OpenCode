@@ -107,7 +107,7 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
   return (
     <>
       {isWithMenu && (project ? <ProjectMenu org={org} project={project} current={menuPlaceOf(place)} page={address} firstSteps={firstSteps} /> : <ProjectMenuLoading />)}
-      <div className={`min-w-0 flex-1 ${newScreens ? 'specs-thumb' : ''}`} data-specs-page="">
+      <div className={`min-w-0 flex-1 outline-none ${newScreens ? 'specs-thumb' : ''}`} data-specs-page="" {...(isWithMenu && { tabIndex: -1, 'data-skip-target': '' })}>
         {above}
         <PublishFrame.Provider value={publish}>
           <ProjectPlaceholder.Provider value={placeholder}>

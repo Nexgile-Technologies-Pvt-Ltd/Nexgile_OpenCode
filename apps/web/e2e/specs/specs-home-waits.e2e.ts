@@ -415,7 +415,7 @@ test('0, 1, 5, 6 and 300 lines, one kind of them, two for the same document, and
   const { project, url, o, page } = await shopOf(team, 'MANY')
   const { requirements } = await savedBasket(team, project.id)
   await openShown(page, team, url, read(page, 0))
-  await expect(page.locator('[data-waits-none]')).toContainText(w('none'))
+  await expect(page.locator('[data-waits-none]')).toContainText(w('noneYet'))
   await expect(page.locator('[data-waits-all], [data-waits-walk], [data-waits-missing]')).toHaveCount(0)
 
   const items = (count: number) => Array.from({ length: count }, (_, i): MakeWait => ['aBlockedItem', { title: `Send receipt ${i + 1}` }])
