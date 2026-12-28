@@ -69,7 +69,7 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): { part
   const [group] = code.split('.')
   if ((code === 'record.wrong' || code === 'content.harm') && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
-  if (group === 'budget') return { parts: ['cost'], text: 'problems.to.cost' }
+  if (group === 'budget') return { parts: ['cost', 'budgets'], text: 'problems.to.cost' }
   if (group === 'key') return { parts: ['access'], text: 'problems.to.access' }
   if (group === 'map') return { parts: ['sources'], text: 'problems.to.sources' }
   if (group === 'model') return { parts: ['models'], text: 'problems.to.models' }

@@ -160,6 +160,7 @@ The page **Cost** (`areas/<area>/cost`), for the same people, says what the call
 - A click on a column shows that day alone, with its agents, workflows and models. The table below the chart has the same days as links, for the keyboard and for a screen reader.
 - **Calls without a price** stand there loudly, because the real cost is higher than the sum. Put the price into the settings ([models.md](models.md)). It counts from then on.
 - Agents that have used at least 80 % of a limit stand above everything, each with the way to its page. These are the limits of actions. A step of an agent has a budget of its own. What an area, a package, an agent or a person may use in a day, a week or a month is said by a [budget](budgets.md).
+- **Budgets** stand below the lists when the area has the part [`budgets`](budgets.md#the-page): for whom, how much, how much is used and what happens at the end. A budget at its end stands beside the page, with what waits and a way to give more. `cost/budgets` opens the page there.
 
 ## Problems
 
@@ -341,6 +342,7 @@ When two administrators change the same agent, the second is told and sees what 
 1. Write `src/pages/<Name>.tsx`, a component that takes `ConsolePageProps` (`area` with the person's roles in it, `me`, and `rest`, the parts of the address after the page) and begins with `<Page title={…} known={…}>`.
 2. Add a line to `PAGES` in `src/pages/index.ts`: its `path`, its title, and in `needs` the route whose callers see it. Its code is loaded when somebody opens it.
 3. Put its texts into `src/i18n/locales/en.json` and `de.json`. A browser loads only the one that is read, so a unit test takes `textsOf` and `LOCALES` from `src/i18n/all.ts`, which has both. A text whose key ends with a word of the Runtime is found with `keyNamed`.
+   A start loads less than 200 KB, and the texts are a third of it. When only this page and a few others show the texts of its beginning (`budgets.…`), add the beginning to `LATE` in `src/i18n/late.ts` and write `withLateTexts(import(…))` in `PAGES`: they then come with the page. The title (`budgets.title`) stays with the start. `late.test.ts` follows the imports and says what is missing.
 4. Add a test in `e2e/`, with `expectAccessible(page)` on each state of the page. `bench.signInAs(context, 'Ada', { finance: ['auditor'] })` signs a person in.
 5. Put each button that changes something into `e2e/support/buttons.ts`. `e2e/buttons.e2e.ts` presses all of them while the answer goes wrong, and fails when a request of the Console that changes something is not in this table.
 

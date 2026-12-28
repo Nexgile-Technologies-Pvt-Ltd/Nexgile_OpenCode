@@ -2,7 +2,7 @@
 import type { ApiError } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
 
-export type Refusal = Pick<ApiError, 'code' | 'reason' | 'message' | 'fields' | 'requestId' | 'say'>
+export type Refusal = Pick<ApiError, 'code' | 'reason' | 'message' | 'fields' | 'requestId' | 'say' | 'budget'>
 
 const WORDS: Readonly<Record<string, TextKey>> = {
   content_refused: 'starts.refused.content',
@@ -11,6 +11,7 @@ const WORDS: Readonly<Record<string, TextKey>> = {
   not_started_this_way: 'starts.refused.gone',
   not_open: 'starts.refused.notOpen',
   case_taken: 'starts.refused.taken',
+  budget_over: 'starts.refused.budget',
   release_revoked: 'starts.refused.release',
   release_unusable: 'starts.refused.release',
 }

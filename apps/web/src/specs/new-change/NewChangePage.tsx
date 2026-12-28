@@ -290,7 +290,7 @@ function NewChange({ org, project, client }: OfProject) {
   return (
     <EmptyWays
       icon={FileText} heading={t('specs.newChange.heading')} sentence={sentence()} others={way === null && view.at !== 'made' ? others : undefined}
-      after={view.at !== 'made' && <button type="button" className={`${SPECS_LINK_ACTION} min-h-9 text-label-sm text-secondary`} onClick={() => setHasDialog(true)} data-more-choices="">{t('specs.newChange.more')}</button>}
+      after={view.at !== 'made' && <button type="button" className={`${SPECS_LINK_ACTION} min-h-9 text-label-sm text-secondary max-sm:min-h-11 pointer-coarse:min-h-11`} onClick={() => setHasDialog(true)} data-more-choices="">{t('specs.newChange.more')}</button>}
     >
       <div className="flex min-w-0 flex-col gap-3" data-new-change={view.at}>
         <p role="status" className="sr-only">{spoken || (cameAt === 'card' ? t('specs.newChange.said.card') : '')}</p>
@@ -308,13 +308,13 @@ function NewChange({ org, project, client }: OfProject) {
             {view.at === 'reading' && (
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-label">
                 <p role="status" className="flex min-w-0 items-center gap-2" data-change-reading=""><LoaderCircle aria-hidden="true" className="size-4 shrink-0 text-accent motion-safe:animate-spin" />{t('specs.newChange.reading')}</p>
-                <SecondaryButton disabled={state.busy} onClick={() => void store.cancel()}>{t('specs.newChange.stop')}</SecondaryButton>
+                <SecondaryButton className="min-h-9 max-sm:min-h-11 pointer-coarse:min-h-11" disabled={state.busy} onClick={() => void store.cancel()}>{t('specs.newChange.stop')}</SecondaryButton>
               </div>
             )}
             {view.at === 'card' && (
               <>
                 <ChangeCard key={`${view.message.id}:${view.proposal.id}`} card={view.proposal} folders={folders} startsIn={startsIn} templates={templates} isLocked={isBusy} onAgree={(change) => agree(view.message.chatId, view.message.id, view.proposal, change)} />
-                <button type="button" disabled={isBusy} className={`${SPECS_LINK_ACTION} min-h-9 self-start text-label-sm`} onClick={() => { setIsEditing(true); focusSoon(() => box.current) }}>{t('specs.newChange.editWords')}</button>
+                <button type="button" disabled={isBusy} className={`${SPECS_LINK_ACTION} min-h-9 self-start text-label-sm max-sm:min-h-11 pointer-coarse:min-h-11`} onClick={() => { setIsEditing(true); focusSoon(() => box.current) }}>{t('specs.newChange.editWords')}</button>
               </>
             )}
             {view.at === 'made' && (

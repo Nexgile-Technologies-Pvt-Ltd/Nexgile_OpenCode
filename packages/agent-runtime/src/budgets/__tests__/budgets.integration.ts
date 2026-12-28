@@ -209,7 +209,7 @@ describe('a budget of money for a day', () => {
     expect((await usedOf('all')).held).toBe(2)
     await spend(inner, '0.75')
     expect(await usedOf('all')).toEqual({ used: 0.75, held: 1.25, waiting: 0 })
-    expect((await area.program.budgets.list(area.id))!.budgets[1]!.each).toMatchObject({ count: 1, those: [{ subject: 'mia', used: '0.75' }] })
+    expect((await area.program.budgets.list(area.id))!.budgets[1]!.each).toMatchObject({ count: 1, limit: expect.any(String), those: [{ subject: 'mia', used: '0.75' }] })
     await area.end(inner)
     expect(await usedOf('all')).toEqual({ used: 0.75, held: 0, waiting: 0 })
   })

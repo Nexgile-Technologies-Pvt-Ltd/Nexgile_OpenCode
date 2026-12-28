@@ -33,6 +33,8 @@ export interface ReasonDialogProps {
   leave?: string
   /** Null: nobody has to say why. What the person writes then stands in `children`. */
   reasonLabel: string | null
+  /** There is something to fill in above the reason, so the keyboard begins there. */
+  isForm?: boolean
   /** Asked before it is sent: false when something is missing in `children`, which says so itself. */
   isReady?(): boolean
   /** What will happen, and what else has to be chosen. */
@@ -73,7 +75,7 @@ export function ReasonDialog({ label, look, offBecause = null, confirmLook = loo
 }
 
 /** The dialog alone, for what opens it in another way than with a button that has a name on it. */
-export function Asking({ look, title, confirm, leave, reasonLabel, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'offBecause' | 'confirmLook' | 'onOpen'> & { close(): void }) {
+export function Asking({ look, title, confirm, leave, reasonLabel, isForm = false, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'offBecause' | 'confirmLook' | 'onOpen'> & { close(): void }) {
   const { voice, address, texts: { t } } = useConsole()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -92,7 +94,7 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isReady, chil
   const toHeading = (): void => document.querySelector<HTMLElement>('main h1')?.focus()
   useEffect(() => {
     openDialog(dialog.current)
-    ;(field.current ?? dialog.current?.querySelector<HTMLElement>('input, select, textarea'))?.focus()
+    ;((isForm ? null : field.current) ?? dialog.current?.querySelector<HTMLElement>('input, select, textarea'))?.focus()
     const here = address.here()
     return () => {
       // the page took the button away while the dialog was open, because what it does was done already
@@ -129,8 +131,9 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isReady, chil
     const why = reason.trim()
     const lacks = reasonLabel !== null && why === ''
     setMissing(lacks)
-    if (lacks) return field.current?.focus()
+    // everything that is missing is said at once, and the keyboard goes to the first of it: what is in `children` stands above the reason
     if (isReady?.() === false) return
+    if (lacks) return field.current?.focus()
     isBusy.current = true
     setSending(true)
     try {

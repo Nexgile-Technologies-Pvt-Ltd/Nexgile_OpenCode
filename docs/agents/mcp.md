@@ -123,7 +123,7 @@ sign_in:
 - **A token goes to one server.** It is asked for with `resource`, and sent only to the address of the settings. An answer that leads to another address is not followed, and a server cannot name another service later: the addresses stand in the settings, and a call asks nobody for them.
 - When the server wants a right that the token does not have, the call is refused with `not_allowed` and the message names the right. Nobody gets it by itself: an administrator writes it into `scope`.
 
-It was tried with made-up services that refuse what the documents of the protocol say (`infra/dev/fake-oauth-mcp`), and not yet with an account at a real one.
+It was tried with made-up services that refuse what the documents of the protocol say (`infra/dev/fake-oauth-mcp`), and not yet with an account at a real one. On 28 December 2026 the Runtime also read, without an account, how 20 of the 21 servers of the list with a sign-in want it, and the tools of the three open ones: each of their ten tools gives a file for a package that fits. The page of GitHub could not be reached from the machine of the test.
 
 ## Headers from the start of a run
 

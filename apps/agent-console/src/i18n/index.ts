@@ -5,7 +5,7 @@
  * The files are written as theirs: flat keys in order, `{{value}}`, `_one` and `_other`. They are read by these few lines and not by
  * i18next, which puts one value into another when a name holds `{{…}}`: the names here come from packages and from people.
  *
- * A browser loads only the language that somebody reads. Tests have all of them at once, from `all.ts`.
+ * A browser loads only the language that somebody reads, and the texts of some pages only with these pages (`late.ts`). Tests have all of them at once, from `all.ts`.
  */
 import type en from './locales/en.json'
 
@@ -27,7 +27,16 @@ export interface Texts {
 
 export type Locale = Record<string, string>
 const FILES: Readonly<Record<Language, () => Promise<{ default: Locale }>>> = { en: () => import('./locales/en.json'), de: () => import('./locales/de.json') }
-const known = new Map<Language, { locale: Locale; texts: Texts }>()
+const LATE_FILES: Readonly<Record<Language, () => Promise<{ default: Locale }>>> = { en: () => import('./locales/en.json?late'), de: () => import('./locales/de.json?late') }
+interface Known {
+  /** The late texts are put into it when they come, so that whoever holds `texts` has them too. */
+  locale: Locale
+  texts: Texts
+  hasLate: boolean
+}
+const known = new Map<Language, Known>()
+/** Somebody has opened a page with late texts. From then on every language comes with them. */
+let wantsLate = false
 
 /** Texts from any file. A key without a text or a place without its value is an error: nobody should read either on a page. */
 export function makeTexts(language: Language, locale: Locale): Texts {
@@ -48,11 +57,30 @@ export function makeTexts(language: Language, locale: Locale): Texts {
   }
 }
 
-export const learn = (language: Language, locale: Locale): unknown => known.set(language, { locale, texts: makeTexts(language, locale) })
+/** All texts of a language, or without the late ones. */
+export function learn(language: Language, texts: Locale, hasLate = true): void {
+  const locale = { ...texts }
+  known.set(language, { locale, texts: makeTexts(language, locale), hasLate })
+}
+
+async function loadLate(language: Language): Promise<void> {
+  const one = known.get(language)!
+  if (one.hasLate) return
+  Object.assign(one.locale, (await LATE_FILES[language]()).default)
+  one.hasLate = true
+}
 
 /** Before `textsOf`. It rejects when the Runtime is away, or has another version by now. */
 export async function loadTexts(language: Language): Promise<void> {
-  if (!known.has(language)) learn(language, (await FILES[language]()).default)
+  if (!known.has(language)) learn(language, (await FILES[language]()).default, false)
+  if (wantsLate) await loadLate(language)
+}
+
+/** The code of a page with late texts, once they are there too. It rejects like `loadTexts`. */
+export async function withLateTexts<T>(page: Promise<T>): Promise<T> {
+  wantsLate = true
+  const [code] = await Promise.all([page, ...[...known.keys()].map(loadLate)])
+  return code
 }
 
 /** The texts of a language that is loaded. */

@@ -260,6 +260,21 @@ async function judgeOf(bench: Bench, context: BrowserContext, area: string, role
   return { ...opened, judge, saved: async (): Promise<any> => (await opened.get('models')).roles.find((one: any) => one.role === 'judge') }
 }
 
+/** The budgets of `echo`. `made`: a new one for an agent, which is so large that no other test comes to its end, and its row is open. */
+async function budgetsOf(bench: Bench, context: BrowserContext, made?: 'made') {
+  const opened = await at(bench, context, 'echo', 'cost', ['administrator'])
+  const id = made && unique('b').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '')
+  if (id) await bench.tell('settings', { area: 'echo', by: opened.id, changes: [{ name: `budgets.${id}`, value: { for: 'agent', package: 'bookings', agent: id, per: 'month', money: '1000', atEnd: 'warn' }, reason: 'For the handbook' }] })
+  await opened.page.reload()
+  const budgets = main(opened.page).getByRole('region', { name: 'Budgets', exact: true })
+  if (id) await budgets.getByRole('button', { name: id }).click()
+  await settled(opened.page)
+  const rows = async (): Promise<any[]> => (await opened.get('budgets')).budgets
+  /** How often the setting of a budget was changed. */
+  const changes = async (budget: string): Promise<number> => (await opened.get('settings/changes?limit=200')).changes.filter((one: any) => one.name === `budgets.${budget}`).length
+  return { ...opened, budgets, id, rows, changes, before: (await rows()).length, row: budgets.getByRole('row').filter({ has: opened.page.getByRole('rowheader').getByText(id ?? '') }) }
+}
+
 /** A change of another administrator that waits, open on the page. */
 async function waitingChange(bench: Bench, context: BrowserContext) {
   const { id } = await bench.tell('person', { name: 'Walter', roles: { salon: ['administrator'] } })
@@ -538,6 +553,53 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, one } = await mcpServer(bench, context, { isThere: true })
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Take it away' }), 'Reason, for the record', 'Take it away')
       return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: 'MCP servers' })).toBeVisible(), count: async () => ((await one()) ? 0 : 1) }
+    },
+  },
+  'a new budget': {
+    route: 'settings.set',
+    hears: /^The budget is made, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, budgets, rows, before } = await budgetsOf(bench, context)
+      const form = await inDialog(page, budgets.getByRole('button', { name: 'New budget' }), 'Reason, for the record', 'Make the budget')
+      await dialog(page).getByLabel('At most').fill('1000')
+      return { page, ...form, shows: () => expect(budgets.getByRole('rowheader')).toHaveCount(before + 1), count: async () => (await rows()).length }
+    },
+  },
+  'a budget that gets another limit': {
+    route: 'settings.set',
+    hears: /^It is changed, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, budgets, id, row, changes } = await budgetsOf(bench, context, 'made')
+      const form = await inDialog(page, budgets.getByRole('button', { name: 'Change', exact: true }), 'Reason, for the record', 'Save')
+      await dialog(page).getByLabel('At most').fill('2000')
+      return { page, ...form, shows: () => expect(row).toContainText('2,000.00 a month'), count: () => changes(id!) }
+    },
+  },
+  'a budget that is taken away': {
+    route: 'settings.back',
+    hears: /^The budget is gone\./,
+    async open(bench, context) {
+      const { page, budgets, id, row, changes } = await budgetsOf(bench, context, 'made')
+      const form = await inDialog(page, budgets.getByRole('button', { name: 'Take it away' }), 'Reason, for the record', 'Take the budget away')
+      return { page, ...form, shows: () => expect(row).toHaveCount(0), count: () => changes(id!) }
+    },
+  },
+  'more of a budget, for today': {
+    route: 'budgets.give',
+    hears: /^USD\s50\.00 more is there, only for this month\./,
+    async open(bench, context) {
+      const { page, budgets, id, rows } = await budgetsOf(bench, context, 'made')
+      await budgets.getByRole('button', { name: /^Give more: / }).click()
+      const card = main(page).getByRole('region', { name: /^More for: / })
+      await card.getByLabel('Give more').fill('50')
+      const reason = unique('Month end')
+      await card.getByLabel('Why').fill(reason)
+      await settled(page)
+      return {
+        page, button: () => card.getByRole('button', { name: 'Give it' }), written: () => card.getByLabel('Why'), words: reason,
+        shows: () => expect(budgets).toContainText(reason),
+        count: async () => (await rows()).find((one: any) => one.id === id)!.all.given.length,
+      }
     },
   },
   'a change that a second administrator agrees to': {

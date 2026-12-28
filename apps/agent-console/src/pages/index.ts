@@ -5,7 +5,7 @@
 import type { ComponentType } from 'react'
 import { API_ROUTES, type RouteId } from '../api/routes.ts'
 import type { Answer } from '../api/client.ts'
-import type { TextKey } from '../i18n/index.ts'
+import { type TextKey, withLateTexts } from '../i18n/index.ts'
 
 export type Feature = NonNullable<Answer<'area.get'>['features']>[number]
 
@@ -39,6 +39,7 @@ export interface ConsolePage {
   feature?: Feature | readonly Feature[]
   /** Links lead to it, and the navigation does not have it. */
   isByLink?: true
+  /** Its code, and `withLateTexts` when it has texts that a start does not load (`src/i18n/late.ts`). */
   load(): Promise<ComponentType<ConsolePageProps>>
 }
 
@@ -48,21 +49,21 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'runs', title: 'runs.title', needs: 'runs.list', sees: 'runs', load: async () => (await import('./Runs.tsx')).Runs },
   { path: 'agents', title: 'agents.title', needs: 'agents.list', load: async () => (await import('./Agents.tsx')).Agents },
   { path: 'releases', title: 'agents.releases', needs: 'releases.changes', load: async () => (await import('./Releases.tsx')).Releases },
-  { path: 'cost', title: 'agents.cost', needs: 'costs.list', load: async () => (await import('./Cost.tsx')).Cost },
+  { path: 'cost', title: 'agents.cost', needs: 'costs.list', load: async () => (await withLateTexts(import('./Cost.tsx'))).Cost },
   { path: 'problems', title: 'problems.title', needs: 'troubles.list', load: async () => (await import('./Problems.tsx')).Problems },
   { path: 'starts', title: 'starts.title', needs: 'starts.list', sees: 'starts', load: async () => (await import('./Starts.tsx')).Starts },
   { path: 'tools', title: 'tools.title', needs: 'tools.list_changes', load: async () => (await import('./Tools.tsx')).Tools },
   { path: 'sources', title: 'sources.title', needs: 'sources.list_changes', load: async () => (await import('./Sources.tsx')).Sources },
-  { path: 'connections', title: 'connections.title', needs: 'connections.list', feature: ['connections', 'mcp'], load: async () => (await import('./Connections.tsx')).Connections },
+  { path: 'connections', title: 'connections.title', needs: 'connections.list', feature: ['connections', 'mcp'], load: async () => (await withLateTexts(import('./Connections.tsx'))).Connections },
   { path: 'pages', title: 'documents.title', needs: 'pages.list', load: async () => (await import('./Documents.tsx')).Documents },
-  { path: 'knowledge-bases', title: 'bases.title', needs: 'knowledge_bases.document', feature: 'knowledge', isByLink: true, load: async () => (await import('./KnowledgeBases.tsx')).KnowledgeBases },
+  { path: 'knowledge-bases', title: 'bases.title', needs: 'knowledge_bases.document', feature: 'knowledge', isByLink: true, load: async () => (await withLateTexts(import('./KnowledgeBases.tsx'))).KnowledgeBases },
   { path: 'memory', title: 'memory.title', needs: 'memory.list', load: async () => (await import('./Memory.tsx')).Memory },
-  { path: 'models', title: 'models.title', needs: 'models.list', feature: 'models', load: async () => (await import('./Models.tsx')).Models },
-  { path: 'channels', title: 'channels.title', needs: 'my_channel_links.list', feature: 'channels', load: async () => (await import('./Channels.tsx')).Channels },
-  { path: 'outside', title: 'outside.title', needs: 'outside_rules.get', feature: 'flows', load: async () => (await import('./Outside.tsx')).Outside },
-  { path: 'sealed-box', title: 'box.title', needs: 'box.get', feature: 'sealed_box', load: async () => (await import('./SealedBox.tsx')).SealedBox },
-  { path: 'changes', title: 'changes.title', needs: 'settings.list', feature: 'settings', load: async () => (await import('./Changes.tsx')).Changes },
-  { path: 'access', title: 'access.title', needs: 'people.list', load: async () => (await import('./Access.tsx')).Access },
+  { path: 'models', title: 'models.title', needs: 'models.list', feature: 'models', load: async () => (await withLateTexts(import('./Models.tsx'))).Models },
+  { path: 'channels', title: 'channels.title', needs: 'my_channel_links.list', feature: 'channels', load: async () => (await withLateTexts(import('./Channels.tsx'))).Channels },
+  { path: 'outside', title: 'outside.title', needs: 'outside_rules.get', feature: 'flows', load: async () => (await withLateTexts(import('./Outside.tsx'))).Outside },
+  { path: 'sealed-box', title: 'box.title', needs: 'box.get', feature: 'sealed_box', load: async () => (await withLateTexts(import('./SealedBox.tsx'))).SealedBox },
+  { path: 'changes', title: 'changes.title', needs: 'settings.list', feature: 'settings', load: async () => (await withLateTexts(import('./Changes.tsx'))).Changes },
+  { path: 'access', title: 'access.title', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'))).Access },
 ]
 
 /** What the Console shows. What somebody may do, the Runtime decides with each request. */

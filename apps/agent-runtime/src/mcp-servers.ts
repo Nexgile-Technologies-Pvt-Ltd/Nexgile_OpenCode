@@ -20,7 +20,7 @@ import { notOffered, type ServerRules, serversFor } from './area-settings/connec
 import { type ConnectionSettings, type ConnectionsNow, clientAddress, CONNECT_PATH } from './connectors-part.ts'
 import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
-import { fileOfPrompt, fileOfText, fileOfTool, type PackageFile } from './mcp-package-file.ts'
+import { fileOfPrompt, fileOfText, fileOfTool, ordersIn, type PackageFile } from './mcp-package-file.ts'
 import type { McpServersSettings, Settings } from './settings.ts'
 
 /** How a server is signed in to, as a person chooses it. A secret goes to the server and, with the connection, into the database. It is never an answer. */
@@ -49,6 +49,8 @@ export interface OfferedTool {
   title: string | null
   description: string | null
   effect: ToolEffect
+  /** Its description holds an order to a model, such as "ignore your instructions". */
+  hasOrders: boolean
   /** Why it cannot be used. */
   problem: string | null
 }
@@ -410,7 +412,7 @@ function offered({ about, tools, texts, prompts }: McpOffer): Offered {
   return {
     name, version, protocol, instructions: cut(instructions),
     tools: once(tools, ({ definition }) => definition.name).map(({ definition, problem }) => ({
-      name: definition.name, title: definition.title, description: cut(definition.description), effect: toolEffect(definition),
+      name: definition.name, title: definition.title, description: cut(definition.description), effect: toolEffect(definition), hasOrders: ordersIn(definition.description) || ordersIn(definition.title),
       problem: digests.get(definition.name)!.size > 1 ? 'There is another tool with this name.' : problem,
     })),
     texts: once(texts, ({ address }) => address).map(({ address, title, name: called, description, fields, mediaType, size, problem }) => ({ address, name: title ?? called, description: cut(description), fields, mediaType, size, problem })),

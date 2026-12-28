@@ -373,7 +373,8 @@ export class BudgetDesk {
         const top = await readBudgetSubjects(tx, { kind: KIND_OF[budget.for], what: whatOf(budget), from: window.from, to: window.to }, { limit: TOP_SUBJECTS })
         const subjects = [...new Set([...lines.filter((line) => line.budget === id).map(({ subject }) => subject), ...top.map(({ subject }) => subject)])]
         highest.set(id, { count: top[0]?.of ?? 0, subjects })
-        asked.push(...subjects.map((subject) => ({ id, budget, subject, window })))
+        // the empty one is the part of whoever has used nothing yet: with what was given to everybody
+        asked.push(...['', ...subjects].map((subject) => ({ id, budget, subject, window })))
       }
       const standings = await this.standingsOf(tx, budgets, asked, now)
       const see = ({ id, budget, window }: (typeof all)[number], subject: string): BudgetSeen => {
@@ -393,7 +394,7 @@ export class BudgetDesk {
           const { id, budget, window } = one
           const each = highest.get(id)
           const base = { id, budget, what: whatOf(budget), window: { start: window.start, end: window.end } }
-          return each ? { ...base, all: null, each: { count: each.count, those: each.subjects.map((subject) => see(one, subject)) } } : { ...base, all: see(one, subjectOfAll(budget)), each: null }
+          return each ? { ...base, all: null, each: { count: each.count, limit: plain(standings.get(keyOf(id, ''))!.limit), those: each.subjects.map((subject) => see(one, subject)) } } : { ...base, all: see(one, subjectOfAll(budget)), each: null }
         }),
       }
     }, 'budgets.list')
@@ -428,8 +429,8 @@ export interface BudgetToSee {
   window: { start: Date; end: Date }
   /** Null for a budget for each person or each key. */
   all: BudgetSeen | null
-  /** `count`: how many have used something. `those`: for whom a run waits, and those who have used the most. */
-  each: { count: number; those: BudgetSeen[] } | null
+  /** `count`: how many have used something. `limit`: what each of them has, with what was given to everybody. `those`: for whom a run waits, and those who have used the most. */
+  each: { count: number; limit: string; those: BudgetSeen[] } | null
 }
 
 const subjectOfAll = (budget: Budget): string => (budget.for === 'package' ? budget.package! : budget.for === 'agent' ? `${budget.package}/${budget.agent}` : '')

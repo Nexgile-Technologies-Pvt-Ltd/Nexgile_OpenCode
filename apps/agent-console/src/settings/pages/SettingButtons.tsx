@@ -33,7 +33,7 @@ const isNumeric = ({ value, file }: Setting): boolean => typeof (value ?? file) 
 const draftOf = ({ value, file }: Setting): string => (value === null && file === null ? '' : writtenValue(value ?? file))
 
 /** What both ways share: the change that the person has before them, what came of it, and what to do when somebody else was faster. */
-function useSending({ me, setting, proposals }: SettingButtonProps) {
+export function useSending({ me, setting, proposals }: SettingButtonProps) {
   const { t } = useTexts()
   /** From when the dialog opened: a newer change does not take its place while somebody writes. */
   const [seen, setSeen] = useState(setting)
@@ -70,6 +70,8 @@ function useSending({ me, setting, proposals }: SettingButtonProps) {
       done.current ??= { state: isThere ? 'changed' : 'waits', number: change?.number ?? null, proposal: null }
       return true
     },
+    /** Another administrator has to agree to what was sent. */
+    waits: (): boolean => done.current?.state === 'waits',
     said: (): string => (done.current?.state === 'waits' ? t('changes.said.waits') : t('changes.said.changed')),
     failed: (failure: Failure) => (
       <div className="space-y-3">

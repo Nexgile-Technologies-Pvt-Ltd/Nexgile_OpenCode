@@ -648,6 +648,7 @@ export interface ApiRoutes {
           title: string | null
           description: string | null
           effect: "reads" | "changes" | "final" | "wide"
+          hasOrders: boolean
           problem: string | null
         }>
         texts: Array<{
@@ -701,6 +702,7 @@ export interface ApiRoutes {
           title: string | null
           description: string | null
           effect: "reads" | "changes" | "final" | "wide"
+          hasOrders: boolean
           problem: string | null
         }>
         texts: Array<{
@@ -1630,6 +1632,7 @@ export interface ApiRoutes {
         } | null
         each: {
           count: number
+          limit: string
           those: Array<{
             subject: {
               id: string
