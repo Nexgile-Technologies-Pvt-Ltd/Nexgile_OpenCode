@@ -4,6 +4,7 @@ import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
+import type { CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import type { AppEvents } from '@nexgile/agent-runtime/connectors/app'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
@@ -111,6 +112,8 @@ export interface Runtime {
   readonly models: ModelClient
   /** Whether each model of a list can do the work, before anybody needs it. */
   readonly modelTests: ModelTests
+  /** The servers that check texts and actions for the company: how long they take, and a try. */
+  readonly companyChecks: Pick<CompanyChecks, 'msOf' | 'test'>
   /** What people and programs hand in to begin a run with. */
   readonly files: FileDesk
   /** The only way in which a run begins, unless a step of another run starts it. */

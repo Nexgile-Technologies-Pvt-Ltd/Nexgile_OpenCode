@@ -9,7 +9,8 @@
 import { cpSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { COMPANY_SECRET, companyServer, opaServer } from '@nexgile/agent-runtime/testing'
+import { HARMFUL } from '@nexgile/agent-runtime/company-checks'
+import { COMPANY_SECRET, companyServer, KNOWN, MADE_UP_AWS, MADE_UP_KEY, opaServer, startContentVendors } from '@nexgile/agent-runtime/testing'
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { testClamd } from '@nexgile/agent-runtime/files/testing'
 import type { GivenDocument } from '@nexgile/agent-runtime/knowledge-bases'
@@ -147,6 +148,10 @@ SETTING_AREAS.convent = `    locked: [content]\n    content: { harm: ${HARM_IN_F
 for (const area of ['customs', 'bulwark', 'frontier', 'lighthouse', 'turnpike']) SETTING_AREAS[area] = ''
 SETTING_AREAS.passage = '    checks: { export-control: { away: ask } }\n'
 SETTING_AREAS.outpost = '    locked: [checks]\n    checks: { export-control: { places: [input, to_system] }, prices: { away: go_on } }\n'
+// and those of the services of clouds (#2038), in the same way
+for (const area of ['levee', 'weir', 'sluice', 'culvert', 'spillway', 'floodgate']) SETTING_AREAS[area] = ''
+SETTING_AREAS.dyke = '    checks: { content-safety: { places: [input], away: ask, found: note } }\n'
+SETTING_AREAS.moat = '    locked: [checks]\n    checks: { content-safety: { places: [input, to_system] }, rails: { places: [to_model], away: go_on, found: refuse } }\n'
 BOOKING_AREAS.push(...Object.keys(SETTING_AREAS))
 // and those of the budgets (#2054): one that begins without any, where two people have to agree, where the file holds them, where no page changes a setting, and one with a thousand. The buttons are pressed in `echo`
 const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = {
@@ -165,7 +170,13 @@ const exportControl = await companyServer(({ tool, value }) => {
 })
 /** Nobody reads the invoice INV-secret. */
 const companyPolicies = await opaServer(({ input }) => (input.context.input.invoiceId === 'INV-secret' ? { allow: false, rule: 'secret-invoices', version: '2026-12-28', reason: 'This invoice is only for the board.' } : { allow: true, rule: 'usual' }))
+/** The services of clouds, which this machine reaches with keys. Nobody has set up the one of Google. */
+const clouds = startContentVendors()
+const CLOUDS_ENV = { CLOUD_KEY: MADE_UP_KEY, CLOUD_ID: MADE_UP_AWS.accessKeyId, CLOUD_SECRET: MADE_UP_AWS.secretAccessKey }
 const COMPANY_CHECKS = `checks:
+  content-safety: { kind: azure-content-safety, name: Azure AI Content Safety, url: '${clouds.address}', access: { key: { env: CLOUD_KEY } }, seconds: 2 }
+  guardrail: { kind: bedrock-guardrail, name: Amazon Bedrock Guardrails, url: '${clouds.address}', region: ${KNOWN.region}, guardrail: ${KNOWN.guardrail}, version: 3, access: { accessKeyId: { env: CLOUD_ID }, secretAccessKey: { env: CLOUD_SECRET } }, seconds: 2 }
+  rails: { kind: nemo-guardrails, name: 'Schienen für die ${'Donaudampfschifffahrt'.repeat(2)} مراجعة 🧾', url: '${clouds.address}/v1/checks', requireTls: false, config: ${KNOWN.config}, model: made-up, access: { key: { env: CLOUD_KEY } }, seconds: 2 }
   export-control: { kind: http, name: Export control, url: '${exportControl.url}', requireTls: false, secret: { env: CHECK_SECRET }, seconds: 2 }
   prices: { kind: opa, name: Who may see prices, url: '${companyPolicies.url}', requireTls: false, path: nexgile/agents/decision, seconds: 2 }
   long: { kind: http, name: '${'Donaudampfschifffahrt'.repeat(3)} مراجعة 🧾', url: '${exportControl.url}', requireTls: false, secret: { env: CHECK_SECRET } }
@@ -350,7 +361,7 @@ Object.assign(installation.env, boxes.env, { CHECK_SECRET: COMPANY_SECRET })
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV, MADE_UP_MODELS: 'made-up' }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), callsWith: programAt, channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, MADE_UP_MODELS: 'made-up' }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), callsWith: programAt, channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
@@ -1068,6 +1079,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** What the made-up judge says from now on: `{ level: 1 to 5, reason }`. Without it: 5 for a friendly answer. */
   async judgeSays({ level, reason }) {
     quality.says = () => ({ level, reason })
+  },
+  /** The services of clouds answer so from now on. Null: as they do. */
+  async clouds({ status, slowMs = 0 }) {
+    clouds.always = status === null ? null : () => new Response(null, { status })
+    clouds.slowMs = slowMs
+  },
+  /** How often somebody has tried one of them. */
+  async cloudTests() {
+    return { times: clouds.seen.filter(({ texts }) => texts.includes(HARMFUL)).length }
   },
   /** A version of the Runtime that comes later has stored a setting that this one does not know. */
   async newerSetting({ area, by }) {

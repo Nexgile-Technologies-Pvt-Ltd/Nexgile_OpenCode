@@ -55,8 +55,8 @@ export function useSettingDraft<Value>(about: About<Value>): { form: SettingDraf
   const params = { area }
   const settings = useAnswer('settings.list', { params })
   const proposals = useAnswer('settings.proposals', { params })
-  /** `replaces`: the newest change that the person has seen. */
-  const [draft, setDraft] = useState<{ value: Value; replaces: number | null } | null>(null)
+  /** `base`: what held when the person began, and `replaces` the newest change that they had seen then. */
+  const [draft, setDraft] = useState<{ value: Value; base: Value; replaces: number | null } | null>(null)
   const [wasSaved, setSaved] = useState(false)
   const setting = settings.data?.settings.find((one) => one.name === name)
   if (!setting) return { form: null, isLocked: false, error: settings.error }
@@ -64,13 +64,16 @@ export function useSettingDraft<Value>(about: About<Value>): { form: SettingDraf
 
   const number = setting.change?.number ?? null
   const now = read(setting.value)
+  const wasOvertaken = draft !== null && !isSame(draft.base, now)
+  // a change of something else in this setting, such as in the card beside this one, takes nothing away from the draft
+  const replaces = wasOvertaken ? draft.replaces : number
   const refreshAll = (): void => void Promise.all([settings.refresh(), proposals.refresh()]).then(refresh)
   const form: SettingDraft<Value> = {
-    ...about, setting, now, file: read(setting.file), draft: draft?.value ?? null, replaces: draft ? draft.replaces : number, wasOvertaken: draft !== null && draft.replaces !== number,
+    ...about, setting, now, file: read(setting.file), draft: draft?.value ?? null, replaces, wasOvertaken,
     waiting: proposals.data?.proposals.find((one) => one.name === name) ?? null, wasSaved, at: { settings: settings.at, proposals: proposals.at }, refreshAll,
     change(next) {
       setSaved(false)
-      setDraft(isSame(now, next) ? null : { value: next, replaces: draft ? draft.replaces : number })
+      setDraft(isSame(now, next) ? null : { value: next, base: wasOvertaken ? draft.base : now, replaces })
     },
     undo: () => setDraft(null),
     sent(waits) {

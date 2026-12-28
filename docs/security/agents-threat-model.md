@@ -436,6 +436,14 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Left:** What the server is not asked about, and a server that says yes to everything: the Runtime cannot know whether a list is right. An Open Policy Agent gets the true values of an input, as a policy of the package does.
 - **Owner:** GTW-1, SHP-3
 
+#### S8. A text goes to the service of a cloud that should not have it, or this service misses something
+
+- **Who:** A4, A1
+- **Holds it back:** No service is asked until the settings file names it and an area says which texts go there. What our own checks hide reaches it as signs. That it finds nothing opens nothing. Its address, its identity and its key stand in the settings file alone, and with a managed identity there is no key. An answer that is not as its vendor describes it counts as none, a kind that nobody here knows is told and never dropped, and its words reach the record only as names of its filters, because some answers repeat the text. While it is away, nothing goes on, unless the area says otherwise.
+- **Tested by:** [clouds](../../packages/agent-runtime/src/company-checks/clouds/__tests__/clouds.test.ts) "what our rules hide never reaches it"; [clouds](../../packages/agent-runtime/src/company-checks/clouds/__tests__/clouds.test.ts) "a kind that nobody here knows is no "nothing found": the area decides, and the record has its name"; [clouds](../../packages/agent-runtime/src/company-checks/clouds/__tests__/clouds.test.ts) "it looked at a part alone, and says so: that is no yes, and the next time it would say the same"
+- **Left:** The vendor gets the texts that an area sends there, with everything in them that the area does not hide. What its filter misses, nobody here can see. Pictures are not sent.
+- **Owner:** GTW-1, SHP-3
+
 ### The Console and the sign-in
 
 #### W1. Another site lets the browser of a signed-in person do something

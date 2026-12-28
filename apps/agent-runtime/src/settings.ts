@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { BUDGET_ID, type Budgets, budgetSchema } from '@nexgile/agent-runtime/budgets'
 import { HARM_ANSWERS, harmLevels, isInOrder, LONGEST_READABLE, parseContentPolicy, READABLE_MOST, SHAPES_FOR_PEOPLE, TOPIC_RULES, whyNoPattern, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
-import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
+import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
 import { labelProblems, labelsOfModels, modelSettings, type ModelSettings, PART_MODELS } from '@nexgile/agent-runtime/models'
@@ -26,6 +26,7 @@ import { STUDIO_LINK_TAKES, type StudioLinkTakes } from '@nexgile/agent-spec/stu
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
 import { isSettingName, SETTINGS_OF_PAGES } from './area-settings/names.ts'
+import { cloudChecks, cloudServer, nemoCheck } from './cloud-check-settings.ts'
 import { checkSwitches, connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
@@ -408,9 +409,10 @@ export const AREA_VALUES = {
         .strictObject({
           places: z.array(z.enum(CONTENT_PLACES)).refine((places) => places.length > 0, 'names no place').refine((places) => new Set(places).size === places.length, 'names a place twice').optional(),
           away: z.enum(AWAY_RULES).default('stop'),
+          found: z.enum(FOUND_RULES).optional(),
         })
         .nullable()
-        .transform((check): AreaCheck => ({ places: CONTENT_PLACES.filter((place) => (check?.places ?? USUAL_PLACES).includes(place)), away: check?.away ?? 'stop' })),
+        .transform((check): AreaCheck => ({ places: CONTENT_PLACES.filter((place) => (check?.places ?? USUAL_PLACES).includes(place)), away: check?.away ?? 'stop', ...(check?.found && { found: check.found }) })),
     )
     .refine((checks) => Object.keys(checks).length <= MOST_CHECKS, `has more than ${MOST_CHECKS}`),
 }
@@ -475,8 +477,11 @@ function schemas({ folder, env }: SettingsSource) {
   type Target = { url?: string; requireTls: boolean; headers: Record<string, string>; ca?: string; certificate?: string; key?: string }
   const targetOf = ({ url, headers, ca, certificate, key }: Target): TargetSettings => ({ url: url!, headers, tls: { ...(ca ? { ca } : {}), ...(certificate ? { cert: certificate } : {}), ...(key ? { key } : {}) } })
   /** With `requireTls: false` also plain http to another machine, such as a collector in the same closed network. */
-  const isAddress = ({ url, requireTls }: Pick<Target, 'url' | 'requireTls'>) => url === undefined || webAddress(requireTls ? url : url.replace(/^http:/i, 'https:')) !== null
-  const isPair = (v: Target) => (v.certificate === undefined) === (v.key === undefined)
+  const isAddress = ({ url, requireTls }: { url?: string; requireTls: boolean }) => url === undefined || webAddress(requireTls ? url : url.replace(/^http:/i, 'https:')) !== null
+  const isPair = (v: object) => {
+    const { certificate, key }: Partial<Target> = v
+    return (certificate === undefined) === (key === undefined)
+  }
   const NO_WEB_TARGET = `${NOT_WEB}. With "requireTls: false" it may be http:// to a machine in the same closed network`
   const NO_PAIR = 'needs "certificate" and "key" together'
   const recordStream = z
@@ -502,8 +507,11 @@ function schemas({ folder, env }: SettingsSource) {
         /** For an OPA that wants to know who asks: `--authentication=token`. */
         token: secret((value) => (/^[\x21-\x7e]+$/.test(value) ? null : 'has a character that a header cannot have')).optional(),
       }),
-    ], { error: (issue) => (issue.code === 'invalid_union' ? '"kind" has to be http for a server of your own, or opa for an Open Policy Agent' : undefined) })
-    .refine(isAddress, { path: ['url'], message: NO_WEB_TARGET })
+      z.strictObject({ kind: z.literal('nemo-guardrails'), name: ownName.optional(), ...target, url: target.url.unwrap(), seconds, ...nemoCheck }),
+      ...cloudChecks({ web: Web, common: { name: ownName.optional(), seconds } }),
+    ], { error: (issue) => (issue.code === 'invalid_union' ? '"kind" has to be http for a server of your own, opa for an Open Policy Agent, or the service of a cloud: azure-content-safety, bedrock-guardrail, model-armor or nemo-guardrails' : undefined) })
+    // the address of a cloud is looked at above: it is never without encryption
+    .refine((server) => !('requireTls' in server) || isAddress(server), { path: ['url'], message: NO_WEB_TARGET })
     .refine(isPair, NO_PAIR)
   const checks = z
     .record(z.string().regex(CHECK_ID, NO_CHECK_ID), checkServer)
@@ -512,8 +520,11 @@ function schemas({ folder, env }: SettingsSource) {
     .refine((servers) => new Set(Object.entries(servers ?? {}).map(([id, { name = id }]) => name)).size === Object.keys(servers ?? {}).length, 'has two servers with the same name')
     .transform((servers): CheckServer[] =>
       Object.entries(servers ?? {}).map(([id, server]) => {
-        const all = { id, name: server.name ?? id, timeoutMs: Math.round(server.seconds * 1000), target: targetOf(server) }
+        const named = { id, name: server.name ?? id, timeoutMs: Math.round(server.seconds * 1000) }
+        if (!('requireTls' in server)) return cloudServer(server, named)
+        const all = { ...named, target: targetOf(server) }
         if (server.kind === 'http') return { kind: 'http', ...all, key: keyOfSecret(server.secret)! }
+        if (server.kind === 'nemo-guardrails') return { kind: 'nemo-guardrails', ...all, config: server.config, model: server.model, access: server.access }
         return { kind: 'opa', ...all, target: { ...all.target, headers: { ...all.target.headers, ...(server.token && { authorization: `Bearer ${server.token}` }) } }, path: server.path }
       }),
     )
@@ -754,12 +765,20 @@ const placeOf = (place: ObjectSettings): string =>
 /** Of a group of settings for objects. */
 const isOnePlace = (group: Record<string, unknown>): boolean => ['folder', 's3', 'azure'].filter((kind) => kind in group).length === 1
 
+/** Which texts leave the network for the service of a cloud, an area has to say itself. */
+export const withoutPlaces = (checks: unknown, kindOf: (id: string) => string | null): Array<{ path: string[]; message: string }> =>
+  Object.entries(isGroup(checks) ? checks : {}).flatMap(([id, check]) => (isCloudKind(kindOf(id) ?? '') && !(isGroup(check) && 'places' in check) ? [{ path: [id, 'places'], message: 'is missing: say which texts go to this service, such as [input, to_system]' }] : []))
+
 /** What an area names has to be a server of the file, and only one that is asked about texts has places. `kindOf`: null for no such server. */
 export function problemsOfChecks(checks: Readonly<Record<string, unknown>>, kindOf: (id: string) => string | null): Array<{ path: string[]; message: string }> {
   return Object.entries(checks).flatMap(([id, check]) => {
     const kind = kindOf(id)
     if (kind === null) return [{ path: [id], message: 'is no server of "checks", beside "areas" in the settings file' }]
-    return kind === 'opa' && isGroup(check) && 'places' in check ? [{ path: [id, 'places'], message: 'cannot be chosen: an OPA server is asked about every read and every action' }] : []
+    const of = isGroup(check) ? check : {}
+    return [
+      ...(kind === 'opa' && 'places' in of ? [{ path: [id, 'places'], message: 'cannot be chosen: an OPA server is asked about every read and every action' }] : []),
+      ...(!isCloudKind(kind) && 'found' in of ? [{ path: [id, 'found'], message: 'goes with the service of a cloud alone: this server says itself what follows' }] : []),
+    ]
   })
 }
 
@@ -770,6 +789,13 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
   if (isGroup(objects) && !isOnePlace(objects)) problem(['objects'], ONE_PLACE)
   if (isGroup(record) && isGroup(record.copies) && !isOnePlace(record.copies)) problem(['record', 'copies'], ONE_PLACE)
   if (isGroup(mail) && 'folder' in mail === 'smtp' in mail) problem(['mail'], 'needs "smtp" or "folder", and not both')
+  const needsKeyService = (path: string[], place: unknown) => {
+    for (const service of ['vault', 'aws', 'azure']) if (isGroup(place) && service in place && !(isGroup(secrets) && service in secrets)) problem([...path, service], `needs "secrets.${service}" beside "areas": where this key service is, and how the Runtime gets in`)
+  }
+  for (const [id, check] of Object.entries(isGroup(checks) ? checks : {})) {
+    const access = isGroup(check) && isCloudKind(String(check.kind)) && isGroup(check.access) ? check.access : {}
+    for (const [name, place] of Object.entries(access)) needsKeyService(['checks', id, 'access', name], place)
+  }
   if (!isGroup(areas)) return
   if (Object.keys(areas).length === 0) problem(['areas'], 'needs at least one area')
   if (isGroup(models) && isGroup(models.areas)) for (const id of Object.keys(models.areas)) if (!Object.hasOwn(areas, id)) problem(['models', 'areas', id], 'is no area of "areas"')
@@ -787,13 +813,12 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
       ...Object.entries(isGroup(area.events) ? area.events : {}).flatMap(([trigger, event]) => ['secret', 'oldSecret'].map((field) => ({ path: ['events', trigger, field], place: isGroup(event) ? event[field] : null }))),
       ...Object.entries(isGroup(area.hashKeys) ? area.hashKeys : {}).map(([name, place]) => ({ path: ['hashKeys', name], place })),
     ]
-    for (const { path, place } of places) {
-      for (const service of ['vault', 'aws', 'azure']) if (isGroup(place) && service in place && !(isGroup(secrets) && service in secrets)) problem(['areas', id, ...path, service], `needs "secrets.${service}" beside "areas": where this key service is, and how the Runtime gets in`)
-    }
+    for (const { path, place } of places) needsKeyService(['areas', id, ...path], place)
     const topics = isGroup(area.content) ? area.content.topics : undefined
     const roles = isGroup(models) && isGroup(models.areas) ? models.areas[id] : undefined
     if (Array.isArray(topics) && topics.length > 0 && !(isGroup(roles) && 'judge' in roles)) problem(['areas', id, 'content', 'topics'], `needs a model that says whether a text is about them: "models.areas.${id}.judge"`)
-    for (const { path, message } of problemsOfChecks(isGroup(area.checks) ? area.checks : {}, (check) => (isGroup(checks) && isGroup(checks[check]) ? String(checks[check].kind) : null))) problem(['areas', id, 'checks', ...path], message)
+    const kindOf = (check: string) => (isGroup(checks) && isGroup(checks[check]) ? String(checks[check].kind) : null)
+    for (const { path, message } of [...problemsOfChecks(isGroup(area.checks) ? area.checks : {}, kindOf), ...withoutPlaces(area.checks, kindOf)]) problem(['areas', id, 'checks', ...path], message)
     if (!isGroup(area.roles)) continue
     for (const role of Object.keys(area.roles)) if (!ROLE.test(role)) problem(['areas', id, 'roles', role], 'is not a role: small letters, digits and "-", at most 64')
     if (!('administrator' in area.roles)) problem(['areas', id, 'roles', 'administrator'], 'is missing: without an administrator nobody could give a role in this area')

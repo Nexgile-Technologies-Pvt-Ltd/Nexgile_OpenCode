@@ -14,6 +14,7 @@ import { joinYaml, type JoinedText, type Json, type Place, type Together } from 
 
 export type { Json, Place }
 export { joinOrAsk, type HalfJoined, type Undecided } from './decide.ts'
+export { replacedParts } from './sequence.ts'
 
 /** The files of a package: path to text. */
 export type TextFiles = ReadonlyMap<string, string>

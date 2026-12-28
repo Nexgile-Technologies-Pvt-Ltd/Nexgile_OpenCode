@@ -9,7 +9,7 @@ import { choiceProblems, isSameReserve, labelProblems, type ModelChoice, modelCh
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/quality'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
-import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, problemsOfChecks, readValue, type Settings } from '../settings.ts'
+import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
 import { connectionsKind, type ServerRules } from './connections.ts'
 import type { SettingOfPages } from './names.ts'
 
@@ -59,9 +59,12 @@ export function areaSettingKinds({ areas, checks, models, development }: Pick<Se
       ofFile: ofFile('checks'),
       isInFile: isInFile('checks'),
       // a server that the file does not have any more is not asked, and the others of the value still are
-      read: (_id, value) => readValue(AREA_VALUES.checks, value),
-      write: (value) => writeChecks(value, (id) => kindOfCheck(id) !== 'opa'),
-      needs: (_id, would) => problemsOfChecks(writeChecks(would, (id) => kindOfCheck(id) !== 'opa'), kindOfCheck),
+      read(_id, value) {
+        const problems = withoutPlaces(value, kindOfCheck)
+        return problems.length > 0 ? { ok: false, problems } : readValue(AREA_VALUES.checks, value)
+      },
+      write: (value) => writeChecks(value, kindOfCheck),
+      needs: (_id, would) => problemsOfChecks(writeChecks(would, kindOfCheck), kindOfCheck),
     }),
     confirmWithinDays: oneKind<number>({
       console: { how: 'free' },

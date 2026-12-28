@@ -9,6 +9,7 @@ import { areaSettingRoutes } from './area-settings.ts'
 import { boxRoutes } from './box.ts'
 import { budgetRoutes } from './budgets.ts'
 import { channelRoutes } from './channels.ts'
+import { checkRoutes } from './checks.ts'
 import { connectRoutes } from './connect.ts'
 import { connectionRoutes } from './connections.ts'
 import { mcpServerRoutes } from './mcp-servers.ts'
@@ -76,6 +77,7 @@ export const ROUTES: readonly Route[] = [
   ...boxRoutes,
   ...areaSettingRoutes,
   ...modelRoutes,
+  ...checkRoutes,
   ...toolRoutes,
   ...startRoutes,
   ...fileRoutes,

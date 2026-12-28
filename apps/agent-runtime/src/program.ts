@@ -6,7 +6,6 @@ import { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
 import { RemoteBoxes } from '@nexgile/agent-runtime/box'
 import { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock, ModelClient } from '@nexgile/agent-runtime/contracts'
-import { createCompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import { asksForHarm, asksForMeanings, type ContentPolicy, createContentChecks, harmDesk, hidesInNames, type MeaningFinder, processMeaningFinder, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
 import { pause, systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
@@ -36,6 +35,7 @@ import { createBudgets } from './budgets-part.ts'
 import { createAreaSettings } from './area-settings-part.ts'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { type ChannelsOf, createChannels } from './channels-part.ts'
+import { createChecks } from './checks-part.ts'
 import { createConversations, createLiveTalks, talksIn } from './conversations-part.ts'
 import { ConnectionsNow, connectorsInWorld, createAppEvents, createAreaAccess, createConnectors, createPersonAccess, createSecrets, putConnections, setConnections } from './connectors-part.ts'
 import { countingPart } from './counting.ts'
@@ -109,6 +109,8 @@ export interface ProgramOptions {
   fetch?: Fetch
   /** Calls the programs of webhooks (OPN-2). A test answers in their place. */
   callsWith?: Parameters<typeof createPrograms>[0]['network']['fetch']
+  /** Asks the servers that check content (SAF-7, SAF-6), and signs in at their cloud. A test answers in their place. */
+  checksWith?: Parameters<typeof createChecks>[0]['network']['fetch']
   /** Where the names of variables in the settings are looked for, each time that one is needed. */
   env?: Environment
   /** Ends the wait for the database. */
@@ -351,7 +353,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const engine = createEngine({ settings, objects, log, clock, onRetry: (retry) => recordRetry({ store, record, clock, beforeItGoesOn: (tx, release) => holdRunThatGoesOn(tx, clock, release) }, retry) })
     // the models come later, and nobody asks one before the Runtime is ready
     const askModel: ModelClient['call'] = (...args) => models.call(...args)
-    const companyChecks = createCompanyChecks({ servers: settings.checks, checksOf: (area) => areaSettings.of(area, 'checks'), send: network.fetch, store, clock: machineClock, log })
+    const secrets = createSecrets({ settings, store, network, env, clock: machineClock, log })
+    const companyChecks = createChecks({ settings, areaSettings, store, secrets, network: options.checksWith ? { fetch: options.checksWith } : network, env, clock: machineClock, log })
     const contentRules = { policyOf, outside: [topicCheck({ models: { call: askModel }, policyOf, labelsOf: (area) => labelsOfAgents(releases)(area) }), ...companyChecks.outside], meanings }
     const content = createContentChecks({ ...contentRules, values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now() }) })
     const hidesInName = hidesInNames(policyOf, meanings)
@@ -368,7 +371,6 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors
     const search = createSearch({ settings, areaSettings, env, network, store, releases, stops, policyOf, meanings, labelsOf: labelsOfAgents(releases), outside: companyChecks.outside, clock, machineClock, log }, options.search)
     const knowledge = createKnowledge({ settings, store, files, search, releases, stops, clock, log })
-    const secrets = createSecrets({ settings, store, network, env, clock: machineClock, log })
     const personAccess = createPersonAccess({ settings, store, network, secrets, questions, clock })
     const areaAccess = createAreaAccess({ settings, store, network, secrets, clock })
     const { workers, part: workersPart } = createWorkers({ settings, store, engine, secrets, stops, clock, log }, options.workerTimes)
@@ -429,7 +431,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     })
     const savedConnections = new SavedConnections({ now: connectionsNow, store, desk: settingsDesk, secrets, kept: keptSecrets, clock })
     const mcpServers = new McpServers({ settings, now: connectionsNow, rules, connectors, desk: settingsDesk, secrets, kept: keptSecrets, people: personAccess, fetch: network.fetch, clock, log })
-    const runtime: Runtime = { settings, areaSettings, settingsDesk, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), code, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, savedConnections, personAccess, areaAccess, readyConnections, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, modelTests, files, starts, eventDoor, appAsker, appEventDoor, appEvents, workflows, workers, door, budgets, quality, conversations, live, streams: new EventStreams({ store, clock, log }, options.streamTimes), channels, programs, search, bases: knowledge.bases, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
+    const runtime: Runtime = { settings, areaSettings, settingsDesk, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), code, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, savedConnections, personAccess, areaAccess, readyConnections, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, modelTests, companyChecks, files, starts, eventDoor, appAsker, appEventDoor, appEvents, workflows, workers, door, budgets, quality, conversations, live, streams: new EventStreams({ store, clock, log }, options.streamTimes), channels, programs, search, bases: knowledge.bases, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

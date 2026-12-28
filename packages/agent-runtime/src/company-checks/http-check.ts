@@ -7,7 +7,8 @@ import { signatureOf } from '../triggers/signature.ts'
 import type { AreaChecks, AwayRule } from './area-checks.ts'
 import { askServer, type AskParts, type HttpCheckServer, NoAnswer } from './servers.ts'
 
-const THEN: Readonly<Record<AwayRule, 'go_on' | 'ask' | 'wait'>> = { go_on: 'go_on', ask: 'ask', stop: 'wait' }
+/** For the check of the content. */
+export const THEN: Readonly<Record<AwayRule, 'go_on' | 'ask' | 'wait'>> = { go_on: 'go_on', ask: 'ask', stop: 'wait' }
 /** It never passes, so nothing waits for it. */
 const TOO_LARGE = 'this has more than 4 MB, and so much is not sent to it.'
 
@@ -26,6 +27,7 @@ export function httpCheck(server: HttpCheckServer, { checksOf, onAway, ...ask }:
     name: server.name,
     places: new Set(CONTENT_PLACES),
     isOwn: true,
+    isServer: true,
     takesValues: true,
     isFor: (areaId, place) => of(areaId)?.places.includes(place) ?? false,
     whenAway: (areaId) => THEN[of(areaId)?.away ?? 'stop'],

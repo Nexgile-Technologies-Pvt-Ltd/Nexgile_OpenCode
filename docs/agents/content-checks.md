@@ -243,8 +243,8 @@ The Console shows an area these limits on its first page, beside what is looked 
 
 ## A check from outside
 
-An `OutsideCheck` (`outside-checks.ts`) is a check of somebody else, such as the filter of a cloud vendor. None is on until
-an area names one, because it sends texts to another company. It gets the text after our own checks, with the signs in it.
+An `OutsideCheck` (`outside-checks.ts`) is a check of somebody else, such as the
+[filter of a cloud vendor](cloud-checks.md). None is on until an area names one, because it sends texts to another company. It gets the text after our own checks, with the signs in it.
 It can hide more, mark, or refuse; it cannot let through what a rule here holds back. When it cannot be reached, the area
 chooses between an approval, a note and a refusal.
 

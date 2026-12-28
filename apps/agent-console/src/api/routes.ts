@@ -315,10 +315,12 @@ export interface ApiRoutes {
         checks: Array<{
           id: string
           name: string
-          kind: "http" | "opa"
+          kind: "http" | "opa" | "azure-content-safety" | "bedrock-guardrail" | "model-armor" | "nemo-guardrails"
           isAsked: boolean
           places: Array<"input" | "from_outside" | "to_model" | "to_system">
           away: "go_on" | "ask" | "stop"
+          found: "note" | "ask" | "refuse" | null
+          ms: number | null
         }>
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
@@ -4482,6 +4484,24 @@ export interface ApiRoutes {
           name: string | null
         } | null
       } | null
+    }
+  }
+  /** Sends a harmless and a harmful text to the service of a cloud that the settings file names, both made up, and says what it found in each. Nothing of a case is in them, and nothing is changed. The area does not have to ask this service yet. */
+  'checks.test': {
+    params: {
+      area: string
+      check: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      isAnswered: true
+      ms: number
+      harmless: Array<string>
+      harmful: Array<string>
+    } | {
+      isAnswered: false
+      why: string
     }
   }
   /** The reads and actions whose tool or prompt is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new one. */
@@ -9638,6 +9658,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'settings.refuse': { method: 'POST', path: '/api/v1/areas/{area}/settings/proposals/{proposal}/refuse', roles: ['administrator'] },
   'models.list': { method: 'GET', path: '/api/v1/areas/{area}/models', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'models.test': { method: 'POST', path: '/api/v1/areas/{area}/models/test', roles: ['operator', 'administrator'] },
+  'checks.test': { method: 'POST', path: '/api/v1/areas/{area}/checks/{check}/test', roles: ['administrator'] },
   'tools.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes', roles: ['*'] },
   'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },
   'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },

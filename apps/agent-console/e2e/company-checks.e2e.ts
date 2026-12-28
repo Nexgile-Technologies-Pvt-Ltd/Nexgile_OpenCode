@@ -16,7 +16,7 @@ const open = async (page: Page, bench: Bench, area: string): Promise<Locator> =>
   return card(page)
 }
 const checksOf = async (page: Page, bench: Bench, area: string) =>
-  Object.fromEntries((await (await page.request.get(`${bench.address}/api/v1/areas/${area}`)).json()).content.checks.map(({ id, isAsked, places, away }: { id: string; isAsked: boolean; places: string[]; away: string }) => [id, isAsked ? { places, away } : null]))
+  Object.fromEntries((await (await page.request.get(`${bench.address}/api/v1/areas/${area}`)).json()).content.checks.filter(({ kind }: { kind: string }) => ['http', 'opa'].includes(kind)).map(({ id, isAsked, places, away }: { id: string; isAsked: boolean; places: string[]; away: string }) => [id, isAsked ? { places, away } : null]))
 async function save(page: Page, reason = 'Export control wants it'): Promise<Locator> {
   await card(page).getByRole('button', { name: 'Save' }).click()
   const dialog = page.getByRole('dialog')

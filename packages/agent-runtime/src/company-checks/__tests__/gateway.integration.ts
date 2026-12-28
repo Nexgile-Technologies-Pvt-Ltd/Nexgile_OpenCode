@@ -30,7 +30,7 @@ beforeAll(async () => {
       { kind: 'http', id: 'export-control', name: 'Export control', target: { url: http.url, headers: {}, tls: {} }, timeoutMs: 300, key: Buffer.from(COMPANY_SECRET) },
       { kind: 'opa', id: 'prices', name: 'Who may see prices', target: { url: opa.url, headers: { authorization: 'Bearer made-up-token' }, tls: {} }, timeoutMs: 300, path: 'nexgile/prices/allow' },
     ],
-    checksOf: () => checks, send: fetch, store: w.people.t.store, clock: { now: () => new Date() }, log: { warn: (event, details) => void warned.push(`${event} ${String(details?.check)} ${String(details?.why)}`) },
+    checksOf: () => checks, send: fetch, own: { read: async () => '' }, readKey: async () => '', store: w.people.t.store, clock: { now: () => new Date() }, log: { warn: (event, details) => void warned.push(`${event} ${String(details?.check)} ${String(details?.why)}`) },
   })
   w.parts.content = createContentChecks({ values: storedHiddenValues({ store: w.people.t.store, keys: w.keys }), policyOf: () => w.content, outside: company.outside })
   w.parts.policy = company.beside({ decide: async (question) => w.policy(question) })

@@ -40,7 +40,7 @@ import { asksForMore, cardInNumber, findAll, keptValue, sameValueKey, withMore }
 import { CheckAway } from './check-away.ts'
 import { DEPTH_MAX } from './depth.ts'
 import { countOf, type HarmCounts } from './harm/find-harms.ts'
-import { type HarmPolicy, holdsForHarm, looksForHarm } from './harm/rules.ts'
+import { type HarmPolicy, holdsForHarm, looksForHarm, stricterHarm } from './harm/rules.ts'
 import { wholeSentences } from './harm/sentences.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
 import { type MeaningFinder, MeaningsAway } from './meaning/finder.ts'
@@ -209,19 +209,19 @@ class Harms {
   ) {}
 
   add(counts: HarmCounts, path: string): void {
-    for (const harm of CONTENT_HARMS) {
-      for (const level of HARM_LEVELS) {
-        const count = countOf(counts, harm, level)
-        const rule = this.policy!.places[this.place][harm][level]
-        if (count === 0 || rule === 'let_through' || (rule === 'ask' && this.allowed.has(`harm:${harm}`))) continue
-        const entry = this.of.get(harm) ?? { level, rule, count: 0, paths: [] }
-        this.of.set(harm, entry)
-        entry.count += count
-        // a worse level never has a milder rule
-        if (HARM_LEVELS.indexOf(level) > HARM_LEVELS.indexOf(entry.level)) [entry.level, entry.rule] = [level, rule]
-        if (entry.paths.length < PATHS_MAX && !entry.paths.includes(path)) entry.paths.push(path)
-      }
-    }
+    for (const harm of CONTENT_HARMS) for (const level of HARM_LEVELS) this.addOne(harm, level, path, countOf(counts, harm, level))
+  }
+
+  /** `least`: what somebody else wants to follow, however little the area does with it. */
+  addOne(harm: ContentHarm, level: HarmLevel, path: string, count = 1, least: HarmRule = 'let_through'): void {
+    const rule = stricterHarm(this.policy?.places[this.place][harm][level] ?? 'let_through', least)
+    if (count === 0 || rule === 'let_through' || (rule === 'ask' && this.allowed.has(`harm:${harm}`))) return
+    const entry = this.of.get(harm) ?? { level, rule, count: 0, paths: [] }
+    this.of.set(harm, entry)
+    entry.count += count
+    if (HARM_LEVELS.indexOf(level) > HARM_LEVELS.indexOf(entry.level)) entry.level = level
+    entry.rule = stricterHarm(entry.rule, rule)
+    if (entry.paths.length < PATHS_MAX && !entry.paths.includes(path)) entry.paths.push(path)
   }
 
   list(): HarmFinding[] {
@@ -290,7 +290,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
       signs: new Set(CONTENT_SHAPES.filter((kind) => CONTENT_PLACES.some((one) => policy.places[one][kind] !== 'let_through'))),
     }
     const readable = new Readable(policy.readable)
-    const others = request.isBeginning ? [] : outside.filter((other) => other.places.has(place) && (!(request.onlyOwn || request.forPerson) || other.isOwn) && !(request.onlyHere && other.takesValues) && other.isFor?.(areaId, place) !== false)
+    const others = request.isBeginning ? [] : outside.filter((other) => other.places.has(place) && (!(request.onlyOwn || request.forPerson) || other.isOwn) && !(request.onlyHere && other.isServer) && other.isFor?.(areaId, place) !== false)
     const takesValues = others.some((other) => other.takesValues)
     const isLooked = (node: number) => numberToLookAt(node, own, asked) ?? (takesValues ? String(node) : null)
 
@@ -422,14 +422,14 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
       if (texts.length === 0 && !other.takesValues) continue
       const now = texts
       const answer = await ask(other, { areaId, caseId, place, about: request.about ?? {}, modelLabels: request.modelLabels ?? [], texts, value: () => inTurns(rebuild(value, pieces, now, isLooked), turns), signal })
-      if (answer === null) {
+      if (answer === null || answer.isPartial) {
         const then = other.whenAway?.(areaId)
         if (then === undefined) failed('outside_check_failed', other.name, '')
         else gaps.add('outside_check_failed', '', 1, other.name)
         // nobody can be asked about what an agent answers
         if (then === 'wait' || (then === 'ask' && (request.onlyOwn || request.forPerson))) waitsFor.push(other.name)
         else if (then === 'ask' && !allowed.has(`check:${other.name}`)) said.push({ check: other.name, says: 'ask', reason: null, isAway: true })
-        continue
+        if (answer === null) continue
       }
       if (answer.refuse) refusedBy ??= { name: other.name, reason: answer.refuse.reason, ...(answer.refuse.forPeople && { forPeople: true }) }
       if (answer.said) said.push({ check: other.name, says: answer.said.says === 'ask' && allowed.has(`check:${other.name}`) ? 'note' : answer.said.says, reason: answer.said.reason })
@@ -437,7 +437,9 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
         marks.add(mark.kind, pieces[mark.text]?.path ?? '', 1, mark.by ?? other.name)
         checkRaises ||= mark.raises ?? raises(mark.kind)
       }
-      const more = (answer.values ?? []).filter((v) => !goesThrough(v.kind))
+      for (const { harm, level, text, least } of answer.harms ?? []) harms.addOne(harm, level, pieces[text]?.path ?? '', 1, least)
+      // what the area only counts was counted by our own check, if it is one
+      const more = (answer.values ?? []).filter(({ kind }) => !goesThrough(kind) && (kind === 'own' || isHiddenBy(rules[kind])))
       if (more.length > 0) texts = await hideMore(values, { areaId, caseId }, texts, more, (v) => (v.kind === 'own' ? hidden.add('own', pieces[v.text]!.path, 1, other.name) : found.add(v.kind, pieces[v.text]!.path)))
     }
 

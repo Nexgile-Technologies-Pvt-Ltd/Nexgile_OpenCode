@@ -357,7 +357,7 @@ describe('the servers of the company that check', () => {
   })
 
   test.each([
-    ['another kind', '{ a: { kind: hidden-word, url: https://x.example.com } }', '', 'checks.a.kind', 'has to be http for a server of your own, or opa'],
+    ['another kind', '{ a: { kind: hidden-word, url: https://x.example.com } }', '', 'checks.a.kind', 'has to be http for a server of your own, opa for an Open Policy Agent, or the service of a cloud'],
     ['no address', `{ a: { kind: http, secret: { env: CHECK_SECRET } } }`, '', 'checks.a.url', 'is missing'],
     ['an address without encryption', `{ a: { ${HTTP.replace('https:', 'http:')} } }`, '', 'checks.a.url', 'has to begin with https://'],
     ['a password in the address', `{ a: { ${HTTP.replace('https://', 'https://me:hidden-word@')} } }`, '', 'checks.a.url', 'has no name, password'],
@@ -375,6 +375,54 @@ describe('the servers of the company that check', () => {
     ['another word for away', `{ a: { ${HTTP} } }`, '{ a: { away: hidden-word } }', 'areas.finance.checks.a.away', 'Invalid option'],
   ])('refuses %s', (_, checks, area, field, says) => {
     expect(problems(withChecks(checks, area), SECRET)).toMatchObject([{ field, message: expect.stringContaining(says) }])
+  })
+})
+
+describe('the services of clouds that check', () => {
+  const withChecks = (checks: string, area = '') => `${area ? SOUND.replace(/^( {4})timeZone: /m, `$1checks: ${area}\n$1timeZone: `) : SOUND}checks: ${checks}\n`
+  const AZURE = 'kind: azure-content-safety, url: https://acme.cognitiveservices.azure.com/'
+  const AMAZON = 'kind: bedrock-guardrail, region: eu-central-1, guardrail: gr7made0up, version: 3'
+  const GOOGLE = 'kind: model-armor, project: acme-dev, location: europe-west4, template: agents'
+  const NVIDIA = 'kind: nemo-guardrails, url: https://rails.example.com/v1/checks, config: agents, model: made-up/model'
+
+  test('are read with their usual values', () => {
+    const { checks, areas } = read(withChecks(`{ content-safety: { ${AZURE}, access: machine }, guardrail: { ${AMAZON}, access: machine, seconds: 5 }, armor: { ${GOOGLE}, access: machine, name: Model Armor }, rails: { ${NVIDIA} } }`, '{ content-safety: { places: [to_system, input] }, armor: { places: [input], away: go_on, found: note } }'))
+    const plain = { headers: {}, tls: {} }
+    expect(checks).toEqual([
+      { kind: 'azure-content-safety', id: 'content-safety', name: 'content-safety', timeoutMs: 3_000, target: { url: 'https://acme.cognitiveservices.azure.com', ...plain }, access: 'machine', signInAddress: 'https://login.microsoftonline.com', audience: 'https://cognitiveservices.azure.com', lists: [], orders: true },
+      { kind: 'bedrock-guardrail', id: 'guardrail', name: 'guardrail', timeoutMs: 5_000, target: { url: 'https://bedrock-runtime.eu-central-1.amazonaws.com', ...plain }, region: 'eu-central-1', guardrail: 'gr7made0up', version: '3', access: 'machine' },
+      { kind: 'model-armor', id: 'armor', name: 'Model Armor', timeoutMs: 3_000, target: { url: 'https://modelarmor.europe-west4.rep.googleapis.com', ...plain }, project: 'acme-dev', location: 'europe-west4', template: 'agents', access: 'machine' },
+      { kind: 'nemo-guardrails', id: 'rails', name: 'rails', timeoutMs: 3_000, target: { url: 'https://rails.example.com/v1/checks', ...plain }, config: 'agents', model: 'made-up/model', access: 'none' },
+    ])
+    expect(areas[0]!.checks).toEqual({ 'content-safety': { places: ['input', 'to_system'], away: 'stop' }, armor: { places: ['input'], away: 'go_on', found: 'note' } })
+  })
+
+  test('a key stays where it is, and an address of a private endpoint goes before the usual one', () => {
+    const { checks } = read(withChecks(`{ a: { ${AZURE}, access: { key: { env: A_KEY } }, lists: [products], orders: false }, b: { ${AMAZON}, url: https://vpce.example.com/, access: { accessKeyId: { env: ID }, secretAccessKey: { file: ./aws } } }, c: { ${GOOGLE}, access: { serviceAccount: { file: ./google.json } } }, d: { ${AZURE}, access: { tenant: t1, clientId: c1, tokenFile: /var/token } } }`))
+    expect(checks).toMatchObject([
+      { access: { key: { env: 'A_KEY' } }, lists: ['products'], orders: false }, { target: { url: 'https://vpce.example.com' }, access: { accessKeyId: { env: 'ID' }, secretAccessKey: { file: './aws' } } },
+      { access: { serviceAccount: { file: './google.json' } } }, { access: { tenant: 't1', clientId: 'c1', tokenFile: '/var/token' } },
+    ])
+  })
+
+  test.each([
+    ['no access', `{ a: { ${AZURE} } }`, '', 'checks.a.access', 'use machine'],
+    ['a key in the file', `{ a: { ${AZURE}, access: { key: hidden-word } } }`, '', 'checks.a.access', 'A key itself never stands in this file'],
+    ['an address without encryption', `{ a: { ${AZURE.replace('https:', 'http:')}, access: machine } }`, '', 'checks.a.url', 'has to begin with https://'],
+    ['no address at Azure', '{ a: { kind: azure-content-safety, access: machine } }', '', 'checks.a.url', 'is missing'],
+    ['a region that is none', `{ a: { ${AMAZON.replace('eu-central-1', 'Frankfurt')}, access: machine } }`, '', 'checks.a.region', 'is not the name of an AWS region'],
+    ['a guardrail that is none', `{ a: { ${AMAZON.replace('gr7made0up', 'x/../y')}, access: machine } }`, '', 'checks.a.guardrail', 'is not the ID or the ARN'],
+    ['a version that is none', `{ a: { ${AMAZON.replace('version: 3', 'version: latest')}, access: machine } }`, '', 'checks.a.version', 'is not the number of a version'],
+    ['a template that is a path', `{ a: { ${GOOGLE.replace('template: agents', 'template: projects/x')}, access: machine } }`, '', 'checks.a.template', 'is not the ID of a template'],
+    ['a configuration that is not named', `{ a: { ${NVIDIA.replace('config: agents, ', '')} } }`, '', 'checks.a.config', 'is missing'],
+    ['a field of another one', `{ a: { ${GOOGLE}, access: machine, region: x } }`, '', 'checks.a.region', 'is not a setting'],
+    ['a key service that is not there', `{ a: { ${AZURE}, access: { key: { vault: "kv/safety#key" } } } }`, '', 'checks.a.access.key.vault', 'needs "secrets.vault"'],
+    ['no place', `{ a: { ${AZURE}, access: machine } }`, '{ a: { away: ask } }', 'areas.finance.checks.a.places', 'say which texts go to this service'],
+    ['nothing said at all', `{ a: { ${AZURE}, access: machine } }`, '{ a: }', 'areas.finance.checks.a.places', 'say which texts go to this service'],
+    ['another word for what is found', `{ a: { ${AZURE}, access: machine } }`, '{ a: { places: [input], found: hidden-word } }', 'areas.finance.checks.a.found', 'Invalid option'],
+    ['what is found, for a server of the company', '{ a: { kind: opa, url: https://opa.example.com, path: x } }', '{ a: { found: note } }', 'areas.finance.checks.a.found', 'goes with the service of a cloud alone'],
+  ])('refuses %s', (_, checks, area, field, says) => {
+    expect(problems(withChecks(checks, area))).toMatchObject([{ field, message: expect.stringContaining(says) }])
   })
 })
 

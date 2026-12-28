@@ -1404,6 +1404,34 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, written, words: 'The new server is there', button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: says(page, 'Saved. It holds within five seconds.'), count: change }
     },
   },
+  'the check of the cloud that is saved': {
+    route: 'settings.set',
+    hears: /^Saved\. It holds within five seconds\.$/,
+    async open(bench, context) {
+      const { page, change } = await checks(bench, context)
+      const card = main(page).getByRole('region', { name: 'Check of your cloud' })
+      await card.getByRole('switch', { name: 'Azure AI Content Safety' }).check()
+      await card.getByRole('button', { name: 'Save' }).click()
+      const written = (): Locator => dialog(page).getByLabel('Why? It stands in the record.')
+      await written().fill('We pay for it already')
+      return { page, written, words: 'We pay for it already', button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: says(page, 'Saved. It holds within five seconds.'), count: change }
+    },
+  },
+  'a test of a service of the cloud': {
+    route: 'checks.test',
+    hears: /^It answered in \d+ ms\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page } = await at(bench, context, AREA, 'overview', ['administrator'])
+      const times = async (): Promise<number> => (await bench.tell('cloudTests', {})).times
+      const before = await times()
+      const card = main(page).getByRole('region', { name: 'Check of your cloud' })
+      await card.getByText('Where they are asked, and a test').click()
+      await settled(page)
+      // two of them do no harm: it counts whether there is one
+      return { page, button: () => card.getByRole('button', { name: 'Test “Azure AI Content Safety”' }), shows: says(page, 'It answered in'), count: async () => Number((await times()) > before) }
+    },
+  },
   'a change of the checks of the company that another administrator agrees to': {
     route: 'settings.approve',
     hears: /^Saved\. It holds within five seconds\.$/,

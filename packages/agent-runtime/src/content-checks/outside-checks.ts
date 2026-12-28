@@ -5,7 +5,7 @@
  * An outside check can hide more, mark, let a person decide, or refuse. It cannot let through what a rule here holds back.
  */
 
-import type { CheckFinding, ContentAbout, ContentKind, ContentMarkKind, ContentPlace, Json } from '../contracts/index.ts'
+import type { CheckFinding, ContentAbout, ContentHarm, ContentKind, ContentMarkKind, ContentPlace, HarmLevel, HarmRule, Json } from '../contracts/index.ts'
 
 export interface OutsideCheckRequest {
   areaId: string
@@ -31,6 +31,10 @@ export interface OutsideCheckAnswer {
   marks?: ReadonlyArray<{ kind: ContentMarkKind; text: number; by?: string; raises?: boolean }>
   /** Values to hide, by their place in one of the texts. */
   values?: ReadonlyArray<{ kind: ContentKind; text: number; start: number; end: number }>
+  /** What can hurt people. `text`: -1 for all of them together. `least`: what follows at least, where the area says less for it. */
+  harms?: ReadonlyArray<{ harm: ContentHarm; level: HarmLevel; text: number; least: HarmRule }>
+  /** It did not look at everything. What it found holds, and for the rest it counts as one that could not be asked. */
+  isPartial?: boolean
 }
 
 export interface OutsideCheck {
@@ -41,6 +45,8 @@ export interface OutsideCheck {
   isFor?(areaId: string, place: ContentPlace): boolean
   /** It looks for what the area has written itself, so it is asked about the answer of an agent too. */
   readonly isOwn?: boolean
+  /** It is a server that the settings file names. It is not asked where a value may not leave the Runtime (`onlyHere`). */
+  readonly isServer?: boolean
   /** Its answer refuses and hides nothing here, whatever the text is, also when it cannot be reached: it only marks. Without it: it may. */
   onlyMarks?(areaId: string, place: ContentPlace): boolean
   /**

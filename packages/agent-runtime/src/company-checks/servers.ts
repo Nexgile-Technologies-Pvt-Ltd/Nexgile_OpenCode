@@ -1,6 +1,7 @@
 /** The servers of the company that check, as the settings file names them (SAF-7), and one request to one of them. */
 import type { Clock } from '../contracts/index.ts'
 import { codeOf } from '../telemetry/post.ts'
+import type { CloudServer } from './clouds/servers.ts'
 
 export interface CheckTarget {
   url: string
@@ -8,7 +9,7 @@ export interface CheckTarget {
   tls: { ca?: string; cert?: string; key?: string }
 }
 
-interface Server {
+export interface Server {
   id: string
   /** As people and the record call it. */
   name: string
@@ -27,7 +28,7 @@ export interface OpaServer extends Server {
   /** Of the rule, such as `nexgile/agents/decision`. */
   path: string
 }
-export type CheckServer = HttpCheckServer | OpaServer
+export type CheckServer = HttpCheckServer | OpaServer | CloudServer
 
 export type Send = (url: string, init: RequestInit & { tls?: CheckTarget['tls'] }) => Promise<Response>
 
@@ -38,6 +39,8 @@ export class NoAnswer extends Error {
     readonly code: string,
     /** What is wrong with an answer that came: where, and never what stands there. */
     readonly problem: string | null = null,
+    /** So long the server wants to be left alone. */
+    readonly pauseMs: number | null = null,
   ) {
     super(`The server of the company did not answer as it should: ${code}`)
   }
@@ -45,17 +48,28 @@ export class NoAnswer extends Error {
 
 const MOST_REQUEST_BYTES = 4 * 1024 * 1024
 const MOST_ANSWER_BYTES = 1024 * 1024
-/** Gone in a moment: a server that starts again, or a load balancer in front of two. */
-const PASSES: ReadonlySet<string> = new Set(['connection', 'http_502', 'http_503', 'http_504'])
+/** Gone in a moment: a server that starts again, a load balancer in front of two, or too many requests in one second. */
+const PASSES: ReadonlySet<string> = new Set(['connection', 'http_429', 'http_502', 'http_503', 'http_504'])
 const AGAIN_AFTER_MS = 100
+const TOO_MANY_AFTER_MS = 1_000
 
 export interface AskParts {
   send: Send
   clock: Pick<Clock, 'now'>
 }
 
-/** The text of an answer with the status 200. Throws `NoAnswer`, or the reason of `signal`. `headersNow` is asked before each try. */
-export async function askServer({ send }: Pick<AskParts, 'send'>, { target, timeoutMs }: Pick<Server, 'target' | 'timeoutMs'>, { url, body, headersNow, signal }: { url: string; body: string; headersNow?: () => Record<string, string>; signal: AbortSignal }): Promise<string> {
+export interface Question {
+  url: string
+  body: string
+  /** Asked before each try. */
+  headersNow?: () => Record<string, string>
+  /** What an answer with another status says about itself, for the operators: a word of the vendor, and never a text. */
+  problemOf?: (answer: { headers: Headers; text: string }) => string | null
+  signal: AbortSignal
+}
+
+/** The text of an answer with the status 200. Throws `NoAnswer`, or the reason of `signal`. */
+export async function askServer({ send, clock }: AskParts, { target, timeoutMs }: Pick<Server, 'target' | 'timeoutMs'>, { url, body, headersNow, problemOf, signal }: Question): Promise<string> {
   signal.throwIfAborted()
   if (Buffer.byteLength(body) > MOST_REQUEST_BYTES) throw new NoAnswer('too_large')
   const over = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
@@ -71,8 +85,10 @@ export async function askServer({ send }: Pick<AskParts, 'send'>, { target, time
         ...(Object.keys(target.tls).length > 0 && { tls: target.tls }),
       })
       if (response.status !== 200) {
+        const { headers, status } = response
+        const problem = problemOf ? problemOf({ headers, text: await textOf(response).catch(() => '') }) : null
         await response.body?.cancel().catch(() => {})
-        throw new NoAnswer(`http_${response.status}`)
+        throw new NoAnswer(`http_${status}`, problem, status === 429 ? (pauseIn(headers, clock.now()) ?? TOO_MANY_AFTER_MS) : null)
       }
       return await textOf(response)
     } catch (err) {
@@ -81,15 +97,27 @@ export async function askServer({ send }: Pick<AskParts, 'send'>, { target, time
       throw err instanceof NoAnswer ? err : new NoAnswer(codeOf(err))
     }
   }
+  const begun = performance.now()
   try {
     return await once()
   } catch (err) {
     if (!(err instanceof NoAnswer) || !PASSES.has(err.code)) throw err
-    await Bun.sleep(AGAIN_AFTER_MS)
+    const pause = err.pauseMs ?? AGAIN_AFTER_MS
+    // whoever waits for the answer waits longer than that already
+    if (performance.now() - begun + pause >= timeoutMs) throw err
+    await Bun.sleep(pause)
     signal.throwIfAborted()
     if (over.aborted) throw err
     return await once()
   }
+}
+
+/** https://www.rfc-editor.org/rfc/rfc9110#field.retry-after */
+function pauseIn(headers: Headers, now: Date): number | null {
+  const said = headers.get('retry-after')?.trim() ?? ''
+  if (/^\d{1,6}$/.test(said)) return Number(said) * 1_000
+  const at = Date.parse(said)
+  return Number.isNaN(at) ? null : Math.max(0, at - now.getTime())
 }
 
 async function textOf(response: Response): Promise<string> {
