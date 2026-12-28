@@ -13,6 +13,7 @@
  * - A link to a criterion opens the document with it in view and marked, a link to a comment with the comment beside the text.
  * - Two people write in one document, one of them goes offline and comes back: nothing is lost, and it is said in the page.
  * - A Viewer has no tools to write and the text at the same place; an approved document says so; an empty one can be written.
+ * - A guest of the project has the tree and the text, and no agent. A second tab shows the same. What is typed while suggesting is a suggestion.
  * - The tree cannot be read: it says so with Try again, and the text is there. Slow answers: the parts wait, each at its place.
  * - On paper there is the text and nothing else, all of it.
  * - With the switch off it is the page of before.
@@ -22,8 +23,10 @@ import type { Page } from '@playwright/test'
 import { pdfFile } from '../../../platform-api/src/doc-files/__tests__/pdf-files.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
+import { signInNew } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { firstTextLine } from './support/measure.ts'
+import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, documentText, editorContent, lockDocument, offlineCopySaved, seedDocument, untilStored } from './support/spec-editor.ts'
 
@@ -99,6 +102,8 @@ async function watchShifts(page: Page): Promise<() => Promise<number>> {
   })
   return () => page.evaluate(() => (window as unknown as { __shifts: { value: number } }).__shifts.value)
 }
+
+test.afterEach(closeGuests)
 
 test.describe('the page of a document', () => {
   test('the text comes first: its first line above 160 pixels, three parts that scroll by themselves, and nothing jumps', async ({ page, browser, browserName, specsTeam }) => {
@@ -535,6 +540,93 @@ test.describe('the page of a document', () => {
     await editorContent(page).click()
     await page.keyboard.type('It lives on the server.')
     await expect(editorContent(page)).toContainText('It lives on the server.')
+  })
+
+  test('a guest of the project, a picture of 4,000 pixels, a second tab, suggesting, and a project that is archived', async ({ page, browser, specsTeam, consoleGuard }) => {
+    test.setTimeout(240_000)
+    const { team, projectId, url, spec } = await shop(await specsTeam(browser, TEAM))
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, url(), ready(page))
+    await tab(page, 'page').click()
+
+    // A picture wider than the column: as wide as the text, and nothing scrolls sideways
+    await caretAtEndOf(page, 'What the shop keeps of a basket.')
+    await page.evaluate(async () => {
+      const canvas = new OffscreenCanvas(4_000, 1_200)
+      const context = canvas.getContext('2d')!
+      context.fillStyle = 'teal'
+      context.fillRect(0, 0, 4_000, 1_200)
+      const data = new DataTransfer()
+      data.items.add(new File([await canvas.convertToBlob({ type: 'image/png' })], 'plan of the shop.png', { type: 'image/png' }))
+      const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+      // Firefox's ClipboardEvent drops the clipboardData it is given
+      if (event.clipboardData !== data) Object.defineProperty(event, 'clipboardData', { value: data })
+      document.querySelector('[data-spec-editor-content]')!.dispatchEvent(event)
+    })
+    const picture = editorContent(page).locator('[data-spec-image="image"] img')
+    await expect(picture).toBeVisible({ timeout: 30_000 })
+    await expect.poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(4_000)
+    for (const size of [1440, 900, 390]) {
+      await page.setViewportSize({ width: size, height: 900 })
+      const [column, drawn] = [(await page.locator('.frame-column').boundingBox())!, (await picture.boundingBox())!]
+      expect(drawn.x, `the picture at ${size}`).toBeGreaterThanOrEqual(column.x)
+      expect(drawn.x + drawn.width, `the picture at ${size}`).toBeLessThanOrEqual(column.x + column.width + 1)
+      expect(await sideways(page), `wider than ${size}`).toBeLessThanOrEqual(0)
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+
+    // The same address in a second tab: the same text, and the parts as they stand in the first
+    await page.locator('[data-frame-close-tree]').click()
+    await expect(tree(page)).toBeHidden()
+    const second = await page.context().newPage()
+    await second.setViewportSize({ width: 1440, height: 900 })
+    await second.goto(page.url())
+    await expect(ready(second)).toBeVisible({ timeout: 30_000 })
+    await expect(editorContent(second)).toContainText(criterion(12, 4))
+    await expect(tree(second)).toBeHidden()
+    await expect(tab(second, 'page')).toHaveAttribute('aria-selected', 'true')
+    await caretAtEndOf(second, 'What the shop keeps of a basket.')
+    await second.keyboard.type(' Typed in the second tab.')
+    await expect(editorContent(page)).toContainText('Typed in the second tab.')
+    await second.close()
+
+    // Suggesting: the bar says it, and what is typed is a suggestion
+    await page.locator('[data-mode="suggesting"]').click()
+    await expect(page.locator('.page-bar [data-bar-part="fact"]')).toContainText(en('specs.editor.mode.suggesting'))
+    await caretAtEndOf(page, 'As a customer, I want part 1, so that I need not search.')
+    await page.keyboard.type(' Or wait.')
+    await expect(editorContent(page).locator('[data-suggestion-id]').first()).toBeVisible()
+    await untilStored(team, spec.documents.requirements!, (md) => md.includes('Typed in the second tab.') && !md.includes('Or wait.'), 'a suggestion is not the text')
+
+    // A guest of the project: tree and text, no agent while the organisation keeps it from guests, and nothing refused
+    const email = newAddress('ada')
+    const invited = await clientOf(team).call('specs.guests.invite', { params: { orgId: team.orgId, projectId }, body: { email, wholeProject: true, role: 'editor', endsOn: new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10) } })
+    if (invited.result !== 'invited') throw new Error('was a guest already')
+    const guest = await newGuest(browser, email)
+    await guest.page.setViewportSize({ width: 1440, height: 900 })
+    await signInNew(guest.page, email, '/account')
+    await guest.page.goto(invited.acceptUrl)
+    signedInNow(guest)
+    await guest.page.locator('[data-guest-open]').click()
+    await expect(guest.page.locator('[data-guest-open]')).toHaveCount(0)
+    await guest.page.goto(url())
+    await expect(ready(guest.page)).toBeVisible({ timeout: 30_000 })
+    await expect(inTree(guest.page, 'Saved basket')).toBeVisible()
+    expect((await firstTextLine(guest.page, '[data-spec-page]')).top).toBeLessThan(160)
+    await expect(tab(guest.page, 'agent')).toHaveCount(0)
+    await expect(drawer(guest.page)).toHaveCount(0)
+    await caretAtEndOf(guest.page, 'Typed in the second tab.')
+    await guest.page.keyboard.type(' And by a guest.')
+    await expect(editorContent(page)).toContainText('And by a guest.')
+    expect(guest.refused).toEqual([])
+    await expectNoSeriousViolations(guest.page)
+
+    // The project is archived while the document is open: the page says that it is not there, with no empty frame around that
+    consoleGuard.allow(/status of 404/)
+    guest.consoleGuard.allow(/status of 40[34]/)
+    await clientOf(team).call('specs.projects.delete', { params: { orgId: team.orgId, projectId } })
+    await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()
+    await expect(frame(page)).toHaveCount(0)
   })
 
   test('the tree cannot be read, and answers that take their time', async ({ page, browser, specsTeam, consoleGuard }) => {
