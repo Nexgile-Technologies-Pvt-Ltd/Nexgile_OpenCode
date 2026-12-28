@@ -487,6 +487,13 @@ export class StoredReleases implements Releases {
     return all.filter((pkg) => pkg !== null)
   }
 
+  /** What new runs take now, with the digest of each release. One that cannot be read is left out. */
+  async activeReleases(areaId: string): Promise<Array<{ digest: string; pkg: AgentPackage }>> {
+    const releases = await this.options.store.inArea(areaId, (tx) => listReleasesInUse(tx), 'releases.in_use')
+    const all = await Promise.all(releases.filter(({ isActive }) => isActive).map(async ({ digest }) => ({ digest, pkg: await this.load(areaId, digest) })))
+    return all.flatMap(({ digest, pkg }) => (pkg ? [{ digest, pkg }] : []))
+  }
+
   private openOnce(areaId: string, digest: string): Promise<AgentPackage> {
     const name = `${areaId}/${digest}`
     const known = this.kept.get(name)

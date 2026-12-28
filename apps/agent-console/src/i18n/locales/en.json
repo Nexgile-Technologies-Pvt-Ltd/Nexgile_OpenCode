@@ -1478,6 +1478,8 @@
   "part.runs.does": "Runs are found by everything in them, compared, and watched with alerts.",
   "part.sealedBox": "Sealed box",
   "part.sealedBox.does": "Code of an agent runs alone in a closed place, without the network and without secrets.",
+  "part.signs": "Signs of life",
+  "part.signs.does": "Agents are asked about once an hour whether they answer. That costs a cent a day for each agent at the most, and Studio shows it.",
   "problems.about.area.recovering": "Actions wait after a restore",
   "problems.about.connection.refused": "A business system refuses the sign-in of its connection",
   "problems.about.event.refused": "An event was refused",

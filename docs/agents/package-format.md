@@ -163,6 +163,10 @@ With `chat`, people talk with the agent: who may do it, how long a conversation 
 
 With `team`, an agent can ask other agents of the package. How that is written and what it allows stands in [teams.md](teams.md).
 
+With `sign_of_life`, a Runtime that is connected with Studio asks the agent a question of yours about once an hour, so that people see whether it answers. The
+agent has no tool then, so nothing can come of it. What it costs, how it is switched on and what Studio hears stands in
+[connect-studio.md](connect-studio.md#whether-an-agent-answers). A Runtime from before 28 December 2026 does not know the field: it refuses the package and names it.
+
 <!-- example: refund/agents/letter-reader.yaml -->
 
 ```yaml

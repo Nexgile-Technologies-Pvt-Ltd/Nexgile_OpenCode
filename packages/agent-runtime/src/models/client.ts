@@ -105,7 +105,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   return { highestCost, call }
 
   async function highestCost(request: ModelRequest): ReturnType<ModelClient['highestCost']> {
-    const main = await chosenFor(request.areaId, request.role)
+    const main = await chosenFor(request, request.role)
     if (!main) return { kind: 'cost', usd: '0' }
     if (!main.prices) {
       const about = placeOf(main)
@@ -120,7 +120,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 
   async function call(request: ModelRequest, signal?: AbortSignal): Promise<ModelAnswer> {
     signal?.throwIfAborted()
-    const main = await chosenFor(request.areaId, request.role)
+    const main = await chosenFor(request, request.role)
     if (!main) {
       const message = `The settings of the area "${request.areaId}" name no model for the role "${request.role}".`
       await tell({ areaId: request.areaId, code: 'not_set_up', about: { role: request.role }, message })
@@ -324,11 +324,12 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     }
   }
 
-  async function chosenFor(areaId: string, role: string): Promise<Chosen | null> {
+  async function chosenFor({ areaId, thinks }: ModelRequest, role: string): Promise<Chosen | null> {
     const settings = parts.settings()
     const area = Object.hasOwn(settings.areas, areaId) ? settings.areas[areaId]! : null
-    const choice = area && Object.hasOwn(area, role) ? area[role]! : null
-    if (!choice) return null
+    const said = area && Object.hasOwn(area, role) ? area[role]! : null
+    if (!said) return null
+    const choice = thinks === false ? { ...said, thinking: 'off' as const } : said
     const connection = settings.connections[choice.connection]!
     const { listed, prices } = await pricesFor(connection, choice)
     return { connectionId: choice.connection, connection, choice, listed, prices }
@@ -337,7 +338,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   /** The reserve model of the area, when this release may use it in place of `main`. */
   async function reserveFor(request: ModelRequest, main: Chosen): Promise<Chosen | null> {
     if (request.role !== 'main') return null
-    const reserve = await chosenFor(request.areaId, 'reserve')
+    const reserve = await chosenFor(request, 'reserve')
     if (!reserve) return null
     // An agent with a limit of money has checked a price: a model without one must not answer in its place
     if (main.prices && !reserve.prices) return null

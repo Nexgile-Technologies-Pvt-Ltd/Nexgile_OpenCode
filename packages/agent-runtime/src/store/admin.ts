@@ -377,6 +377,7 @@ export async function addStudioLink(tx: AdminTx, link: Pick<StudioLinkRow, 'runt
     on conflict (only_one) do nothing returning runtime_id`
   if (rows.length === 0) return false
   await sql`update studio_days set told = 0 where told > 0`
+  await sql`update studio_agent_days set told = 0 where told > 0`
   return true
 }
 
@@ -423,6 +424,40 @@ export async function markDaysTold(tx: AdminTx, days: ReadonlyArray<Pick<StudioD
 /** Deletes the days before `before` (`2026-01-31`), which no page of Studio shows any more. */
 export async function deleteOldStudioDays(tx: AdminTx, before: string): Promise<number> {
   return (await sqlOf(tx)`delete from studio_days where day < ${before}::date returning day`).length
+}
+
+/** What one agent did on a day, for Studio (`studio-agents.ts`). */
+export interface StudioAgentDay {
+  area: string
+  /** `2027-01-31` in the time zone of the area. */
+  day: string
+  package: string
+  agent: string
+  /** Runs in which it worked, and those of them that failed. */
+  runs: number
+  failed: number
+  /** With at most six digits after the point. */
+  costUsd: string
+  version: number
+}
+
+/** The days of agents that changed since Studio heard of them, the oldest first. */
+export async function listUntoldAgentDays(tx: AdminTx, limit: number): Promise<StudioAgentDay[]> {
+  return all(await sqlOf(tx)<StudioAgentDay>`
+    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, package, agent, runs, failed, trim_scale(round(cost_usd, 6))::text as "costUsd", version
+    from studio_agent_days where told < version order by studio_agent_days.day, area_id, package, agent limit ${limit}`)
+}
+
+/** Studio has these. What was counted in the meantime stays to be told. */
+export async function markAgentDaysTold(tx: AdminTx, days: ReadonlyArray<Pick<StudioAgentDay, 'area' | 'day' | 'package' | 'agent' | 'version'>>): Promise<void> {
+  await sqlOf(tx)`
+    update studio_agent_days d set told = x.version from jsonb_to_recordset(${JSON.stringify(days)}::text::jsonb) as x (area text, day date, package text, agent text, version int)
+    where d.area_id = x.area and d.day = x.day and d.package = x.package and d.agent = x.agent and d.told < x.version`
+}
+
+/** Deletes the days before `before` (`2026-01-31`), which no page of Studio shows any more. */
+export async function deleteOldAgentDays(tx: AdminTx, before: string): Promise<number> {
+  return (await sqlOf(tx)`delete from studio_agent_days where day < ${before}::date returning day`).length
 }
 
 /** As `tellWorkers`. */

@@ -15,7 +15,8 @@ test('tools are looked at once an hour and sources once a minute, a failure is w
   let fails = true
   let isAborted = false
   const part = watchPart({
-    settings: { areas: [{ id: 'finance' }] } as unknown as Settings,
+    settings: { areas: [{ id: 'finance', features: [] }], studio: null } as unknown as Settings,
+    signs: { round: async () => ({ asked: 0 }) },
     identities: { round: async () => void seen.identities++ } as unknown as Identities,
     accessKeys: { round: async () => void seen.keys++ },
     pages: { round: async () => void seen.pages++ },
@@ -46,4 +47,41 @@ test('tools are looked at once an hour and sources once a minute, a failure is w
   expect([isAborted, seen.sources]).toEqual([true, 182])
   await clock.advance(3_600_000)
   expect(seen.sources).toBe(182)
+})
+
+test('agents are asked once a minute whether they answer, in the areas that have it for real work, and only when there is a Studio to hear of it', async () => {
+  const part = (studio: object | null) => {
+    const clock = new ManualClock()
+    const asked: string[] = []
+    const warned: Array<[string, unknown]> = []
+    const none = { round: async () => ({ looked: 0, changed: 0, failed: 0 }) }
+    const areas = [{ id: 'finance', features: ['signs'] }, { id: 'sales', features: ['runs'] }, { id: 'trials', features: ['signs'], forTests: true }, { id: 'stores', features: ['signs'] }]
+    return {
+      clock, asked, warned,
+      part: watchPart({
+        settings: { areas, studio } as unknown as Settings, identities: none as unknown as Identities, accessKeys: none as never, pages: none as never, personAccess: none as unknown as PersonAccess, tools: none as unknown as ToolWatch, sources: none as unknown as SourceWatch,
+        signs: {
+          round: async (area) => {
+            asked.push(area)
+            if (area === 'finance') throw new TypeError('the answer of the model')
+            return { asked: 1 }
+          },
+        },
+        clock, log: { warn: (event: string, more: unknown) => warned.push([event, more]) } as unknown as Log,
+      }),
+    }
+  }
+  const one = part({ address: 'https://studio.test' })
+  await one.part.start()
+  await one.clock.advance(2 * 60_000)
+  await one.part.stop(one.clock.now())
+  expect(one.asked).toEqual(['finance', 'stores', 'finance', 'stores', 'finance', 'stores'])
+  expect(one.warned.map(([event, more]) => [event, (more as { area: string }).area])).toEqual(Array(3).fill(['agents_not_asked', 'finance']))
+  expect(JSON.stringify(one.warned)).not.toContain('the answer')
+
+  const alone = part(null)
+  await alone.part.start()
+  await alone.clock.advance(5 * 60_000)
+  await alone.part.stop(alone.clock.now())
+  expect(alone.asked).toEqual([])
 })

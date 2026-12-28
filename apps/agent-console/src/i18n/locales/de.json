@@ -1478,6 +1478,8 @@
   "part.runs.does": "Läufe werden nach allem gefunden, was in ihnen steht, verglichen und mit Meldungen überwacht.",
   "part.sealedBox": "Abgeschlossene Box",
   "part.sealedBox.does": "Der Code eines Agenten läuft allein an einem geschlossenen Ort, ohne Netzwerk und ohne Geheimnisse.",
+  "part.signs": "Lebenszeichen",
+  "part.signs.does": "Agenten werden etwa jede Stunde gefragt, ob sie antworten. Das kostet je Agent höchstens einen Cent am Tag, und Studio zeigt es an.",
   "problems.about.area.recovering": "Aktionen warten nach einer Wiederherstellung",
   "problems.about.connection.refused": "Ein Geschäftssystem lehnt die Anmeldung seiner Verbindung ab",
   "problems.about.event.refused": "Ein Ereignis wurde abgelehnt",

@@ -82,6 +82,9 @@ const OVER_ALL_AREAS: Record<string, string> = {
   listUntoldDays: 'the numbers of all areas go to Studio in one request',
   markDaysTold: 'as listUntoldDays',
   deleteOldStudioDays: 'cleaning up',
+  listUntoldAgentDays: 'as listUntoldDays',
+  markAgentDaysTold: 'as listUntoldDays',
+  deleteOldAgentDays: 'cleaning up',
   tellAllWorkers: 'the programs of one database tell each other which calls of workers have ended, or wait again',
   listAskedFor: 'a program that starts hears what waits for a worker, in all areas',
   endedCalls: 'as listAskedFor',
@@ -127,6 +130,7 @@ const INVOICE: store.EntryName = { package: 'refunds', entry: 'object/invoice' }
 const FINDING: Parameters<typeof store.putFinding>[1] = { ...INVOICE, ...ERP, digest: 'd', title: 'Invoice', owner: 'finance-head', state: 'asked', seen: 's', changes: [], evidence: { facts: 1 }, usedBy: { workflows: [], agents: [] }, foundAt: at, until: at, isNews: true }
 const COUNT: store.EventCount = { name: 'nexgile.runs.finished', labels: { 'nexgile.result': 'done' }, value: 1, times: 1, buckets: null }
 const WORKER_KEY = 'worker-key-of-sales'
+const ASKED = { package: 'refunds', agent: 'reader' }
 const VIEW = { id: 'view-of-sales', personId: PERSON, name: 'slow ones', isShared: true, query: { longer: '10' }, at }
 const TAX: store.OfferedFunction = { name: 'computeTax', version: '1', kind: 'read' }
 const TICKET: store.Ticket = { id: 'begun-call', ticket: 'ticket' }
@@ -162,6 +166,14 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   takeFromBudget: { call: (tx, ids) => store.takeFromBudget(tx, { runId: ids.runId, key: 'case' }, { id: 'mine', usd: 1, tokens: 1, until: at }), answer: 'refused' },
   settleBudgetCall: { call: (tx) => store.settleBudgetCall(tx, 'call', { usd: 0, tokens: 0 }), answer: undefined },
   addStudioCounts: { call: (tx) => store.addStudioCounts(tx, [{ at, package: 'refunds', started: 1, ended: 'failed', costUsd: '2' }]), answer: undefined },
+  // studio-agents.ts
+  addAgentCounts: { call: (tx, ids) => store.addAgentCounts(tx, { calls: [{ at, package: 'refunds', agent: 'reader', costUsd: '2' }], ends: [{ at, package: 'refunds', run: ids.runId, number: 100, failed: true }] }), answer: undefined },
+  listAgentSigns: { call: (tx) => store.listAgentSigns(tx), answer: [] },
+  // it is another agent of the same name, which was not asked yet
+  holdDueSign: { call: (tx) => store.holdDueSign(tx, { ...ASKED, now: at }), answer: [] },
+  putNextSign: { call: (tx) => store.putNextSign(tx, ASKED, { at, costs: [], problem: 'too_dear' }), answer: undefined },
+  putAgentSign: { call: (tx) => store.putAgentSign(tx, ASKED, { at, answers: false, tookMs: 1, problem: 'too_late' }), answer: null },
+  addSignCost: { call: (tx) => store.addSignCost(tx, { ...ASKED, at, costUsd: '3' }), answer: undefined },
   readStudioArea: { call: (tx) => store.readStudioArea(tx), answer: { open: 0, active: [], troubles: {} } },
   getTraceContent: { call: (tx) => store.getTraceContent(tx), answer: null },
   setTraceContent: { call: (tx) => store.setTraceContent(tx, { from: at, until: new Date('2030-01-01') }), answer: undefined },
@@ -769,6 +781,10 @@ beforeAll(async () => {
     await store.hideValues(tx, { caseId: 'case-of-sales', tag: 'ccccc', values: [{ kind: 'card', digests: ['digest'], ciphertext: new Uint8Array([1]), keyId: 'k1' }], at })
     await store.addEventCounts(tx, [COUNT])
     await store.addStudioCounts(tx, [{ at, package: 'refunds', started: 1, ended: 'done', costUsd: '1' }])
+    await store.addAgentCounts(tx, { calls: [{ at, package: 'refunds', agent: 'reader', costUsd: '1' }], ends: [] })
+    await store.holdDueSign(tx, { ...ASKED, now: at })
+    await store.putAgentSign(tx, ASKED, { at, answers: true, tookMs: 5, problem: null })
+    await store.putNextSign(tx, ASKED, { at: new Date(0), costs: [[at.getTime(), 5]] })
     const theirCase = (await store.getRun(tx, runId))!.caseId
     await store.addTryWorld(tx, { caseId: theirCase, place: 'shop', id: 'world-of-sales', urls: {}, at })
     await store.addTryCase(tx, { package: 'refunds', workflow: 'refund', key: 'try', caseId: 'try-of-sales', runId, until: new Date(0), at })
@@ -894,7 +910,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null where id = 'finance'`
-      for (const table of ['files', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['files', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 

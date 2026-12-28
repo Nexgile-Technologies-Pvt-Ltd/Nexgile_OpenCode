@@ -3,12 +3,12 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAsk, type StudioLinkAnswer, type StudioLinkDay, type StudioLinkNews, type StudioLinkRelease, StudioLinkReleases, type StudioLinkTakes, type TryProgress } from '@nexgile/agent-spec/studio-link'
+import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkDay, type StudioLinkNews, type StudioLinkRelease, StudioLinkReleases, type StudioLinkTakes, type TryProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { addTrouble, getStudioLink, getStudioReleases, listUntoldDays, markDaysTold, noteStudioAnswer, putStudioReleases, readStudioArea, sha256, type Store, type StudioLinkRow } from '../store/index.ts'
+import { addTrouble, getStudioLink, getStudioReleases, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, noteStudioAnswer, putStudioReleases, readStudioArea, sha256, type Store, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
@@ -36,6 +36,8 @@ export interface StudioLinkOptions {
   version: string
   /** The areas of the settings. */
   areas: ReadonlyArray<{ id: string; forTests: boolean; /** By their role, for areas for tests. */ models?: ReadonlyArray<{ role: string; model: string }> }>
+  /** The agents of the packages that are active in an area. */
+  agentsOf(area: string): Promise<Array<{ package: string; agent: string }>>
   /** What the settings let Studio order. */
   takes: readonly StudioLinkTakes[]
   runners?: OrderRunners
@@ -64,6 +66,8 @@ const SHORT_EVERY_MS = 10 * SECOND
 /** So many answers may come at once, one after another, as with several orders. After that something is wrong there, and a second passes between two questions. */
 const QUICK = 20
 const TELL_EVERY_MS = 5 * MINUTE
+/** What Studio has of the agents of an area is told again after this time, for a Studio that came back from a backup. */
+const TELL_AGENTS_AGAIN_MS = 6 * 60 * MINUTE
 /** What the messages take as the code of a trouble or the name of a part. */
 const WORD = /^[a-z][a-z0-9._-]{0,99}$/
 /** Packages that are active, in all areas of one question together: more would not fit into it. */
@@ -317,12 +321,71 @@ export class StudioLink {
       const days = await store.asAdministrator((tx) => listUntoldDays(tx, L.numbers), 'studio.days')
       if (days.length === 0) return
       const leftOut = await link.client.tell(days.map(({ version: _, ...day }): StudioLinkDay => day), this.over.signal)
-      if (leftOut > 0) this.isLeftOut(leftOut)
+      if (leftOut > 0) this.isLeftOut(leftOut, L.linesOfDay)
       await store.asAdministrator(async (tx) => {
         // paired anew in the meantime: the other place has none of them yet
         if ((await getStudioLink(tx))?.publicKey === link.row.publicKey) await markDaysTold(tx, days)
       }, 'studio.told')
     }
+  }
+
+  /** Tells what each agent did and whether it answers. A Studio that is older than this message is asked again after an hour. */
+  async tellAgents(): Promise<void> {
+    const { store, clock, areas } = this.options
+    const { signal } = this.over
+    const now = clock.now().getTime()
+    if (Math.abs(now - this.agents.unknownAt) < SAY_AGAIN_MS) return
+    try {
+      for (;;) {
+        signal.throwIfAborted()
+        const link = await this.open()
+        if (!link || link.row.refused !== null) return
+        const days = await store.asAdministrator((tx) => listUntoldAgentDays(tx, L.numbers), 'studio.agent_days')
+        if (days.length === 0) break
+        const leftOut = await link.client.tellAgents({ days: days.map(({ version: _, ...day }): StudioLinkAgentDay => day), areas: [] }, signal)
+        if (leftOut > 0) this.isLeftOut(leftOut, L.agentLinesOfDay)
+        await store.asAdministrator(async (tx) => {
+          if ((await getStudioLink(tx))?.publicKey === link.row.publicKey) await markAgentDaysTold(tx, days)
+        }, 'studio.told')
+      }
+      const link = await this.open()
+      if (!link || link.row.refused !== null) return
+      let several: Array<{ id: string; agents: StudioLinkAgent[]; text: string }> = []
+      const tell = async () => {
+        if (several.length === 0) return
+        await link.client.tellAgents({ days: [], areas: several.map(({ id, agents }) => ({ id, agents })) }, signal)
+        for (const { id, text } of several) this.agents.told.set(id, { text, at: now })
+        several = []
+      }
+      for (const { id } of areas.slice(0, L.areas)) {
+        signal.throwIfAborted()
+        const agents = await this.agentsIn(id)
+        const text = JSON.stringify([link.row.publicKey, agents])
+        const told = this.agents.told.get(id)
+        if (told?.text === text && Math.abs(now - told.at) < TELL_AGENTS_AGAIN_MS) continue
+        // as many as one request has room for
+        if (several.reduce((all, area) => all + area.agents.length, agents.length) > L.agents) await tell()
+        several.push({ id, agents, text })
+      }
+      await tell()
+    } catch (err) {
+      if (!(err instanceof StudioRefused && err.code === 'not_found')) throw err
+      this.agents.unknownAt = now
+    }
+  }
+  private readonly agents = { unknownAt: Number.NEGATIVE_INFINITY, told: new Map<string, { text: string; at: number }>() }
+
+  private async agentsIn(area: string): Promise<StudioLinkAgent[]> {
+    const active = await this.options.agentsOf(area)
+    if (active.length === 0) return []
+    const signs = new Map((await this.options.store.inArea(area, listAgentSigns, 'studio.agents')).map((sign) => [`${sign.package} ${sign.agent}`, sign]))
+    return active.slice(0, L.agents).map(({ package: name, agent }) => {
+      const sign = signs.get(`${name} ${agent}`)
+      return {
+        package: name, agent, lastUsedAt: sign?.lastUsedAt?.toISOString() ?? null, problem: sign?.problem ?? null,
+        asked: sign?.askedAt ? { at: sign.askedAt.toISOString(), answers: sign.answers!, since: sign.since!.toISOString(), tookMs: sign.tookMs! } : null,
+      }
+    })
   }
 
   private async tellAgainAndAgain(teller: { readonly isTaken: boolean }): Promise<void> {
@@ -332,8 +395,10 @@ export class StudioLink {
       let wait = TELL_EVERY_MS
       try {
         // the one that counts has nothing for a moment after the start
-        if (teller.isTaken) await this.tellDays()
-        else wait = LOOK_MS
+        if (teller.isTaken) {
+          await this.tellDays()
+          await this.tellAgents()
+        } else wait = LOOK_MS
       } catch (err) {
         if (signal.aborted) return
         wait = MINUTE
@@ -347,11 +412,11 @@ export class StudioLink {
   // ── what people hear of it ─────────────────────────────────────────────────
 
   /** The numbers of a day come every five minutes, and once an hour is enough to say it. */
-  private isLeftOut(lines: number): void {
+  private isLeftOut(lines: number, mostOfDay: number): void {
     const now = this.options.clock.now().getTime()
     if (Math.abs(now - this.leftOutAt) < SAY_AGAIN_MS) return
     this.leftOutAt = now
-    this.options.say({ event: 'studio_numbers_left_out', lines, mostOfDay: L.linesOfDay })
+    this.options.say({ event: 'studio_numbers_left_out', lines, mostOfDay })
   }
   private leftOutAt = Number.NEGATIVE_INFINITY
 

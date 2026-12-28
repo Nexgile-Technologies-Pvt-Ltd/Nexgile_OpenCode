@@ -77,6 +77,14 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
     expect(most).toEqual(kind.startsWith('bedrock') ? [1_000, 1_000] : kind === 'anthropic' ? [2_000, 500] : [2_000, 1_000])
   })
 
+  test('a request can say that its answer is needed at once: then the model does not think first, and has no more room than was asked for', async () => {
+    const { client } = make({ thinking: 'medium', maxOutputTokens: 100_000 })
+    await client.call(request({ thinks: false, maxOutputTokens: 32 }))
+    await make({ thinking: 'off', maxOutputTokens: 100_000 }).client.call(request({ maxOutputTokens: 32 }))
+    const [asked, never] = modelRequests().map(({ body }) => body)
+    expect(asked).toEqual(never)
+  })
+
   test('a call of a tool, and its result in the next request', async () => {
     vendors.plan({ kind: 'tool', name: 'get-invoice', input: '{"invoiceId":"INV-1"}' }, { kind: 'text', text: ['Done.'] })
     const { client } = make()

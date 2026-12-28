@@ -456,7 +456,8 @@
                                 "outside_index",
                                 "quality",
                                 "runs",
-                                "sealed_box"
+                                "sealed_box",
+                                "signs"
                               ]
                             }
                           }
@@ -1086,7 +1087,8 @@
                           "outside_index",
                           "quality",
                           "runs",
-                          "sealed_box"
+                          "sealed_box",
+                          "signs"
                         ]
                       }
                     }

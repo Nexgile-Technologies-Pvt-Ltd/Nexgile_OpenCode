@@ -6,6 +6,7 @@
  * POST /api/v1/studio-link/ask                       how the Runtime is, and which list of releases it has; answers with orders and with
  *                                                    the newest list, after 25 seconds when there is nothing new
  * POST /api/v1/studio-link/numbers                   the numbers of the last days
+ * POST /api/v1/studio-link/agents                    the numbers of each agent, and whether it answers; an older Studio says 404
  * GET  /api/v1/studio-link/releases/:digest          the file of a release that stands in the list
  * GET  /api/v1/studio-link/orders/:orderId/package   the draft that an order is about, as `packPackage` makes it, without a signature
  * POST /api/v1/studio-link/orders/:orderId/progress  how far a try is (`tries.ts`)
@@ -19,8 +20,8 @@
  * operators of the Runtime decide. An order names a test area, and the Runtime's own settings decide whether it takes orders at all. While a
  * try runs, the person who started it answers what it asks (`said`): that reaches the made-up people of this one try, and nobody else.
  *
- * **What a Runtime tells** is `StudioLinkAsk` and `StudioLinkNumbers`: its version, whether it is ready, the ids of its areas and packages,
- * and counts. No input, no output and no name has a place in them. Only the result of an order holds more, because somebody in Studio asked
+ * **What a Runtime tells** is `StudioLinkAsk`, `StudioLinkNumbers` and `StudioLinkAgents`: its version, whether it is ready, the ids of its
+ * areas, packages and agents, times and counts. No input, no output and no name has a place in them. Only the result of an order holds more, because somebody in Studio asked
  * for it with a made-up case.
  *
  * **Old and new.** A field that the other side does not know is left out of what it reads and is no error, so a field may be added at any
@@ -55,6 +56,11 @@ export const STUDIO_LINK_LIMITS = {
   numbers: 1_000,
   /** Lines that Studio keeps for one Runtime and day: a package in an area is one. Five packages in each of 200 areas have room. */
   linesOfDay: 1_000,
+  /** The same for the lines of agents: an agent in an area is one. */
+  agentLinesOfDay: 5_000,
+  /** Agents of the active packages of one area that a Runtime tells of. */
+  agents: 2_000,
+  agentsBytes: 2 * 1024 * 1024,
   /** Releases in the list. */
   releases: 2_000,
   askBytes: 1024 * 1024,
@@ -183,6 +189,35 @@ export type StudioLinkNumbers = z.infer<typeof StudioLinkNumbers>
 /** `leftOut`: lines that had no room any more on their day (`linesOfDay`). An older Studio does not say it. */
 export const StudioLinkTold = z.object({ leftOut: Count.optional() })
 export type StudioLinkTold = z.infer<typeof StudioLinkTold>
+
+/**
+ * One agent on one day. A run counts for each agent that worked in it, once, on the day on which it ended first after that; one that fails, once
+ * too. What the models cost counts on the day of each answer, also that of the questions of `StudioLinkAgent.asked`.
+ */
+export const StudioLinkAgentDay = z.object({ day: z.iso.date(), area: AreaId, package: Id, agent: Id, runs: Count, failed: Count, costUsd: StudioLinkDay.shape.costUsd })
+export type StudioLinkAgentDay = z.infer<typeof StudioLinkAgentDay>
+
+const Moment = z.iso.datetime({ offset: true })
+export const StudioLinkAgent = z.object({
+  package: Id,
+  agent: Id,
+  /** Null: not since this Runtime counts it. */
+  lastUsedAt: Moment.nullable(),
+  /** What came of the question that its package has for it (`sign_of_life`), asked last. `since`: when it began to answer, or not to answer. */
+  asked: z.object({ at: Moment, answers: z.boolean(), since: Moment, tookMs: Count }).nullable(),
+  /** Why it did not answer, or why it is not asked: the code of a failure of a model, `price_unknown`, `too_dear`, `content_held`, `too_late`. */
+  problem: z.string().max(60).regex(/^[a-z][a-z0-9_]*$/).nullable(),
+})
+export type StudioLinkAgent = z.infer<typeof StudioLinkAgent>
+/**
+ * `days` replace the lines that were sent before, as in `StudioLinkNumbers`. `areas`: of each area that stands there, all agents of its active
+ * packages; one that is missing is not there any more. An area that is not in the list stays as it was told last.
+ */
+export const StudioLinkAgents = z.object({
+  days: z.array(StudioLinkAgentDay).max(L.numbers),
+  areas: z.array(z.object({ id: AreaId, agents: z.array(StudioLinkAgent).max(L.agents) })).max(L.areas),
+})
+export type StudioLinkAgents = z.infer<typeof StudioLinkAgents>
 
 // ── what Studio answers ──────────────────────────────────────────────────────
 

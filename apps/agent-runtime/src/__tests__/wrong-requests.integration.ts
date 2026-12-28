@@ -99,7 +99,7 @@ async function send({ path, body, raw, headers }: Wrong | Good & { raw?: undefin
 }
 
 /** The runs that a fixture or a request before has started go on, and what they do is counted. */
-const GOES_ON = ['run_events', 'run_steps', 'event_counts', 'unsent_events', 'studio_days', 'case_signs', 'hidden_values']
+const GOES_ON = ['run_events', 'run_steps', 'event_counts', 'unsent_events', 'studio_days', 'studio_agent_days', 'studio_agents', 'case_signs', 'hidden_values']
 /** How many rows each table has: a request that was refused adds none and takes none away. */
 async function rows(): Promise<Record<string, number>> {
   const tables = (await t.owner`select tablename as name from pg_tables where schemaname = 'public' order by 1`) as Array<{ name: string }>

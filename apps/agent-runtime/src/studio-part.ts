@@ -15,10 +15,11 @@ import { modelsIn } from './tries-part.ts'
 import { VERSION } from './version.ts'
 
 /** Null: the settings name no Studio, and the program calls none. */
-export function createStudio({ settings, store, network, releases, runners, clock, log, health }: { settings: Settings; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack'>; runners: OrderRunners; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
+export function createStudio({ settings, store, network, releases, runners, clock, log, health }: { settings: Settings; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
   if (!settings.studio) return null
   return new StudioLink({
     store, clock, health, runners, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map(({ id, forTests }) => ({ id, forTests, models: modelsIn(settings, id) })), takes: settings.studio.orders,
+    agentsOf: async (area) => (await releases.inUse(area, { active: true })).flatMap(({ manifest, agents }) => Object.keys(agents).map((agent) => ({ package: manifest.name, agent }))),
     async onTakenBack(digests) {
       for (const { id: area } of settings.areas) for (const release of await releases.takeBack(area, digests)) log.warn('release_taken_back', { area, release: release.id, package: release.package, version: release.version })
     },

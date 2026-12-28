@@ -2,7 +2,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { STUDIO_LINK_LIMITS, type StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
 import { systemClock } from '../../clock/index.ts'
-import { addStudioCounts, addTrouble, deleteOldStudioDays, getStudioLink, getStudioReleases, listTroubles, sha256, type Store } from '../../store/index.ts'
+import { addAgentCounts, addStudioCounts, addTrouble, deleteOldAgentDays, deleteOldStudioDays, getStudioLink, getStudioReleases, holdDueSign, listTroubles, putAgentSign, sha256, type Store } from '../../store/index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock, turn } from '../../testing/manual-clock.ts'
 import { leaveStudio, OrderFailed, type OrderInput, type OrderRunners, pairRuntime, StudioLink, type StudioLinkOptions, type StudioSaying } from '../index.ts'
@@ -33,7 +33,10 @@ beforeEach(async () => {
   studio = new MadeUpStudio(clock)
   broken = null
   await leaveStudio(t.store)
-  await t.store.asAdministrator((tx) => deleteOldStudioDays(tx, '2100-01-01'))
+  await t.store.asAdministrator(async (tx) => {
+    await deleteOldStudioDays(tx, '2100-01-01')
+    await deleteOldAgentDays(tx, '2100-01-01')
+  })
 })
 afterEach(async () => {
   const ending = Promise.all(programs.map((program) => program.stop(clock.now())))
@@ -79,7 +82,7 @@ function program(change: Partial<StudioLinkOptions> = {}, teller = { isTaken: tr
   const said: StudioSaying[] = []
   const errors: unknown[] = []
   const link = new StudioLink({
-    store: store(), clock, keys, address, fetch: studio.fetch, version: '1.2.3', areas: [{ id: 'finance', forTests: false }, { id: 'sales', forTests: true }], takes: ['releases', 'try'],
+    store: store(), clock, keys, address, fetch: studio.fetch, version: '1.2.3', areas: [{ id: 'finance', forTests: false }, { id: 'sales', forTests: true }], takes: ['releases', 'try'], agentsOf: async () => [],
     health: async () => ({ ready: true, parts: [] }), say: (one) => said.push(one), onError: (err) => errors.push(err), ...change,
   })
   programs.push(link)
@@ -703,3 +706,81 @@ test('a Runtime belongs to one organisation: a second code is refused and stays 
   expect(said).toEqual([])
   await other.stop(clock.now())
 })
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Agents
+
+const agentRequests = () => studio.seen.filter(({ url }) => url.endsWith('/agents')).map(({ body }) => JSON.parse(body) as { days: unknown[]; areas: Array<{ id: string; agents: unknown[] }> })
+const call = (at: string, agent = 'reader') => t.store.inArea('finance', (tx) => addAgentCounts(tx, { calls: [{ at: new Date(at), package: 'refunds', agent, costUsd: '0.25' }], ends: [] }))
+
+test('what each agent did and whether it answers is told when it changes, and all of it again after some hours', async () => {
+  await pair()
+  let active = [{ package: 'refunds', agent: 'reader' }, { package: 'refunds', agent: 'writer' }]
+  await call('2027-01-04T07:30:00Z')
+  const one = program({ agentsOf: async (area) => (area === 'finance' ? active : []) })
+  await pass(MINUTE)
+  expect(agentRequests()).toHaveLength(2)
+  expect([...studio.agentDays.values()]).toEqual([{ day: '2027-01-04', area: 'finance', package: 'refunds', agent: 'reader', runs: 0, failed: 0, costUsd: '0.25' }])
+  const reader = { package: 'refunds', agent: 'reader', lastUsedAt: '2027-01-04T07:30:00.000Z', asked: null, problem: null }
+  const writer = { package: 'refunds', agent: 'writer', lastUsedAt: null, asked: null, problem: null }
+  expect([...studio.agents]).toEqual([['finance', [reader, writer]], ['sales', []]])
+
+  // nothing is new: nothing goes out
+  studio.seen.length = 0
+  await pass(HOUR)
+  expect(agentRequests()).toEqual([])
+  const at = clock.now()
+  await t.store.inArea('finance', async (tx) => {
+    await holdDueSign(tx, { package: 'refunds', agent: 'writer', now: at })
+    await putAgentSign(tx, { package: 'refunds', agent: 'writer' }, { at, answers: false, tookMs: 12, problem: 'not_allowed' })
+  })
+  await pass(5 * MINUTE)
+  // only the area in which something has changed
+  expect(agentRequests()).toEqual([{ days: [], areas: [{ id: 'finance', agents: [reader, { ...writer, problem: 'not_allowed', asked: { at: at.toISOString(), answers: false, since: at.toISOString(), tookMs: 12 } }] }] }])
+  // an agent that the active release does not have any more
+  active = active.slice(1)
+  await pass(5 * MINUTE)
+  expect(studio.agents.get('finance')).toMatchObject([{ agent: 'writer' }])
+
+  // a Studio that came back from a backup of yesterday
+  studio.agents.clear()
+  await pass(7 * HOUR)
+  expect([...studio.agents.keys()].sort()).toEqual(['finance', 'sales'])
+  expect(one.errors).toEqual([])
+}, 60_000)
+
+test('a Studio that is older than the message about agents hears nothing of them, is asked again after an hour, and gets the numbers of all days then', async () => {
+  await pair()
+  studio.knowsAgents = false
+  await count('2027-01-04T07:30:00Z')
+  await call('2027-01-04T07:30:00Z')
+  const one = program({ agentsOf: async () => [{ package: 'refunds', agent: 'reader' }] })
+  await pass(3 * HOUR)
+  expect(agentRequests().length).toBeGreaterThanOrEqual(3)
+  expect(agentRequests().length).toBeLessThanOrEqual(4)
+  // the rest works as before
+  expect([studio.days.size, studio.agentDays.size, one.errors, one.events()]).toEqual([1, 0, [], ['studio_connected']])
+  studio.knowsAgents = true
+  await pass(66 * MINUTE)
+  expect([studio.agentDays.size, studio.agents.size]).toEqual([1, 2])
+}, 60_000)
+
+test('the agents of many areas go in as few requests as have room for them, and a new pairing hears of all of them', async () => {
+  await pair()
+  const agents = (count: number) => Array.from({ length: count }, (_, n) => ({ package: 'refunds', agent: `a-${n}` }))
+  const sizes: Record<string, number> = { finance: STUDIO_LINK_LIMITS.agents + 50, sales: 5 }
+  const one = program({ agentsOf: async (area) => agents(sizes[area]!) })
+  await pass(MINUTE)
+  // more than the message has room for are left out, and the area is told all the same
+  expect(agentRequests().map(({ areas }) => areas.map(({ id, agents: list }) => [id, list.length]))).toEqual([[['finance', STUDIO_LINK_LIMITS.agents]], [['sales', 5]]])
+  sizes.finance = 7
+  await pass(5 * MINUTE)
+  studio.takeKeyBack((await link())!.runtimeId)
+  studio.agents.clear()
+  studio.seen.length = 0
+  await pass(SECOND)
+  expect((await pair()).kind).toBe('paired')
+  await pass(6 * MINUTE)
+  expect(agentRequests().map(({ areas }) => areas.map(({ id, agents: list }) => [id, list.length]))).toEqual([[['finance', 7], ['sales', 5]]])
+  expect(one.errors).toEqual([])
+}, 60_000)

@@ -16,6 +16,8 @@ as before, and tells its numbers when the line is back.
 | the kinds of what operators have to repair there, with a count | "try this draft once in the test area" |
 | the ids of its areas, and of the packages that are active in each | "run the tests of this draft in the test area" |
 | for each day, area and package: runs that started, how runs ended, what the models cost | "nobody waits for this try any more" |
+| for each day, area and agent: in how many runs it worked, how many of them failed, what its models cost | |
+| for each agent of a package that is active: when it worked last and [whether it answers](#whether-an-agent-answers) | |
 | each step of a [try](try-a-draft.md) with its values, and the result of a try or of tests, because somebody in Studio asked for it | what this person says to the try: yes or no, an answer, "go on now" |
 | the models that an area for tests can try, by their names | |
 
@@ -63,6 +65,55 @@ organisation; each of the two knows only its own half.
 agents that are active and the runs that are open, a clock that is wrong, what an operator has to look at, and the runs of the last 30 days
 with what their models cost. Owners and Admins connect, rename, take a key back and remove there. A Runtime that did not ask for 5 minutes is
 "not heard from".
+
+## Whether an agent answers
+
+The list of agents in Studio says of each agent that works whether it answers. Two things tell:
+
+- **The Runtime is heard from.** Without it, nobody knows how its agents are: the list says "Not heard from", with the time of the last request.
+- **The agent has answered a question.** The file of an agent can have one, the [sign of life](package-format.md#agents):
+
+  ```yaml
+  sign_of_life:
+    question: Which refunds do you take care of?
+  ```
+
+  About once an hour the Runtime sends it to the model of the agent, with the agent's title and description, and with nothing else: no tool,
+  no part of a case. So the agent can look at nothing and change nothing. The answer is thrown away. That one came is what counts, and how
+  long it took. An agent that did not answer is asked again after 15 minutes.
+
+So people hear that a model is away, that its key has run out or that its price is missing, before a case needs the agent. An agent without
+such a question works as before: the list says that it is there, and not whether it answers.
+
+**What it costs.** In no 24 hours do the questions to one agent cost more than 0.01 US dollars. Before each question the Runtime adds the
+most that it can cost to what the others did cost. With a dear model it therefore asks less often than once an hour. If one question alone
+could cost more than a cent, it is never asked. The answer has 32 tokens at the most, and a model that thinks first is asked not to. The
+money is in the costs of the day, of the package and of the agent.
+
+**When it is asked.** Only in an area that has the switch [`signs`](runtime.md#new-parts-of-an-area), and only with a connection with Studio:
+
+```yaml
+areas:
+  finance:
+    features: [signs]
+```
+
+Never in an area for tests, and not while a [stop](stops.md) holds the agent. Without the switch the agents work the same, and Studio still hears
+when each of them worked last.
+
+The [content checks](content-checks.md) of the area look at the question before it leaves, once for each release. If they hold it back,
+the agent is not asked.
+
+| Studio and the log say | What it means, and what to do |
+| --- | --- |
+| `too_late` | No answer within a minute. Look at the model's address, and at the load of a model in your own network |
+| `no_connection`, `rate_limited`, `server_error`, `not_allowed`, `model_gone`, `filtered`, `not_set_up` | What the [model's provider](models.md) said or did, as in a run: it cannot be reached, it has had enough, it has an error, the key does not work, the model is gone, its filter refused, or the area has no model for this role |
+| `price_unknown` | The model has no price, so no agent can use it: [name it in the settings](models.md#prices-and-costs) |
+| `broken_answer` | The model answered with nothing |
+| `too_dear` | One question can cost more than a cent, so it is not asked. Give the agent a cheaper model, or take the question out |
+| `content_held` | The content checks hold the question back. Write it without what they look for |
+
+The log has `agent_does_not_answer` and `agent_answers_again` once for each change, and `agent_not_asked` once for each reason.
 
 ## What the administrator of the Runtime decides
 
@@ -133,7 +184,7 @@ Agents work on in each of these cases. The log has a line for each, and what an 
 | `studio_away` with `certificate` | The certificate is not trusted here: a proxy that looks into HTTPS? Name its authority in `network.certificates` |
 | `studio_away` with `not_studio` | Something else answered, such as a sign-in page of the network |
 | `studio_clock_wrong`, "The clock of this server is 10 minutes behind …" | The connection works all the same, because the Runtime signs with Studio's time. But the record, deadlines and schedules follow the [clock of the database](runtime.md#one-time-for-all-runtimes), which says about the same as that of the server: put both right. The page in Studio shows the same. The Runtime goes on at once when somebody does, however wrong the clock was |
-| `studio_numbers_left_out` | Studio keeps the numbers of 1,000 packages in areas for each day and Runtime, and there were more that day. The others are missing in Studio, and complete here |
+| `studio_numbers_left_out` | Studio keeps the numbers of 1,000 packages in areas for each day and Runtime, and of 5,000 agents, and there were more that day. The others are missing in Studio, and complete here |
 | `studio_refused` with `runtime_unknown` | The key was taken back in Studio, or the Runtime or its organisation was removed. The Runtime asks every 5 minutes. To connect it again: a new code, then `studio pair` |
 | `studio_refused` with `signature_invalid` | Another program was paired in the place of this one. The same way back |
 | `studio_refused` with `studio_off` | Studio is turned off for the organisation. Nothing has to be done here |
@@ -149,6 +200,7 @@ run `studio leave` in the copy.
 | `POST /api/v1/studio-link/pair` | the code for the public key |
 | `POST /api/v1/studio-link/ask` | how the Runtime is; answers with orders and the newest list of releases, after 25 seconds when there is nothing new |
 | `POST /api/v1/studio-link/numbers` | the numbers of the last days. They take the place of those that were told before. Answers with `leftOut` when a day has more lines than Studio keeps |
+| `POST /api/v1/studio-link/agents` | the numbers of the agents of the last days, and of each area the whole list of its agents: when each worked last, and whether it answers. A list takes the place of the one before. It is told when it changed, and every 6 hours. A Studio that does not know the request answers 404, and is asked again after an hour |
 | `GET /api/v1/studio-link/releases/:digest` | the file of a release |
 | `GET /api/v1/studio-link/orders/:orderId/package` | the draft of an order |
 | `POST /api/v1/studio-link/orders/:orderId/progress` | how far a try is |
@@ -158,7 +210,7 @@ run `studio leave` in the copy.
   `apps/platform-api/src/studio/runtimes`. What the signature covers, the pairing code and the reading of a signed body are shared with the
   [relay](../adr/0031-relay-inside-the-company-network.md) (`apps/platform-api/src/signed-link`).
 - **The Runtime's side** is `packages/agent-runtime/src/studio-link`: `client.ts` signs and sends, `link.ts` asks, tells and holds the orders,
-  `days.ts` counts. `studio-link/testing` has a Studio for tests. Whoever adds a kind of order gives `StudioLink` a runner for it
+  `days.ts` counts. `src/signs` asks the agents. `studio-link/testing` has a Studio for tests. Whoever adds a kind of order gives `StudioLink` a runner for it
   (`orders.ts`); without one, the Runtime does not say that it takes the kind. The tests of a draft are `studio-tests.ts` of
   `apps/agent-runtime`, which starts its own program with the command `test --area`.
 - **The numbers** come from the events of the record, each counted once in the transaction that deletes its note, like those for the

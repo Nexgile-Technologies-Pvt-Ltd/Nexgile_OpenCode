@@ -5,7 +5,7 @@
  */
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import { packPackage } from '@nexgile/agent-spec/release'
-import type { StudioLinkAnswer, StudioLinkAsk, StudioLinkDay, StudioLinkOrder, StudioLinkReleases, TryProgress, TrySaid } from '@nexgile/agent-spec/studio-link'
+import type { StudioLinkAgent, StudioLinkAgentDay, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkDay, StudioLinkOrder, StudioLinkReleases, TryProgress, TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 
@@ -44,6 +44,11 @@ export class MadeUpStudio {
   private readonly saying = new Map<string, unknown[]>()
   /** The numbers, by day, area and package: the last ones hold. */
   readonly days = new Map<string, StudioLinkDay>()
+  /** The same of agents, and the last list of each area. */
+  readonly agentDays = new Map<string, StudioLinkAgentDay>()
+  readonly agents = new Map<string, StudioLinkAgent[]>()
+  /** False: it is older than the message about agents. */
+  knowsAgents = true
   releases: StudioLinkReleases = { digest: 'e'.repeat(64), releases: [] }
   readonly files = new Map<string, Uint8Array>()
   /** What it does instead of its work: `away` cuts the line, a number is the status of an empty answer, a function answers itself. */
@@ -152,6 +157,12 @@ export class MadeUpStudio {
         else leftOut++
       }
       return leftOut > 0 ? Response.json({ leftOut }) : new Response(null, { status: 204 })
+    }
+    if (path === `${LINK}/agents` && this.knowsAgents) {
+      const { days, areas } = JSON.parse(body) as StudioLinkAgents
+      for (const line of days) this.agentDays.set(`${line.day} ${line.area} ${line.package} ${line.agent}`, line)
+      for (const { id, agents } of areas) this.agents.set(id, agents)
+      return new Response(null, { status: 204 })
     }
     const [, kind, name, what] = /^\/api\/v1\/studio-link\/(releases|orders)\/([^/]+)(?:\/(package|answer|progress))?$/.exec(path) ?? []
     if (kind === 'releases') return this.files.has(name!) ? new Response(this.files.get(name!)) : refuse(404, 'not_found')

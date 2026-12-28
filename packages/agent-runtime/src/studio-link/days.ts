@@ -1,5 +1,5 @@
 /** The numbers of each day (STU-12): counted from the events of the record, once each, and told when Studio is there. */
-import { addStudioCounts, type RunEventRow, type StudioCount } from '../store/index.ts'
+import { addAgentCounts, addStudioCounts, type AgentCall, type AgentRunEnd, type RunEventRow, type StudioCount } from '../store/index.ts'
 import type { Receiver } from '../telemetry/index.ts'
 import { byRun } from '../telemetry/past.ts'
 
@@ -12,6 +12,8 @@ export function dayCounter(): Receiver {
     name: 'studio',
     async send(_area, events, had) {
       const counts: StudioCount[] = []
+      const calls: AgentCall[] = []
+      const ends: AgentRunEnd[] = []
       for (const { run, events: ofRun } of byRun(events)) {
         // what people try out is no work
         if (run.isTest) continue
@@ -20,12 +22,21 @@ export function dayCounter(): Receiver {
         for (const event of ofRun) {
           const said = saidOf(event)
           const count: StudioCount = { at: event.at, package: run.package, started: 0, ended: null, costUsd: '0' }
-          if (event.type === 'model.called') counts.push({ ...count, costUsd: said.costUsd ?? '0' })
-          else if (event.type === 'run.started' && isWork) counts.push({ ...count, started: 1 })
-          else if (event.type === 'run.finished' && isWork) counts.push({ ...count, ended: said.result ?? null })
+          if (event.type === 'model.called') {
+            counts.push({ ...count, costUsd: said.costUsd ?? '0' })
+            if (event.actor.kind === 'agent') calls.push({ at: event.at, package: run.package, agent: event.actor.id, costUsd: said.costUsd ?? '0' })
+          } else if (event.type === 'run.started' && isWork) counts.push({ ...count, started: 1 })
+          else if (event.type === 'run.finished') {
+            if (isWork) counts.push({ ...count, ended: said.result ?? null })
+            // the workflow that a run starts has agents of its own, and they worked in it and not in the other one
+            ends.push({ at: event.at, package: run.package, run: run.runId, number: event.number, failed: said.result === 'failed' })
+          }
         }
       }
-      await had(events, (tx) => addStudioCounts(tx, counts))
+      await had(events, async (tx) => {
+        await addStudioCounts(tx, counts)
+        await addAgentCounts(tx, { calls, ends })
+      })
     },
   }
 }

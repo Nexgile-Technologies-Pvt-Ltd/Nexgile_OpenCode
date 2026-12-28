@@ -41,6 +41,8 @@ export interface ModelRequest {
   tools: ModelTool[]
   /** The most tokens that the answer may have. */
   maxOutputTokens: number
+  /** False: the model answers at once, also when the settings of the area let it think. For a question whose answer matters little. */
+  thinks?: false
   /** Of whoever asks the same again after a while: since when nothing has answered. It is for the operators, and no vendor sees it. */
   awaySince?: Date
 }

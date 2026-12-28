@@ -1,8 +1,8 @@
 /** The numbers of each day (STU-12): each event counts once, on the day of its area, whatever stops, starts again or is deleted meanwhile. */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
-import type { Clock, Json, RunEvent, RunScope } from '../../contracts/index.ts'
+import type { Actor, Clock, Json, RunEvent, RunScope } from '../../contracts/index.ts'
 import { type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
-import { addStudioLink, deleteOldStudioDays, deleteStudioLink, listUntoldDays, markDaysTold, putReceivers, type StudioDay } from '../../store/index.ts'
+import { addStudioLink, deleteOldAgentDays, deleteOldStudioDays, deleteStudioLink, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, putReceivers, type StudioDay } from '../../store/index.ts'
 import { Follower } from '../../telemetry/index.ts'
 import { dayCounter } from '../days.ts'
 
@@ -15,7 +15,10 @@ beforeEach(async () => {
   const put = (names: Array<'studio' | 'record'>) => w.t.store.asAdministrator((tx) => putReceivers(tx, names, w.clock.now()))
   await put([])
   await put(['studio'])
-  await w.t.store.asAdministrator((tx) => deleteOldStudioDays(tx, '2100-01-01'))
+  await w.t.store.asAdministrator(async (tx) => {
+    await deleteOldStudioDays(tx, '2100-01-01')
+    await deleteOldAgentDays(tx, '2100-01-01')
+  })
   w.clock.at = Date.UTC(2027, 0, 4, 9)
 })
 
@@ -25,9 +28,9 @@ const short = ({ area, day, package: name, started, done, failed, canceled, over
 const days = async () => (await untold()).map(short)
 
 let count = 0
-async function then(run: RunScope, event: RunEvent, at = w.clock.at, key = event.type === 'run.finished' ? 'run.finished:0' : `event ${++count}`): Promise<void> {
+async function then(run: RunScope, event: RunEvent, at = w.clock.at, key = event.type === 'run.finished' ? 'run.finished:0' : `event ${++count}`, actor: Actor = { kind: 'system' }): Promise<void> {
   w.clock.at = at
-  await w.record.append({ scope: run, eventKey: key, actor: { kind: 'system' }, event })
+  await w.record.append({ scope: run, eventKey: key, actor, event })
 }
 const began: RunEvent = { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'person', id: 'p' }, input: { customer: 'Mia Chen' } }
 const ended = (result: 'done' | 'failed' | 'canceled' | 'overdue', output: Json = null): RunEvent => ({ type: 'run.finished', v: 1, result, output, problem: null, costUsd: '0' })
@@ -156,4 +159,93 @@ test('what was told is told again only when it changed, and all of it to a Studi
   expect(await w.t.store.asAdministrator((tx) => deleteStudioLink(tx, link.publicKey))).toBe(true)
   expect(await w.t.store.asAdministrator((tx) => deleteOldStudioDays(tx, '2027-01-04'))).toBe(0)
   expect(await w.t.store.asAdministrator((tx) => deleteOldStudioDays(tx, '2027-01-05'))).toBe(1)
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Agents
+
+const agentDays = async () => (await w.t.store.asAdministrator((tx) => listUntoldAgentDays(tx, 100))).map(({ area, day, package: name, agent, runs, failed, costUsd }) => `${day} ${area} ${name}/${agent}: ${runs} runs, ${failed} failed, $${costUsd}`)
+const by = (run: RunScope, agent: string, costUsd: string | null, time?: number, calledBy?: string) => then(run, model(costUsd), time, undefined, { kind: 'agent', id: agent, ...(calledBy && { calledBy }) })
+const lastUsed = async (area = 'finance') => Object.fromEntries((await w.t.store.inArea(area, listAgentSigns)).map(({ agent, lastUsedAt }) => [agent, lastUsedAt?.toISOString()]))
+
+test('an agent counts once in each run in which it worked, on the day on which the run ended, and its models on the day of each call', async () => {
+  const run = await w.newRun()
+  await then(run, began, at('2027-02-01T22:00:00Z'))
+  for (const time of ['2027-02-01T22:10:00Z', '2027-02-01T22:20:00Z', '2027-02-01T23:30:00Z']) await by(run, 'reader', '0.25', at(time))
+  // a helper that the reader has asked, and a model without a price
+  await by(run, 'clerk', '0.0000004', at('2027-02-01T23:31:00Z'), 'reader')
+  await by(run, 'judge', null, at('2027-02-01T23:32:00Z'))
+  // what a workflow asks a model is no agent
+  await then(run, model('5'), at('2027-02-01T23:33:00Z'))
+  await counter().sendAll()
+  // it is not over yet: what the models cost is known, and how it ends is not
+  expect(await agentDays()).toEqual(['2027-02-01 finance refunds/reader: 0 runs, 0 failed, $0.5', '2027-02-02 finance refunds/clerk: 0 runs, 0 failed, $0', '2027-02-02 finance refunds/reader: 0 runs, 0 failed, $0.25'])
+  await then(run, ended('done'), at('2027-02-02T10:00:00Z'))
+  await counter().sendAll()
+  expect(await agentDays()).toEqual([
+    '2027-02-01 finance refunds/reader: 0 runs, 0 failed, $0.5',
+    '2027-02-02 finance refunds/clerk: 1 runs, 0 failed, $0',
+    '2027-02-02 finance refunds/judge: 1 runs, 0 failed, $0',
+    '2027-02-02 finance refunds/reader: 1 runs, 0 failed, $0.25',
+  ])
+  expect(await lastUsed()).toMatchObject({ reader: '2027-02-01T23:30:00.000Z', clerk: '2027-02-01T23:31:00.000Z', judge: '2027-02-01T23:32:00.000Z' })
+})
+
+test('a run that a person lets go on ends twice: it counts and fails once for an agent, and once more only for one that comes in after it', async () => {
+  const run = await w.newRun()
+  await by(run, 'reader', '0.1', at('2027-02-03T10:00:00Z'))
+  await then(run, ended('failed'), at('2027-02-03T10:01:00Z'), 'run.finished:0')
+  await by(run, 'reader', '0.1', at('2027-02-04T10:00:00Z'))
+  await by(run, 'writer', '0.1', at('2027-02-04T10:01:00Z'))
+  await then(run, ended('failed'), at('2027-02-04T10:02:00Z'), 'run.finished:1')
+  await then(run, ended('done'), at('2027-02-05T10:02:00Z'), 'run.finished:2')
+  await counter().sendAll()
+  expect(await agentDays()).toEqual([
+    '2027-02-03 finance refunds/reader: 1 runs, 1 failed, $0.1',
+    '2027-02-04 finance refunds/reader: 0 runs, 0 failed, $0.1',
+    '2027-02-04 finance refunds/writer: 1 runs, 1 failed, $0.1',
+  ])
+  // one that was canceled first did not fail before
+  const second = await w.newRun()
+  await by(second, 'reader', '0', at('2027-02-10T10:00:00Z'))
+  await then(second, ended('canceled'), at('2027-02-10T10:01:00Z'), 'run.finished:0')
+  await then(second, ended('failed'), at('2027-02-11T10:01:00Z'), 'run.finished:1')
+  await counter().sendAll()
+  expect((await agentDays()).slice(-2)).toEqual(['2027-02-10 finance refunds/reader: 1 runs, 0 failed, $0', '2027-02-11 finance refunds/reader: 0 runs, 1 failed, $0'])
+})
+
+test('an agent of another kit asks no model of ours: its tools say that it worked. A run for tests counts for nobody, and the run that a run started for its own agents', async () => {
+  const [other, trial, parent, inner] = [await w.newRun('sales'), await w.newRun('sales'), await w.newRun('sales'), await w.newRun('sales')]
+  await w.sql`update runs set is_test = true where id = ${trial.runId}`
+  await w.sql`update runs set parent_run_id = ${parent.runId} where id = ${inner.runId}`
+  const said: RunEvent = { type: 'content.checked', v: 1, step: 'read', requestKey: null, place: 'from_outside', verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: false }
+  await then(other, said, at('2027-02-06T12:00:00Z'), undefined, { kind: 'agent', id: 'guest' })
+  await by(trial, 'reader', '1')
+  await by(parent, 'reader', '1')
+  await by(inner, 'packer', '1')
+  for (const run of [other, trial, parent, inner]) await then(run, ended('done'))
+  await counter().sendAll()
+  expect(await agentDays()).toEqual(['2027-02-06 sales refunds/guest: 1 runs, 0 failed, $0', '2027-02-06 sales refunds/packer: 1 runs, 0 failed, $1', '2027-02-06 sales refunds/reader: 1 runs, 0 failed, $1'])
+  expect(await lastUsed('sales')).toEqual({ guest: '2027-02-06T12:00:00.000Z', packer: '2027-02-06T12:00:00.000Z', reader: '2027-02-06T12:00:00.000Z' })
+})
+
+test('the numbers of agents are told once each time that they change, and all of them to a Studio that is new', async () => {
+  const list = () => w.t.store.asAdministrator((tx) => listUntoldAgentDays(tx, 100))
+  const run = await w.newRun()
+  await by(run, 'reader', '0.1', at('2027-02-07T12:00:00Z'))
+  await counter().sendAll()
+  const first = await list()
+  expect(first).toHaveLength(1)
+  await by(run, 'reader', '0.1')
+  await counter().sendAll()
+  // what came after the list was read stays to be told
+  await w.t.store.asAdministrator((tx) => markAgentDaysTold(tx, first))
+  expect(await agentDays()).toEqual(['2027-02-07 finance refunds/reader: 0 runs, 0 failed, $0.2'])
+  await w.t.store.asAdministrator(async (tx) => markAgentDaysTold(tx, await listUntoldAgentDays(tx, 100)))
+  expect(await agentDays()).toEqual([])
+  const key = { runtimeId: crypto.randomUUID(), name: 'x', organization: 'x', publicKey: 'a'.repeat(43), privateKey: new Uint8Array([1]), keyId: 'k', pairedBy: 'sam', pairedAt: new Date(w.clock.at) }
+  await w.t.store.asAdministrator((tx) => addStudioLink(tx, key))
+  expect(await agentDays()).toHaveLength(1)
+  await w.t.store.asAdministrator((tx) => deleteStudioLink(tx, key.publicKey))
+  expect([await w.t.store.asAdministrator((tx) => deleteOldAgentDays(tx, '2027-02-07')), await w.t.store.asAdministrator((tx) => deleteOldAgentDays(tx, '2027-02-08'))]).toEqual([0, 1])
 })
