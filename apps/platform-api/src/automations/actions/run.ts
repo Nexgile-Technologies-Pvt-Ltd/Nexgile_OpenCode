@@ -75,6 +75,7 @@ import {
   secretNames,
   sendWebhook,
   sendWebhookOnce,
+  webhookAddress,
   WEBHOOK_DEFERRED_DELAYS_MS,
   WEBHOOK_RUN_MAX_MS,
   webhookRequest,
@@ -82,6 +83,7 @@ import {
   type WebhookRequest,
   type WebhookSend,
 } from './webhook.ts'
+import { eventWords } from './event-words.ts'
 
 /** A run whose agent job or cloud run cannot be found this long after it began ends `lost`. */
 export const LOST_AFTER_MS = 5 * 60_000
@@ -330,7 +332,7 @@ export function continuationRefusalEnd(err: Pick<ApiError, 'code' | 'details'>):
 type Claim =
   | { kind: 'done' }
   | { kind: 'cloud'; run: RunRow; automation: AutomationRow }
-  | { kind: 'webhook'; run: RunRow; automation: AutomationRow; req: WebhookRequest }
+  | { kind: 'webhook'; run: RunRow; automation: AutomationRow; url: string; req: WebhookRequest }
   | { kind: 'chat'; turn: AgentChatTurnStart }
 
 const DONE: Claim = { kind: 'done' }
@@ -339,12 +341,14 @@ const DONE: Claim = { kind: 'done' }
 async function webhookClaim(tx: OrgTx, env: AutomationRunEnv, run: RunRow, automation: AutomationRow): Promise<Claim> {
   const action = automation.action as WebhookAction
   const secrets = await env.actions.resolveSecrets(tx, secretNames(action))
-  const req = webhookRequest(action, { automationId: automation.id, runId: run.id, projectId: automation.projectId }, run.triggerSummary, secrets)
-  if ('missingSecret' in req) {
+  const words = await eventWords(tx, env.actions.publicUrl, { id: run.id, projectId: automation.projectId, summary: run.triggerSummary })
+  const req = webhookRequest(action, { automationId: automation.id, runId: run.id, projectId: automation.projectId }, run.triggerSummary, secrets, words)
+  const url = webhookAddress(action, secrets)
+  if ('missingSecret' in req || url === null) {
     await endRun(tx, env, run, { status: 'failed', errorCode: 'webhook_secret_missing' })
     return DONE
   }
-  return { kind: 'webhook', run, automation, req }
+  return { kind: 'webhook', run, automation, url, req }
 }
 
 async function claimRun(tx: OrgTx, env: AutomationRunEnv, runId: string, attempt: number): Promise<Claim> {
@@ -437,14 +441,15 @@ async function startCloud(env: AutomationRunEnv, orgId: string, c: Extract<Claim
 }
 
 /** Records a send: the run succeeds (2xx), fails (4xx, refused, no retry left) or waits for its next retry. */
-async function recordSend(env: AutomationRunEnv, orgId: string, runId: string, automation: AutomationRow, sent: WebhookSend, deferredDone: number): Promise<string> {
+async function recordSend(env: AutomationRunEnv, orgId: string, runId: string, to: { automation: AutomationRow; url: string }, sent: WebhookSend, deferredDone: number): Promise<string> {
   if (sent.result === 'refused') {
     env.log.warn('Automation webhook refused', {
       event: 'automations.webhook_refused',
-      automation_id: automation.id,
+      automation_id: to.automation.id,
       run_id: runId,
       reason: sent.reason,
-      host: automation.action.type === 'webhook' ? new URL(automation.action.url).hostname : null,
+      // a secret may hold anything: what is no address has no host
+      host: URL.canParse(to.url) ? new URL(to.url).hostname : null,
     })
   }
   return env.db.withOrg(
@@ -505,9 +510,8 @@ export async function runRunJob(env: AutomationRunEnv, orgId: string, runId: str
   }
   if (claim.kind === 'webhook') {
     const p = permissionsOf(claim.run)
-    const url = (claim.automation.action as WebhookAction).url
-    const sent = await sendWebhook(url, claim.req, p?.webhookAllowedHosts ?? [], env.actions.webhook, countSend(env))
-    return recordSend(env, orgId, runId, claim.automation, sent, 0)
+    const sent = await sendWebhook(claim.url, claim.req, p?.webhookAllowedHosts ?? [], env.actions.webhook, countSend(env))
+    return recordSend(env, orgId, runId, claim, sent, 0)
   }
   return 'done'
 }
@@ -545,9 +549,9 @@ export async function runWebhookRetryJob(env: AutomationRunEnv, orgId: string, r
   )
   if (claim.kind !== 'webhook') return 'done'
   const p = permissionsOf(claim.run)
-  const sent = await sendWebhookOnce((claim.automation.action as WebhookAction).url, claim.req, p?.webhookAllowedHosts ?? [], env.actions.webhook)
+  const sent = await sendWebhookOnce(claim.url, claim.req, p?.webhookAllowedHosts ?? [], env.actions.webhook)
   countSend(env)(sent)
-  return recordSend(env, orgId, runId, claim.automation, sent, attempt)
+  return recordSend(env, orgId, runId, claim, sent, attempt)
 }
 
 // ── the watchdog, the stop, the agent job's end ─────────────────────────────────

@@ -28,7 +28,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, isDocumentKind, productPath, specPath, workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { PendingCalls, RunConversation, type PendingCallsProps, type RunChat, type RunConversationProps } from './AgentRunParts'
-import { actionWords, agentChatOf, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedTestsLink, firedTriggerNumber, firedWords, pendingCallProblem, permissionLines, runDuration, runIsGoing, runTime, triggersOf, triggerWords, usdWords, webhookWaits } from './model'
+import { actionWords, agentChatOf, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedRecordLink, firedTriggerNumber, firedWords, pendingCallProblem, permissionLines, runDuration, runIsGoing, runTime, triggersOf, triggerWords, usdWords, webhookWaits } from './model'
 import { PauseBanner, RunReason, RunStatusBadge, TestRunBadge } from './parts'
 
 /** Where an agent job's document opens: its spec on that document, the product documents for steering, or null. */
@@ -75,7 +75,7 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
   const locale = i18n.language || 'en'
   const deleted = t('specs.automations.person.deleted')
   const fired = firedWords(run, locale, (k) => t(k), deleted)
-  const testsLink = firedTestsLink(run, orgSlug, projectKey)
+  const testsLink = firedRecordLink(run, orgSlug, projectKey)
   // AUTO-3: which of several triggers started it, in words
   const triggers = triggersOf(automation)
   const firedNumber = firedTriggerNumber(run, triggers)

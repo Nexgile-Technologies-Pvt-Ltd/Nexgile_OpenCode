@@ -318,9 +318,10 @@ export type UpdateAutomationBody = z.input<typeof UpdateAutomationBody>
 /**
  * AUTO-3: the records a Test may run on, by trigger type: a document for the document triggers, a work item for the
  * work item triggers, a feedback item, a knowledge file, a push the project received, and (TST-6's Tests triggers) a
- * test case, a completed test run or a bug; none for a schedule or once.
+ * test case, a completed test run or a bug; the document of a phase for the approval triggers and a frozen release for
+ * the release trigger; none for a schedule or once.
  */
-export const AUTOMATION_TEST_RECORD_TYPES = ['document', 'work_item', 'feedback', 'knowledge_file', 'push', 'test_case', 'test_run', 'test_bug'] as const
+export const AUTOMATION_TEST_RECORD_TYPES = ['document', 'work_item', 'feedback', 'knowledge_file', 'push', 'test_case', 'test_run', 'test_bug', 'release'] as const
 export type AutomationTestRecordType = (typeof AUTOMATION_TEST_RECORD_TYPES)[number]
 
 /** The record type a trigger's Test runs on (null: none, a schedule or once trigger). Pure. */
@@ -328,6 +329,9 @@ export function testRecordTypeOf(trigger: Pick<z.output<typeof AutomationTrigger
   switch (trigger.type) {
     case 'document_created':
     case 'document_edited':
+    case 'review_requested':
+    case 'phase_approved':
+    case 'phase_reopened':
       return 'document'
     case 'work_item_created':
     case 'work_item_status':
@@ -346,6 +350,8 @@ export function testRecordTypeOf(trigger: Pick<z.output<typeof AutomationTrigger
       return 'test_run'
     case 'bug_reported':
       return 'test_bug'
+    case 'release_frozen':
+      return 'release'
     default:
       return null
   }

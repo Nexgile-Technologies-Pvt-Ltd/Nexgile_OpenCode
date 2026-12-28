@@ -123,7 +123,8 @@ export const agentToolWords = (tool: string): string => WRITE_WORDS[tool] ?? too
  * the commit before it and its commit (SYNC-1.1), the arguments of `get_push_changes`. TST-6: a Tests trigger names
  * the case (`case` TC-n, what `get_test_case` takes), the test run, the bug (`bug` BUG-n) and the execution it was
  * found in, and a run's result counts at its end. FB-3: a new feedback item names its key (`feedback` FB-n, what
- * `get_feedback_item` takes).
+ * `get_feedback_item` takes). An approval trigger names the phase, its spec and the version that was approved; a
+ * frozen release its id.
  */
 const SUMMARY_KEYS = [
   'type',
@@ -144,6 +145,10 @@ const SUMMARY_KEYS = [
   'bugId',
   'bug',
   'feedback',
+  'phase',
+  'specId',
+  'versionId',
+  'releaseId',
   'pass',
   'fail',
   'blocked',

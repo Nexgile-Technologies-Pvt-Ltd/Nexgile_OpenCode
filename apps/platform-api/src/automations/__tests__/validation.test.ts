@@ -6,17 +6,23 @@
 import { describe, expect, test } from 'bun:test'
 import {
   AUTOMATION_LIMITS,
+  AUTOMATION_PHASES,
   AutomationAction,
   AutomationRestrictions,
   AutomationTrigger,
   badBodyPlaceholders,
   CreateAutomationBody,
   DEFAULT_AUTOMATION_RESTRICTIONS,
+  jobFieldsMissing,
   riskySettings,
   riskyWidenings,
   narrowestRestrictions,
+  SPEC_PHASES,
   UpdateAutomationBody,
   webhookHost,
+  webhookHostNotAllowed,
+  webhookHostUnnamed,
+  type AutomationTriggerType,
 } from '@nexgile/platform-client'
 import type { z } from 'zod'
 
@@ -48,6 +54,10 @@ describe('triggers', () => {
       { type: 'test_case_edited', quietMinutes: 30 },
       { type: 'test_run_completed' },
       { type: 'bug_reported' },
+      { type: 'review_requested' },
+      { type: 'phase_approved', phases: ['requirements', 'design'] },
+      { type: 'phase_reopened', phases: ['tasks'] },
+      { type: 'release_frozen' },
     ]
     for (const t of fine) expect(problems(AutomationTrigger, t)).toEqual([])
     expect(problems(AutomationTrigger, { type: 'every_tuesday' })).toEqual(['type'])
@@ -66,6 +76,23 @@ describe('triggers', () => {
     expect(problems(AutomationTrigger, { type: 'test_case_edited', quietMinutes: AUTOMATION_LIMITS.quietMinutesMax + 1 })).toEqual(['quietMinutes'])
     expect(problems(AutomationTrigger, { type: 'test_case_edited', quietMinutes: 7.5 })).toEqual(['quietMinutes'])
     expect(problems(AutomationTrigger, { type: 'test_case_edited', kinds: ['requirements'] })).toEqual([''])
+  })
+
+  test('the approval triggers name phases, never another kind of document; a release takes no filter', () => {
+    expect([...AUTOMATION_PHASES]).toEqual([...SPEC_PHASES])
+    for (const type of ['review_requested', 'phase_approved', 'phase_reopened']) {
+      expect(problems(AutomationTrigger, { type, phases: ['bugfix'] })).toEqual([])
+      expect(problems(AutomationTrigger, { type, phases: ['product'] })).toEqual(['phases.0'])
+      expect(problems(AutomationTrigger, { type, phases: [] })).toEqual(['phases'])
+      expect(problems(AutomationTrigger, { type, kinds: ['design'] })).toEqual([''])
+    }
+    expect(problems(AutomationTrigger, { type: 'release_frozen', phases: ['design'] })).toEqual([''])
+  })
+
+  test('an agent job on an approval works on its document: no spec or kind of document is asked for; a release names none', () => {
+    const refine = AutomationAction.parse({ type: 'agent_job', kind: 'refine' })
+    const on = (...types: AutomationTriggerType[]) => jobFieldsMissing(types.map((type) => ({ type })), refine)
+    expect([on('review_requested'), on('phase_approved', 'phase_reopened'), on('phase_approved', 'release_frozen')]).toEqual([[], [], ['specId', 'target']])
   })
 
   test('a cron of 6 fields or 4, or on two lines', () => {
@@ -166,6 +193,16 @@ describe('actions', () => {
 
   test('webhookHost is the lower-case host name', () => {
     expect(webhookHost('https://Hooks.Example.COM:8443/a?b=c')).toBe('hooks.example.com')
+  })
+
+  test('an address may be in a secret, by its name alone; then a host must be allowed, whichever it is', () => {
+    const secret = AutomationAction.parse(hook({ url: { secretRef: 'SLACK_CHANNEL' } }))
+    expect(problems(AutomationAction, hook({ url: { secretRef: 'no name' } }))).not.toEqual([])
+    expect(problems(AutomationAction, hook({ url: { secretRef: 'A', host: 'x' } }))).not.toEqual([])
+    expect([webhookHostUnnamed(secret, { webhookAllowedHosts: [] }), webhookHostUnnamed(secret, { webhookAllowedHosts: ['hooks.slack.com'] })]).toEqual([true, false])
+    const open = AutomationAction.parse(hook())
+    expect([webhookHostUnnamed(open, { webhookAllowedHosts: [] }), webhookHostNotAllowed(open, { webhookAllowedHosts: [] }), webhookHostNotAllowed(secret, { webhookAllowedHosts: [] })]).toEqual([false, 'hooks.example.com', null])
+    expect(riskySettings(secret, DEFAULT_AUTOMATION_RESTRICTIONS)).toEqual(['webhook_action'])
   })
 })
 

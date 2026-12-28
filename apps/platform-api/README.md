@@ -6361,7 +6361,9 @@ resolution.
 event), one action (an agent job, a cloud task, a signed webhook or, AUTO-1, the project agent with a prompt), the member it runs as and the restrictions they
 agreed to. The tables are `automations`, `automation_runs` and `automation_debounce`, and two columns of
 `organizations` (migration `0074_automations.sql`), and `automation_case_debounce` (TST-6, migration
-`0129_automation_tests_triggers.sql`); the shapes are in `packages/platform-client/src/automations.ts`.
+`0129_automation_tests_triggers.sql`); the shapes are in `packages/platform-client/src/automations.ts`. The triggers of
+approvals and releases (migration `0418_automation_approval_triggers.sql`) read `specs.phase.review_requested`,
+`.approved`, `.reopened` and `specs.release.frozen` from the project's activity, as those of a project event do.
 
 - `rules.ts` is what needs no database: `effectivePermissions` (the run-as person's project role now, narrowed by the
   restrictions they agreed to: an agent job needs `specs.document.suggest`, a cloud task and a webhook Editor and above,
@@ -6581,7 +6583,9 @@ Owners, the runs they run as for anyone else.
     run's id (`automation_run_id`), so a retried job never starts a second one.
   - `webhook`: through `safeFetch` (`https:`, the run's allowed hosts, no private, loopback or link-local address for
     the host or any of at most 3 redirects, 10 seconds; secret headers dropped on a redirect to another origin). The
-    body template's `{{event.<name>}}` are the run's ids and trigger summary; `{ secretRef }` headers read PLT-09
+    body template's `{{event.<name>}}` are the run's ids and trigger summary, and what `event-words.ts` says of the event
+    when it is sent (`text`, a sentence of kinds, keys and numbers; `link`, its page; `project`, the key); `{ secretRef }`
+    headers and an address in a secret (`url: { secretRef }`, for a channel's address, which is its own password) read PLT-09
     organisation secrets when the run sends (`webhook_secret_missing` when one is gone); `X-Nexgile-Automation` and
     `X-Nexgile-Run` let a receiver tell a retry from a new run. Only the status code is kept. After a 5xx, a timeout or
     no connection: 2 retries after 1 and 2 seconds, then `automations.webhook_retry` 5, 30 and 60 minutes after each

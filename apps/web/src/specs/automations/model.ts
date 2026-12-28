@@ -31,6 +31,8 @@ import {
   BranchGlob,
   AUTOMATION_PERMISSION_MODES,
   AUTOMATION_RUN_ERROR_CODES,
+  AUTOMATION_APPROVAL_TRIGGER_TYPES,
+  AUTOMATION_PHASES,
   AUTOMATION_TESTS_TRIGGER_TYPES,
   AUTOMATION_TRIGGER_TYPES,
   AUTOMATION_WORK_ITEM_STATUSES,
@@ -48,6 +50,7 @@ import {
   SecretRef,
   jobFieldsMissing,
   webhookHostNotAllowed,
+  webhookHostUnnamed,
   WebhookUrl,
   testRecordTypeOf,
   type AgentPromptToolPolicy,
@@ -76,7 +79,7 @@ import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import { BUG_STATUS_KEYS } from '../tests/bugs-model'
 import { STATUS_KEYS as TEST_CASE_STATUS_KEYS } from '../tests/model'
-import { isDocumentKind, ownDocPath, specPath, testBugPath, testCasePath, testRunPath } from '../paths'
+import { isDocumentKind, ownDocPath, releasePath, specPath, testBugPath, testCasePath, testRunPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export interface Words {
@@ -144,10 +147,18 @@ export const TRIGGER_TYPE_KEYS: Readonly<Record<AutomationTriggerType, string>> 
   test_case_edited: 'specs.automations.triggerType.testCaseEdited',
   test_run_completed: 'specs.automations.triggerType.testRunCompleted',
   bug_reported: 'specs.automations.triggerType.bugReported',
+  review_requested: 'specs.automations.triggerType.reviewRequested',
+  phase_approved: 'specs.automations.triggerType.phaseApproved',
+  phase_reopened: 'specs.automations.triggerType.phaseReopened',
+  release_frozen: 'specs.automations.triggerType.releaseFrozen',
 }
 
-/** TST-6: whether a trigger is one of a project's Tests (the editor lists them in their own group). */
-export const isTestsTrigger = (type: AutomationTriggerType): boolean => (AUTOMATION_TESTS_TRIGGER_TYPES as readonly string[]).includes(type)
+/** Whether the editor lists a trigger in a group of its own: a project's Tests (TST-6), and its approvals and releases. */
+export const isGroupedTrigger = (type: AutomationTriggerType): boolean =>
+  (AUTOMATION_TESTS_TRIGGER_TYPES as readonly string[]).includes(type) || (AUTOMATION_APPROVAL_TRIGGER_TYPES as readonly string[]).includes(type)
+
+/** The phases an approval trigger's draft names (`kinds` may hold a kind that another trigger was given before it). */
+export const phasesOf = (kinds: readonly DocumentKind[]) => AUTOMATION_PHASES.filter((p) => kinds.includes(p))
 
 export const ACTION_TYPE_KEYS: Readonly<Record<AutomationActionType, string>> = {
   agent_job: 'specs.automations.actionType.agentJob',
@@ -446,6 +457,8 @@ function joined(keys: readonly string[], t: (key: string) => string): string {
   return keys.map((k) => t(k)).join(', ')
 }
 
+const phaseNames = (phases: ReadonlyArray<(typeof AUTOMATION_PHASES)[number]>, t: (key: string) => string): string => joined(phases.map((p) => DOCUMENT_KIND_KEYS[p]), t)
+
 /**
  * A trigger in words. `t` translates the names inside (document kinds, statuses, a push beside its release branches);
  * `repositoryName` names a push's repository (its id when unknown).
@@ -523,6 +536,14 @@ export function triggerWords(trigger: AutomationTrigger, locale: string, t: (key
       return { key: TRIGGER_TYPE_KEYS.test_run_completed }
     case 'bug_reported':
       return { key: TRIGGER_TYPE_KEYS.bug_reported }
+    case 'review_requested':
+      return trigger.phases?.length ? { key: 'specs.automations.trigger.reviewRequestedOf', values: { phases: phaseNames(trigger.phases, t) } } : { key: TRIGGER_TYPE_KEYS.review_requested }
+    case 'phase_approved':
+      return trigger.phases?.length ? { key: 'specs.automations.trigger.phaseApprovedOf', values: { phases: phaseNames(trigger.phases, t) } } : { key: TRIGGER_TYPE_KEYS.phase_approved }
+    case 'phase_reopened':
+      return trigger.phases?.length ? { key: 'specs.automations.trigger.phaseReopenedOf', values: { phases: phaseNames(trigger.phases, t) } } : { key: TRIGGER_TYPE_KEYS.phase_reopened }
+    case 'release_frozen':
+      return { key: TRIGGER_TYPE_KEYS.release_frozen }
   }
 }
 
@@ -563,7 +584,9 @@ export function actionWords(action: AutomationAction, t: (key: string) => string
     case 'cloud_task':
       return { key: action.useTriggerWorkItem ? 'specs.automations.action.cloudTaskItem' : 'specs.automations.action.cloudTask' }
     case 'webhook':
-      return { key: 'specs.automations.action.webhook', values: { host: webhookHost(action.url) } }
+      return typeof action.url === 'string'
+        ? { key: 'specs.automations.action.webhook', values: { host: webhookHost(action.url) } }
+        : { key: 'specs.automations.action.webhookSecret', values: { name: action.url.secretRef } }
     case 'agent_prompt':
       return { key: 'specs.automations.action.agentPrompt' }
   }
@@ -676,6 +699,9 @@ export function firedWords(run: Pick<AutomationRun, 'triggerSummary' | 'requeste
     return { key: 'specs.automations.run.firedRunCompleted', values: { pass: s.pass, fail: s.fail, other: [s.blocked, s.skipped, s.invalid, s.untested].reduce<number>((n, v) => n + (isCount(v) ? v : 0), 0) } }
   }
   if (type === 'bug_reported' && bugKey) return { key: 'specs.automations.run.firedBugReported', values: { bug: bugKey } }
+  // an approval names its phase
+  const phase = AUTOMATION_PHASES.find((p) => p === s.phase)
+  if (phase && Object.hasOwn(FIRED_PHASE_KEYS, type)) return { key: FIRED_PHASE_KEYS[type]!, values: { document: t(DOCUMENT_KIND_KEYS[phase]) } }
   if (type === 'work_item_status' && isWorkItemStatus(s.statusTo)) {
     const to = t(WORK_ITEM_STATUS_KEYS[s.statusTo])
     return isWorkItemStatus(s.statusFrom)
@@ -686,6 +712,12 @@ export function firedWords(run: Pick<AutomationRun, 'triggerSummary' | 'requeste
   return { key: 'specs.automations.run.firedOther' }
 }
 
+const FIRED_PHASE_KEYS: Readonly<Record<string, string>> = {
+  review_requested: 'specs.automations.run.firedReviewRequested',
+  phase_approved: 'specs.automations.run.firedPhaseApproved',
+  phase_reopened: 'specs.automations.run.firedPhaseReopened',
+}
+
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
 
 /** A Tests key of a run's summary (`TC-12`, `BUG-3`), or null for anything else. */
@@ -694,10 +726,10 @@ function keyOf(v: unknown, prefix: 'TC' | 'BUG'): string | null {
 }
 
 /**
- * TST-6: the Tests page a run's trigger names, with its words: the test case, the test run or the bug (null for any
- * other trigger, or a summary without them).
+ * The page of the record a run's trigger names, with its words: the test case, the test run or the bug (TST-6), or the
+ * frozen release (null for any other trigger, or a summary without them).
  */
-export function firedTestsLink(run: Pick<AutomationRun, 'triggerSummary'>, orgSlug: string, projectKey: string): { href: string; key: string; values?: Record<string, string> } | null {
+export function firedRecordLink(run: Pick<AutomationRun, 'triggerSummary'>, orgSlug: string, projectKey: string): { href: string; key: string; values?: Record<string, string> } | null {
   const s = run.triggerSummary
   const type = typeof s.type === 'string' ? s.type : ''
   const caseKey = keyOf(s.case, 'TC')
@@ -705,6 +737,7 @@ export function firedTestsLink(run: Pick<AutomationRun, 'triggerSummary'>, orgSl
   if ((type === 'test_case_created' || type === 'test_case_edited') && caseKey) return { href: testCasePath(orgSlug, projectKey, Number(caseKey.slice(3))), key: 'specs.automations.run.openCase', values: { case: caseKey } }
   if (type === 'bug_reported' && bugKey) return { href: testBugPath(orgSlug, projectKey, Number(bugKey.slice(4))), key: 'specs.automations.run.openBug', values: { bug: bugKey } }
   if (type === 'test_run_completed' && typeof s.testRunId === 'string' && /^[0-9a-f-]{36}$/i.test(s.testRunId)) return { href: testRunPath(orgSlug, projectKey, s.testRunId), key: 'specs.automations.run.openTestRun' }
+  if (type === 'release_frozen' && typeof s.releaseId === 'string' && /^[0-9a-f-]{36}$/i.test(s.releaseId)) return { href: releasePath(orgSlug, projectKey, s.releaseId), key: 'specs.automations.run.openRelease' }
   return null
 }
 
@@ -891,7 +924,9 @@ export interface AutomationDraft extends TriggerDraft {
   instruction: string
   prompt: string
   useTriggerWorkItem: boolean
+  /** The webhook's address, or with `urlSecret` the name of the organisation's secret that holds it. */
   url: string
+  urlSecret: boolean
   method: 'POST' | 'PUT'
   headers: HeaderDraft[]
   bodyTemplate: string
@@ -1045,7 +1080,7 @@ export function triggerDraftOf(t: AutomationTrigger | undefined, timezone: strin
     releaseBranches: t?.type === 'code_push' && t.releaseBranches !== undefined,
     ofReleases: t?.type === 'code_push' ? (t.releaseBranches?.ofReleases ?? true) : true,
     releasePatterns: t?.type === 'code_push' ? (t.releaseBranches?.patterns ?? []).join('\n') : '',
-    kinds: t?.type === 'document_created' || t?.type === 'document_edited' ? [...(t.kinds ?? [])] : [],
+    kinds: t?.type === 'document_created' || t?.type === 'document_edited' ? [...(t.kinds ?? [])] : t && 'phases' in t ? [...(t.phases ?? [])] : [],
     quietMinutes: String(t?.type === 'document_edited' || t?.type === 'test_case_edited' ? t.quietMinutes : AUTOMATION_LIMITS.defaultQuietMinutes),
     specId: t?.type === 'work_item_created' ? (t.specId ?? '') : '',
     labels: t?.type === 'work_item_created' ? (t.labels ?? []).join('\n') : '',
@@ -1079,7 +1114,8 @@ export function draftOf(a: Automation | null, me: string, timezone: string): Aut
     instruction: act?.type === 'agent_job' ? (act.instruction ?? '') : '',
     prompt: act?.type === 'cloud_task' ? act.prompt : '',
     useTriggerWorkItem: act?.type === 'cloud_task' ? act.useTriggerWorkItem : false,
-    url: act?.type === 'webhook' ? act.url : '',
+    url: act?.type !== 'webhook' ? '' : typeof act.url === 'string' ? act.url : act.url.secretRef,
+    urlSecret: act?.type === 'webhook' && typeof act.url !== 'string',
     method: act?.type === 'webhook' ? act.method : 'POST',
     headers:
       act?.type === 'webhook'
@@ -1163,6 +1199,14 @@ function triggerInput(d: TriggerDraft): unknown {
       return { type: d.triggerType }
     case 'test_case_edited':
       return { type: 'test_case_edited', quietMinutes: Number(d.quietMinutes) }
+    case 'review_requested':
+    case 'phase_approved':
+    case 'phase_reopened': {
+      const phases = phasesOf(d.kinds)
+      return { type: d.triggerType, ...(phases.length > 0 ? { phases } : {}) }
+    }
+    case 'release_frozen':
+      return { type: 'release_frozen' }
   }
 }
 
@@ -1183,7 +1227,7 @@ function actionInput(d: AutomationDraft): unknown {
     case 'webhook':
       return {
         type: 'webhook',
-        url: d.url.trim(),
+        url: d.urlSecret ? { secretRef: d.url.trim() } : d.url.trim(),
         method: d.method,
         headers: Object.fromEntries(d.headers.filter((h) => h.name.trim()).map((h) => [h.name.trim(), h.secret ? { secretRef: h.value.trim() } : h.value])),
         bodyTemplate: d.bodyTemplate,
@@ -1199,7 +1243,7 @@ function actionInput(d: AutomationDraft): unknown {
   }
 }
 
-const TRIGGER_PATH_FIELDS: Readonly<Record<string, TriggerField>> = { cron: 'cron', timezone: 'timezone', runAt: 'runAt', repositoryId: 'repositoryId', branches: 'branches', releaseBranches: 'releasePatterns', kinds: 'kinds', quietMinutes: 'quietMinutes', labels: 'labels', to: 'statusTo', from: 'statusTo' }
+const TRIGGER_PATH_FIELDS: Readonly<Record<string, TriggerField>> = { cron: 'cron', timezone: 'timezone', runAt: 'runAt', repositoryId: 'repositoryId', branches: 'branches', releaseBranches: 'releasePatterns', kinds: 'kinds', phases: 'kinds', quietMinutes: 'quietMinutes', labels: 'labels', to: 'statusTo', from: 'statusTo' }
 
 /** Which form field a path of the shapes (or of a server's 400) belongs to; AUTO-3: `triggers.<n>.<field>`. */
 export function fieldOfPath(path: readonly (string | number)[]): FieldKey | null {
@@ -1274,7 +1318,7 @@ export const isPast = (local: string | undefined, now: number = serverNow()): bo
 /** The host of a webhook draft's address when its list of allowed hosts leaves it out, or null. */
 export function hostToAllow(d: AutomationDraft): string | null {
   const url = WebhookUrl.safeParse(d.url.trim())
-  if (d.actionType !== 'webhook' || !url.success) return null
+  if (d.actionType !== 'webhook' || d.urlSecret || !url.success) return null
   const host = new URL(url.data).hostname.toLowerCase()
   return lines(d.webhookAllowedHosts).some((h) => h.toLowerCase() === host) ? null : host
 }
@@ -1282,7 +1326,7 @@ export function hostToAllow(d: AutomationDraft): string | null {
 /** The IP address a webhook draft goes to, or null for a host with a name: the service refuses only an address of a private network. */
 export function webhookIpAddress(d: AutomationDraft): string | null {
   const url = WebhookUrl.safeParse(d.url.trim())
-  if (d.actionType !== 'webhook' || !url.success) return null
+  if (d.actionType !== 'webhook' || d.urlSecret || !url.success) return null
   const host = new URL(url.data).hostname.toLowerCase()
   return /^\d+(\.\d+){3}$/.test(host) ? host : null
 }
@@ -1290,9 +1334,44 @@ export function webhookIpAddress(d: AutomationDraft): string | null {
 /** The name of a webhook draft's host when it has no dot, such as `localhost`: it is one of a private network. */
 export function webhookLocalName(d: AutomationDraft): string | null {
   const url = WebhookUrl.safeParse(d.url.trim())
-  if (d.actionType !== 'webhook' || !url.success) return null
+  if (d.actionType !== 'webhook' || d.urlSecret || !url.success) return null
   const host = new URL(url.data).hostname.toLowerCase()
   return host.includes('.') || host.startsWith('[') ? null : host
+}
+
+/** The systems whose channels take a webhook as a message, with the name each gives itself. */
+export const MESSAGE_SYSTEMS = { slack: 'Slack', teams: 'Microsoft Teams' } as const
+export type MessageSystem = keyof typeof MESSAGE_SYSTEMS
+/** The host of Slack's incoming webhooks, the same for everybody. A flow of Microsoft Teams has a host of its own. */
+export const SLACK_WEBHOOK_HOST = 'hooks.slack.com'
+
+/**
+ * The body that shows an event as a message with a link: Slack takes a text; a flow of Microsoft Teams (Workflows, "Send
+ * webhook alerts to a channel") an Adaptive Card. `open` is the words of the card's button.
+ */
+export function messageBody(system: MessageSystem, open: string): string {
+  if (system === 'slack') return JSON.stringify({ text: '{{event.text}}\n{{event.link}}' }, null, 2)
+  const card = {
+    $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
+    type: 'AdaptiveCard',
+    version: '1.2',
+    body: [{ type: 'TextBlock', text: '{{event.text}}', wrap: true }],
+    actions: [{ type: 'Action.OpenUrl', title: open, url: '{{event.link}}' }],
+  }
+  return JSON.stringify({ type: 'message', attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', content: card }] }, null, 2)
+}
+
+/** Whether a message may take the place of the body as it stands: nothing is written in it, or one of these messages. */
+export const bodyIsMessage = (body: string, open: string): boolean =>
+  body.trim() === '' || (Object.keys(MESSAGE_SYSTEMS) as MessageSystem[]).some((system) => messageBody(system, open) === body)
+
+/** What **Slack** or **Microsoft Teams** under Body fills in: the message, and Slack's host in the allowed ones. */
+export function messagePatch(d: AutomationDraft, system: MessageSystem, open: string): Partial<AutomationDraft> {
+  const hosts = lines(d.webhookAllowedHosts)
+  return {
+    bodyTemplate: messageBody(system, open),
+    ...(system === 'slack' && !hosts.some((h) => h.toLowerCase() === SLACK_WEBHOOK_HOST) ? { webhookAllowedHosts: [...hosts, SLACK_WEBHOOK_HOST].join('\n') } : {}),
+  }
 }
 
 /** What is wrong with a field, in words: `null` where only its name can be said. */
@@ -1314,6 +1393,7 @@ export function fieldReason(d: AutomationDraft, key: FieldKey): { key: string; v
     case 'timezone':
       return { key: 'specs.automations.editor.timezoneBad', values: { value: td.timezone.trim() } }
     case 'url':
+      if (d.urlSecret) return SecretRef.safeParse({ secretRef: d.url.trim() }).success ? null : { key: 'specs.automations.editor.urlSecretBad' }
       return WebhookUrl.safeParse(d.url.trim()).success ? null : { key: 'specs.automations.editor.urlBad' }
     default:
       return null
@@ -1362,7 +1442,7 @@ export function bodyOf(d: AutomationDraft): DraftCheck {
   })
   if (!restrictions.success) for (const issue of restrictions.error.issues) bad.add(fieldOfPath(['restrictions', ...issue.path.map(String)]) ?? 'maxCostUsdPerRun')
   // a webhook to a host that is not in the list could only be refused in each run (platform-api's `checkWebhookHost`)
-  else if (action.success && webhookHostNotAllowed(action.data, restrictions.data) !== null) bad.add('webhookAllowedHosts')
+  else if (action.success && (webhookHostNotAllowed(action.data, restrictions.data) !== null || webhookHostUnnamed(action.data, restrictions.data))) bad.add('webhookAllowedHosts')
   if (bad.size > 0 || !name.success || !triggerList?.success || !action.success || !restrictions.success) {
     const fields = orderedFields(bad, drafts.length)
     return { ok: false, fields: fields.length > 0 ? fields : ['triggerType'] }
@@ -1771,6 +1851,7 @@ export const TEST_RECORD_TYPE_KEYS: Readonly<Record<AutomationTestRecordType, st
   test_case: 'specs.automations.test.recordType.testCase',
   test_run: 'specs.automations.test.recordType.testRun',
   test_bug: 'specs.automations.test.recordType.testBug',
+  release: 'specs.automations.test.recordType.release',
 }
 
 /** When nothing can be picked: no record of that type fits the trigger (a push: none has reached an automation yet). */
@@ -1783,6 +1864,7 @@ export const TEST_RECORDS_EMPTY_KEYS: Readonly<Record<AutomationTestRecordType, 
   test_case: 'specs.automations.test.empty.testCase',
   test_run: 'specs.automations.test.empty.testRun',
   test_bug: 'specs.automations.test.empty.testBug',
+  release: 'specs.automations.test.empty.release',
 }
 
 /** The second line of a record: its kind or status in words, and its spec, theme or repository. */

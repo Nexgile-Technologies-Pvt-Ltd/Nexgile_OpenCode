@@ -45,6 +45,8 @@ export interface AutomationActionsEnv {
   /** PLT-09: organisation secrets by name (a webhook header's `secretRef`). */
   resolveSecrets(tx: OrgTx, names: readonly string[]): Promise<Record<string, string>>
   webhook: WebhookTransport
+  /** PLATFORM_PUBLIC_URL, for the link that a webhook's body may give (`event-words.ts`). */
+  publicUrl: string
 }
 
 /** What the action jobs need: the service's environment, the database and the actions. */
@@ -58,7 +60,7 @@ function agentChat() {
 }
 
 /** The actions of platform-api: SAG-01's, HND-02's and SAG-09's configured environments (main.ts sets them). */
-export function automationActionsOf(deps: Pick<AppDeps, 'keys'>): AutomationActionsEnv {
+export function automationActionsOf(deps: Pick<AppDeps, 'keys' | 'config'>): AutomationActionsEnv {
   return {
     createAgentJob: (tx, input) => createAgentJob(tx, input),
     async cancelAgentJob(orgId, jobId, automationId) {
@@ -88,5 +90,6 @@ export function automationActionsOf(deps: Pick<AppDeps, 'keys'>): AutomationActi
     cancelAgentTurn: (orgId, messageId) => cancelAnswer(agentChat(), orgId, messageId),
     resolveSecrets: (tx, names) => deps.keys.secrets.resolveOrgSecrets(tx, names),
     webhook: {},
+    publicUrl: deps.config.publicUrl,
   }
 }

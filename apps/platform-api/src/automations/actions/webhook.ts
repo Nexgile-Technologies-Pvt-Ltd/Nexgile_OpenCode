@@ -5,8 +5,10 @@
  *   run's `webhookAllowedHosts` (its effective permissions: the restrictions its run-as person agreed to), and every
  *   address of the host, and of each redirect's host, outside the private, loopback and link-local ranges; at most 3
  *   redirects, each to an allowed host; 10 seconds. A refusal by these rules sends nothing (`refused`).
+ * - The address is the action's, or the value of an organisation secret (`{ secretRef }`), for one that is itself a
+ *   key, such as the address of a channel in Slack or Microsoft Teams.
  * - The body is the action's template with `{{event.<name>}}` replaced by the run's ids and trigger summary (ids and
- *   codes only), each value escaped as inside a JSON string; an unknown name is replaced by nothing. It is sent as
+ *   codes only) and by the words of `event-words.ts` (the project's key, a sentence and a link), each value escaped as inside a JSON string; an unknown name is replaced by nothing. It is sent as
  *   `application/json` when it parses as JSON, else as text, unless the action sets `Content-Type` itself.
  * - Headers: the action's, a `{ secretRef }` one with the value of that PLT-09 organisation secret (read when the run
  *   sends, never stored); `X-Nexgile-Automation` and `X-Nexgile-Run` carry the ids, so a receiver can tell a retry of a
@@ -19,6 +21,7 @@
  */
 import { BODY_TEMPLATE_PLACEHOLDER, SecretRef, type AutomationAction } from '@nexgile/platform-client'
 import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeFetchReason } from '../../http/safe-fetch.ts'
+import type { EventWords } from './event-words.ts'
 
 export type WebhookAction = Extract<AutomationAction, { type: 'webhook' }>
 
@@ -53,9 +56,13 @@ const REFUSED: ReadonlySet<SafeFetchReason> = new Set(['scheme', 'userinfo', 'in
 /** Whether a send is worth trying again (5xx, a timeout, no connection). */
 export const retryable = (s: WebhookSend): boolean => s.result === '5xx' || s.result === 'timeout' || s.result === 'error'
 
-/** The values a body template can name: the trigger summary and the run's ids (never content). */
-export function eventValues(ids: { automationId: string; runId: string; projectId: string }, summary: Record<string, string | number | boolean | null>): Record<string, string | number | boolean | null> {
-  return { ...summary, trigger: summary.type ?? null, automationId: ids.automationId, runId: ids.runId, projectId: ids.projectId }
+/** The values a body template can name: the trigger summary, what `eventWords` says of the event and the run's ids (never content). */
+export function eventValues(
+  ids: { automationId: string; runId: string; projectId: string },
+  summary: Record<string, string | number | boolean | null>,
+  words: EventWords | null = null,
+): Record<string, string | number | boolean | null> {
+  return { ...summary, ...words, trigger: summary.type ?? null, automationId: ids.automationId, runId: ids.runId, projectId: ids.projectId }
 }
 
 /** The body: each `{{event.<name>}}` replaced by its value escaped as inside a JSON string (nothing when unknown). */
@@ -67,15 +74,23 @@ export function renderBody(template: string, values: Record<string, string | num
   })
 }
 
-/** The names of the organisation secrets an action's headers read. */
+/** The names of the organisation secrets an action reads: its address's and its headers'. */
 export function secretNames(action: WebhookAction): string[] {
   const out: string[] = []
-  for (const v of Object.values(action.headers)) {
+  for (const v of [action.url, ...Object.values(action.headers)]) {
     const ref = SecretRef.safeParse(v)
     if (ref.success && !out.includes(ref.data.secretRef)) out.push(ref.data.secretRef)
   }
   return out
 }
+
+/**
+ * Where an action is sent: its address, or the one its secret holds; null when the organisation does not have the
+ * secret. It is never written to a log or a run: whoever has the address of a channel may post there. An address in a
+ * secret is checked when it is sent, as any other (`safeFetch`: `https:` and a host the restrictions allow).
+ */
+export const webhookAddress = (action: WebhookAction, secrets: Readonly<Record<string, string>>): string | null =>
+  typeof action.url === 'string' ? action.url : (secrets[action.url.secretRef]?.trim() ?? null)
 
 export interface WebhookRequest {
   method: 'POST' | 'PUT'
@@ -91,6 +106,7 @@ export function webhookRequest(
   ids: { automationId: string; runId: string; projectId: string },
   summary: Record<string, string | number | boolean | null>,
   secrets: Readonly<Record<string, string>>,
+  words: EventWords | null = null,
 ): WebhookRequest | { missingSecret: string } {
   const headers: Record<string, string> = {}
   const sensitive: string[] = []
@@ -104,7 +120,7 @@ export function webhookRequest(
     headers[name] = value
     sensitive.push(name)
   }
-  const body = renderBody(action.bodyTemplate, eventValues(ids, summary))
+  const body = renderBody(action.bodyTemplate, eventValues(ids, summary, words))
   if (!Object.keys(headers).some((n) => n.toLowerCase() === 'content-type')) headers['Content-Type'] = isJson(body) ? 'application/json' : 'text/plain; charset=utf-8'
   headers['User-Agent'] = WEBHOOK_USER_AGENT
   headers['X-Nexgile-Automation'] = ids.automationId

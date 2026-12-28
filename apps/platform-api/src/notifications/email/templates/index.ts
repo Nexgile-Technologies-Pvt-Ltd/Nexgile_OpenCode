@@ -38,7 +38,9 @@ const CONNECTED_SYSTEM: Readonly<Record<NotificationPayload<'knowledge.connectio
 }
 
 const enc = encodeURIComponent
-const orgPath = (ctx: RenderContext) => `/o/${enc(ctx.orgSlug)}`
+/** What the address of a page takes: the organisation's short name, and whether the reader is a guest of it. */
+type PathContext = Pick<RenderContext, 'orgSlug' | 'guest'>
+const orgPath = (ctx: PathContext) => `/o/${enc(ctx.orgSlug)}`
 /** The guests of a project, for those who invite them. */
 const guestsOf = (ctx: RenderContext, projectKey: string) => `${orgPath(ctx)}/specs/${enc(projectKey)}/settings/guests`
 const reason = (ctx: RenderContext): Msg => ({
@@ -46,7 +48,7 @@ const reason = (ctx: RenderContext): Msg => ({
   params: { orgName: ctx.orgName },
 })
 /** A guest's page of the organisation, or one of their documents there (SGN-2). */
-const guestPath = (ctx: RenderContext, documentId?: string) => `/shared/${enc(ctx.orgSlug)}${documentId ? `/${enc(documentId)}` : ''}`
+const guestPath = (ctx: PathContext, documentId?: string) => `/shared/${enc(ctx.orgSlug)}${documentId ? `/${enc(documentId)}` : ''}`
 
 /** `/o/<slug>/agents/w/<workspace>?route=projects%2Fproject%2F<project>`, or the workspace page without a project. */
 export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug: string | null): string {
@@ -63,7 +65,7 @@ export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug:
 type DocumentPlace = { projectKey: string; specSlug: string | null; documentKind: string; documentId?: string; docName?: string | undefined }
 /** The pages of a project's own documents; every other kind is on the Product page. */
 const OWN_DOC_PAGES: Readonly<Record<string, string>> = { system_design: 'design', feature: 'features', skill: 'skills' }
-export function specsDocumentPath(ctx: RenderContext, data: DocumentPlace): string {
+export function specsDocumentPath(ctx: PathContext, data: DocumentPlace): string {
   if (ctx.guest) return guestPath(ctx, data.documentId)
   if (data.documentKind === 'knowledge' && data.documentId) return `${orgPath(ctx)}/specs/knowledge/${enc(data.documentId)}`
   const project = `${orgPath(ctx)}/specs/${enc(data.projectKey)}`
@@ -721,6 +723,11 @@ export function automationPath(ctx: RenderContext, data: { projectKey: string; a
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/automations/${enc(data.automationId)}`
 }
 
+/** A run of an automation, `/o/<slug>/specs/<KEY>/automations/runs/<id>`: what a webhook links to for an event without a record. */
+export function automationRunPath(ctx: PathContext, data: { projectKey: string; runId: string }): string {
+  return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/automations/runs/${enc(data.runId)}`
+}
+
 /**
  * SAG-04: someone asks the recipient to run an automation as themselves, or to agree to wider restrictions for one they
  * run: who asked, the automation's name (left out when the organisation keeps emails minimal) and the link to its page,
@@ -744,7 +751,7 @@ function runAsEmail(data: NotificationPayload<'automations.run_as_requested'>, c
 }
 
 /** A work item's page, `/o/<slug>/specs/<KEY>/items/<itemKey>` (WEB-15's link for `specs.work_item.*`, SPC-16 step 9). */
-export function workItemPath(ctx: RenderContext, data: { projectKey: string; itemKey: string }): string {
+export function workItemPath(ctx: PathContext, data: { projectKey: string; itemKey: string }): string {
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/items/${enc(data.itemKey)}`
 }
 

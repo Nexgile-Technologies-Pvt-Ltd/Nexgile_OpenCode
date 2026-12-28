@@ -21,6 +21,13 @@
  * | `test_case_edited`     | `specs.test_case.updated` (each saved change, also one of a bulk change)           | `quietMinutes`                  |
  * | `test_run_completed`   | `specs.test_run.completed` (TST-3: the run ended)                                  | none                            |
  * | `bug_reported`         | `specs.test_bug.created` (TST-5: filed with a result, from an execution or a run, or on its own) | none   |
+ * | `review_requested`     | `specs.phase.review_requested` (each request, whomever it asks)                    | `phases`                        |
+ * | `phase_approved`       | `specs.phase.approved` (its last approval; not each one on the way)                | `phases`                        |
+ * | `phase_reopened`       | `specs.phase.reopened` (an approved phase is open again)                           | `phases`                        |
+ * | `release_frozen`       | `specs.release.frozen` (each project's own release, also one of a programme's)     | none                            |
+ *
+ * An approval trigger's summary names the phase, its spec and its document, which is what an agent works on and a link
+ * leads to; the release trigger's names the release and what it was frozen with.
  *
  * TST-6: a Tests trigger's summary names its object by id and key, never by title: the case (`caseId`, `case` TC-n,
  * `caseNumber`), the run (`testRunId` and the result counts at its end; a run has no number) or the bug (`bugId`, `bug`
@@ -44,7 +51,7 @@
  * threads `cloud-run:<id>` (the automation run that started the cloud run, its automation and depth plus one).
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { documentKindsOf, testBugKey, testCaseKey, type AutomationAction, type AutomationTrigger, type AutomationTriggerType } from '@nexgile/platform-client'
+import { AUTOMATION_PHASES, documentKindsOf, testBugKey, testCaseKey, type AutomationAction, type AutomationTrigger, type AutomationTriggerType } from '@nexgile/platform-client'
 import type { SpecsActivityEntry } from '../../specs/activity.ts'
 import { loopGuardTrips } from '../rules.ts'
 import { startRun, type AutomationsEnv } from '../service.ts'
@@ -85,6 +92,10 @@ export const AUTOMATION_ACTIVITY_EVENTS: Readonly<Record<string, AutomationTrigg
   'specs.test_case.updated': 'test_case_edited',
   'specs.test_run.completed': 'test_run_completed',
   'specs.test_bug.created': 'bug_reported',
+  'specs.phase.review_requested': 'review_requested',
+  'specs.phase.approved': 'phase_approved',
+  'specs.phase.reopened': 'phase_reopened',
+  'specs.release.frozen': 'release_frozen',
 }
 export const AUTOMATION_ACTIVITY_VERBS = Object.keys(AUTOMATION_ACTIVITY_EVENTS)
 
@@ -136,7 +147,12 @@ export async function triggerMatches(tx: OrgTx, trigger: AutomationTrigger, acti
       if (!trigger.themeId) return true
       return (await feedbackThemeOf(tx, e.objectId)) === trigger.themeId
     }
-    // no filters: TRC-2's changed file, and TST-6's
+    case 'review_requested':
+    case 'phase_approved':
+    case 'phase_reopened':
+      return !trigger.phases?.length || (trigger.phases as readonly string[]).includes(String(e.data.phase))
+    // no filters: TRC-2's changed file, TST-6's, and a release
+    case 'release_frozen':
     case 'knowledge_file_changed':
     case 'test_case_created':
     case 'test_case_edited':
@@ -305,6 +321,25 @@ function eventSummary(type: AutomationTriggerType, fired: { triggerIndex?: numbe
     ...(str(e.data.statusTo) ? { statusTo: str(e.data.statusTo) } : {}),
     ...testsSummary(e),
     ...feedbackSummary(e),
+    ...approvalSummary(e),
+  }
+}
+
+/** What an approval or a release adds to its run's summary: the phase with its spec and document, or the release's counts. */
+export function approvalSummary(e: Pick<EventActivity, 'verb' | 'objectId' | 'documentId' | 'data'>): Summary {
+  const d = e.data
+  if (e.verb === 'specs.release.frozen') {
+    const out: Summary = { releaseId: e.objectId }
+    for (const k of ['documents', 'openPoints', 'unapprovedPhases'] as const) if (count(d[k]) !== null) out[k] = count(d[k])
+    return out
+  }
+  if (!e.verb.startsWith('specs.phase.')) return {}
+  return {
+    phase: (AUTOMATION_PHASES as readonly unknown[]).includes(d.phase) ? (d.phase as string) : null,
+    specId: uuid(d.specId),
+    ...(uuid(e.documentId) ? { documentId: uuid(e.documentId) } : {}),
+    // the version that was approved, which stays as it is
+    ...(uuid(d.versionId) ? { versionId: uuid(d.versionId) } : {}),
   }
 }
 

@@ -7,6 +7,7 @@
  * on a redirect to another origin.
  */
 import { describe, expect, test } from 'bun:test'
+import { eventText } from '../actions/event-words.ts'
 import {
   eventValues,
   renderBody,
@@ -18,6 +19,7 @@ import {
   WEBHOOK_IMMEDIATE_DELAYS_MS,
   WEBHOOK_MAX_REDIRECTS,
   WEBHOOK_RUN_MAX_MS,
+  webhookAddress,
   webhookRequest,
   type WebhookAction,
   type WebhookRequest,
@@ -223,6 +225,74 @@ describe('the request', () => {
     expect(renderBody('{"x":"{{event.v}}"}', { v: 'a"b\\c\n' })).toBe('{"x":"a\\"b\\\\c\\n"}')
     expect(JSON.parse(renderBody('{"x":"{{event.v}}"}', { v: 'a"b\\c\n' }))).toEqual({ x: 'a"b\\c\n' })
     expect(eventValues(IDS, { type: 'schedule', dueAt: '2026-12-07T03:30:00.000Z' })).toEqual({ type: 'schedule', dueAt: '2026-12-07T03:30:00.000Z', trigger: 'schedule', ...IDS })
+  })
+
+  test('the words of the event: its project, a sentence and a link; the ids of the run are never replaced by them', () => {
+    const words = { project: 'NEX', text: 'Document approved in NEX: Design', link: 'https://app.example.com/o/acme/specs/NEX/s/pay/design' }
+    const r = webhookRequest(action({ bodyTemplate: '{"text":"{{event.text}}\\n{{event.link}}","project":"{{event.project}}","run":"{{event.runId}}"}' }), IDS, { type: 'phase_approved' }, {}, words)
+    if ('missingSecret' in r) throw new Error('unexpected')
+    expect(JSON.parse(r.body)).toEqual({ text: `${words.text}\n${words.link}`, project: 'NEX', run: RUN })
+    // a project that is gone has no words
+    const none = webhookRequest(action({ bodyTemplate: '[{{event.text}}]' }), IDS, {}, {})
+    expect('missingSecret' in none ? null : none.body).toBe('[]')
+  })
+
+  test('each trigger has its sentence, and what is not known is left out of it', () => {
+    const say = (summary: Record<string, string | number | boolean | null>, about: Parameters<typeof eventText>[2] = {}) => eventText(summary, 'NEX', about)
+    expect(
+      [
+        say({ type: 'document_created' }, { documentKind: 'system_design' }),
+        say({ type: 'document_edited' }),
+        say({ type: 'review_requested' }, { documentKind: 'requirements' }),
+        say({ type: 'phase_approved' }, { documentKind: 'design' }),
+        say({ type: 'phase_reopened' }, { documentKind: 'tasks' }),
+        say({ type: 'work_item_created' }, { record: 'NEX-12' }),
+        say({ type: 'work_item_status', statusTo: 'in_review' }, { record: 'NEX-12' }),
+        say({ type: 'work_item_status', statusTo: 'in_review' }),
+        say({ type: 'feedback_created' }, { record: 'FB-3' }),
+        say({ type: 'test_case_created' }, { record: 'TC-1' }),
+        say({ type: 'test_case_edited' }, { record: 'TC-1' }),
+        say({ type: 'bug_reported' }, { record: 'BUG-3' }),
+        say({ type: 'test_run_completed', pass: 7, fail: 2 }),
+        say({ type: 'knowledge_file_added' }),
+        say({ type: 'knowledge_file_changed' }),
+        say({ type: 'release_frozen' }),
+        say({ type: 'code_push' }),
+        say({ type: 'schedule' }),
+        say({ type: 'manual' }),
+        say({ type: 'constructor' }, { documentKind: 'constructor' }),
+        // a Test tells the channel that it is one
+        say({ type: 'phase_approved', test: true }, { documentKind: 'design' }),
+      ],
+    ).toEqual([
+      'New document in NEX: System design',
+      'Document edited in NEX: a document',
+      'Review asked for in NEX: Requirements',
+      'Document approved in NEX: Design',
+      'Approved document reopened in NEX: Tasks',
+      'New work item in NEX: NEX-12',
+      'NEX-12 is now In review',
+      'An automation ran in NEX',
+      'New feedback in NEX: FB-3',
+      'New test case in NEX: TC-1',
+      'Test case edited in NEX: TC-1',
+      'Bug reported in NEX: BUG-3',
+      'Test run ended in NEX: 7 passed, 2 failed',
+      'New knowledge file in NEX',
+      'New version of a knowledge file in NEX',
+      'Release frozen in NEX',
+      'Code pushed to a repository of NEX',
+      'An automation ran in NEX',
+      'An automation ran in NEX',
+      'An automation ran in NEX',
+      'Test: Document approved in NEX: Design',
+    ])
+  })
+
+  test('an address in a secret is read by its name, once with a header of the same secret; a missing one sends nothing', () => {
+    const a = action({ url: { secretRef: 'CHANNEL' }, headers: { 'X-Again': { secretRef: 'CHANNEL' }, 'X-Key': { secretRef: 'KEY' } } })
+    expect(secretNames(a)).toEqual(['CHANNEL', 'KEY'])
+    expect([webhookAddress(a, { CHANNEL: ' https://hooks.example.com/T0 \n' }), webhookAddress(a, {}), webhookAddress(action(), {})]).toEqual(['https://hooks.example.com/T0', null, 'https://hooks.example.com/hook'])
   })
 
   test('text without a Content-Type is sent as text; a Content-Type of the action is kept; PUT stays PUT', () => {

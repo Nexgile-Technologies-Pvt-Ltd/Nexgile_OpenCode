@@ -1669,6 +1669,8 @@ The base tables:
   `spec_activity`: such a thread is nowhere for a guest. `no_guest()` says whose transaction it is, `guests_reach()` which documents
   guests read, `guest_area_documents()` what one is given with a feature, and `open_comment_threads()` counts for an approval.
   `guest_people()` and `spec_search_languages()` leave such threads out as well. Expand only.
+- `0418_automation_approval_triggers.sql` ([automations.md](../specs/automations.md#triggers)) widens `automations_trigger_check` by the
+  triggers of approvals and releases: `review_requested`, `phase_approved`, `phase_reopened` and `release_frozen`. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

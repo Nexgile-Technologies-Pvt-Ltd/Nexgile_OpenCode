@@ -899,6 +899,72 @@ test('AUTO-3: "document created" and "document edited" set in the editor (a thir
   console.log(`[auto-3] e2e: two triggers saved, a third refused as the same and removed; one Test run from a double click (trigger 2, the design), not counted in the runs per day`)
 })
 
+test('a message in a team channel when requirements are approved: the trigger, the address in a secret and the message for Slack set in the editor; an approval starts one run, which says that the secret is missing; the form at 320 px', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: 'viewer@acme.test', orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Merger portal', key: 'MP', visibility: 'organisation' })
+  const spec = await createSpec(team, project.id, { name: 'Sign-in', type: 'feature' })
+  const requirements = spec.documents.find((d) => d.kind === 'requirements')!
+  await seedDocument(team, requirements.id, ['# Requirements Document', '', '## Introduction', '', 'People sign in.', ''].join('\n'))
+  const client = clientOf(team)
+  const page = team.owner.page
+  const requirementsName = en('specs.automations.documentKind.requirements')
+
+  await page.goto(automationsPath(team.orgSlug, project.key))
+  await page.locator('[data-automation-new]').click()
+  await field(page, 'name').fill('Tell the releases channel')
+  await field(page, 'triggerType').selectOption('phase_approved')
+  // the phases of a spec, not the other kinds of document
+  await expect(field(page, 'kinds').getByRole('checkbox')).toHaveCount(4)
+  await field(page, 'kinds').getByLabel(requirementsName, { exact: true }).check()
+  await field(page, 'actionType').selectOption('webhook')
+  await field(page, 'urlSecret').check()
+  await page.getByLabel(en('specs.automations.editor.urlSecretName'), { exact: true }).fill('RELEASES_CHANNEL')
+
+  // no host is allowed yet: Save says so; the message for Slack brings the host with it
+  await page.locator('[data-automation-save]').click()
+  await expect(field(page, 'webhookAllowedHosts')).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByText(en('specs.automations.editor.hostOfSecret'))).toBeVisible()
+  await expectNoSeriousViolations(page)
+  await page.locator('[data-automation-message="slack"]').press('Enter')
+  await expect(field(page, 'bodyTemplate')).toHaveValue(/\{\{event\.text\}\}.*\{\{event\.link\}\}/s)
+  await expect(field(page, 'webhookAllowedHosts')).toHaveValue('hooks.slack.com')
+  // another choice replaces it; words somebody wrote are left alone
+  await page.locator('[data-automation-message="teams"]').click()
+  await expect(field(page, 'bodyTemplate')).toHaveValue(/AdaptiveCard/)
+  await field(page, 'bodyTemplate').fill('{"mine": 1}')
+  await expect(page.locator('[data-automation-message="slack"]')).toBeDisabled()
+  await expect(page.getByText(en('specs.automations.editor.messageTaken'))).toBeVisible()
+  await field(page, 'bodyTemplate').fill('')
+  await page.locator('[data-automation-message="slack"]').click()
+  await page.setViewportSize({ width: 320, height: 800 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expectNoSeriousViolations(page)
+
+  await page.locator('[data-automation-save]').click()
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/)
+  const automationId = page.url().split('/').at(-1)!
+  await expect(page.locator('[data-automation-summary]')).toContainText(en('specs.automations.trigger.phaseApprovedOf', { phases: requirementsName }))
+  await expect(field(page, 'urlSecret')).toBeChecked()
+
+  // the requirements are approved: one run, which names them, and says what is missing
+  const { phases } = await client.call('specs.approvals.get', { params: { orgId: team.orgId, specId: spec.id } })
+  await client.call('specs.phases.approve', { params: { orgId: team.orgId, specId: spec.id, phase: 'requirements' }, body: { revision: phases.find((p) => p.phase === 'requirements')!.revision! } })
+  const runs = async () => (await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId }, query: { limit: 25 } })).items
+  await expect.poll(async () => (await runs()).map((r) => r.status), { timeout: 60_000, intervals: [1_000] }).toEqual(['failed'])
+  await page.goto(`${automationsPath(team.orgSlug, project.key)}/runs/${(await runs())[0]!.id}`)
+  await expect(page.locator('[data-run-field="fired"]')).toContainText(en('specs.automations.run.firedPhaseApproved', { document: requirementsName }))
+  await expect(page.locator('[data-automation-run-page]')).toContainText(en('specs.automations.runErrors.webhookSecretMissing'))
+  await expectNoSeriousViolations(page)
+
+  // a viewer reads the secret's name and changes nothing
+  const viewer = team.people['viewer@acme.test']!.page
+  await viewer.goto(`${automationsPath(team.orgSlug, project.key)}/${automationId}`)
+  await expect(viewer.locator('[data-automation-summary]')).toContainText(en('specs.automations.trigger.phaseApprovedOf', { phases: requirementsName }))
+  await expect(viewer.locator('[data-automation-save]')).toHaveCount(0)
+})
+
 test('while a run is going the page reads the automation again and the form keeps what is typed, also after Turn off; what another person saved meanwhile is not replaced', async ({ browser, specsTeam, consoleGuard }) => {
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [])

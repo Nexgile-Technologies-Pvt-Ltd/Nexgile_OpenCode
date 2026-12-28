@@ -19,8 +19,10 @@ import {
   AGENT_PROMPT_READ_TOOL_NAMES,
   AGENT_PROMPT_TOOL_POLICIES,
   AGENT_PROMPT_WRITE_TOOL_NAMES,
+  AUTOMATION_APPROVAL_TRIGGER_TYPES,
   AUTOMATION_DOCUMENT_KINDS,
   AUTOMATION_LIMITS,
+  AUTOMATION_PHASES,
   AUTOMATION_TESTS_TRIGGER_TYPES,
   AUTOMATION_TRIGGER_TYPES,
   AUTOMATION_WORK_ITEM_STATUSES,
@@ -29,6 +31,7 @@ import {
   type GitProvider,
   type ReleaseBranch,
   bodyTemplateIsJson,
+  isPhaseTriggerType,
 } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SPECS_SECTION } from '../components/specs-styles'
@@ -42,7 +45,7 @@ import {
   DOCUMENT_KIND_KEYS,
   FIELD_LABEL_KEYS,
   fieldReason,
-  isTestsTrigger,
+  isGroupedTrigger,
   JOB_KIND_KEYS,
   JOB_TARGET_KEYS,
   JOB_TARGETS,
@@ -72,6 +75,12 @@ import {
   webhookIpAddress,
   isPast,
   webhookLocalName,
+  bodyIsMessage,
+  MESSAGE_SYSTEMS,
+  messagePatch,
+  phasesOf,
+  SLACK_WEBHOOK_HOST,
+  type MessageSystem,
 } from './model'
 
 export interface FormPerson {
@@ -309,9 +318,14 @@ function TriggerFields({
   return (
     <>
       <Select id={`${uid}-trigger`} field={key('triggerType')} label={t('specs.automations.editor.triggerType')} value={d.triggerType} disabled={off} error={problem(key('triggerType'))} onChange={(v) => set({ triggerType: v as TriggerDraft['triggerType'] })}>
-        {AUTOMATION_TRIGGER_TYPES.filter((type) => !isTestsTrigger(type)).map((type) => (
+        {AUTOMATION_TRIGGER_TYPES.filter((type) => !isGroupedTrigger(type)).map((type) => (
           <option key={type} value={type}>{t(TRIGGER_TYPE_KEYS[type])}</option>
         ))}
+        <optgroup label={t('specs.automations.editor.triggerGroupApprovals')}>
+          {AUTOMATION_APPROVAL_TRIGGER_TYPES.map((type) => (
+            <option key={type} value={type}>{t(TRIGGER_TYPE_KEYS[type])}</option>
+          ))}
+        </optgroup>
         {/* TST-6: a project's Tests, in a group of their own */}
         <optgroup label={t('specs.automations.editor.triggerGroupTests')}>
           {AUTOMATION_TESTS_TRIGGER_TYPES.map((type) => (
@@ -344,6 +358,9 @@ function TriggerFields({
       {(d.triggerType === 'document_created' || d.triggerType === 'document_edited') && (
         <Choices id={`${uid}-kinds`} field={key('kinds')} legend={t('specs.automations.editor.kinds')} hint={t('specs.automations.editor.kindsHint')} options={AUTOMATION_DOCUMENT_KINDS} chosen={d.kinds} disabled={off} error={problem(key('kinds'))} labelOf={(k) => t(DOCUMENT_KIND_KEYS[k])} onChange={(kinds) => set({ kinds })} />
       )}
+      {isPhaseTriggerType(d.triggerType) && (
+        <Choices id={`${uid}-phases`} field={key('kinds')} legend={t('specs.automations.editor.kinds')} hint={t('specs.automations.editor.phasesHint')} options={AUTOMATION_PHASES} chosen={phasesOf(d.kinds)} disabled={off} error={problem(key('kinds'))} labelOf={(k) => t(DOCUMENT_KIND_KEYS[k])} onChange={(kinds) => set({ kinds })} />
+      )}
       {(d.triggerType === 'document_edited' || d.triggerType === 'test_case_edited') && (
         <TextField id={`${uid}-quiet`} type="number" min={AUTOMATION_LIMITS.quietMinutesMin} max={AUTOMATION_LIMITS.quietMinutesMax} label={t('specs.automations.editor.quietMinutes')} hint={t(d.triggerType === 'test_case_edited' ? 'specs.automations.editor.quietMinutesHintCase' : 'specs.automations.editor.quietMinutesHint')} value={d.quietMinutes} disabled={off} error={problem(key('quietMinutes')) ?? undefined} onChange={(e) => set({ quietMinutes: e.target.value })} data-automation-field={key('quietMinutes')} />
       )}
@@ -368,6 +385,32 @@ function TriggerFields({
   )
 }
 
+/**
+ * A message to a channel of Slack or Microsoft Teams, as the body each of them takes. It is offered while the body is
+ * empty or such a message: words that somebody wrote are never replaced.
+ */
+function MessageButtons({ draft: d, uid, disabled, mayAllowHosts, onChange: set }: { draft: AutomationDraft; uid: string; disabled: boolean; mayAllowHosts: boolean; onChange(patch: Partial<AutomationDraft>): void }) {
+  const { t } = useTranslation()
+  const open = t('specs.automations.editor.messageOpen')
+  const free = bodyIsMessage(d.bodyTemplate, open)
+  const fill = (system: MessageSystem) => {
+    const patch = messagePatch(d, system, open)
+    set(mayAllowHosts ? patch : { bodyTemplate: patch.bodyTemplate! })
+  }
+  return (
+    <div role="group" aria-labelledby={`${uid}-message`} aria-describedby={`${uid}-message-hint`} className="flex flex-col gap-2" data-automation-messages="">
+      <span id={`${uid}-message`} className="text-label-sm font-medium">{t('specs.automations.editor.message')}</span>
+      <div className="flex flex-wrap gap-2">
+        {(Object.keys(MESSAGE_SYSTEMS) as MessageSystem[]).map((system) => (
+          // the names of the two systems, the same in every language
+          <SecondaryButton key={system} disabled={disabled || !free} onClick={() => fill(system)} data-automation-message={system}>{MESSAGE_SYSTEMS[system]}</SecondaryButton>
+        ))}
+      </div>
+      <p id={`${uid}-message-hint`} className="text-label-sm text-foreground/65">{free ? t('specs.automations.editor.messageHint', { host: SLACK_WEBHOOK_HOST }) : t('specs.automations.editor.messageTaken')}</p>
+    </div>
+  )
+}
+
 export function AutomationForm(p: AutomationFormProps) {
   const { t, i18n } = useTranslation()
   const uid = useId()
@@ -388,6 +431,8 @@ export function AutomationForm(p: AutomationFormProps) {
     // the webhook's own host is not in the list: say which one
     const host = field === 'webhookAllowedHosts' ? hostToAllow(d) : null
     if (host !== null) return t('specs.automations.editor.hostMissing', { host })
+    // nobody can say which host a secret holds
+    if (field === 'webhookAllowedHosts' && d.actionType === 'webhook' && d.urlSecret && isEmptyField(d, f)) return t('specs.automations.editor.hostOfSecret')
     if (isEmptyField(d, f)) return t('specs.automations.editor.empty')
     // a time that is over cannot come again: say that, not only that something is wrong with it
     if (field === 'runAt' && isPast((index === 0 ? d : d.moreTriggers[index - 1])?.runAt)) return t('specs.automations.editor.runAtPast')
@@ -575,7 +620,18 @@ export function AutomationForm(p: AutomationFormProps) {
         {d.actionType === 'webhook' && (
           <>
             <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-              <TextField id={`${uid}-url`} type="url" label={t('specs.automations.editor.url')} hint={t('specs.automations.editor.urlHint')} value={d.url} disabled={risky} error={problem('url') ?? undefined} onChange={(e) => set({ url: e.target.value })} data-automation-field="url" />
+              <TextField
+                id={`${uid}-url`}
+                type={d.urlSecret ? 'text' : 'url'}
+                label={t(d.urlSecret ? 'specs.automations.editor.urlSecretName' : 'specs.automations.editor.url')}
+                hint={t(d.urlSecret ? 'specs.automations.editor.urlSecretNameHint' : 'specs.automations.editor.urlHint')}
+                value={d.url}
+                disabled={risky}
+                autoComplete="off"
+                error={problem('url') ?? undefined}
+                onChange={(e) => set({ url: e.target.value })}
+                data-automation-field="url"
+              />
               <Select id={`${uid}-method`} field="method" label={t('specs.automations.editor.method')} value={d.method} disabled={off} onChange={(v) => set({ method: v === 'PUT' ? 'PUT' : 'POST' })}>
                 {/* HTTP method names, the same in every language */}
                 {(['POST', 'PUT'] as const).map((m) => (
@@ -583,6 +639,7 @@ export function AutomationForm(p: AutomationFormProps) {
                 ))}
               </Select>
             </div>
+            <Check id={`${uid}-url-secret`} field="urlSecret" label={t('specs.automations.editor.urlSecret')} hint={t('specs.automations.editor.urlSecretHint')} checked={d.urlSecret} disabled={risky} onChange={(urlSecret) => set({ urlSecret, url: '' })} />
             <fieldset className="flex flex-col gap-2" aria-describedby={`${uid}-headers-hint${problem('headers') ? ` ${uid}-headers-error` : ''}`} data-automation-field="headers">
               <legend className="text-label-sm font-medium">{t('specs.automations.editor.headers')}</legend>
               {d.headers.map((h, i) => (
@@ -607,7 +664,8 @@ export function AutomationForm(p: AutomationFormProps) {
               </SecondaryButton>
               <FieldText id={`${uid}-headers`} hint={t('specs.automations.editor.headerSecretHint')} error={problem('headers')} />
             </fieldset>
-            <Area id={`${uid}-body`} field="bodyTemplate" rows={6} label={t('specs.automations.editor.bodyTemplate')} hint={t('specs.automations.editor.bodyTemplateHint', { example: '{{event.runId}}', more: '{{event.automationId}}, {{event.projectId}}, {{event.trigger}}' })} value={d.bodyTemplate} disabled={off} error={problem('bodyTemplate')} onChange={(v) => set({ bodyTemplate: v })} />
+            <Area id={`${uid}-body`} field="bodyTemplate" rows={6} label={t('specs.automations.editor.bodyTemplate')} hint={t('specs.automations.editor.bodyTemplateHint', { example: '{{event.runId}}', more: '{{event.text}}, {{event.link}}, {{event.project}}, {{event.trigger}}' })} value={d.bodyTemplate} disabled={off} error={problem('bodyTemplate')} onChange={(v) => set({ bodyTemplate: v })} />
+            <MessageButtons draft={d} uid={uid} disabled={off} mayAllowHosts={!risky} onChange={set} />
             {!bodyTemplateIsJson(d.bodyTemplate) && (
               <p className="text-label-sm text-foreground/70" role="status" data-automation-body-no-json="">
                 {t('specs.automations.editor.bodyNoJson')}

@@ -7,7 +7,7 @@
  * Nothing shown carries a header value, a secret or a webhook's path.
  */
 import { describe, expect, test } from 'bun:test'
-import { PlatformApiError, type Automation, type AutomationEffectivePermissions, type AutomationRun } from '@nexgile/platform-client'
+import { badBodyPlaceholders, bodyTemplateIsJson, PlatformApiError, type Automation, type AutomationEffectivePermissions, type AutomationRun } from '@nexgile/platform-client'
 import { ProjectFrame } from '../../components/ProjectFrame'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../../items/model'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
@@ -27,11 +27,12 @@ import {
   webhookLocalName,
   fieldOfPath,
   filledForm,
-  firedTestsLink,
+  firedRecordLink,
   firedWords,
   formAfterRead,
   isTurnedOn,
   mayTakeOver,
+  messagePatch,
   pauseWords,
   permissionLines,
   rightsOf,
@@ -179,7 +180,25 @@ describe('a trigger and an action in words', () => {
     expect(words(triggerWords({ type: 'once', runAt: '2026-12-24T18:00:00.000Z' }, 'en', tr))).toStartWith('Once, at ')
   })
 
+  test('an approval trigger names its phases, a release nothing more', () => {
+    expect(words(triggerWords({ type: 'review_requested' }, 'en', tr))).toBe('A review is asked for')
+    expect(words(triggerWords({ type: 'review_requested', phases: ['design'] }, 'en', tr))).toBe('A review is asked for (Design)')
+    expect(words(triggerWords({ type: 'phase_approved', phases: ['requirements', 'bugfix'] }, 'en', tr))).toBe('A document is approved (Requirements, Bugfix)')
+    expect(words(triggerWords({ type: 'phase_reopened' }, 'en', tr))).toBe('An approved document is reopened')
+    expect(words(triggerWords({ type: 'release_frozen' }, 'en', tr))).toBe('A release is frozen')
+  })
+
+  test('what started a run on an approval or a release, with a link to the frozen release', () => {
+    const fired = (triggerSummary: AutomationRun['triggerSummary']) => words(firedWords({ triggerSummary, requestedBy: null }, 'en', tr, 'Somebody'))
+    expect(fired({ type: 'phase_approved', phase: 'requirements', objectType: 'approval', objectId: SPEC })).toBe('A document was approved: Requirements')
+    expect(fired({ type: 'review_requested', phase: 'tasks' })).toBe('A review was asked for: Tasks')
+    expect(fired({ type: 'phase_reopened', phase: 'constructor' })).toBe(fired({ type: 'phase_reopened' }))
+    expect(firedRecordLink({ triggerSummary: { type: 'release_frozen', releaseId: SPEC } }, ORG_SLUG, 'NEX')).toEqual({ href: `/o/${ORG_SLUG}/specs/NEX/releases/${SPEC}`, key: 'specs.automations.run.openRelease' })
+    expect(firedRecordLink({ triggerSummary: { type: 'release_frozen', releaseId: '../x' } }, ORG_SLUG, 'NEX')).toBeNull()
+  })
+
   test('a webhook is named by its host only: never its path, query or headers', () => {
+    expect(words(actionWords({ type: 'webhook', url: { secretRef: 'SLACK_CHANNEL' }, method: 'POST', headers: {}, bodyTemplate: '' }, tr))).toBe('Webhook to the address in the secret SLACK_CHANNEL')
     expect(webhookHost('https://hooks.example.com/services/T0/B0/secret-token?key=abc')).toBe('hooks.example.com')
     expect(webhookHost('not a url')).toBe('')
     const shown = words(actionWords({ type: 'webhook', url: 'https://hooks.example.com/services/T0/B0/secret-token?key=abc', method: 'POST', headers: { Authorization: 'Bearer abc' }, bodyTemplate: '{}' }, tr))
@@ -511,7 +530,7 @@ describe("a run's words", () => {
   })
 
   test('TST-6: the run page links the case, the test run or the bug it names', () => {
-    const link = (summary: AutomationRun['triggerSummary']) => firedTestsLink({ triggerSummary: summary }, ORG_SLUG, 'NEX')
+    const link = (summary: AutomationRun['triggerSummary']) => firedRecordLink({ triggerSummary: summary }, ORG_SLUG, 'NEX')
     expect(link({ type: 'test_case_edited', case: 'TC-12' })).toEqual({ href: '/o/acme-dev/specs/NEX/tests/cases/12', key: 'specs.automations.run.openCase', values: { case: 'TC-12' } })
     expect(link({ type: 'bug_reported', bug: 'BUG-3' })).toEqual({ href: '/o/acme-dev/specs/NEX/tests/bugs/3', key: 'specs.automations.run.openBug', values: { bug: 'BUG-3' } })
     expect(link({ type: 'test_run_completed', testRunId: RUN })?.href).toBe(`/o/acme-dev/specs/NEX/tests/runs/${RUN}`)
@@ -750,13 +769,58 @@ describe('the editor form', () => {
     expect(form({ draft: { ...d, bodyTemplate: ' ' } })).not.toContain('data-automation-body-no-json')
   })
 
+  test('an address in a secret: the draft keeps its name, a name that is none is refused, and a host must be allowed', () => {
+    const d: AutomationDraft = { ...draftOf(null, ANN, 'UTC'), name: 'Channel', triggerType: 'phase_approved', actionType: 'webhook', urlSecret: true, url: ' SLACK_CHANNEL ', webhookAllowedHosts: 'hooks.slack.com' }
+    const ok = bodyOf(d)
+    expect(ok.ok && ok.body.action).toMatchObject({ type: 'webhook', url: { secretRef: 'SLACK_CHANNEL' } })
+    expect(ok.ok && draftOf(automation({ action: ok.body.action as Automation['action'] }), ANN, 'UTC')).toMatchObject({ url: 'SLACK_CHANNEL', urlSecret: true })
+    expect(bodyOf({ ...d, webhookAllowedHosts: '' })).toEqual({ ok: false, fields: ['webhookAllowedHosts'] })
+    expect(textOf(form({ draft: { ...d, webhookAllowedHosts: '' }, fields: ['webhookAllowedHosts'] }))).toContain(en('specs.automations.editor.hostOfSecret'))
+    const address = { ...d, url: 'https://hooks.slack.com/services/T0/B0/x' }
+    expect(bodyOf(address)).toEqual({ ok: false, fields: ['url'] })
+    expect(textOf(form({ draft: address, fields: ['url'] }))).toContain(en('specs.automations.editor.urlSecretBad'))
+    expect(form({ draft: d })).toMatch(/<input[^>]*type="text"[^>]*data-automation-field="url"|data-automation-field="url"[^>]*type="text"/)
+  })
+
+  test('a message for Slack or Microsoft Teams: JSON with a sentence and a link, and Slack\'s host once; words somebody wrote stay', () => {
+    const open = en('specs.automations.editor.messageOpen')
+    const d: AutomationDraft = { ...draftOf(null, ANN, 'UTC'), actionType: 'webhook', webhookAllowedHosts: 'hooks.example.com' }
+    const slack = messagePatch(d, 'slack', open)
+    expect(JSON.parse(slack.bodyTemplate!)).toEqual({ text: '{{event.text}}\n{{event.link}}' })
+    expect(slack.webhookAllowedHosts).toBe('hooks.example.com\nhooks.slack.com')
+    expect(messagePatch({ ...d, ...slack }, 'slack', open).webhookAllowedHosts).toBeUndefined()
+    const teams = messagePatch(d, 'teams', open)
+    expect(JSON.parse(teams.bodyTemplate!)).toMatchObject({ type: 'message', attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', content: { type: 'AdaptiveCard', actions: [{ type: 'Action.OpenUrl', title: open, url: '{{event.link}}' }] } }] })
+    expect(teams.webhookAllowedHosts).toBeUndefined()
+    for (const body of [slack.bodyTemplate!, teams.bodyTemplate!]) expect([bodyTemplateIsJson(body), badBodyPlaceholders(body)]).toEqual([true, []])
+
+    const buttons = (html: string) => ids(html, /<button[^>]*data-automation-message="([^"]+)"/g).length
+    const disabled = (html: string) => (html.match(/<button[^>]*disabled=""[^>]*data-automation-message=|<button[^>]*data-automation-message="[^"]*"[^>]*disabled=""/g) ?? []).length
+    for (const bodyTemplate of ['', slack.bodyTemplate!, teams.bodyTemplate!]) expect([buttons(form({ draft: { ...d, bodyTemplate } })), disabled(form({ draft: { ...d, bodyTemplate } }))]).toEqual([2, 0])
+    const own = form({ draft: { ...d, bodyTemplate: '{"mine":1}' } })
+    expect([disabled(own), textOf(own).includes(en('specs.automations.editor.messageTaken'))]).toEqual([2, true])
+  })
+
+  test('an approval trigger sends the phases it was given, and none of the kinds another trigger had', () => {
+    const d: AutomationDraft = { ...draftOf(null, ANN, 'UTC'), name: 'x', actionType: 'webhook', url: 'https://hooks.example.com/x', webhookAllowedHosts: 'hooks.example.com', triggerType: 'phase_approved', kinds: ['product', 'tasks', 'requirements'] }
+    const sent = (over: Partial<AutomationDraft>) => { const b = bodyOf({ ...d, ...over }); return b.ok && b.body.trigger }
+    expect(sent({})).toEqual({ type: 'phase_approved', phases: ['requirements', 'tasks'] })
+    expect(sent({ kinds: ['product'] })).toEqual({ type: 'phase_approved' })
+    expect(sent({ triggerType: 'release_frozen' })).toEqual({ type: 'release_frozen' })
+    const html = form({ draft: d })
+    expect(html).toContain(`<optgroup label="${en('specs.automations.editor.triggerGroupApprovals')}">`)
+    // each type once: in its group, not in the list before it too
+    for (const type of ['phase_approved', 'release_frozen', 'bug_reported', 'schedule']) expect([type, html.split(`<option value="${type}"`).length - 1]).toEqual([type, 1])
+    expect(draftOf(automation({ trigger: { type: 'phase_reopened', phases: ['design'] } }), ANN, 'UTC')).toMatchObject({ triggerType: 'phase_reopened', kinds: ['design'] })
+  })
+
   test('the person it runs as is named also when they are not among the project\'s members', () => {
     const d = { ...draftOf(null, 'someone-else', 'UTC'), name: 'x' }
     expect(textOf(form({ draft: d, runAsName: 'Jon Admin' }))).toContain('Jon Admin')
     expect(textOf(form({ draft: d }))).toContain('The person it runs as now')
   })
 
-  test.each(['schedule', 'once', 'code_push', 'document_created', 'document_edited', 'work_item_created', 'work_item_status', 'knowledge_file_added', 'knowledge_file_changed', 'feedback_created', 'test_case_created', 'test_case_edited', 'test_run_completed', 'bug_reported'] as const)(
+  test.each(['schedule', 'once', 'code_push', 'document_created', 'document_edited', 'work_item_created', 'work_item_status', 'knowledge_file_added', 'knowledge_file_changed', 'feedback_created', 'test_case_created', 'test_case_edited', 'test_run_completed', 'bug_reported', 'review_requested', 'phase_approved', 'phase_reopened', 'release_frozen'] as const)(
     'every control of a %s trigger has a label',
     (triggerType) => {
       for (const actionType of ['agent_job', 'agent_prompt', 'cloud_task', 'webhook'] as const) {

@@ -46,9 +46,14 @@ editor names the second.
 | A test case is edited | A test case was changed and then left alone (also a change made to many cases at once) | The quiet minutes (5 to 240, default 10). It runs once nobody has changed the case for that long, and at most once an hour for each case. A case deleted meanwhile starts nothing. |
 | A test run ends | A test run is ended (**End run**) | — |
 | A bug is reported | A [bug](tests.md#bugs) is filed: with a result (**Report & file bug**), from an execution (**Log bug**), from a run (**+ Bug**) or on its own | — |
+| A review is asked for | Somebody asks people to review a phase of a spec ([Ask for a review](approvals.md)) | The phases: requirements, bugfix, design, tasks; none for each of them. |
+| A document is approved | A phase is approved: with several approvals or steps, once the last one is given | The phases, as above. |
+| An approved document is reopened | An approved phase is opened again for changes | The phases, as above. |
+| A release is frozen | A [release or baseline](releases.md) is frozen; a planned one starts nothing | — |
 
-The last four are a project's Tests (TST-6): the editor lists them in a group of their own, **Tests**. A test case's
-deletion, a bug's later changes (a new status, an assignee, a link to a work item) and a run's start start nothing.
+The last four are a project's **Approvals and releases**, and the four before them its **Tests** (TST-6): the editor
+lists each four in a group of their own. A test case's deletion, a bug's later changes (a new status, an assignee, a
+link to a work item) and a run's start start nothing.
 
 A time missed while the service was down runs once when it is back; the next time counts from then. An automation
 whose only trigger is a set time stays on after it ran, and its row says that its time is past: choose a new time to
@@ -70,6 +75,8 @@ them as `{{event.<name>}}`. Every trigger of a project event gives `type`, `verb
 | A test run ends | `testRunId`, and its results at the end: `pass`, `fail`, `blocked`, `skipped`, `invalid`, `untested` (a run has no number) |
 | A bug is reported | `bugId`, `bug` (its key, `BUG-3`), `bugNumber`, and where it was found: `testRunId`, `executionId`, `caseId` |
 | A feedback item is created | `feedback` (its key, `FB-12`; FB-3), what `get_feedback_item` and `triage_feedback` take |
+| A review is asked for, a document is approved, an approved document is reopened | `specId`, `documentId`, `phase` (`requirements`); for an approval also `versionId`, the version that was approved |
+| A release is frozen | `releaseId`, and how many `documents` it holds and how many of their phases were not approved (`unapprovedPhases`) |
 
 `{{event.runId}}` is always the automation run's own id, and `{{event.automationId}}`, `{{event.projectId}}` and
 `{{event.trigger}}` (the trigger's type) are there too. A webhook on **A test run ends** that posts
@@ -163,7 +170,9 @@ An automation has one action.
   and `{{event.trigger}}` are filled in when it sends. A header can name one of the organisation's secrets instead of a
   value: the secret is read when the webhook sends and is never shown, stored on the run or logged. The guard refuses
   private, loopback and link-local addresses, also after a redirect. Only the status code the endpoint answered is
-  kept. After a server error or a timeout the webhook is sent again a few times over about an hour and a half.
+  kept. After a server error or a timeout the webhook is sent again a few times over about an hour and a half. The
+  address can be in a secret, and a body can hold a sentence and a link for people to read:
+  [A message in Slack or Microsoft Teams](#a-message-in-slack-or-microsoft-teams).
 
 - **Run the agent with a prompt** (AUTO-1): the project agent of [Ask the agent](ask-the-agent.md) works on the
   automation's instructions (up to 8,000 characters). Each run is a chat of the run-as person, titled with the
@@ -171,6 +180,43 @@ An automation has one action.
   first message says which automation it is, gives the instructions and what fired the run (ids only, never a title or
   text), and lists the tools the agent may not use. What the agent writes is the automation's: a comment or suggestion
   reads "Automation <name> (runs as <person>)", like an agent job's. See [Run the agent with a prompt](#run-the-agent-with-a-prompt).
+
+## A message in Slack or Microsoft Teams
+
+A webhook can post into the channel where a team already talks: "Document approved in NEX: Requirements", with a link to
+the document. A finance lead who approves twice a year, or a delivery manager who is no member of the project, need not
+look into Nexgile's inbox for it. It works for every trigger; the four of **Approvals and releases** were made for it.
+
+1. **Get the channel's address.** In Slack: an app of your workspace with
+   [incoming webhooks](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) turned on gives one
+   for each channel (`https://hooks.slack.com/services/…`). In Microsoft Teams: the
+   [Workflows app](https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook)
+   makes one with its template **Send webhook alerts to a channel**. The older connectors of Office 365 were retired by
+   Microsoft and give no address any more.
+2. **Keep the address in a secret.** Whoever has it can post into the channel, and every member of the project can read
+   an automation's settings. An Owner or Admin of the organisation adds it under **Settings, Secrets**, for example as
+   `RELEASES_CHANNEL`.
+3. **Make the automation** (project Admins and Owners): a trigger such as **A document is approved**, the action **Send a
+   webhook**, a tick at **The address is in a secret** and the secret's name.
+4. **Fill in a message for** Slack or Microsoft Teams. The button writes the body, and for Slack it also adds
+   `hooks.slack.com` to the **Allowed webhook hosts**. For Teams add the host of your address there: it differs from one
+   company to the next. The buttons are off while the body holds something you wrote yourself.
+5. **Save** it: it is on from then. [Test](#test-on-a-real-record) sends a message now, which starts with "Test:".
+
+Without an allowed host the automation is not saved (400 `validation_failed` at `restrictions.webhookAllowedHosts`). The
+address in the secret is checked each time it is read, as a written one is: `https`, a host in the list, no private
+address. A run whose secret is missing or holds something else sends nothing and says why. The address is on no run, in no
+log line and in no answer of the API.
+
+A body can hold these beside the [ids of the event](#what-a-run-knows-of-what-started-it):
+
+| Placeholder | What it becomes |
+|---|---|
+| `{{event.text}}` | One sentence in English: "Review asked for in NEX: Design", "NEX-12 is now Done", "Test run ended in NEX: 7 passed, 2 failed". It names kinds, keys and numbers, never a title, a person or a text. |
+| `{{event.link}}` | The page of what the event is about; the run's page when it is about no record (a schedule, a push) or the record is gone. Nexgile asks whoever follows it to sign in, and shows only what they may see. |
+| `{{event.project}}` | The project's key (`NEX`). |
+
+They are worked out when the webhook is sent and are not kept on the run.
 
 ## Run the agent with a prompt
 
@@ -651,7 +697,7 @@ webhook's endpoint answered. Runs are kept for 90 days.
 | The endpoint refused the webhook (4xx) | The receiver answered with a client error. | Check the receiver and the headers. |
 | The endpoint could not be reached in time | Server errors or timeouts on every retry. | Check that the receiver is up. |
 | The webhook was not sent: its address is not https… | The address or a redirect failed the guard. | Use an https address whose host is in the allowed hosts. |
-| A header names a secret that no longer exists | The secret was deleted or renamed. | Add the secret again or change the header. |
+| The webhook names a secret that no longer exists | The secret of a header or of the address was deleted or renamed. | Add the secret again, or change the header or the address. |
 
 ## Limits and switches
 

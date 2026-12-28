@@ -33,6 +33,10 @@ export const AUTOMATION_TRIGGER_TYPES = [
   'test_case_edited',
   'test_run_completed',
   'bug_reported',
+  'review_requested',
+  'phase_approved',
+  'phase_reopened',
+  'release_frozen',
 ] as const
 export type AutomationTriggerType = (typeof AUTOMATION_TRIGGER_TYPES)[number]
 
@@ -41,6 +45,17 @@ export type AutomationTriggerType = (typeof AUTOMATION_TRIGGER_TYPES)[number]
  * group of their own: a case made, a case edited (after a quiet period, as a document edit), a run ended, a bug filed.
  */
 export const AUTOMATION_TESTS_TRIGGER_TYPES = ['test_case_created', 'test_case_edited', 'test_run_completed', 'bug_reported'] as const satisfies readonly AutomationTriggerType[]
+
+/**
+ * The triggers of a project's approvals and releases, in a group of their own: somebody is asked to review a phase of a
+ * spec, a phase is approved, an approved phase is opened again, and a release is frozen. A message to a team's channel
+ * and a change request in another system start here.
+ */
+export const AUTOMATION_APPROVAL_TRIGGER_TYPES = ['review_requested', 'phase_approved', 'phase_reopened', 'release_frozen'] as const satisfies readonly AutomationTriggerType[]
+/** Those of them that are about a phase of a spec, and so may name the phases (`phases`; none for any). */
+export const AUTOMATION_PHASE_TRIGGER_TYPES = ['review_requested', 'phase_approved', 'phase_reopened'] as const satisfies readonly AutomationTriggerType[]
+export type AutomationPhaseTriggerType = (typeof AUTOMATION_PHASE_TRIGGER_TYPES)[number]
+export const isPhaseTriggerType = (type: AutomationTriggerType): type is AutomationPhaseTriggerType => (AUTOMATION_PHASE_TRIGGER_TYPES as readonly string[]).includes(type)
 
 export const AUTOMATION_ACTION_TYPES = ['agent_job', 'cloud_task', 'webhook', 'agent_prompt'] as const
 export type AutomationActionType = (typeof AUTOMATION_ACTION_TYPES)[number]
@@ -90,8 +105,8 @@ export type AutomationPausedReason = (typeof AUTOMATION_PAUSED_REASONS)[number]
 /**
  * The codes of a run that ended `failed` or `canceled`, besides the agent job's or the cloud run's own code (SAG-01's
  * and HND-02's, kept as they are): the webhook guard refused the address (nothing was sent), the receiver answered
- * 4xx, it answered 5xx, timed out or could not be reached after every retry, a header names a secret the organisation
- * does not have, the action could not be started as it is, the run's work could not be found, the run could not be
+ * 4xx, it answered 5xx, timed out or could not be reached after every retry, a header or the address names a secret the
+ * organisation does not have, the action could not be started as it is, the run's work could not be found, the run could not be
  * started after its attempts; and why a run was canceled (Pause all, the kill switch). AUTO-1.2: an `agent_prompt` run
  * whose calls waited 7 days for a person (`approval_expired`), or whose chat was deleted before it could go on
  * (`chat_deleted`).
@@ -214,6 +229,10 @@ export const ReleaseBranchesWatched = z
   .refine((v) => v.ofReleases || v.patterns.length > 0, { message: 'names the branches of the releases, a pattern, or both' })
 export type ReleaseBranchesWatched = z.infer<typeof ReleaseBranchesWatched>
 
+/** The phases a spec's approvals are about: the kinds of its documents (`SPEC_PHASES` of schemas/specs-approvals.ts). */
+export const AUTOMATION_PHASES = ['requirements', 'bugfix', 'design', 'tasks'] as const satisfies ReadonlyArray<(typeof AUTOMATION_DOCUMENT_KINDS)[number]>
+const Phases = z.array(z.enum(AUTOMATION_PHASES)).min(1).max(AUTOMATION_PHASES.length)
+
 const DocumentKinds = z.array(z.enum(AUTOMATION_DOCUMENT_KINDS)).min(1).max(AUTOMATION_DOCUMENT_KINDS.length)
 
 /** How long after the last edit an edit trigger runs (a document's, a test case's). */
@@ -264,6 +283,11 @@ export const AutomationTrigger = z.discriminatedUnion('type', [
   }),
   z.strictObject({ type: z.literal('test_run_completed') }),
   z.strictObject({ type: z.literal('bug_reported') }),
+  // approvals and releases: once for each request, approval, reopening or freeze; none named means every phase
+  z.strictObject({ type: z.literal('review_requested'), phases: Phases.optional() }),
+  z.strictObject({ type: z.literal('phase_approved'), phases: Phases.optional() }),
+  z.strictObject({ type: z.literal('phase_reopened'), phases: Phases.optional() }),
+  z.strictObject({ type: z.literal('release_frozen') }),
 ])
 export type AutomationTrigger = z.output<typeof AutomationTrigger>
 export type AutomationTriggerInput = z.input<typeof AutomationTrigger>
@@ -474,7 +498,11 @@ export const AutomationAction = z.discriminatedUnion('type', [
   }),
   z.strictObject({
     type: z.literal('webhook'),
-    url: WebhookUrl,
+    /**
+     * Where it is sent: an address, or the organisation's secret that holds one. The address of a channel in Slack or
+     * Microsoft Teams lets whoever has it post there, and every member of the project reads an automation's settings.
+     */
+    url: z.union([WebhookUrl, SecretRef]),
     method: z.enum(['POST', 'PUT']).default('POST'),
     headers: z
       .record(z.string().regex(HEADER_NAME, 'is not a header name'), z.union([HeaderValue, SecretRef]))
@@ -546,6 +574,8 @@ export function documentKindsOf(trigger: { kinds?: readonly AutomationDocumentKi
 /** Whether what fires the trigger has a spec (or a document) an agent job can work on: a document or a work item does. */
 export function triggerNamesSpec(trigger: { type: AutomationTriggerType; kinds?: readonly AutomationDocumentKind[] | undefined }, action: AutomationAction): boolean {
   if (trigger.type === 'work_item_created' || trigger.type === 'work_item_status') return true
+  // a phase is a document of its spec
+  if (isPhaseTriggerType(trigger.type)) return true
   return (trigger.type === 'document_created' || trigger.type === 'document_edited') && documentKindsOf(trigger, action).length > 0
 }
 
@@ -558,15 +588,23 @@ export function jobFieldsMissing(triggers: ReadonlyArray<{ type: AutomationTrigg
   const out: Array<'specId' | 'target'> = []
   if (!namesItsWork(action) && !triggers.every((t) => triggerNamesSpec(t, action))) out.push('specId')
   // with a spec of its own, or a work item's, nothing says which of the spec's documents
-  if (action.kind === 'refine' && !action.target && !action.documentId && (action.specId || !triggers.every((t) => t.type === 'document_created' || t.type === 'document_edited'))) out.push('target')
+  if (action.kind === 'refine' && !action.target && !action.documentId && (action.specId || !triggers.every((t) => t.type === 'document_created' || t.type === 'document_edited' || isPhaseTriggerType(t.type)))) out.push('target')
   return out
 }
 
 /** The host of a webhook's address when `restrictions` do not allow it, so that no run could send it; null: it may be sent, or the action is no webhook. */
 export function webhookHostNotAllowed(action: AutomationAction, restrictions: Pick<AutomationRestrictions, 'webhookAllowedHosts'>): string | null {
-  if (action.type !== 'webhook') return null
+  if (action.type !== 'webhook' || typeof action.url !== 'string') return null
   const host = new URL(action.url).hostname.toLowerCase()
   return restrictions.webhookAllowedHosts.includes(host) ? null : host
+}
+
+/**
+ * Whether a webhook reads its address from a secret while `restrictions` allow no host: nobody can say then which host
+ * it needs, but none of its runs could send it.
+ */
+export function webhookHostUnnamed(action: AutomationAction, restrictions: Pick<AutomationRestrictions, 'webhookAllowedHosts'>): boolean {
+  return action.type === 'webhook' && typeof action.url !== 'string' && restrictions.webhookAllowedHosts.length === 0
 }
 
 /** Whether a body template gives JSON once its placeholders are filled in (true for an empty one); any other text is sent as plain text. */

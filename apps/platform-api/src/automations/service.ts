@@ -36,6 +36,7 @@ import {
   jobFieldsMissing,
   webhookHost,
   webhookHostNotAllowed,
+  webhookHostUnnamed,
 } from '@nexgile/platform-client'
 import { entryOf, RECOMMENDED_AUTOMATIONS } from '@nexgile/spec-model/automations/recommended'
 import type { z } from 'zod'
@@ -266,7 +267,8 @@ function checkRestrictions(env: AutomationsEnv, r: AutomationRestrictions): void
 function checkWebhookHost(action: AutomationAction, restrictions: AutomationRestrictions): void {
   const host = webhookHostNotAllowed(action, restrictions)
   if (host !== null) throw invalid('body.restrictions.webhookAllowedHosts', `must name the host of the webhook's address (${host})`)
-  if (action.type !== 'webhook') return
+  if (webhookHostUnnamed(action, restrictions)) throw invalid('body.restrictions.webhookAllowedHosts', "must name the host of the address in the webhook's secret")
+  if (action.type !== 'webhook' || typeof action.url !== 'string') return
   const address = webhookHost(action.url)
   if (isIP(address) !== 0 && blockedRange(address) !== null) throw invalid('body.action.url', 'is an address inside a network that webhooks are never sent to')
 }

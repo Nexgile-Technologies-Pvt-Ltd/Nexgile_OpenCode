@@ -4,7 +4,8 @@
  * `AUTOMATION_TEST_RECORDS_MAX`, words of the label to look for): documents of its kinds, work items of its spec and
  * labels, feedback items of its theme, knowledge files, pushes of its repository that reached an automation of the
  * organisation (a push is known only from the runs it started: GitHub's deliveries are not kept per organisation), or
- * (TST-6's Tests triggers) the project's test cases, its completed test runs and its bugs. A schedule or once trigger
+ * (TST-6's Tests triggers) the project's test cases, its completed test runs and its bugs; for an approval trigger the
+ * documents of its phases, and for the release trigger the frozen releases. A schedule or once trigger
  * needs no record.
  *
  * `testRun` starts the run as Run now does (`startRun`: the switches, the pauses, the run-as person's access and the
@@ -17,6 +18,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
+  AUTOMATION_PHASES,
   AUTOMATION_TEST_RECORDS_MAX,
   documentKindsOf,
   testRecordTypeOf,
@@ -27,7 +29,7 @@ import {
 import { ApiError } from '../http/errors.ts'
 import { audit, lockedAutomation, personActor, refuseWhileDisabled, startRun, type AutomationsEnv } from './service.ts'
 import type { AutomationRow, RunRow } from './store.ts'
-import { feedbackSummary, testsSummary } from './triggers/activity.ts'
+import { approvalSummary, feedbackSummary, testsSummary } from './triggers/activity.ts'
 
 const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
 
@@ -44,10 +46,11 @@ const RECORD_WORDS: Record<AutomationTestRecordType, string> = {
   test_case: 'a test case',
   test_run: 'a test run',
   test_bug: 'a bug',
+  release: 'a release',
 }
 
 /** Why a record of the project is not one the trigger fires for. */
-const LEFT_OUT_WORDS: Partial<Record<AutomationTestRecordType, string>> = { test_run: 'it has not ended' }
+const LEFT_OUT_WORDS: Partial<Record<AutomationTestRecordType, string>> = { test_run: 'it has not ended', release: 'it is not frozen' }
 
 /** The trigger at `index` (400 when the automation has none there). */
 function triggerAt(row: AutomationRow, index: number, path: string): AutomationTrigger {
@@ -99,9 +102,17 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
   const like = f.like ?? null
   switch (type) {
     case 'document': {
-      const kinds = f.filters && (trigger.type === 'document_created' || trigger.type === 'document_edited') ? arrayLiteral(documentKindsOf(trigger, row.action)) : null
+      // an approval is about a phase: one of a spec's documents
+      const kinds = !f.filters
+        ? null
+        : trigger.type === 'document_created' || trigger.type === 'document_edited'
+          ? arrayLiteral(documentKindsOf(trigger, row.action))
+          : trigger.type === 'review_requested' || trigger.type === 'phase_approved' || trigger.type === 'phase_reopened'
+            ? arrayLiteral(trigger.phases?.length ? trigger.phases : AUTOMATION_PHASES)
+            : null
       return tx.named('automations.test_documents')<RecordRow>`
-        select d.id::text as id, left(coalesce(nullif(d.title, ''), d.name), 400) as label, d.kind, left(s.title, 300) as context, d.updated_at as at
+        select d.id::text as id, left(coalesce(nullif(d.title, ''), d.name), 400) as label, d.kind, left(s.title, 300) as context, d.updated_at as at,
+          case when s.id is not null then jsonb_build_object('specId', s.id, 'phase', d.kind) end as data
         from spec_documents d
         left join specs s on s.org_id = d.org_id and s.id = d.spec_id
         where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and s.deleted_at is null
@@ -212,6 +223,16 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
           and (${like}::text is null or ('BUG-' || b.number::text || ' ' || b.title) ilike ${like})
         order by b.updated_at desc, b.id desc
         limit ${f.limit}`
+    case 'release':
+      return tx.named('automations.test_releases')<RecordRow>`
+        select r.id::text as id, left(r.name, 400) as label, null::text as kind, null::text as context, coalesce(r.frozen_at, r.updated_at) as at, r.counts as data
+        from spec_releases r
+        where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.deleted_at is null
+          and (not ${f.filters}::boolean or r.state = 'frozen')
+          and (${id}::uuid is null or r.id = ${id}::uuid)
+          and (${like}::text is null or r.name ilike ${like})
+        order by coalesce(r.frozen_at, r.updated_at) desc, r.id desc
+        limit ${f.limit}`
   }
 }
 
@@ -232,6 +253,13 @@ type Summary = Record<string, string | number | boolean | null>
 const pushedBranch = (data: RecordRow['data']): Summary =>
   Object.fromEntries((['branch', 'mainBranch'] as const).flatMap((k) => (typeof data?.[k] === 'string' ? [[k, data[k]] as const] : [])))
 
+/** The event of each approval trigger, whose summary its Test carries as well. */
+const APPROVAL_VERBS: Readonly<Partial<Record<AutomationTrigger['type'], string>>> = {
+  review_requested: 'specs.phase.review_requested',
+  phase_approved: 'specs.phase.approved',
+  phase_reopened: 'specs.phase.reopened',
+}
+
 /** The run's summary for a record, as the trigger's own run would carry it (ids and codes only), with `test`. */
 async function recordSummary(tx: OrgTx, row: AutomationRow, trigger: AutomationTrigger, triggerIndex: number, recordId: string | null): Promise<Summary> {
   const base: Summary = { type: trigger.type, triggerIndex, test: true }
@@ -250,7 +278,9 @@ async function recordSummary(tx: OrgTx, row: AutomationRow, trigger: AutomationT
   }
   switch (type) {
     case 'document':
-      return { ...base, objectType: 'spec_document', objectId: found.id, documentId: found.id }
+      return APPROVAL_VERBS[trigger.type]
+        ? { ...base, objectType: 'approval', objectId: String(found.data?.specId ?? found.id), ...approvalSummary({ verb: APPROVAL_VERBS[trigger.type]!, objectId: found.id, documentId: found.id, data: found.data ?? {} }) }
+        : { ...base, objectType: 'spec_document', objectId: found.id, documentId: found.id }
     case 'work_item':
       return { ...base, objectType: 'work_item', objectId: found.id, ...(trigger.type === 'work_item_status' && found.kind ? { statusTo: found.kind } : {}) }
     // FB-3: the item's key, as its trigger's own run carries it
@@ -267,6 +297,8 @@ async function recordSummary(tx: OrgTx, row: AutomationRow, trigger: AutomationT
       return { ...base, objectType: 'test_run', objectId: found.id, ...testsSummary({ verb: 'specs.test_run.completed', objectId: found.id, data: resultCounts(found.data) }) }
     case 'test_bug':
       return { ...base, objectType: 'test_bug', objectId: found.id, ...testsSummary({ verb: 'specs.test_bug.created', objectId: found.id, data: found.data ?? {} }) }
+    case 'release':
+      return { ...base, objectType: 'release', objectId: found.id, ...approvalSummary({ verb: 'specs.release.frozen', objectId: found.id, documentId: null, data: found.data ?? {} }) }
   }
 }
 

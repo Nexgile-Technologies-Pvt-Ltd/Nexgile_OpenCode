@@ -126,6 +126,8 @@ export interface EventActivity {
   verb: string
   objectType: string
   objectId: string
+  /** The document the event is about, when its row names one. */
+  documentId: string | null
   source: SpecsEventSource
   sourceRef: string | null
   chainDepth: number
@@ -137,7 +139,7 @@ export interface EventActivity {
 export async function readEventActivity(tx: OrgTx, activityId: string): Promise<EventActivity | null> {
   if (!/^[1-9][0-9]{0,18}$/.test(activityId)) return null
   const rows = await tx.named('automations.activity')<EventActivity>`
-    select id::text as id, project_id as "projectId", verb, object_type as "objectType", object_id as "objectId", source,
+    select id::text as id, project_id as "projectId", verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", source,
       source_ref as "sourceRef", chain_depth as "chainDepth", data, at
     from spec_activity where org_id = ${tx.orgId} and id = ${activityId}::bigint`
   return rows[0] ?? null
