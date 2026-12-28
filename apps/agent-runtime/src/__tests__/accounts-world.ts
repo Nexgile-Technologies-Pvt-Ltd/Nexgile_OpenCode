@@ -19,9 +19,11 @@ export class AccountsWorld {
   address!: string
   /** What the token service answers in place of its own answer. */
   instead: ((ask: Request) => Response | Promise<Response>) | null = null
+  /** Every code and every token that went between Todoist and this program, for a test that looks where they stand afterwards. */
+  readonly secrets = new Set<string>()
 
-  /** `connections`: the lines of the area `finance`, where `settings` writes those of one with an account of the made-up Todoist. */
-  static async open(connections: (settings: (signIn: string, more?: string) => string) => string, env: Record<string, string> = {}): Promise<AccountsWorld> {
+  /** `connections`: the lines of the area `finance`, where `settings` writes those of one with an account of the made-up Todoist. `more` stands behind all settings. */
+  static async open(connections: (settings: (signIn: string, more?: string) => string) => string, env: Record<string, string> = {}, more = ''): Promise<AccountsWorld> {
     const world = new AccountsWorld()
     let behind = ''
     world.proxy = Bun.serve({
@@ -31,7 +33,14 @@ export class AccountsWorld {
         const { pathname, search } = new URL(request.url)
         if (pathname.endsWith('/oauth/access_token') && world.instead) return world.instead(request)
         const to = pathname.startsWith('/todoist/') ? `${world.apps.url}${pathname.slice('/todoist'.length)}` : `${behind}${pathname}`
-        return fetch(`${to}${search}`, { method: request.method, headers: request.headers, body: await request.arrayBuffer().then((body) => (body.byteLength ? body : undefined)), redirect: 'manual', decompress: false })
+        const body = await request.arrayBuffer()
+        const answer = await fetch(`${to}${search}`, { method: request.method, headers: request.headers, body: body.byteLength ? body : undefined, redirect: 'manual', decompress: false })
+        if (pathname.endsWith('/oauth/access_token')) {
+          const asked = new URLSearchParams(new TextDecoder().decode(body))
+          const given = (await answer.clone().json().catch(() => ({}))) as Record<string, unknown>
+          for (const secret of [asked.get('code'), asked.get('code_verifier'), asked.get('refresh_token'), given.access_token, given.refresh_token]) if (typeof secret === 'string') world.secrets.add(secret)
+        }
+        return answer
       },
     })
     const { port } = world.proxy
@@ -40,7 +49,7 @@ export class AccountsWorld {
     ;[world.service, world.apps] = await Promise.all([startFakeSignIn({ clientId: 'agents', clientSecret: 'hidden-word', license: null, users: people }), startFakeApps({ port: 0 })])
     const settings = (signIn: string, more = '') => `{ app: todoist, sign_in: ${signIn}, made_up: "http://localhost:${port}/todoist"${more} }`
     world.t = await createInstallation((text) =>
-      text
+      `${text}${more}`
         .replace('https://tools.example.com/agents', world.address)
         .replace('https://sign-in.example.com', world.service.issuer)
         .replace(

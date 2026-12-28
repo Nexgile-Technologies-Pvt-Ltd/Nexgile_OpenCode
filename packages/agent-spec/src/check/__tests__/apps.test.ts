@@ -1,6 +1,7 @@
 /** What a package says about ready connections, held against a catalogue: `EXAMPLE_APPS`, with a few actions of Todoist. */
 import { describe, expect, test } from 'bun:test'
 import { appOf, inputFrom, startOf, valuesFor } from '../../apps/index.ts'
+import { PACKAGE_LIMITS } from '../../schema/index.ts'
 import { EXAMPLE_APPS, filesWith, swap, write, type Change } from '../examples/index.ts'
 import { checkPackage } from '../index.ts'
 import { changed, codes, found, good, short } from './helpers.ts'
@@ -186,4 +187,22 @@ test('what a start gives by its name', () => {
   expect(inputFrom({ input: { task: 'x', name: '${output.title}' } }, ['task', 'name'], ['task', 'title'])).toEqual({ task: 'x', name: '${output.title}' })
   expect(startOf(EXAMPLE_APPS.todoist, { start: 'constructor', version: '1' })).toBeUndefined()
   expect(startOf(undefined, { start: 'task-finished', version: '1' })).toBeUndefined()
+})
+
+test('each limit is taken to its end, and one more is refused with the file, the line and what is right', () => {
+  const START = 'workflows/after-a-task.yaml'
+  const id = (length: number) => `a${'b'.repeat(length - 1)}`
+  const cases: Array<[change: (value: string) => Change, last: string, more: string, field: string]> = [
+    [(value) => swap(OPEN, 'limit: 50', `limit: ${value}`), String(PACKAGE_LIMITS.readRows), String(PACKAGE_LIMITS.readRows + 1), 'call.limit'],
+    [(value) => swap(ADD, 'version: "1"', `version: "${value}"`), '9999', '10000', 'call.version'],
+    [(value) => swap(ADD, 'action: make-task', `action: ${value}`), id(PACKAGE_LIMITS.id), id(PACKAGE_LIMITS.id + 1), 'call.action'],
+    [(value) => swap(CONNECTIONS, 'app: todoist', `app: ${value}`), id(PACKAGE_LIMITS.id), id(PACKAGE_LIMITS.id + 1), 'connections.to-do.app'],
+    [(value) => swap(START, 'start: task-finished', `start: ${value}`), id(PACKAGE_LIMITS.id), id(PACKAGE_LIMITS.id + 1), 'triggers.0.start'],
+  ]
+  for (const [change, last, more, field] of cases) {
+    const formOf = (value: string) => found('tasks', change(value)).filter(({ code, severity, path }) => severity === 'error' && code !== 'UNKNOWN_NAME' && path.join('.') === field)
+    expect([field, formOf(last)]).toEqual([field, []])
+    const refused = formOf(more)
+    expect(refused).toMatchObject([{ file: expect.stringMatching(/yaml$/), line: expect.any(Number), fix: expect.stringMatching(/.{10}/) }])
+  }
 })

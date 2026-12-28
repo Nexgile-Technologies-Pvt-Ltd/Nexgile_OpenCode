@@ -113,6 +113,17 @@ describe('what is new', () => {
     expect(await orders()).toEqual(['late'])
   })
 
+  test('in the second of the activation counts when the system leaves out the parts of a second, and what it says to be earlier does not', async () => {
+    await area.clock.advance((1_500 - area.clock.now().getMilliseconds()) % 1_000 || 1_000)
+    expect(area.clock.now().getMilliseconds()).toBe(500)
+    system.happens('300 ms before, to the millisecond', { ago: 300 })
+    system.happens('the second before, without its parts', { ago: 1_500 })
+    system.happens('the same second, without its parts', { ago: 500 })
+    await area.activate(waits())
+    await round()
+    expect(await orders()).toEqual(['the same second, without its parts'])
+  })
+
   test('comes by itself and in an answer, in any order and as often as it likes: one run', async () => {
     await area.activate(waits())
     await round()
