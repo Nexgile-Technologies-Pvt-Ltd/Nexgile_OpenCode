@@ -408,6 +408,7 @@ describe('people', () => {
       [{}, 400], [{ changes: [] }, 400], [{ changes: [{ op: 'other' }] }, 400], [{ changes: [add('')] }, 400], [{ changes: [add('   ')] }, 400], [{ changes: [add('x'.repeat(501))] }, 400],
       [{ changes: [add('two\nlines')] }, 400], [{ changes: [add('a\u202eb')] }, 400], [{ changes: [add('x', 'somewhere')] }, 400], [{ changes: [{ op: 'change', no: 1, text: 'No was.' }] }, 400],
       [{ changes: [{ op: 'remove', no: 0, was: '' }] }, 400], [{ changes: Array.from({ length: 51 }, () => add('x')) }, 400], [{ changes: [add('x')], extra: 1 }, 400], [{ keeps: 'no' }, 400], ['nonsense', 400],
+      [{ changes: [add('x'.repeat(2_000_000))] }, 413],
     ]
     for (const [body, status] of bad) {
       const r = await w.call(P.editor, 'PATCH', path(a.automationId), body as never)
