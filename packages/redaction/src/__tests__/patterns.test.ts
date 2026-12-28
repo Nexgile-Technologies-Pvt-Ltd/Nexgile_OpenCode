@@ -28,8 +28,20 @@ describe('utils/redaction', () => {
     for (const kept of ['task_live_updates_of_the_whole_team', 'sk_live_…', 'the prefix whsec_ stands before it', 'glpat-<your token>', 'eyJhbGciOiJIUzI1NiJ9', 'pk_live_ keys are public']) expect(redactSecretsInText(kept)).toBe(kept);
   });
 
+  it('leaves a sentence that goes on after the colon as it is (#1918)', () => {
+    for (const said of [
+      'Signed in with a wrong password: the lamp is still in the basket.', 'With the old password: it says "They do not fit together".', 'An empty password: nothing happens.', 'Without a token: The page asks for one.',
+      'Falsches Passwort: die Lampe ist noch im Korb.', 'Mauvais mot de passe : le panier reste.', 'Contraseña: la cesta sigue.',
+    ]) expect(redactSecretsInText(said)).toBe(said);
+    // a value that begins like one, stands alone, in quotes or behind another sign
+    for (const [text, hidden] of [
+      ['password: theBasket9 is it', 'password: * is it'], ['password: it', 'password: *'], ['password: the', 'password: *'], ['password: the.', 'password: *'], ['password=the lamp', 'password=* lamp'], ['password: "the lamp"', 'password: "* lamp"'],
+      ['password:the lamp', 'password:* lamp'], ['the password: a9', 'the password: *'], ['password: a 9', 'password: * 9'], ['password: hunter2 the lamp', 'password: * the lamp'], ['{"password": "it was"}', '{"password": "* was"}'],
+    ] as const) expect(redactSecretsInText(text)).toBe(hidden.replace('*', REDACTED_VALUE));
+  });
+
   it('takes time with the length of a text only: what somebody sends must not hold up a server (#1619)', () => {
-    const pieces = ['a-', 'a.', '+a', '-DE', '-eyJ1', 'eyJ--', 'eyJabcdefgh.', '-eyJabcdefgh', 'https://', '://a:', 'a://', 'password=', 'password ', '="', '<add ', '<', '&quot;', 'N\'', 'bearer ', 'sig=', '=', ' ', '\n'];
+    const pieces = ['a-', 'a.', '+a', '-DE', '-eyJ1', 'eyJ--', 'eyJabcdefgh.', '-eyJabcdefgh', 'https://', '://a:', 'a://', 'password=', 'password ', 'password: the ', '="', '<add ', '<', '&quot;', 'N\'', 'bearer ', 'sig=', '=', ' ', '\n'];
     for (const piece of pieces) {
       const text = piece.repeat(200_000 / piece.length);
       const begun = performance.now();

@@ -176,6 +176,8 @@ test('a shop is tried out by an agent that does not know the change: what does n
     await expect(step).toHaveAttribute('data-state', 'done')
     await expect(step).toContainText('All 3 "Done when" lines hold')
     await expect(step).toContainText('Signed in on two devices and once with a wrong password.')
+    // the words of the agent stand there as it wrote them: "password: the lamp" names no password
+    await expect(card(page)).toContainText('Signed in with a wrong password: the lamp is still in the basket.')
     await expect(card(page).locator('[data-run-tried-refused]')).toContainText('cdn.example.com')
     await expectNoSeriousViolations(page)
     await page.screenshot({ path: testInfo.outputPath('page.png'), fullPage: true })
