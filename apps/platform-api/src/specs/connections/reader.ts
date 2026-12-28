@@ -20,7 +20,7 @@ import { DEFAULT_ROOTS, documentFilePath, firstRootsSql, type DesignRoots } from
 import { namesFeaturePage } from '../feature-page.ts'
 import type { SourceReader } from '../requirement-sources.ts'
 import { noDetails, readDetails, type Details } from './details.ts'
-import { documentRefSql, linksOf, type LinkRow, type StepContext, type Way } from './links.ts'
+import { documentRefSql, linksOf, passageOf, type LinkRow, type StepContext, type Way } from './links.ts'
 import { idOf, kindOf, placeRef, type Start } from './refs.ts'
 
 /** What the person may read, besides the project's specs and documents. */
@@ -205,6 +205,7 @@ export async function walkConnections(tx: OrgTx, reader: ConnectionsReader, proj
       refs,
       specsOfTests: rows.flatMap((r) => (typeof r.x?.spec === 'string' && typeof r.x.key === 'string' ? [r.x.spec] : [])),
       said: rows.flatMap((r) => (r.x?.kind === 'comment' || r.x?.kind === 'attachment' ? [String(r.x.id)] : [])),
+      passages: reader.knowledge ? rows.flatMap((r) => passageOf(r) ?? []) : [],
     }, of, details),
   )
 

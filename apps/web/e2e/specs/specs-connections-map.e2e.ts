@@ -1,5 +1,5 @@
 /**
- * LNK-2 (#1906): everything connected to a page or a requirement, as a map and as a list beside the text, with the new screens
+ * LNK-2 (#1906), and LNK-3 (#1907) at the end: everything connected to a page or a requirement, as a map and as a list beside the text, with the new screens
  * (`setNewScreens`) on the local stack.
  *
  * - From a requirement to the line of the meeting, back, to the test, back: with the pointer and with the keys alone. The requirement is
@@ -12,13 +12,23 @@
  * - Somebody links a thing meanwhile; a reload and a second tab show the same.
  * - 1280 px, twice as large, 390 and 320 px: nothing goes beyond the window, on a phone the list comes first and its buttons are large enough.
  * - axe finds nothing serious, light and dark. With the switch off there is no button.
+ *
+ * The line of one criterion (LNK-3), with a repository on the fake GitHub:
+ * - A press on its number, and one more on a box: the minute of the meeting with who said it, and the lines of code. Meeting, requirement,
+ *   design, item, pull request, test and code are one press away each, and so for somebody else with the link.
+ * - The recording plays from there while it is kept (its bytes are given by the test: no speech model is needed), and says so when it is not.
+ * - What is missing is a dashed box: it leads to a source, an item and a test, made once however often it is pressed; from another page too.
+ * - Two sources, one withdrawn; code that changed since; answers of three seconds; a phone.
  */
 import { createHash, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { signInAs } from '../support/people.ts'
+import { REPO_ROOT, signInAs } from '../support/people.ts'
 import { budgetCounts } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
+import { connectModel } from './support/connect-model.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, SPEC_NAME, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -77,10 +87,10 @@ async function shop(team: SpecsTeam, key = 'CNX'): Promise<Shop> {
   await setNewScreens(team, true)
   return { team, target, at: { orgId: team.orgId, projectId: target.project.id }, requirements: target.documents.requirements! }
 }
-async function aFile(s: Shop, name: string, text: string): Promise<string> {
+async function aFile(s: Shop, name: string, text: string, contentType = 'text/markdown'): Promise<string> {
   const client = clientOf(s.team)
   const bytes = Buffer.from(text)
-  const files = [{ name, contentType: 'text/markdown', sizeBytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') }]
+  const files = [{ name, contentType, sizeBytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') }]
   const to = (await client.call('specs.knowledge.project.upload', { params: s.at, body: { files } }, { idempotencyKey: randomUUID() })).uploads[0]!
   expect((await fetch(to.url, { method: 'PUT', headers: to.headers, body: bytes })).ok).toBe(true)
   await client.call('objects.complete', { params: { orgId: s.team.orgId, objectId: to.objectId } })
@@ -149,6 +159,14 @@ async function byArrows(page: Page): Promise<{ reached: number; all: number }> {
     return { reached: reached.size, all }
   })
 }
+
+/** The number of a criterion in the text, the button **Connections of 1.1**. */
+const number = (page: Page, anchor: string) => editorContent(page).locator(`[data-place-number="${anchor}"]`)
+const gap = (page: Page, which: 'source' | 'work_item' | 'test') => page.locator(`[data-map-gap="${which}"]`)
+const RULE = 'keep the higher number'
+const MEETING = `WEBVTT\n\n00:00:03.000 --> 00:00:08.000\n<v Tom>And when the basket is on both devices?</v>\n\n00:00:12.000 --> 00:00:17.000\n<v Lena>Then we ${RULE}.</v>\n\n00:12:36.000 --> 00:12:44.000\n<v Tom>And nobody gets a second email.</v>\n`
+const CART = 'src/cart.ts'
+const code = (which: 'max' | 'min') => ['export function merge(a: number, b: number) {', '  // the same item in both baskets', `  return Math.${which}(a, b)`, '}', ''].join('\n')
 
 test.describe('everything connected', () => {
   test('from a requirement to the line of the meeting, back, to its test, back; the text beside it is written; by keyboard, light and dark', async ({ browser, specsTeam }) => {
@@ -525,6 +543,313 @@ test.describe('everything connected', () => {
       await expect(button(page)).toHaveCount(0)
       await openShown(page, team, `${pages.spec}?sheet=links:document:${s.requirements}`, page.locator('[data-editor-ready="true"]'))
       await expect(sheet(page)).toHaveCount(0)
+    })
+  })
+})
+
+test.describe('the line of one criterion', () => {
+  test('from its number to the minute of the meeting and to the line of code in two presses; everything one press away, for somebody else too', async ({ browser, specsTeam, fakeGithub }) => {
+    test.setTimeout(420_000)
+    const team = await specsTeam(browser, TEAM)
+    const s = await shop(team, 'LIN')
+    const client = clientOf(team)
+    const org = { orgId: team.orgId }
+    const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })
+    const repo = repositories[0]!
+    await client.call('specs.repositories.connect', { params: s.at, body: { gitRepositoryId: repo.id } })
+    await fakeGithub.pushCommit(repo.fullName, { [CART]: code('max') }, 'Keep the higher number')
+    await seedDocument(team, s.target.documents.design!, `# Design: Returns\n\n## Merge\n\nThis is for 1.1.\n`)
+    const meeting = await aFile(s, 'Weekly.vtt', MEETING, 'text/vtt')
+    await aSource(s, '1.1', meeting, RULE)
+    await client.call('specs.sources.create', { params: { ...org, documentId: s.requirements }, body: { anchor: '1.1', target: { kind: 'code', path: CART, lineFrom: 2, lineTo: 3 } } }, { idempotencyKey: randomUUID() })
+    const item = await anItem(s, 'Merge the baskets', ['1.1'])
+    const pull = await fakeGithub.openPullRequest(repo.fullName, { title: `${item.key} Merge both baskets`, head: 'merge-baskets' })
+    const tested = await aTest(s, 'The same item in both', '1.1')
+    await results(s, [{ id: tested.id, result: 'pass' }])
+    // evidence of the run
+    const [run] = (await client.call('specs.testCases.executions', { params: { ...org, caseId: tested.id }, query: {} })).items
+    const bytes = Buffer.from('two and three are three\n')
+    const file = await client.call('specs.attachments.create', { params: s.at, body: { targetType: 'test_execution', targetId: run!.id, name: 'result.txt', contentType: 'text/plain', sizeBytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') } }, { idempotencyKey: randomUUID() })
+    expect((await fetch(file.upload.url, { method: 'PUT', headers: file.upload.headers, body: bytes })).ok).toBe(true)
+    await client.call('objects.complete', { params: { ...org, objectId: file.objectId } })
+    await expect.poll(async () => (await client.call('specs.attachments.info', { params: { ...org, attachmentId: file.attachment.id } })).status, { timeout: 30_000 }).toBe('ready')
+
+    const { page, consoleGuard } = team.people[EDDIE]!
+    const box1 = (kind: string) => map(page).locator(`[data-map-kind="${kind}"]`)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openDocument(page, team, s.target, 'requirements')
+
+    await test.step('the number is a button with its name; two presses to the minute, two to the line of code', async () => {
+      await expect(editorContent(page).getByRole('button', { name: c('number', { place: '1.1' }), exact: true })).toBeVisible()
+      await number(page, '1.1').click()
+      await box(page, `knowledge:${meeting}`).click()
+      await expect(detail(page).locator('[data-detail-quote]')).toHaveText(RULE)
+      await expect(detail(page).locator('[data-detail-minute="12"]')).toHaveText(c('said.by', { name: 'Lena', time: '0:12' }))
+      await page.keyboard.press('Escape')
+      await expect(sheet(page)).toHaveCount(0)
+      await number(page, '1.1').click()
+      await box1('code').click()
+      await expect(detail(page).locator('[data-source-code-text]')).toContainText('Math.max(a, b)')
+      await expect(detail(page).locator('[data-source-open]')).toHaveAttribute('href', new RegExp(`${CART}#L2-L3$`))
+    })
+    await test.step('meeting, requirement, design, item, pull request, test and code: one press each; the criterion stays marked', async () => {
+      await back(page).click()
+      await settled(page)
+      expect(await onEachOther(page)).toEqual([])
+      await expect(page.locator('[data-map-gap]')).toHaveCount(0)
+      for (const kind of ['knowledge', 'criterion', 'design', 'work_item', 'pull_request', 'test', 'code']) {
+        await box1(kind).click()
+        await expect(detail(page).locator('[data-detail-title]')).toBeVisible()
+        await expect(editorContent(page).locator('.spec-connected-place')).toContainText('within 14 days')
+        await back(page).click()
+        await expect(box1(kind)).toBeFocused()
+      }
+      await expect(box1('pull_request')).toContainText(`#${pull}`)
+      await expectNoSeriousViolations(page)
+    })
+    await test.step('the test at its last run, with what was found and the evidence', async () => {
+      await box(page, `test:${tested.id}`).click()
+      const last = detail(page).locator('[data-detail-run]')
+      await expect(last.locator('[data-detail-run-result="pass"]')).toHaveText(/^“Release 4”: passed today, by Olivia Owner$/)
+      await expect(last.locator('[data-detail-run-comment]')).toHaveText('By hand')
+      await expect(last.locator('[data-detail-evidence="1"]')).toContainText('result.txt')
+      await expectNoSeriousViolations(page, { include: '[data-side-sheet]' })
+      await last.locator('[data-detail-run-open]').click()
+      await expect(page).toHaveURL(new RegExp(`/runs/.*execution=${run!.id}`))
+      await page.goBack()
+      await back(page).click()
+    })
+
+    await test.step('the recording: from the sentence on, when it cannot be played, and when it is no longer kept', async () => {
+      const recording = { state: 'written', seconds: 30, doneSeconds: 30, isKept: true, agreedBy: null, agreedAt: '2026-12-12T09:00:00.000Z' }
+      let asked = 0
+      let isThere = true
+      await page.route(`**/knowledge/${meeting}`, async (route) => {
+        const answer = await route.fetch()
+        const json = (await answer.json()) as { file: object }
+        await route.fulfill({ response: answer, json: { ...json, file: { ...json.file, recording } } })
+      })
+      await page.route(`**/knowledge/${meeting}/recording`, (route) => {
+        asked++
+        return isThere ? route.fulfill({ contentType: 'audio/mpeg', body: readFileSync(join(REPO_ROOT, 'apps/platform-api/src/knowledge/recordings/__tests__/fixtures/meeting.mp3')) }) : route.fulfill({ status: 404, body: '' })
+      })
+      await box(page, `knowledge:${meeting}`).click()
+      // nothing of it is read before it is asked for
+      await expect(detail(page).locator('[data-detail-play="12"]')).toHaveText(c('said.play', { time: '0:12' }))
+      expect(asked).toBe(0)
+      await detail(page).locator('[data-detail-play]').click()
+      const player = detail(page).locator('audio[data-detail-player="12"]')
+      await expect(player).toBeFocused()
+      await expect.poll(() => player.evaluate((element: HTMLAudioElement) => element.currentTime), { timeout: 15_000 }).toBeGreaterThanOrEqual(12)
+      await expectNoSeriousViolations(page, { include: '[data-side-sheet]' })
+      isThere = false
+      consoleGuard.allow(/status of 404/)
+      await back(page).click()
+      await box(page, `knowledge:${meeting}`).click()
+      await detail(page).locator('[data-detail-play]').click()
+      await expect(detail(page).locator('[data-detail-player-failed]')).toHaveText(c('said.failed'))
+      await expect(detail(page).locator('[data-detail-quote]')).toHaveText(RULE)
+      recording.isKept = false
+      await back(page).click()
+      await box(page, `knowledge:${meeting}`).click()
+      await expect(detail(page).locator('[data-detail-recording="gone"]')).toHaveText(c('said.notKept'))
+      await expect(detail(page).locator('[data-detail-play]')).toHaveCount(0)
+      await expect(detail(page).locator('[data-detail-minute="12"]')).toBeVisible()
+      await page.unrouteAll({ behavior: 'wait' })
+      await back(page).click()
+    })
+
+    const address = page.url()
+    const drawn = async (on: Page) => {
+      await settled(on)
+      return (await map(on).locator('[data-map-box]').evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.mapBox!))).sort()
+    }
+    const mine = await drawn(page)
+    await test.step('the link, for somebody who only reads, after a reload and in a second tab', async () => {
+      const viewer = team.people[VICTOR]!.page
+      await viewer.setViewportSize({ width: 1440, height: 900 })
+      await openShown(viewer, team, address, map(viewer))
+      expect(await drawn(viewer)).toEqual(mine)
+      await expect(editorContent(viewer).locator('.spec-connected-place')).toContainText('within 14 days')
+      // the text goes to the criterion and leaves the focus in the sheet
+      await expect(editorContent(viewer).locator('.spec-connected-place')).toBeInViewport()
+      await box(viewer, `knowledge:${meeting}`).click()
+      await expect(detail(viewer).locator('[data-detail-minute="12"]')).toBeVisible()
+      // where something is missing, they are told, and have no button for it
+      await number(viewer, '1.3').click()
+      await settled(viewer)
+      await expect(gap(viewer, 'test')).toBeVisible()
+      await expect(viewer.locator('button[data-map-gap]')).toHaveCount(0)
+      await reloadShown(page, team, map(page))
+      expect(await drawn(page)).toEqual(mine)
+      await expect(editorContent(page).locator('.spec-connected-place')).toBeInViewport()
+      for (let i = 0; i < 10; i++) {
+        expect(await editorContent(page).evaluate((text) => text.contains(document.activeElement))).toBe(false)
+        await page.waitForTimeout(100)
+      }
+      const second = await page.context().newPage()
+      await openShown(second, team, address, map(second))
+      expect(await drawn(second)).toEqual(mine)
+      await second.close()
+    })
+
+    await test.step('two sources, and one that was withdrawn', async () => {
+      const minutes = await aFile(s, 'Minutes.md', 'Everything back within 14 days, said the owner.\n')
+      await aSource(s, '1.1', minutes, 'Everything back within 14 days')
+      await client.call('specs.knowledge.withdrawal.set', { params: { ...org, fileId: meeting }, body: { withdrawn: { reason: 'archived' } } })
+      await reloadShown(page, team, box(page, `knowledge:${minutes}`))
+      await settled(page)
+      await expect(box(page, `knowledge:${meeting}`)).toHaveAttribute('data-unproved', '')
+      await expect(box(page, `knowledge:${meeting}`)).toContainText(c('state.withdrawn'))
+      await expect(box(page, `knowledge:${minutes}`)).not.toHaveAttribute('data-unproved', '')
+      expect(await onEachOther(page)).toEqual([])
+      await box(page, `knowledge:${meeting}`).click()
+      await expect(detail(page).locator('[data-detail-minute="12"]')).toBeVisible()
+      await expect(detail(page).locator('[data-detail-open]')).toHaveAttribute('href', /passage=/)
+      await back(page).click()
+    })
+    await test.step('code that changed since: what was named and what stands there now', async () => {
+      await fakeGithub.pushCommit(repo.fullName, { [CART]: code('min') }, 'Keep the lower number')
+      expect((await fakeGithub.sendWebhook('push', undefined, { repo: repo.fullName })).status).toBeLessThan(300)
+      await expect.poll(async () => (await client.call('specs.sources.list', { params: { ...org, documentId: s.requirements }, query: {} })).items.find((one) => one.code)?.code?.state, { timeout: 60_000 }).toBe('changed')
+      await reloadShown(page, team, map(page))
+      await settled(page)
+      await expect(box1('code')).toContainText(c('state.codeChanged'))
+      await expect(box1('code')).toHaveAttribute('data-unproved', '')
+      await box1('code').click()
+      await expect(detail(page).locator('[data-source-code="named"]')).toContainText('Math.max')
+      await expect(detail(page).locator('[data-source-code="now"]')).toContainText('Math.min')
+      await page.emulateMedia({ colorScheme: 'dark' })
+      await expectNoSeriousViolations(page, { include: '[data-side-sheet]' })
+      await back(page).click()
+      await expectNoSeriousViolations(page)
+      await page.emulateMedia({ colorScheme: 'light' })
+    })
+  })
+
+  test('what is missing is said, and one press leads to making it: an item, a test and a source; three seconds, another page, a phone', async ({ browser, specsTeam }) => {
+    test.setTimeout(420_000)
+    const team = await specsTeam(browser, TEAM)
+    const s = await shop(team, 'GAP')
+    const { page } = team.people[EDDIE]!
+    const spec = `${specsPaths.project(team.orgSlug, 'GAP')}/s/${s.target.spec.slug}/requirements`
+    const dialog = (on: Page, name: string) => on.locator(`dialog[data-settings-dialog="${name}"]`)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openDocument(page, team, s.target, 'requirements')
+    await number(page, '1.3').click()
+    await settled(page)
+
+    await test.step('three dashed boxes, each with what it leads to, by keyboard too; the list has them as well', async () => {
+      for (const [which, missing, make] of [['source', 'gap.source', 'gap.sourceMake'], ['work_item', 'gap.workItem', 'gap.workItemMake'], ['test', 'gap.test', 'gap.testMake']] as const) {
+        await expect(gap(page, which)).toHaveAccessibleName(c('box', { kind: c(missing), fact: c(make) }))
+        await expect(gap(page, which)).toHaveCSS('border-top-style', 'dashed')
+      }
+      expect(await onEachOther(page)).toEqual([])
+      const keys = await byArrows(page)
+      expect(keys.reached).toBe(keys.all)
+      await expectNoSeriousViolations(page)
+      await view(page, 'list').click()
+      await expect(page.locator('[data-list-gaps="3"] button[data-list-gap]')).toHaveCount(3)
+      await expectNoSeriousViolations(page, { include: '[data-side-sheet]' })
+      await view(page, 'map').click()
+      // the whole page has no such boxes: they are of one criterion
+      await of(page, 'page').click()
+      await settled(page)
+      await expect(page.locator('[data-map-gap]')).toHaveCount(0)
+      await number(page, '1.3').click()
+      await settled(page)
+    })
+    await test.step('an item, with answers of three seconds and pressed twice: one form, one item, and the map has it', async () => {
+      let asked = 0
+      await page.route(`**/specs/by-slug/**`, async (route) => {
+        asked++
+        await new Promise((resolve) => setTimeout(resolve, 3_000))
+        await route.continue()
+      })
+      await gap(page, 'work_item').dblclick()
+      await expect(gap(page, 'work_item')).toHaveAttribute('aria-busy', 'true')
+      await expect(dialog(page, 'new-work-item')).toHaveCount(1)
+      await page.unrouteAll({ behavior: 'wait' })
+      expect(asked).toBeLessThanOrEqual(1)
+      await expect(page.locator('[data-new-item-title]')).toHaveValue('WHEN the parcel is lost THE SYSTEM SHALL ask the carrier.')
+      await expect(dialog(page, 'new-work-item')).toContainText(en('specs.workItems.new.requirementHint', { requirement: '1.3' }))
+      await expectNoSeriousViolations(page, { include: 'dialog[open]' })
+      // given up, nothing is made and the map is still there
+      await page.keyboard.press('Escape')
+      await expect(dialog(page, 'new-work-item')).toHaveCount(0)
+      await expect(gap(page, 'work_item')).toBeVisible()
+      await gap(page, 'work_item').click()
+      await page.locator('[data-new-item-title]').fill('Ask the carrier')
+      await page.locator('[data-new-item-create]').dblclick()
+      await expect(gap(page, 'work_item')).toHaveCount(0)
+      await expect(map(page).locator('[data-map-kind="work_item"]')).toContainText('Ask the carrier')
+      const { items } = await clientOf(team).call('specs.workItems.list', { params: s.at, query: {} })
+      expect(items.filter((one) => one.title === 'Ask the carrier').map((one) => one.specId)).toEqual([s.target.spec.id])
+    })
+    await test.step('a test: without an AI connection the form for one, linked to the criterion', async () => {
+      await gap(page, 'test').click()
+      await expect(dialog(page, 'new-test-case')).toBeVisible()
+      await expect(page.locator('[data-case-title-input]')).toHaveValue('WHEN the parcel is lost THE SYSTEM SHALL ask the carrier.')
+      await dialog(page, 'new-test-case').locator('[data-step-action]').first().fill('Lose a parcel')
+      await dialog(page, 'new-test-case').locator('[data-step-expected]').first().fill('The carrier is asked')
+      await expectNoSeriousViolations(page, { include: 'dialog[open]' })
+      await page.locator('[data-create-case]').click()
+      await expect(gap(page, 'test')).toHaveCount(0)
+      await expect(map(page).locator('[data-map-kind="test"]')).toContainText(c('state.notRun'))
+    })
+    await test.step('a source: the form of the text, at this criterion', async () => {
+      const said = await aFile(s, 'Call.md', 'The carrier pays for what is lost.\n')
+      await gap(page, 'source').click()
+      await expect(sheet(page)).toHaveCount(0)
+      await expect(dialog(page, 'add-source')).toContainText('1.3')
+      await page.keyboard.press('Escape')
+      await aSource(s, '1.3', said, 'The carrier pays for what is lost')
+      await number(page, '1.3').click()
+      await expect(box(page, `knowledge:${said}`)).toBeVisible()
+      await expect(page.locator('[data-map-gap]')).toHaveCount(0)
+    })
+    await test.step('from the page of an item: the text opens with the form', async () => {
+      const item = await anItem(s, 'Ask the giver', ['1.2'])
+      const criterionRef = `criterion:${s.requirements}/1.2`
+      await openShown(page, team, `${specsPaths.project(team.orgSlug, 'GAP')}/items/${item.key}?sheet=links-map:${encodeURIComponent(criterionRef)}`, map(page))
+      await settled(page)
+      await gap(page, 'source').click()
+      await expect(page).toHaveURL(new RegExp(`${spec}`))
+      await expect(dialog(page, 'add-source')).toContainText('1.2')
+      await page.keyboard.press('Escape')
+    })
+    await test.step('with an AI connection the agent drafts the test: the request is there, and nothing is sent', async () => {
+      await connectModel(team)
+      await openShown(page, team, `${spec}?sheet=links-map:${encodeURIComponent(`criterion:${s.requirements}/1.2`)}`, map(page))
+      await settled(page)
+      await gap(page, 'test').click()
+      const request = en('specs.tests.draft.criterionRequest', { place: '1.2', page: SPEC_NAME, words: 'WHEN the order is a gift THE SYSTEM SHALL ask for the giver.' })
+      const drawer = page.locator('[data-agent-drawer]')
+      await expect(drawer.locator('[data-chat-question]')).toHaveValue(request, { timeout: 30_000 })
+      await expect(drawer.locator('[data-chat-skill="draft-test-cases"]')).toBeVisible()
+    })
+    await test.step('on a phone the number and the missing things are large enough, and nothing goes beyond the window', async () => {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+      const phone = await context.newPage()
+      await signInAs(phone, EDDIE)
+      for (const width of [390, 320]) {
+        await phone.setViewportSize({ width, height: width === 390 ? 844 : 640 })
+        await openShown(phone, team, spec, number(phone, '1.2'))
+        await expect.poll(() => sideways(phone)).toBe(0)
+        const size = (await number(phone, '1.2').boundingBox())!
+        expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44)
+        await expectNoSeriousViolations(phone)
+        await number(phone, '1.2').tap()
+        await expect(phone.locator('button[data-list-gap="source"]')).toBeVisible()
+        expect((await phone.locator('button[data-list-gap="source"]').boundingBox())!.height).toBeGreaterThanOrEqual(44)
+        await expect.poll(() => sideways(phone)).toBe(0)
+      }
+      await context.close()
+    })
+    await test.step('with the switch off the numbers are the ones of the list', async () => {
+      await setNewScreens(team, false)
+      await openShown(page, team, spec, page.locator('[data-editor-ready="true"]'))
+      await expect(page.locator('[data-place-number]')).toHaveCount(0)
     })
   })
 })

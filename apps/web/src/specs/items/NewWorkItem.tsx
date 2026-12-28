@@ -38,9 +38,14 @@ export interface NewItemValues {
   priority: WorkItemPriority
   assigneeId: string
   purpose: string
+  /** The requirement it is for (LNK-3), as long as the feature is the one that says it. */
+  requirement?: { specId: string; id: string }
 }
 
 export const NEW_ITEM: NewItemValues = { title: '', specId: '', type: null, priority: 'none', assigneeId: '', purpose: '' }
+
+/** The requirement that the item will be linked to; null when there is none, or another feature was chosen. */
+export const requirementOf = ({ requirement, specId }: Pick<NewItemValues, 'requirement' | 'specId'>): string | null => (requirement?.specId === specId ? requirement.id : null)
 
 /** What the form opens with. */
 export const firstValues = (part: boolean, features: readonly ItemFeature[]): NewItemValues => (part ? { ...NEW_ITEM, specId: features[0]?.id ?? '' } : NEW_ITEM)
@@ -53,9 +58,11 @@ export function typeOf(values: Pick<NewItemValues, 'type' | 'specId'>, features:
 /** What is sent: only what was filled in, so the server's own defaults (type, status, the template's purpose) stand for the rest. */
 export function newItemBody(values: NewItemValues): CreateWorkItemBody {
   const purpose = values.purpose.trim()
+  const requirement = requirementOf(values)
   return {
     title: values.title.trim(),
     ...(values.specId ? { specId: values.specId } : {}),
+    ...(requirement === null ? {} : { requirementIds: [requirement] }),
     ...(values.type ? { type: values.type } : {}),
     ...(values.priority !== 'none' ? { priority: values.priority } : {}),
     ...(values.assigneeId ? { assigneeId: values.assigneeId } : {}),
@@ -79,6 +86,7 @@ export function NewItemForm({ values, features, assignees, me, part, problem, on
   const { t } = useTranslation()
   const id = useId()
   const set = (change: Partial<NewItemValues>) => onChange({ ...values, ...change })
+  const requirement = requirementOf(values)
   const people = [...assignees.filter((p) => p.userId === me), ...assignees.filter((p) => p.userId !== me)]
   return (
     <>
@@ -93,7 +101,7 @@ export function NewItemForm({ values, features, assignees, me, part, problem, on
         onChange={(event) => set({ title: event.target.value.replace(/[\r\n]+/g, ' ') })}
         data-new-item-title=""
       />
-      <Labelled id={`${id}-feature`} label={t('specs.workItems.new.feature')} hint={values.specId ? t('specs.workItems.new.featureHint') : t('specs.workItems.new.backlogHint')}>
+      <Labelled id={`${id}-feature`} label={t('specs.workItems.new.feature')} hint={requirement !== null ? t('specs.workItems.new.requirementHint', { requirement }) : values.specId ? t('specs.workItems.new.featureHint') : t('specs.workItems.new.backlogHint')}>
         <select id={`${id}-feature`} aria-describedby={`${id}-feature-hint`} className={FIELD} value={values.specId} onChange={(event) => set({ specId: event.target.value })} data-new-item-feature="">
           {!part && <option value="">{t('specs.workItems.new.noFeature')}</option>}
           {features.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}
@@ -125,11 +133,24 @@ export function NewItemForm({ values, features, assignees, me, part, problem, on
   )
 }
 
-export function NewWorkItemDialog({ org, project, client, features, assignees, onClose }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; features: readonly ItemFeature[]; assignees: readonly ProjectPerson[]; onClose(): void }) {
+export interface NewWorkItemDialogProps {
+  org: CurrentOrg
+  project: SpecProjectDetail
+  client: SpecsClient
+  features: readonly ItemFeature[]
+  assignees: readonly ProjectPerson[]
+  /** What is known already of the item. */
+  first?: Partial<NewItemValues>
+  onClose(): void
+  /** What happens with the new item; its page opens when nothing is said here. */
+  onCreated?(item: WorkItemDetail): void
+}
+
+export function NewWorkItemDialog({ org, project, client, features, assignees, first, onClose, onCreated }: NewWorkItemDialogProps) {
   const { t } = useTranslation()
   const { session } = useSession()
   const part = onPartsOnly(project)
-  const [values, setValues] = useState<NewItemValues>(() => firstValues(part, features))
+  const [values, setValues] = useState<NewItemValues>(() => ({ ...firstValues(part, features), ...first }))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<WorkItemProblem | null>(null)
   const submitter = useMemo(
@@ -145,7 +166,8 @@ export function NewWorkItemDialog({ org, project, client, features, assignees, o
     const outcome = await submitter.submit(newItemBody(values))
     if (outcome.kind === 'done') {
       onClose()
-      navigateShell(workItemPath(org.slug, project.key, outcome.value.key))
+      if (onCreated) onCreated(outcome.value)
+      else navigateShell(workItemPath(org.slug, project.key, outcome.value.key))
     } else if (outcome.kind === 'failed') {
       setProblem(workItemProblem(outcome.error))
       setBusy(false)

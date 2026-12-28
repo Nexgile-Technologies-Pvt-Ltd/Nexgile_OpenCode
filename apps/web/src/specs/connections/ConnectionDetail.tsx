@@ -1,17 +1,19 @@
 /**
  * One box of the map, opened in the sheet (LNK-2): its name in full, what the state of it is, the words it rests on, what it says in short, and
- * how it hangs together with the others. The way back is at the top.
+ * how it hangs together with the others. The way back is at the top. What proves it is shown in place (LNK-3, `ConnectionProof.tsx`).
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { ArrowLeft, ExternalLink, FileText, Workflow } from 'lucide-react'
-import { CONNECTION_STARTS, type Connections, type OpenConnectionNode, type SpecProjectDetail } from '@nexgile/platform-client'
+import { CONNECTION_STARTS, type ConnectionWords, type Connections, type OpenConnectionNode, type SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { SecondaryButton } from '../../pages/page-parts'
 import { CommentMarkdown } from '../comments/markdown'
-import { ShellLink, SkeletonRows } from '../components/parts'
+import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { hrefOfNode, isUnproved, lineWords, relationsOf, titleOf, wholeKey, wholeTitle, type Relation, type WordsAt } from './connections-model'
+import { CodePlaces, LastRun, SaidWords, useCodePlaces } from './ConnectionProof'
+import { hrefOfNode, idOfRef, isUnproved, lineWords, relationsOf, titleOf, wholeKey, wholeTitle, type Relation, type WordsAt } from './connections-model'
 import { KIND_ICONS } from './kind-icons'
+import { useRead, WhenRead } from './use-read'
 
 export interface ConnectionDetailProps {
   org: CurrentOrg
@@ -34,8 +36,13 @@ export function ConnectionDetail({ org, project, client, answer, node, words, on
   const Icon = KIND_ICONS[node.kind]
   const relations = relationsOf(answer, node.ref)
   const groups = Map.groupBy(relations, (r) => r.words)
-  const [said] = relations.filter((r) => r.edge.quote !== undefined)
-  const link = hrefOfNode(node, { orgSlug: org.slug, projectKey: project.key }, said?.edge.passage ?? null)
+  const files = saidIn(node, relations)
+  const quotes = [...new Set(relations.flatMap(({ edge }) => (edge.words === undefined && edge.quote !== undefined ? [edge.quote] : [])))]
+  const [first] = node.kind === 'knowledge' ? (files[0]?.said ?? []) : []
+  const link = hrefOfNode(node, { orgSlug: org.slug, projectKey: project.key }, first?.passage ?? null)
+  const at = { orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key, client }
+  const code = useCodePlaces(at, answer, node)
+  const hasLines = node.kind === 'code' && code.status === 'ready' && code.value.length > 0
   const place = [node.place.repository, node.place.path].filter(Boolean).join('/')
   return (
     <article className="connections-detail" data-connections-detail={node.ref}>
@@ -47,14 +54,18 @@ export function ConnectionDetail({ org, project, client, answer, node, words, on
         <h3 ref={heading} tabIndex={-1} dir="auto" className="text-lg font-semibold tracking-tight wrap-anywhere outline-none" data-detail-title="">{node.kind === 'code' ? titleOf(node) : wholeTitle(node)}</h3>
         {(node.kind === 'code' || node.kind === 'pull_request') && place !== '' && <p className="wrap-anywhere font-mono text-muted-foreground">{place}</p>}
       </header>
-      {relations.filter((r) => r.edge.quote !== undefined).map((r) => (
-        <blockquote key={`${r.node.ref} ${r.words}`} className="border-s-2 border-accent ps-3 wrap-anywhere" dir="auto" data-detail-quote="">
-          {r.edge.quote}
+      {files.map(({ file, said }) => <SaidWords key={file.ref} at={at} fileId={idOfRef(file.ref)} said={said} hasPage={file.state === 'here' || file.state === 'withdrawn'} words={words} />)}
+      {quotes.map((quote) => (
+        <blockquote key={quote} className="border-s-2 border-accent ps-3 wrap-anywhere" dir="auto" data-detail-quote="">
+          {quote}
         </blockquote>
       ))}
+      {node.kind === 'test' && node.key !== null && <LastRun at={at} node={node} words={words} />}
       <InShort org={org} client={client} node={node} words={words} />
+      {node.kind === 'code' && <CodePlaces reading={code} />}
       <div className="flex flex-wrap gap-2 empty:hidden" data-print-hide="">
-        {link && (link.isOutside ? (
+        {/* lines have their own way to the repository, at the commit they were read from */}
+        {link && !hasLines && (link.isOutside ? (
           <a href={link.href} target="_blank" rel="noopener noreferrer" className="connections-action" data-detail-open="">
             <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
             {t('specs.connections.detail.openOutside')}
@@ -62,7 +73,7 @@ export function ConnectionDetail({ org, project, client, answer, node, words, on
         ) : (
           <ShellLink href={link.href} className="connections-action" data-detail-open="">
             <FileText aria-hidden="true" className="size-4 shrink-0" />
-            {t(node.kind === 'knowledge' && said?.edge.passage ? 'specs.connections.detail.openLine' : 'specs.connections.detail.open')}
+            {t(first !== undefined ? 'specs.connections.detail.openLine' : 'specs.connections.detail.open')}
           </ShellLink>
         ))}
         {onCenter && (
@@ -86,6 +97,18 @@ export function ConnectionDetail({ org, project, client, answer, node, words, on
       )}
     </article>
   )
+}
+
+/** The files whose words are shown, each once with all its sentences: those of a file itself, or those that a requirement rests on. */
+function saidIn(node: OpenConnectionNode, relations: readonly Relation[]): { file: OpenConnectionNode; said: ConnectionWords[] }[] {
+  const files = new Map<string, { file: OpenConnectionNode; said: Map<string, ConnectionWords> }>()
+  for (const { node: other, edge } of relations) {
+    const file = node.kind === 'knowledge' ? node : other
+    const { said } = files.get(file.ref) ?? { said: new Map<string, ConnectionWords>() }
+    for (const one of edge.words ?? []) said.set(one.passage, one)
+    if (said.size > 0) files.set(file.ref, { file, said })
+  }
+  return [...files.values()].map(({ file, said }) => ({ file, said: [...said.values()].sort((a, b) => (a.second ?? 0) - (b.second ?? 0)) }))
 }
 
 function RelationRow({ relation: { node, edge }, words, onOpen }: { relation: Relation; words: WordsAt; onOpen(node: OpenConnectionNode): void }) {
@@ -118,7 +141,6 @@ export function BackRow({ words, onBack }: { words: WordsAt; onBack(): void }) {
 
 // ── what it says, in short ──────────────────────────────────────────────────
 
-const idOf = (node: OpenConnectionNode) => node.ref.slice(node.ref.indexOf(':') + 1)
 type Short = { purpose?: string; lines?: { words: string; then?: string }[]; heading?: string }
 
 /** What a work item, a test and a theme say. The others are their title, or are read on their page. */
@@ -129,11 +151,11 @@ async function readShort(client: SpecsClient, orgId: string, node: OpenConnectio
       return { purpose: item.description.purpose, heading: 'specs.workItems.field.acceptance', lines: item.description.acceptance.map((words) => ({ words })) }
     }
     case 'test': {
-      const { testCase } = await client.call('specs.testCases.get', { params: { orgId, caseId: idOf(node) } })
+      const { testCase } = await client.call('specs.testCases.get', { params: { orgId, caseId: idOfRef(node.ref) } })
       return { purpose: testCase.description, heading: 'specs.connections.detail.steps', lines: testCase.steps.map(({ action, expected }) => ({ words: action, then: expected })) }
     }
     case 'theme': {
-      const { theme } = await client.call('specs.themes.get', { params: { orgId, themeId: idOf(node) } })
+      const { theme } = await client.call('specs.themes.get', { params: { orgId, themeId: idOfRef(node.ref) } })
       return { purpose: theme.description ?? '' }
     }
     default:
@@ -142,51 +164,35 @@ async function readShort(client: SpecsClient, orgId: string, node: OpenConnectio
 }
 const HAS_SHORT = new Set<OpenConnectionNode['kind']>(['work_item', 'test', 'theme'])
 
-function InShort({ org, client, node, words }: { org: CurrentOrg; client: SpecsClient; node: OpenConnectionNode; words: WordsAt }): ReactNode {
-  const { t } = words
+function InShort({ org, client, node, words: { t } }: { org: CurrentOrg; client: SpecsClient; node: OpenConnectionNode; words: WordsAt }): ReactNode {
   const has = HAS_SHORT.has(node.kind) && node.key !== null
-  const [read, setRead] = useState<{ ref: string; short: Short | null; hasFailed: boolean } | null>(null)
-  const [round, setRound] = useState(0)
-  useEffect(() => {
-    if (!has) return
-    let isCurrent = true
-    readShort(client, org.orgId, node).then(
-      (short) => isCurrent && setRead({ ref: node.ref, short, hasFailed: false }),
-      () => isCurrent && setRead({ ref: node.ref, short: null, hasFailed: true }),
-    )
-    return () => {
-      isCurrent = false
-    }
-    // The ref says which thing it is; another title of it changes nothing here
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, org.orgId, node.ref, has, round])
+  // The ref says which thing it is; another title of it changes nothing here
+  const reading = useRead(has ? node.ref : null, () => readShort(client, org.orgId, node))
   if (!has) return null
-  if (read?.ref !== node.ref) return <SkeletonRows rows={2} label={t('specs.project.loading')} />
-  if (read.hasFailed)
-    return (
-      <p className="flex flex-wrap items-center gap-2 text-muted-foreground" data-detail-failed="">
-        {t('specs.connections.detail.failed')}
-        <SecondaryButton onClick={() => { setRead(null); setRound((n) => n + 1) }}>{t('specs.project.retry')}</SecondaryButton>
-      </p>
-    )
-  const { purpose, lines = [], heading } = read.short ?? {}
   return (
-    <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-detail-short="">
-      {purpose && <CommentMarkdown body={purpose} mentionLabel={(name) => name} />}
-      {lines.length > 0 && heading && (
-        <section className="flex min-w-0 flex-col gap-1.5">
-          <h4 className="font-semibold">{t(heading)}</h4>
-          <ol className="flex list-decimal flex-col gap-1.5 ps-5">
-            {lines.map((line, i) => (
-              <li key={i} className="wrap-anywhere" dir="auto">
-                {line.words}
-                {line.then && <span className="block text-muted-foreground">{t('specs.connections.detail.expected', { words: line.then })}</span>}
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-    </div>
+    <WhenRead reading={reading}>
+      {(short) => {
+        const { purpose, lines = [], heading } = short ?? {}
+        return (
+          <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-detail-short="">
+            {purpose && <CommentMarkdown body={purpose} mentionLabel={(name) => name} />}
+            {lines.length > 0 && heading && (
+              <section className="flex min-w-0 flex-col gap-1.5">
+                <h4 className="font-semibold">{t(heading)}</h4>
+                <ol className="flex list-decimal flex-col gap-1.5 ps-5">
+                  {lines.map((line, i) => (
+                    <li key={i} className="wrap-anywhere" dir="auto">
+                      {line.words}
+                      {line.then && <span className="block text-muted-foreground">{t('specs.connections.detail.expected', { words: line.then })}</span>}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+          </div>
+        )
+      }}
+    </WhenRead>
   )
 }
 

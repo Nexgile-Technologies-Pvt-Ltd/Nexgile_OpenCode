@@ -1,8 +1,9 @@
 /** The list of connections (LNK-2): the same things as the map, under a heading for each kind, for the keyboard, a screen reader, a phone and paper. */
 import { useEffect, useRef } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import type { ConnectionKind, OpenConnectionNode } from '@nexgile/platform-client'
-import { groupWords, isUnproved, KINDS_KEYS, lineWords, wholeTitle, type ShownConnections, type WordsAt } from './connections-model'
+import { GAP_KEYS, groupWords, isUnproved, KINDS_KEYS, lineWords, wholeTitle, type Gap, type ShownConnections, type WordsAt } from './connections-model'
+import type { GapsAt, Maker } from './ConnectionsMap'
 import { KIND_ICONS } from './kind-icons'
 
 export interface ConnectionsListProps {
@@ -12,9 +13,10 @@ export interface ConnectionsListProps {
   focus: string | null
   onOpen(node: OpenConnectionNode): void
   onUnfold(kind: ConnectionKind): void
+  gaps: GapsAt
 }
 
-export function ConnectionsList({ shown, words, focus, onOpen, onUnfold }: ConnectionsListProps) {
+export function ConnectionsList({ shown, words, focus, onOpen, onUnfold, gaps }: ConnectionsListProps) {
   const { t } = words
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -40,7 +42,26 @@ export function ConnectionsList({ shown, words, focus, onOpen, onUnfold }: Conne
           </section>
         )
       })}
+      {shown.gaps.length > 0 && (
+        <section aria-label={t('specs.connections.gap.title')} data-list-gaps={shown.gaps.length}>
+          <h3>{t('specs.connections.gap.title')}</h3>
+          <ul>{shown.gaps.map((gap) => <li key={gap}><GapRow gap={gap} words={words} onMake={gaps.makerOf(gap)} isBusy={gaps.busy === gap} /></li>)}</ul>
+        </section>
+      )}
     </div>
+  )
+}
+
+function GapRow({ gap, words: { t }, onMake, isBusy }: { gap: Gap; words: WordsAt; onMake: Maker | null; isBusy: boolean }) {
+  const Icon = KIND_ICONS[gap]
+  const missing = <><Icon aria-hidden="true" className="size-4 shrink-0" /><span>{t(GAP_KEYS[gap].missing)}</span></>
+  if (!onMake) return <p className="connections-row connections-gap items-center" data-list-gap={gap}>{missing}</p>
+  return (
+    <button type="button" className="connections-row connections-gap items-center" onClick={(event) => onMake(event.currentTarget)} aria-busy={isBusy || undefined} data-list-gap={gap}>
+      {missing}
+      {/* the words of what it does are part of its name */}
+      <span className="connections-gap-make ms-auto" data-print-hide=""><Plus aria-hidden="true" />{t(GAP_KEYS[gap].make)}</span>
+    </button>
   )
 }
 

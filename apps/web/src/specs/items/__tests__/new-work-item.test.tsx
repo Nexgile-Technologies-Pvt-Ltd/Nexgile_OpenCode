@@ -39,6 +39,10 @@ describe('what is sent', () => {
     expect(typeOf(values({ specId: FIX, type: 'docs' }), FEATURES)).toBe('docs')
     // a type that only follows is the server's to set
     expect(newItemBody(values({ specId: FIX }))).toEqual({ title: 'Show the time zone', specId: FIX })
+    // LNK-3: the requirement goes with it as long as its own feature is chosen
+    const requirement = { specId: FIX, id: '1.3' }
+    expect(newItemBody(values({ specId: FIX, requirement }))).toEqual({ title: 'Show the time zone', specId: FIX, requirementIds: ['1.3'] })
+    expect(newItemBody(values({ specId: '', requirement }))).toEqual({ title: 'Show the time zone' })
   })
 })
 

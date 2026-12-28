@@ -7,16 +7,16 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useTranslation } from 'react-i18next'
 import { Lock } from 'lucide-react'
 import type { ConnectionKind, OpenConnectionNode, SpecProjectDetail } from '@nexgile/platform-client'
-import { kindOfAnchorId } from '@nexgile/spec-model/source-anchors'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { formatList } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
+import { SpecsProblemNotice } from '../components/parts'
 import { SideSheet, type SheetContent } from '../components/SideSheet'
 import { backInSheet, cameFromInside, closeSheet, openSheet, passTo, useSheet, type SheetRef } from '../components/sheet-address'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { openChatWithSkill, requestTitle } from '../tests/draft-with-agent'
-import { boxHash, connectionsPlace, connectionsSheet, documentOfRef, type ConnectionsPlace, type ConnectionsView } from './connections-address'
+import { boxHash, connectionsPlace, connectionsSheet, documentOfRef, refOfPlace, type ConnectionsPlace, type ConnectionsView } from './connections-address'
 import { pageTitle, PART_KEYS, placeKey, shownConnections, wholeTitle, type WordsAt } from './connections-model'
 import { BackRow, canBeAsked, ConnectionDetail } from './ConnectionDetail'
 import { ConnectionsList } from './ConnectionsList'
@@ -24,6 +24,7 @@ import { ConnectionsMap, useWords } from './ConnectionsMap'
 import { BOX_WIDTH, MAP_MARGIN } from './map-layout'
 import { linkSomething, subscribeText, usePressedPlace } from './pressed-place'
 import { useConnections } from './use-connections'
+import { useGapMakers } from './useGapMakers'
 import './connections.css'
 
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -121,6 +122,8 @@ function Opened({ org, project, client, mayAsk, sheet, place }: ConnectionsSheet
     if (map) backInSheet(map)
   }
 
+  const gaps = useGapMakers({ org, project, client, answer, mayAsk, onMade: read.reload })
+
   let is: SheetContent = answer ? 'ready' : 'loading'
   if (read.isGone) is = 'missing'
   else if (read.problem) is = { problem: read.problem, onRetry: read.reload, isRetrying: read.isReading }
@@ -142,6 +145,13 @@ function Opened({ org, project, client, mayAsk, sheet, place }: ConnectionsSheet
   )
   const isWide = width !== null && width >= WIDE_PX
   const named = answer?.nodes.find((n): n is OpenConnectionNode => n.ref === answer.of && !('hidden' in n))
+  const list = shown && <ConnectionsList shown={shown} words={words} focus={view === 'list' ? comesBack : null} onOpen={open} onUnfold={unfold} gaps={gaps} />
+  const drawn = shown && (
+    <>
+      {view === 'map' && width !== null && <ConnectionsMap key={place.of} shown={shown} width={width} words={words} focus={comesBack} onOpen={open} onUnfold={unfold} gaps={gaps} onShown={measureShown} />}
+      <div className={view === 'map' ? 'connections-paper' : undefined}>{list}</div>
+    </>
+  )
   const title = named ? t('specs.connections.title', { name: pageTitle(named) }) : t('specs.connections.titleLoading')
   return (
     <SideSheet sheet={sheet} makesRoom title={<span title={title}>{title}</span>} is={is} actions={isWide && switches ? <span className="me-1 flex items-center gap-2">{switches}</span> : undefined}>
@@ -167,27 +177,24 @@ function Opened({ org, project, client, mayAsk, sheet, place }: ConnectionsSheet
               <Notes missing={answer.missing.map((part) => t(PART_KEYS[part]))} closed={answer.closed.map((part) => t(PART_KEYS[part]))} locale={i18n.language || 'en'} onRetry={read.reload} isReading={read.isReading} />
               {shown.count === shown.hidden ? (
                 <Nothing shown={shown.hidden} words={words} name={wholeTitle(shown.start)} mayAsk={mayAsk} orgId={org.orgId} projectId={project.id} isMissing={answer.missing.length > 0}>
-                  <ConnectionsList shown={shown} words={words} focus={comesBack} onOpen={open} onUnfold={unfold} />
+                  {shown.gaps.length > 0 ? drawn : list}
                 </Nothing>
               ) : (
                 <>
-                  {view === 'map' && width !== null && <ConnectionsMap key={place.of} shown={shown} width={width} words={words} focus={comesBack} onOpen={open} onUnfold={unfold} onShown={measureShown} />}
-                  <div className={view === 'map' ? 'connections-paper' : undefined}>
-                    <ConnectionsList shown={shown} words={words} focus={view === 'list' ? comesBack : null} onOpen={open} onUnfold={unfold} />
-                  </div>
+                  {drawn}
                   {shown.hidden > 0 && <Hidden count={shown.hidden} words={words} />}
                 </>
               )}
+              {gaps.problem && <div className="px-4 pb-4"><SpecsProblemNotice problem={gaps.problem} /></div>}
               {inText?.hasRequirements && only === null && <p className="px-4 py-3 text-muted-foreground" data-connections-hint="" data-print-hide="">{t('specs.connections.of.hint')}</p>}
             </>
           )}
         </div>
       )}
+      {gaps.form}
     </SideSheet>
   )
 }
-
-const refOfPlace = (documentId: string, anchor: string): string => `${kindOfAnchorId(anchor) === 'criterion' ? 'criterion' : 'requirement'}:${documentId}/${anchor}`
 
 function Hidden({ count, words: { t } }: { count: number; words: WordsAt }) {
   return (

@@ -35,6 +35,12 @@ export interface LinkRow {
   x: Record<string, unknown> | null
 }
 
+/** The source whose words a row has from a knowledge file, asked from the requirement and from the file. */
+export const passageOf = (r: Pick<LinkRow, 'q' | 'x'>): string | null => {
+  const id = r.q === null ? null : r.x?.kind === 'knowledge' ? r.x.id : r.x?.passage
+  return typeof id === 'string' ? id : null
+}
+
 /** What the arms need to know of the project and of the thing asked about. */
 export interface StepContext {
   projectId: string

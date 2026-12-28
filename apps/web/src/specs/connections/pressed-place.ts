@@ -72,10 +72,26 @@ export function usePressedPlace(): (PressedPlace & { press: number; hasRequireme
 
 // ── Link something ──────────────────────────────────────────────────────────
 
+/** The form for a source of the open text, at the requirement `anchor` or where the caret is; or that of a page without a text. */
+interface Linker {
+  /** The text; null where the page is none (a theme, a work item). */
+  documentId: string | null
+  link(anchor?: string): void
+}
 /** What **Link something** does on this page; null where a person may not link, or the page has no form for it. */
-let linker: (() => void) | null = null
-export function offerLinking(next: () => void): () => void {
+let linker: Linker | null = null
+/** A requirement of a text that is opened now, whose source somebody wants to name there. */
+let wanted: { documentId: string; anchor: string; until: number } | null = null
+const WANTED_MS = 20_000
+
+/** The open text takes sources; the function returned takes it back. What was asked for on another page is done then. */
+export function offerLinking(next: Linker): () => void {
   linker = next
+  if (wanted && wanted.documentId === next.documentId) {
+    const { anchor, until } = wanted
+    wanted = null
+    if (Date.now() < until) next.link(anchor)
+  }
   tell()
   return () => {
     if (linker !== next) return
@@ -83,12 +99,20 @@ export function offerLinking(next: () => void): () => void {
     tell()
   }
 }
+/** Names a source at this requirement in the text that is open; null when the text is not open, or not open for it. */
+export const linkAt = (documentId: string): ((anchor: string) => void) | null => (linker?.documentId === documentId ? linker.link : null)
+/** The same in a text that opens next. */
+export function linkWhenOpen(documentId: string, anchor: string): void {
+  wanted = { documentId, anchor, until: Date.now() + WANTED_MS }
+}
 /** The form of the page, or the field or button marked `data-link-something`, which gets the focus. */
 export function linkSomething(): (() => void) | null {
-  if (linker) return linker
+  if (linker) return linkHere
   const at = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('main [data-link-something]')
   return at && goThere
 }
+/** Where the caret is. One function, whatever text is open: React reads `linkSomething` again and again. */
+const linkHere = (): void => linker?.link()
 /** After the sheet closed: the page is back in its place, and the focus is the person's again. */
 function goThere(): void {
   setTimeout(() => {

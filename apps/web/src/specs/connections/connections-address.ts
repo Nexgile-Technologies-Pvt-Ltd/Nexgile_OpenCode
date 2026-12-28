@@ -9,6 +9,7 @@
  * - `~g<kind>.<kind>` are the groups that are unfolded.
  */
 import { CONNECTION_KINDS, type ConnectionKind } from '@nexgile/platform-client'
+import { kindOfAnchorId } from '@nexgile/spec-model/source-anchors'
 import { SHEET_ID_MAX, type SheetRef } from '../components/sheet-address'
 
 export type ConnectionsView = 'map' | 'list'
@@ -50,6 +51,9 @@ export function connectionsPlace(sheet: SheetRef | null): ConnectionsPlace | nul
   const named = new Set(groups.split('.'))
   return of === '' ? null : { of, view: KINDS[sheet.kind]!, box, open: CONNECTION_KINDS.filter((kind) => named.has(kind)) }
 }
+
+/** What the platform calls a place of a document's text. */
+export const refOfPlace = (documentId: string, anchor: string): string => `${kindOfAnchorId(anchor) === 'criterion' ? 'criterion' : 'requirement'}:${documentId}/${anchor}`
 
 /** The document that a ref is a place of (`criterion:<id>/1.3`), or that it stands for (`document:<id>`); null for any other thing. */
 export function documentOfRef(of: string): { documentId: string; anchor: string | null } | null {

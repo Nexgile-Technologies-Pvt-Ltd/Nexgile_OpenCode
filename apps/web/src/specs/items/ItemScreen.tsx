@@ -205,9 +205,12 @@ export function ItemScreen(props: ItemScreenProps) {
   const mayLink = heading === 1 && canChange && props.contextLinks.canWrite
   useEffect(() => {
     if (!mayLink) return
-    return offerLinking(() => {
-      openLinking.current()
-      focusSoon(() => document.querySelector<HTMLElement>('[data-context-adding] :is(select, input, button)'))
+    return offerLinking({
+      documentId: null,
+      link: () => {
+        openLinking.current()
+        focusSoon(() => document.querySelector<HTMLElement>('[data-context-adding] :is(select, input, button)'))
+      },
     })
   }, [mayLink])
   const names = useMemo(() => new Map(people.map((p) => [p.userId, p.displayName])), [people])

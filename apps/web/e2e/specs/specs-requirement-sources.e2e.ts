@@ -9,6 +9,7 @@
  * - Who sees what: a Viewer reads the sources and changes none; somebody the document is only shared with sees "A
  *   source you cannot open" in place of the file and gets no more from the API; an approved document takes no source.
  * - A version from before keeps the sources it had.
+ * - A criterion that is split with Enter has its source at both halves, whose maps show it (LNK-3); undone, it is there once.
  * - axe on the tab and the form, and 320 px.
  */
 import { createHash, randomUUID } from 'node:crypto'
@@ -17,7 +18,7 @@ import type { RequirementSource } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { documentActions, focusDocumentAction } from './support/document-actions.ts'
-import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorSpec, lockDocument, openDocument, seedDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -256,4 +257,36 @@ test('a Viewer, somebody it is only shared with, an approved document, and an ol
     await expect(page.locator('[data-sources-locked]')).toHaveText(en('specs.sources.errors.locked'))
     await expect(page.locator('[data-source-add], [data-source-remove]')).toHaveCount(0)
   })
+})
+
+test('LNK-3: a criterion split in two with Enter: both halves show the old source, in the text and on their maps; undone, there is one', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { target, documentId, fileId } = await setUp(team, { [EDITOR]: 'editor' })
+  await addSource(team, documentId, '1.1', { kind: 'knowledge', fileId, quote: PERIOD })
+  await setNewScreens(team, true)
+  await openDocument(page, team, target, 'requirements')
+  await expect(mark(page, '1.1')).toBeVisible()
+  const text = page.locator('[data-spec-editor-content]')
+  await caretAtEndOf(page, FIRST)
+  // before "accept the request."
+  for (let i = 0; i < 'accept the request.'.length; i++) await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Enter')
+  // the others keep their numbers, the new half takes the next free one
+  await untilStored(team, documentId, (markdown) => /\n3\. accept the request\.\n2\. WHEN the order/.test(markdown), 'the two halves')
+  const at = async () => (await sourcesOf(team, documentId)).filter((s) => s.state === 'active').map((s) => [s.anchor, s.anchorGone, s.quote]).sort()
+  await expect.poll(at).toEqual([['1.1', false, PERIOD], ['1.3', false, PERIOD]])
+  await expect(mark(page, '1.3')).toBeVisible({ timeout: 15_000 })
+  for (const anchor of ['1.1', '1.3']) {
+    await text.locator(`[data-place-number="${anchor}"]`).click()
+    await expect(page.locator(`[data-map-box="criterion:${documentId}/${anchor}"]`)).toHaveAttribute('aria-current', 'true')
+    await expect(page.locator(`[data-map-box="knowledge:${fileId}"]`)).toBeVisible({ timeout: 15_000 })
+  }
+  // the neighbour got nothing of it
+  await text.locator('[data-place-number="1.2"]').click()
+  await expect(page.locator(`[data-map-gap="source"]`)).toBeVisible()
+  await caretAtEndOf(page, 'accept the request.')
+  await page.keyboard.press('ControlOrMeta+z')
+  await untilStored(team, documentId, (markdown) => markdown.includes(`1. ${FIRST}\n2. WHEN the order`), 'the criterion as it was')
+  await expect.poll(at).toEqual([['1.1', false, PERIOD]])
 })

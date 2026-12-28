@@ -378,16 +378,101 @@ describe('who asks', () => {
   test('the line of the meeting, from the requirement and from the file: the passage that its page opens at', async () => {
     const [source] = (await x.ok(P.viewer, 'GET', `/documents/${s.returns.requirements}/sources`)).items.filter((one: { anchor: string }) => one.anchor === '1.1')
     const from = edge(await x.connections(s.p, s.names['1.1']), s.names['1.1'], 'decided_in', s.names.meeting)!
+    const words = [{ passage: source.id, quote: 'we take everything back within 14 days' }]
     const back = edge(await x.connections(s.p, s.names.meeting), s.names['1.1'], 'decided_in', s.names.meeting)!
-    expect([from.quote, from.passage]).toEqual(['we take everything back within 14 days', source.id])
-    expect([back.quote, back.passage]).toEqual([from.quote, source.id])
+    // no meeting's transcript: nobody says who said it, and when
+    expect([from.quote, from.words]).toEqual(['we take everything back within 14 days', words])
+    expect([back.quote, back.words]).toEqual([from.quote, words])
     // the page of the file finds it
     const text = await x.ok(P.viewer, 'GET', `/knowledge/${s.meeting}/text?passage=${source.id}`)
     expect(JSON.stringify(text)).toContain('we take everything back within 14 days')
     // nothing of it for who may not open the file, and none where no words are
     const viewer = await x.connections(s.p, s.names['1.2'], 1)
-    expect(viewer.edges.filter((e) => e.passage !== undefined)).toEqual([])
-    expect((await x.connections(s.p, s.names['1.1'], 3)).edges.filter((e) => e.passage !== undefined)).toHaveLength(1)
+    expect(viewer.edges.filter((e) => e.words !== undefined)).toEqual([])
+    expect((await x.connections(s.p, s.names['1.1'], 3)).edges.filter((e) => e.words !== undefined)).toHaveLength(1)
+  })
+
+  test('LNK-3: a line of a transcript has the person and the minute, from the requirement and from the file, whatever the speakers are called today', async () => {
+    const p = await x.project()
+    const spec = await x.spec(p, 'Parcels')
+    const say = (start: number, speaker: string | null, text: string) => ({ start, end: start + 3, speaker, text })
+    const [late, soon, other] = ['A member has a whole month for it.', 'Everybody else has fourteen days.', 'Nobody asked for more than that.']
+    const talk = [say(750, 'Speaker 1', 'How long may a customer keep a parcel?'), say(756, 'Speaker 2', soon), say(1210, 'Speaker 1', late), say(3700, null, other)]
+    const file = await x.meeting(p.id, 'Weekly.vtt', talk)
+    const source = (at: string, quote: string) => x.source(spec.requirements, at, { kind: 'knowledge', fileId: file, quote })
+    await source('1.1', late)
+    await source('1.1', soon)
+    await source('1.2', other)
+    const at = (n: string) => `criterion:${spec.requirements}/${n}`
+    const wordsOf = async (from: string, n: string) => edge(await x.connections(p, from), at(n), 'decided_in', `knowledge:${file}`)!.words!.map(({ quote, speaker, second }) => [quote, speaker, second])
+    // two sentences of one meeting, in the order they were said
+    const said = (a: string, b: string) => [[soon, b, 756], [late, a, 1210]]
+    for (const from of [at('1.1'), `knowledge:${file}`]) expect(await wordsOf(from, '1.1')).toEqual(said('Speaker 1', 'Speaker 2'))
+    expect(await wordsOf(at('1.2'), '1.2')).toEqual([[other, null, 3700]])
+    // named with the whole line of the text, the name and the time are not said twice
+    await source('2.1', `**Speaker 2** (00:12:36): ${soon}`)
+    expect(await wordsOf(at('2.1'), '2.1')).toEqual([[soon, 'Speaker 2', 756]])
+    // one minute stands in the box, of two none
+    expect(nodeOf(await x.connections(p, at('1.2')), `knowledge:${file}`).fact).toEqual({ code: 'minute', second: 3700 })
+    expect(nodeOf(await x.connections(p, at('1.1')), `knowledge:${file}`).fact).toBeNull()
+    expect(edge(await x.connections(p, at('1.1')), at('1.1'), 'decided_in', `knowledge:${file}`)!.quote).toBe(soon)
+
+    // somebody names the speakers: the file has a new version, and the sources were made with the old names
+    const chunk = await x.w.t.admin`select ordinal, heading_path[1] as heading, text from knowledge_chunks where file_id = ${file}`
+    for (const c of chunk) {
+      const named = (text: string) => text.replaceAll('Speaker 1', 'Schmidt, Anna').replaceAll('Speaker 2', 'Ben')
+      await x.w.t.admin`update knowledge_chunks set heading_path = array[${named(c.heading)}], text = ${named(c.text)} where file_id = ${file} and ordinal = ${c.ordinal}`
+    }
+    expect(await wordsOf(at('1.1'), '1.1')).toEqual(said('Schmidt, Anna', 'Ben'))
+    // the words are not in its text any more: the minute they had stays, with nobody who is made up
+    await x.w.t.admin`delete from knowledge_chunks where file_id = ${file}`
+    expect(await wordsOf(at('1.1'), '1.1')).toEqual([[soon, null, 750], [late, 'Speaker 1', 1210]])
+
+    // the same words in a document that has a time in its heading are no meeting's
+    const agenda = await x.meeting(p.id, 'Agenda.md', talk, 'text/markdown')
+    await x.source(spec.requirements, '1.2', { kind: 'knowledge', fileId: agenda, quote: soon })
+    const plain = await x.connections(p, at('1.2'))
+    expect(edge(plain, at('1.2'), 'decided_in', `knowledge:${agenda}`)!.words).toEqual([{ passage: expect.any(String), quote: soon }])
+    expect(nodeOf(plain, `knowledge:${agenda}`).fact).toEqual({ code: 'heading', text: '00:12:30 Speaker 1, Speaker 2' })
+  })
+
+  test('LNK-3: a file that its source withdrew says so, and its words stay', async () => {
+    const p = await x.project()
+    const spec = await x.spec(p, 'Parcels')
+    const file = await x.file(p.id, 'Minutes.md', 'We take it back within 14 days.')
+    await x.source(spec.requirements, '1.1', { kind: 'knowledge', fileId: file, quote: 'We take it back within 14 days' })
+    const of = `criterion:${spec.requirements}/1.1`
+    const read = async () => {
+      const a = await x.connections(p, of, 3)
+      return [nodeOf(a, `knowledge:${file}`).state, edge(a, of, 'decided_in', `knowledge:${file}`)!.quote, states(a.groups, 'knowledge')]
+    }
+    expect(await read()).toEqual(['here', 'We take it back within 14 days', { here: 1 }])
+    await x.w.t.admin`update knowledge_files set source_state = 'withdrawn', withdrawn_at = now() where id = ${file}`
+    expect(await read()).toEqual(['withdrawn', 'We take it back within 14 days', { withdrawn: 1 }])
+  })
+
+  test('LNK-3: ten criteria, ten whole lines: the words with the person and the minute, the work, the change, the code and the test', async () => {
+    const p = await x.project()
+    const numbers = Array.from({ length: 10 }, (_, i) => i + 1)
+    const spec = await x.spec(p, 'Ten rules', { requirements: `# Requirements\n\n## Requirements\n\n### Requirement 1: Ten rules\n\n**User Story:** As a customer, I want ten rules, so that I know them.\n\n#### Acceptance Criteria\n\n${numbers.map((n) => `${n}. WHEN a customer asks for rule ${n} THE SYSTEM SHALL show rule ${n}.`).join('\n')}\n` })
+    const words = (n: number) => `Rule number ${n} has to be shown to every customer.`
+    const file = await x.meeting(p.id, 'Workshop.vtt', numbers.map((n) => ({ start: n * 100, end: n * 100 + 5, speaker: n % 2 ? 'Anna' : 'Ben', text: words(n) })))
+    for (const n of numbers) {
+      x.w.clock.now += 600_000
+      await x.source(spec.requirements, `1.${n}`, { kind: 'knowledge', fileId: file, quote: words(n) })
+      await x.pullRequest(p, await x.item(p, `Show rule ${n}`, { specId: spec.id, requirementIds: [`1.${n}`] }), 300 + n)
+      await x.evidence(p, spec.requirements, `1.${n}`, { path: `src/rules/rule-${n}.ts`, from: n, to: n + 5, state: 'checked' })
+      const test = await x.test(p, `Rule ${n} is shown`, [`${spec.slug}:1.${n}`])
+      await x.result(p, test.id, 'pass')
+    }
+    const chains = await Promise.all(numbers.map(async (n) => {
+      const of = `criterion:${spec.requirements}/1.${n}`
+      const a = await x.connections(p, of, 3)
+      expectSound(a)
+      const one = (kind: string) => a.nodes.filter(isOpen).filter((node) => node.kind === kind).map((node) => node.title)
+      return { words: edge(a, of, 'decided_in', `knowledge:${file}`)?.words?.map((w) => [w.quote, w.speaker, w.second]), work: one('work_item'), change: one('pull_request'), code: one('code'), test: one('test'), state: nodeOf(a, of).state }
+    }))
+    expect(chains).toEqual(numbers.map((n) => ({ words: [[words(n), n % 2 ? 'Anna' : 'Ben', n * 100]], work: [`Show rule ${n}`], change: [`Accept returns #${300 + n}`], code: [`rule-${n}.ts`], test: [`Rule ${n} is shown`], state: 'proved' })))
   })
 
   test('a source that is not for them is hidden, with the rest unchanged; nothing of the two answers says what it is', async () => {

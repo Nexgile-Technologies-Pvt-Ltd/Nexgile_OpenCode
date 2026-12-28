@@ -18,7 +18,7 @@ import { platform } from '../../shell/platform'
 import { serializedDoc } from '../checks/serialized'
 import { showSpecSidePanel } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
-import { keepInSight, revealRange } from '../editor/reveal'
+import { keepInSight, OPENING_MS, revealRange } from '../editor/reveal'
 import { badgeOf } from '../knowledge/state-model'
 import { dayWords } from '../knowledge/validity-model'
 import { useSourceRequired } from './coverage'
@@ -57,12 +57,32 @@ export function goToPlace(editor: Pick<Editor, 'state' | 'view' | 'isDestroyed'>
  * of the page stands. `done` hears whether the text has the place. The function returned stops the waiting for a text.
  */
 export function goToPlaceSoon(editor: SourcesEditor | null, kind: string, anchor: string, done: (found: boolean) => void): () => void {
+  return whenPlaced(editor, kind, (at) => {
+    const found = goToPlace(at, kind, anchor)
+    if (found) keepInSight(at)
+    done(found)
+  })
+}
+
+/** Brings the place of a link into sight whose own thing is open beside the text: the caret and the focus stay where they are. */
+export function showPlaceSoon(editor: SourcesEditor | null, kind: string, anchor: string): () => void {
+  return whenPlaced(editor, kind, (at) => {
+    let read: { doc: SourcesEditor['state']['doc']; from: number | null } | null = null
+    const placeOf = () => {
+      const { doc } = at.state
+      if (read?.doc !== doc) read = { doc, from: placesIn(at, kind).find((p) => p.anchor.id === anchor)?.from ?? null }
+      return read.from
+    }
+    keepInSight(at, OPENING_MS, { placeOf })
+  })
+}
+
+/** Calls `then` once, now or as soon as the text has places. The function returned stops the waiting. */
+function whenPlaced(editor: SourcesEditor | null, kind: string, then: (editor: SourcesEditor) => void): () => void {
   const look = () => {
     if (!editor || editor.isDestroyed || placesIn(editor, kind).length === 0) return
     editor.off('update', look)
-    const found = goToPlace(editor, kind, anchor)
-    if (found) keepInSight(editor)
-    done(found)
+    then(editor)
   }
   editor?.on('update', look)
   look()

@@ -11,6 +11,8 @@ export interface KnowledgeFileRows {
   chunks: ReadonlyArray<{ path: string[]; text: string }>
   /** The versions there are, the current one last (by default version 1, uploaded now); `sha256` of its bytes (zeros by default). */
   versions?: ReadonlyArray<{ version: number; uploadedAt?: Date; sha256?: string }>
+  /** Markdown by default. */
+  contentType?: string
 }
 
 /** Adds the file with its versions and the pieces of the current one; answers its id. */
@@ -25,10 +27,10 @@ export async function addKnowledgeFile(sql: SQL, f: KnowledgeFileRows): Promise<
     const objectId = crypto.randomUUID()
     await sql`
       insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, sha256, state, created_by, ready_at)
-      values (${objectId}, ${f.orgId}, 'knowledge', 'objects', ${`orgs/${f.orgId}/knowledge/${objectId}`}, ${`knowledge_file:${id}`}, ${f.name}, 'text/markdown', 10, decode(${'0'.repeat(64)}, 'hex'), 'ready', ${f.createdBy}, now())`
+      values (${objectId}, ${f.orgId}, 'knowledge', 'objects', ${`orgs/${f.orgId}/knowledge/${objectId}`}, ${`knowledge_file:${id}`}, ${f.name}, ${f.contentType ?? 'text/markdown'}, 10, decode(${'0'.repeat(64)}, 'hex'), 'ready', ${f.createdBy}, now())`
     await sql`
       insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by, uploaded_at)
-      values (${f.orgId}, ${id}, ${v.version}, ${objectId}, 'text/markdown', 10, ${v.sha256 ?? '0'.repeat(64)}, ${f.createdBy}, ${v.uploadedAt ?? new Date()})`
+      values (${f.orgId}, ${id}, ${v.version}, ${objectId}, ${f.contentType ?? 'text/markdown'}, 10, ${v.sha256 ?? '0'.repeat(64)}, ${f.createdBy}, ${v.uploadedAt ?? new Date()})`
   }
   for (const [i, c] of f.chunks.entries()) {
     await sql`

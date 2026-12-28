@@ -3,12 +3,14 @@
  * A thing that is gone since its link was read has no row.
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import type { ConnectionPart } from '@nexgile/platform-client'
+import { KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES, type ConnectionPart } from '@nexgile/platform-client'
 import type { FinishItemStatus, FinishWorkflow } from '@nexgile/spec-model/features'
 import { isReportOf, personKey } from '../../feedback/evidence.ts'
+import { BLOCK_HEADING_SQL, saidIn, type Said } from '../../knowledge/convert/transcript-text.ts'
 import { ACCEPTED_LINKS, FITS } from '../../testing/rule-rows.ts'
 import { productRun } from '../../testing/store.ts'
 import { TELLING_RESULTS, type TellingResult } from '../controls/state.ts'
+import { withdrawalsShown } from '../source-changes/switch.ts'
 import { idOf, kindOf, placeOf } from './refs.ts'
 
 /** The last result of a test on the product, and whether the case still has the steps it ran with. */
@@ -98,8 +100,12 @@ export interface Details {
   tests: Map<string, TestDetails>
   proofs: ProofRow[]
   said: Map<string, SaidDetails>
+  /** Of a sentence in the text of a recorded meeting, by its source: who says it, and how many seconds after the beginning. */
+  spoken: Map<string, Said>
+  /** The knowledge files that their source withdrew. */
+  withdrawn: Set<string>
 }
-export const noDetails = (): Details => ({ specs: new Map(), documents: new Map(), texts: new Map(), items: new Map(), themes: new Map(), feedback: new Map(), tests: new Map(), proofs: [], said: new Map() })
+export const noDetails = (): Details => ({ specs: new Map(), documents: new Map(), texts: new Map(), items: new Map(), themes: new Map(), feedback: new Map(), tests: new Map(), proofs: [], said: new Map(), spoken: new Map(), withdrawn: new Set() })
 
 /** Texts are read for the words of a requirement: of this many documents, the ones that were named first. */
 export const TEXTS_MAX = 20
@@ -124,9 +130,11 @@ export interface DetailsQuery {
   specsOfTests: readonly string[]
   /** The rows of sources that are comments or files of a chat. */
   said: readonly string[]
+  /** The rows of sources that quote a knowledge file. */
+  passages: readonly string[]
 }
 
-/** Rows of the details of `parts`; what is of another part is left out. */
+/** Rows of the details of `parts`; what is of another part is left out. Of files the person may not open nothing is found. */
 export async function readDetails(tx: OrgTx, reader: { projectId: string; userId: string }, q: DetailsQuery, parts: ReadonlySet<ConnectionPart>, into: Details): Promise<void> {
   const org = tx.orgId
   const ids = (kind: string) => q.refs.flatMap((r) => (kindOf(r) === kind ? [idOf(r)] : []))
@@ -192,9 +200,24 @@ export async function readDetails(tx: OrgTx, reader: { projectId: string; userId
       left join spec_agent_chat_attachments a on r.kind = 'attachment' and a.org_id = r.org_id and a.id = r.ref_id and a.user_id = ${reader.userId}
     where r.org_id = ${org} and r.id = any(${uuids(q.said)}::uuid[])`)
 
+  // files are read as the person reads them
+  const files = ids('knowledge')
+  arm('sources', withdrawalsShown(org) ? files : [], tx.fragment`
+    select 'withdrawn', f.id::text, null::jsonb from knowledge_files f where f.org_id = ${org} and f.id = any(${uuids(files)}::uuid[]) and f.source_state = 'withdrawn' and f.withdrawn_at is not null`)
+  // the time finds the block of a transcript: the names in its heading are given later, and changed. Another file with a time in a heading is no meeting
+  const heading = (of: SqlFragment) => tx.fragment`${of}.heading_path[cardinality(${of}.heading_path)]`
+  arm('sources', q.passages, tx.fragment`
+    select 'spoken', r.id::text, jsonb_build_object('heading', coalesce(min(${heading(tx.fragment`c`)}), ${heading(tx.fragment`r`)}), 'quote', r.quote, 'text', string_agg(c.text, chr(10) order by c.ordinal))
+    from requirement_sources r join knowledge_files f on f.org_id = r.org_id and f.id = r.file_id
+      left join knowledge_chunks c on c.org_id = f.org_id and c.file_id = f.id and c.version = f.current_version and split_part(${heading(tx.fragment`c`)}, ' ', 1) = split_part(${heading(tx.fragment`r`)}, ' ', 1)
+    where r.org_id = ${org} and r.id = any(${uuids(q.passages)}::uuid[]) and r.quote is not null and ${heading(tx.fragment`r`)} ~ ${BLOCK_HEADING_SQL}
+      and (exists (select 1 from knowledge_recordings k where k.org_id = f.org_id and k.file_id = f.id)
+        or exists (select 1 from knowledge_versions v where v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version and v.content_type = any(${`{${KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES.join(',')}}`}::text[])))
+    group by r.id, r.quote, r.heading_path`)
+
   if (arms.length === 0) return
   const all = arms.map((a) => tx.fragment`(${a})`).reduce((a, b) => tx.fragment`${a} union all ${b}`)
-  const rows = await tx.named('specs.connections.details')<{ k: string; id: string; x: unknown }>`select r.k, r.id, r.x from (${all}) as r(k, id, x)`
+  const rows = await tx.readFilesAs({ userId: reader.userId }, () => tx.named('specs.connections.details')<{ k: string; id: string; x: unknown }>`select r.k, r.id, r.x from (${all}) as r(k, id, x)`)
   for (const { k, id, x } of rows) {
     switch (k) {
       case 'spec': into.specs.set(id, x as SpecDetails); break
@@ -206,6 +229,13 @@ export async function readDetails(tx: OrgTx, reader: { projectId: string; userId
       case 'test': into.tests.set(id, x as TestDetails); break
       case 'proof': into.proofs.push(x as ProofRow); break
       case 'said': into.said.set(id, x as SaidDetails); break
+      case 'withdrawn': into.withdrawn.add(id); break
+      case 'spoken': {
+        const { heading, text, quote } = x as { heading: string; text: string | null; quote: string }
+        const said = saidIn(heading, text, quote)
+        if (said) into.spoken.set(id, said)
+        break
+      }
     }
   }
 }
