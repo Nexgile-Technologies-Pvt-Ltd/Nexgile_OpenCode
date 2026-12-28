@@ -37,7 +37,7 @@ const CONNECTED: StudioRuntime = {
 }
 const nothing = () => {}
 const page = (runtimes: StudioRuntime[] | null, over: Partial<RuntimesViewProps> = {}) =>
-  html(<RuntimesView list={runtimes && { runtimes, limit: 50, ours: null }} error={null} client={{ call: () => { throw new Error('not asked') } } as never} orgId={IDS.acme} orgSlug="acme-dev" mayManage now={NOW} onRetry={nothing} onConnect={nothing} onAction={nothing} {...over} />)
+  html(<RuntimesView list={runtimes && { runtimes, limit: 50, ours: null }} error={null} client={{ call: () => { throw new Error('not asked') } } as never} orgId={IDS.acme} orgSlug="acme-dev" mayManage offersTrial={false} now={NOW} onRetry={nothing} onConnect={nothing} onAction={nothing} {...over} />)
 const actions = (markup: string) => [...markup.matchAll(/data-runtime-action="(\w+)"/g)].map(([, action]) => action)
 
 describe('the page', () => {
@@ -45,6 +45,18 @@ describe('the page', () => {
     expect(['runtimes', 'runtimes/'].map(matchStudioRoute)).toEqual([{ page: 'runtimes' }, { page: 'runtimes' }])
     for (const rest of [`runtimes/${IDS.acme}`, 'runtimes/x', 'Runtimes']) expect(matchStudioRoute(rest), rest).toEqual({ page: 'notFound' })
     expect(studioRuntimesPath('a b')).toBe('/o/a%20b/studio/runtimes')
+  })
+  test('the one that Nexgile runs for a first try is marked, belongs to no unit, and has its actions on a page of its own', () => {
+    const markup = page([{ ...CONNECTED, name: 'Trial', isTrial: true }, { ...CONNECTED, id: IDS.beta }])
+    expect(actions(markup)).toHaveLength(4)
+    expect(markup.match(/data-runtime-trial/g)).toHaveLength(1)
+    expect(markup.match(/href="\/o\/acme-dev\/studio\/runtimes\/trial"/g)).toHaveLength(1)
+  })
+  test('the way to a trial shows only where Nexgile runs them, also to who connects nothing', () => {
+    for (const mayManage of [true, false]) for (const runtimes of [[], [CONNECTED]]) {
+      expect(page(runtimes, { mayManage })).not.toContain('data-trial-link')
+      expect(page(runtimes, { mayManage, offersTrial: true }).match(/data-trial-link/g)).toHaveLength(1)
+    }
   })
   test('none yet: who may connect one has the button, once; others read who can', () => {
     expect(page([]).match(/data-connect-runtime/g)).toHaveLength(1)

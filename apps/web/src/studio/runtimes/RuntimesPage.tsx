@@ -22,7 +22,8 @@ import { useShellTitle } from '../../shell/titles'
 import { Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
-import { studioPath } from '../paths'
+import { useGap } from '../gaps'
+import { studioPath, studioTrialPath } from '../paths'
 import { studioProblem } from '../studio-errors'
 import { ConnectDialog, RuntimeDialog, type RuntimeAction } from './dialogs'
 import { RuntimeCard } from './RuntimeCard'
@@ -37,17 +38,20 @@ export interface RuntimesViewProps {
   orgId: string
   orgSlug: string
   mayManage: boolean
+  /** Nexgile runs one for a first try (HST-1). */
+  offersTrial: boolean
   now: number
   onRetry(): void
   onConnect(): void
   onAction(runtime: StudioRuntime, action: RuntimeAction): void
 }
 
-export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, now, onRetry, onConnect, onAction }: RuntimesViewProps) {
+export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, offersTrial, now, onRetry, onConnect, onAction }: RuntimesViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   useShellTitle('studio.runtimes.title')
   const connect = mayManage && <PrimaryButton onClick={onConnect} className={HEADER_ACTION} data-connect-runtime=""><Cable className="size-4" aria-hidden="true" />{t('studio.runtimes.connect')}</PrimaryButton>
+  const trial = offersTrial && <ShellLink href={studioTrialPath(orgSlug)} className="inline-flex min-h-10 items-center text-label font-medium text-accent hover:text-foreground" data-trial-link="">{t('studio.trial.title')}</ShellLink>
   return (
     <div className={STUDIO_PAGE} data-studio-runtimes={list?.runtimes.length} data-ready={list ? '' : undefined}>
       <header className="flex min-w-0 flex-col items-start gap-3">
@@ -59,7 +63,7 @@ export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, n
             <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('studio.runtimes.title')}</h1>
             <p className={PAGE_DESCRIPTION}>{t('studio.runtimes.intro')}</p>
           </div>
-          {list && list.runtimes.length > 0 && connect}
+          {list && list.runtimes.length > 0 && (connect || trial) && <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">{trial}{connect}</div>}
         </div>
       </header>
       {error !== null && <Problem error={error} onRetry={onRetry} />}
@@ -70,11 +74,12 @@ export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, n
           <h2 id="studio-no-runtimes" className="text-label-lg font-semibold">{t('studio.runtimes.emptyTitle')}</h2>
           <p className="max-w-md text-label text-muted-foreground">{mayManage ? t('studio.runtimes.emptyManage') : t('studio.runtimes.emptyView')}</p>
           {connect}
+          {trial && <p className="flex max-w-md flex-col items-center text-label text-muted-foreground">{t('studio.runtimes.noServer')}{trial}</p>}
         </section>
       )}
       {list && list.runtimes.length > 0 && (
         <ul role="list" className="grid min-w-0 items-start gap-4 xl:grid-cols-2" aria-label={t('studio.runtimes.title')}>
-          {list.runtimes.map((runtime) => <RuntimeCard key={runtime.id} runtime={runtime} client={client} orgId={orgId} mayManage={mayManage} now={now} onAction={(action) => onAction(runtime, action)} onPlaced={onRetry} />)}
+          {list.runtimes.map((runtime) => <RuntimeCard key={runtime.id} runtime={runtime} client={client} orgId={orgId} orgSlug={orgSlug} mayManage={mayManage} now={now} onAction={(action) => onAction(runtime, action)} onPlaced={onRetry} />)}
         </ul>
       )}
     </div>
@@ -83,6 +88,7 @@ export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, n
 
 function Runtimes({ client }: { client: StudioClient }) {
   const org = useCurrentOrg()
+  const offersTrial = useGap('hst', org.orgId)
   const read = useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId: org.orgId } }, { signal }), [client, org.orgId])
   const { value, error, reading, again } = useRead(read)
   // What was read last stays while the list is read again, and when that fails
@@ -104,7 +110,7 @@ function Runtimes({ client }: { client: StudioClient }) {
   return (
     <>
       <RuntimesView
-        {...kept} {...common} orgSlug={org.slug} mayManage={roleAllows(org.role, 'studio.runtime.manage')} now={kept.at} onRetry={again}
+        {...kept} {...common} orgSlug={org.slug} mayManage={roleAllows(org.role, 'studio.runtime.manage')} offersTrial={offersTrial} now={kept.at} onRetry={again}
         onConnect={() => setOpen('connect')} onAction={(runtime, action) => setOpen({ runtime, action })}
       />
       {open === 'connect' && <ConnectDialog {...common} runtimes={kept.list?.runtimes ?? []} />}

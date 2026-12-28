@@ -19,6 +19,8 @@ export interface StudioProblem {
 const LIMITS: Readonly<Record<string, string>> = {
   studio_projects_per_org: 'studio.errors.projectLimit',
   studio_runtimes_per_org: 'studio.errors.runtimeLimit',
+  studio_trials_per_org: 'studio.errors.trialLimit',
+  studio_trials: 'studio.errors.trialPlaces',
   studio_versions_per_project: 'studio.errors.versionLimit',
   studio_stored_bytes: 'studio.errors.storageLimit',
   studio_files_per_package: 'studio.errors.fileLimit',

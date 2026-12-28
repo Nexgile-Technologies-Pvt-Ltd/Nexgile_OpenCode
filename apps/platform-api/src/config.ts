@@ -30,6 +30,7 @@ import { isKmsKeyId, KMS_KEY_ID_FORMS } from './modules/keys/kms-ids.ts'
 import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-security.ts'
 import { loadRunnerPodSecurity } from './modules/runners/providers/hosted-security.ts'
 import { loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
+import { parseTrials, TRIAL_SECRETS, type TrialsConfig } from './studio/hosted/settings.ts'
 
 /** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
 export const DEFAULT_RUNNER_IMAGE = 'nexgile/cloud-runner:dev'
@@ -310,6 +311,8 @@ export interface PlatformConfig {
    * PLATFORM_HOSTED_MODEL_API_KEY, and then nothing about it is shown or used.
    */
   hostedModel: HostedModelConfig | null
+  /** Runtimes for trials that Nexgile runs (HST-1, STUDIO_TRIALS_*). Null: there are none, and nothing about them is shown. */
+  trials: TrialsConfig | null
   /** GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md). */
   gitHosts: GitHostsConfig
   /** Single sign-on (PLT-18, docs/cloud/single-sign-on.md): how verified domains are looked up in DNS. */
@@ -632,6 +635,8 @@ export interface FlyRunnerConfig {
    * null (staging, production) sees the runners that carry none.
    */
   scope: string | null
+  /** No setting: `trialMachinesFor` says it for the Runtimes for trials (HST-1). Fly.io then takes no daily copy of a volume, which nobody could delete at the end. */
+  withoutCopies?: true
   /** RUNNER_FLY_IMAGE_REPOSITORY: the only repository runner images come from; default RUNNER_IMAGE's repository. */
   imageRepository: string
   /** RUNNER_FLY_EGRESS_IMAGE_REPOSITORY: where the gateways' app pulls the same image from; default the runners' repository. */
@@ -1207,6 +1212,7 @@ export const SECRET_VARIABLES = [
   'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
   'PLATFORM_BILLING_FAKE_SECRET',
   'PLATFORM_HOSTED_MODEL_API_KEY',
+  ...TRIAL_SECRETS,
 ] as const
 
 /** Every `PLATFORM_*` variable this service reads. Anything else starting with `PLATFORM_` stops startup. */
@@ -3066,6 +3072,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const inboundMail = parseInboundMail(e, problems)
   const billing = parseBilling(e, problems, publicOrigin)
   const hostedModel = parseHostedModel(e, problems)
+  // the machines of the trials have settings of their own, which are read as those of the workspaces are
+  const trials = parseTrials({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners }, problems)
   const gitHosts = parseGitHosts(e, problems)
   const sso = parseSso(e, problems)
   const oauth = parseOAuth(e, problems)
@@ -3206,6 +3214,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     specsCollab,
     billing,
     hostedModel,
+    trials,
     gitHosts,
     sso,
     oauth,
@@ -3396,6 +3405,10 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     hosted_model_models: config.hostedModel?.models ?? [],
     hosted_model_daily_cost_usd: config.hostedModel?.dailyCostUsd ?? null,
     hosted_model_fake: config.hostedModel?.fakeUrl != null,
+    // HST-1: never the key of the models or the address of the database
+    trials_provider: config.trials?.provider ?? null,
+    trials_address: config.trials?.address.host ?? null,
+    trials_most: config.trials?.most ?? null,
     git_allow_private_addresses: config.gitHosts.allowPrivateAddresses,
     sso_dns_resolver: config.sso.dnsResolver,
     sso_dns_servers: config.sso.dnsServers,

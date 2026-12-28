@@ -315,6 +315,12 @@ describe('what platform-api gets', () => {
     expect(STAGING_POOL_MAX).toBeLessThanOrEqual(5)
   })
 
+  test("Runtimes for trials are made with a database of the machine only, never on staging's rows", () => {
+    const trials = { STUDIO_TRIALS_PROVIDER: 'made-up', STUDIO_TRIALS_DATABASE: stack.DATABASE_URL }
+    expect(localApiEnv({ ...stack, ...trials }, paths)).toMatchObject(trials)
+    expect(stagingApiEnv({ ...stack, ...trials }, staging, paths)).toEqual(stagingApiEnv(stack, staging, paths))
+  })
+
   test('uses the private SMTP URL file only with the shared staging database', () => {
     const smtpStack = { ...stack, NEXGILE_DEV_SMTP_URL_FILE: join('private', 'smtp-url.txt') }
     const stagingEnv = stagingApiEnv(smtpStack, staging, paths)

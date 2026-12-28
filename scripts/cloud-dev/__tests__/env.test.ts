@@ -47,7 +47,7 @@ describe('infra/.env.example', () => {
     const generated = example.filter(e => e.generated)
     expect(generated.map(e => e.key).sort()).toEqual([
       'GITHUB_APP_CLIENT_SECRET', 'NEXGILE_DEV_GITHUB_WEBHOOK_SECRET', 'PLATFORM_BILLING_FAKE_SECRET', 'PLATFORM_HOSTED_MODEL_API_KEY', 'PLATFORM_INBOUND_MAIL_SECRET', 'PLATFORM_MASTER_KEY',
-      'PLATFORM_METRICS_TOKEN', 'PLATFORM_OPERATOR_TOKEN', 'PLATFORM_UNSUBSCRIBE_KEY',
+      'PLATFORM_METRICS_TOKEN', 'PLATFORM_OPERATOR_TOKEN', 'PLATFORM_UNSUBSCRIBE_KEY', 'STUDIO_TRIALS_MODEL_KEY',
     ])
     for (const entry of generated) expect({ key: entry.key, value: entry.value }).toEqual({ key: entry.key, value: '' })
     // Nothing that looks like a real secret (base64 of 24 bytes or more, or a token prefix).
