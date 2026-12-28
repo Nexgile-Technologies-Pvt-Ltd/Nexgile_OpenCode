@@ -271,6 +271,52 @@ test('a base with twelve hundred documents: page by page, a search, and all that
   await expect(main(page)).toContainText('1,089 documents')
 })
 
+for (const count of [1_000, 100_000]) {
+  test(`a base with ${count.toLocaleString('en-US')} documents stands there within a second, and is searched, filtered and emptied`, async ({ page, context, bench }) => {
+    test.slow()
+    const [id, all] = [`large-${crypto.randomUUID().slice(0, 8).replace(/^/, 'r')}`, count.toLocaleString('en-US')]
+    await bench.tell('largeBase', { area: AREA, id, count })
+    await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator'] })
+    const rows = main(page).locator('[data-document]')
+    const times: number[] = []
+    for (let i = 0; i < 20; i++) {
+      const from = Date.now()
+      await page.goto(ofBase(bench, id))
+      await expect(rows).toHaveCount(50)
+      await expect(main(page)).toContainText(`${all} documents`)
+      times.push(Date.now() - from)
+    }
+    const p95 = times.toSorted((a, b) => a - b)[18]!
+    console.log(`a base with ${all} documents: p50 ${times.toSorted((a, b) => a - b)[9]} ms, p95 ${p95} ms`)
+    expect(p95).toBeLessThan(1000)
+
+    const lookFor = async (search: string, kind: string, found: number): Promise<void> => {
+      await main(page).getByRole('searchbox', { name: 'Title or name' }).fill(search)
+      await main(page).getByRole('combobox', { name: 'Kind' }).selectOption({ label: kind })
+      await main(page).getByRole('button', { name: 'Search', exact: true }).click()
+      await expect(main(page)).toContainText(`${found.toLocaleString('en-US')} documents fit.`)
+    }
+    await lookFor('', 'PDF', Math.floor((count - 1) / 3))
+    await lookFor('folder-7/', 'Every kind', count / 100)
+
+    // one folder, and then everything
+    const chosen = main(page).getByRole('group', { name: 'What is chosen' })
+    const takeOut = async (): Promise<void> => {
+      await main(page).getByRole('checkbox', { name: 'Choose all on this page' }).check()
+      const others = chosen.getByRole('button', { name: /^Choose all [\d,]+/ })
+      if (await others.isVisible()) await others.click()
+      await chosen.getByRole('button', { name: 'Take out' }).click()
+      await dialog(page).getByRole('button', { name: 'Take out now' }).click()
+    }
+    await takeOut()
+    await expect(main(page)).toContainText('0 documents fit.', { timeout: 30_000 })
+    await main(page).getByRole('link', { name: 'Show all' }).click()
+    await expect(main(page)).toContainText(`${(count - count / 100).toLocaleString('en-US')} documents`)
+    await takeOut()
+    await expect(main(page)).toContainText('There is no document in it', { timeout: 60_000 })
+  })
+}
+
 test('a version is compared, approved, refused, and one goes back to an older one', async ({ page, context, bench, browser }) => {
   const id = await approvedBase(bench, browser)
   await using librarian = await asRole(bench, browser, 'librarian')

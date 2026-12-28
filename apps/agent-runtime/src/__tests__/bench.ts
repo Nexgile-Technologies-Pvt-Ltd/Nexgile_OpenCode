@@ -626,6 +626,22 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await program!.runtime.store.inArea(area, (tx) => fillBase(tx, { id, title: 'All rules', about: '', owner: 'administrator', editors: [], searchers: ['support'], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365, documents, until: '2099-01-01', by: 'test' }, new Date()))
     return {}
   },
+  /** A base with so many documents, written in one statement each: `folder-0/rule-000100.pdf` and on, a hundred folders, each third one a PDF, each fiftieth read in part, each tenth only for the role `clerk`. */
+  async largeBase({ area, id, count }: { area: string; id: string; count: number }) {
+    await DEEDS.filledBase!({ area, id, count: 1 })
+    await installation.owner.begin(async (sql) => {
+      const [base] = await sql`select shelf_id::text as shelf from knowledge_bases where area_id = ${area} and id = ${id}`
+      const shelf: string = base.shelf
+      await sql`insert into search_documents (area_id, id, shelf_id, name, title, digest, parts, words, editions, about, readers)
+        select ${area}, gen_random_uuid(), ${shelf}::uuid, 'folder-' || (i % 100) || '/rule-' || lpad(i::text, 6, '0') || '.pdf', 'Rule ' || i, md5(i::text), 1, 10, int4multirange(int4range(1, null)),
+          jsonb_build_object('address', null, 'changedAt', null, 'version', '1', 'notes', '[]'::jsonb, 'noticed', null, 'isInPart', i % 50 = 0, 'file', null, 'type', case when i % 3 = 0 then 'application/pdf' else 'text/markdown' end, 'bytes', 100, 'source', null, 'fields', '{}'::jsonb, 'set', '{}'::jsonb),
+          case when i % 10 = 0 then array['role:clerk'] end from generate_series(1, ${count - 1}::int) i`
+      await sql`insert into search_parts (area_id, document_id, number, shelf_id, length, place, text, words)
+        select ${area}, id, 1, shelf_id, 10, '', 'The refund for ' || title, to_tsvector('simple', title) from search_documents where shelf_id = ${shelf}::uuid and name like 'folder-%'`
+      await sql`update knowledge_versions set added = ${count}, documents = ${count}, parts = ${count} where area_id = ${area} and base_id = ${id}`
+    })
+    await installation.owner`analyze search_documents, search_parts`
+  },
   /** The model for the meaning answers nothing until this is said again with `false`, so an index of `papyrus` that is being made is not finished. */
   async holdMeaning({ isHeld }: { isHeld: boolean }) {
     meaning.isHeld = isHeld
