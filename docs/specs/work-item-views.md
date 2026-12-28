@@ -265,7 +265,8 @@ The roadmap (`/o/<org>/specs/<KEY>/items/roadmap`) shows the items with dates as
   starts before the item it waits for is due.
 - **Unscheduled** beside the chart lists the items without dates that are still to do (Done and Canceled ones only when
   the status filter asks for them). Drag one onto the chart to give it dates (five days
-  from where you drop it, and the lane's phase in phase lanes), or use its **Schedule…** button.
+  from where you drop it, and the lane's phase in phase lanes), or use its **Schedule…** button. The first 50 are there at once, more
+  come as you scroll the list to its end.
 - Only the items whose dates fall in the time shown are read and only the bars in view are drawn, so a project with
   thousands of dated items stays smooth. The chart scrolls inside its own frame. At most 10,000 items are read, those that
   start first; when the period has more, a line under the chart says so.

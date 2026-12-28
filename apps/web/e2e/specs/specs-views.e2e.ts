@@ -199,10 +199,15 @@ async function scrollAll(page: Page): Promise<{ rows: string[]; groups: string[]
   return { rows: inOrder(rowsSeen), groups: inOrder(groupsSeen) }
 }
 
-/** No horizontal scroll: neither the document nor the shell's scrolling `main` is wider than its box. */
+/**
+ * No horizontal scroll: neither the document nor the shell's scrolling `main` is wider than its box. Asked until it holds: the list By phase
+ * measures itself when the window has another width, and puts its fields under the titles in the picture after that.
+ */
 async function expectNoHorizontalScroll(page: Page, what: string): Promise<void> {
-  const boxes = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('main')].map((e) => ({ tag: e.tagName.toLowerCase(), scroll: e.scrollWidth, client: e.clientWidth })))
-  for (const box of boxes) expect(box.scroll, `${what}: ${box.tag} is ${box.scroll} px wide in ${box.client} px`).toBeLessThanOrEqual(box.client)
+  await expect(async () => {
+    const boxes = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('main')].map((e) => ({ tag: e.tagName.toLowerCase(), scroll: e.scrollWidth, client: e.clientWidth })))
+    for (const box of boxes) expect(box.scroll, `${what}: ${box.tag} is ${box.scroll} px wide in ${box.client} px`).toBeLessThanOrEqual(box.client)
+  }).toPass({ timeout: 2_000, intervals: [50, 100, 250] })
 }
 
 async function at360(page: Page, what: string): Promise<void> {
