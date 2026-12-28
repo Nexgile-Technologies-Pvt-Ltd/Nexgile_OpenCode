@@ -27,6 +27,8 @@ const switched = async (on: boolean) => call(w.program, ada, 'POST', `${AREA}/sw
 const card = (name: string) => fetch(w.cardAt(name))
 const ask = async (name: string, who = partner) =>
   await call(w.program, who, 'POST', `/a2a/finance/${name}`, { jsonrpc: '2.0', id: 1, method: 'ListTasks', params: {} }, { 'a2a-version': '1.0' })
+/** What this caller finds in the list of all cards. */
+const listed = async (who = partner) => (await call(w.program, who, 'GET', '/a2a/finance/agents')).body.agents.map(({ url }: any) => url)
 /** The same words at each address that is none, so that nobody learns what is behind it. */
 const nothingThere = async (name: string, who = partner) => {
   const [found, asked] = [await card(name), await ask(name, who)]
@@ -62,6 +64,8 @@ describe('who may ask', () => {
   test('is whoever stands on its list, and nobody else, whatever their key can do over REST', async () => {
     const operator = await addKey(w.program, 'finance', 'operator')
     expect([(await ask('tells', operator)).status, (await ask('tells', NOBODY)).status]).toEqual([403, 401])
+    // nor does it learn from the list what it cannot ask
+    expect([await listed(), await listed(operator), (await call(w.program, NOBODY, 'GET', '/a2a/finance/agents')).status]).toEqual([[w.cardAt('tells')], [], 401])
     await change('tells', { callers: [partner.id, operator.id] })
     expect((await ask('tells', operator)).status).toBe(200)
     expect((await offer('tells')).callers.map(({ key, hasEnded }: any) => [key, hasEnded]).sort()).toEqual([[partner.id, false], [operator.id, false]].sort())
@@ -171,8 +175,6 @@ test('what was asked and what was refused stands beside it, with no word of what
   expect(refused.find(({ code }: any) => code === 'NOT_SIGNED_IN')).toMatchObject({ key: null, name: null, count: expect.any(Number) })
 })
 
-/** What this caller finds in the list of all cards. */
-const listed = async (who = partner) => (await call(w.program, who, 'GET', '/a2a/finance/agents')).body.agents.map(({ url }: any) => url)
 test('an agent whose workflow goes with the next release is not there any more, and is again with the one after', async () => {
   const { 'workflows/tells.yaml': _, ...without } = ASKED
   await activate(w.program, without)

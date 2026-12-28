@@ -6,7 +6,7 @@ import { hasFeature } from '../features.ts'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 import { MAX_BODY, type Places, readFile, readJson, readPieces } from './body.ts'
-import { authorize, type Caller, noSuchArea } from './caller.ts'
+import { authorize, type Caller, noSuchArea, notedCaller } from './caller.ts'
 import { errorPage, isOpenedByPerson } from './error-page.ts'
 import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
 import { featuresOf, type Route, type RouteTable } from './routes.ts'
@@ -181,7 +181,8 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
     }
     // a health check comes every few seconds, and says itself when it is bad
     if (!routeId.startsWith('health.')) {
-      runtime.log.info('request', { request: requestId, route: routeId, method: request.method, status: response.status, ms: Math.round(performance.now() - began), caller: caller.kind, ...(caller.kind === 'nobody' ? {} : { callerId: caller.id }) })
+      const who = notedCaller(request) ?? caller
+      runtime.log.info('request', { request: requestId, route: routeId, method: request.method, status: response.status, ms: Math.round(performance.now() - began), caller: who.kind, ...(who.kind === 'nobody' ? {} : { callerId: who.id }) })
     }
     return finish(response, runtime, requestId, caller.kind === 'nobody' ? null : build)
   }

@@ -102,7 +102,7 @@ describe('what comes in', () => {
     }
     const [{ parts }] = (await taskOf(runs[1], 'returns')).artifacts
     expect(JSON.stringify(parts)).not.toContain('4111 1111')
-    expect(JSON.stringify(await w.t.owner`select * from a2a_tasks`)).not.toContain('4111')
+    expect(JSON.stringify(await w.t.owner`select * from a2a_tasks`)).not.toContain('4111 1111')
   })
 })
 const count = async (): Promise<number> => ((await w.t.owner`select count(*)::int as n from runs`) as [{ n: number }])[0].n

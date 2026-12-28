@@ -47,6 +47,7 @@ describe('a task', () => {
     expect(task).toMatchObject({ status: { state: 'TASK_STATE_COMPLETED' }, artifacts: [{ artifactId: 'result', parts: [{ data: { told: 'Broken', order: 'A-2' } }] }] })
     const run = (await call(w.program, lead, 'GET', `/api/v1/areas/finance/runs/${task.id}`)).body
     expect(run).toMatchObject({ id: task.id, workflow: 'tells', state: 'done' })
+    expect(w.t.lines.findLast(({ event, route }) => event === 'request' && route === 'a2a.call')).toMatchObject({ caller: 'access_key', callerId: partner.id })
   })
 
   test('that somebody here is asked about works on, says so, and takes no answer from a program', async () => {
@@ -118,6 +119,20 @@ describe('what does not fit', () => {
       const { status, body } = await call(w.program, partner, 'GET', `/a2a/finance/tells/tasks?${query}`, undefined, VERSION)
       expect([query, status, violations(body.error)]).toEqual([query, 400, [field]])
     }
+  })
+
+  // a text with a null byte, or with half a sign, is one that the database takes in no question
+  test('an agent, a task or a file by a name that cannot be saved is not there, as every other that nobody has', async () => {
+    const none = { code: 404, status: 'NOT_FOUND' }
+    for (const path of ['tells%00/tasks', 'te%00lls/.well-known/agent-card.json', 'tells/tasks/%00', `tells/tasks/${task}%00`, 'tells/files/%00', 'tells/files/a%00b']) {
+      const { status, body } = await call(w.program, partner, 'GET', `/a2a/finance/${path}`, undefined, VERSION)
+      expect([path, status, body.error]).toEqual([path, 404, expect.objectContaining(none)])
+    }
+    for (const id of ['\0', `${task}\0`, 'one \ud83d']) {
+      for (const method of ['GetTask', 'CancelTask', 'SubscribeToTask']) expect((await rpc('tells', method, { id })).error).toMatchObject({ code: -32001 })
+      expect((await rpc('tells', 'SendMessage', { message: message({ note: 'x' }, { taskId: id }) })).error).toMatchObject({ code: -32001 })
+    }
+    expect((await rpc('tells%00', 'GetTask', { id: task })).status).toBe(404)
   })
 })
 

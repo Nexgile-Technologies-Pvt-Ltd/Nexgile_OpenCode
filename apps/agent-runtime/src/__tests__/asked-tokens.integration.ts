@@ -302,6 +302,8 @@ describe('in the name of a person', () => {
     const known = await service.personToken('eve-at-the-api', 'shop', { tid: 'issuer', oid: '0E1E', scp: 'agents.ask' })
     // she is known, and has no role in this area: as on the pages, there is nothing here for her
     expect(await comesIn(known)).toEqual([403, 'The person of this token has no role in this area.'])
+    const cards = async (who: TestCaller) => (await call(w.program, who, 'GET', '/a2a/finance/agents')).body.agents.length
+    expect([await cards(as(known)), await cards(await forPerson(lena))]).toEqual([0, 5])
     await w.program.runtime.store.inArea('finance', (tx) => giveRole(tx, { personId: 'eve', role: 'shop-floor', by: 'test', at }))
     expect(await comesIn(known)).toBe(200)
     expect((await comesIn(await service.personToken('eve-at-the-api', 'shop', { tid: 'other', oid: '0E1E', scp: 'agents.ask' })) as unknown[])[0]).toBe(403)

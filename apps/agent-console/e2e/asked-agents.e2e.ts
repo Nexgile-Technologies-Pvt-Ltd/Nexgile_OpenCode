@@ -4,6 +4,9 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { settled } from './support/settled.ts'
 
+/** Whoever looks sits somewhere else: the page has the times of the area. */
+test.use({ timezoneId: 'America/Los_Angeles' })
+
 const REASON = 'Reason, for the record'
 const main = (page: Page) => page.getByRole('main')
 const they = (page: Page, name = 'They ask ours') => main(page).getByRole('region', { name, exact: true })
@@ -98,6 +101,9 @@ test('an administrator lets two programs ask a workflow with the keyboard alone,
   expect((await asks(bench, 'agora', 'refund', freight, {})).body.error).toBeTruthy()
   await page.reload()
   await expect(row(page, 'Refund a customer')).toContainText('Asked once, on')
+  const { timeZone, offers } = await list()
+  const { lastAt } = offers.find(({ name }: { name: string }) => name === 'refund').asked
+  await expect(row(page, 'Refund a customer')).toContainText(`at ${new Date(lastAt).toLocaleTimeString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' })}`)
   await expect(they(page)).toContainText('Partner Freight: once, on')
   await expect(they(page).getByRole('heading', { name: 'What was refused lately' })).toBeVisible()
   await expect(they(page)).toContainText('Third platform, on')

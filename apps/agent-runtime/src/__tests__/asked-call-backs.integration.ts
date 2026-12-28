@@ -248,6 +248,8 @@ describe('an address', () => {
     expect(await rest('DELETE', `/${(second as any).id}`)).toEqual([200, {}])
     expect(await rest('DELETE', `/${(second as any).id}`)).toEqual([200, {}])
     expect((await rest('GET', `/${(second as any).id}`))[0]).toBe(404)
+    // nobody has given one a name that cannot be saved
+    expect([(await rest('GET', '/a%00b'))[0], await rest('DELETE', '/a%00b')]).toEqual([404, [200, {}]])
     receiver.got.length = 0
     await answer(task.id)
     await until('the call is here', () => states('three').includes('TASK_STATE_COMPLETED'))
