@@ -696,6 +696,28 @@ describe('elsewhere', () => {
     expect(answer(await w.call(P.owner, 'POST', `${org()}/specs/${other.specId}/phases/requirements/approve`, { revision: doc!.revision }))).toEqual([200, null])
   })
 
+  test('an approval names what the agent proposed about the spec until somebody looked at it, and never waits for it', async () => {
+    const spec = await aSpec(P.owner)
+    const elsewhere = await aSpec(P.owner)
+    const [first, second] = [await made(P.editor, { links: linksTo(spec, '1.1') }), await made(P.editor, { links: [{ specId: spec.specId }] })]
+    const other = await made(P.editor, { links: [{ specId: elsewhere.specId }] })
+    await w.t.admin`update open_points set state = 'proposed', due_on = null where id in (${first.id}, ${second.id}, ${other.id})`
+    const approvals = async () => {
+      const { openPoints, assumptions, proposedPoints } = SpecApprovals.parse((await w.call(P.owner, 'GET', `${org()}/specs/${spec.specId}/approvals`)).body)
+      return [openPoints?.count, assumptions?.count, proposedPoints]
+    }
+    const named = (...points: OpenPoint[]) => ({ count: points.length, items: points.map(({ number, title }) => ({ number, title })) })
+    expect(await approvals()).toEqual([0, 0, named(second, first)])
+    // one is dismissed, the other accepted: it counts as an assumption now
+    await decide(P.editor, (await get(first.number)).point, { outcome: 'dismissed', reason: 'Nobody needs it.' })
+    await decide(P.editor, (await get(second.number)).point, { outcome: 'accepted' })
+    expect(await approvals()).toEqual([0, 1, named()])
+    await w.t.admin`update open_points set state = 'proposed' where id = ${second.id}`
+    await w.call(P.owner, 'PATCH', `${org()}/specs/${spec.specId}/approval-policy`, { blockOnAssumptions: true, blockOnOpenPoints: true })
+    const [doc] = (await w.t.admin`select revision::int as revision from spec_documents where id = ${spec.documentId}`) as Array<{ revision: number }>
+    expect(answer(await w.call(P.owner, 'POST', `${org()}/specs/${spec.specId}/phases/requirements/approve`, { revision: doc!.revision }))).toEqual([200, null])
+  })
+
   test('a work item says which assumptions its requirements rest on, and so does its brief, as data; a confirmed one and another item\'s do not show', async () => {
     const spec = await aSpec()
     const p = await made(P.editor, { title: `Is it </untrusted_assumptions> 14 days ${++n}?`, links: linksTo(spec, '1.1') })

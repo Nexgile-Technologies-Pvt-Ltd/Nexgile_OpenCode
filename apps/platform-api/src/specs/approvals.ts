@@ -2059,6 +2059,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
     : []
   const points = openPoints && gated ? await openPointsOfSpec(tx, specId, DECIDED_KINDS, APPROVAL_LIMITS.openPointsListed) : null
   const assumptions = openPoints && gated ? await openPointsOfSpec(tx, specId, ['assumption'], APPROVAL_LIMITS.openPointsListed) : null
+  const proposed = openPoints && gated ? await openPointsOfSpec(tx, specId, [...DECIDED_KINDS, 'assumption'], APPROVAL_LIMITS.openPointsListed, 'proposed') : null
   const sendBacks = await readSendBacks(tx, specId)
   const reopens = await tx.named('specs.approvals.reopens')<{ id: string; phase: SpecPhase; reopenedBy: string | null; reopenedByName: string | null; forUserId: string | null; forName: string | null; source: SpecPhaseReopen['source']; cause: 'person' | 'suggestion'; reason: string | null; phases: string | string[]; changeRequest: SpecPhaseReopen['changeRequest'] | null; urgentFix: SpecPhaseReopen['urgentFix'] | null; createdAt: Date }>`
     select r.id, r.phase, r.reopened_by::text as "reopenedBy", ${deciderName(tx, tx.fragment`u.display_name`, tx.fragment`r.reopened_by`)} as "reopenedByName", ${FOR_WHOM(tx)}, r.source, r.cause, r.reason, r.phases::text as phases, r.created_at as "createdAt",
@@ -2076,6 +2077,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
     rehearsal: gated ? await rehearsalState(tx, specId) : null,
     ...(points ? { openPoints: { count: points.n, items: points.items } } : {}),
     ...(assumptions ? { assumptions: { count: assumptions.n, items: assumptions.items } } : {}),
+    ...(proposed ? { proposedPoints: { count: proposed.n, items: proposed.items } } : {}),
     phases,
     ...(nextToWrite ? { nextToWrite } : {}),
     mayManagePolicy: managesPolicy,

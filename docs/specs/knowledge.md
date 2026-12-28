@@ -1118,7 +1118,9 @@ down, a note, and a picture with a description (KNW-4). It says what was decided
 - **"Not before February"** is a time and no requirement: it becomes a note of the phase of the plan. Without a phase it is a comment on the page.
 - **A requirement that shall go** is a suggestion to delete it, like any other.
 - **To do**: what somebody has to do stands below the cards and becomes a work item when you press **Make a work item**.
-- **Talked about, not decided** is a list without a button.
+- **Talked about, not decided** is a list of its own. **Keep as an open point** makes an [assumption](open-points.md#assumptions) of a line, so that
+  it stays in sight until somebody decides it: the question, with nothing assumed yet, and who said what at which minute. When it is one already,
+  the button leads to it. Of a file that not everybody in the project can open the question alone goes on. What the meeting took back has no button.
 - **A decision that was changed or taken back** later in the meeting counts as it was at the end. Of two sentences that say the same, one card is made.
 - **When a page changed since**, or says it already, the card says so, and the others go in.
 - **If you may not suggest on a page**, somebody who may is asked: who had the meeting read, else who looks after the page. They must be able

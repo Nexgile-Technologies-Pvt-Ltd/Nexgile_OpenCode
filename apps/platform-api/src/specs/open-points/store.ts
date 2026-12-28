@@ -502,13 +502,16 @@ export async function specAuthorOf(tx: OrgTx, pointId: string): Promise<string |
 
 // ---- approvals ----
 
-/** The open points of these kinds that concern a spec: `n` in all, and the first ones by their due date (REG-1.3's dialog and refusal; REG-4's assumptions, which block only where the policy says so). */
-export async function openPointsOfSpec(tx: OrgTx, specId: string, kinds: readonly OpenPointKind[], limit: number): Promise<{ n: number; items: Array<{ number: number; title: string }> }> {
+/**
+ * The open points of these kinds that concern a spec: `n` in all, and the first ones by their due date (REG-1.3's dialog and refusal; REG-4's
+ * assumptions, which block only where the policy says so). With `state`, those that an agent proposed and nobody accepted yet.
+ */
+export async function openPointsOfSpec(tx: OrgTx, specId: string, kinds: readonly OpenPointKind[], limit: number, state: 'open' | 'proposed' = 'open'): Promise<{ n: number; items: Array<{ number: number; title: string }> }> {
   const [spec] = await tx.named('specs.open_points.spec')<{ projectId: string }>`select project_id as "projectId" from specs where org_id = ${tx.orgId} and id = ${specId}`
   if (!spec) return { n: 0, items: [] }
   const rows = await tx.named('specs.open_points.of_spec')<{ number: number; title: string; n: number }>`
     select p.number, p.title, count(*) over ()::int as n from open_points p
-    where p.org_id = ${tx.orgId} and p.project_id = ${spec.projectId} and p.state = 'open' and p.kind = any(array(select value from jsonb_array_elements_text((${{ v: [...kinds] }}::jsonb) -> 'v'))) and ${concernsCondition(tx, { specId })}
+    where p.org_id = ${tx.orgId} and p.project_id = ${spec.projectId} and p.state = ${state} and p.kind = any(array(select value from jsonb_array_elements_text((${{ v: [...kinds] }}::jsonb) -> 'v'))) and ${concernsCondition(tx, { specId })}
     order by p.due_on asc nulls last, p.number desc limit ${limit}`
   return { n: rows[0]?.n ?? 0, items: rows.map((r) => ({ number: r.number, title: r.title })) }
 }
