@@ -1,4 +1,5 @@
 /** One question: its text, what it is about, and its form. The first answer that fits the form counts. */
+import { channelName } from '../../channels/kinds.ts'
 import type { Times } from '../../runs/times.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { areaPath } from '../../state/address.ts'
@@ -72,7 +73,12 @@ function Standing({ view, times }: { view: Question; times: Times }) {
     <Said isAside>
       {view.state !== 'open' && (
         <Notice kind={view.state === 'answered' ? 'good' : 'info'} title={t(`inbox.question.${view.state}`, { who: visible(view.answeredBy ?? '') || t('inbox.somebody') })}>
-          {view.endedAt && <p className="text-secondary">{times.moment(view.endedAt)}</p>}
+          {view.endedAt && (
+            <p className="text-secondary">
+              {times.moment(view.endedAt)}
+              {view.answeredIn && ` · ${t('inbox.said.in', { channel: channelName(texts, view.answeredIn) })}`}
+            </p>
+          )}
         </Notice>
       )}
       {view.values !== 'shown' && <Notice>{t(`inbox.sight.${view.values}`, { at: times.moment(view.until), role: roleName(texts, view.role ?? '') })}</Notice>}

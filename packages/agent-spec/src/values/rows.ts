@@ -1,10 +1,22 @@
 /** Values of a case as lines that a person reads: `lines › 2 › price`, and what stands there. Two different values never give the same lines. */
-import { partsOf } from '@nexgile/agent-spec/signs'
-import type { Answer } from '../api/client.ts'
+import { partsOf } from '../signs/index.ts'
 
-/** What the package says about the fields of a value, by their place: `lines.price`. */
-export type Fields = Answer<'approvals.get'>['inputFields']
-type Form = Fields['forms'][string]
+interface Form {
+  /** `decimal`: `1.250` is one and a quarter, and not every reader takes it so. `date-time`: a moment, in any time zone. */
+  format: 'decimal' | 'date-time'
+  /** The amount is money in this currency. */
+  currency: string | null
+  /** The amount is money, and the field of this name beside it says the currency. */
+  currencyField: string | null
+}
+
+/** What the package says about the fields of a value, by their place: `lines.price`. The entries of a list have no part of their own. */
+export interface Fields {
+  /** What the package calls them: `{ invoiceId: 'Invoice', 'lines.price': 'Price' }`. */
+  titles: Record<string, string>
+  /** Those whose text is not to be read as it stands. */
+  forms: Record<string, Form>
+}
 
 export interface Row {
   /** Empty for a value that has no name. */

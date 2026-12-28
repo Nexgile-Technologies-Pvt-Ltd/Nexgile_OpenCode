@@ -1,8 +1,8 @@
 # Channels: agents in the chat program of your people
 
-People ask an agent where they are anyway: in the chat program of the company. A bot takes the question there, and the agent answers with the rights that this person has in the Console, and with nothing more. This page says how somebody shows once who they are, what is answered where, and what happens when something fails.
+People ask an agent where they are anyway: in the chat program of the company. A bot takes the question there, and the agent answers with the rights that this person has in the Console, and with nothing more. The bot can also [bring them the approvals and questions](#approvals-and-questions) that wait for them. This page says how somebody shows once who they are, what is answered where, and what happens when something fails.
 
-> **As of today** the part that all chat programs share is there: who is who, what may be said where, and that nothing is said twice. [Microsoft Teams](teams-channel.md) and [Slack](slack-channel.md) work, and Telegram follows ([#1992](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1992)). Everything here was tried with made-up copies of them, and not yet with the real ones ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)).
+> **As of today** the part that all chat programs share is there: who is who, what may be said where, what may be answered there, and that nothing is said or done twice. [Microsoft Teams](teams-channel.md) and [Slack](slack-channel.md) work, and Telegram follows ([#1992](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1992)). Everything here was tried with made-up copies of them, and not yet with the real ones ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)).
 
 Channels are off until the settings name `channels` in [`features`](runtime.md#new-parts-of-an-area) of an area. Where they are off, the Console has no such page, each of their routes answers 404, and an event of a chat program is refused.
 
@@ -36,6 +36,24 @@ Where the chat program and the Console have the same sign-in service, the compan
 
 When a person has to approve something first, the bot says so once. The answer comes when they have decided.
 
+### Approvals and questions
+
+When the company lets people answer them there, the bot writes to you as soon as something waits for you, in the chat with you alone. You need no agent for it, and nobody else sees it. You get a card with the same that the inbox of the [Console](console.md#inbox) shows: what is to be done and with which values, the case, what is left of the limit, who is asked, until when, and whether it can be undone.
+
+| You want to | Do this |
+| --- | --- |
+| Say yes | Press **Yes, once, with these values**. You can write a reason first |
+| Say no | Write the reason, and press **No**. Without a reason, the card asks for one, and nothing has happened |
+| Answer a question | Fill in the fields, and press **Send the answer**. When a field is not right, the card says which, and what you typed stays |
+| Ask something back, give it to the stand-in, or see a file | Press **Open in the Console** |
+
+- **It counts as in the Console.** The same people may answer, with the same limits and checks, and your answer stands in the same record, with the name of the chat program. Whoever started something cannot approve it here either.
+- **The first answer counts**, wherever it was given: in Teams, in Slack or in the Console. Then the card of everybody who was asked says who answered and when, and has no buttons any more. Whoever was a moment later reads that their answer does not count, and who was first.
+- **Before a yes, the bot looks once more.** When the data behind the approval is different now, nothing is done. The card says what has changed, with the value of before and of now, and you answer once more.
+- **Some things you can only read and answer in the Console**, and the card says so: what needs a file, a form with more than ten fields, more text than a chat takes, and values that you may not see in a chat.
+- **When you do not answer**, the card comes once more at the time of the reminder, and the old one says that it stands further down now. When the time is over, the card says that too.
+- **You get no email for what you have a card for.** Whoever has not linked themselves gets the email as before. So do you when the card is not there after two minutes, when more than 20 come in ten minutes, and when you end your link.
+
 Whom you are linked with stands on the page **Channels** of the Console, under **Your own links**. **Undo** ends it at once. From then on you get no answers there, also none that are on their way.
 
 ## Set one up
@@ -66,7 +84,12 @@ areas:
 | --- | --- |
 | `agents` | Who answers there: the package and the agent in it, up to 50. With more than one, the bot asks which one |
 | `inChannels` | `true`: also in channels that many people read, when somebody names the bot. Without it, only in chats |
+| `approvals` | Which [approvals](#approvals-and-questions) people may answer there. `none`: no approval, which is so when you write nothing. `all`: every one. `{ upTo: { value: "500.00", currency: EUR } }`: those with an amount in this currency that is not larger. One without an amount, or in another currency, stays in the Console |
+| `alsoForGood` | `true`: also approvals of what cannot be undone, or only made up for by another action. Without it, they stay in the Console |
+| `questions` | `true`: questions too, with their forms |
 | `secret`, `botToken` and others | [Where the secret lies](secrets.md). Without it, the Runtime waits until an administrator gives the secret in the Console. It is stored encrypted, and nobody can read it back |
+
+`agents` may be empty (`[]`) when people may answer approvals or questions there: then the bot only asks them.
 
 The other fields belong to the chat program, and stand in its guide. When the bot becomes another one, or the channel is taken away, the secrets that were stored for it are deleted, and what waited for the bot of before is not sent.
 
@@ -84,6 +107,8 @@ The page **Channels** (`areas/<area>/channels`) shows each chat program of the a
 **Add a channel** asks which chat program you use, and then, as **Settings** does, opens a box with everything that this one asks for, and the address that its administrator needs. For Slack it shows every right of the app with its reason, and makes the app there with one press. The box says so when the chat program cannot reach this address, such as one inside your network. A secret is typed in and never shown again: afterwards the box says who gave it, and when. Two administrators at the same moment do not write over each other: the second one sees the change of the first. **Remove** takes the channel away, and deletes the secrets of its bot. The links of the people stay, for when the channel comes back.
 
 Events that did not show who sent them are counted under the state. A few after a change of the secret are usual. Many, or some that go on, mean that the bot has another secret here than there, or that somebody tries.
+
+**Approvals and questions there** is a part of the box: **None**, **All of them** or **Up to an amount**, whether also those that cannot be undone, and questions. It holds from the moment when you save it. Whoever has something waiting and is linked gets a card for it then. When you take it back, or only some of it, the cards that may not be answered there any more lead to the Console, and those people get the email after all. The box says it too: a card holds the values of the case, and the chat program keeps it as it keeps every message.
 
 **Test message** sends a sentence to you alone, over the same way as an answer. The bot has to know you first.
 
@@ -111,7 +136,9 @@ Whoever has no role in the area any more, or a closed account, gets no answer fr
 | It refuses one message, or the bot is not in that place any more | That message is given up, and a refusal is a problem of the area |
 | It asks to wait while an answer grows | The step is left out, and the last text still gets there |
 | Somebody deletes the message that grows | The whole answer comes as a new one |
-| A program of the Runtime is stopped, by you or by a failure | Another one, or the next start, goes on, within a minute or so. An answer that was being sent is looked for in the chat program first. Where a chat program cannot say whether it has a message, a person may read one twice: that is better than never |
+| A card cannot be changed after the answer, because the chat program is away | It is changed as soon as it is back. Whoever presses its old button in the meantime reads who has answered, and nothing happens |
+| A card does not get to somebody within two minutes | They get the email |
+| A program of the Runtime is stopped, by you or by a failure | Another one, or the next start, goes on, within a minute or so. An answer that was being sent is looked for in the chat program first. Where a chat program cannot say whether it has a message, as Teams, a person may read one twice: that is better than never. Two cards about the same are answered once: the second one says so when somebody presses it |
 | The database came back from a backup | Nothing that waited in it is sent: the people have the answers already, or have asked again |
 
 The log names channels, areas, numbers and times, and never what somebody wrote. `channels.not_sent` says why a message did not go out, in the word of the chat program. `channels.event_failed` says that an event could not be worked on; it is tried six times. Then the operators hear of it, and whoever asked reads that something went wrong.
@@ -123,6 +150,8 @@ The log names channels, areas, numbers and times, and never what somebody wrote.
 - **An event has to prove where it comes from.** The proof is checked before anything in the event is read. One that is more than five minutes old is refused, because it can be a copy. Whoever sends something wrong hears the same answer as at an address that is not there.
 - **The agent is the same.** What a person writes in a chat goes the same way as in the Console: rights, limits, approvals, [content checks](content-checks.md) and the [record](record.md) hold there too. A channel only carries words.
 - **What is taken back is gone there too.** A growing answer goes through the same [content checks](content-checks.md) as in the Console. What they take back disappears from the message in the chat.
+- **A button is signed.** The Runtime signs each one for one card, one version of it, one answer and one person. Whoever changes a button by hand, or sends one of somebody else, gets nothing done, and the operators have it among the [problems](console.md#problems).
+- **A card is a view.** An answer in a chat goes through the same door as one in the inbox. The Runtime has no other way to say yes, and a card that came too late, twice or from yesterday cannot open one.
 - **What is kept.** A question and an answer are encrypted while they are on their way, and deleted from the tables of the channels as soon as they are through. A question that waits for a link stays encrypted for ten minutes at most. That somebody wrote, and when, stays for 30 days. The conversation itself belongs to the Runtime. [The rows](database.md) say more.
 - **The record of the area** has who was linked and unlinked, when, and by whom.
 
@@ -141,5 +170,7 @@ A chat program is one small file behind the interface `Channel` ([`packages/agen
 | `POST /api/v1/areas/<area>/channels/<channel>/test` | The test message |
 | `GET`, `DELETE /api/v1/areas/<area>/channel-links` | Who is who, and the end of a link |
 | `GET`, `POST`, `DELETE /api/v1/areas/<area>/my-channel-links` | The same for the person who asks |
+
+A chat program that shows cards has `takesCards`, and makes a message of `Message.card`: a title, rows, sentences, and fields that somebody fills in: a text, a choice, several choices, a day or a time. [`cards.ts`](../../packages/agent-runtime/src/channels/cards.ts) decides which card goes out, changes or closes, and takes what is pressed. It asks `Asks` ([`asks.ts`](../../packages/agent-runtime/src/channels/asks.ts)) what stands on it and hands the answer back; the program fills that in from its inbox ([`apps/agent-runtime/src/inbox/cards`](../../apps/agent-runtime/src/inbox/cards/index.ts)). Every change of an approval or a question touches its cards in the same transaction, so none is forgotten.
 
 `MadeUpChannel` (`@nexgile/agent-runtime/channels/testing`) is a chat program that lies in memory and refuses what the real ones refuse. The tests in `packages/agent-runtime/src/channels/__tests__` run against it, and one of them stops programs in the middle of 500 answers.

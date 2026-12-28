@@ -159,7 +159,8 @@ test('among a thousand people, somebody is found by name and by state, in less t
   }
   console.log(`[CHN-1] the page with 1,000 people: ${took.toSorted((a, b) => a - b).join(', ')} ms`)
   expect(took.toSorted((a, b) => a - b)[8]).toBeLessThan(1000)
-  await expect(rows(page, ALL)).toContainText('60 of 61')
+  // other tests of this installation may have people there too
+  await expect(rows(page, ALL)).toContainText(/60 of \d\d(?!\d)/)
   await expect(rows(page, WHO).first()).toContainText('person.1000')
   const search = region(page, WHO).getByRole('searchbox', { name: 'Name or address' })
   await search.fill(' PERSON.0007 ')

@@ -42,7 +42,7 @@ export const Now = z.object({
   /** There are more changes than these. */
   isCut: z.boolean(),
 })
-type Now = z.input<typeof Now>
+export type Now = z.input<typeof Now>
 
 const kept = new WeakMap<Runtime, Map<string, { at: Date; answer: Promise<LookedAgain | null> }>>()
 
@@ -62,8 +62,8 @@ function lookOnce(runtime: Runtime, areaId: string, approvalId: string): { at: D
   return look
 }
 
-/** For somebody who sees the values of this approval. */
-export async function whatIsNow(runtime: Runtime, areaId: string, { id, runId }: { id: string; runId: string }, person: PersonInArea): Promise<Now | null> {
+/** For somebody who sees the values of this approval. `keepsSigns`: as in `approvalView`. */
+export async function whatIsNow(runtime: Runtime, areaId: string, { id, runId }: { id: string; runId: string }, person: PersonInArea, { keepsSigns = false }: { keepsSigns?: boolean } = {}): Promise<Now | null> {
   const { at, answer } = lookOnce(runtime, areaId, id)
   const looked = await answer
   if (looked === null) return null
@@ -78,7 +78,7 @@ export async function whatIsNow(runtime: Runtime, areaId: string, { id, runId }:
     bytes += JSON.stringify([before, now]).length
     return bytes > MOST_BYTES ? { ...all, values: 'too_large' } : { ...all, values: 'shown', ...(before === undefined ? {} : { before }), ...(now === undefined ? {} : { now }) }
   })
-  const caseId = holdsSigns(changes) ? await caseForDecider(runtime, areaId, id, person) : null
+  const caseId = !keepsSigns && holdsSigns(changes) ? await caseForDecider(runtime, areaId, id, person) : null
   const { view: shown } = caseId === null ? { view: changes } : await withTrueValues(runtime, { area: areaId, caseId }, changes)
   return { kind: 'changed', why: null, at, changes: shown, isCut: looked.changes.length > MOST_SHOWN }
 }

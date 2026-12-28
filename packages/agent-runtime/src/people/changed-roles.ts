@@ -2,7 +2,7 @@
  * People come and go while something waits: they leave the company, change their job, or get a role because the operators have looked for
  * somebody. Who can answer now hears that it waits, and the operators hear when too few are left. Nobody hears the same twice.
  */
-import { addManyNotices, giveQuestionTo, listEverybody, listOpenAsked, rolesMark, type AreaTx, type NewNotice, type PersonInArea, type OpenAsked } from '../store/index.ts'
+import { addManyNotices, giveQuestionTo, listEverybody, listOpenAsked, rolesMark, touchAllCards, type AreaTx, type NewNotice, type PersonInArea, type OpenAsked } from '../store/index.ts'
 import { askedOf, askedOfQuestion, insideNeeded } from './change.ts'
 import { OPERATOR_ROLE } from './deps.ts'
 import { TESTER_ROLE } from './testers.ts'
@@ -20,7 +20,10 @@ export async function lookAtRoles(tx: AreaTx, before: RolesSeen | undefined, now
   // read first: who changes after it is seen in the next round
   const mark = await rolesMark(tx)
   const isAsBefore = before?.mark === mark
-  if (!isAsBefore || !before.isSure) await tellWhoCan(tx, now)
+  if (!isAsBefore || !before.isSure) {
+    await tellWhoCan(tx, now)
+    await touchAllCards(tx)
+  }
   return { mark, isSure: isAsBefore }
 }
 

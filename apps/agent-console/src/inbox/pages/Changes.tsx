@@ -1,9 +1,8 @@
 /** What is different from the request before, which somebody refused or which the run took back: the old value beside the new one. */
+import { type Fields, insideOf, type Money, moneyIn, nameOf, NO_FIELDS, wayOf } from '@nexgile/agent-spec/values'
 import type { Times } from '../../runs/times.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
-import { moneyIn, type Money } from '../money.ts'
-import { insideOf, nameOf, NO_FIELDS, wayOf, type Fields } from '../rows.ts'
 import { toolName, type Approval } from '../words.ts'
 import { Section } from './parts.tsx'
 import { OutsideBox, Values } from './Values.tsx'

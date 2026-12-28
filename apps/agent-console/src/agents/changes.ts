@@ -2,9 +2,9 @@
  * What a release does that another one does not, in the words of the reader. `describeChanges` (docs/agents/changes.md) says what is
  * different, with a key; `agents.change.<key>` is its name, and a test goes through all keys of `CHANGE_KEYS`.
  */
+import { moneyIn } from '@nexgile/agent-spec/values'
 import type { Answer } from '../api/client.ts'
 import { keyNamed, type TextKey, type Texts } from '../i18n/index.ts'
-import { moneyIn } from '../inbox/money.ts'
 import { roleName } from '../inbox/words.ts'
 import { visible } from '../ui/outside.ts'
 import { durationText } from './duration.ts'

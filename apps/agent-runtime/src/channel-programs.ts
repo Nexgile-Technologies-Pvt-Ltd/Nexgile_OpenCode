@@ -2,13 +2,14 @@
  * The chat programs in which the agents of an area answer (CHN-2 to CHN-4): what the settings say of each, which secrets its bot has, and how both
  * become a `Channel`. Whoever adds one writes an entry of `PROGRAMS` here and its form in the Console. docs/agents/channels.md is the page.
  */
-import { IdSchema } from '@nexgile/agent-spec/schema'
+import { CurrencySchema, IdSchema, PositiveDecimalSchema } from '@nexgile/agent-spec/schema'
 import type { Channel, RawEvent } from '@nexgile/agent-runtime/channels'
 import { appFile as slackAppFile, greets, makeAppAddress, RIGHTS, SlackChannel, type SlackApp } from '@nexgile/agent-runtime/channels/slack'
 import { appFile, readCertificate, TeamsChannel } from '@nexgile/agent-runtime/channels/teams'
 import type { Fetch, OpenSocket } from '@nexgile/agent-runtime/http'
 import { type SecretPlace, secretPlace } from '@nexgile/agent-runtime/secrets'
 import { z } from 'zod'
+import { type AnswersThere, asksThere } from './inbox/cards/settings.ts'
 
 const GUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 /** `acme.onmicrosoft.com` */
@@ -17,14 +18,19 @@ const MOST_AGENTS = 50
 
 /** What the settings say of every chat program. */
 const common = {
-  /** `refunds.helpdesk`: the package and the agent in it. With more than one, the bot asks who should answer. */
+  /** `refunds.helpdesk`: the package and the agent in it. With more than one, the bot asks who should answer. None: people only answer there what they are asked. */
   agents: z
     .array(z.string().refine((id) => id.split('.').length === 2 && id.split('.').every((part) => IdSchema.safeParse(part).success), 'is no agent: write the package and the agent in it, such as "refunds.helpdesk"'))
-    .refine((ids) => ids.length > 0, 'names no agent')
     .max(MOST_AGENTS)
     .refine((ids) => new Set(ids).size === ids.length, 'has the same agent twice'),
   /** Also in channels, that many people read, and not only in chats. */
   inChannels: z.boolean().default(false),
+  /** Which approvals people may answer there: `none`, `all`, or `{ "upTo": { "value": "500.00", "currency": "EUR" } }` */
+  approvals: z.union([z.enum(['none', 'all']), z.strictObject({ upTo: z.strictObject({ value: PositiveDecimalSchema, currency: CurrencySchema }) })], { error: 'is not "none", "all" or the most that an approval may be about, such as { "upTo": { "value": "500.00", "currency": "EUR" } }' }).default('none'),
+  /** Also those of what cannot be undone. */
+  alsoForGood: z.boolean().default(false),
+  /** Questions too, with their forms. */
+  questions: z.boolean().default(false),
   /** Only for tests: where a made-up copy answers. The host of the chat program is the first part of the path there. */
   madeUp: z.string().max(500).refine((text) => {
     const url = URL.parse(text)
@@ -33,11 +39,13 @@ const common = {
 }
 /** Without it, an administrator gives the secret on the page of the channel. */
 const place = secretPlace.optional()
+const isForSomething = (settings: AnswersThere & { agents: string[] }): boolean => settings.agents.length > 0 || asksThere(settings)
+const FOR_NOTHING = { path: ['agents'], message: 'names no agent, and people may answer no approval and no question there either' }
 const colour = z.string().toLowerCase().regex(/^#[0-9a-f]{6}$/, 'is no colour such as "#00857a"').optional()
 const line = (most: number) => z.string().trim().min(1, 'is empty').max(most).refine((text) => !/[\p{Cc}\p{Cf}]/u.test(text), 'has a sign in it that nobody can see')
 
 /** What every program has, whatever stands beside it. */
-export type ChannelSettings = { agents: string[]; inChannels: boolean; madeUp?: string | undefined } & Record<string, unknown>
+export type ChannelSettings = { agents: string[]; inChannels: boolean; madeUp?: string | undefined } & AnswersThere & Record<string, unknown>
 
 export interface ChannelSecret {
   /** Why this value cannot be right, or null. The words follow the name of the field, and hold nothing of the value. */
@@ -99,7 +107,7 @@ const teams = z.strictObject({
   colour,
   secret: place,
   certificate: place,
-})
+}).refine(isForSomething, FOR_NOTHING)
 type Teams = z.output<typeof teams>
 
 /** The colour of the Console, on which white letters can be read. */
@@ -149,7 +157,7 @@ const slack = z.strictObject({
   botToken: place,
   signingSecret: place,
   appToken: place,
-})
+}).refine(isForSomething, FOR_NOTHING)
 type Slack = z.output<typeof slack>
 
 const asSlackApp = ({ name, command, colour, overSocket }: Slack, { events }: AppAbout): SlackApp => ({ name, command, colour: colour ?? OUR_COLOUR, address: overSocket ? null : events })

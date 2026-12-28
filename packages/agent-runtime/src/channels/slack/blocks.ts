@@ -6,7 +6,9 @@
  * Read on 28 December 2026: https://docs.slack.dev/reference/block-kit/blocks, .../blocks/markdown-block and
  * https://docs.slack.dev/messaging/formatting-message-text
  */
-import type { Button, HomePage, Message } from '../channel.ts'
+import { createHash } from 'node:crypto'
+import { fieldId } from '../calls.ts'
+import type { AskCard, Button, CardField, HomePage, Message } from '../channel.ts'
 import { addressIn, elsewhere, markdownLinks, namedIn, plainText } from '../markdown.ts'
 import { say, type Words } from '../words.ts'
 
@@ -61,11 +63,54 @@ function listed(text: string, sources: NonNullable<Message['sources']>): Piece[]
 
 const buttonsOf = (buttons: readonly Button[], id?: string): Block[] => buttons.length === 0 ? [] : [{
   type: 'actions', ...(id !== undefined && { block_id: id }),
-  elements: buttons.slice(0, MOST_BUTTONS).map((button, i) => ({ type: 'button', action_id: `${'link' in button ? 'open' : 'choose'}:${i}`, text: { type: 'plain_text', text: shortened(button.label, LONGEST_LABEL), emoji: false }, ...('link' in button ? { url: button.link } : { value: button.choice }) })),
+  elements: buttons.slice(0, MOST_BUTTONS).map((button, i) => ({ type: 'button', action_id: `${'link' in button ? 'open' : 'choose'}:${i}`, text: { type: 'plain_text', text: shortened(button.label, LONGEST_LABEL), emoji: false }, ...('link' in button ? { url: button.link } : { value: button.choice }), ...(button.isMain && { style: 'primary' }) })),
 }]
 
+/** Slack takes no option without a name, and none that is longer. */
+const LONGEST_OPTION = 75
+/** `checkboxes` shows ten of them, and a list to choose from a hundred. */
+const MOST_BOXES = 10
+
+function elementOf(field: CardField): object {
+  const { name, value = '' } = field
+  const id = { action_id: fieldId(name) }
+  switch (field.kind) {
+    case 'text': return { type: 'plain_text_input', ...id, max_length: Math.min(field.longest, 3000), ...(field.isLong && { multiline: true }), ...(value !== '' && { initial_value: value }) }
+    case 'date': return { type: 'datepicker', ...id, ...(value !== '' && { initial_date: value }) }
+    case 'time': return { type: 'timepicker', ...id, ...(value !== '' && { initial_time: value }) }
+    default: {
+      const options = field.options.map((option) => ({ text: { type: 'plain_text', text: shortened(option.label, LONGEST_OPTION) || '…', emoji: false }, value: option.value }))
+      const chosen = new Set(value.split(','))
+      const first = options.filter((option) => chosen.has(option.value))
+      if (field.kind === 'choice') return { type: 'static_select', ...id, options, ...(first[0] && { initial_option: first[0] }) }
+      return { type: options.length <= MOST_BOXES ? 'checkboxes' : 'multi_static_select', ...id, options, ...(first.length > 0 && { initial_options: first }) }
+    }
+  }
+}
+
+/** "If a message or view is updated, use a new block_id": otherwise what somebody has typed before stands in it, and not what is given here. */
+function inputOf(field: CardField, salt: string): Block {
+  const digest = createHash('sha256').update(JSON.stringify([field, salt])).digest('hex').slice(0, 12)
+  return { type: 'input', block_id: `${fieldId(field.name)}:${digest}`, label: { type: 'plain_text', text: field.label, emoji: false }, ...(field.hint !== undefined && { hint: { type: 'plain_text', text: field.hint, emoji: false } }), optional: !field.isRequired, element: elementOf(field) }
+}
+
+function askBlocks({ title, asked, text, rows, notes, problem, fields }: AskCard, buttons: readonly Button[], id: string): Block[] {
+  return [
+    title.length <= LONGEST_NAME ? heading(title) : rich([words(title, { bold: true })]),
+    ...(asked === null ? [] : [small(asked)]),
+    ...(text === undefined ? [] : [rich([words(text)])]),
+    // the message is found again by this one, also when it says nothing
+    rich(rows.length === 0 ? [words(' ')] : rows.flatMap(({ name, value }, i) => [words(`${i > 0 ? '\n' : ''}${name}: `, { bold: true }), words(value || '…')]), id),
+    ...(notes.length === 0 ? [] : [small(notes.join(' · '))]),
+    ...(problem === undefined ? [] : [{ type: 'rich_text', elements: [{ type: 'rich_text_quote', elements: [words(problem, { bold: true })] }] }]),
+    ...fields.map((field) => inputOf(field, problem ?? '')),
+    ...buttonsOf(buttons),
+  ]
+}
+
 /** `id`: a block has it, so that the message can be found again. A Markdown block keeps none. */
-export function blocksOf({ text, agent, sources = [], buttons = [] }: Message, id: string): Block[] {
+export function blocksOf({ text, agent, sources = [], buttons = [], card }: Message, id: string): Block[] {
+  if (card) return askBlocks(card, buttons, id)
   if (agent === undefined) return [rich([words(plainText(text) || '…')], id), ...buttonsOf(buttons)]
   const rests = listed(text, sources)
   return [...(text.trim() === '' ? [] : [{ type: 'markdown', text: markdownOf(text) }]), ...(rests.length > 0 ? [rich(rests)] : []), small(agent, id), ...buttonsOf(buttons)]
