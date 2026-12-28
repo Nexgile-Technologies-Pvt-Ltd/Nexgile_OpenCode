@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { OVER, type Followed } from '../../runs/follow.ts'
-import { nameOfRun } from '../../runs/name.ts'
+import { caseInWords } from '../../runs/name.ts'
 import { StateMark } from '../../runs/pages/StateMark.tsx'
 import { StoryView } from '../../runs/pages/StoryView.tsx'
 import { useRunEvents } from '../../runs/pages/useRunEvents.ts'
@@ -14,14 +14,14 @@ import type { Times } from '../../runs/times.ts'
 import { toldSentence } from '../../runs/budget.ts'
 import { waitSentences } from '../../runs/waits.ts'
 import { workPath } from '../../state/address.ts'
-import { useAnswer, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
-import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page, Waiting } from '../../ui/Page.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
 import type { WorkPageProps } from '../work-pages.ts'
+import { ToCases } from './ToCases.tsx'
 
 type Run = Answer<'runs.get'>
 const EVERY_MS = 3000
@@ -29,6 +29,7 @@ const EVERY_MS = 3000
 export function OneCase({ area, me, id }: Pick<WorkPageProps, 'area' | 'me'> & { id: string }) {
   const texts = useTexts()
   const { t } = texts
+  const { address } = useConsole()
   const [isOver, setOver] = useState(false)
   const known = useAnswer('runs.get', { params: { area: area.id, run: id } }, isOver ? {} : { every: EVERY_MS })
   const [followed] = useRunEvents(area.id, id)
@@ -39,6 +40,11 @@ export function OneCase({ area, me, id }: Pick<WorkPageProps, 'area' | 'me'> & {
   useEffect(() => {
     if (followed.state !== null) void refresh()
   }, [followed.state])
+  // an answer in a conversation is no case: the conversation says more about it
+  const conversation = run?.conversation ?? null
+  useEffect(() => {
+    if (conversation !== null) address.go(workPath(area.id, 'chat', conversation), { replace: true })
+  }, [conversation])
   const times = useTimes(run?.createdAt, run?.lastEventAt ?? run?.endedAt ?? run?.createdAt)
   // it goes on by itself: a person who listens hears when somebody has to do something, and how it ended
   const forPeople = run?.waitsFor.filter(({ about }) => about === 'approval' || about === 'question') ?? []
@@ -49,15 +55,11 @@ export function OneCase({ area, me, id }: Pick<WorkPageProps, 'area' | 'me'> & {
   useHeard(() => (run ? heard() : null), { when: [run?.state, ...forPeople.map(({ id: one }) => one)].join(' '), isAside: true })
   return (
     <Page
-      title={run ? visible(nameOfRun(run)) : t('work.cases.one')}
+      title={run && conversation === null ? visible(caseInWords(t, run, run.workflow.startsWith('chat:'))) : t('work.cases.one')}
       known={known}
-      above={
-        <Link to={workPath(area.id, 'cases')} className="mb-2 inline-flex min-h-9 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">
-          {t('work.cases.all')}
-        </Link>
-      }
+      above={<ToCases area={area.id} />}
     >
-      {run && (
+      {run && conversation === null && (
         <div className="max-w-3xl space-y-4">
           <div className="space-y-1 text-label">
             <StateMark state={run.state} />

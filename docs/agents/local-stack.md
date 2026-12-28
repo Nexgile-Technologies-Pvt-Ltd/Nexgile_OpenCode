@@ -61,7 +61,7 @@ At each start the command writes the Runtime's settings to `infra/.data/agents-r
 
 | Area | administrator | operator | builder | approver | auditor | Other roles |
 | --- | --- | --- | --- | --- | --- | --- |
-| `finance` | `owner@acme.test`, `admin@acme.test` | `admin@acme.test` | `editor@acme.test`, `member@acme.test` | `owner@acme.test`, `admin@acme.test` | `viewer@acme.test` | `finance-lead`: `owner@acme.test`. `finance-head`: `admin@acme.test`. `employee`: everybody except `admin@acme.test` |
+| `finance` | `owner@acme.test`, `admin@acme.test` | `admin@acme.test` | `editor@acme.test` | `owner@acme.test`, `admin@acme.test` | `viewer@acme.test` | `finance-lead`: `owner@acme.test`. `finance-head`: `admin@acme.test`. `employee`: everybody except `admin@acme.test`. `member@acme.test` has only this one |
 | `support` | `owner@globex.test` | `owner@globex.test` | `member@globex.test` | `owner@globex.test` | `viewer@globex.test` | none |
 
 To sign in, open the console at http://127.0.0.1:5182 and pick a person. The Runtime sends the browser to the sign-in page on port 4153 and takes the person back with the roles of the table. The console's address is the `address` of the Runtime's settings, so links in emails lead there, and a change that a page of another address sends is refused. A person of one area gets 404 for the other area. The settings name the client of the sign-in as that one prints it at its start, and its secret reaches the Runtime through the environment of its process, not through the file.

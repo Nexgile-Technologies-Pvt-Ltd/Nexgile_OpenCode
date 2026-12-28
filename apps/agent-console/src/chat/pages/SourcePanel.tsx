@@ -44,7 +44,7 @@ function Beside({ onClose, ...rest }: Omit<SourcePanelProps, 'isBeside'>) {
       onKeyDown={(event) => {
         if (event.key === 'Escape') onClose()
       }}
-      className="sticky top-16 flex max-h-[calc(100dvh-5rem)] min-w-0 flex-col rounded-xl border border-subtle bg-paper"
+      className="sticky top-16 flex max-h-[calc(100dvh-5rem)] min-w-0 flex-col self-start rounded-xl border border-subtle bg-paper"
     >
       <Head id={id} heading={heading} title={title} number={rest.source.number} onClose={onClose} />
       <Body {...rest} />
@@ -164,6 +164,9 @@ function ToWeb({ url }: { url: URL }) {
   )
 }
 
+/** A version that nobody has written, but a program has worked out from the text, says nothing to a person. */
+const isForPeople = (version: string): boolean => !/^[0-9a-f]{12,}$/i.test(version)
+
 /** A document in another system, or in the package of the agent. Whether the person may open it there, that system decides. */
 function Elsewhere({ area, conversation, source, document, times }: { area: string; conversation: string; source: Part<'source'>; document: NonNullable<Part<'source'>['document']>; times: Times }) {
   const { t } = useTexts()
@@ -173,9 +176,8 @@ function Elsewhere({ area, conversation, source, document, times }: { area: stri
   const texts = data?.documents.find(({ address }) => address === document.address)?.texts ?? []
   return (
     <Scrolls>
-      <p className="break-words text-secondary">
-        {t('chat.source.version', { version: visible(document.version) })}
-        {document.changedAt !== null && ` · ${t('chat.tool.changed', { at: times.moment(document.changedAt) })}`}
+      <p className="break-words text-secondary empty:hidden">
+        {[isForPeople(document.version) && t('chat.source.version', { version: visible(document.version) }), document.changedAt !== null && t('chat.tool.changed', { at: times.moment(document.changedAt) })].filter((part) => part !== false).join(' · ')}
       </p>
       {web && (
         <>

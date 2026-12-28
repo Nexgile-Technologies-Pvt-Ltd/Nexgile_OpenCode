@@ -10,7 +10,7 @@ import { Until } from '../../inbox/pages/parts.tsx'
 import { deedOf } from '../../inbox/words.ts'
 import { Inbox } from '../../pages/Inbox.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
-import { nameOfRun } from '../../runs/name.ts'
+import { caseInWords, nameOfRun } from '../../runs/name.ts'
 import { StateMark } from '../../runs/pages/StateMark.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { Waits } from '../../runs/pages/Waits.tsx'
@@ -27,6 +27,7 @@ import { KnownPart, Page } from '../../ui/Page.tsx'
 import type { WorkPageProps } from '../work-pages.ts'
 import { Main } from '../WorkFrame.tsx'
 import { OneCase } from './OneCase.tsx'
+import { ToCases } from './ToCases.tsx'
 
 const EVERY_MS = 5000
 /** So many requests stand above the cases, and the rest behind a link. */
@@ -44,7 +45,12 @@ export function Cases({ area, me, rest }: WorkPageProps) {
   const page = (): React.ReactNode => {
     if (first === undefined) return <AllCases area={area} />
     // results that nobody knows are for those who look after the area
-    if (first === 'asked' && more.length <= 1 && more[0] !== 'unknown') return <Inbox area={area} me={me} rest={more} />
+    if (first === 'asked' && more.length <= 1 && more[0] !== 'unknown') return (
+        <>
+          <ToCases area={area.id} />
+          <Inbox area={area} me={me} rest={more} />
+        </>
+      )
     return more.length > 0 ? <NoSuchPage /> : <OneCase key={first} area={area} me={me} id={first} />
   }
   return <Main>{page()}</Main>
@@ -90,7 +96,7 @@ function ForYou({ area }: { area: AreaOfMe }) {
               {deedOf(texts, entry)}
             </Link>
             <p id={`${id}-${entry.id}`} className="text-label break-words text-secondary">
-              <bdi>{visible(nameOfRun(entry))}</bdi> · <Until until={entry.until} times={times} now={now} />
+              <bdi>{visible(caseInWords(t, entry, entry.isTalk))}</bdi> · <Until until={entry.until} times={times} now={now} />
             </p>
           </li>
         ))}
@@ -98,7 +104,7 @@ function ForYou({ area }: { area: AreaOfMe }) {
       {(entries.length > FIRST || data?.next != null) && (
         <p className="mt-2 text-label">
           <Link to={workPath(area.id, 'cases', 'asked')} className="underline underline-offset-2">
-            {t('work.cases.forYou.all')}
+            {t('inbox.all')}
           </Link>
         </p>
       )}

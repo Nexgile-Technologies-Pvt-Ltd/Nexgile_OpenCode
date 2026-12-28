@@ -1,0 +1,374 @@
+/** The page for employees (#1986): an agent to choose, a conversation with its sources and files, and the own conversations, with the real Runtime. */
+import type { Locator, Page } from '@playwright/test'
+import { expectAccessible } from './support/axe.ts'
+import { expect, test } from './support/bench.ts'
+import { heardOn, listen } from './support/heard.ts'
+import { atWork, fits, heightOf, leadsOnlyToWork, PHOTO, WIDTHS } from './support/work.ts'
+
+const main = (page: Page): Locator => page.getByRole('main')
+const field = (page: Page): Locator => page.getByRole('textbox', { name: /^(Write to|An .* schreiben)/ })
+const messages = (page: Page): Locator => main(page).getByRole('list', { name: /^(Messages|Nachrichten)$/ })
+const ENDS = 'We are open until six.'
+async function say(page: Page, text: string): Promise<void> {
+  await field(page).fill(text)
+  await field(page).press('Enter')
+  await expect(field(page)).toHaveValue('')
+}
+const looksRight = async (page: Page): Promise<void> => {
+  await fits(page)
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+}
+
+for (const width of WIDTHS) {
+  test(`the normal way at ${width} pixels: a question in two presses, its source, a photo, and a thumb down with a reason`, async ({ bench, browser }) => {
+    const context = await browser.newContext({ viewport: { width, height: heightOf(width) }, locale: 'en-GB', ...(width < 600 && { hasTouch: true, isMobile: true }) })
+    await listen(context)
+    const { page, get } = await atWork(bench, context, { area: width < 600 ? 'desk-two' : 'desk-one' })
+    // whoever has only roles that a package names lands here, with one agent at once
+    await expect(page).toHaveURL(/\/work\/desk-(one|two)\/chat$/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Refunds' })).toBeVisible()
+    await expect(main(page)).toContainText('Answers questions about invoices and returns, and books refunds.')
+    await expect(main(page)).toContainText('runs these pages. What you write goes to the agent and to the language model that it works with. Conversations are kept for 30 days after the last message. You can delete them before. Nobody but you reads what you write here.')
+    // the keyboard of a phone would hide half of the page
+    if (width > 600) await expect(field(page)).toBeFocused()
+    await looksRight(page)
+    await leadsOnlyToWork(page, bench)
+
+    await main(page).getByRole('button', { name: 'What are the rules?' }).click()
+    await expect(field(page)).toBeFocused()
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/)
+    const answer = messages(page).getByRole('listitem').filter({ hasText: 'Within 30 days.' }).first()
+    await expect(answer.locator('strong')).toHaveText('Within 30 days.')
+    await expect(answer.getByRole('listitem')).toHaveText(['A lamp comes back.', 'Money goes back.'])
+    // whoever does not see it hears it once
+    await expect.poll(async () => (await heardOn(page)).filter(({ text }) => text.includes('Within 30 days.')).length).toBe(1)
+    await looksRight(page)
+
+    // the source opens beside the text, or over it where there is no room, at the place that the agent has read
+    const mark = answer.getByRole('button', { name: /Source 1.*Returns and refunds/ })
+    await mark.click()
+    const source = width >= 1280 ? page.getByRole('complementary', { name: 'Returns and refunds' }) : page.getByRole('dialog', { name: 'Returns and refunds' })
+    await expect(source).toContainText('A lamp can be returned within 30 days.')
+    await fits(page)
+    await expectAccessible(page)
+    await page.keyboard.press('Escape')
+    await expect(source).toHaveCount(0)
+    await expect(mark).toBeFocused()
+
+    // a photo, as a phone sends it
+    await page.locator('input[type=file]').setInputFiles({ name: 'lamp.png', mimeType: 'image/png', buffer: PHOTO })
+    const files = page.getByRole('group', { name: 'Files for this message' }).or(page.getByRole('list', { name: 'Files for this message' }))
+    await expect(files.first()).toContainText('lamp.png')
+    await field(page).fill('This is how it came.')
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(messages(page).getByText(ENDS)).toBeVisible()
+    await expect(messages(page)).toContainText('lamp.png')
+    await expect(files).toHaveCount(0)
+
+    const last = messages(page).getByRole('listitem').filter({ hasText: ENDS }).last()
+    await last.getByRole('button', { name: 'This answer is not good' }).click()
+    await expect(last.getByRole('button', { name: 'This answer is not good' })).toHaveAttribute('aria-pressed', 'true')
+    const why = last.getByRole('textbox', { name: /^What was wrong/ })
+    // the thumb counts already, so the keyboard stays with it
+    await expect(last.getByRole('button', { name: 'This answer is not good' })).toBeFocused()
+    await why.fill('It did not look at the photo')
+    await expectAccessible(page)
+    await why.press('Enter')
+    await expect(why).toHaveCount(0)
+    await expect(last.getByRole('button', { name: 'Say why' })).toBeFocused()
+    // it stands there as what a person said, with the run that it is about
+    const id = page.url().split('/').at(-1)!
+    const { messages: said } = await get(`conversations/${id}/messages`)
+    const marked = said.find((one: { turn: number; role: string }) => one.role === 'agent' && one.turn === 2)
+    expect(marked.mark).toBe('bad')
+    expect(await get(`runs/${marked.run}/quality`)).toMatchObject({ marks: [{ good: false, why: 'It did not look at the photo', isMine: true }] })
+    // whoever looks after the quality sees the thumb and its run. The words belong to the conversation, which is not theirs
+    const auditor = await browser.newContext()
+    const area = width < 600 ? 'desk-two' : 'desk-one'
+    await bench.signInAs(auditor, 'Audrey', { [area]: ['auditor'] })
+    const scores = await (await auditor.request.get(`${bench.address}/api/v1/areas/${area}/runs/${marked.run}/quality`)).json()
+    expect(scores.marks).toMatchObject([{ good: false, why: null, isMine: false }])
+    await auditor.close()
+    await fits(page)
+    await context.close()
+  })
+}
+
+test('several agents: the person chooses first, with the question that stands at one of them, and none leads into the Console', async ({ bench, context }) => {
+  const { page, get } = await atWork(bench, context, { area: 'desk-three', isTwo: true, withForms: true })
+  await expect(page.getByRole('heading', { level: 1, name: 'What do you need?' })).toBeVisible()
+  await expect(main(page).getByRole('link', { name: 'Letters' })).toBeVisible()
+  await expectAccessible(page)
+  await main(page).getByRole('link', { name: 'Has the invoice inv-1001 been paid?' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Refunds' })).toBeVisible()
+  await expect(field(page)).toHaveValue('Has the invoice inv-1001 been paid?')
+  await field(page).press('Enter')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  // the other one, from the list beside it
+  await page.getByRole('navigation', { name: 'My conversations' }).getByRole('link', { name: 'Letters' }).click()
+  await say(page, 'Dear customer')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  expect((await get('conversations')).conversations.map(({ agent }: { agent: string }) => agent)).toEqual(['letters', 'refunds'])
+
+  // everything that can be reached from here is a page for employees
+  const [seen, open] = [new Set<string>(), await leadsOnlyToWork(page, bench)]
+  while (open.length > 0) {
+    const path = open.pop()!
+    if (seen.has(path)) continue
+    seen.add(path)
+    await page.goto(`${bench.address}/${path}`)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(main(page)).not.toContainText(/There is no such page|Console|operator/)
+    open.push(...(await leadsOnlyToWork(page, bench)))
+  }
+  expect([...seen].map((path) => path.split('/')[2])).toEqual(expect.arrayContaining(['chat', 'forms', 'cases']))
+})
+
+test('an address of the Console leads whoever works here to the same thing, and what they may not see says nothing about itself', async ({ bench, context, browser }) => {
+  const { page } = await atWork(bench, context, { area: 'desk-three', isTwo: true, withForms: true })
+  for (const [from, to] of [['', 'chat'], ['/runs?state=done', 'cases?state=done'], ['/starts', 'forms'], ['/inbox', 'cases/asked']] as const) {
+    await page.goto(`${bench.address}/areas/desk-three${from}`)
+    await expect(page).toHaveURL(`${bench.address}/work/desk-three/${to}`)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  }
+  for (const path of ['areas/desk-three/agents', 'areas/desk-three/overview', 'work/desk-four/chat', 'work/nowhere/chat', 'work/desk-three/agents']) {
+    await page.goto(`${bench.address}/${path}`)
+    await expect(main(page)).toContainText('There is no such page')
+  }
+  // an operator begins in the Console, and has a way here
+  const olga = await browser.newContext({ locale: 'en-GB' })
+  await bench.signInAs(olga, 'Olga', { 'desk-three': ['operator', 'employee'] })
+  const theirs = await olga.newPage()
+  await theirs.goto(`${bench.address}/`)
+  await expect(theirs).toHaveURL(/\/areas\/desk-three\/overview$/)
+  await theirs.getByRole('link', { name: 'Page for employees' }).click()
+  await expect(theirs.getByRole('heading', { level: 1, name: 'What do you need?' })).toBeVisible()
+  await olga.close()
+})
+
+test('no agent: a sentence says whom to ask. Nothing of the kind in an area where the part is switched off', async ({ bench, browser }) => {
+  const context = await browser.newContext({ locale: 'en-GB' })
+  const { page } = await atWork(bench, context, { area: 'desk-four', roles: ['visitor'] })
+  await expect(page.getByRole('heading', { level: 1, name: 'There is no agent for you yet' })).toBeVisible()
+  await expect(main(page)).toContainText('Ask the people who look after Desk-four for one.')
+  await expectAccessible(page)
+  await context.close()
+
+  const other = await browser.newContext({ locale: 'en-GB' })
+  await bench.signInAs(other, 'Emma', { purchasing: ['employee'] })
+  const theirs = await other.newPage()
+  await theirs.goto(`${bench.address}/`)
+  await expect(theirs).toHaveURL(/\/areas\/purchasing\/inbox$/)
+  await theirs.goto(`${bench.address}/work/purchasing/chat`)
+  await expect(main(theirs)).toContainText('There is no such page')
+  await expect(theirs.getByRole('link', { name: 'Page for employees' })).toHaveCount(0)
+  await other.close()
+})
+
+test('files dropped and pasted go along, a table of a spreadsheet stays a text, and a very long text is sent whole or says why not', async ({ bench, context }) => {
+  const { page, get } = await atWork(bench, context, { area: 'desk-two' })
+  await expect(field(page)).toBeFocused()
+  const given = (kind: 'drop' | 'paste', name: string, texts: Record<string, string> = {}) =>
+    field(page).evaluate((one, [kind, name, bytes, texts]) => {
+      const data = new DataTransfer()
+      if (name) data.items.add(new File([Uint8Array.from(atob(bytes), (sign) => sign.charCodeAt(0))], name, { type: 'image/png' }))
+      for (const [type, text] of Object.entries(texts)) data.setData(type, text)
+      if (kind === 'paste') return one.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+      for (const event of ['dragenter', 'dragover', 'drop']) one.dispatchEvent(new DragEvent(event, { dataTransfer: data, bubbles: true, cancelable: true }))
+      return true
+    }, [kind, name, PHOTO.toString('base64'), texts] as const)
+  await given('drop', 'dropped.png')
+  await expect(main(page)).toContainText('dropped.png')
+  await given('paste', 'pasted.png')
+  await expect(main(page)).toContainText('pasted.png')
+  // a spreadsheet gives a picture of the cells beside their text
+  expect(await given('paste', 'cells.png', { 'text/plain': 'Number\tAmount\nINV-1\t120.00', 'text/html': '<table><tr><td>Number</td></tr></table>' })).toBe(true)
+  await expect(main(page)).not.toContainText('cells.png')
+  await field(page).fill('Number\tAmount\nINV-1\t120.00')
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  const id = page.url().split('/').at(-1)!
+  const [first] = (await get(`conversations/${id}/messages`)).messages
+  expect(first.parts.find(({ kind }: { kind: string }) => kind === 'text').text).toBe('Number\tAmount\nINV-1\t120.00')
+  expect(JSON.stringify(first.parts)).toMatch(/dropped\.png.*pasted\.png/)
+
+  await field(page).fill('ä'.repeat(50_000))
+  await field(page).press('Enter')
+  // it is kept and shown as it is. Whether an agent may spend so much on one answer, its package says
+  await expect(main(page)).toContainText('This answer would cost more than the agent may spend.')
+  await expect(messages(page).getByText('ä'.repeat(50_000))).toBeAttached()
+  await fits(page)
+  await field(page).fill('x'.repeat(100_001))
+  await field(page).press('Enter')
+  await expect(main(page)).toContainText('This message is too long. 100,000 characters fit.')
+  expect((await field(page).inputValue()).length).toBe(100_001)
+})
+
+test('the own conversations: found by what was said in them, with another name, saved, and deleted, and they are nobody else\'s', async ({ bench, context, browser }) => {
+  const { page, get } = await atWork(bench, context, { area: 'desk-four' })
+  await say(page, 'Where does the green parcel stand?')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  const address = page.url()
+  await page.getByRole('link', { name: 'New conversation' }).click()
+  await expect(field(page)).toBeFocused()
+  await say(page, 'And the chairs?')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+
+  const list = page.getByRole('navigation', { name: 'My conversations' })
+  const talks = list.getByRole('list', { name: 'My conversations' })
+  await expect(talks.getByRole('link')).toHaveText([/And the chairs\?/, /Where does the green parcel stand\?/])
+  await list.getByRole('searchbox', { name: 'Search my conversations' }).fill('PARCEL green')
+  await expect(talks.getByRole('link')).toHaveText([/green parcel/])
+  await talks.getByRole('link').click()
+  await expect(page).toHaveURL(address)
+
+  await page.getByRole('button', { name: 'Rename' }).click()
+  const name = page.getByRole('dialog').getByRole('textbox', { name: 'Name' })
+  await name.fill('<b>Ärger</b> mit 📦 ' + 'Schrank'.repeat(20))
+  await name.press('Enter')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^<b>Ärger<\/b> mit 📦/)
+  await fits(page)
+  await list.getByRole('searchbox').fill('')
+  await expect(talks.getByRole('link').filter({ hasText: '<b>Ärger</b>' })).toBeVisible()
+
+  await page.getByText('Export', { exact: true }).click()
+  const saved = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'To read (Markdown)' }).click()
+  expect((await saved).suggestedFilename()).toMatch(/\.md$/)
+  await page.keyboard.press('Escape')
+
+  // somebody else finds nothing of it, by its address and by a search
+  const others = await browser.newContext({ locale: 'en-GB' })
+  await bench.signInAs(others, 'Tom', { 'desk-four': ['employee', 'operator'] })
+  const theirs = await others.newPage()
+  await theirs.goto(address)
+  await expect(main(theirs)).toContainText('This does not exist, or you may not see it.')
+  await expect(theirs.locator('body')).not.toContainText('parcel')
+  expect((await (await others.request.get(`${bench.address}/api/v1/areas/desk-four/conversations?search=parcel`)).json()).conversations).toEqual([])
+  await others.close()
+
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete it for ever' }).click()
+  await expect(page).toHaveURL(/\/work\/desk-four\/chat$/)
+  await expect(talks.getByRole('link')).toHaveText([/And the chairs\?/])
+  expect((await get('conversations')).conversations).toHaveLength(1)
+})
+
+test('what a model says is a text and nothing else: no script, no picture of another address, and no link', async ({ bench, context }) => {
+  const asked: string[] = []
+  context.on('request', (request) => void (new URL(request.url()).hostname !== '127.0.0.1' && asked.push(request.url())))
+  const { page } = await atWork(bench, context, { area: 'desk-one' })
+  await say(page, 'Say exactly: <img src=x onerror="document.title=1"><script>document.title=2</script> ![a picture](https://tracker.example.com/p.png) [our bank](https://evil.example.com/login) [odd](javascript:document.title=3) | a | b |')
+  const answer = messages(page).getByRole('listitem').last()
+  await expect(answer).toContainText('<script>document.title=2</script>')
+  await expect(answer.locator('img, script')).toHaveCount(0)
+  // a link of a model leads nowhere, and its whole address can be read
+  await expect(answer).toContainText('our bank (https://evil.example.com/login) odd (javascript:document.title=3)')
+  await expect(answer.getByRole('link')).toHaveCount(0)
+  expect(await page.title()).not.toMatch(/^[123]$/)
+  expect(asked).toEqual([])
+})
+
+test('signed out while somebody writes, a line that is gone, and an answer without a stream: the text stays, and nothing is said twice', async ({ bench, context }) => {
+  const { page, get } = await atWork(bench, context, { area: 'desk-five' })
+  await expect(field(page)).toBeFocused()
+  await field(page).fill('Is the shop open?')
+  await context.route(/\/api\//, (route) => route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }))
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
+  await context.unroute(/\/api\//)
+  await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeHidden()
+  await expect(field(page)).toHaveValue('Is the shop open?')
+
+  // the answer to the request gets lost once. The same message counts once
+  let isLost = false
+  await context.route(/\/conversations$/, async (route) => {
+    if (route.request().method() !== 'POST' || isLost) return route.fallback()
+    isLost = true
+    await route.fetch()
+    return route.abort()
+  })
+  // and the network lets no stream through
+  await context.route(/\/events/, (route) => (route.request().headers().accept?.includes('text/event-stream') ? route.fulfill({ status: 502, body: '' }) : route.fallback()))
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  if (!/\/chat\/[0-9a-f-]{36}$/.test(page.url())) {
+    await expect(main(page)).toContainText('No answer came, so it is not known whether this arrived. Send it again: it counts once.')
+    await expect(field(page)).toHaveValue('Is the shop open?')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+  }
+  await expect(messages(page).getByText(ENDS)).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect((await get('conversations')).conversations).toHaveLength(1)
+  expect((await get(`conversations/${page.url().split('/').at(-1)}/messages`)).messages).toHaveLength(2)
+})
+
+test('with the keyboard alone, from signing in to the next question', async ({ bench, context }) => {
+  const { page } = await atWork(bench, context, { area: 'desk-one' })
+  await expect(field(page)).toBeFocused()
+  await page.keyboard.type('What are the rules for returns?')
+  await page.keyboard.press('Enter')
+  const answer = messages(page).getByRole('listitem').filter({ hasText: 'Within 30 days.' }).first()
+  await expect(answer).toBeVisible()
+  await expect(field(page)).toBeFocused()
+  const mark = answer.getByRole('button', { name: /Source 1/ })
+  for (let n = 0; n < 12 && !(await mark.evaluate((one) => one === document.activeElement)); n++) await page.keyboard.press('Shift+Tab')
+  await expect(mark).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('complementary', { name: 'Returns and refunds' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(mark).toBeFocused()
+  await field(page).focus()
+  await page.keyboard.type('One line')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.type('and one more')
+  await expect(field(page)).toHaveValue('One line\nand one more')
+  await page.keyboard.press('Enter')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+})
+
+test('the first word on a slow phone network is there within a second and a half', async ({ bench, browser, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium can be slowed down')
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-GB' })
+  const { page } = await atWork(bench, context, { area: 'desk-two' })
+  await expect(field(page)).toBeFocused()
+  const slow = await context.newCDPSession(page)
+  await slow.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1_600_000 / 8, uploadThroughput: 750_000 / 8 })
+  const took: number[] = []
+  for (let n = 0; n < 5; n++) {
+    await field(page).fill(`Say exactly: Word ${n}.`)
+    const from = performance.now()
+    await field(page).press('Enter')
+    await expect(messages(page).getByText(`Word ${n}.`, { exact: true })).toBeVisible()
+    took.push(performance.now() - from)
+  }
+  console.log(`first word on a slow network: ${took.map(Math.round).join(', ')} ms`)
+  expect(Math.max(...took)).toBeLessThan(1500)
+  await context.close()
+})
+
+test('a thousand conversations: the page is there within a second, and older ones come when they are wanted', async ({ bench, context }) => {
+  const { page } = await atWork(bench, context, { area: 'desk-six' })
+  await say(page, 'The newest one')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  await bench.tell('manyTalks', { conversation: page.url().split('/').at(-1), count: 1000 })
+  const talks = page.getByRole('navigation', { name: 'My conversations' }).getByRole('list', { name: 'My conversations' }).getByRole('link')
+  const took: number[] = []
+  for (let n = 0; n < 5; n++) {
+    await page.goto('about:blank')
+    const from = performance.now()
+    await page.goto(`${bench.address}/work/desk-six/chat`)
+    await expect(talks.nth(39)).toBeVisible()
+    await expect(field(page)).toBeVisible()
+    took.push(performance.now() - from)
+  }
+  console.log(`a thousand conversations: ${took.map(Math.round).join(', ')} ms`)
+  expect(took.toSorted((a, b) => a - b).at(-1)).toBeLessThan(1000)
+  await page.getByRole('button', { name: 'Older conversations' }).click()
+  await expect(talks.nth(79)).toBeVisible()
+})

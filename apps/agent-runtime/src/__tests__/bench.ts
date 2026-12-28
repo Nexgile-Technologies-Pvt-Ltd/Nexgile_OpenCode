@@ -52,7 +52,8 @@ import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation, RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
-import { TALK_AREAS, TalkDesk } from './talk-desk.ts'
+import { manyTalks } from './many-talks.ts'
+import { TALK_AREAS, TalkDesk, WORK_AREAS } from './talk-desk.ts'
 import { FILES as SHOP_FILES, openShopIn, shopWorkflow } from './worker-shop.ts'
 import { DELIVERIES, delivery } from './yardly-things.ts'
 
@@ -320,15 +321,16 @@ const [MANY_SERVICES, WITHOUT_PAGE] = ['windmill', 'creamery']
 const servicesIn = (area: string): string => (area === MANY_SERVICES ? Array.from({ length: 999 }, (_, at) => `      service-${at + 1}: { kind: http, settings: { url: 'https://service-${at + 1}.example.com', sign_in: none } }\n`).join('') : '')
 // and those of the conversations (#1985), with a help desk whose model does what the message says
 const desk = new TalkDesk()
-BOOKING_AREAS.push(...TALK_AREAS)
+BOOKING_AREAS.push(...TALK_AREAS, ...WORK_AREAS)
+const WITH_DESK = [...TALK_AREAS, ...WORK_AREAS]
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(TALK_AREAS.includes(area) ? ['chat', 'files'] : []), ...(Object.hasOwn(TEAMS_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(KEPT_AREAS.includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) ? ['settings'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
+const partsIn = (area: string): string[] => [...(WITH_DESK.includes(area) ? ['chat', 'files'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(TEAMS_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(KEPT_AREAS.includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) ? ['settings'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${HTTP_AREAS.includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${TEAMS_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${TALK_AREAS.includes(id) ? desk.world.origin : bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${servicesIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${HTTP_AREAS.includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${TEAMS_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${servicesIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -349,7 +351,7 @@ const CLINIC = `  clinic:
 const withBookings = (text: string): string =>
   `${text
     .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n${desk.connection}${MODEL_CONNECTIONS}`)
-    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n${THOUSAND_PROVIDERS}$&${BOOKING_AREAS.map((id) => TALK_AREAS.includes(id) ? `    ${id}: ${desk.models()}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}network: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
+    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n${THOUSAND_PROVIDERS}$&${BOOKING_AREAS.map((id) => WITH_DESK.includes(id) ? `    ${id}: ${desk.models()}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}network: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
 
 /** What `starts` adds for a workflow that reads with the access of a person. */
 const READ_AS_PERSON = {
@@ -1146,11 +1148,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async budgetRound({ area }) {
     return program!.runtime.budgets.round(area)
   },
-  /** The help desk is there, with an invoice of its own for each test: `{ area, invoices: { 'INV-7': '480.00' } }`. `isSilent`: from now on it books, and nobody hears of it. */
-  async helpDesk({ area, invoices = {}, isSilent = false }: { area: string; invoices?: Record<string, string>; isSilent?: boolean }) {
-    await desk.openIn(program!, area)
+  /** The help desk is there, with an invoice of its own for each test: `{ area, invoices: { 'INV-7': '480.00' } }`. `isSilent`: from now on it books, and nobody hears of it. `isTwo` and `withForms`: `TalkDesk.openIn`. */
+  async helpDesk({ area, invoices = {}, isSilent = false, ...more }: { area: string; invoices?: Record<string, string>; isSilent?: boolean; isTwo?: boolean; withForms?: boolean }) {
+    await desk.openIn(program!, area, more)
     desk.world.isSilent = isSilent
     for (const [invoiceId, amount] of Object.entries(invoices)) desk.world.invoices.set(invoiceId, { invoiceId, customerId: 'C-1', amount, status: 'paid' })
+  },
+  /** So many conversations like this one, for the person of that one. */
+  async manyTalks({ conversation, count }: { conversation: string; count: number }) {
+    await manyTalks(installation.owner, conversation, count)
   },
   /** What was booked for these invoices, as the finance system has it. */
   async booked({ invoices }: { invoices: string[] }) {

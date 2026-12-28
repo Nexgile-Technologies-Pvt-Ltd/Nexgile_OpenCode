@@ -48,14 +48,14 @@ export async function othersDataOf(runtime: Runtime, area: string, runId: string
   return { ...others, isThere: true, isTalk, isIn: (event, number) => isOfTalk(event, reads) || others.isIn(event, number) }
 }
 
-/** Whose message the run answers, or the one that has started it. Null: it belongs to no conversation. */
-export async function talkerOf({ store }: Pick<Runtime, 'store'>, area: string, runId: string): Promise<string | null> {
-  return (await store.inArea(area, (tx) => findConversationOfRun(tx, runId), 'runs.talk'))?.personId ?? null
+/** The conversation to whose message the run answers, or in which it was started, and whose it is. Null: it belongs to none. */
+export async function talkOf({ store }: Pick<Runtime, 'store'>, area: string, runId: string): Promise<{ id: string; personId: string } | null> {
+  return store.inArea(area, (tx) => findConversationOfRun(tx, runId), 'runs.talk')
 }
 
 export async function isTalkOfOther(runtime: Pick<Runtime, 'store'>, area: string, runId: string, person: string | null): Promise<boolean> {
-  const talker = await talkerOf(runtime, area, runId)
-  return talker !== null && talker !== person
+  const talk = await talkOf(runtime, area, runId)
+  return talk !== null && talk.personId !== person
 }
 
 /** `reads`: the keys of what was looked for. */

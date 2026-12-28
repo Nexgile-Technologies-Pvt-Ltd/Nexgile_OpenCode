@@ -7,7 +7,7 @@ import { NoSuchPage } from './shell/NoSuchPage.tsx'
 import { Frame, LanguageChoice } from './shell/Frame.tsx'
 import { Notices, SignedOutDialog } from './shell/Notices.tsx'
 import { OpenPage, PageGuard } from './shell/OpenPage.tsx'
-import { areaPath, workPath } from './state/address.ts'
+import { areaPath, pathAtWork, workPath } from './state/address.ts'
 import { useAnswer, useConnection, useConsole, usePlace, useTexts } from './state/console.tsx'
 import { ButtonLink } from './ui/Button.tsx'
 import { ErrorNotice } from './ui/ErrorNotice.tsx'
@@ -134,7 +134,9 @@ function ForPerson({ me }: { me: Me }) {
   const last = memory.get('area')
   const start = place.kind === 'start' ? (areas.find((one) => one.id === last) ?? (areas.length === 1 ? areas[0] : undefined)) : undefined
   const first = area && wanted === '' ? pages[0] : undefined
-  const goTo = start ? homeOf(start) : area && first ? (beginsAtWork(area) ? homeOf(area) : areaPath(area.id, first.path)) : null
+  // an email or a bookmark leads whoever works on the pages for employees to the same thing there
+  const atWork = area && beginsAtWork(area) ? pathAtWork(address.here(), area.id) : null
+  const goTo = start ? homeOf(start) : (atWork ?? (area && first ? areaPath(area.id, first.path) : null))
   useEffect(() => {
     if (goTo !== null) address.go(goTo, { replace: true })
   }, [address, goTo])

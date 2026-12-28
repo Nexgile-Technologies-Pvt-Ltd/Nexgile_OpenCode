@@ -1,13 +1,13 @@
 # The Console
 
-The Console is the web page of the Runtime: people sign in there, choose an area and see what their roles allow. The Runtime serves it at its own address (`address` in the [settings](runtime.md#settings)), so there is nothing else to install, and it loads nothing from another host. It works in the [supported browsers](../cloud/supported-browsers.md), in English and German.
+The Console is the web page of the Runtime: people sign in there, choose an area and see what their roles allow. The Runtime serves it at its own address (`address` in the [settings](runtime.md#settings)), so there is nothing else to install, and it loads nothing from another host. It works in the [supported browsers](../cloud/supported-browsers.md), in English and German. Whoever only talks with agents, sends forms and looks at their own cases has [pages of their own](work.md) at `/work`.
 
 `apps/agent-console` holds its code: React, Tailwind and the design tokens of `packages/ui`. It is built into `apps/agent-console/dist`, which the Runtime reads once when it starts. Without that folder the Runtime works and its log says `no_console`.
 
 ```sh
 bun run agents:dev --detach                      # the whole stack; open http://127.0.0.1:5182 and pick a person
 cd apps/agent-console
-bun run build                                    # fails when a start needs more than 200 KB, compressed
+bun run build                                    # fails when a start needs more than 200 KB, or the page for employees more than 250 KB, compressed
 bun run test                                     # units
 TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e --project=chromium   # the built Console on the real Runtime
 ```
@@ -269,17 +269,20 @@ When a system did not say whether an action happened, and the Runtime cannot ask
 
 ## A conversation
 
-`areas/<area>/conversations/<id>` shows a [conversation](conversations.md) to the person whose it is, in an area with the part `chat`. For everybody else it does not exist. There is no list of them yet: that comes with the [page for employees](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986).
+`areas/<area>/conversations/<id>` shows a [conversation](conversations.md) to the person whose it is, in an area with the part `chat`. For everybody else it does not exist. The [page for employees](work.md) has all conversations of the person, and shows each of them with the same parts.
 
 | What | How |
 | --- | --- |
-| An answer | Its words appear while the agent writes them. The page stays at its end, unless the person has gone up to read or is filling in a card |
+| An answer | Its words appear while the agent writes them, with lists, tables and code. It is a text and nothing else: HTML, pictures and links in it are only their letters. The page stays at its end, unless the person has gone up to read or is filling in a card |
 | What the agent used | One line, such as "looked up 2 things, did 1 thing". Behind it a line for each tool, with how long it worked, and behind that what it was asked and what came back, for whoever may see that |
 | A card | Where the agent asked, between its words. The person who may say yes sees the values that will be used, whether it can be undone, and until when. **More about it** has what the page of [an approval](#an-approval) shows besides. A question has its form there, with the same fields as in the inbox |
 | Somebody else has to decide | The card says who, and nothing of the values. The person goes on writing. What becomes of it stands behind that, with the message to which it belongs |
 | **Stop** | Ends what is being written. **Stop this answer** ends one that waits for somebody, and takes back what they were asked |
 | Nothing was done after a yes | The card says why, for example that others have used up a limit meanwhile |
 | An answer that failed | Why, in one sentence, and **Try again** when that can help |
+| A source | Opens beside the text, at the place that the agent has read |
+| Below an answer | Copy it, a thumb up or down ([quality.md](quality.md#what-people-think)), and one line why |
+| At the top | How long it is kept, **Rename**, **Export** and **Delete**. Above a long conversation, its summary, which the person can correct |
 
 - **It is one approval, in two places.** An answer in the conversation is in the inbox within two seconds, and the other way round, also when an entry is open there.
 - **Before a yes goes out**, the page asks the business system once more. When something is different from what the card shows, the yes is not sent, and the card shows what is different. The Runtime asks a system at most every 10 seconds; if something changes in between, the gateway sees it right before the action, does nothing, and the agent asks anew.

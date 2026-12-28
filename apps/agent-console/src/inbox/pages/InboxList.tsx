@@ -1,6 +1,6 @@
 /** What waits for the person, the next deadline first. New entries wait behind a button, so that nothing moves while somebody reads. */
 import { useEffect, useId, useMemo, useState } from 'react'
-import { nameOfRun } from '../../runs/name.ts'
+import { caseInWords } from '../../runs/name.ts'
 import { PartOf } from '../../runs/pages/PartOf.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import type { Answer } from '../../api/client.ts'
@@ -42,11 +42,12 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
   const known = useAnswer('inbox.list', { params: { area: place.area.id }, query }, { every })
   const nothing = t(filter.search ? 'inbox.list.notFound' : key === '' ? 'inbox.list.empty' : 'inbox.list.nothing')
   const roles = [...new Set([...place.area.roles, ...(filter.who.startsWith('role:') ? [filter.who.slice(5)] : [])])]
+  const isAtWork = address.get().kind === 'work'
   return (
-    <Page title={t('inbox.title')}>
+    <Page title={t(isAtWork ? 'inbox.all' : 'inbox.title')}>
       <div className="max-w-4xl">
         {/* what somebody has to look after stands on pages that employees do not have */}
-        {address.get().kind !== 'work' && <Others place={place} unknown={counted?.unknown ?? 0} />}
+        {!isAtWork && <Others place={place} unknown={counted?.unknown ?? 0} />}
         <ListForm
           values={{ ...filter }}
           from={after ?? ''}
@@ -156,7 +157,7 @@ function Line({ entry, isGone, to, children }: { entry: Entry; isGone: boolean; 
           {deedOf(texts, entry)}
         </Link>
         <p id={`${id}-case`} className="text-label break-words text-secondary">
-          {kind === 'question' ? t('inbox.list.question') : effect && t(`inbox.effect.${effect}`)} · <bdi>{visible(nameOfRun(entry))}</bdi>
+          {kind === 'question' ? t('inbox.list.question') : effect && t(`inbox.effect.${effect}`)} · <bdi>{visible(caseInWords(t, entry, entry.isTalk))}</bdi>
           <PartOf run={entry} />
         </p>
         {marks.length > 0 && <p className="text-label font-medium">{marks.join(' · ')}</p>}

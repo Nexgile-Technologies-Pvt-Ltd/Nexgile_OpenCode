@@ -54,11 +54,16 @@ export function rolesOf(colour: string, mode: keyof typeof MODES): Record<string
 
 const styleOf = (selector: string, roles: Record<string, string>): string => `${selector}{${Object.entries(roles).map(([name, value]) => `${name}:${value}`).join(';')}}`
 
-/** Gives the page this colour until the function that comes back is called. The rules of the Runtime allow no style in a document, and one that a program makes is none. */
-export function giveColour(colour: string): () => void {
-  if (!/^#[0-9a-f]{6}$/i.test(colour)) return () => {}
+export const isColour = (text: string): boolean => /^#[0-9a-f]{6}$/i.test(text)
+
+/**
+ * Gives the page this colour until the function that comes back is called, or what has this class alone. The rules of the Runtime allow no style in a document, and
+ * one that a program makes is none.
+ */
+export function giveColour(colour: string, only?: string): () => void {
+  if (!isColour(colour)) return () => {}
   const sheet = new CSSStyleSheet()
-  sheet.replaceSync(styleOf(':root', rolesOf(colour, 'light')) + styleOf('.dark', rolesOf(colour, 'dark')))
+  sheet.replaceSync(styleOf(only ? `.${only}` : ':root', rolesOf(colour, 'light')) + styleOf(only ? `.dark .${only}` : '.dark', rolesOf(colour, 'dark')))
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
   return () => {
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((one) => one !== sheet)

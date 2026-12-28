@@ -6956,6 +6956,7 @@ export interface ApiRoutes {
       events: number
       lastEventAt: string | null
       values: "shown" | "own" | "own_conversation" | "hidden" | "conversation" | "deleted"
+      conversation: string | null
       recordDeleted: boolean
       hasDecisionRecord: boolean
       names: {
@@ -7639,6 +7640,7 @@ export interface ApiRoutes {
         caseKey: string
         subject: string | null
         isTest: boolean
+        isTalk: boolean
       }>
       next: string | null
       roles: Array<string>

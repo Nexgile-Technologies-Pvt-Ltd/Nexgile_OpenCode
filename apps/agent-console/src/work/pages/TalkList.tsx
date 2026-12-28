@@ -15,13 +15,14 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
 import { groupOf } from '../groups.ts'
+import { FEW } from '../useFound.tsx'
 import type { Agent } from './ChooseAgent.tsx'
 
 type Conversation = Answer<'conversations.list'>['conversations'][number]
 
 const PAGE = 40
 /** A search looks into some conversations at a time. So many times it goes on by itself while it has found only a few. */
-const [BY_ITSELF, FEW] = [5, 8]
+const [BY_ITSELF, ENOUGH] = [5, 8]
 const REST_MS = 300
 /** Older pages change seldom, and there can be many of them. */
 const OLDER_EVERY_MS = 10 * EVERY_MS
@@ -94,15 +95,17 @@ const LINE = 'rounded-lg px-2 py-1.5 hover:bg-fill-hover aria-[current]:bg-accen
 function Agents({ area, agents, chosen }: Pick<TalkListProps, 'area' | 'agents' | 'chosen'>) {
   const { t } = useTexts()
   const id = useId()
+  const isLong = agents.length > FEW
+  const isChosen = (agent: Agent): boolean => chosen?.package === agent.package && chosen.agent === agent.agent
   return (
     <section aria-labelledby={id}>
       <h2 id={id} className={HEADING}>
         {t('work.agents')}
       </h2>
       <ul>
-        {agents.map((agent) => (
+        {agents.filter((agent) => !isLong || isChosen(agent)).map((agent) => (
           <li key={`${agent.package} ${agent.agent}`}>
-            <Link to={workPath(area.id, 'chat', 'new', agent.package, agent.agent)} aria-current={chosen?.package === agent.package && chosen.agent === agent.agent ? 'true' : undefined} className={`flex min-w-0 items-center gap-3 ${LINE}`}>
+            <Link to={workPath(area.id, 'chat', 'new', agent.package, agent.agent)} aria-current={isChosen(agent) ? 'true' : undefined} className={`flex min-w-0 items-center gap-3 ${LINE}`}>
               <AgentTile title={agent.title} />
               <span className="min-w-0">
                 <span className="block font-semibold break-words">{visible(agent.title)}</span>
@@ -112,6 +115,11 @@ function Agents({ area, agents, chosen }: Pick<TalkListProps, 'area' | 'agents' 
           </li>
         ))}
       </ul>
+      {isLong && (
+        <Link to={workPath(area.id, 'chat')} className={`flex items-center underline underline-offset-2 ${LINE}`}>
+          {t('work.agents.all')}
+        </Link>
+      )}
     </section>
   )
 }
@@ -150,7 +158,7 @@ function OnePage({ area, search, open, changes, before, left, behind, found, onM
   const all = found + (data?.conversations.length ?? 0)
   const next = data?.next ?? null
   const isLast = left <= 1
-  const goesOn = isLast && next !== null && search !== '' && all < FEW && found >= 0
+  const goesOn = isLast && next !== null && search !== '' && all < ENOUGH && found >= 0
   const [times, setTimes] = useState(0)
   useEffect(() => {
     if (!goesOn || times >= BY_ITSELF) return

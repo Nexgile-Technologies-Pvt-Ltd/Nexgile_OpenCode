@@ -11,6 +11,7 @@ import { Button } from '../ui/Button.tsx'
 import { Link } from '../ui/Link.tsx'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { visible } from '../ui/outside.ts'
+import { Sign } from './Sign.tsx'
 import { type Look, WORK_PAGES } from './work-pages.ts'
 
 export interface WorkFrameProps {
@@ -83,20 +84,10 @@ export function WorkFrame({ me, areas, area, page, look, children }: WorkFramePr
 }
 
 /** The content of a page. What stands beside it, such as the list of the conversations, is not in it. */
-export function Main({ className = 'px-4 pt-4 pb-6 sm:px-8 sm:pt-6 sm:pb-10', ...rest }: HTMLAttributes<HTMLElement>) {
-  return <main tabIndex={-1} className={`min-w-0 max-w-full flex-1 bg-paper ${className}`} {...rest} />
+export function Main({ className = '', ...rest }: HTMLAttributes<HTMLElement>) {
+  return <main tabIndex={-1} className={`min-w-0 max-w-full flex-1 bg-paper px-4 pt-4 pb-6 sm:px-8 sm:pt-6 ${className}`} {...rest} />
 }
 
-/** The picture of a company, or its letters. The name stands beside it. */
-export function Sign({ sign, name }: { sign: string | null; name: string }) {
-  return sign?.startsWith('data:') ? (
-    <img src={sign} alt="" className="size-8 shrink-0 rounded-lg object-contain" />
-  ) : (
-    <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-solid text-label font-semibold text-on-accent">
-      {visible(sign ?? [...name][0] ?? '')}
-    </span>
-  )
-}
 
 function AreaChoice({ areas, area, page }: { areas: readonly AreaOfMe[]; area: AreaOfMe; page: string }) {
   const { address } = useConsole()

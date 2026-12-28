@@ -177,7 +177,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
         </ul>
       )}
       <Said className="text-label break-words empty:hidden">{note}</Said>
-      <div data-drop={desk ? '' : undefined} className={`rounded-xl border bg-paper has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-1 has-[textarea:focus-visible]:outline-focus-ring ${isOver ? 'border-accent bg-fill-selected' : 'border-control'}`}>
+      <div data-drop={desk ? '' : undefined} className={`rounded-xl border bg-paper has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-1 has-[textarea:focus-visible]:outline-focus ${isOver ? 'border-accent bg-fill-selected' : 'border-control'}`}>
         <label htmlFor={id} className="sr-only">
           {t('chat.write', { agent })}
         </label>

@@ -22,7 +22,7 @@ import { asksMore, FINDER, finderOf, STARTS, STATES } from '../runs/finder.ts'
 import { followRun, isOver } from '../runs/follow.ts'
 import { goingOn } from '../runs/go-on.ts'
 import { maySeeValues, readerOf, runsOf, seesAllRuns } from '../runs/may-see.ts'
-import { othersDataOf, ownDataOf, talkerOf } from '../runs/others-data.ts'
+import { othersDataOf, ownDataOf, talkOf } from '../runs/others-data.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
 import { packageOf } from '../runs/packages.ts'
 import { EVENTS_PAGE, Told, toldOf, WHOLE_EVENT } from '../runs/told.ts'
@@ -105,9 +105,8 @@ async function described(tx: AreaTx, runs: readonly RunSummary[], seesValues: bo
   })
 }
 
-async function valuesFor(runtime: Runtime, area: string, runId: string, caller: Caller): Promise<'shown' | 'conversation' | 'own' | 'own_conversation' | 'hidden'> {
+async function valuesFor(runtime: Runtime, area: string, runId: string, talker: string | null, caller: Caller): Promise<'shown' | 'conversation' | 'own' | 'own_conversation' | 'hidden'> {
   const { person } = readerOf(caller, area)
-  const talker = await talkerOf(runtime, area, runId)
   if (maySeeValues(caller, area)) return talker === null || talker === person ? 'shown' : 'conversation'
   if (!(await ownDataOf(runtime, area, runId, person))) return 'hidden'
   return talker === person ? 'own_conversation' : 'own'
@@ -260,6 +259,8 @@ export const runRoutes = [
        * the caller, who reads the same as with `own`. `own`: the run works in the name of the caller, who reads what they have started it with, what was read with their own access, and how it ended.
        */
       values: z.enum(['shown', 'own', 'own_conversation', 'hidden', 'conversation', 'deleted']),
+      /** The conversation of the caller with an agent to which it belongs. Null: to none, or to that of another person. */
+      conversation: Id.nullable(),
       /** The time for which the area keeps its records is over: the events are gone. */
       recordDeleted: z.boolean(),
       /** It decided about a person, is over, and the caller may read its decision record. */
@@ -284,6 +285,7 @@ export const runRoutes = [
       if (!found) throw noSuchRun()
       const { run, facts, stop } = found
       const pack = await packageOf(runtime, area, facts.release.digest)
+      const talk = await talkOf(runtime, area, run.id)
       return {
         ...found.described,
         ...found.more,
@@ -294,7 +296,8 @@ export const runRoutes = [
         ...(await goingOn(runtime, area, run)),
         events: facts.events,
         lastEventAt: facts.lastEventAt,
-        values: facts.valuesDeleted ? ('deleted' as const) : await valuesFor(runtime, area, run.id, caller),
+        values: facts.valuesDeleted ? ('deleted' as const) : await valuesFor(runtime, area, run.id, talk?.personId ?? null, caller),
+        conversation: talk !== null && talk.personId === readerOf(caller, area).person ? talk.id : null,
         recordDeleted: facts.recordDeleted,
         hasDecisionRecord: await hasDecisionRecord(runtime, pack, run, facts, caller, area),
         ...(runtime.budgets.isOn(area) && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: caller.kind === 'person' && stop.subject === caller.id }) }),

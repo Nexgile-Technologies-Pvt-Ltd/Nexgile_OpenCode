@@ -56329,6 +56329,19 @@
                         "deleted"
                       ]
                     },
+                    "conversation": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "recordDeleted": {
                       "type": "boolean"
                     },
@@ -56614,6 +56627,7 @@
                     "events",
                     "lastEventAt",
                     "values",
+                    "conversation",
                     "recordDeleted",
                     "hasDecisionRecord",
                     "names"
@@ -61894,6 +61908,9 @@
                           },
                           "isTest": {
                             "type": "boolean"
+                          },
+                          "isTalk": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -61911,7 +61928,8 @@
                           "run",
                           "caseKey",
                           "subject",
-                          "isTest"
+                          "isTest",
+                          "isTalk"
                         ],
                         "additionalProperties": false
                       }

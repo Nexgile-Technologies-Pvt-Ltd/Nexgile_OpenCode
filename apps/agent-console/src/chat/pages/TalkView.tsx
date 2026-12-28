@@ -77,15 +77,15 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
     await talk.earlier()
   }
   return (
-    <div className={source && isBeside ? 'grid grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)] items-start gap-6' : ''}>
-      <div className="flex min-w-0 flex-col gap-6">
+    <div className={`grow ${source && isBeside ? 'grid grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)] gap-6' : 'flex flex-col'}`}>
+      <div className="flex min-w-0 grow flex-col gap-6">
         {deleted > 0 && !hasEarlier && <p className="text-label text-secondary">{t('chat.deleted', { count: deleted })}</p>}
         {hasEarlier && (
           <div>
             <Button onClick={() => void earlier()}>{t('chat.earlier')}</Button>
           </div>
         )}
-        <ol ref={list} aria-label={t('chat.messages')} className="max-w-4xl space-y-6">
+        <ol ref={list} aria-label={t('chat.messages')} className="max-w-4xl grow space-y-6">
           {entries.map((entry) => (
             <li key={entry.key} className="min-w-0">
               <TalkEntry entry={entry} place={place} conversation={about.id} agent={agent} asked={entry.by === 'agent' && !entry.isFirst ? textOf(messages.find((one) => one.role === 'person' && one.turn === entry.message.turn) ?? { parts: [] }) : ''} talk={talk} times={times} onSource={openSource} />
