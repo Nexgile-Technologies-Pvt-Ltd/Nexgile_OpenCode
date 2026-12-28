@@ -199,11 +199,13 @@ describe('the tools clients see', () => {
     expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_connected_system', 'read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_difference', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'read_program', 'record_screen', 'record_try', 'note_program', 'read_package', 'read_package_format', 'read_business_map', 'read_documents', 'read_test_report', 'read_ready_connections', 'propose_systems', 'propose_package_change', 'write_programme_week', 'note_for_next_run', 'read_learning_places', 'note_learning_patterns', 'propose_improvement', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     // LRN-3's note_for_next_run and LRN-4's three have tests of their own below
     const ofRuns = ['note_for_next_run', 'read_learning_places', 'note_learning_patterns', 'propose_improvement']
+    // Listed once each: once for every tool took 2 s, and more than the 5 s that a test may take on a machine that does something else
+    const names = async (turn: boolean, clientId?: string) => (await listedTools(turn, clientId)).map((t) => t.name)
+    const [others, inTurn, withoutTurn] = [await names(true), await names(true, SPECS_AGENT_CLIENT_ID), await names(false, SPECS_AGENT_CLIENT_ID)]
     for (const name of SPECS_MCP_AGENT_ONLY_TOOLS.filter((n) => !ofRuns.includes(n) && !SPECS_MCP_TEST_ONLY_TOOLS.includes(n) && !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(n) && !SPECS_MCP_STUDIO_ONLY_TOOLS.includes(n))) {
-      expect((await listedTools(true)).map((t) => t.name)).not.toContain(name)
-      expect((await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain(name)
+      expect(others).not.toContain(name)
+      expect(inTurn).toContain(name)
       // RPO-5: a repository is opened, and all are searched, for the answer being written, so without a turn there is neither tool; RPO-10: nor is a release
-      const withoutTurn = (await listedTools(false, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)
       if (['open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases'].includes(name)) expect(withoutTurn).not.toContain(name)
       else expect(withoutTurn).toContain(name)
     }
