@@ -106,7 +106,7 @@ word. It says how many uses do not: `SELECT *` touches a column without naming i
 
 ## Beside a rule and a component
 
-- **Uses of** the routine, under a rule's lines of code in the **Sources** tab ([rule-evidence.md](rule-evidence.md)): what
+- **Uses of** the routine, under a rule's lines of code in the section **Sources** ([rule-evidence.md](rule-evidence.md)): what
   uses the routine the lines are in, or the file when no routine is named. So a person who confirms a rule sees who else runs
   it.
 - **In the code** on a component's page ([design-documents.md](design-documents.md#components-and-data-models)): what uses

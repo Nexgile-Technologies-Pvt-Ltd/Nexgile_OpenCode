@@ -63,10 +63,10 @@ counts. Anyone else gets its place, its kind and its date, and nothing more:
 **The marks.** On the page of a spec's document, and of every other document of the project, a small page with the
 number of sources stands after each requirement, criterion and heading that has one. It is drawn beside the text and is
 never part of it: it is not in the Markdown and not copied. A press on it (or Tab to it and Enter) opens the
-**Sources** tab at that place. A mark says "2 sources: Criterion 1.2" to a screen reader. A source that somebody else adds appears within
+section **Sources** at that place. A mark says "2 sources: Criterion 1.2" to a screen reader. A source that somebody else adds appears within
 two seconds, in every open tab.
 
-**The Sources tab** lists the sources by place, in the order of the text; a place's name leads back to it in the text.
+**The section Sources** lists the sources by place, in the order of the text; a place's name leads back to it in the text.
 Each source shows the file with its version, the headings and the quote, who named it and when, and says when:
 
 - the file has a newer version now, or was deleted;
@@ -97,9 +97,9 @@ Each source shows the file with its version, the headings and the quote, who nam
 The file's name opens the version it was read from with the quote marked, on its page in a PDF
 ([knowledge.md](knowledge.md#the-text-of-a-file-and-the-address-of-a-passage)). Sources that wait with a suggestion
 stand below, under "Waiting with a suggestion". While an old version is shown in place of the text, the marks and the
-tab are those of that version.
+section are those of that version.
 
-**Add source** (in the tab, in the document's toolbar under **Insert**, and in the menu beside selected text; the place of the cursor is
+**Add source** (in the section, in the document's menu under **Add to the text**, and in the bar at selected text; the place of the cursor is
 chosen already) asks for the place and for what
 it rests on:
 
@@ -114,12 +114,12 @@ it rests on:
 | What somebody said or decided | one sentence: who decided what, and when |
 | A ticket in Jira or Azure DevOps | the ticket's key (`SHOP-14`, `#1234`), or the address of a comment (**Copy link to comment** in Jira), and the words, which must stand in the copy ([jira.md](jira.md#comments-and-attached-files)). Offered where tickets are copied into the project |
 
-People who can only read or comment, and people the document is shared with, see the marks and the tab and add nothing.
+People who can only read or comment, and people the document is shared with, see the marks and the section and add nothing.
 An approved document shows its sources and takes none: reopen it first. Removing a source asks once; versions saved until then still show it.
 
 ## From the sentence to the test
 
-With the [new screens](feature-flags.md) each criterion has its number in the margin of the text. A press on it opens the
+Each criterion has its number in the margin of the text. A press on it opens the
 [map of that criterion](connections.md#the-line-of-one-criterion), where its source is the first step of a line: the meeting or the file,
 the criterion, its design, the work item, the pull request, the code, and the test that proves it.
 
@@ -256,12 +256,12 @@ The kill switch `specs.source_changes` turns all of this off for files ([kill-sw
 
 A file whose original was archived or deleted, or that a person marked, is withdrawn ([knowledge.md](knowledge.md#withdrawn-files)).
 Its words are the same, so there is nothing to compare: each requirement that rests on it is listed under **Sources to check** with
-what it quotes and the question "The source was withdrawn on 12 January 2027. Does this still hold?" The Sources tab asks the same,
+what it quotes and the question "The source was withdrawn on 12 January 2027. Does this still hold?" The section **Sources** asks the same,
 the bar and the Approve dialog count it, and a policy that blocks on changed sources blocks on it too.
 
 | Action | What it does |
 | --- | --- |
-| **Still right** | The text and its source stay as they are, and the entry goes. The file stays withdrawn, and the Sources tab goes on saying so. |
+| **Still right** | The text and its source stay as they are, and the entry goes. The file stays withdrawn, and the section **Sources** goes on saying so. |
 | **Choose another source** | The dialog of [adding a source](#on-the-page) for this place; the new source takes the place of the old one in one step. Needs `document.edit`, on a document that is not approved. |
 | **Ask the agent for a change**, **Reopen and change** | as above; the agent is asked to search for what holds now |
 | **Remove the source** | the place stays, without this source |
@@ -273,7 +273,7 @@ the bar and the Approve dialog count it, and a policy that blocks on changed sou
 ### A source that ends
 
 A file, or the one passage a source quotes, can say from which and until which day it holds
-([knowledge.md](knowledge.md#when-a-rule-holds)). The Sources tab shows these days at each source.
+([knowledge.md](knowledge.md#when-a-rule-holds)). The section **Sources** shows these days at each source.
 
 - **Before it begins:** the mark at the criterion says "from 1 Jul 2027", so that nobody takes the rule for one that holds today.
 - **30 days before the last day** the requirement is listed under **Sources to check**: "What the source says ends on
@@ -283,7 +283,7 @@ A file, or the one passage a source quotes, can say from which and until which d
   **Reopen and change** and **Remove the source** do the same as for [a source that was withdrawn](#a-source-that-was-withdrawn).
 - The author of the spec and the people who may approve are told in the first hour of the day, once for each of the two, as
   **Sources changed**. A policy that blocks on changed sources blocks on it too.
-- **Set the days of this passage** in the Sources tab gives the passage days of its own, for a file with several rules that begin on
+- **Set the days of this passage** in the section **Sources** gives the passage days of its own, for a file with several rules that begin on
   different days. They count instead of the file's. When the quoted words name a day ("from 1 July 2027"), it is offered, and counts
   once somebody takes it. **Use the file's days** goes back. This needs the right to confirm sources.
 - One entry has one answer. It says first that the file was withdrawn, then when it ends, then which words changed. Somebody who reads
@@ -293,7 +293,7 @@ The kill switch is `specs.knowledge_validity` ([kill-switches.md](../runbooks/ki
 
 ### Ask who keeps the file
 
-The passage is unclear, or it changed and you do not know why. **Ask the owner** stands at each source that is a file, in the Sources tab
+The passage is unclear, or it changed and you do not know why. **Ask the owner** stands at each source that is a file, in the section **Sources**
 and in **Sources to check**. You write a question of at most 3,000 characters, with the passage in front of you.
 
 - **It goes to who keeps the file** ([knowledge.md](knowledge.md#who-keeps-a-file)), as a comment on the requirement that mentions them:
@@ -330,14 +330,14 @@ template's, with nothing filled in, is not one yet. For the rules of a feature t
 **The project's home** says how many there are: "184 of 210 requirements have a source.", with a link to the rest.
 **Requirements without a source** (`/o/<organisation>/specs/<project key>/requirements-without-source`) lists them for everyone
 who may see the project, by document, the newest spec first, each document with its own number and whether it is approved. A
-requirement leads to its place in the text, with the Sources tab open. The list keeps itself up to date.
+requirement leads to its place in the text, with the section **Sources** open. The list keeps itself up to date.
 
 **Every requirement needs a source** is a switch of the project's [writing standard](templates.md#writing-standard-for-requirements), off
 at first. While it is off, nothing else says anything. While it is on:
 
-- the **Checks** tab has a warning for each requirement without a source ([checks.md](checks.md)), with **Add source** for people who may
+- the section **Checks** has a warning for each requirement without a source ([checks.md](checks.md)), with **Add source** for people who may
   edit the document. It goes as soon as a source is added, on every open page, and comes back when the last one is taken away;
-- the **Sources** tab of a requirements document says how many have one. **Show those without** lists the others, each with
+- the section **Sources** of a requirements document says how many have one. **Show those without** lists the others, each with
   **Add source**;
 - the Approve dialog says how many have none. Nobody is kept from approving;
 - an agent that reads the document is told which ones (`withoutSource`, [mcp.md](mcp.md#read_spec_document)), and the skills

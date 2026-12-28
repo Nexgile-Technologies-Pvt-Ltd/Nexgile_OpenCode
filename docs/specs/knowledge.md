@@ -7,15 +7,15 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 
 ## Where they are
 
-- **A project's files**: the project's **Knowledge** tab (`/o/<organisation>/specs/<KEY>/knowledge`). Everyone with a
+- **A project's files**: the project's page **Knowledge** (`/o/<organisation>/specs/<KEY>/knowledge`). Everyone with a
   role on the project sees and searches them. Editors, Admins and Owners of the project add, retry and delete them.
 - **The organisation's files**: **Settings → Knowledge** (`/o/<organisation>/settings/knowledge`). Every member sees
   them, and every project's search finds them. Organisation Owners and Admins add and delete them.
 
-## The page on the new screens
+## The page of a project
 
-With the [new screens](screen-pieces.md#the-switch) (`specs.new_screens`, KNW-1) a project's **Knowledge** tab is a tree of the files beside
-the one that is open. The rest of this guide holds there too; only the places of the buttons are others, and a note is called a page there.
+A project's page **Knowledge** is a tree of the files beside the one that is open (KNW-1). The page of the organisation's files is a list. The rest
+of this guide holds for both; only the places of the buttons are others, and what is a note there is called a page here.
 
 - **The tree** has the group **Ours** with the folders, the files and the pages of the project, and the group **Connected** with the places
   that files are copied from, those that the organisation shares among them. [Meetings that arrive by themselves](meetings-arrive.md) stand under
@@ -599,7 +599,7 @@ in a folder says so on its row ("In Interviews / 2026"), and so do search result
   it. A folder cannot go into itself or into one of its own folders, nor deeper than five levels.
 - **Deleting.** **Delete** beside a folder deletes it once it is empty. A folder that still holds files or folders is
   refused: move or delete them first. Deleting a file takes it out of its folder.
-- **Live.** Everyone with the project's Knowledge tab open sees a new folder, a rename and a move within a few
+- **Live.** Everyone with the project's Knowledge page open sees a new folder, a rename and a move within a few
   seconds. The organisation's Knowledge page looks again every 30 seconds.
 - **The address.** The folder shown is in the page's address (`?folder=<id>`), so a reload, Back and a shared link
   show it again; a folder that is gone shows All files.
@@ -614,7 +614,7 @@ in a folder says so on its row ("In Interviews / 2026"), and so do search result
 - **Old specs.** Keep earlier specs, requirements documents and PRDs in a folder named **Old specs** (or Legacy specs):
   the built-in skill Compare old specs (BRN-7) reads the files there beside today's feature documents, requirements and
   designs, and raises every place where one disagrees with them, as an open point or a comment, citing the old file and section
-  ([skills.md](skills.md#compare-old-specs)). **Compare with old specs** in a feature document's toolbar starts it.
+  ([skills.md](skills.md#compare-old-specs)). **Compare with old specs** in a feature document's menu starts it.
   To compare a whole folder or connected source over several runs, press **Compare old specs** at the top of this page
   ([old-specs.md](old-specs.md)).
 - **Turned off.** An operator can turn folders off for an organisation (`specs.knowledge_folders`). The folders and the
@@ -713,7 +713,7 @@ with its name and `.md`, and a folder is a folder. A link from one page to anoth
 
 - **The download of a project and the pull request to a repository** have the pages when you ask for them, below `.nexgile/knowledge/`: with
   **Include the pages of Knowledge** in the window of [Export to repository](repository.md), and with **…**, **Download specs and pages (.zip)** on the
-  start page of Knowledge ([new screens](#the-page-on-the-new-screens)). Everybody who reads the
+  [start page of Knowledge](#the-page-of-a-project). Everybody who reads the
   repository reads them then, so only what everybody in the project may read goes there. A page for [named people](#files-for-named-people) and what is
   below it stays here, and so does a page with a [label](#confidentiality-labels) that keeps words from a model or from being copied, one that is
   [withdrawn](#withdrawn-files) or was refused, and one with personal data that nobody has decided about. The pull request says how many pages stayed here,
@@ -1101,7 +1101,7 @@ organisation. Use the transcript when there is one: it knows the names, and nobo
 
 ### What a meeting decided
 
-With the [new screens](screen-pieces.md#the-switch), the panel **From this meeting** stands beside a transcript, a recording that was written
+The panel **From this meeting** stands beside a transcript, a recording that was written
 down, a note, and a picture with a description (KNW-4). It says what was decided and where in your project that belongs.
 
 1. Press **Find what was decided**. An agent reads the text and the pages of the project. An hour of talk takes a few minutes, and you can

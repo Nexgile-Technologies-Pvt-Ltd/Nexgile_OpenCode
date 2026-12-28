@@ -101,7 +101,7 @@ A story, which is a requirement of a spec, can be handed over as a whole from th
 ## The six steps
 
 A run that builds goes through six steps, always in this order. The item and the page of the run show how each of them stands, in the
-item from `apps/web/src/specs/items/run/` (`CloudRunBox.tsx`, `CloudRunPage.tsx`, on the new screens); the
+item from `apps/web/src/specs/items/run/` (`CloudRunBox.tsx`, `CloudRunPage.tsx`); the
 service keeps them in `work_item_run_steps` (`apps/platform-api/src/handoff/steps.ts`), and the workspace reports them
 (`packages/server-core/src/threads/run-steps.ts`).
 

@@ -15,7 +15,7 @@ The header of a spec has its steps: one for each phase, **Requirements** (or **B
 The steps, which these pages call the workflow bar, say where each phase stands: Waiting, Waiting for approval ("1 of 2
 approvals" when it needs more than one), In review (with the people asked), or Approved by the people who approved it and
 the date. Their buttons are what you may do now; Owners and Admins of the project also see **Approval settings**. On a
-phone only the open step says this. The **Approvals** tab beside the document shows the policy and the history.
+phone only the open step says this. The section **Approvals** beside the document shows the policy and the history.
 
 A document that still holds its template says "Not written yet" and has no **Request review**: have the agent draft it,
 or write it. To pass a phase you do not need, press **Skip** there: it approves the document as it is, after a dialog
@@ -58,7 +58,7 @@ says how many of the spec's work items are done and opens them.
 - **Reopen** an approved phase (with a reason) to change it again. Reopening a phase also reopens every later phase
   that was approved; their approvals are withdrawn and their documents become editable. The people who had approved
   are told.
-- Accepting a suggestion on an approved document reopens its phase first, if you may reopen it. The Suggestions tab
+- Accepting a suggestion on an approved document reopens its phase first, if you may reopen it. The section **Suggestions**
   asks before it does, naming the file. Rejecting one leaves the approved text as it is, so every approval stays; it
   too is for people who may reopen the phase.
 - A project can ask for more once a version is frozen: a phase of it is then reopened only for an accepted
@@ -164,8 +164,7 @@ by their settings). A phase can be asked about once every 10 minutes; the reques
 reopened. Whoever owns code that the spec's documents or its features link to comes first in the list, with the name that the
 `CODEOWNERS` file has for them ([code-owners.md](code-owners.md)); nobody is ticked for you.
 
-Whoever was asked finds the request in the list [Waits for you](getting-started.md#waits-for-you) on the project's home (under
-**Needs attention** without the new screens). **Review** opens the document with its **Approvals** panel, where **Approve** is. A
+Whoever was asked finds the request in the list [Waits for you](getting-started.md#waits-for-you) on the project's home. **Review** opens the document with its **Approvals** panel, where **Approve** is. A
 deputy finds it in theirs too, with the name of the person they [stand in for](deputies.md). The line goes when they approve,
 when somebody else completes the approval, or when the phase is opened again.
 

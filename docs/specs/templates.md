@@ -45,7 +45,7 @@ standard**.
   way (`- **<term>**: <definition>`), and **Behaviour and rules**, a section after them on how the requirements behave
   together (defaults, limits, edge cases across them).
 - **Sources** (TRC-7): **Every requirement needs a source**, off at first. While it is on, a requirement without a source is a
-  warning in the Checks tab and is counted in the Sources tab and the Approve dialog, also in documents already written
+  warning in the section **Checks** and is counted in the section **Sources** and the Approve dialog, also in documents already written
   ([sources.md](sources.md#requirements-without-a-source)). Nobody is kept from approving.
 - **Language of documents** (LNG-3): English, Deutsch or Français. It is the language new documents start in, the
   agent writes them in, and a document that shows no language of its own is checked in

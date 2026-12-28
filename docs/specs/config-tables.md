@@ -89,7 +89,7 @@ The page of the table names the columns that were left out, without their values
 ## Rest a rule on a row
 
 Put the cursor into the requirement, press **Add source** and choose **A row of a configuration table**. Choose the table, find
-the row by one of its values, and choose the column with the value the rule rests on. The **Sources** tab then shows the
+the row by one of its values, and choose the column with the value the rule rests on. The section **Sources** then shows the
 row, the value and the day of the export, with a link to the table.
 
 An agent does the same with a suggestion: it finds the row with the tool `read_config_tables` ([mcp.md](mcp.md#read_config_tables)) and names it as the

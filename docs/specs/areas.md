@@ -54,8 +54,8 @@ project are unassigned. Finished and cancelled ones keep their name, as they do 
 
 ## What they see
 
-They find the project in the list, with the line "You work on a part of this project" under its name, and the tabs Specs,
-Work items, Tests, Features, Knowledge and Agent. Lists, counts, boards, search, activity, exports, notifications and their
+They find the project in the list, with the line "You work on a part of this project" under its name, and the pages Requirements,
+Work, Tests, Features, Knowledge and Agent. Lists, counts, boards, search, activity, exports, notifications and their
 home have their part only. Any other page of the project, and any address of something outside, is the page for what does not
 exist: it says the same whether the thing exists or not.
 

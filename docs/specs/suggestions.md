@@ -36,7 +36,7 @@ its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../a
 
 ## The Suggestions panel
 
-The **Suggestions** tab beside the document lists the pending suggestions in document order. Each shows who it is from,
+The section **Suggestions** beside the document lists the pending suggestions in document order. Each shows who it is from,
 a badge for its source, when it was made, the text it deletes and inserts, and the note it came with:
 
 | Badge | Made by |
@@ -144,8 +144,7 @@ pending suggestions, or when the address names a filter, and stays at the top of
 
 ## The bar over several documents
 
-On the [new screens](screen-pieces.md#the-switch) (`specs.new_screens`) one dark bar stands under the text in place of the review bar above
-it (LIV-5). It leads through the changes of a document and on to the next document, so an answer of the agent that changed three documents
+One dark bar stands under the text (LIV-5). It leads through the changes of a document and on to the next document, so an answer of the agent that changed three documents
 is decided in one go, also without the mouse.
 
 - **At the change.** The change that is decided has a frame, with a line below it: who suggested it and why ("Agent, for Olivia Owner. As
@@ -166,8 +165,6 @@ is decided in one go, also without the mouse.
 - **When it fails.** The change comes back, the bar stays at it, and **Retry** decides it again. In an approved document the owner is asked before **Accept** opens it again.
 - **Keys** are the ones [below the review bar](#keys). **Alt+\\** (⌥\\) leads from the text into the bar and back.
 - In a low window, such as a laptop at a zoom of 200 %, the bar is one line, so that the change and its buttons fit above it.
-
-Without the new screens the review bar stays as it is described above.
 
 ## Undo a decision
 

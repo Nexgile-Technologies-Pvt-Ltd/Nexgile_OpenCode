@@ -384,7 +384,7 @@ files can be for one country, customer or edition.
 | "Removed from GitHub", "Removed from the GitLab connection" | The repository is no longer reachable through the organisation's installation or connection |
 
 Beside it, **Export** (Editors, Admins and Owners) and **Import** (Admins and Owners) open the dialogs for this spec,
-and **Download spec** saves the zip. A document's toolbar has **Download**. A viewer sees the status and the
+and **Download spec** saves the zip. A document's menu has **Download**. A viewer sees the status and the
 downloads only. **On the project's page**, **Export to repository**, **Import from repository** and **Download
 project** do the same for the whole project (with the new screens on, behind the three dots of the page Requirements), and **Download as one
 file** (under the filters, with the new screens on below the list, and on the Product and Design pages) saves the page's documents as one Markdown file.

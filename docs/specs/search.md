@@ -152,7 +152,7 @@ then Down shows them again without searching.
 
 Below its title, a result names the spec and the section it is in: most specs have a document called "Requirements".
 
-On the new screens (`specs.new_screens`) the box stands beside a document, where the same keys bring it, and the bar of every other page of
+The box stands beside a document, where the same keys bring it, and the bar of every other page of
 a project has a button in its place. The button and the keys lead to the page of the search with `project:<KEY>` filled in and the cursor
 after it. There the keys mark all that stands in the field.
 

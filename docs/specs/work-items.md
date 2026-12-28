@@ -202,9 +202,9 @@ with `invalid_input` when it proposes one.
   is written, and from then on, the title is changed in tasks.md.
 - Backlog items of no spec never touch a document.
 
-## The Work items tab
+## The page Work
 
-The project's **Work items** tab (`/o/<organisation>/specs/<project key>/items`) lists the items with their key,
+The project's page **Work** (`/o/<organisation>/specs/<project key>/items`) lists the items with their key,
 title, status, assignee and more as a table, a board or a roadmap, with filters, groups and saved views
 ([work-item-views.md](work-item-views.md)). The list updates by itself when items change.
 
@@ -221,7 +221,7 @@ that has no links (below). If someone else changed the item since you opened it,
 **Reload and apply my change again**. A text of the description stays in its form until it is stored, and what somebody else wrote
 in it meanwhile stands above it.
 
-**An item beside its list.** With the [new screens](screen-pieces.md#the-switch), a press on an item in the table, on the board, on the
+**An item beside its list.** A press on an item in the table, on the board, on the
 roadmap, in My work or on the Epics page opens it in a [sheet](screen-pieces.md#the-side-sheet) beside them, with everything that its page
 has. The list keeps its filters, order, groups and place.
 
@@ -234,7 +234,7 @@ has. The list keeps its filters, order, groups and place.
 - The address of the list with the open item (`…/items?sheet=item:SHOP-2`) can be copied. The item's own address opens its page, as before,
   where **Open in the list** leads to the sheet. On a phone the sheet is a page.
 
-**What stands where in an item.** With the [new screens](screen-pieces.md#the-switch), on its page and in the sheet alike:
+**What stands where in an item.** On its page and in the sheet alike:
 
 - The line at the top has the key and the state. A press on the state lists the states: those that come next first, then the others. Blocked asks for the
   reason before it is stored. The three dots have everything that is done with the whole item: Work on this, Start agent chat, Urgent fix, Ask
@@ -254,7 +254,7 @@ has. The list keeps its filters, order, groups and place.
 - What a ticket sets has a link to the ticket in the place of the control. A Viewer reads everything as text.
 - Where the item has less than 640 pixels, the fields are chips under the title, and what it rests on follows the main part.
 
-**Diagrams in an item.** With the [new screens](screen-pieces.md#the-switch), a ```` ```mermaid ```` block in Purpose, Out of scope or
+**Diagrams in an item.** A ```` ```mermaid ```` block in Purpose, Out of scope or
 a comment is drawn, as in a [design document](design-documents.md) and with the same limits. A press opens it large, to
 make it larger, copy its text or save it as a picture; its text stands folded under it. A block that cannot be drawn shows its
 text and the reason. While you write, `/` on an empty line offers three examples: a flow, a sequence and states. This block
@@ -272,8 +272,7 @@ flowchart LR
 
 **Done while it still waits for something.** Setting an item to Done by hand, while an item it waits for is not Done or
 Canceled or a request to another project is open, asks first and says what is open: **Mark as Done anyway** saves it,
-**Cancel** leaves the status as it was. The table, My work, the board and a bulk edit ask the same. With the new screens
-the question also names the lines of Done when that nothing checked and nobody ticked, and those with a failed test or that did not hold when Cowork tried them
+**Cancel** leaves the status as it was. The table, My work, the board and a bulk edit ask the same. The question also names the lines of Done when that nothing checked and nobody ticked, and those with a failed test or that did not hold when Cowork tried them
 ([tests.md](tests.md#tests-in-a-work-item)). A merged pull request,
 a ticket in Jira, a ticked box in `tasks.md` and an accepted proposal of an agent set Done without asking.
 
@@ -328,7 +327,7 @@ a heading's link opens the document at that heading. A heading that was renamed 
   from the same document knows what was made already, and `list_work_items` with `document` lists them
   ([mcp.md](mcp.md#list_work_items)).
 - **What is left to build** (BRN-5, the built-in skill [What is left to build](skills.md#what-is-left-to-build)), in
-  the toolbar of a spec's design and of a feature document, asks the agent to compare the document with the connected
+  the menu of a spec's design and of a feature document, asks the agent to compare the document with the connected
   repository's code and with the project's work items: it lists the parts the code builds (with their files) and the
   parts an item covers (with its key), and proposes items only for the rest, made the same way on **Create work
   items**.
@@ -372,7 +371,7 @@ way. The item itself is not changed by any of this: its status, history and noti
 
 ## Urgent fixes
 
-**Urgent fix** on an item, or beside the views of the Work items tab, records a fix that goes live before its spec, and
+**Urgent fix** on an item, or beside the views of the page **Work**, records a fix that goes live before its spec, and
 who writes the spec until when. It gives the item the label `urgent` and the priority Urgent, or makes a bug with both:
 see [urgent-fixes.md](urgent-fixes.md).
 

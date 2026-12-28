@@ -991,7 +991,7 @@ the newest report a person had made. `project` and `spec` (slug or id), with `or
 `commits`; empty when nothing did), the `counts` of the sentence on top, what is `missing` and why, the first 50 of what it
 `starts` from, and its `groups`: the first 15 entries of each, up to 200 with `group`. An entry has its `name`, `what` it
 is, `how` it was found, over how many `steps`, and its place, and how many people marked it as it is now: `lookedAt` and
-`notAffected` (both 0: the entry is open). `open` counts the entries nobody marked yet, the number of the Impact tab and of
+`notAffected` (both 0: the entry is open). `open` counts the entries nobody marked yet, the number of the page Impact and of
 the Approve dialog. Who marked an entry, and the reason for "not affected", are a person's words and stay on the page. A rule also has `tested` (null when nobody knows it) and
 `heldBy`: the work `item` that holds how it behaves today, its `status`, and the files of its `tests`
 ([hold-behavior.md](hold-behavior.md)). An entry of `oddities` (IMP-7, [oddities.md](oddities.md)) is something that looks wrong and
@@ -1858,7 +1858,7 @@ Write, Ask the agent turns only (AGT-2.2; an automation's turn, see below). Adds
 (with `specType` `feature` or `bugfix` and `flow` `requirements-first`, `design-first` or `quick`), `product`,
 `steering`, `system_design` or `feature` (with `name`, the file name, made from the title without it: a document of the
 [starter set](product-documents.md#the-starter-set) gets the name and the kind it has there, so "Problem and goals" is `problem`; and for
-`system_design` a `scope`; a `feature` is a living feature document of the Features tab, whose name must differ from the
+`system_design` a `scope`; a `feature` is a living feature document of the page **Features**, whose name must differ from the
 project's other features' only, with an optional `parent`: the name of the feature it goes under in the feature tree),
 or `note` (a knowledge note named `title`). A feature whose `parent` is not a feature of the project when the person
 presses **Create** (one proposed before it and not created yet), or is already at the tree's deepest level, is created
@@ -1963,7 +1963,7 @@ outside Nexgile it comes from (an imported Jira issue): `url`, an https address 
 password (at most 2,048 characters, as WI-7's web addresses), and an optional one-line `title` of 1 to 200 characters
 (the ticket's key). It is stored normalised (`new URL(...).href`: the host in lower case, the default port dropped), the
 proposal card shows it with its host, and **Create** links it to the item as a web address made by the person
-([work-items.md](work-items.md#the-work-items-tab)). Anything else is `invalid_input` naming `items.N.link.url`.
+([work-items.md](work-items.md#the-page-work)). Anything else is `invalid_input` naming `items.N.link.url`.
 
 JSY-1.2 ([jira.md](jira.md#the-import)): each item may carry `status`, the state it starts in for work that is under way
 already: `backlog`, `ready`, `in_progress`, `in_review`, or `blocked` with a one-line `blockedReason` (300 characters).
@@ -2086,7 +2086,7 @@ becomes a suggestion on the page (`suggestions`); a statement that stands there 
 Errors: `invalid_input` names everything that is wrong at once (no source or one that the person cannot open, a number or a day that no
 named source has, more than 350 words, more than two sentences in `what`, an open decision without the name of who decides it), and says so when
 there is a summary of this already or suggestions wait on it; `not_found`; `forbidden` for people who may not make documents or see
-only a part of the project; `secret_found`; `feature_disabled` while the kill switch `specs.one_page_summaries` or the new screens are
+only a part of the project; `secret_found`; `feature_disabled` while the kill switch `specs.one_page_summaries` is
 off (the tool is not listed then).
 
 ### `propose_drawing`
@@ -2353,7 +2353,7 @@ AsyncAPI file, for a spec of the chat's project: `spec` (slug or id), `name` (it
 `orders.openapi.yaml`), `summary`, and one of
 
 - `text`: a contract the agent drafted from the spec's requirements, at most 100,000 characters. It is read as the
-  Checks tab reads one: an error is answered with its line (`invalid_input`, `details.errors`) and nothing is proposed.
+  section **Checks** reads one: an error is answered with its line (`invalid_input`, `details.errors`) and nothing is proposed.
   Every route must name, in `x-requirements`, acceptance criteria (`1.2`) or requirements (`1`) that the spec has now,
   and a route that names none is refused; a spec without any criterion takes a draft without them.
 - `repository`: an API file of a connected repository to take over, by `path` (and `repository`, `owner/name`, when the
@@ -2398,8 +2398,7 @@ thing goes on waiting until the person did it; `kind` keeps one kind. The answer
 `left`, the kinds that could not be read (`missing`), and `keptByLabel`, how many more wait whose file a
 [label](confidentiality-labels.md#what-the-agent-gets) keeps from the model. What the person put off until tomorrow is not in it. The tool
 decides nothing and changes nothing, and the answer tells the agent so: it asks about this one thing with one `ask_questions` card, and the
-person does it at the link. Not listed for any other caller, for an automation's turn, or while the person does not have the list
-(`specs.new_screens`). Errors: `not_found`, `invalid_input`, `forbidden` (no person's turn), `feature_disabled`.
+person does it at the link. Not listed for any other caller, or for an automation's turn. Errors: `not_found`, `invalid_input`, `forbidden` (no person's turn), `feature_disabled`.
 
 ### `report_security_finding`
 
@@ -3191,7 +3190,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (DBR-9):** `read_code_file_as_rules` also reads exports of ServiceNow, Power Platform and SAP: `language` has new values,
   the answer `exportedOn`, and an entry `origin`. The lines of an export are those of its words.
 - **2026-12 (IMP-1):** `get_spec_impact`, a read tool of every client (`specs:read`): what a spec touches, from the report
-  a person had made on its Impact tab.
+  a person had made on its page Impact.
 - **2026-12 (REG-1):** `list_open_points`, a read tool of every client (`specs:read`): what is not settled in a project,
   with what each side says, its owner, due date and decision. `search_specs` finds open points (`in:points`,
   `objectType` `open_point`).
@@ -3315,7 +3314,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   is AGT-6's `read_shared_chats`, unchanged.
 - **2026-12 (BRN-1.2):** `propose_document` takes `parent` for the type `feature`: the name of the feature it goes
   under (Reverse engineering's feature tree). Its description says so. A client that leaves it out sees no change.
-- **2026-12 (GRN-1.2):** `propose_document` takes `type` `feature`: a living feature document of the Features tab
+- **2026-12 (GRN-1.2):** `propose_document` takes `type` `feature`: a living feature document of the page **Features**
   (DOC-1), for the Get started skill's features. A new feature document, and a new spec's first document, start with
   their title only: the agent's sections arrive as suggestions without the starter's placeholders beside them.
 - **2026-12 (GRN-4.1):** `comment_on_document` answers `existing: true` with the open thread that already makes a

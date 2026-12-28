@@ -17,7 +17,7 @@ Design)", with a link to it and one of these:
 
 **What they share** opens the rules with the wording of both specs, the features, and the files.
 
-- A **rule** is shared when a criterion of each spec is linked to it (the **Rule changes** tab of the requirements,
+- A **rule** is shared when a criterion of each spec is linked to it (the section **Rule changes** of the requirements,
   [features.md](features.md)). Two wordings are compared as the checks compare two criteria of one document
   ([checks.md](checks.md)). It is a hint: a person decides.
 - A **feature** is shared when both specs name it under **Features**.

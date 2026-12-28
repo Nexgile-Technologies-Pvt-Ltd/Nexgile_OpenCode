@@ -39,7 +39,7 @@ The key can't change once the project has work items, because their keys use it.
 ### Start from another project (Copy project)
 
 When your team runs many similar projects, start the next one from a good one. Open the project, select **Copy
-project** on its **Specs** tab, and give the copy a name and key (the dialog suggests the project's name with "(copy)"
+project** on its page **Requirements**, and give the copy a name and key (the dialog suggests the project's name with "(copy)"
 and its key with a number, `NC2` for `NC`). You need to be an organisation owner, admin or editor, and able to see the
 project; your role in the project doesn't matter.
 
@@ -76,12 +76,11 @@ in the new project, and **Open** takes you to it. You can copy 10 projects an ho
 
 The agent (**Draft with agent**, **Refine with agent**, **Ask agent** and **Ask the agent**) works on the
 organisation's shared AI connection, with the organisation's own key. Until an organisation owner or admin sets one
-up, the **Agent** tab of a document and **Ask the agent** show a card that says so instead of the agent's controls.
+up, the tab **Agent** of a document and **Ask the agent** show a card that says so instead of the agent's controls.
 
-- **Owners and admins:** open a document of the project, then the **Agent** tab, and select **Set up**. Choose the
-  provider, paste a key of your account with it, and select **Connect**; on the screens of before, enter a name and the
-  models too, and select **Save**. The connection is shared with every workspace and becomes
-  the organisation's default; the card goes away and the agent is ready, on the same page. The organisation's **AI**
+- **Owners and admins:** open a document of the project, then the tab **Agent**, and select **Set up**. Choose the
+  provider, paste a key of your account with it, and select **Connect**. The connection is shared with every workspace and
+  becomes the organisation's default; the card goes away and the agent is ready, on the same page. The organisation's **AI**
   settings page (`/o/<organisation>/settings/ai`) does the same and more ([organisation-ai.md](../cloud/organisation-ai.md)).
   On the new screens every other page that asks the agent for something, such as **Suggest themes** in Feedback, says that
   none is connected and has **Connect an AI provider**, which opens the same form over that page.
@@ -105,7 +104,7 @@ invite someone new to the organisation.
 | Commenter | read specs, comment and suggest changes, but not edit |
 | Viewer | read specs and their history |
 
-**About roles** on the Members tab explains the same in the app. A few rules:
+**About roles** under **Members** explains the same in the app. A few rules:
 
 - A project always has at least one owner. To step down as the last owner, make someone else an owner first.
 - Organisation owners and admins act as at least Admin on every project, and may also archive and restore it;
@@ -114,8 +113,8 @@ invite someone new to the organisation.
 
 ## The menu of a project
 
-With the new screens on, a menu at the left side of each project takes the place of the line of tabs (SHL-1). It has eight
-places in four groups, in the order of the work, with **Home** above them.
+A menu stands at the left side of each project (SHL-1). It has eight places in four groups, in the order of the work, with
+**Home** above them.
 
 | Group | Place | What is there | Key |
 | --- | --- | --- | --- |
@@ -130,15 +129,15 @@ places in four groups, in the order of the work, with **Home** above them.
 | | **Skills** | What the agent can do | `G`, then `S` |
 
 Below the line stand **All tools**, **Settings** and **Get started**. You see only the places that you have a right to and that
-your organisation has not switched off, as with the tabs. Somebody with access to a part of the project, and a guest, have their
+your organisation has not switched off. Somebody with access to a part of the project, and a guest, have their
 few places directly in the menu.
 
 - **Another project.** Press the name at the top of the menu, and type a part of the name or the key.
 - **The numbers.** Beside Requirements: the comments that wait for you, beside Work: your items that are in progress, beside
   Feedback: what is new. They change by themselves. A menu without them works as well: when they cannot be counted, they are
   left out.
-- **All tools** holds what you need now and then, one line for each tool with what it is for. The search finds a tool by its new
-  name and by the name it had as a tab. The pin at the end of a line puts the tool into your menu, up to three of them. The pins
+- **All tools** holds what you need now and then, one line for each tool with what it is for. The search finds a tool by its
+  name and by the name that it had before. The pin at the end of a line puts the tool into your menu, up to three of them. The pins
   are yours, for this project, in this browser.
 - **Fold the menu** with the button in it: then it shows only the symbols, and the name when you point at one. It stays as you
   left it, in this browser. In a window under 1,280 pixels it folds by itself while the agent's panel is open.
@@ -148,9 +147,10 @@ few places directly in the menu.
 - **The keys** work wherever you are not writing. Press `?` for the list of all keys. There you can switch the keys of one letter
   or sign off, for example when you speak to your computer.
 
-**Where each tab went.** Every address of before still opens its page.
+**Names of before.** Until the end of 2026 the parts of a project were tabs in one line, and some had other names. Every address of
+then still opens its page.
 
-| Tab of before | Now |
+| It was the tab | Now |
 | --- | --- |
 | Specs | **Home**, and the list of the specs under **Requirements** |
 | Features, Product | **Requirements**, beside Specs |
@@ -162,7 +162,7 @@ few places directly in the menu.
 | Releases, Demands, Scope, Changes | **All tools**, Planning (Demands is now Demand lists, Changes is now Change requests) |
 | History | **All tools**, What happened |
 
-Three tools had no tab. They are in All tools too: Code and documents (the drift checks of the settings), What the old system
+Three tools had no tab, and are in All tools as well: Code and documents (the drift checks of the settings), What the old system
 does (the long recovery runs), and Old and new compared (parity).
 
 ## The ten words
@@ -196,11 +196,9 @@ line or reach it with the Tab key; on a phone or a tablet it is always there.
 - **A search or a filter that finds nothing** is something else than an empty page. It says what was looked for, and one button shows
   everything again.
 
-All of this is on the new screens.
-
 ## Get started, in six steps
 
-With the new screens on, **Get started** at the lower end of the project's menu shows how far you are, for example "2 of 6", and
+**Get started** at the lower end of the project's menu shows how far you are, for example "2 of 6", and
 opens the six steps beside the page (HLP-1). They stay there on every page of the project, until the first change is built or you
 close them. Whoever makes a project meets them at once. They are for people who may write in the whole project: a viewer, a commenter, a
 guest and somebody with a part of the project do not see them.
@@ -234,30 +232,15 @@ guest and somebody with a part of the project do not see them.
 
 ## The project's home
 
-A project opens on its home (ACC-3), which is also its **Specs** tab. With the new screens on, the bar of the home greets
-you by the time of day, has **New change**, and leads whoever may add knowledge to it (**Add knowledge**, in the menu with
-the three dots). Above the project's specs and its recent activity the home shows these things.
+A project opens on its home (ACC-3). Its bar greets you by the time of day, has **New change**, and leads whoever may add knowledge to
+it (**Add knowledge**, in the menu with the three dots). The home answers three questions, from the top down: how far is the project
+([the five numbers](#the-five-numbers)), what waits for you ([Waits for you](#waits-for-you)), and what the agents do
+([Agents at work](#agents-at-work)), with [Go on where you were](#go-on-where-you-were) beside it. The specs are on the page
+**Requirements**. Below these the home shows, when there is something to show:
 
-- **Get started** (ACC-4). With the new screens on, the [six steps](#get-started-in-six-steps) beside every page take its place.
-  A checklist of the five steps that set a project up, in the order that works best. It shows
-  to editors and above while one of its steps is open; viewers and commenters do not see it. Each step is checked from
-  the project's state, for everyone at once, so a step done by a colleague (or by the agent) is checked for you too.
-
-  | Step | Checked when | Its link |
-  | --- | --- | --- |
-  | **Add knowledge** | The project has a knowledge file or note that is processing or ready ([knowledge](knowledge.md)). Files that a connected source shares with the project count too. A file still uploading, one that failed or was refused, and the organisation's own uploads do not count. | **Open Knowledge** |
-  | **Connect a repository** | A repository is connected. | **Open the Repositories settings** (owners and admins; others read that a project admin connects one) |
-  | **Write the first feature** | Among the 20 newest specs, one has requirements (or a bug report) with no template placeholder such as `<trigger>` left and a line of its own beyond the starter text; or a spec's requirements (or bug report) are approved; or the agent's **Get started** workflow finished. | **Start a spec**, which opens **New spec** |
-  | **Create work items** | The project has a work item. | **Open Work items** |
-  | **Connect a coding agent** | A coding agent's call of a Specs tool on this project succeeded ([connect a coding agent](connect-coding-agents.md)). A refused or failed call does not count, nor do the calls of the product's own agent (**Ask the agent**). | **Set up the connection**, which opens **Connect a coding agent** |
-
-  A step that stops being true opens again: a deleted spec or work item, or a repository disconnected. The heading
-  collapses and opens the steps. **Hide checklist** hides it for you, in this project, in this browser: your
-  colleagues still see it. **Show checklist**, in its place, brings it back. Once every step is done, the checklist
-  no longer shows.
-- **Start with the agent** (GRN-1), with its **Get started** button, while the project is new: see
+- **Plan the whole product with the agent** (GRN-1), with its button **Start planning**, while the project is new: see
   [Start with the agent](#start-with-the-agent).
-- **Next steps for each area** (RPL-4), once Get started asked about the areas of a product that is partly built,
+- **Next steps for each area** (RPL-4), once the agent asked about the areas of a product that is partly built,
   partly new: see [Partly built, partly new](#partly-built-partly-new).
 - **Ask the agent.** Type a question about the project and press Enter. A new chat with the project's agent starts with
   your question, and the agent panel opens on it. Shift+Enter starts a new line. The question is not sent at once in
@@ -265,7 +248,7 @@ the three dots). Above the project's specs and its recent activity the home show
   characters. Then the panel opens with the question in its box, so you see what would go with it, and you send it from
   there. The agent needs an AI connection of the organisation's ([Set up the agent](#set-up-the-agent)).
 
-  For a new product, press **Get started** ([Start with the agent](#start-with-the-agent)), or choose the **Get
+  For a new product, press **Start planning** ([Start with the agent](#start-with-the-agent)), or choose the **Get
   started** skill (type "/" in the agent's box) and ask "Get started".
 - **Suggested next steps.** Up to six buttons for what the project needs next. Each one shows only to people with the
   right to act on it.
@@ -281,34 +264,17 @@ the three dots). Above the project's specs and its recent activity the home show
 
   A button other than **Connect a repository** opens the agent panel with a new chat and a prompt in its box. Nothing
   is sent until you send it, so you can change the prompt first.
-- **Needs attention.** What waits for you in this project. It shows at most ten entries per kind, and says how many
-  there are in all.
-
-  | Kind | What it lists |
-  | --- | --- |
-  | Approvals asked of you | Phases that someone asked you to review ([approvals](approvals.md)). You must still be able to approve them, the phase must still be the spec's current one, and you have not approved yet. An entry leaves when you approve, or when the phase is approved or reopened. |
-  | Suggestions to decide | Documents with suggestions by other people, or by an agent that worked for you, that you may accept or reject ([suggestions](suggestions.md)). This shows for editors and above. |
-  | Clauses of a contract to deliver | Clauses you answer for that are due within 14 days or overdue, and whose work is not done ([contracts](demands.md#contracts)). |
-  | New comments | Documents with open comment threads that you started, wrote in or were mentioned in, where someone else wrote after you last opened or wrote in the thread ([comments](comments.md)); and questions on the pages you look after that name nobody, until somebody answers. The link opens the newest such thread. |
-  | Status proposals to review | Open proposals of **Check against code** ([agent jobs](agent-jobs.md)). The link opens the work items, where you accept or reject them. This shows for editors and above. |
-  | Your blocked work items | Work items assigned to you with the status Blocked, with the reason given. |
-  | Automation calls waiting for approval | Calls of **Run the agent with a prompt** automations that wait for a person ([automations](automations.md#calls-waiting-on-the-projects-home)), with the automation's name, the tool and "Test run" for a test's. The link opens the run, where you approve or reject. The person the automation runs as sees their runs' calls; Admins and Owners see every one. |
-
 - **Rules of the features.** How many rules of the project's feature documents were read in the code, concluded by the
   agent, and confirmed by a person ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)). It is there once
   somebody or the agent said so of a rule.
-- **Continue where you left off** (with the new screens: [Go on where you were](#go-on-where-you-were)). The last five documents and work items you opened in this project, newest first; with the new screens also files.
-  This list is kept in your browser only, never on the server: another browser or computer starts with an empty one,
-  and so does this one after you sign out. A thing whose page answers that it no longer exists leaves the list.
-
-**Recent activity**, below the specs, says who did what, newest first. Entries that follow each other and say the same
-are one line with their number.
+- **Recent activity**, at the end, says who did what, newest first. Entries that follow each other and say the same
+  are one line with their number.
 
 The home is read again when something changes in the project, when you come back to the tab, and every minute.
 
 ### The five numbers
 
-With the new screens on, the home begins with five numbers (SHL-2): how far the project is, from what is written to what
+The home begins with five numbers (SHL-2): how far the project is, from what is written to what
 people say about it. Each one opens the list that it counts, and the list has as many lines as the number says. The
 numbers count only what you may see: with access to a part of the project, they are of that part.
 
@@ -326,9 +292,8 @@ a guest, do not see the number of the feedback, because feedback belongs to the 
 
 ### Waits for you
 
-Below the numbers, with the new screens on, stands one list of everything that waits for you in this project (SHL-3). It takes
-the place of **Needs attention**: the same things, each as one line with one button, the heaviest first. You see the
-first five, and **Show all** opens the rest.
+Below the numbers stands one list of everything that waits for you in this project (SHL-3): each thing is one line with one button,
+the heaviest first. You see the first five, and **Show all** opens the rest.
 
 The order is always the same, for everybody and for the agent:
 
@@ -378,7 +343,7 @@ two documents, and those before a flag. What somebody hid on a page with **Not n
 
 ### Agents at work
 
-On the right, with the new screens on, stands what agents do in this project now, and what ended in the last day (SHL-4): building a work item in the cloud,
+On the right stands what agents do in this project now, and what ended in the last day (SHL-4): building a work item in the cloud,
 runs of automations, runs that recover the specs from the code, jobs on a document that somebody asked for, and answers of the agent in your own chats. A line says
 what it works on, at which step it is, since when, and what it waits for; press it to open the run.
 
@@ -396,13 +361,12 @@ Below it stand the last four documents, work items and files of [Knowledge](know
 shown: it waits for your approval, somebody wrote to you in it, there are suggestions that you may decide, the work item is blocked and by what, or an agent
 builds it. Without a reason the line says what it is and when you opened it.
 
-Which things you opened is kept in your browser only, as before: another browser or computer starts with an empty list, and so does this one after you sign
+Which things you opened is kept in your browser only, never on the server: another browser or computer starts with an empty list, and so does this one after you sign
 out. The server is asked only what these things are now. What is gone, or what you may not see any more, is left out.
 
 ## Start with the agent
 
-A new project's home shows **Start with the agent** with a **Get started** button (GRN-1.3); on the new screens, where **Get started** is
-the name of the [six steps](#get-started-in-six-steps), it is **Plan the whole product with the agent** with **Start planning**. The agent then walks
+A new project's home shows **Plan the whole product with the agent** with the button **Start planning** (GRN-1.3). The agent then walks
 the team from what the project already knows to the first work items, one step at a time
 ([the Get started skill](skills.md#get-started)):
 
@@ -437,7 +401,7 @@ decides, and it never approves a phase or accepts a suggestion for you.
 - **What it does.** It opens the agent panel on a new chat, chooses the project's copy of the **Get started** skill
   and sends "Get started", so the agent starts at once. When the panel's box already holds something that would go
   with it (items added from a page, or words you typed), or the project has no copy of the skill (the team deleted it:
-  **Add built-in skill** on the Skills tab brings it back), the panel opens with "Get started" in its box and sends
+  **Add built-in skill** on the page **Skills** brings it back), the panel opens with "Get started" in its box and sends
   nothing, so you see what goes and send it yourself. Pressing it twice quickly starts one chat.
 - **Its progress.** The agent saves where the workflow stands for the whole project after each step you confirm.
   While a run is under way, the agent panel shows a strip under its title: "Product overview › Features ›
@@ -480,8 +444,8 @@ with each area of the product instead of one question for all of it.
 - **Change the answers**, or say "change the areas" in any chat: the agent asks again with your last answers chosen, so
   you change only what is different. An area with a new answer gets a new next step, also when the old one was
   dismissed. Areas that have a folder keep it: none is made twice.
-- **Who sees the list.** Commenters and above, as **Get started** itself. It shows while an area has a step or is not
-  decided, in place of **Start with the agent**, and needs guided workflows (`specs.agent_workflows`) on.
+- **Who sees the list.** Commenters and above, as the button **Start planning**. It shows while an area has a step or is not
+  decided, in place of **Plan the whole product with the agent**, and needs guided workflows (`specs.agent_workflows`) on.
 
 ## Connect a repository
 
@@ -493,7 +457,7 @@ organisation admin installs the GitHub App first.
 
 ## Say what you want to build
 
-With the new screens on, there is one door for a new change: **New change**, on the project's home, over the tree of a document, in the
+There is one door for a new change: **New change**, on the project's home, over the tree of a document, in the
 menu of a folder and on **Requirements** (editors and above). It opens `/o/<short name>/specs/<KEY>/new` (HLP-2):
 
 1. Say in one field what you want. Two sentences are enough; a pasted text of 5,000 words fits too. Add notes, pictures or documents, and
@@ -528,7 +492,7 @@ change that. A commenter who opens the page reads who can give them the role Edi
 
 ## Create a spec
 
-On the project's page, select **New spec** (editors and above; with the new screens on, **More choices** on **New change**), then:
+The form with every choice is behind **More choices** on [**New change**](#say-what-you-want-to-build) (editors and above):
 
 1. Name it, for example "Dark mode toggle". The name becomes the spec's address (`dark-mode-toggle`). A name in a
    script without Latin letters, such as "登录" or "כניסה", is kept as the title and gets the address `spec`, `spec-2`
@@ -542,7 +506,7 @@ On the project's page, select **New spec** (editors and above; with the new scre
 In the requirements, **Choose quality targets** asks how fast, how available and how secure the feature has to be and
 writes the answers as criteria with a number ([quality-targets.md](quality-targets.md)).
 
-Does an AI answer in it? **AI behaviour** in the same toolbar says how it has to behave and when a person takes over, and a test
+Does an AI answer in it? **AI behaviour** in the same menu says how it has to behave and when a person takes over, and a test
 set under **Tests** shows whether it is right often enough ([ai-features.md](ai-features.md)).
 
 Does the new system replace one that runs today? **What was measured** under **Features** takes a file with how long it takes
@@ -556,16 +520,16 @@ puts its text into the requirements, and you hear of it when it changes ([shared
 Is it built on SAP or Salesforce? **SAP and Salesforce** under **Features** lists what your team made there, and says which of it
 the vendor's notes about an upgrade speak of ([platform-upgrades.md](platform-upgrades.md)).
 
-The project's page **Topics** goes through what a product of this kind needs an answer to, such as undo, export or support,
+The page **Topics** (under **All tools**) goes through what a product of this kind needs an answer to, such as undo, export or support,
 and says which questions no document answers yet ([missing-topics.md](missing-topics.md)).
 
-The project's page **Questions for people** asks those who know, in the team and outside it, and puts their answers side by
+The page **Question sets** (under **All tools**) asks those who know, in the team and outside it, and puts their answers side by
 side ([question-sets.md](question-sets.md)).
 
 One text can serve several countries, customers or editions: the project's **Settings**, **Variants**, lists them, and a rule
 says for which it is or what its value is there ([variants.md](variants.md)).
 
-The project's page **Scope** is where the team says how important each requirement is and what it takes, and sees what fits
+The page **Scope** (under **All tools**) is where the team says how important each requirement is and what it takes, and sees what fits
 before the date ([scope.md](scope.md)).
 
 Give each goal in a product document an ID, such as `GOAL-3`. Then requirements can say which goal they serve, and when a goal
@@ -585,8 +549,8 @@ Each new document starts from the project's template of its kind. A project's Ow
 
 At the top of a spec's page, **Rename** changes its title in lists, links and search (editors and above); the spec's folder in
 a repository and the headings of its documents stay as they are. **Delete** (admins and owners) closes the spec and its documents
-for everyone. For 30 days it is then listed under **Deleted specs**, below the project's specs (with the new screens on the page
-**Requirements**, where you land after deleting), where an admin or owner can **Restore** it with its documents, comments and versions. When a newer spec has the same folder name, the restore says so:
+for everyone. For 30 days it is then listed under **Deleted specs**, at the end of the page **Requirements**, where you
+land after deleting and where an admin or owner can **Restore** it with its documents, comments and versions. When a newer spec has the same folder name, the restore says so:
 delete that one first.
 
 Product, steering and system design documents have the same two buttons at the top of their page. A deleted document cannot be

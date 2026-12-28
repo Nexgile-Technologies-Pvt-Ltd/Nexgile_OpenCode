@@ -10,8 +10,8 @@ nothing about how code is deployed. Whether a fix made on a release branch is al
 
 ## Recording one
 
-**Urgent fix** is on the project's home, on its **Work items** page and on each work item, for Editors and above. With the new screens on it is behind the three
-dots of the pages **Requirements**, **Work** and of an item, and a button on the page of the urgent fixes.
+**Urgent fix** is behind the three dots of the pages **Requirements** and **Work** and of each work item, and a button on the page of the urgent
+fixes, for Editors and above.
 
 - One line says what was fixed (at most 300 characters). That is enough.
 - The **pull request** is optional: the address of a pull request on GitHub, Azure DevOps or Bitbucket or a merge request on GitLab, in a
@@ -83,7 +83,7 @@ say where the spec was written.
 
 Where a project asks for a [change request](change-requests.md#reopening-after-a-frozen-version) before a phase of a frozen
 version is reopened, an open urgent fix does not need one: its suggestions are accepted, and a phase can be reopened for it. The
-page **Changes** lists it beside the requests.
+page **Change requests** lists it beside the requests.
 
 **It was no urgent fix** withdraws one, with a reason. It stays in the list and in the export. Both can be undone with
 **Open again**, which keeps the date.
@@ -101,7 +101,7 @@ page **Changes** lists it beside the requests.
 Each is sent once for a date, in the app and by email ([notifications](../cloud/notifications.md)). They name the work
 item and the date, never what was fixed. Another date starts them over.
 
-Overdue ones also show under **Waits for you** (**Needs attention** without the new screens) on the project's home, for everyone who may change work items.
+Overdue ones also show under **Waits for you** on the project's home, for everyone who may change work items.
 
 ## Settings
 
