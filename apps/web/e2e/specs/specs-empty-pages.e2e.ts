@@ -545,7 +545,10 @@ test('every empty place fits: 320 to 1440 pixels, zoomed, dark, with the keyboar
     // on a wide page the way on is seen without scrolling, the card on the left of it
     await expect(mainWay(page), one.path).toBeInViewport({ ratio: 1 })
     const [tip, way] = [(await card(page).boundingBox())!, (await mainWay(page).boundingBox())!]
-    expect(tip.x + tip.width, `${one.path}: the card is beside`).toBeLessThan(way.x)
+    // beside the place where it has the room, and above it where the tabs of a document (PGE-3) leave less
+    const room = (await empty(page).boundingBox())!.width
+    if (room >= 672) expect(tip.x + tip.width, `${one.path}: the card is beside`).toBeLessThan(way.x)
+    else expect(tip.y + tip.height, `${one.path}: the card is above`).toBeLessThan(way.y)
     await expectNoSeriousViolations(page)
     await page.emulateMedia({ colorScheme: 'dark' })
     await expectNoSeriousViolations(page)
