@@ -764,7 +764,9 @@ export async function takeNotices(tx: AreaTx, now: Date, quietSince: Date, lease
   const [next] = await sql<{ person: string }>`
     select person_id as person from notices
     where area_id = ${tx.area} and next_at <= ${now}
-      and person_id not in (select s.person_id from notices s where s.area_id = ${tx.area} and s.ended_at > case when notices.about = 'harm' then ${quietForHarmSince}::timestamptz else ${quietSince}::timestamptz end and s.result = 'sent')
+      and case when about = 'harm'
+        then person_id not in (select s.person_id from notices s where s.area_id = ${tx.area} and s.ended_at > ${quietForHarmSince} and s.result = 'sent')
+        else person_id not in (select s.person_id from notices s where s.area_id = ${tx.area} and s.ended_at > ${quietSince} and s.result = 'sent') end
     order by about = 'harm' desc, next_at, id limit 1`
   if (!next) return null
   const notices = await sql<NoticeRow>`
