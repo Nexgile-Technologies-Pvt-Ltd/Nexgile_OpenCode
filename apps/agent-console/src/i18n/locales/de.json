@@ -130,6 +130,7 @@
   "agents.change.connection.title": "Name",
   "agents.change.data.currency": "Währung",
   "agents.change.data.currency_field": "Feld mit der Währung",
+  "agents.change.data.database": "Datenbank, die es lesen können muss",
   "agents.change.data.description": "Beschreibung",
   "agents.change.data.enum": "Mögliche Werte",
   "agents.change.data.enum.value": "Möglicher Wert",

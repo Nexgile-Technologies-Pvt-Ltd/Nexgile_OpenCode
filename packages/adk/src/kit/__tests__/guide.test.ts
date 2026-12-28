@@ -184,7 +184,7 @@ describe('the guide for TypeScript', () => {
 
   test('the kinds of a field that it lists are the words of the kit, and the commands that it names are there', () => {
     const words = /export type Word = (.+)/.exec(read('packages/adk/src/kit/data.ts'))![1]!.split('|').map((word) => word.trim().replaceAll("'", ''))
-    expect(words.length).toBe(10)
+    expect(words.length).toBe(11)
     expect(guide).toContain(`A field is one of the words ${words.map((word) => `\`'${word}'\``).join(', ')}, or a function`)
     // "bun run typecheck" of the package looks at the examples too
     expect(JSON.parse(read('packages/adk/package.json')).scripts.typecheck).toBe('tsc --noEmit')

@@ -28,6 +28,7 @@ output:
     kind: { type: string, enum: [a, b] }
     price: { type: string, format: decimal, minimum: "0.00", maximum: "99.99", currency_field: currency, sent_as: number }
     fee: { type: string, format: decimal, currency: EUR }
+    query: { type: string, format: sql, database: sqlserver }
     currency: { type: string }
     count: { type: integer, title: Count, description: How many., nullable: true, enum: [1, 2, 3], minimum: 1, maximum: 3 }
     ready: { type: boolean, title: Ready, description: Whether it is ready., nullable: true }

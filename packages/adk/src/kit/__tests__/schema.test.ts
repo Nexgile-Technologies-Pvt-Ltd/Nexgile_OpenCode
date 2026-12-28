@@ -228,6 +228,6 @@ describe('the kit and the schema of the format', () => {
     expect(fewer.length).toBeGreaterThan(20)
     expect(fewer.filter((place) => /^Step\/oneOf\/\d+\/properties\/on_failure\/anyOf\/1\/properties\/(steps|then)$/.test(place)).length).toBeGreaterThanOrEqual(10)
     expect(fewer).toContain('Trigger/oneOf/3/properties/limit/properties/per_hour')
-    expect(fewer).toContain('value format of [decimal date date-time time email uri file] = date')
+    expect(fewer).toContain('value format of [decimal date date-time time email uri file sql openapi] = date')
   })
 })

@@ -5,15 +5,19 @@
  * field: text, whole number, decimal, true or false, day, moment, list, object. So there is no `number` (it loses digits), no `$ref`
  * and no `oneOf`. An object is always closed: a field that is not named is refused in an input and left out of an output.
  *
- * Four words are ours: `nullable`, `currency`, `currency_field` and `sent_as`. `jsonSchemaOf` in data-check.ts gives plain JSON Schema.
+ * Five words are ours: `nullable`, `currency`, `currency_field`, `sent_as` and `database`. `jsonSchemaOf` in data-check.ts gives plain JSON Schema.
  */
 import { z } from 'zod'
+import { SQL_DATABASES, type SqlDatabase } from '../sql/words.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, FieldNameSchema, TitleSchema, text } from './text.ts'
 import { CurrencySchema, DECIMAL_PATTERN, DecimalSchema } from './values.ts'
 
-/** What a text holds. `decimal` is an exact number, `file` is a file of the case: one with which a run begins, or one that a person gave as an answer. */
-export const TEXT_FORMATS = ['decimal', 'date', 'date-time', 'time', 'email', 'uri', 'file'] as const
+/**
+ * What a text holds. `decimal` is an exact number, `file` is a file of the case: one with which a run begins, or one that a person gave as an answer.
+ * `sql` is one or more statements that the database named in `database` can read, and `openapi` an OpenAPI document as YAML or JSON.
+ */
+export const TEXT_FORMATS = ['decimal', 'date', 'date-time', 'time', 'email', 'uri', 'file', 'sql', 'openapi'] as const
 export type TextFormat = (typeof TEXT_FORMATS)[number]
 
 interface DataBase {
@@ -43,6 +47,8 @@ export interface TextData extends DataBase {
   types?: string[]
   /** For a file: the largest one, in bytes. */
   max_bytes?: number
+  /** For SQL: whose words it has. */
+  database?: SqlDatabase
 }
 
 export interface IntegerData extends DataBase {
@@ -95,6 +101,7 @@ const textData = {
   type: z.literal('string'),
   ...base,
   format: z.enum(TEXT_FORMATS).describe('What the text holds. "decimal" is an exact number, such as an amount.').optional(),
+  database: z.enum(SQL_DATABASES).describe('The kind of database that has to read it, for the format "sql".').optional(),
   enum: z.array(text({ max: PACKAGE_LIMITS.value })).min(1).max(PACKAGE_LIMITS.choices).describe('The only values that are possible.').optional(),
   minLength: length.optional(),
   maxLength: length.optional(),
@@ -166,6 +173,8 @@ function textDataProblems(value: TextData, ctx: Report): void {
   for (const field of ['types', 'max_bytes'] as const) {
     if (value[field] !== undefined && value.format !== 'file') ctx.addIssue({ code: 'custom', message: `"${field}" belongs to a file. Add "format: file", or take "${field}" out.`, path: [field] })
   }
+  if (value.format === 'sql' && value.database === undefined) ctx.addIssue({ code: 'custom', message: `Say which kind of database has to read this SQL: "database" is one of ${SQL_DATABASES.join(', ')}.`, path: ['database'] })
+  if (value.format !== 'sql' && value.database !== undefined) ctx.addIssue({ code: 'custom', message: '"database" belongs to SQL. Add "format: sql", or take "database" out.', path: ['database'] })
   if (value.currency !== undefined && value.currency_field !== undefined) {
     ctx.addIssue({ code: 'custom', message: 'Say either the currency or the field that holds it, not both.', path: ['currency_field'] })
   }
@@ -196,7 +205,7 @@ export function withoutLimits(schema: ObjectData): ObjectData {
     switch (one.type) {
       case 'object': return withoutLimits(one)
       case 'array': return { type: 'array', items: loose(one.items) }
-      case 'string': return { type: 'string', ...(one.format && { format: one.format }), ...(one.currency !== undefined && { currency: one.currency }), ...(one.currency_field !== undefined && { currency_field: one.currency_field }) }
+      case 'string': return { type: 'string', ...(one.format && { format: one.format }), ...(one.currency !== undefined && { currency: one.currency }), ...(one.currency_field !== undefined && { currency_field: one.currency_field }), ...(one.database !== undefined && { database: one.database }) }
       default: return { type: one.type }
     }
   }

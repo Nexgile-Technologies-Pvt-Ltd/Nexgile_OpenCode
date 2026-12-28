@@ -289,7 +289,7 @@ required: [invoiceId, amount]
 
 | Type | For | May also say |
 | --- | --- | --- |
-| `string` | A text, a day, an amount | `format`, `enum`, `minLength`, `maxLength`. For an amount: `minimum`, `maximum`, `currency` or `currency_field`, `sent_as`. For a file: `types`, `max_bytes` |
+| `string` | A text, a day, an amount | `format`, `enum`, `minLength`, `maxLength`. For an amount: `minimum`, `maximum`, `currency` or `currency_field`, `sent_as`. For a file: `types`, `max_bytes`. For SQL: `database` |
 | `integer` | A whole number | `enum`, `minimum`, `maximum` |
 | `boolean` | `true` or `false` | |
 | `array` | A list | `items` (needed), `minItems`, `maxItems` |
@@ -297,18 +297,56 @@ required: [invoiceId, amount]
 
 Each of them may have `title`, `description` and `nullable`.
 
-- `format` is one of `decimal`, `date`, `date-time`, `time`, `email`, `uri` and `file`.
+- `format` is one of `decimal`, `date`, `date-time`, `time`, `email`, `uri`, `file`, `sql` and `openapi`.
 - `format: file` holds the number of a file: one with which the run begins, or one that a person gave with an answer. An agent
   with such a field in its `input` [reads the text of the file](agent-step.md#a-file-in-the-input). Everybody else gets the
   number alone, and the check [says so](checks.md#files-that-people-give) when a field does not say that it holds a file.
   `types` says which kinds are taken, as media types such as `application/pdf` and `image/*`, and `max_bytes` how large one may be
   (at most 50 MB). What a file is, is found out by looking into it, not by its name.
+- `format: sql` with `database` (`postgres`, `sqlserver`, `mysql`, `mariadb` or `oracle`), and `format: openapi`: see
+  [What the text holds](#what-the-text-holds).
 - There is no type `number`. An amount is `type: string` with `format: decimal`. When the business system wants a JSON
   number, add `sent_as: number`: then it is changed on the way out and on the way in. An amount has at most 18 digits before the point
   and 6 behind it. For a number of an answer with more of them, such as a coordinate, leave `format` out: then it is a text with every digit.
 - A field that is not in `required` may be missing. A field that is not in `properties` is refused in an input, and left
   out of an output.
 - `currency_field: currency` says that the field `currency` beside this one holds the currency.
+
+### What the text holds
+
+An agent often writes something that another program has to read. Two formats look at it as that program does. When it is wrong, the agent
+hears the line, the place and what belongs there, and answers again, as after [any answer that does not fit](agent-step.md#the-answer).
+
+```yaml
+# a shape
+type: object
+properties:
+  query: { type: string, format: sql, database: postgres, maxLength: 4000 }
+  contract: { type: string, format: openapi }
+required: [query]
+```
+
+**`format: sql`** takes one or more statements in the words of the database that `database` names.
+
+- `select`, `insert`, `update`, `delete`, `merge` and `with` are read word by word, with the reserved words and the own words of each kind:
+  `LIMIT` is wrong for SQL Server, `TOP` for PostgreSQL. Of every other statement (`create table`, `alter`, `grant`) only the
+  form is looked at: the word that begins it, the kind of thing that it makes or changes, and brackets and quotes that end.
+- It says nothing about whether the tables and columns exist, what the statement does or whether it may run. **It is no protection:** a right
+  `delete from customers` is right SQL. What an agent may read or change, its reads, actions and policies say, and nothing here
+  runs SQL that an agent wrote.
+- Tried with 60 texts, and 100 rarer ones, for each kind on PostgreSQL 16, SQL Server 2022, MySQL 8, MariaDB 10.6 and 11.8 and Oracle 23ai:
+  the database and the check say the same about each (`bun run test:databases`). The words are those of these versions.
+- At most 200,000 characters. Marks such as ` ``` ` around it are wrong.
+
+**`format: openapi`** takes a document of OpenAPI 3.0, 3.1 or 3.2 as YAML or JSON.
+
+- Every object and field of the standard is looked at, and what the published schemas do not see: a reference that leads nowhere, a part of a path
+  without its parameter, an operation id that stands there twice, a way to sign in that is nowhere described. A reference into
+  another file is not followed.
+- Swagger 2.0 is wrong. At most 500,000 characters of YAML, or 5,000,000 of JSON.
+
+A value that [the area hides](content-checks.md) stands in such a text as a sign, for example `'[email 1 kfzqt]'`. The check takes the sign for a
+value. When the text goes to a system, it is looked at once more with the true value in it.
 
 ## Workflows
 

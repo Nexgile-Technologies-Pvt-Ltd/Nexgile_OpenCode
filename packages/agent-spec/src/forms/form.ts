@@ -108,7 +108,7 @@ function inputOfData(shape: DataSchema): Input {
   switch (shape.type) {
     case 'string': {
       if (shape.enum) return { kind: 'choice', options: shape.enum }
-      const form: TextForm = shape.format === 'date' ? 'date' : shape.format === 'date-time' ? 'moment' : shape.format === 'decimal' ? 'amount' : (shape.maxLength ?? 0) > LONG ? 'lines' : 'line'
+      const form: TextForm = shape.format === 'date' ? 'date' : shape.format === 'date-time' ? 'moment' : shape.format === 'decimal' ? 'amount' : (shape.maxLength ?? 0) > LONG || shape.format === 'sql' || shape.format === 'openapi' ? 'lines' : 'line'
       return { kind: 'text', form, ...(shape.maxLength !== undefined && { most: shape.maxLength }) }
     }
     case 'integer': return shape.enum ? { kind: 'choice', options: shape.enum } : { kind: 'number', ...(shape.minimum !== undefined && { least: shape.minimum }), ...(shape.maximum !== undefined && { most: shape.maximum }) }
@@ -136,9 +136,9 @@ const has = (value: Readonly<Record<string, unknown>>, name: string) => value[na
 /** The fields that the format refuses beside others that are there. */
 function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, unknown>>): string[] {
   if (value.type === 'string') {
-    const ofFile = value.format === 'file' ? [] : ['types', 'max_bytes']
-    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', ...ofFile]
-    return [...(has(value, 'currency') ? ['currency_field'] : has(value, 'currency_field') ? ['currency'] : []), ...ofFile]
+    const ofOthers = [...(value.format === 'file' ? [] : ['types', 'max_bytes']), ...(value.format === 'sql' ? [] : ['database'])]
+    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', ...ofOthers]
+    return [...(has(value, 'currency') ? ['currency_field'] : has(value, 'currency_field') ? ['currency'] : []), ...ofOthers]
   }
   if (value.kind === 'wait') {
     const ways = ['for', 'until', 'event']

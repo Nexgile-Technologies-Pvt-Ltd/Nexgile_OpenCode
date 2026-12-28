@@ -130,6 +130,7 @@
   "agents.change.connection.title": "Name",
   "agents.change.data.currency": "Currency",
   "agents.change.data.currency_field": "Field with the currency",
+  "agents.change.data.database": "Database that has to read it",
   "agents.change.data.description": "Description",
   "agents.change.data.enum": "Possible values",
   "agents.change.data.enum.value": "Possible value",

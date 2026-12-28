@@ -52,6 +52,20 @@ describe('checking what goes in', () => {
     expect(['https://acme.test/a', '/a', 'acme'].map((value) => format('uri', value))).toEqual([true, false, false])
   })
 
+  test('SQL and an OpenAPI document, with the place of the mistake', () => {
+    const query: DataSchema = { type: 'object', properties: { query: { type: 'string', format: 'sql', database: 'sqlserver', maxLength: 40 }, contract: { type: 'string', format: 'openapi' } } }
+    expect(checkData(query, { query: 'select top 5 id from orders', contract: 'openapi: 3.1.0\ninfo: { title: T, version: "1" }\npaths: {}' })).toEqual([])
+    expect(checkData(query, { query: 'select id from orders limit 5', contract: 'openapi: 3.1.0\npaths: {}' })).toEqual([
+      { path: ['query'], code: 'wrong_value', message: 'Line 1, place 29: Here has to be the end of the statement, and there is a number. This is SQL Server. Write TOP (10) after SELECT, or ORDER BY … OFFSET 0 ROWS FETCH NEXT 10 ROWS ONLY.' },
+      { path: ['contract'], code: 'wrong_value', message: 'At the top: The field "info" is missing.' },
+    ])
+    expect(places({ query: `select ${'a, '.repeat(20)}b from t` }, query)).toEqual(['query wrong_value'])
+    expect(jsonSchemaOf(query).properties).toEqual({
+      query: { type: 'string', maxLength: 40, description: 'SQL that SQL Server can read, and nothing around it.' },
+      contract: { type: 'string', description: 'An OpenAPI document of version 3.0, 3.1 or 3.2 as YAML or JSON, and nothing around it.' },
+    })
+  })
+
   test('a very long text with many @ ends at once', () => {
     const started = performance.now()
     expect(places('a@'.repeat(500_000), { type: 'string', format: 'email' })).toEqual([' wrong_value'])

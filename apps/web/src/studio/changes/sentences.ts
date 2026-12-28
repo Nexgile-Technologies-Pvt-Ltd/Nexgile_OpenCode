@@ -98,6 +98,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('call.change', { as: v.word('change') }),
   ...all('connection.access', { as: v.word('access') }),
   ...all('connection.kind', { as: v.word('connection') }),
+  ...all('data.database', { as: v.word('database') }),
   ...all('data.format', { as: v.word('format') }),
   ...all('data.sent_as', { as: v.word('sentAs') }),
   ...all('entry.state', { as: v.word('state') }),

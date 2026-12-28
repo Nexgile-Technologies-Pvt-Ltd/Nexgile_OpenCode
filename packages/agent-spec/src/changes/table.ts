@@ -95,6 +95,7 @@ const dataTypes: Record<string, Shape> = {
       sent_as: value(onTheWay(unclear), { ...optional, only: true }),
       types: choices,
       max_bytes: value(onTheWay(more(count)), optional),
+      database: value(onTheWay(unclear), optional),
     },
   },
   integer: { name: 'data', fields: { type: id, enum: choices, minimum: value(range.min, optional), maximum: value(range.max, optional) } },

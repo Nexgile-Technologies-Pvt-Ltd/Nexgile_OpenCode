@@ -421,9 +421,22 @@
                 "time",
                 "email",
                 "uri",
-                "file"
+                "file",
+                "sql",
+                "openapi"
               ],
               "description": "What the text holds. \"decimal\" is an exact number, such as an amount."
+            },
+            "database": {
+              "type": "string",
+              "enum": [
+                "postgres",
+                "sqlserver",
+                "mysql",
+                "mariadb",
+                "oracle"
+              ],
+              "description": "The kind of database that has to read it, for the format \"sql\"."
             },
             "enum": {
               "minItems": 1,
