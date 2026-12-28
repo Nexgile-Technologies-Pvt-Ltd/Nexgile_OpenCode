@@ -28,7 +28,7 @@ export function AgentCards({ agents, all, today, shown, pathOf, onOpen }: AgentC
   const texts = useTexts()
   const { t, language } = texts
   return (
-    <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    <ul data-tour-at="scored" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {agents.map((one) => {
         const isShown = one === shown
         return (

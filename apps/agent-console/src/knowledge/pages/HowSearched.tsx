@@ -33,7 +33,7 @@ export function HowSearched({ area, base, known: ofBase }: OfBase) {
     wasBuilding.current = isBuilding
   }, [isBuilding])
   return (
-    <section aria-labelledby={id} className="max-w-3xl">
+    <section aria-labelledby={id} data-tour-at="how" className="max-w-3xl">
       <h2 id={id} className="mb-1 text-label-lg font-semibold">
         {t('bases.tab.how')}
       </h2>

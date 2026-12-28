@@ -65,7 +65,11 @@ export function MonthOfCost({ area, me, around }: MonthProps) {
             <Button disabled>{t('usage.save')}</Button>
           )}
           <Button onClick={() => box.current?.focus()}>{t('usage.programs')}</Button>
-          {maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }]} stops={stops} onStopped={() => void stops.refresh()} />}
+          {maySetStops(area.roles) && (
+            <span data-tour-at="stop" className="inline-flex">
+              <StopButton area={area.id} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }]} stops={stops} onStopped={() => void stops.refresh()} />
+            </span>
+          )}
         </div>
       }
     >
@@ -124,7 +128,7 @@ function OfMonth({ area, asked: { by }, report }: { area: AreaOfMe; asked: Asked
   const mayChange = area.features?.includes('settings') && maySee({ needs: 'settings.set' }, area.roles)
   const isWithoutCentres = by === 'cost_centre' && rows.length > 0 && rows.every(({ key }) => key === '')
   return (
-    <div className="space-y-4">
+    <div data-tour-at="spent" className="space-y-4">
       {!report.isComplete && <Notice title={t('usage.counts')}>{t('usage.counts.more')}</Notice>}
       {total.callsWithoutPrice > 0 && (
         <Notice kind="bad" title={t('agents.cost.noPrice', { count: total.callsWithoutPrice })}>

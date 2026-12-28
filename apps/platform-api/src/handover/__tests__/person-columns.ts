@@ -472,6 +472,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'git_install_attempts.user_id',
     'knowledge_mails.user_id',
     'legal_acceptances.user_id',
+    'user_tours.user_id',
     'library_skill_installs.user_id',
     'notification_preferences.user_id',
     'notifications.user_id',

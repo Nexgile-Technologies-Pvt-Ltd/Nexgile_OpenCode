@@ -33,7 +33,7 @@ export function WhoMay(of: OfBase) {
   const { base } = of
   const { may, needsApproval, forTests, keepDays, madeBy, madeAt, timeZone, users } = base
   return (
-    <section aria-labelledby={id}>
+    <section aria-labelledby={id} data-tour-at="who">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 id={id} className="text-label-lg font-semibold">
           {t('bases.who', { title: visible(base.title) })}

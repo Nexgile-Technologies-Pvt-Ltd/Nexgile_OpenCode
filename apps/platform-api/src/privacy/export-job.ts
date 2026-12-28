@@ -572,6 +572,18 @@ async function legalAcceptancesPart(ctx: ExportPartContext): Promise<void> {
   ctx.count('legalAcceptances', rows.length)
 }
 
+/** tours.json (LIB-5): which short tours of Studio the person was offered, and where they left one. */
+async function toursPart(ctx: ExportPartContext): Promise<void> {
+  type Tour = { tour: string; step: string | null; address: string | null; quiet: boolean; changed_at: Date }
+  const rows: Tour[] = await ctx.db.withUser(
+    ctx.userId,
+    (tx) => tx.named('privacy.export_tours')<Tour>`select tour, step, address, quiet, changed_at from user_tours where user_id = ${ctx.userId} order by tour`,
+    { name: 'privacy.export_tours' },
+  )
+  ctx.archive.addJson('tours.json', rows.map(({ changed_at, ...tour }) => ({ ...tour, changedAt: iso(changed_at) })))
+  ctx.count('tours', rows.length)
+}
+
 async function notificationsPart(ctx: ExportPartContext): Promise<void> {
   const orgs = await myOrgs(ctx)
   type Pref = { org_id: string | null; type: string; channel: string; enabled: boolean; updated_at: Date }
@@ -650,6 +662,7 @@ const BUILT_IN: Record<ExportKind, Array<[string, ExportPartFn]>> = {
     ['memberships', membershipsPart],
     ['notifications', notificationsPart],
     ['legal-acceptances', legalAcceptancesPart],
+    ['tours', toursPart],
   ],
 }
 

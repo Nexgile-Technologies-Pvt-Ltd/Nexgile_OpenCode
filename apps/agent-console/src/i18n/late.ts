@@ -73,6 +73,7 @@ export const LATE = [
   'starts.form',
   'starts.refused',
   'tools',
+  'tour',
   'traces',
   'undo',
   'usage',

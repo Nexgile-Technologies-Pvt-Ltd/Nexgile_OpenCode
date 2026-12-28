@@ -522,6 +522,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     notifications: ['id', 'org_id', 'user_id', 'type', 'payload', 'resource_type', 'resource_id', 'dedupe_key', 'created_at', 'read_at', 'archived_at', 'actor_id', 'actor_name'],
     // legal-acceptances.json (OPS-14)
     legal_acceptances: ['user_id', 'document', 'version', 'accepted_at'],
+    // tours.json (LIB-5)
+    user_tours: ['user_id', 'tour', 'step', 'address', 'quiet', 'changed_at'],
     // private-area.json and private-area/ (KNW-3, knowledge/private/export.ts): what the person keeps for themselves
     spec_projects: ['private_of'],
     knowledge_files: ['id', 'org_id', 'kind', 'name', 'description', 'status', 'created_at', 'updated_at'],

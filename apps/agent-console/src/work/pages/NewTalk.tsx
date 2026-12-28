@@ -30,7 +30,7 @@ export function NewTalk({ area, look, agent, files, example, hasOthers, onBegan 
   const [wanted, setWanted] = useState(() => (agent.examples[example - 1] === undefined ? null : { text: agent.examples[example - 1]! }))
   const title = visible(agent.title)
   return (
-    <Page title={title} above={hasOthers && <Link to={workPath(area.id, 'chat')} className="mb-2 inline-flex min-h-9 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">{t('work.agents.all')}</Link>}>
+    <Page title={title} above={hasOthers && <Link to={workPath(area.id, 'chat')} data-tour-at="to-talks" className="mb-2 inline-flex min-h-9 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">{t('work.agents.all')}</Link>}>
       <div className="max-w-3xl space-y-6">
         {agent.description !== null && <p className="text-label-lg break-words">{visible(agent.description)}</p>}
         <AboutData area={area} look={look} keepMs={agent.keepMs} />
