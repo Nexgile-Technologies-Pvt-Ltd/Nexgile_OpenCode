@@ -155,6 +155,14 @@ test('who goes from a toast to a field stays in it, and gets back to the field b
   for (let press = 0; press < 12 && !(await before()); press++) await page.keyboard.press('Shift+Tab')
   expect(await before()).toBe(true)
   await expect(slug).not.toBeFocused()
+
+  // Tab leaves the last toast, which is the end of the page, for the start of the page: no circle between the toast and the field of before
+  await intoToast('Fourth')
+  for (let press = 0; press < 12 && !(await before()); press++) await page.keyboard.press('Tab')
+  expect(await before()).toBe(true)
+  await expect(slug).not.toBeFocused()
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => (document.activeElement as HTMLElement).getBoundingClientRect().top)).toBeLessThan(80)
 })
 
 test('thread.needs_you: the bell goes 0 → 1 within 3 s, a toast shows the title, the count is read out; HTML in a title stays text', async ({ page, org, fakeGithub }) => {
