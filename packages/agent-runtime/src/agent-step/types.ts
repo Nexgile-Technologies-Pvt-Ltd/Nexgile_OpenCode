@@ -144,6 +144,8 @@ export interface AgentStepRequest {
     memory?: StepMemory
     /** It may write programs to calculate, and how much one of them may use. */
     calculate?: StepCalculate
+    /** One of its tools gives files, so it may open them. */
+    opensFiles?: true
     /** The agents that it may ask, and how many of them work side by side. */
     team?: { helpers: readonly StepHelper[]; atOnce: number }
     /** The names of tools as the instructions write them, where the model knows them by another one. */

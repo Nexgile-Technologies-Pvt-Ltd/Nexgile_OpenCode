@@ -147,7 +147,7 @@ function HowItStands({ place, answer, conversation, talk, times }: Pick<TalkEntr
       return (
         <Quiet>
           <span aria-hidden className="size-4 shrink-0 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin" />
-          {tool?.tool.kind === 'code' ? t('chat.state.calculates') : tool ? t('chat.state.uses', { tool: visible(tool.title) }) : t('chat.state.works')}
+          {tool?.tool.kind === 'code' ? t('chat.state.calculates') : tool?.tool.kind === 'file' ? t('chat.state.opens') : tool ? t('chat.state.uses', { tool: visible(tool.title) }) : t('chat.state.works')}
         </Quiet>
       )
     }

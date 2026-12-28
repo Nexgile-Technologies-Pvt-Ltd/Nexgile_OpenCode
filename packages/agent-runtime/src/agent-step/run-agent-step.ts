@@ -32,12 +32,13 @@ import { answerFile, calculate, calculateTool, fileOfAnswer, type FirstFolder, f
 import { askPerson, checkForModel, type CheckedRequest, kindsWith, whyAnswerHeld, whyFileHeld, whyHeld } from './content-step.ts'
 import { markAsData } from './data-text.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
-import { MOST_FILES, MOST_OF_ALL_FILES, mostOf, readEvent, textOfFile } from './input-files.ts'
+import { MOST_FILES, MOST_OF_ALL_FILES, mostOf, placeOf, readEvent, textOfFile } from './input-files.ts'
 import { asMoney, emptyUse, moneyToBillionths, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { type AnswerReader, betweenParts, LiveAnswer } from './live-answer.ts'
 import { callModel, type ModelStepInput, type ModelStepResult, type Watch } from './model-step.ts'
 import { allPictures, MOST_PICTURES, picturesOf, type ShownFile, withPictures } from './pictures.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
+import { FILE, fileTool, openFile } from './file-step.ts'
 import { askRule, type StepRule } from './own-tools.ts'
 import { buildFirstMessage, buildInstructions, chatMessage, type PromptParts, type ServerPrompt, type SourceText } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
@@ -88,6 +89,8 @@ interface Offered {
   documents?: StepTool['documents']
   /** Its calls work in one folder, so they run one after the other. */
   calculates?: true
+  /** It gives the text of a file that another tool has brought. */
+  opensFiles?: true
   /** As people call it. */
   title?: string
   call: (key: string, input: JsonObject, observationIds: string[]) => Promise<ToolOutcome>
@@ -197,6 +200,7 @@ class AgentStep {
     if (memoryNames) for (const does of ['recall', 'remember'] as const) this.offer(this.memoryTool(memoryNames[does], does, agent.memory!))
     const calculates = agent.calculate && this.freeName('calculate', '-with-code')
     if (calculates !== undefined) this.offer(this.calculateTool(calculates, agent.calculate!))
+    if (agent.opensFiles) this.offer(this.fileTool(this.freeName('open-file', '-of-case')))
     const skillTool = this.freeName(SKILL_TOOL, '-text')
     const programs = programInput(agent.skills)
     const programTool = programs && this.freeName(PROGRAM_TOOL, '-of-text')
@@ -290,7 +294,7 @@ class AgentStep {
           const marks = seen.length > 0 && kept!.pictures!.unread.length > 0 ? [{ kind: 'unseen_text' as const, by: PICTURES }] : undefined
           const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text }, ...(marks && { marks }), about: this.about, ...this.forModels }, signal)
           if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(`${key}/file-${index + 1}`, 'from_outside', note) })
-          return note.verdict === 'refuse' ? { refused: whyFileHeld(file, note) } : { ...(value as JsonObject), ...(seen.length > 0 && { pictures: seen as unknown as Json }) }
+          return note.verdict === 'refuse' ? { refused: whyFileHeld(`the file ${placeOf(file)}`, note) } : { ...(value as JsonObject), ...(seen.length > 0 && { pictures: seen as unknown as Json }) }
         },
         TOOL_OPTIONS,
       )
@@ -592,7 +596,7 @@ class AgentStep {
     }
     const outcome = await work((kind, id, state) => reader.tell(kind === 'approval' ? { type: kind, ...which, id, state } : { type: kind, key, id, state }))
     const ended = outcome.kind === 'unknown' ? { state: 'unknown' as const, id: outcome.attemptId } : { state: outcome.isError ? ('not_done' as const) : ('done' as const), id: outcome.receipt }
-    await reader.tell({ type: 'tool.ended', ...which, ...ended, ms: outcome.ms })
+    await reader.tell({ type: 'tool.ended', ...which, title: (outcome.kind === 'told' && outcome.title) || title, ...ended, ms: outcome.ms })
     return outcome
   }
 
@@ -657,6 +661,15 @@ class AgentStep {
         this.folder = folder
         return outcome
       }),
+    }
+  }
+
+  private fileTool(name: string): Omit<Offered, 'check'> {
+    const { ctx, files, content, record } = this.services
+    const { scope, chat } = this.request
+    return {
+      ref: null, name, ...fileTool(chat !== undefined), opensFiles: true,
+      call: (key, input) => this.told(key, { kind: 'file', id: String(input.file) }, FILE, () => openFile({ ctx, files, content, record, scope, actor: this.actor, key, input, forChecks: { about: this.about, ...this.forModels } })),
     }
   }
 
@@ -935,7 +948,7 @@ class AgentStep {
     if (tool.calculates) return void this.decision.heard(`${CALCULATED}:\n${text}`)
     if (tool.documents?.use === 'decide') this.decision.found(tool.documents.connection, receipt!, documents ?? [])
     // what was only read to explain something is no source of a decision, and know-how is a part of the instructions
-    else if (!tool.documents && (tool.ref !== null || tool.helper || this.request.agent.rules.some((rule) => rule.name === name))) this.decision.heard(text)
+    else if (!tool.documents && (tool.ref !== null || tool.helper || tool.opensFiles || this.request.agent.rules.some((rule) => rule.name === name))) this.decision.heard(text)
   }
 
   /** The agent and a helper that go around in circles: only what is new brings the work on. */

@@ -29,6 +29,7 @@ import { spelled } from '../ledger/key.ts'
 import { dayOf } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
 import { whoOf } from '../people/who.ts'
+import { holdsFile } from './file-step.ts'
 import type { StepHelper } from './helper-step.ts'
 import { filesOf } from './input-files.ts'
 import { asMoney, type LimitHit, moneyToBillionths, type StepLimits } from './limits.ts'
@@ -126,6 +127,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...(agent.temperature !== undefined && { temperature: Number(agent.temperature) }),
       ...(agent.top_p !== undefined && { topP: Number(agent.top_p) }),
       ...toolsOf(pkg, agent, names, day),
+      ...(getsFiles(pkg, agent) && { opensFiles: true }),
       skills,
       ...(agent.memory && { memory: memoryOf(pkg, agent.id, agent.memory, about) }),
       ...(agent.calculate && { calculate: { seconds: agent.calculate.seconds, ...(agent.calculate.memory_mb !== undefined && { memoryMb: agent.calculate.memory_mb }) } }),
@@ -291,6 +293,15 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
     tools.push({ ref: { kind, id }, name, title: entry.title, description: sentences(entry.title, entry.description, does), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }) })
   }
   return { tools, rules }
+}
+
+/** Whether a tool or a helper of this agent can give a file: then the agent may open it. */
+function getsFiles(pkg: AgentPackage, { tools, team }: Agent): boolean {
+  const outputs = [
+    ...tools.map(toolOf).map(({ kind, id }) => (kind === 'read' ? pkg.reads[id]!.output : kind === 'action' ? pkg.actions[id]!.output : undefined)),
+    ...(team?.helpers ?? []).map(({ agent }) => pkg.agents[agent]!.output),
+  ]
+  return outputs.some((output) => output !== undefined && holdsFile(output))
 }
 
 function ruleOf(rule: Rule, name: string, day: string): StepRule {

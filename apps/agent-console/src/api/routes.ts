@@ -8785,7 +8785,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
             id: string
           }
           title: string
@@ -8884,7 +8884,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
             id: string
           }
           title: string
@@ -9112,7 +9112,7 @@ export interface ApiRoutes {
         turn: number
         call: string
         tool: {
-          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
+          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
           id: string
         }
         title: string
@@ -9122,7 +9122,7 @@ export interface ApiRoutes {
         turn: number
         call: string
         tool: {
-          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
+          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
           id: string
         }
         title: string
@@ -9135,7 +9135,7 @@ export interface ApiRoutes {
         turn: number
         call: string
         tool: {
-          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
+          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
           id: string
         }
         title: string
@@ -9288,7 +9288,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
             id: string
           }
           title: string
@@ -9387,7 +9387,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
             id: string
           }
           title: string
@@ -9596,7 +9596,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
             id: string
           }
           title: string
@@ -9695,7 +9695,7 @@ export interface ApiRoutes {
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file"
             id: string
           }
           title: string

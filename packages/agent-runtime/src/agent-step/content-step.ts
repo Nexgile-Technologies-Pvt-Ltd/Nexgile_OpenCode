@@ -23,7 +23,6 @@ import {
 } from '../contracts/index.ts'
 import { HARM_WORDS } from '../content-checks/harm/held.ts'
 import type { ContentNote } from '../content-checks/note.ts'
-import { type InputFile, placeOf } from './input-files.ts'
 import type { ShownFile } from './pictures.ts'
 import { RECORD_OPTIONS } from './steps.ts'
 import type { HearsWaits } from './tool-step.ts'
@@ -155,11 +154,11 @@ export function whyHeld(note: ContentNote): string {
   return 'A value of this step has too many levels to be checked, so it does not go to a model.'
 }
 
-/** Why the text of a file does not get into the step. */
-export function whyFileHeld(file: InputFile, note: ContentNote): string {
-  if (note.refusedBy) return `The check "${note.refusedBy.name}" does not let the file ${placeOf(file)} in${withReason(note.refusedBy)}`
+/** Why the text of a file does not get into the step. `file`: which one, as in "the file in "letter"". */
+export function whyFileHeld(file: string, note: ContentNote): string {
+  if (note.refusedBy) return `The check "${note.refusedBy.name}" does not let ${file} in${withReason(note.refusedBy)}`
   const what = counted(note, 'refuse')
-  return `The rules of the area do not let the file ${placeOf(file)} in${what === '' ? '' : `: ${what}`}.`
+  return `The rules of the area do not let ${file} in${what === '' ? '' : `: ${what}`}.`
 }
 
 /** Why an answer of the agent does not get out, for its model, which may write it again, and for the person who looks at the run. Null: it does. */

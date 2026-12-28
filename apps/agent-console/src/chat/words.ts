@@ -17,8 +17,10 @@ export function usedInWords({ t, language }: Texts, answer: Pick<AnswerMessage, 
     documents: new Set(cited.map(({ document }) => document!.address || document!.page)).size,
     done: tools.filter(({ tool, state }) => tool.kind === 'action' && state === 'done').length,
     code: tools.filter(({ tool, state }) => tool.kind === 'code' && state === 'read').length,
+    // a long file is opened several times
+    files: new Set(tools.flatMap(({ tool, state }) => (tool.kind === 'file' && state === 'read' ? [tool.id] : []))).size,
   }
-  const words = (['read', 'documents', 'code', 'done'] as const).flatMap((name) => (counts[name] === 0 ? [] : [t(`chat.used.${name}`, { count: counts[name] })]))
+  const words = (['read', 'documents', 'files', 'code', 'done'] as const).flatMap((name) => (counts[name] === 0 ? [] : [t(`chat.used.${name}`, { count: counts[name] })]))
   return words.length === 0 ? t('chat.used.steps', { count: tools.length }) : new Intl.ListFormat(language, { type: 'unit', style: 'long' }).format(words)
 }
 

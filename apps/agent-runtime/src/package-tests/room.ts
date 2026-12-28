@@ -1,10 +1,10 @@
 /** One area of a running program for one test: it starts what the test names, says when nothing is at work, and reads what happened. */
 import type { ActionResult, Json, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { type AskedForm, type Evidence, evidenceOf, type GivenFiles, type Look, type OpenAsk, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, type SentInTalk, type TestSystem } from '@nexgile/agent-runtime/evals'
+import { type AskedForm, type Evidence, evidenceOf, filesOpened, type GivenFiles, type Look, type OpenAsk, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, type SentInTalk, type TestSystem } from '@nexgile/agent-runtime/evals'
 import type { MessageView } from '@nexgile/agent-runtime/conversations'
 import { sum } from '@nexgile/agent-runtime/models'
 import { bytesTold } from '@nexgile/agent-runtime/files'
-import type { InboxClockwork } from '@nexgile/agent-runtime/people'
+import { type InboxClockwork, StoredCaseFiles } from '@nexgile/agent-runtime/people'
 import { type AskedKept, type KeptAtTheEnd, keptAtTheEnd } from '@nexgile/agent-runtime/kept-values'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
 import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getQuestion, getRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
@@ -20,6 +20,9 @@ const READ_MS = 30_000
 const FINAL = new Set<RunSummary['state']>(FINAL_RUN_STATES)
 /** The most that one question to the store gives. */
 const PAGE = 200
+
+/** All files together that a judge reads. */
+const MOST_READING_MS = 60_000
 
 async function runsOf(tx: AreaTx, states?: readonly RunSummary['state'][]): Promise<RunSummary[]> {
   const found: RunSummary[] = []
@@ -346,16 +349,16 @@ export class ProgramRoom implements Room {
   }
 
   async evidence(runId: string): Promise<Evidence> {
-    const { runtime: { store, record }, areaId, pkg, agentAlone } = this.parts
+    const { runtime: { store, record, settings, files: pictures }, areaId, pkg, agentAlone } = this.parts
     const rows = await store.inArea(areaId, async (tx) => {
       const runs = await runsOf(tx)
-      return await Promise.all(runs.map(async ({ id, workflow }) => ({ id, workflow, steps: await listSteps(tx, id) })))
+      return await Promise.all(runs.map(async ({ id, caseId, workflow }) => ({ id, caseId, workflow, steps: await listSteps(tx, id) })))
     }, 'tests.evidence')
     // the one of the test first, and then those that it started, the oldest one first
     rows.reverse().sort((a, b) => Number(b.id === runId) - Number(a.id === runId))
     const load = async (kept: Kept | undefined): Promise<Json> => (kept === undefined ? null : await store.load(areaId, kept))
-    const runs: SeenRun[] = []
-    for (const { id, workflow, steps } of rows) {
+    const runs: Array<SeenRun & { caseId: string }> = []
+    for (const { id, caseId, workflow, steps } of rows) {
       const events: RunEvent[] = []
       for await (const { event } of record.each({ areaId, runId: id })) if (event.type !== 'newer') events.push(event)
       // a step that a person let go again has a row for each attempt, and the last one counts
@@ -363,11 +366,14 @@ export class ProgramRoom implements Room {
       const agents = new Map<string, string>()
       if (Object.hasOwn(pkg.workflows, workflow)) walkSteps(pkg.workflows[workflow]!, (step) => void (step.kind === 'agent' && agents.set(step.id, step.agent)))
       runs.push({
+        caseId,
         steps: await Promise.all([...last.values()].map(async ({ key, step, kind, state, input, output }) => ({ key, agent: kind === 'agent' ? (agents.get(step) ?? agentAlone ?? step) : null, isDone: state === 'done', input: await load(input), output: await load(output) }))),
         events,
       })
     }
-    return evidenceOf(runs)
+    const seen = evidenceOf(runs)
+    const files = new StoredCaseFiles({ store, keys: settings.encryptionKeys, pictures })
+    return { ...seen, files: await filesOpened(seen, runs, areaId, files, AbortSignal.timeout(MOST_READING_MS)) }
   }
 
   async reveal(runId: string, value: Json): Promise<Json> {

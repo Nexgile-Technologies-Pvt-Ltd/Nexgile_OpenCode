@@ -67,6 +67,22 @@ describe('the request of the example package', () => {
     for (const inside of ['role:finance-head', 'ledgerly', 'approved', '20 euros off']) expect(text).not.toContain(inside)
   })
 
+  test('has the tool that opens files when one of its tools or helpers can give one, and only then (CNX-5)', () => {
+    const opens = (change: Record<string, unknown>, more?: (pkg: AgentPackage) => void) => requestFor(input(changed(change, more))).agent.opensFiles
+    const letters = { type: 'array', items: { type: 'object', properties: { subject: { type: 'string' }, files: { type: 'array', items: { type: 'string', format: 'file' } } } } } as const
+    expect(opens({})).toBeUndefined()
+    const [tool] = changed().agents['letter-reader']!.tools
+    const [kind, id] = tool!.split(':') as [string, string]
+    expect(kind).toBe('read')
+    expect(opens({}, (pkg) => void (pkg.reads[id]!.output = structuredClone(letters)))).toBe(true)
+    // a read that this agent does not have
+    expect(opens({ tools: [] }, (pkg) => void (pkg.reads[id]!.output = structuredClone(letters)))).toBeUndefined()
+    const helped = (output: unknown) => (pkg: AgentPackage) => void (pkg.agents['clerk'] = { ...structuredClone(pkg.agents['letter-reader']!), id: 'clerk', tools: [], output, team: undefined } as Agent)
+    const team = { helpers: [{ agent: 'clerk' }] }
+    expect(opens({ tools: [], team }, helped({ type: 'object', properties: { found: { type: 'string', format: 'file' } } }))).toBe(true)
+    expect(opens({ tools: [], team }, helped({ type: 'object', properties: { found: { type: 'string' } } }))).toBeUndefined()
+  })
+
   test('is the same each time', () => {
     expect(JSON.stringify(requestFor(input(packageWith())))).toBe(JSON.stringify(requestFor(input(packageWith()))))
   })

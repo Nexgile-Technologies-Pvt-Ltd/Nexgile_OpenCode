@@ -105,7 +105,7 @@ const Source = z.object({
   }).nullable(),
 })
 /** `read`, `action`: of the package. The others run inside of the agent: a rule, another agent that helps, a piece of know-how, its memory, and code that it has written. */
-const Tool = z.object({ kind: z.enum(['read', 'action', 'rule', 'helper', 'skill', 'memory', 'code']), id: z.string() })
+const Tool = z.object({ kind: z.enum(['read', 'action', 'rule', 'helper', 'skill', 'memory', 'code', 'file']), id: z.string() })
 const WHY_NOT = ['closed', 'not_here', 'not_asked', 'not_yet'] as const
 /** What the inbox shows the caller of it. Null: nothing. */
 const Sees = z.enum(['shown', 'not_yet', 'no_right'])

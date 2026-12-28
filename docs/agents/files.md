@@ -204,6 +204,17 @@ In an area with `files` among its `features`, an agent gets the text of every fi
 
 The record of the run has `file.read` once for each file that an agent has got: how many sheets, rows, slides or pages are in it, what was missing, or why there was no text. It has numbers there, no word of the file and no name of a file in an archive. In the Console, the tab Files of a run shows it as a line: `4 sheets, 212 rows, formulas read as values`, or `7 files inside · 1 file has a password`. Files with something for a person to look at, such as one with a password, say **Look**.
 
+### Files that an agent opens
+
+The text of a file that stands in the input of an agent is in its first message. A file that comes while the agent works, with the answer of one of its tools, stands in that answer as a number only. For these, the agent has the tool `open-file`: it is there when the output of one of its reads, actions or helpers has a field of the `format: file`, and nothing has to be written into the package for it.
+
+- **It opens files of its own case**, by the number in the answer. For any other number the agent hears that there is no such file.
+- **A long file comes in parts** of up to 40,000 characters. Behind each part stands with which one it goes on, so an agent can read a long contract to its end. Each part counts for the limits of the agent as every text that it reads.
+- **The content checks look at it** as at every text from outside. When the area does not let the file in, the agent hears why and goes on without it. The next change in a system waits for a person when an order to a model stands in the file.
+- **Pictures** come as the words that were [recognised](#scans-and-photos) in them. When a model has to see the picture itself, hand the file to an agent as its input ([a model that can see](#a-model-that-can-see)).
+- **A judge** of the [quality](quality.md) reads what the agent has opened, so it does not take the content of a file for made up.
+- **In a conversation**, a line says `Opens a file…`, and then the name of the file.
+
 ### Archives, and emails with files
 
 An agent that gets `claim.zip` gets the text of every file in it, in the order of the archive. Before each text stands the way of the file, and behind the last one a sentence for everything that was not read: `1 file in it opens only with a password, and was not read: "secret.pdf"`. An email is read first, and then the files that are attached to it. A picture in a signature is no file.
@@ -366,7 +377,7 @@ A read or an action can hand a file of the case to its system, and get files bac
 
 - **It goes out** when the connection opens files: the guide of each kind of connection says whether it does. Any file of the case can go: one with which the run began, one that a person gave with an answer, one that an agent made, and one that came from another system. The number of a file that this case does not have is refused with `bad_input`, before anybody is asked.
 - **What stands in a file leaves with it.** So where the [content checks](content-checks.md) of an area hold something back from systems, they look at the name and the text of the file too. When they refuse something in it, the call is refused. When they ask, a person decides about the action, and a read is refused. The same holds for a file that nobody can read as a whole, such as a photo, and for a text of more than 2,000,000 characters. In an area whose checks only hide values, a file goes out as it is, as every value does.
-- **It comes in** as every other file: its kind by its content, and viruses. It belongs to the case then, and later steps, agents and systems get it by its number. One that cannot be taken is left out of a list, and the answer says why. A field that may be empty stays empty. A read whose answer cannot be without the file ends with `file_not_kept`.
+- **It comes in** as every other file: its kind by its content, and viruses. It belongs to the case then, and later steps, agents and systems get it by its number. An agent whose own tool has brought it [opens it](#files-that-an-agent-opens). One that cannot be taken is left out of a list, and the answer says why. A field that may be empty stays empty. A read whose answer cannot be without the file ends with `file_not_kept`.
 - **The same file has the same number.** When a read brings the same bytes again in the same run, nothing is kept twice, and the check whether something has changed since sees that nothing has.
 - **The record** has `file.sent` for each file before it leaves, with the connection, the name, the size and the SHA-256, and `file.came` for each one that came.
 

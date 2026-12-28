@@ -34,7 +34,7 @@ export async function judgeRun(pkg: AgentPackage, test: PackageTest, files: Give
   const wanted = judgementsOf(test, pkg)
   if (wanted.length === 0) return null
   const evidence = await room.evidence(runId)
-  const one = new RunToJudge(pkg, test, files, room, runId, facts, evidence)
+  const one = new RunToJudge(pkg, test, new Map([...(evidence.files ?? []), ...files]), room, runId, facts, evidence)
   const done = await Promise.all(wanted.map((judgement) => one.judge(judgement, judge, signal)))
   const results = done.flatMap(({ result }) => (result ? [result] : []))
   return {

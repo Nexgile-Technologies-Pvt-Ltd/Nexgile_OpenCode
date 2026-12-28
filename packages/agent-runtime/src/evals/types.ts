@@ -96,6 +96,8 @@ export interface Evidence {
   tools: ReadonlyArray<{ agent: string; tool: string; input: Json; output: Json }>
   /** The models that worked for the agents, by their exact names, and by the versions that the vendors named. */
   models: ReadonlySet<string>
+  /** The files that the agents have opened and whose numbers stand in what their tools have said. Left out: none. */
+  files?: GivenFiles
 }
 
 /** A message of a conversation, as the person reads it. */

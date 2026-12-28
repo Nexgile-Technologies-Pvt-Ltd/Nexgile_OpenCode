@@ -44,11 +44,13 @@ function ToolLine({ place, conversation, tool, waits, times }: Omit<ToolLinesPro
   const [isOpen, setOpen] = useState(false)
   const { kind } = tool.tool
   const state = tool.state === 'read' ? null : t(waits ? 'chat.tool.waits' : `chat.tool.${tool.state}`)
+  // the name of a file is known when it has been read
+  const isUnread = kind === 'file' && tool.state !== 'read'
   const line = (
     <>
-      <span className="font-medium break-words">{kind === 'code' ? t('chat.tool.calculates') : visible(tool.title)}</span>
+      <span className="font-medium break-words">{kind === 'code' ? t('chat.tool.calculates') : isUnread ? t('chat.tool.file') : visible(tool.title)}</span>
       <span className="text-secondary">
-        {[kind === 'read' || kind === 'action' || kind === 'code' ? null : t(`chat.tool.kind.${kind}`), state, tool.ms === null ? null : lengthIn(language, tool.ms)].filter((part) => part !== null).map((part) => ` · ${part}`)}
+        {[kind === 'read' || kind === 'action' || kind === 'code' || isUnread ? null : t(`chat.tool.kind.${kind}`), state, tool.ms === null ? null : lengthIn(language, tool.ms)].filter((part) => part !== null).map((part) => ` · ${part}`)}
       </span>
     </>
   )

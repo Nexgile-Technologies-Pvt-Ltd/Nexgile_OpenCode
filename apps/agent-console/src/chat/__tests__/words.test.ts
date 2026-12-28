@@ -13,6 +13,10 @@ test('one line says what an answer has used', () => {
   // a read that has found documents is one of them, and the same page twice is one document
   expect(used(tool({ id: 'o1' }), tool({ id: 'o9' }), source(1, { document: DOCUMENT, receipt: 'o9' }), source(2, { document: DOCUMENT, receipt: 'o9' }))[0]).toBe('looked up 1 thing, read 1 document')
   expect(used(tool(), tool({ id: 'x', tool: { kind: 'action', id: 'book' }, state: 'done' }))[0]).toBe('looked up 1 thing, changed 1 thing')
+  // a long file is opened several times, and is one file
+  const file = (id: string, state: 'read' | 'works' = 'read') => tool({ id: null, tool: { kind: 'file', id }, title: 'letter.pdf', state })
+  expect(used(tool({ id: 'o1' }), file('f1'), file('f1'))).toEqual(['looked up 1 thing, opened 1 file', '1 Sache nachgesehen, 1 Datei geöffnet'])
+  expect(used(file('f1'), file('f2'), file('f3', 'works'))[0]).toBe('opened 2 files')
   // what did not happen, or was done before, is no change
   for (const state of ['not_done', 'before', 'failed', 'unknown', 'works'] as const) expect(used(tool({ id: null, tool: { kind: 'action', id: 'book' }, state }))[0]).toBe('took 1 step')
 })
