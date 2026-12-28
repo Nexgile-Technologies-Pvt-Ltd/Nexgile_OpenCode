@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { isSigned, Receiver } from '@nexgile/agent-runtime/programs/testing'
 import { deactivatePerson, listCallBacks, setOfferCallers } from '@nexgile/agent-runtime/store'
 import { testCertificates } from '@nexgile/agent-runtime/telemetry/testing'
-import { type AskedWorld, askedWorld, callerKey, serve, tokenOf } from './asked-world.ts'
+import { ASKED, type AskedWorld, askedWorld, callerKey, serve, tokenOf } from './asked-world.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { until } from './test-runs.ts'
 import { TokenService } from './token-service.ts'
@@ -27,7 +27,10 @@ let secret: string
 let host: string
 
 const AREA = '/api/v1/areas/finance'
-const OFFERS = ['tells', 'asks', 'waits', 'inner']
+const OFFERS = ['tells', 'asks', 'waits', 'inner', 'says-much']
+/** `tells`, with its note six times in the result. */
+const MUCH = Object.fromEntries(Object.entries(ASKED).filter(([path]) => /\btells\b/.test(path))
+  .map(([path, text]) => [path.replace('tells', 'says-much'), text.replaceAll('tells', 'says-much').replace('output: { told: "${input.note}"', `output: { ${[1, 2, 3, 4, 5, 6].map((n) => `told${n}: "\${input.note}"`).join(', ')}`)]))
 const VERSION = { 'a2a-version': '1.0' }
 
 beforeAll(async () => {
@@ -37,7 +40,7 @@ beforeAll(async () => {
   receiver = new Receiver(certificates.server)
   stranger = new Receiver(certificates.server)
   service = await TokenService.start()
-  w = await askedWorld((text) => `${service.settings(text)}network: { insideHosts: [localhost], certificates: ["${ca}"] }\n`, undefined, ['a2a', 'files', 'programs'], certificates.server)
+  w = await askedWorld((text) => `${service.settings(text)}network: { insideHosts: [localhost], certificates: ["${ca}"] }\n`, { ...ASKED, ...MUCH }, ['a2a', 'files', 'programs'], certificates.server)
   ada = await addPerson(w.program, 'Ada', { finance: ['administrator'] })
   lead = await addPerson(w.program, 'Lena', { finance: ['finance-lead', 'operator'] })
   partner = await callerKey(w.program)
@@ -159,12 +162,16 @@ describe('whoever wants to be called', () => {
     expect(states()).toEqual(['TASK_STATE_CANCELED'])
   })
 
-  test('gets a long result by asking for it: the call says only that the task is over', async () => {
+  test('gets a result of 200 KB with the call, and a longer one by asking for it: that call says only that the task is over', async () => {
     const note = 'ä'.repeat(100_000)
     const many = (await begin('tells', { url: at() }, { note })).result.task
     await until('the call is here', () => heard().length === 1)
     expect(heard()[0]!.task.artifacts[0].parts[0].data.told).toHaveLength(100_000)
     expect(heard()[0]!.task.id).toBe(many.id)
+    const { result: { task: long } } = await begin('says-much', { url: at('long') }, { note })
+    await until('the call is here', () => heard('long').length === 1)
+    expect(heard('long')[0]!.body).toEqual({ statusUpdate: { taskId: long.id, contextId: long.contextId, status: { state: 'TASK_STATE_COMPLETED', timestamp: expect.any(String) } } })
+    expect((await rpc('says-much', 'GetTask', { id: long.id })).result.artifacts[0].parts[0].data.told6).toBe(note)
   })
 
   test('may be a person, who hears that the task asks them', async () => {
@@ -324,6 +331,7 @@ describe('a receiver', () => {
   }
   let ended = ''
   test('hears nothing more when the key of its caller was taken back', () => nothingMore('key', async () => expect((await call(w.program, ada, 'DELETE', `${AREA}/access-keys/${ended}`)).status).toBe(204)))
+  test('nor when the time of that key is over', () => nothingMore('time', () => w.t.owner`update access_keys set ends_at = created_at + interval '1 second' where id = ${ended}`))
   test('nor when its caller may not ask this agent any more', () => nothingMore('list', () => w.program.runtime.store.inArea('finance', (tx) => setOfferCallers(tx, 'asks', [partner.id]))))
   test('nor when the agent is switched off', async () => {
     await nothingMore('off', () => serve(w.program, ['asks'], [partner], { isOn: false }))

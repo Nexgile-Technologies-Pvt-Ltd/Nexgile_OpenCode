@@ -114,6 +114,17 @@ describe('what does not fit', () => {
     task = (await send('tells', message({ order: 'F-1', note: 'x' }))).result.task.id
   })
 
+  test('a page that holds the last task says that nothing follows, also when it is just full', async () => {
+    const one = await callerKey(w.program)
+    await serve(w.program, ['tells'], [partner, other, one])
+    const mine = [(await send('tells', message({ order: 'L-1', note: 'x' }), undefined, one)).result.task.id, (await send('tells', message({ order: 'L-2', note: 'x' }), undefined, one)).result.task.id]
+    const { result: both } = await rpc('tells', 'ListTasks', { pageSize: 2 }, { who: one })
+    expect([both.tasks.map(({ id }: any) => id).sort(), both.nextPageToken, both.totalSize]).toEqual([mine.sort(), '', 2])
+    const { result: first } = await rpc('tells', 'ListTasks', { pageSize: 1 }, { who: one })
+    const { result: second } = await rpc('tells', 'ListTasks', { pageSize: 1, pageToken: first.nextPageToken }, { who: one })
+    expect([[first.tasks[0].id, second.tasks[0].id].sort(), second.nextPageToken]).toEqual([mine, ''])
+  })
+
   test('is refused with 400 in the address too', async () => {
     for (const [query, field] of [['pageSize=0', 'pageSize'], ['pageSize=ten', 'pageSize'], ['historyLength=-1', 'historyLength'], [`contextId=${long}`, 'contextId'], ['pageToken=none', 'pageToken']] as const) {
       const { status, body } = await call(w.program, partner, 'GET', `/a2a/finance/tells/tasks?${query}`, undefined, VERSION)
