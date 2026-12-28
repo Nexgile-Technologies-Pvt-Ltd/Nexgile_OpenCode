@@ -35,6 +35,19 @@ describe('an agent', () => {
     for (const [field, value, place] of over) expect(places(AgentSchema, { ...largestAgent, [field]: value })).toEqual([place])
   })
 
+  test('a sign of life is one short question and nothing else', () => {
+    valid(AgentSchema, agent({ sign_of_life: { question: 'Which refunds do you take care of?' } }))
+    expect(onlyProblem(AgentSchema, agent({ sign_of_life: {} }), 'sign_of_life.question')).toStartWith('The field "question" is missing.')
+    const wrong: [unknown, string][] = [
+      ['Which refunds?', 'sign_of_life wrong_type'],
+      [{ question: '' }, 'sign_of_life.question wrong_value'],
+      [{ question: '?'.repeat(L.signOfLife + 1) }, 'sign_of_life.question wrong_value'],
+      [{ question: 5 }, 'sign_of_life.question wrong_type'],
+      [{ question: 'Which refunds?', every: '1h' }, 'sign_of_life.every unknown_field'],
+    ]
+    for (const [value, place] of wrong) expect(places(AgentSchema, agent({ sign_of_life: value }))).toEqual([place])
+  })
+
   test('people talk with it: who, how long and for how much is always said', () => {
     const chat = { open_to: ['role:employee'], time_zone: 'Europe/Berlin', keep: '30d', max_turns: 50, budget: { money: { amount: '1.00', currency: 'EUR' } } }
     valid(AgentSchema, agent({ chat }))

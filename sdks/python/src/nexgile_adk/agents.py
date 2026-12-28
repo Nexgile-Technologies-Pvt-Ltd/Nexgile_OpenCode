@@ -125,6 +125,7 @@ def agent(
     team: Team | None = None,
     budget: Money,
     budget_tokens: int | None = None,
+    sign_of_life: str | None = None,
     max_model_calls: int,
     max_answer_tokens: int | None = None,
     max_tool_calls: int | None = None,
@@ -144,7 +145,8 @@ def agent(
     With the ``mode`` ``read`` it can only look, with ``act`` it may also use the actions in its ``tools``. It is told about the objects and
     rules that it ``knows``. An answer of another shape than ``output`` is refused. ``budget``, ``max_model_calls`` and ``timeout`` are for one
     step; the step ends before the call that would pass the budget, which is also for its helpers. ``team`` says whom it can ask,
-    ``memory`` what it remembers from one case for the next one, and ``chat`` who may talk with it.
+    ``memory`` what it remembers from one case for the next one, and ``chat`` who may talk with it. ``sign_of_life`` is a question that changes
+    nothing, such as "Which refunds do you take care of?": the agent is asked it from time to time, without a tool, to see that it answers.
     """
     used = Used()
     value = written(
@@ -152,7 +154,8 @@ def agent(
         mode=mode, tools=[used.ref(tool) for tool in tools], knows=None if knows is None else [used.ref(entry) for entry in knows],
         skills=None if skills is None else [used.id(one) for one in skills], memory=None if memory is None else memory.value,
         input=maybe_shape(input), output=shape_of(output), chat=None if chat is None else chat.value,
-        team=None if team is None else team.value, budget=written(money=money_fields(budget), tokens=budget_tokens), max_model_calls=max_model_calls, max_answer_tokens=max_answer_tokens,
+        team=None if team is None else team.value, budget=written(money=money_fields(budget), tokens=budget_tokens),
+        sign_of_life=None if sign_of_life is None else written(question=sign_of_life), max_model_calls=max_model_calls, max_answer_tokens=max_answer_tokens,
         max_tool_calls=max_tool_calls, timeout=maybe_duration(timeout),
     )  # fmt: skip
     return Agent(id, value, place_of_caller(), (*used.parts, *(() if team is None else team.uses)))

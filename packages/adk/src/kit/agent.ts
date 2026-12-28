@@ -5,7 +5,7 @@ import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
 import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
-export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'model', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'chat', 'team', 'budget', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'model', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'chat', 'team', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'connections', 'models', 'contents'] as const
 export const CONNECTION_FIELDS = ['kind', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
@@ -46,6 +46,12 @@ export interface ChatSpec {
   budget: { money: Money; tokens?: number }
 }
 
+/** A question that changes nothing, and that is asked from time to time. Its answer says that the agent, its model and the key for it work. */
+export interface SignOfLifeSpec {
+  /** A question that every version of the agent can answer in one sentence: "Which refunds do you take care of?". No names and nothing secret. */
+  question: string
+}
+
 interface AgentBase<I extends Shape, O extends Shape> {
   /** A short name for people. Without it, the id with spaces. */
   title?: string
@@ -72,6 +78,8 @@ interface AgentBase<I extends Shape, O extends Shape> {
   team?: TeamSpec
   /** What one step of this agent may cost, together with its helpers. The step ends before the call that would pass it. */
   budget: { money: Money; tokens?: number }
+  /** Only for an agent that is to be asked from time to time whether it answers. It gets no tool for it, and a day of it costs at most 0.01 US dollars. */
+  signOfLife?: SignOfLifeSpec
   /** The most calls of a model in one step. */
   maxModelCalls: number
   /** The longest answer of the model in one call, in tokens. 4096 when nothing is written. */
@@ -134,6 +142,10 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
       if (!isGroup(spec.chat.budget)) throw new DescriptionError(`"chat.budget" says what one conversation may cost: { money: money('2.00', 'EUR') }.`)
       only(spec.chat.budget, '"chat.budget"', ['money', 'tokens'])
     }
+    if (spec.signOfLife !== undefined) {
+      if (!isGroup(spec.signOfLife)) throw new DescriptionError(`"signOfLife" is a question that the agent is asked from time to time: { question: 'Which refunds do you take care of?' }.`)
+      only(spec.signOfLife, '"signOfLife"', ['question'])
+    }
     if (!isGroup(spec.budget)) throw new DescriptionError(`"budget" says what one step may cost: { money: money('0.20', 'EUR') }.`)
     only(spec.budget, '"budget"', ['money', 'tokens'])
     return {
@@ -152,6 +164,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
       output: objectOf(spec.output),
       ...said({ chat: spec.chat && chatOf(spec.chat), team }),
       budget: said({ money: spec.budget.money && { ...spec.budget.money }, tokens: spec.budget.tokens }),
+      ...said({ sign_of_life: spec.signOfLife && said({ question: spec.signOfLife.question }) }),
       max_model_calls: spec.maxModelCalls,
       ...said({ max_answer_tokens: spec.maxAnswerTokens, max_tool_calls: spec.maxToolCalls, timeout: spec.timeout }),
     }

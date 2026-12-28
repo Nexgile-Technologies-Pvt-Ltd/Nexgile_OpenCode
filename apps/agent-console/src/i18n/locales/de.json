@@ -62,6 +62,8 @@
   "agents.change.agent.mode": "Was er darf",
   "agents.change.agent.model": "Modell",
   "agents.change.agent.role": "Rolle",
+  "agents.change.agent.sign_of_life": "Ab und zu gefragt, ob er antwortet",
+  "agents.change.agent.sign_of_life.question": "Frage, die zeigt, ob er antwortet",
   "agents.change.agent.skills": "Fähigkeit",
   "agents.change.agent.team": "Helfer",
   "agents.change.agent.team.at_once": "Helfer zur gleichen Zeit",

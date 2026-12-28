@@ -35,6 +35,7 @@ output:
     lines: { type: array, title: Lines, description: Its lines., nullable: true, items: { type: string }, minItems: 0, maxItems: 9 }
   required: [text]
 budget: { money: { amount: "1.00", currency: EUR }, tokens: 100000 }
+sign_of_life: { question: Which orders do you close? }
 max_model_calls: 5
 max_answer_tokens: 2000
 max_tool_calls: 5

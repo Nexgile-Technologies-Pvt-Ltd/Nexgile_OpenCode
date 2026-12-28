@@ -312,6 +312,7 @@ helper = agent(
     ),
     budget=money("1.00", "EUR"),
     budget_tokens=100_000,
+    sign_of_life="Which orders do you close?",
     max_model_calls=5,
     max_answer_tokens=2000,
     max_tool_calls=5,

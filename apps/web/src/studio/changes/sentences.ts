@@ -48,7 +48,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('document facts thing manifest model skill test test.made_from data.required', {}),
   // texts for people and for models
   ...all('agent.description agent.instructions agent.role connection.description data.description entry.description form_field.help manifest.description', TEXT),
-  ...all('agent.memory.what', TEXT),
+  ...all('agent.memory.what agent.sign_of_life.question', TEXT),
   ...all('model.description policy policy.statement row.note document.body fact.words skill.body skill.description step.description step.message step.question test.description', TEXT),
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
   ...all('call.body test.start', DATA),
@@ -120,6 +120,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['agent.chat', { as: v.chat }],
   ['agent.input', { as: v.fieldNames }],
   ['agent.memory', { as: v.memory }],
+  ['agent.sign_of_life', { as: v.question }],
   ['agent.team', { as: v.team }],
   ['agent.team.helpers', { as: v.helper }],
   ['connection', { facts: { kind: inside('kind', v.word('connection')), access: inside('access', v.word('access')) } }],

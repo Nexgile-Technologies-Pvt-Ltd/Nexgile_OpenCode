@@ -62,6 +62,8 @@
   "agents.change.agent.mode": "What it may do",
   "agents.change.agent.model": "Model",
   "agents.change.agent.role": "Role",
+  "agents.change.agent.sign_of_life": "Asked from time to time whether it answers",
+  "agents.change.agent.sign_of_life.question": "Question that shows whether it answers",
   "agents.change.agent.skills": "Skill",
   "agents.change.agent.team": "Helpers",
   "agents.change.agent.team.at_once": "Helpers at the same time",

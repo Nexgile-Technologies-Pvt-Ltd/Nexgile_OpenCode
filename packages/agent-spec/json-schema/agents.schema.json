@@ -285,6 +285,22 @@
           "additionalProperties": false,
           "description": "What one step of this agent may cost, together with its helpers. The step ends before the call that would pass it."
         },
+        "sign_of_life": {
+          "type": "object",
+          "properties": {
+            "question": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "description": "A question that every version of the agent can answer in one sentence, such as \"Which refunds do you take care of?\". No names, no numbers of cases and nothing secret: it goes to the model each time."
+            }
+          },
+          "required": [
+            "question"
+          ],
+          "additionalProperties": false,
+          "description": "Only for an agent that is to be asked from time to time whether it answers. The agent gets no tool for it, so it can look at nothing and change nothing. All questions of one day cost at most 0.01 US dollars."
+        },
         "max_model_calls": {
           "type": "integer",
           "minimum": 1,

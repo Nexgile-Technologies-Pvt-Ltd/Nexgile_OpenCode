@@ -279,6 +279,7 @@ export const helper = agent('helper', {
     { nullable: false },
   ),
   budget: { money: money('1.00', 'EUR'), tokens: 100_000 },
+  signOfLife: { question: 'Which orders do you close?' },
   maxModelCalls: 5,
   maxAnswerTokens: 2000,
   maxToolCalls: 5,

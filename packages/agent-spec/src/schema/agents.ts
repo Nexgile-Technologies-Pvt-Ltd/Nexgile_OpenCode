@@ -93,6 +93,12 @@ export const ChatSchema = z.strictObject({
 })
 export type Chat = z.infer<typeof ChatSchema>
 
+/** A question that changes nothing. Its answer says that the agent, its model and the key for it work, before a person finds out that they do not. */
+export const SignOfLifeSchema = z.strictObject({
+  question: text({ max: PACKAGE_LIMITS.signOfLife }).describe('A question that every version of the agent can answer in one sentence, such as "Which refunds do you take care of?". No names, no numbers of cases and nothing secret: it goes to the model each time.'),
+})
+export type SignOfLife = z.infer<typeof SignOfLifeSchema>
+
 export const AgentSchema = z
   .strictObject({
     id: IdSchema.describe('The same as the name of the file.'),
@@ -115,6 +121,7 @@ export const AgentSchema = z
     chat: ChatSchema.describe('Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval.').optional(),
     team: TeamSchema.describe('Only for an agent that asks others: its helpers, and what they may do.').optional(),
     budget: BudgetSchema.describe('What one step of this agent may cost, together with its helpers. The step ends before the call that would pass it.'),
+    sign_of_life: SignOfLifeSchema.describe('Only for an agent that is to be asked from time to time whether it answers. The agent gets no tool for it, so it can look at nothing and change nothing. All questions of one day cost at most 0.01 US dollars.').optional(),
     max_model_calls: z.int().min(1).max(PACKAGE_LIMITS.modelCalls).describe('The most calls of a model in one step.'),
     max_answer_tokens: z.int().min(1).max(PACKAGE_LIMITS.answerTokens).describe('The longest answer of the model in one call, in tokens. 4096 when nothing is written. The budget has to hold for one answer of this length.').optional(),
     max_tool_calls: z.int().min(0).max(PACKAGE_LIMITS.toolCalls).describe('The most calls of tools in one step. 50 when nothing is written.').optional(),

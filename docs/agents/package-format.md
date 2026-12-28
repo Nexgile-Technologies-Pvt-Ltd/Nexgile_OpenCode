@@ -247,6 +247,8 @@ timeout: 5m
 | `budget.money.amount` | yes | text | How much, in quotes: "0.10". |
 | `budget.money.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
 | `budget.tokens` |  | whole number | Tokens of one step, read and written. |
+| `sign_of_life` |  | fields | Only for an agent that is to be asked from time to time whether it answers. The agent gets no tool for it, so it can look at nothing and change nothing. All questions of one day cost at most 0.01 US dollars. |
+| `sign_of_life.question` | yes | text | A question that every version of the agent can answer in one sentence, such as "Which refunds do you take care of?". No names, no numbers of cases and nothing secret: it goes to the model each time. |
 | `max_model_calls` | yes | whole number | The most calls of a model in one step. |
 | `max_answer_tokens` |  | whole number | The longest answer of the model in one call, in tokens. 4096 when nothing is written. The budget has to hold for one answer of this length. |
 | `max_tool_calls` |  | whole number | The most calls of tools in one step. 50 when nothing is written. |

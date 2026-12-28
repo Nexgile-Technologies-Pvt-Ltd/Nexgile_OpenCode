@@ -118,6 +118,8 @@ export const chat: Phrase = (value, say) => {
   const { open_to: people, budget } = fieldsOf(value)
   return say.t('studio.changes.value.chat', { who: formatList(itemsOf(people).map((one) => who(one, say))) || MISSING, money: money(fieldsOf(budget).money, say) })
 }
+/** The question that an agent is asked from time to time. */
+export const question: Phrase = (value) => raw(fieldsOf(value).question)
 /** What an agent keeps, for whom and for how long. */
 export const memory: Phrase = (value, say) => {
   const { about, what, keep } = fieldsOf(value)

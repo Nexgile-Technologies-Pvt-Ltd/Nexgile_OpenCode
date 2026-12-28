@@ -389,6 +389,8 @@ const AGENT: Shape = {
       },
     },
     budget: { as: 'group', shape: budget('agent.budget') },
+    // it costs a little each day, and it can do nothing: more of it is not more risk
+    sign_of_life: { as: 'group', optional: true, shape: { name: 'agent.sign_of_life', fields: { question: text } } },
     max_model_calls: value(more(count)),
     max_answer_tokens: value(more(count), absent(4096)),
     max_tool_calls: value(more(count), absent(50)),
