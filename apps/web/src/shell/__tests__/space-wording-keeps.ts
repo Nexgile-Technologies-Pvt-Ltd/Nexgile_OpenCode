@@ -127,6 +127,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.access.shut.none': 'team',
   'studio.access.store.forAll': 'team',
   'studio.access.who.everyone': 'team',
+  // Locks of a project: a personal space has nobody whom they would hold back
+  'studio.locks.nobody': 'team',
+  'studio.locks.said.nobody': 'team',
   // The assistant: what a viewer is told
   'studio.assistant.notForRole': 'team',
   // The business map: what somebody below admin is told

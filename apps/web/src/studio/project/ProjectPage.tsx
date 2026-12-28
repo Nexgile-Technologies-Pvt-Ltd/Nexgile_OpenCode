@@ -39,8 +39,9 @@ import { ProjectStore, type OpenProject } from './project-store'
 import { TitleOfView, titleOfView, useViewTitle } from './title'
 import { VIEWS } from './views'
 
-/** Read after the project: most projects have nothing to say there. */
+/** Read after the project: most projects have nothing to say there, and no lock. */
 const OriginNote = lazy(() => import('../store/OriginNote').then(({ OriginNote: note }) => ({ default: note })))
+const LockBanner = lazy(() => import('../locks/LockBanner'))
 const TextsNote = lazy(() => import('../texts/TextsNote').then(({ TextsNote: note }) => ({ default: note })))
 
 const LINK = 'inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-label-sm font-medium text-secondary hover:bg-accent-tint hover:text-accent'
@@ -59,10 +60,12 @@ export interface OpenProjectViewProps {
   /** How far it is. Null while nobody knows. */
   progress?: StudioProgress | null
   menu?: ReactNode
+  /** What is locked. */
+  locks?: ReactNode
   note?: ReactNode
 }
 
-export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = false, hasMembers = false, onReload, history, progress = null, menu, note }: OpenProjectViewProps) {
+export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = false, hasMembers = false, onReload, history, progress = null, menu, locks, note }: OpenProjectViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { project, version, files } = open
@@ -109,6 +112,8 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = fals
         </div>
         <StepBar orgSlug={orgSlug} projectId={project.id} view={view} progress={progress} />
       </header>
+      {/* On the page before the first lock, so that a screen reader says it when somebody locks the project meanwhile */}
+      <div role="status" className="min-w-0 empty:sr-only" data-project-locks="">{locks}</div>
       {note}
       {isLinkBroken && <div className="px-3 pt-3 sm:px-4" data-link-broken=""><Notice tone="info">{t('studio.project.brokenLink')}</Notice></div>}
       {/* With a name of its own the view before goes at once: React would keep it while the next one is loaded, with what stood in its forms */}
@@ -238,6 +243,14 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
         <OpenProjectView
           open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onlyLooks={!mayEdit && roleAllows(org.role, 'studio.package.edit')} hasMembers={hasAccess} onReload={() => store.read()} history={history} progress={progress}
           menu={<ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} actions={actions} project={open.project} version={open.version} files={open.files} onChanged={() => store.readAfter()} />}
+          locks={hasAccess && open.project.locks && open.project.locks.length > 0 && (
+            <Suspense>
+              <LockBanner
+                client={client} orgId={org.orgId} orgSlug={org.slug} projectId={projectId} locks={open.project.locks} mayUnlock={may('studio.project.lock')} mayAsk={mayEdit} isBeside={view === 'members'}
+                onChanged={() => store.readAfter()}
+              />
+            </Suspense>
+          )}
           note={mayEdit && (
             <Suspense>
               <OriginNote client={client} project={open.project} version={open.version} onTaken={() => store.readAfter()} />

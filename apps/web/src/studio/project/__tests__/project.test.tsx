@@ -133,6 +133,18 @@ describe('a page that looks for newer versions by itself', () => {
     await store.look()
     expect(store.getSnapshot().error).toBeNull()
   })
+  test('says at once what is locked and what the person may do, also where the newer version waits', async () => {
+    const { server, store, asked, text } = await watched()
+    const lock = { id: IDS.beta, path: '', reason: 'The audit', by: null, at: '2026-12-28T09:00:00.000Z', version: 2, until: null, ended: null }
+    server.project = { status: 200, body: { ...project(2, 'Another title'), locks: [lock], may: 'look' } }
+    await store.look(false)
+    expect(asked()).toEqual(['GET '])
+    const { open } = store.getSnapshot()
+    expect([open!.version, open!.project.title, open!.project.version, open!.project.may, open!.project.locks?.map(({ reason }) => reason), text()]).toEqual([1, 'Refund', 1, 'look', ['The audit'], 'größe'])
+    server.project = { status: 200, body: project(2) }
+    await store.look(false)
+    expect([store.getSnapshot().open!.project.locks, store.getSnapshot().open!.version]).toEqual([undefined, 1])
+  })
   test('says at once that the project was deleted', async () => {
     const { server, store } = await watched()
     server.project = errorAnswer(404, 'not_found')

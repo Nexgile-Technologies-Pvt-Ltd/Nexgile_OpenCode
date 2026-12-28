@@ -9,7 +9,7 @@
  * - The words shown with a title are short values of the payload (a thread's title, a workspace's
  *   name), always rendered as text.
  */
-import { NOTIFICATION_TYPES_PUBLIC, STUDIO_LOCK_PARTS, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
+import { NOTIFICATION_TYPES_PUBLIC, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
 import { formatDate, formatDateTime, formatMoney } from '../format'
 
 export type NotificationTypeInfo = PublicNotificationTypeEntry
@@ -234,9 +234,14 @@ const STUDIO_ACCESS_KEYS: ReadonlyMap<unknown, string> = new Map([
 ])
 
 /** ORG-4: somebody asks that a project, or a part of it, is unlocked, or unlocked it. The project is the item's subject. */
-const STUDIO_LOCK_KEYS: ReadonlyMap<unknown, string> = new Map(
-  (['asked', 'ended'] as const).flatMap((what) => STUDIO_LOCK_PARTS.map((part) => [`${what}.${part}`, `web.notifications.inbox.studioLock.${what}.${part}`] as const)),
-)
+const STUDIO_LOCK_KEYS: ReadonlyMap<string, string> = new Map([
+  ['asked.project', 'web.notifications.inbox.studioLock.asked.project'],
+  ['asked.folder', 'web.notifications.inbox.studioLock.asked.folder'],
+  ['asked.file', 'web.notifications.inbox.studioLock.asked.file'],
+  ['ended.project', 'web.notifications.inbox.studioLock.ended.project'],
+  ['ended.folder', 'web.notifications.inbox.studioLock.ended.folder'],
+  ['ended.file', 'web.notifications.inbox.studioLock.ended.file'],
+])
 const studioLockDetail = (what: 'asked' | 'ended', payload: Record<string, unknown>, { somebody }: { somebody: string }): NotificationDetail | null => {
   const key = STUDIO_LOCK_KEYS.get(`${what}.${String(payload.part)}`)
   return key ? { key, values: { actorName: personName(payload.actorName, somebody) } } : null
