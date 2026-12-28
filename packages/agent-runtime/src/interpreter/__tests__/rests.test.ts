@@ -43,7 +43,7 @@ class Maker {
     const { random } = this
     const id = `s${++this.count}`
     const invoices = known.filter(({ gives, maybe }) => gives === 'invoice' && !maybe)
-    const kinds = ['read', 'find', 'ask', 'event', 'day', 'rule', 'code', 'action', 'action', 'end', 'own', ...(depth < 3 ? ['choose', 'choose', 'parallel', 'each', 'each', 'repeat'] : [])]
+    const kinds = ['read', 'find', 'ask', 'event', 'day', 'rule', 'code', 'data', 'action', 'action', 'end', 'own', ...(depth < 3 ? ['choose', 'choose', 'parallel', 'each', 'each', 'repeat'] : [])]
     const kind = invoices.length === 0 ? 'read' : random.pick(kinds)
     const from = (field: string) => `\${steps.${random.pick(invoices).id}.output.${field}}`
     const isUnsure = invoices.length > 0 && kind !== 'end' && random.below(4) === 0
@@ -82,6 +82,12 @@ class Maker {
         const isSafe = random.below(2) === 0
         const made = { ...step, connection: 'own', function: isSafe ? 'safe' : 'fails', version: '1', with: { amount: from('amount') }, output: { type: 'string' }, ...(!isSafe && mayFail()) }
         gives('words', !isSafe)
+        return made
+      }
+      case 'data': {
+        // one result takes it, and the other one only that
+        const made = { ...step, results: { status: `\${steps.${id}.output.of}`, of: from('status') } }
+        gives('status')
         return made
       }
       case 'action': return { ...step, action: 'book-refund', with: { invoiceId: id, amount: random.below(2) === 0 ? '1.00' : from('amount') } }
@@ -232,6 +238,9 @@ const WAYS: Array<[way: string, first: string, steps: JsonObject[]]> = [
   ['a condition of its own', 's', [read('s', 'A'), act(paid('s'))]],
   ['a read that was asked with it', 's', [read('s', 'A'), read('r', of('s', 'invoiceId'), GOES_ON), act(`${missing('r')} or ${paid('r')}`)]],
   ['the answer of a person who was shown it', 's', [read('s', 'A'), step('q', 'ask', { to: 'role:finance-lead', question: `Is ${of('s', 'amount')} right?`, form: [{ id: 'note', label: 'Note', kind: 'text', required: true }], deadline: '2h' }), act("${steps.q.output.note} == 'yes'")]],
+  ['what was calculated with it, by way of another result', 's', [read('s', 'A'), step('d', 'data', { results: { is: "${steps.d.output.of} == 'paid'", of: of('s', 'status') } }), act('${steps.d.output.is}')]],
+  ['a calculation for each item of it', 's', [find('s'), step('d', 'data', { results: { all: { each: '${steps.s.output.invoices}', fields: { place: '${index}' } } } }), act('len(${steps.d.output.all}) > 1')]],
+  ['a calculation that fails with it', 's', [read('s', 'A'), step('d', 'data', { results: { is: `${paid('s')} and parse_number(${of('s', 'status')}, "en") > 1` }, ...GOES_ON }), act(missing('d'))]],
   ['what an event brought for its key', 's', [read('s', 'A'), event('s'), act("${steps.w.output.note} == 'yes'")]],
   ['a step that was left out', 's', [read('s', 'A'), code('c', 'safe', '1.00', { when: paid('s') }), act(missing('c'))]],
   ['a step that was not left out', 's', [read('s', 'A'), code('c', 'safe', '1.00', { when: paid('s') }), act(`not ${missing('c')}`)]],

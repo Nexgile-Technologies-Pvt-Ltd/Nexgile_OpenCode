@@ -358,6 +358,22 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
   // @example workflow.ts StepBuilder.wait
   w.wait('cool-off', { for: '2d' })
   // @end
+  // @example workflow.ts StepBuilder.data
+  const open = w.data('open', (data) => {
+    const large = data.result('large', every.output.where('total', '>', '100').sortedBy('total', 'down'))
+    return { large, total: large.sum('total'), table: large.asCsv('id = Invoice, total = Amount', { separator: ';', language: 'de' }) }
+  })
+  // what it gave back is there after the step: open.output.total
+  // @end
+  w.data('half-of-them', (data) => {
+    // @example workflow.ts ResultBuilder.result
+    const large = data.result('large', every.output.where('total', '>', '100'))
+    // @end
+    // @example workflow.ts ResultBuilder.each
+    const halves = data.each('halves', large, (invoice) => ({ half: invoice.total.dividedBy('2').rounded(2) }))
+    // @end
+    return { half: halves.sum('half') }
+  }, { when: open.output.total.above('1000') })
   // @example workflow.ts StepBuilder.code
   const score = w.code('score', { connection: 'worker', function: 'riskScore', version: '3', with: { amount: facts.output.amount }, output: { score: 'integer' } })
   // @end

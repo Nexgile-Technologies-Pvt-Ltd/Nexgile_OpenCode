@@ -1,0 +1,19 @@
+id: list-prices
+title: Read the price book
+object: price
+connection: price-book
+call: { method: GET, path: /prices }
+input: { type: object, properties: {} }
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      number: { type: string }
+      price: { type: string, format: decimal, currency_field: currency }
+      currency: { type: string }
+    required: [number, price, currency]
+state: approved
+source: { kind: service, ref: price-book, place: "GET /prices" }
+owner: role:purchasing-lead
+valid: { from: 2026-12-01, until: null }

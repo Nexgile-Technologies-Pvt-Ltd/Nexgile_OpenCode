@@ -114,6 +114,15 @@ export const everyStep: Step[] = [
   { kind: 'wait', id: 'a-day', title: 'Wait a day', for: '1d', on_failure: 'stop' },
   { kind: 'wait', id: 'moment', title: 'Wait for the day', until: '${steps.invoice.output.due}' },
   { kind: 'wait', id: 'payment', title: 'Wait for the payment', event: 'payment-received', key: '${input.invoiceId}', deadline: '5d', output: { type: 'object', properties: { amount: { type: 'string', format: 'decimal' } } } },
+  {
+    kind: 'data', id: 'shape', title: 'Put lines and prices together',
+    results: {
+      priced: 'merge(${input.lines}, ${steps.invoice.output.prices}, "part = number", "left")',
+      answer: { value: 'parse_json(${input.body})', schema: { type: 'object', properties: { ok: { type: 'boolean' } } } },
+      dated: { each: '${steps.shape.output.priced}', fields: { day: 'format_date(${item.day}, "dd.MM.yyyy")' }, only: true },
+    },
+    on_failure: 'continue',
+  },
   { kind: 'code', id: 'tax', title: 'Compute the tax', connection: 'my-worker', function: 'computeTax', version: '1.2', with: { amount: '${steps.invoice.output.amount}' }, output: { type: 'string', format: 'decimal' }, retry: { attempts: 2, wait: '1s' }, timeout: '10s', on_failure: 'stop' },
   { kind: 'workflow', id: 'tell', title: 'Tell the customer', workflow: 'tell-customer', with: { text: 'Done' }, on_failure: 'continue' },
   { kind: 'end', id: 'done', title: 'Done', result: 'booked' },

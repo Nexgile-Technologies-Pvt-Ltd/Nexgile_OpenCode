@@ -129,6 +129,15 @@ export interface Functions {
   call(call: FunctionCall, signal: AbortSignal): Promise<FunctionResult>
 }
 
+/** The hash keys of an area (docs/agents/reshape-data.md): with one, a step `data` signs a text, or makes a number for a person that nobody can guess. */
+export interface HashKeys {
+  /**
+   * The bytes of the key with this name. Null: the area has none. Rejects with `StepProblem` when it cannot be used, and with `NotNow` while it
+   * cannot be read. A run of a draft does not ask: it gets a made-up one.
+   */
+  read(areaId: string, name: string): Promise<Uint8Array | null>
+}
+
 /** Observations of other runs: a run that another one starts rests on what that one has read. */
 export interface RestsAbove {
   /** What its input rests on. */
@@ -235,6 +244,8 @@ export interface InterpreterServices {
   /** Whether a rule of the business map may decide now, in a step of its own and as a tool of an agent. */
   rules: RulesInUse
   functions: Functions
+  /** Left out: no area has one. */
+  hashKeys?: HashKeys
   questions: Questions
   approvals: Pick<Approvals, 'withdraw'>
   content: ContentChecks

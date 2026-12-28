@@ -8,7 +8,7 @@ import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Quest
 import { type LiveTalks, StoredChatTurns } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
-import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type InnerRuns, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
+import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
 import { StoredCaseFiles } from '@nexgile/agent-runtime/people'
 import type { RuntimeKeys, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -35,6 +35,7 @@ export interface InterpreterBase {
   /** For the functions of the customer, and for the rules that decide. */
   facts: WorkerFunctionsDeps['facts'] & RulesInUseParts['facts']
   workers: WorkerFunctionsDeps['exchange']
+  hashKeys: HashKeys
   /** The windows in which people read an answer while it is written, and stop it. */
   live: Pick<LiveTalks, 'onStop'>
   clock: Clock

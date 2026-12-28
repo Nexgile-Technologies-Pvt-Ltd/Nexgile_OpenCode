@@ -7,7 +7,7 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import { i18n } from '@nexgile/shared/i18n'
 import * as v from './changes/values'
 import type { Phrase, Speaker } from './changes/values'
-import type { StepTitles } from './words'
+import { expressionWords, fixedCondition, type StepTitles } from './words'
 
 /**
  * A draft can hold any text where the format has a few words, and any field. A word that is none of ours stands for itself: asking for its
@@ -82,6 +82,19 @@ export function shapeLines(value: Json | undefined, say: Speaker): string[] {
   // that an input has fields goes without saying
   const type = inside.length === 0 || fieldsOf(value).type !== 'object' ? typeWords(value, say) : ''
   return [type, detailWords(value, say), ...inside].filter((line) => line !== '')
+}
+
+/** One result of a step `data`: its value, what it takes out of each item, or a value and the shape that it has to have. */
+export function resultWords(value: Json | undefined, say: Speaker): string {
+  const said = (one: Json | undefined): string => {
+    if (typeof one !== 'string' || one === '') return v.any(one, say)
+    return v.yesNo(fixedCondition(one) ?? expressionWords(say.t, one, say.titles), say)
+  }
+  const { each, fields, only, value: inside, schema } = fieldsOf(value)
+  if (each !== undefined) {
+    return say.t(only === true ? 'studio.canvas.result.only' : 'studio.canvas.result.each', { list: said(each), fields: Object.entries(fieldsOf(fields)).map(([name, one]) => `${name} = ${said(one)}`).join('; ') })
+  }
+  return schema !== undefined ? say.t('studio.canvas.result.shaped', { value: said(inside), shape: shapeLines(schema, say).join(' ') }) : said(value)
 }
 
 /** One field of a form: "Which one (has to be filled in): one of these: The X (x), The Y (y). Take one." */

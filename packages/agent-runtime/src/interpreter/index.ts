@@ -6,12 +6,12 @@ export { cancelRun, type CancelRequest } from './cancel.ts'
 export { nameOfCase, shortened, subjectOf } from './case-name.ts'
 export { type ChatBefore, type ChatTurn, type ChatTurns, chatTurnOf, inputOfTurn } from './chat-turn.ts'
 export { checkedWorkflow, type CheckedWorkflow, lengthOf } from './checked.ts'
-export { MOST_LEVELS } from './kinds.ts'
+export { madeUpHashKey, MOST_LEVELS } from './kinds.ts'
 export { CannotRun, StepProblem } from './problems.ts'
 export { PROGRAM, registerInterpreter } from './program.ts'
 export { lookAtEvent } from './told-event.ts'
 export {
-  type AgentRequests, type DoneBefore, eventSignal, type EventWaits, type FunctionCall, type FunctionResult, type Functions, type InnerRuns, type InterpreterServices, type Journal, type Releases, type RunEnding,
+  type AgentRequests, type DoneBefore, eventSignal, type EventWaits, type FunctionCall, type FunctionResult, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, type Journal, type Releases, type RunEnding,
   goOnSignal, type RunResult, runSignal, type RunStart, type StartedBy, type StepEnding, type StepName, type Trial, type TrySupport,
 } from './services.ts'
 export type { RunOutcome } from './workflow-run.ts'

@@ -1,9 +1,10 @@
 /** Conditions, limits, approvals and times as a person reads them. */
 import { describe, expect, test } from 'bun:test'
-import { checkExpression, evaluate, typeOfData, type ExprValues } from '@nexgile/agent-spec/expr'
+import { checkExpression, evaluate, FUNCTION_NAMES, typeOfData, type ExprValues } from '@nexgile/agent-spec/expr'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { randomFrom, type Random } from '@nexgile/agent-spec/testing'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { isReshape, reshapeFact } from '../reshape/words'
 import { amountWords, approvalWords, conditionWords, dayWords, durationWords, expressionWords, limitWords, numberWords, scheduleWords, templateWords } from '../words'
 
 setupI18n()
@@ -106,6 +107,59 @@ test('a list that is put in order', () => {
   expect(expressionWords(t, 'sort(${input.lines}, "amount", "down")')).toBe('“lines” from the start in the order of “amount”, the largest first')
   expect(expressionWords(t, 'sort(${input.lines}, "amount")')).toBe('“lines” from the start in the order of “amount”')
   expect(expressionWords(t, 'sort(${input.prices})')).toBe('“prices” from the start in order')
+})
+
+test('the functions that give data another shape', () => {
+  const words: readonly (readonly [string, string])[] = [
+    ['merge(${input.lines}, ${input.prices}, "part")', '“lines” from the start and “prices” from the start as one list by “part”, with every item of both'],
+    ['merge(${input.lines}, ${input.prices}, "part = number, plant", "both")', '“lines” from the start and “prices” from the start as one list by “part” = “number” and “plant”, with only the items that stand in both'],
+    ['merge(sort(${input.lines}), ${input.prices}, "part", "left")', '(“lines” from the start in order) and “prices” from the start as one list by “part”, with every item of the first'],
+    ['group(${input.lines}, "plant")', '“lines” from the start in groups by “plant”'],
+    ['group_sum(${input.lines}, "plant, currency", "amount")', 'the sums of “amount” in “lines” from the start for each “plant” and “currency”'],
+    ['len(chunk(${input.lines}, 100))', 'the length of (“lines” from the start in parts of at most 100)'],
+    ['flatten(${input.lists})', 'the lists in “lists” from the start as one list'],
+    ['flatten(${input.orders}, "lines")', 'the lists in “lines” of each item of “orders” from the start as one list'],
+    ['keys(${input.a})', 'the names of the fields of “a” from the start'],
+    ['values(${input.a})', 'what stands in the fields of “a” from the start'],
+    ['date_add(${input.day}, 1, "months")', '“day” from the start + 1 month'],
+    ['date_add(${input.day}, -2, "days")', '“day” from the start − 2 days'],
+    ['date_add(${input.day}, ${input.n}, "working_days", ${input.free})', '“day” from the start + “n” from the start working days, without the holidays in “free” from the start'],
+    ['working_days_between(${input.a}, ${input.b}) > 3', '(the working days from “a” from the start to “b” from the start) is more than 3'],
+    ['month_end(${input.day})', 'the last day of the month of “day” from the start'],
+    ['month_start(today())', 'the first day of the month of today'],
+    ['format_date(${input.at}, "dd.MM.yyyy HH:mm", "Europe/Berlin", "de")', '“at” from the start written as “dd.MM.yyyy HH:mm”, in Berlin time, in German'],
+    ['format_date(${input.at}, "yyyy", "America/Argentina/Buenos_Aires")', '“at” from the start written as “yyyy”, in Buenos Aires time'],
+    ['parse_date(${input.text}, "d MMMM yyyy", "de")', 'the date in “text” from the start, written there as “d MMMM yyyy”, in German'],
+    ['hash(${input.text})', 'the SHA-256 of “text” from the start'],
+    ['hash(${input.text}, "partner", "base64")', 'the signature of “text” from the start with the key “partner”, as base64'],
+    ['base64_encode(${input.text})', '“text” from the start in base64'],
+    ['base64_decode(${input.text})', '“text” from the start read from base64'],
+    ['url_encode(${input.text})', '“text” from the start written for an address'],
+    ['url_decode(${input.text})', '“text” from the start read from an address'],
+    ['parse_json(${input.text})', 'what the JSON text “text” from the start holds'],
+    ['parse_csv(${input.text}, "part, price: decimal", ";", "de")', 'the rows of the table in “text” from the start with the columns “part, price: decimal”, with “;” between the cells, in German'],
+    ['to_csv(${input.lines}, "part, price")', '“lines” from the start as a table in CSV with the columns “part, price”'],
+    ['format_number(${input.n}, "de", 2)', '“n” from the start as a number in German, with 2 digits after the point'],
+    ['parse_number(${input.text}, "de") * 2', '(the number in “text” from the start, written there in German) × 2'],
+  ]
+  for (const [source, said] of words) expect(expressionWords(t, source), source).toBe(said)
+  // Each of them is here, so that a new one is not forgotten
+  const calls = new Set(words.flatMap(([source]) => source.match(/[a-z0-9_]+(?=\()/g) ?? []))
+  expect(FUNCTION_NAMES.filter((name) => isReshape(name) && !calls.has(name))).toEqual([])
+  // Something that is no fixed text has no words: it stays as it is written
+  for (const source of ['merge(${input.a}, ${input.b}, ${input.key})', 'format_date(${input.at}, ${input.pattern})', 'date_add(${input.day}, 1, "ages")', 'merge(${input.a}, ${input.b})']) expect(expressionWords(t, source)).toBe(source)
+})
+
+test('what a step "data" does, in short', () => {
+  const fact = (...results: unknown[]) => reshapeFact(t, Object.fromEntries(results.map((result, index) => [`r${index + 1}`, result])))
+  expect(fact('merge(${input.a}, ${input.b}, "part = number")', 'group_sum(${input.a}, "plant", "amount")', { each: '${input.a}', fields: { at: 'format_date(${item.at}, "HH:mm", "Europe/Berlin")' } })).toBe('merge by “part” · group by plant · dates in Berlin time')
+  // The same is said once, and what is inside of another call too
+  expect(fact('sort(where(${input.a}, "b"))', 'where(${input.a}, "c")', 'to_csv(flatten(${input.a}), "b")')).toBe('one list of many · writes a CSV table · only some items · in order')
+  expect(fact({ value: 'parse_json(${input.a})', schema: { type: 'object' } }, 'hash(${input.a}, "partner")', 'hash(${input.a})', 'parse_number(${input.a}, "de")')).toBe('reads JSON · signature · SHA-256 · numbers in German')
+  // Nothing but calculations: what it gives
+  expect(fact('${input.a} + 1', '${input.b}')).toBe('gives r1 and r2')
+  for (const half of [undefined, null, {}, [], 'x']) expect(reshapeFact(t, half)).toBe('…')
+  for (const half of [{ a: null }, { a: 1 }, { a: { each: null, fields: [] } }, { a: 'merge(' }, { a: 'merge()' }]) expect(reshapeFact(t, half)).toBe('gives a')
 })
 
 test('times', () => {

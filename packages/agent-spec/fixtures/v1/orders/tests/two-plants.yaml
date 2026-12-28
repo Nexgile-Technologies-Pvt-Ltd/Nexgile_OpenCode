@@ -1,0 +1,33 @@
+id: two-plants
+title: Lines get their prices, and each plant its sum
+workflow: price-order
+start:
+  shop:
+    orders:
+      - orderId: ORD-7
+        remarks: '{ "gift": true, "discount": 2.50, "colour": "blue" }'
+        lines:
+          - { part: A-1, plant: North, quantity: 2, delivery: "2027-03-27T23:30:00Z" }
+          - { part: B-2, plant: South, quantity: 1, delivery: "2027-03-28T01:30:00Z" }
+          - { part: A-1, plant: North, quantity: 3, delivery: "2027-10-31T00:30:00Z" }
+          # the price book does not know this one
+          - { part: C-3, plant: South, quantity: 5, delivery: "2027-10-31T01:30:00Z" }
+  price-book:
+    prices:
+      - { number: A-1, price: "3.00", currency: EUR }
+      - { number: B-2, price: "12.50", currency: EUR }
+      - { number: Z-9, price: "1.00", currency: EUR }
+input: { orderId: ORD-7 }
+expect:
+  result: priced
+  output:
+    - len(${output.lines}) == 3
+    - sum(where(${output.lines}, "currency", "==", "EUR"), "total") == 27.50
+    # the first one falls on the next day in Berlin, and the two in October stand in the hour that is there twice
+    - join(pick(${output.lines}, "delivery"), ", ") == "28.03.2027 00:30, 28.03.2027 03:30, 31.10.2027 02:30"
+    - sum(where(where(${output.plants}, "currency", "==", "EUR"), "plant", "==", "North"), "total") == 15
+    - sum(where(where(${output.plants}, "currency", "==", "EUR"), "plant", "==", "South"), "total") == 12.50
+    - ${output.without_price} == 1
+    - ${output.gift}
+    - not is_missing(${output.table}) and starts_with(${output.table}, "Part number;Pieces;Amount;Currency;Delivery")
+    - not is_missing(${output.table}) and contains(${output.table}, "B-2;1;12,50;EUR;28.03.2027 03:30")

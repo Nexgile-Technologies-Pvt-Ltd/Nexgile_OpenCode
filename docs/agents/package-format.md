@@ -548,6 +548,8 @@ Every start has `kind` and these fields:
 
 ### The kinds of steps
 
+What a step does and when it fails is on [the page about the interpreter](interpreter.md#what-each-kind-does). A step `data` has [a page with examples](reshape-data.md).
+
 <!-- fields: steps -->
 
 Every step has `kind` and these fields:
@@ -581,13 +583,13 @@ For `agent`, `read`, `action`, `code`:
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `code`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `code`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -708,6 +710,17 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 | `key` |  | text | For an event: only the one with this key. |
 | `deadline` |  | text | For an event: how long to wait. After it the step fails. |
 | `output` |  | [shape](#shapes-of-data) of the type `object` | For an event: what it brings. |
+
+**`kind: data`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `results` | yes | by name: text or fields | Each result with its name. A later step uses it as "${steps.&lt;id>.output.&lt;name>}", and so does another result of this step. |
+| `results.<name>.value` | yes | text | An expression whose type nobody knows before, such as "parse_json(${input.body})". |
+| `results.<name>.schema` | yes | [shape](#shapes-of-data) | The shape that it has to have. Fields that are not named here are left out. |
+| `results.<name>.each` | yes | text | The list. Inside, "${item}" is one of its items and "${index}" its place, from 0. |
+| `results.<name>.fields` | yes | by name: text | What each item gets: a new field, or one that is written in another way. |
+| `results.<name>.only` |  | `true` | True: an item has these fields and no others. |
 
 **`kind: code`**
 

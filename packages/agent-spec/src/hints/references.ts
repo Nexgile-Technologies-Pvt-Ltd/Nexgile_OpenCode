@@ -105,7 +105,7 @@ export function around(here: Here, path: ProblemPath): Around | null {
     if (here.part === 'rules' && path.at(-1) === 'expr') return { form: 'expression', references: referencesOf({ input: typeOfData(objectOf((here.file as { input?: unknown }).input)), hasNoRun: true }), into: null, kinds: null }
     return null
   }
-  return { form: place.form, references: referencesOf(place.types), into: dataFor(place, path), kinds: kindsFor(place) }
+  return { form: place.form, references: referencesOf(place.offers ?? place.types), into: dataFor(place, path), kinds: kindsFor(place) }
 }
 
 function kindsFor(place: Place): Around['kinds'] {

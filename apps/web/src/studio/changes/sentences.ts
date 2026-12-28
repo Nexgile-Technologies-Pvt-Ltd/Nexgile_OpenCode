@@ -9,6 +9,7 @@ import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioChange, StudioTextPiece } from '@nexgile/platform-client'
+import { resultWords } from '../data-words'
 import type { StepTitles } from '../words'
 import * as v from './values'
 import type { Phrase, Speaker } from './values'
@@ -158,6 +159,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['step.after', { as: v.after }],
   ['step.kind', { as: v.step }],
   ['step.otherwise', { as: v.otherwiseTitle }],
+  ['step.results', { as: resultWords }],
   ['step.retry', { as: v.retry }],
   ['trigger', { as: v.trigger }],
   ['trigger.cron', { as: v.schedule }],

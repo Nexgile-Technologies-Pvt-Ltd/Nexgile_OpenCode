@@ -97,7 +97,10 @@ function rows(shape: Record<string, Schema>, before = ''): Row[] {
     if (def.type === 'array' || def.type === 'record') {
       const item = open((def.element ?? def.valueType)!)
       const itemDef = defOf(item)
-      if (!(metaOf(item).id !== undefined && SECTIONS[metaOf(item).id!]) && itemDef.shape) return [row, ...rows(itemDef.shape, `${name}${def.type === 'array' ? '[]' : '.<name>'}.`)]
+      const inside = `${name}${def.type === 'array' ? '[]' : '.<name>'}.`
+      if (!(metaOf(item).id !== undefined && SECTIONS[metaOf(item).id!]) && itemDef.shape) return [row, ...rows(itemDef.shape, inside)]
+      // A result of a step `data`: a text, or one of two groups of fields
+      if (name === 'results') return [row, ...itemDef.options!.map(open).filter((option) => defOf(option).shape).flatMap((option) => rows(defOf(option).shape!, inside))]
     }
     if (def.type === 'union') {
       const groups = def.options!.map(open).filter((option) => !SECTIONS[idOf(option) ?? ''] && defOf(option).shape)

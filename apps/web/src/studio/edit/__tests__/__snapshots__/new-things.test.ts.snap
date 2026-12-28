@@ -80,6 +80,14 @@ exports[`a new step of the kind "wait" says what it is, and asks for everything 
 }
 `;
 
+exports[`a new step of the kind "data" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "results",
+  ],
+}
+`;
+
 exports[`a new step of the kind "code" says what it is, and asks for everything else 1`] = `
 {
   "missing": [

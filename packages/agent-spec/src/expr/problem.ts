@@ -39,6 +39,7 @@ export type ExprCode =
   | 'value_too_large'
   | 'too_much_work'
   | 'bad_time_zone'
+  | 'hidden_value'
 
 export interface ExprProblem {
   code: ExprCode

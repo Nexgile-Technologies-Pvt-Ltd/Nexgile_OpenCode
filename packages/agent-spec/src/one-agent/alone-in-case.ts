@@ -101,6 +101,8 @@ class Work {
   readonly notes: string[] = []
   /** The most calls of tools that the steps make in one case. */
   calls = 0
+  /** A step reshapes data, which one agent has to calculate by itself. */
+  calculates = false
   private readonly pkg: AgentPackage
 
   constructor(pkg: AgentPackage, workflow: Workflow) {
@@ -136,6 +138,10 @@ class Work {
       case 'rule': return use(`rule:${step.rule}`)
       case 'action': return use(`action:${step.action}`)
       case 'ask': return use(`rule:${this.question(step)}`)
+      // it takes what is there into another form, and an agent does that by itself
+      case 'data':
+        this.calculates = true
+        return
       case 'end':
         if (!this.ends.has(step.result)) this.ends.set(step.result, { ...(step.state && { state: step.state }), ...(step.message !== undefined && { message: step.message }) })
         return
@@ -178,6 +184,7 @@ function instructionsOf({ title, description, steps, output }: Workflow, work: W
       '- "read", "rule" and "action" are tools of yours, with the names that stand there. Fill in their input as "with" says.',
       '- "agent" is work that you do yourself. How it is done stands below, under the name of the agent.',
       ...(work.asked.size > 0 ? [`- "ask" is a question to a person. Ask it with a tool: ${[...work.asked].map(([step, tool]) => `rule:${tool} for the step "${step}"`).join(', ')}.`] : []),
+      ...(work.calculates ? ['- "data" is a calculation that you do yourself. Each of its results is what the expression beside its name says, and you use it as `${steps.a.output.<name>}`.'] : []),
       '- "choose" takes the first branch whose "when" is true, and otherwise "otherwise". A step whose "when" is false is left out. "repeat" does its steps again until "until" is true.',
       '- When a tool says no or fails, do what stands under "on_failure" of its step.',
       `- At "end" the case is over: write its "result" into "result". When something failed and nothing under "on_failure" says what to do, write "${CANNOT}".`,

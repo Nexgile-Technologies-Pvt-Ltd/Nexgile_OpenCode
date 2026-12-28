@@ -46,6 +46,7 @@ from nexgile_adk.start import Trigger
 
 __all__ = [
     "Choose",
+    "Data",
     "DecidesAbout",
     "Each",
     "Parallel",
@@ -224,6 +225,52 @@ class Repeat(_Loop):
         self._value["until"] = expression_text(condition, Given())
 
 
+class Data(Step):
+    """A step that reshapes data. ``result`` and ``each`` write one result down, for the results after it and for later steps."""
+
+    __slots__ = ("_results",)
+
+    def __init__(self, steps: Steps, value: StepValue, results: StepValue) -> None:
+        super().__init__(steps, value)
+        self._results = results
+
+    @property
+    def item(self) -> Reference:
+        """In the fields of `each`: the item that is calculated."""
+        return Reference("item")
+
+    @property
+    def index(self) -> Reference:
+        """In the fields of `each`: its place, from 0."""
+        return Reference("index")
+
+    def _write(self, name: str, value: Json) -> Reference:
+        if name in self._results:
+            raise WrongPackage(f'The step "{self.id}" has two results that are called "{name}". Each one has a name of its own.')
+        self._results[name] = value
+        return Reference("steps", self.id, "output", name)
+
+    def result(self, name: str, value: Expr | str, *, holds: Fields | Shape | None = None) -> Reference:
+        """One result with its name. ``holds`` says what is in it when nobody can know that, such as the value of a text of JSON.
+
+        ::
+
+            remarks = together.result("remarks", parse_json(order.output.remarks), holds={"gift": data.boolean()})
+        """
+        text = expression_text(value, Given())
+        return self._write(name, text if holds is None else {"value": text, "schema": shape_of(holds)})
+
+    def each(self, name: str, items: Expr | str, fields: Mapping[str, Expr | str], *, only: bool | None = None) -> Reference:
+        """A list with fields that are calculated for each item. The item keeps its other fields, or holds ``only`` the new ones.
+
+        ::
+
+            lines = together.each("lines", where(everything, "price"), {"total": together.item.quantity * together.item.price})
+        """
+        calculated: StepValue = {field: expression_text(value, Given()) for field, value in fields.items()}
+        return self._write(name, {"each": expression_text(items, Given()), "fields": calculated, **written(only=only)})
+
+
 class Steps:
     """What the function of a workflow is given. Each method adds a step behind those that are there.
 
@@ -385,6 +432,37 @@ class Steps:
     ) -> Step:
         """Another workflow runs, as a part of this one."""
         return self._work(id, "workflow", workflow, input, title, description, after, when, None, None, on_failure)
+
+    def data(
+        self,
+        id: str,
+        results: Mapping[str, Expr | str] | None = None,
+        *,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Data:
+        """Reshapes what is there: puts lists together, groups them, writes days and numbers in another form.
+
+        It reads and changes nothing outside. Each result has a name, and a result that another one needs is written with `Data.result` or
+        `Data.each`::
+
+            together = w.data("together")
+            everything = together.result("all", merge(order.output.lines, prices.output, "part = number", "left"))
+            lines = together.each("lines", where(everything, "price"), {"total": together.item.quantity * together.item.price})
+            together.result("plants", group_sum(lines, "plant", "total"))
+            w.data("supplier-list", {"table": to_csv(together.output.lines, "part, total", ";", "de")})
+        """
+        value = self._add(id, "data", title, description, after, when)
+        written_down: StepValue = {}
+        value["results"] = written_down
+        value.update(written(on_failure=on_failure))
+        step = Data(self, value, written_down)
+        for name, result in (results or {}).items():
+            step.result(name, result)
+        return step
 
     def code(
         self,

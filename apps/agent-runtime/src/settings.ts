@@ -24,6 +24,7 @@ import { isSettingName, SETTINGS_OF_PAGES } from './area-settings/names.ts'
 import { checkSwitches, connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
+import { hashKeysSchema, type HashKeySetting } from './hash-keys.ts'
 import { isFeature, notAFeature, type AreaFeature } from './features.ts'
 import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
 
@@ -54,6 +55,8 @@ export interface AreaSettings {
   connections: ConnectionSettings[]
   /** With which secret other systems sign the events that start its workflows. */
   events: EventSecrets[]
+  /** With which keys its workflows make a hash that nobody else can make, by the names that packages use. */
+  hashKeys: HashKeySetting[]
   /** A folder whose releases are installed by themselves. Null: they come through the API alone. */
   releasesFolder: string | null
   /** Where the texts of the documents lie that rules quote. Null: nobody notices when a quoted sentence is not there any more. */
@@ -459,6 +462,7 @@ function schemas({ folder, env }: SettingsSource) {
     content: contentSchema,
     connections: connectionsSchema,
     events: eventsSchema,
+    hashKeys: hashKeysSchema,
     releasesFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
     documentsFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
     pageOwners: AREA_VALUES.pageOwners.nullish().transform((v) => v ?? []),
@@ -651,6 +655,7 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
         return [{ path: ['connections', name, 'secret'], place: isGroup(connection) ? connection.secret : null }, ...ofEvents, ...ownSecrets.map(([secret, place]) => ({ path: ['connections', name, 'secrets', secret], place }))]
       }),
       ...Object.entries(isGroup(area.events) ? area.events : {}).flatMap(([trigger, event]) => ['secret', 'oldSecret'].map((field) => ({ path: ['events', trigger, field], place: isGroup(event) ? event[field] : null }))),
+      ...Object.entries(isGroup(area.hashKeys) ? area.hashKeys : {}).map(([name, place]) => ({ path: ['hashKeys', name], place })),
     ]
     for (const { path, place } of places) {
       for (const service of ['vault', 'aws', 'azure']) if (isGroup(place) && service in place && !(isGroup(secrets) && service in secrets)) problem(['areas', id, ...path, service], `needs "secrets.${service}" beside "areas": where this key service is, and how the Runtime gets in`)

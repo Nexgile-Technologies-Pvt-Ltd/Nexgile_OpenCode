@@ -232,6 +232,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "array",
     "object",
   ],
+  "reads output.properties.lines.items.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
   "reads output.properties.pages.items": [
     "string",
     "integer",
@@ -367,6 +374,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "each",
     "repeat",
     "wait",
+    "data",
     "code",
     "workflow",
     "end",
@@ -389,6 +397,55 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "boolean",
     "array",
     "object",
+  ],
+  "workflows step.results.all": [
+    "one",
+    "value",
+    "each",
+  ],
+  "workflows step.results.lines": [
+    "one",
+    "value",
+    "each",
+  ],
+  "workflows step.results.marked": [
+    "one",
+    "value",
+    "each",
+  ],
+  "workflows step.results.plants": [
+    "one",
+    "value",
+    "each",
+  ],
+  "workflows step.results.remarks": [
+    "one",
+    "value",
+    "each",
+  ],
+  "workflows step.results.remarks.schema": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "workflows step.results.remarks.schema.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "workflows step.results.table": [
+    "one",
+    "value",
+    "each",
+  ],
+  "workflows step.results.without_price": [
+    "one",
+    "value",
+    "each",
   ],
   "workflows triggers.*": [
     "manual",

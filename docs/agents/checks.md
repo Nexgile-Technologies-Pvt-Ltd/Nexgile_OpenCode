@@ -447,6 +447,26 @@ Steps wait for each other in a circle. None of them would ever begin.
 - **The check says:** These steps wait for each other, so none of them begins: "invoice" → "decide" → "invoice". Each one waits for the next.
 - **Repair:** Take one of these names out of the "after" of the step that waits for it, so that one of them can begin.
 
+### RESULT_CIRCLE
+
+Results of a "data" step need each other in a circle. None of them could be calculated.
+
+`workflows/refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+-- id: sums
+-  title: Put the numbers together
+-  kind: data
+-  results:
+-    total: "${steps.sums.output.tax} * 2"
+-    tax: "${steps.sums.output.total} / 2"
+-
+ - id: decide
+```
+
+- **The check says:** These results of the step "sums" need each other, so none of them can be calculated: "total" → "tax" → "total". Each one uses the next.
+- **Repair:** Take one of these names out of the expression that uses it, so that one of them can be calculated first.
+
 ### UNKNOWN_STEP
 
 A step waits for a step that is not in the same list. It would begin too early, or never.

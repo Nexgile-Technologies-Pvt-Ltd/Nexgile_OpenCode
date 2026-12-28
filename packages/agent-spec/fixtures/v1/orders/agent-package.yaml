@@ -1,0 +1,7 @@
+# A process without a model: it puts two lists together, and nobody has to write a program for it.
+format: nexgile.agents/v1
+name: orders
+version: "1.0.0"
+title: Price an order
+description: The lines of an order come from one system and the prices from another. The process puts them together, adds up each plant and writes a list for the supplier.
+owner: role:purchasing-lead

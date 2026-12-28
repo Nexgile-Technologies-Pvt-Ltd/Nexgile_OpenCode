@@ -564,6 +564,7 @@ export const STEP: Shape = {
         output: { as: 'data', in: 'output', optional: true },
         on_failure,
       }),
+      data: step({ results: { as: 'values', one: forAction, expressions: 'text', covers: ['value', 'schema', 'each', 'fields', 'only'] }, on_failure }),
       code: step({ connection: value(unclear), function: value(unclear), version: value(unclear), output: { as: 'data', in: 'output' }, ...working }),
       workflow: step({ workflow: value(unclear), with: with_, on_failure }),
       end: step({ result: value(), state: value(neutral, absent('done')), message: optionalText }),

@@ -1,4 +1,5 @@
 /** The order of the steps: circles, steps that wait for nothing that exists, steps that nothing reaches, choices without an answer. */
+import { orderOfResults } from '../data-step/index.ts'
 import { closest } from '../expr/problem.ts'
 import { filePath, listsInside, stepsBefore, type Step, type StepPath, type Workflow } from '../schema/index.ts'
 import { MAX_WORKFLOWS } from '../places/index.ts'
@@ -119,6 +120,18 @@ export function checkOrder(known: Known, truths: Truths, add: Add): ReadonlyMap<
       else notReached(list, path, before)
     })
     brokenOrders.set(workflow.id, broken)
+
+    for (const { step, path } of known.stepsOf(workflow)) {
+      if (step.kind !== 'data') continue
+      const { circle } = orderOfResults(step)
+      if (circle === null) continue
+      const [first] = circle as [string]
+      add({
+        code: 'RESULT_CIRCLE', file, path: [...path, 'results', first],
+        message: circle.length === 2 ? `The result "${first}" of the step "${step.id}" uses itself, or the whole output of its own step.` : `These results of the step "${step.id}" need each other, so none of them can be calculated: ${arrow(circle)}. Each one uses the next.`,
+        fix: circle.length === 2 ? `Take "\${steps.${step.id}.output…}" out of "${first}", or name another result of the step in it.` : `Take one of these names out of the expression that uses it, so that one of them can be calculated first.`,
+      })
+    }
 
     for (const { step, path } of known.stepsOf(workflow)) {
       if (step.kind !== 'choose' || step.otherwise) continue

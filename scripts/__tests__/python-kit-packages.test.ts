@@ -6,7 +6,7 @@
  * It needs `uv` (https://docs.astral.sh/uv/). Without it nothing is tested, and the test says so.
  */
 import { expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describeChanges } from '@nexgile/agent-spec/changes'
@@ -61,6 +61,8 @@ test.skipIf(!uv).each([
   ['tasks', 'tests/packages/tasks.py'],
   // people outside the company who answer, and emails in the words of the package
   ['offer', 'tests/packages/offer.py'],
+  // a step that puts lists together and reshapes them
+  ['orders', 'tests/packages/orders.py'],
 ])('the package %s in Python says the same as the one in YAML, with the bytes that TypeScript writes', async (name, source) => {
   const folder = mkdtempSync(join(tmpdir(), 'nexgile-python-'))
   try {
@@ -84,4 +86,10 @@ test.skipIf(!uv).each([
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }
+})
+
+test('the step on the page about reshaping data is the one of the package "orders"', () => {
+  const read = (path: string) => readFileSync(resolve(import.meta.dir, '../..', path), 'utf8').replaceAll('\r\n', '\n')
+  const step = /```python\n([\s\S]*?)```/.exec(read('docs/agents/reshape-data.md'))![1]!
+  expect(read('sdks/python/tests/packages/orders.py')).toContain(step.trimEnd().split('\n').map((line) => `    ${line}`).join('\n'))
 })

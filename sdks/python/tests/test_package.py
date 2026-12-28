@@ -50,6 +50,7 @@ from nexgile_adk import (
     workflow,
 )  # fmt: skip
 from nexgile_adk._yaml import block
+from nexgile_adk.expr import length, parse_json, where
 from nexgile_adk.part import duration_text, json_of
 
 LEAD = role("shop-lead")
@@ -289,6 +290,39 @@ def test_what_can_be_said_once() -> None:
                 pass
 
     assert "This workflow says already what happens when it fails" in says(lambda: a_workflow(whole))
+
+
+def test_the_results_of_a_step_that_reshapes_data() -> None:
+    def describe(w: Steps) -> None:
+        sums = w.data("sums", {"count": length(w.input.lines), "same": "${input.lines}"}, on_failure="stop")
+        dear = sums.result("dear", where(w.input.lines, "price", ">", 100))
+        sums.each("rows", dear, {"place": sums.index + 1, "half": sums.item.price / 2, "note": "lower(${item.note})"})
+        sums.each("few", "${input.lines}", {"part": sums.item.part}, only=True)
+        sums.result("answer", parse_json(w.input.answer), holds={"day": data.date(optional=True)})
+        w.end("over", when=sums.output.count > 3)
+
+    sums, over = steps_of(describe)
+    assert list(sums) == ["id", "title", "kind", "results", "on_failure"]
+    assert sums["results"] == {
+        "count": "len(${input.lines})",
+        "same": "${input.lines}",
+        "dear": 'where(${input.lines}, "price", ">", 100)',
+        "rows": {
+            "each": "${steps.sums.output.dear}",
+            "fields": {"place": "${index} + 1", "half": "${item.price} / 2", "note": "lower(${item.note})"},
+        },
+        "few": {"each": "${input.lines}", "fields": {"part": "${item.part}"}, "only": True},
+        "answer": {
+            "value": "parse_json(${input.answer})",
+            "schema": {"type": "object", "properties": {"day": {"type": "string", "format": "date"}}},
+        },
+    }
+    assert over["when"] == "${steps.sums.output.count} > 3"
+
+    def twice(w: Steps) -> None:
+        w.data("sums", {"count": length(w.input.lines)}).result("count", length(w.input.lines))
+
+    assert says(lambda: a_workflow(twice)) == 'The step "sums" has two results that are called "count". Each one has a name of its own.'
 
 
 def test_a_question_that_python_would_decide_at_once_is_refused() -> None:

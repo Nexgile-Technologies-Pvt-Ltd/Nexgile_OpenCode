@@ -72,6 +72,9 @@ export const PACKAGE_LIMITS = {
   branches: 60,
   /** Rounds of one `repeat` step. */
   rounds: 50,
+  /** Named results of one `data` step, and the fields that one of them writes into each item. */
+  results: 50,
+  resultFields: 100,
   /** Items or branches that run side by side. */
   atOnce: 100,
   /** Attempts of one step, with the first. */

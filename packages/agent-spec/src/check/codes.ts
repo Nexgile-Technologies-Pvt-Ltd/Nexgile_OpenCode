@@ -110,6 +110,11 @@ export const CODES = codes({
     says: 'Steps wait for each other in a circle.',
     why: 'None of them would ever begin.',
   },
+  RESULT_CIRCLE: {
+    group: 'order', severity: 'error',
+    says: 'Results of a "data" step need each other in a circle.',
+    why: 'None of them could be calculated.',
+  },
   UNKNOWN_STEP: {
     group: 'order', severity: 'error',
     says: 'A step waits for a step that is not in the same list.',

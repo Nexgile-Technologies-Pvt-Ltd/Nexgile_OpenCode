@@ -11,7 +11,7 @@ import { SHAPE_FUNCTIONS } from './shape-functions.ts'
 import { TEXT_FUNCTIONS } from './text-functions.ts'
 import { DATE, DECIMAL, BOOLEAN, TEXT, WHOLE, isNumber, sayType } from './types.ts'
 import type { ExprType } from './types.ts'
-import type { ExprCode } from './problem.ts'
+import type { ExprCode, ExprProblem } from './problem.ts'
 import { isMissing, isSame, normal, order } from './values.ts'
 import type { Value } from './values.ts'
 import type { Expr } from './tree.ts'
@@ -35,8 +35,10 @@ export interface Tools {
   dayOf: (value: Value) => number
   /** The time zone of the workflow. */
   timeZone: () => string
+  /** This text will stand in the result in another form, as in `rewrites`: an error when the area hides something in it. */
+  rewritten: (text: string) => void
   /** A hash key of the area by its name. Only a step `data` has them. */
-  hashKey: (name: string) => string
+  hashKey: (name: string) => string | Uint8Array
 }
 
 export interface ExprFunction {
@@ -52,6 +54,13 @@ export interface ExprFunction {
    * an item. Asked only when the arguments are right.
    */
   mayStop?: (args: readonly CheckedArg[], mayBeEmpty: boolean) => string | null
+  /**
+   * Whether it writes a value in another form, in which nobody would know it again: base64 of an account number is still the account number.
+   * With something that the area hides it is an error, because the result could not be hidden any more.
+   */
+  rewrites?: (args: readonly Value[]) => boolean
+  /** It opens a text, and what comes out was never looked at. So only a step `data`, where the area looks at it, can hand it on. */
+  opens?: true
   run: (args: readonly Value[], tools: Tools) => Value
 }
 
@@ -383,3 +392,40 @@ function numberIn(value: Value | undefined, tools: Tools) {
 export const functionOf = (name: string): ExprFunction | null => (Object.hasOwn(FUNCTIONS, name) ? FUNCTIONS[name]! : null)
 
 export const FUNCTION_NAMES: readonly string[] = Object.keys(FUNCTIONS)
+
+type Call = Extract<Expr, { kind: 'call' }>
+/** Every call in an expression, the outer one before those in its brackets. */
+function* callsIn(expr: Expr): Generator<Call, void> {
+  switch (expr.kind) {
+    case 'literal':
+    case 'reference': return
+    case 'not':
+    case 'minus': return yield* callsIn(expr.of)
+    case 'logic':
+    case 'compare':
+    case 'math':
+      yield* callsIn(expr.left)
+      return yield* callsIn(expr.right)
+    case 'call':
+      yield expr
+      for (const arg of expr.args) yield* callsIn(arg)
+  }
+}
+
+/** What comes out of an opened text was never looked at, so only a step `data` hands it on. A condition gives yes or no, and shows nothing. */
+export function whyNotOpened(expr: Expr): ExprProblem | null {
+  for (const { name, from, to } of callsIn(expr)) {
+    if (functionOf(name)?.opens) return { code: 'wrong_arguments', from, to, message: `${name}(…) opens a text, and nobody has looked at what is in it. Open it in a step of the kind "data", where the area checks it, and use its result here.` }
+  }
+  return null
+}
+
+/** Whether something comes out of an expression that nobody has looked at. */
+export const opensText = (expr: Expr): boolean => whyNotOpened(expr) !== null
+
+/** The hash keys of the area that an expression uses: whoever calculates it has to have them before. */
+export function hashKeysIn(expr: Expr): string[] {
+  const names = new Set<string>()
+  for (const { name, args: [, key] } of callsIn(expr)) if (name === 'hash' && key?.kind === 'literal' && key.type === 'text') names.add(key.value)
+  return [...names]
+}

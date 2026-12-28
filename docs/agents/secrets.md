@@ -43,7 +43,7 @@ areas:
 
 The secrets that [your own functions](workers.md#secrets-for-a-function) get lie in the same places, except `stored`, and so do their rows in the database.
 
-The secrets with which other systems sign their events lie in the same places, but not in the database ([starts.md](starts.md#with-a-signature)).
+The secrets with which other systems sign their events lie in the same places, but not in the database ([starts.md](starts.md#with-a-signature)). So do the [hash keys](reshape-data.md#sign-a-text-for-a-partner) with which steps sign a text for a partner.
 
 ## Give a secret to the Runtime
 

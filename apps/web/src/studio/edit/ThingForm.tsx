@@ -5,16 +5,14 @@ import { formAt } from '@nexgile/agent-spec/forms'
 import type { StepAt } from '@nexgile/agent-spec/edit'
 import { lookAt } from '@nexgile/agent-spec/files'
 import { partOfPath, type Json, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
-import { useCurrentOrg } from '../../shell/OrgRoute'
 import { titlesOf } from '../canvas/facts'
 import { isError, pictureOf } from '../canvas/picture'
 import { FieldForm, type FieldFormProps } from '../form/FieldForm'
-import { useGap } from '../gaps'
 import { ABOUT_RIGHTS } from './AllowIt'
 import { isAboutMail, MailPreview } from './MailPreview'
 import type { Editing } from './use-editing'
 
-export interface ThingFormProps extends Pick<FieldFormProps, 'first' | 'last' | 'opened' | 'isHidden'> {
+export interface ThingFormProps extends Pick<FieldFormProps, 'first' | 'last' | 'opened' | 'isHidden' | 'asksWay'> {
   editing: Editing
   file: string
   path: StepPath
@@ -29,10 +27,9 @@ export interface ThingFormProps extends Pick<FieldFormProps, 'first' | 'last' | 
 }
 
 const NEXT_TO_LAST = ['description'] as const
-export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onRenamed, first = ['title'], last = NEXT_TO_LAST, opened, isHidden }: ThingFormProps) {
+export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onRenamed, first = ['title'], last = NEXT_TO_LAST, opened, isHidden, asksWay }: ThingFormProps) {
   const { t } = useTranslation()
-  const { files, findings, run, isLocked, hasMails } = editing
-  const hasConnections = useGap('cnx', useCurrentOrg().orgId)
+  const { files, findings, run, isLocked, hasMails, hasConnections } = editing
   const { part } = partOfPath(file)!
   // The path is a new list each time the page is drawn
   const place = path.join('.')
@@ -56,7 +53,7 @@ export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onR
   }
   return (
     <FieldForm
-      field={field} title={title} files={files} file={file} part={part} titles={titles} hasConnections={hasConnections} disabled={isLocked} first={first} last={[...last, 'id']} opened={opened} onSet={onSet} onOpen={onOpen} onNew={onNew}
+      field={field} title={title} files={files} file={file} part={part} titles={titles} hasConnections={hasConnections} disabled={isLocked} first={first} last={[...last, 'id']} opened={opened} onSet={onSet} onOpen={onOpen} onNew={onNew} asksWay={asksWay}
       // What the package has shows in any case: it holds, whatever is offered here
       isHidden={(at, one) => (isHidden?.(at, one) ?? false) || (!hasMails && one.value === undefined && isAboutMail(part, at, path))}
       below={(at) => hasMails && at.at(-1) === 'mail' && isAboutMail(part, at, path) && <MailPreview model={editing.model} file={file} path={at} />}

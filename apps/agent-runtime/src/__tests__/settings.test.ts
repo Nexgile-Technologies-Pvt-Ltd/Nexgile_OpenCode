@@ -691,6 +691,35 @@ describe('the secrets of events', () => {
   })
 })
 
+describe('the hash keys', () => {
+  const KEYS = `    hashKeys:
+      partner: { env: PARTNER_KEY }
+      addresses-2027: { file: ./addresses-key }
+`
+  const withThem = (change: (text: string) => string = (text) => text) => but('  sales:\n', `${change(KEYS)}  sales:\n`)
+
+  test('are read with their places, and may be left out', () => {
+    expect(read(withThem()).areas.map(({ hashKeys }) => hashKeys)).toEqual([[{ name: 'partner', place: { env: 'PARTNER_KEY' } }, { name: 'addresses-2027', place: { file: './addresses-key' } }], []])
+    expect(read(withThem(() => '    hashKeys:\n')).areas[0]!.hashKeys).toEqual([])
+  })
+
+  const field = 'areas.finance.hashKeys'
+  test.each<[string, string, string, string, string]>([
+    ['the key itself', '{ env: PARTNER_KEY }', 'hidden-word', `${field}.partner`, 'is a secret, so it does not stand in this file: write { env: NAME }'],
+    ['a key in the Runtime', '{ env: PARTNER_KEY }', 'stored', `${field}.partner`, 'cannot be stored in the Runtime: write { env: NAME }'],
+    ['a key service that the settings do not know', '{ env: PARTNER_KEY }', '{ vault: "secret/data/keys#partner" }', `${field}.partner.vault`, 'needs "secrets.vault"'],
+    ['a name with a capital letter', 'partner:', 'Partner:', `${field}.Partner`, 'is not the name of a hash key: small letters, digits and "-", at most 64'],
+    ['a name that is too long', 'partner:', `${'p'.repeat(65)}:`, `${field}.${'p'.repeat(65)}`, 'is not the name of a hash key'],
+    ['two places', '{ env: PARTNER_KEY }', '{ env: PARTNER_KEY, file: ./key }', `${field}.partner`, 'write { env: NAME }'],
+    ['too many', KEYS, `    hashKeys:\n${Array.from({ length: 101 }, (_, at) => `      key-${at}: { env: PARTNER_KEY }\n`).join('')}`, field, 'has more than 100 keys'],
+  ])('%s', (_, from, to, at, says) => {
+    expect(KEYS).toContain(from)
+    const found = problems(withThem((text) => text.replace(from, to)))
+    expect(found).toMatchObject([{ field: at, line: expect.any(Number), message: expect.stringContaining(says) }])
+    expect(JSON.stringify(found)).not.toContain('hidden-word')
+  })
+})
+
 describe('the key services of the company', () => {
   const services = (text: string, secret: string) => but('  sales:\n', `    connections:\n      ledger: { kind: http, settings: { url: https://ledger.example.com, sign_in: bearer }, secret: ${secret} }\n  sales:\n`).replace('areas:\n', `secrets:\n${text}\nareas:\n`)
   test('are read, and a connection names a place in them', () => {

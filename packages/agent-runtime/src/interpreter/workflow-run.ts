@@ -26,7 +26,7 @@ import { type CheckedWorkflow, hasStop, type Part } from './checked.ts'
 import { holdsSigns, knownValues } from './hidden.ts'
 import { doStep } from './kinds.ts'
 import { nextSteps, type Standing, stopThatCounts } from './next.ts'
-import { StepProblem } from './problems.ts'
+import { notReadable, StepProblem } from './problems.ts'
 import { HELD_LIMIT, heldBy, mustNotBeTooLarge, whyFull } from './size.ts'
 import { type DoneBefore, type InterpreterServices, type RunEnding, runSignal, type RunResult, type RunStart, type StepName, type Trial } from './services.ts'
 import {
@@ -194,9 +194,9 @@ export class WorkflowRun {
     return [...new Set([...again, ...unsure])].filter(id => acted.has(id) && !allowed.has(id))
   }
 
-  /** Every value that a step took from the file. Null: it is done once more in any case, because it holds others or has failed, or because it reads. */
+  /** Every value that a step took from the file. Null: it is done once more in any case, because it holds others or has failed, because it reads, or because it only calculates. */
   private tookOf(step: Step, frame: Frame): string | null {
-    if (isLoop(step) || ['choose', 'parallel', 'read'].includes(step.kind) || 'failed' in (frame.steps[step.id] ?? {})) return null
+    if (isLoop(step) || ['choose', 'parallel', 'read', 'data'].includes(step.kind) || 'failed' in (frame.steps[step.id] ?? {})) return null
     const values = this.values(frame)
     return JSON.stringify(this.checked.ownParts(step).map(part => {
       const { form, checked } = part
@@ -613,6 +613,13 @@ export class WorkflowRun {
     return [taken.input, taken.item, ...Object.values(taken.steps)].some(holdsSigns) ? (taken as unknown as JsonObject) : null
   }
 
+  /** What a step that calculates takes from the run with all these expressions together. `signs`: what is needed to know the hidden values in it, or null. */
+  taken(step: Step, frame: Frame, places: ReadonlyArray<ReadonlyArray<string | number>>): { values: ExprValues; signs: JsonObject | null; rests: string[] } {
+    const parts = places.map(path => this.checked.partOf('expression', step, ...path)!)
+    const all = { steps: [...new Set(parts.flatMap(({ steps }) => steps))], item: parts.some(({ item }) => item), input: parts.some(({ input }) => input) }
+    return { values: this.values(frame), signs: this.signsFor(all, frame), rests: this.restsOf(all, frame) }
+  }
+
   /** What the area hides is known to a condition, and only yes or no comes out of it. `key` names the durable step in which that happens. */
   async condition(key: string, step: Step, frame: Frame, ...path: Array<string | number>): Promise<Read<boolean>> {
     const part = this.checked.partOf('expression', step, ...path)!
@@ -675,8 +682,6 @@ export class WorkflowRun {
 
 /** `book/3`: a step by its id and its places in the loops around it. */
 const placeOf = ({ id }: Step, { loops }: Frame): string => [id, ...loops].join('/')
-
-const notReadable = (path: ReadonlyArray<string | number>, { code, message }: { code?: ExprCode; message: string }) => new StepProblem(code === 'value_too_large' ? code : 'expression', `${path.join('.')}: ${message}`)
 
 function problemOfRun(end: ListEnd): Problem | null {
   switch (end.kind) {

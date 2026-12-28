@@ -91,3 +91,13 @@ describe('no expression leaves the list of functions and the values it was given
     }
   })
 })
+
+test('a table for people starts no formula in the program that opens it, and one for a program has each text as it is', () => {
+  const list: ExprTypes = { input: { kind: 'object', fields: { rows: { type: { kind: 'list', of: { kind: 'object', fields: { note: { type: { kind: 'text' } }, sum: { type: { kind: 'decimal' } } } } } } } } }
+  const rows = ['=1+1', '+49 170 1', '-2', '@SUM(A1)', '\t=1', ' =1', '＝1', "'=1", 'a=b', '5-3', ''].map((note) => ({ note, sum: '-1.50' }))
+  const table = (more: string) => evaluate(checkExpression(`to_csv(\${input.rows}, "note, sum"${more})`, list).expression!, { input: { rows } })
+  const lines = (notes: readonly string[], sum: string) => ({ ok: true, value: ['note;sum', ...notes.map((note) => `${note};${sum}`), ''].join('\r\n') })
+  // a number stays one, also below zero
+  expect(table(', ";", "de"')).toMatchObject(lines(["'=1+1", "'+49 170 1", "'-2", "'@SUM(A1)", "'\t=1", "' =1", "'＝1", "'=1", 'a=b', '5-3', ''], '-1,50'))
+  expect(table(', ";"')).toMatchObject(lines(['=1+1', '+49 170 1', '-2', '@SUM(A1)', '"\t=1"', '" =1"', '＝1', "'=1", 'a=b', '5-3', ''], '-1.50'))
+})

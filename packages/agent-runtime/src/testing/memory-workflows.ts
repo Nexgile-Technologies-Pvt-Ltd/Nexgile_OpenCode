@@ -2,7 +2,7 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { agentRequests } from '../agent-step/index.ts'
 import type { ActionGateway, ContentChecks, Json, JsonObject, ModelClient, Stops } from '../contracts/index.ts'
 import {
-  cancelRun, CannotRun, type EventWaits, eventSignal, type Functions, type InnerRuns, type InterpreterServices, lookAtEvent, PROGRAM, registerInterpreter, type RunResult, type RunStart,
+  cancelRun, CannotRun, type EventWaits, eventSignal, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, lookAtEvent, PROGRAM, registerInterpreter, type RunResult, type RunStart,
 } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { ManualClock, turn } from './manual-clock.ts'
@@ -22,6 +22,7 @@ export interface MemoryWorkflowsOptions {
   gateway?: ActionGateway
   models?: ModelClient
   functions?: Functions['call']
+  hashKeys?: HashKeys
   content?: Partial<ContentChecks>
   stops?: Stops
   tries?: InterpreterServices['tries']
@@ -83,6 +84,7 @@ export class MemoryWorkflows {
       content: { ...letsAllThrough, ...options.content },
       stops: options.stops ?? { covering: async () => null },
       ...(options.tries && { tries: options.tries }),
+      ...(options.hashKeys && { hashKeys: options.hashKeys }),
       rights: this.rights,
       budgets: this.budgets,
       sources: this.sources,

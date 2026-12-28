@@ -556,6 +556,9 @@ export interface ListExpr<Item extends FieldSpec = FieldSpec> extends Any<'list'
 /** An object of the case: each field by its name. Ask with `isMissing(value)` whether it is there. */
 export type ObjectExpr<S extends Shape> = { readonly [Name in keyof S]: ExprOf<S[Name]> } & { readonly [HOLDS]: 'object' }
 
+/** Values that have a name each, as one object. */
+export type NamedExpr<Values> = { readonly [Name in keyof Values]: Values[Name] } & { readonly [HOLDS]: 'object' }
+
 /** A value that no schema describes. It can be passed on, compared and asked about. */
 export interface UnknownExpr extends Any<'unknown'> {
   readonly [field: string]: any
@@ -587,6 +590,25 @@ type ExprOfHolds<What> = What extends { kind: 'text'; of: infer Of extends strin
  * With a strict type they would all be marked, and the real mistake would stand at the end of a long message or not at all.
  */
 export type ExprOf<Spec> = [FieldSpec] extends [Spec] ? UnknownExpr : ExprOfHolds<HoldsOf<Spec>>
+
+/** The field that holds what an expression gives: the other way round of `ExprOf`. */
+export type SpecOf<Value> = 0 extends 1 & Value
+  ? FieldSpec
+  : Value extends TextExpr<infer Of>
+    ? Field<{ kind: 'text'; of: Of }, false>
+    : Value extends ListExpr<infer Item>
+      ? Field<{ kind: 'list'; of: Item }, false>
+      : Value extends IntegerExpr
+        ? 'integer'
+        : Value extends DecimalExpr
+          ? 'decimal'
+          : Value extends BooleanExpr
+            ? 'boolean'
+            : Value extends DateExpr
+              ? 'date'
+              : Value extends TimeExpr
+                ? 'date-time'
+                : FieldSpec
 
 /** A fixed value that fits a field of this kind. */
 export type FixedOf<What> = What extends { kind: 'text'; of: infer Of extends string }
@@ -1218,6 +1240,27 @@ export function root(path: string, shape: Fields | DataSchema | undefined, of: s
   const schema = shape === undefined ? undefined : typeof (shape as DataSchema).type === 'string' && ['string', 'integer', 'boolean', 'array', 'object'].includes((shape as DataSchema).type) && isSchema(shape) ? (shape as DataSchema) : objectOf(shape as Fields)
   const inner: Inner = { node: { kind: 'ref', path }, kind: kindOf(schema), schema, of, used: true }
   return term(inner) as never
+}
+
+const SCHEMAS: Partial<Record<Kind, DataSchema>> = {
+  text: { type: 'string' }, integer: { type: 'integer' }, decimal: { type: 'string', format: 'decimal' }, boolean: { type: 'boolean' }, date: { type: 'string', format: 'date' }, time: { type: 'string', format: 'date-time' },
+}
+
+/** The schema of what an expression gives, when it is known. */
+export function schemaOfValue(value: unknown): DataSchema | undefined {
+  const inner = innerOf(value)
+  return inner?.schema ?? (inner ? SCHEMAS[inner.kind] : undefined)
+}
+
+/** The path of a reference, `steps.look.output.status`. Null: it is no reference. */
+export const pathOf = (value: unknown): string | null => {
+  const inner = innerOf(value)
+  return inner?.node.kind === 'ref' ? inner.node.path : null
+}
+
+/** The object for something that is calculated and has a name from then on. It keeps its kind, also when no schema is known. */
+export function namedValue(path: string, value: unknown, schema: DataSchema | undefined, of: string): never {
+  return term({ node: { kind: 'ref', path }, kind: schema ? kindOf(schema) : (innerOf(value)?.kind ?? 'unknown'), schema, of, used: true }) as never
 }
 
 /** A schema of the format, and not a shape of the kit with a field that is called "type". */

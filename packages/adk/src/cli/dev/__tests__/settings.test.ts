@@ -106,12 +106,14 @@ timeZone: Asia/Tokyo
 features: [connections]
 content: { places: { modelInput: { email: hide } } }
 events: { shop.refund.returned: { secret: { env: SHOP_EVENTS }, oldSecret: { file: old.txt } } }
+hashKeys: { partner: { file: partner.txt } }
 `)
   expect(settings.models.connections.a.key).toEqual({ file: join(cwd, 'pkg/key.txt') })
   expect(settings.models.exchangeRates).toMatchObject({ EUR: '1.1', XAF: '0.001', GBP: '1.2' })
   expect(settings.network.certificates).toEqual([join(cwd, 'pkg/ca.pem'), resolve('/etc/own.pem')])
   const { development } = settings.areas
   expect(development.connections.ledger.secret).toEqual({ file: join(cwd, 'secret') })
+  expect(development.hashKeys).toEqual({ partner: { file: join(cwd, 'pkg/partner.txt') } })
   expect(development.events).toEqual({ 'shop.refund.returned': { secret: { env: 'SHOP_EVENTS' }, oldSecret: { file: join(cwd, 'pkg/old.txt') } } })
   expect(development).toMatchObject({ timeZone: 'Asia/Tokyo', features: ['connections'], content: { places: { modelInput: { email: 'hide' } } } })
 })
@@ -138,10 +140,10 @@ test('the place of a mistake that the Runtime finds is that of the file, also wh
 test('mistakes of the form are found without the Runtime, and no text of the file is repeated', () => {
   const findings = (text: string) => settingsOf(text).file.findings.map(({ line, column, place: where, message }) => `${line}:${column} ${where}: ${message}`)
   expect(findings('model: x\nmodels: { role: {} }\n')).toEqual([
-    '1:1 model: There is no such setting here. Possible are connections, content, events, features, models, network, secrets, testWorkers, timeZone.',
+    '1:1 model: There is no such setting here. Possible are connections, content, events, features, hashKeys, models, network, secrets, testWorkers, timeZone.',
     '2:11 models.role: There is no such setting here. Possible are connections, exchangeRates, roles.',
   ])
-  expect(findings('- a\n')).toEqual(['1:1 : This file has no settings. Possible are connections, content, events, features, models, network, secrets, testWorkers, timeZone.'])
+  expect(findings('- a\n')).toEqual(['1:1 : This file has no settings. Possible are connections, content, events, features, hashKeys, models, network, secrets, testWorkers, timeZone.'])
   expect(findings('models: 3\n')).toEqual(['1:1 models: This is a group with connections, exchangeRates, roles.'])
   expect(findings('timeZone: UTC\ntimeZone: UTC\n')).toEqual(['2:1 : The same setting is there twice.'])
   expect(findings('secrets: "hidden-word\n').join()).not.toContain('hidden-word')

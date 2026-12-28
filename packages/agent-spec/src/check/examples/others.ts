@@ -194,6 +194,23 @@ export const OTHER_EXAMPLES: readonly Example[] = [
     ],
   },
   {
+    code: 'RESULT_CIRCLE', name: 'two-results-need-each-other', base: 'refund', at: { file: REFUND, path: 'steps[2].results.total' },
+    changes: [
+      swap(REFUND, `  - id: decide
+    title: Is the refund allowed?
+`, `  - id: sums
+    title: Put the numbers together
+    kind: data
+    results:
+      total: "\${steps.sums.output.tax} * 2"
+      tax: "\${steps.sums.output.total} / 2"
+
+  - id: decide
+    title: Is the refund allowed?
+`),
+    ],
+  },
+  {
     code: 'UNKNOWN_STEP', name: 'a-letter-is-missing', base: 'refund', at: { file: REFUND, path: 'steps[2].after[0]' },
     changes: [swap(REFUND, `    title: Is the refund allowed?
     kind: rule

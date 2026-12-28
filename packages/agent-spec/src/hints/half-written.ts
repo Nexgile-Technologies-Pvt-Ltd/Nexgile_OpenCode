@@ -3,7 +3,7 @@
  * the rest of the file still says which steps and which fields there are.
  */
 import type { DataSchema, ObjectData } from '../schema/data.ts'
-import type { Step, Workflow } from '../schema/workflows.ts'
+import type { DataResult, Step, Workflow } from '../schema/workflows.ts'
 import { isFields } from './json-schema.ts'
 
 type Fields = Readonly<Record<string, unknown>>
@@ -77,6 +77,9 @@ function stepOf(value: Fields, name: string): Step {
     case 'ask':
       Object.assign(step, { question: textOf(value.question), form: listOf(value.form).filter(isFields).map((field) => ({ ...field, id: textOf(field.id), options: listOf(field.options).filter(isFields) })), ...askingOf(value) })
       break
+    case 'data':
+      step.results = Object.fromEntries(Object.entries(fieldsOf(value.results)).map(([name, result]) => [name, resultOf(result)]))
+      break
     case 'code':
       step.output = dataOf(output) ?? objectOf(null)
       break
@@ -86,6 +89,14 @@ function stepOf(value: Fields, name: string): Step {
     }
   }
   return step as unknown as Step
+}
+
+function resultOf(value: unknown): DataResult {
+  if (!isFields(value)) return textOf(value)
+  if ('each' in value || 'fields' in value) return { each: textOf(value.each), fields: onlyTexts(fieldsOf(value.fields), ...Object.keys(fieldsOf(value.fields))), ...(value.only === true && { only: true }) }
+  const schema = dataOf(value.schema)
+  // without a shape its type is unknown, as for the text alone
+  return schema ? { value: textOf(value.value), schema } : textOf(value.value)
 }
 
 export function workflowOf(value: unknown): Workflow {

@@ -88,11 +88,13 @@ A field of an object in an object is written with another point: `${input.custom
 | `url_decode(text)` | The text that stands in a part of an address: url_decode("a%20b") is "a b". A "+" stays one. |
 | `parse_json(text)` | The value that stands in a text of JSON. A number with digits after the point becomes a text such as "12.50", as amounts are. Say its shape with "schema" in a step "data", so that later steps can use its fields. A text that is no JSON is an error with its line. |
 | `parse_csv(text, "part, price: decimal") or parse_csv(text, "part, price: decimal", ";", "de")` | The rows of a table that is written as CSV. The first line of the text has the headings. Each column has its name, " = " and its heading where that is another one, and its type: text, whole, decimal, date, time or boolean, with "?" where a cell may be empty. Behind it the sign between the cells, and the language of the numbers. |
-| `to_csv(list, "part, price") or to_csv(list, "part = Part number, price", ";", "de")` | The items of a list as a table in CSV, with these fields as columns and a first line with the headings. Behind it the sign between the cells, and the language in which numbers are written. An empty field is an empty cell. |
+| `to_csv(list, "part, price") or to_csv(list, "part = Part number, price", ";", "de")` | The items of a list as a table in CSV, with these fields as columns and a first line with the headings. Behind it the sign between the cells, and the language in which numbers are written: with a language the table is for people, and a text that a table program would take for a formula gets an apostrophe in front. An empty field is an empty cell. |
 | `format_number(number, "de") or format_number(number, "de", 2)` | The number or amount as people write it in this language: format_number(1234.5, "de", 2) is "1.234,50". With digits it is rounded to so many after the point, and without them it keeps its own. |
 | `parse_number(text, "de")` | The exact number that people wrote in this language: parse_number("1.234,50", "de") is 1234.50. Everything else is an error, and never another number. |
 | `one_of(value, a, b, …)` | True when the value is one of those that follow: one_of(${input.country}, "DE", "AT"). |
 | `is_missing(${input.field})` | True when there is no value: the field is not there or is null, or its step was skipped. An empty text is a value. |
+
+[Reshape data](reshape-data.md) has an example with its result for each function from `merge` to `parse_number`, and the letters of a pattern for days.
 
 A pattern of `matches` may hold characters, `.`, `[a-z]`, `[^a-z]`, `\d \D \w \W \s \S \t \n \r`, `( )`, `|`, `*`, `+`, `?`, `{2}`, `{2,}`, `{2,5}`, `^` and `$`. It cannot point back to a bracket or look around, and it is written in the package and never taken from a value. Its time grows with the length of the text and not faster, whatever the pattern is. A text above 10,000 characters is an error.
 

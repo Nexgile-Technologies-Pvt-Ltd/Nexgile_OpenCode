@@ -39,6 +39,9 @@ export type Summed<Item, Key extends string, What extends string> = [FieldSpec] 
 /** What an item holds when it is a list, or what stands in its field. */
 export type Inside<Item, Path extends string> = HoldsOf<[Path] extends [''] ? Item : FieldAt<FieldsOf<Item>, Path>> extends { kind: 'list'; of: infer One extends FieldSpec } ? One : FieldSpec
 
+/** What a step `data` adds to each item of a list, by the name of the field. */
+export type With<Item, More extends object> = [FieldSpec] extends [Item] ? FieldSpec : AsShape<Omit<FieldsOf<Item>, keyof More> & More>
+
 type CellKinds = { text: 'text'; whole: 'integer'; decimal: 'decimal'; date: 'date'; time: 'date-time'; boolean: 'boolean' }
 type KindOf<Column extends string> = Column extends `${string}:${infer Kind}` ? (Trimmed<Kind> extends `${infer Is}?` ? CellOf<Trimmed<Is>> : CellOf<Trimmed<Kind>>) : 'text'
 type CellOf<Kind extends string> = Kind extends keyof CellKinds ? CellKinds[Kind] : FieldSpec

@@ -5,6 +5,7 @@
 import type { TFunction } from 'i18next'
 import { functionOf, parseExpression, type Expr, type Reference } from '@nexgile/agent-spec/expr'
 import { limitsOf, type Action, type AskMail, type Limit, type MailLanguage, type Outside, type SumLimit } from '@nexgile/agent-spec/schema'
+import { isReshape, reshapeWords } from './reshape/words'
 import { activeLanguage, formatDate, formatDateTime, formatLanguageName, formatList, numberFormat } from '../format'
 
 /** The titles of the steps that an expression can name, by id. In the file of an action there are none, and `input` is what the action gets. */
@@ -30,6 +31,9 @@ const CALLS: Readonly<Record<string, string>> = {
 /** Functions that make a list. In another call their words stand in brackets: the first 2 of (…) is not (the first 2 of …) in order. */
 const LISTS = new Set(['where', 'sort', 'first', 'unique', 'pick'])
 const OF_LISTS = new Set([...LISTS, 'sum', 'join'])
+const isReshapeCall = (expr: Expr): boolean => expr.kind === 'call' && isReshape(expr.name)
+/** A call whose words are a sentence of their own, so that inside of another one they stand in brackets. */
+const isLong = (expr: Expr): boolean => (expr.kind === 'call' && LISTS.has(expr.name)) || isReshapeCall(expr)
 
 const NUMBER = /^-?\d+(\.\d+)?$/
 /** More digits than `Intl` keeps. */
@@ -71,7 +75,7 @@ function listWords(t: TFunction, { name, args }: Extract<Expr, { kind: 'call' }>
   if (args.length < min || args.length > max) return null
   const quoted = (at: number) => { const arg = args[at]; return arg?.kind === 'literal' && arg.type === 'text' ? arg.value : null }
   const inner = args[0] && valueWords(t, args[0], titles)
-  const list = inner && args[0]?.kind === 'call' && LISTS.has(args[0].name) ? `(${inner})` : inner
+  const list = inner && isLong(args[0]!) ? `(${inner})` : inner
   if (!list) return null
   const field = (at = 1) => t('studio.words.text', { text: quoted(at) ?? '' })
   switch (name) {
@@ -114,14 +118,14 @@ function valueWords(t: TFunction, expr: Expr, titles: StepTitles): string | null
       }
     case 'minus': {
       const of = words(expr.of)
-      return of && (isSum(withoutSilent(expr.of)) ? `−(${of})` : `−${of}`)
+      return of && (isSum(withoutSilent(expr.of)) || isReshapeCall(withoutSilent(expr.of)) ? `−(${of})` : `−${of}`)
     }
     case 'math': {
       const side = (one: Expr, isRight: boolean) => {
         const inner = withoutSilent(one)
         const text = words(inner)
         // "a + b × 2" is not "(a + b) × 2", and "a − (b − c)" is not "a − b − c"
-        const isLoose = inner.kind === 'math' && ((expr.op === '*' || expr.op === '/') && isSum(inner) || (isRight && expr.op !== '+' && !(expr.op === '*' && inner.op === '*')))
+        const isLoose = isReshapeCall(inner) || inner.kind === 'math' && ((expr.op === '*' || expr.op === '/') && isSum(inner) || (isRight && expr.op !== '+' && !(expr.op === '*' && inner.op === '*')))
         return text && (isLoose ? `(${text})` : text)
       }
       const [left, right] = [side(expr.left, false), side(expr.right, true)]
@@ -129,7 +133,9 @@ function valueWords(t: TFunction, expr: Expr, titles: StepTitles): string | null
     }
     case 'call': {
       if (OF_LISTS.has(expr.name)) return listWords(t, expr, titles)
-      const args = expr.args.map((arg) => (arg.kind === 'call' && LISTS.has(arg.name) ? words(arg) && `(${words(arg)})` : words(arg)))
+      const inBrackets = (arg: Expr) => (isLong(arg) ? words(arg) && `(${words(arg)})` : words(arg))
+      if (isReshape(expr.name)) return reshapeWords(t, expr, inBrackets)
+      const args = expr.args.map(inBrackets)
       if (args.some((arg) => arg === null)) return null
       const [first, second] = args as string[]
       if (SILENT.has(expr.name) && first) return first
@@ -162,7 +168,7 @@ function conditionOf(t: TFunction, expr: Expr, titles: StepTitles): string | nul
     case 'compare': {
       const side = (inner: Expr) => {
         const words = value(inner)
-        return words && (isCondition(inner) ? `(${words})` : words)
+        return words && (isCondition(inner) || isReshapeCall(withoutSilent(inner)) ? `(${words})` : words)
       }
       const [left, right] = [side(expr.left), side(expr.right)]
       return left && right && t(COMPARE[expr.op], { left, right })

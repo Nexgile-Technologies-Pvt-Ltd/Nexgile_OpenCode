@@ -13,6 +13,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import refund from '../../../examples/refund/src/index.ts'
 import credit from './packages/credit.ts'
 import eachKind from './packages/each-kind.ts'
+import orders from './packages/orders.ts'
 import eachValue from './packages/each-value.ts'
 import everything from './packages/everything.ts'
 import helpdesk from './packages/helpdesk.ts'
@@ -185,7 +186,7 @@ function open(schemas: Schemas, models: Record<string, any>[]): string[] {
 }
 
 const isField = (place: string) => /\/properties\/[^/]+$/.test(place)
-const PACKAGES = [everything, credit, eachKind, eachValue, helpdesk, judges, offer, refund, servers, tasks]
+const PACKAGES = [everything, credit, eachKind, eachValue, helpdesk, judges, offer, orders, refund, servers, tasks]
 
 describe('the kit and the schema of the format', () => {
   const schemas = published()
