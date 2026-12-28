@@ -54,8 +54,10 @@ const NOISE = 45
  */
 const isMixedUp = (text: string): boolean => /[OoIl]\d|\d[OoIl](?!\p{L})|\d[SB]\d|ii|^\p{Lu}{2}(?:[OISB]\d|\d[OISB])$|\d;\d/u.test(text)
 const hasDigit = (text: string): boolean => /\p{N}/u.test(text)
-const leastFor = (text: string): number => (hasDigit(text) ? LEAST_OF_NUMBER : LEAST)
+const leastFor = (text: string): number => (hasDigit(text) || !hasSign(text) ? LEAST_OF_NUMBER : LEAST)
 const hasSign = (text: string): boolean => /[\p{L}\p{N}%€$£]/u.test(text)
+/** A dash stands for "none", and "&", "+", "/" and a dot of a list stand between words. A drop on a number looks like another sign, such as "=". */
+const isUsualSign = (text: string): boolean => /^[-–—−&+/•·:|]+$/u.test(text)
 /** Without the marks around a word, which are small and get lost: `"14.` and `14`. Inside of a word they count (`1.450`), and so do a minus and a brace. */
 const core = (text: string): string => text.replace(hasDigit(text) ? /^[^\p{L}\p{N}(+–−-]+|[^\p{L}\p{N})%–−-]+$/gu : /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
 /** A quotation mark, a dash or a dot before a word that only one of the readings saw is a speck. */
@@ -111,7 +113,7 @@ export function agreedWords(first: readonly FoundWord[], second: readonly FoundW
     if (is) {
       const certainty = Math.max(...certainties)
       const text = withoutSpeck(word.text, there.map((other) => other.text).join(''))
-      if (hasSign(word.text) || certainty >= LEAST) words.push({ ...word, text, certainty, isSure: Math.min(...certainties) >= LEAST / 2 && certainty >= leastFor(word.text) && !isMixedUp(word.text), isLate: false })
+      if (hasSign(word.text) || certainty >= LEAST) words.push({ ...word, text, certainty, isSure: Math.min(...certainties) >= LEAST / 2 && certainty >= leastFor(word.text) && !isMixedUp(word.text) && (hasSign(word.text) || isUsualSign(word.text)), isLate: false })
     } else if (best && taken.has(best)) {
       // two pieces of one word: the whole of it is there already
     } else if (best && best.certainty > word.certainty + 10 && hasSign(best.text)) {

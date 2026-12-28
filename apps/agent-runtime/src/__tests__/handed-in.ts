@@ -1,5 +1,5 @@
 /** Files that somebody has handed in to begin a run with, for tests of the routes. */
-import { type KeptPage, ReadPages } from '@nexgile/agent-runtime/recognition'
+import { type KeptPage, type OwnerOfFile, type PageForm, type PageReader, ReadPages } from '@nexgile/agent-runtime/recognition'
 import { type FileRow, getFile } from '@nexgile/agent-runtime/store'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import type { Program } from '../program.ts'
@@ -12,15 +12,15 @@ const SOMEBODY: TestCaller = { id: 'key-of-somebody', headers: { authorization: 
 /** `text` null: only its place is there, and none of its bytes. */
 export const handedIn = (program: Program, by: TestCaller = SOMEBODY, text: string | null = 'Dear all'): Promise<FileRow> => handIn(program, 'letter.txt', new TextEncoder().encode(text ?? 'Dear all'), by, text !== null)
 
-export async function handIn(program: Program, name: string, bytes: Uint8Array, by: TestCaller = SOMEBODY, isAllHere = true): Promise<FileRow> {
+export async function handIn(program: Program, name: string, bytes: Uint8Array, by: Pick<TestCaller, 'id' | 'headers'> = SOMEBODY, isAllHere = true, areaId = 'finance'): Promise<FileRow> {
   const { files } = program.runtime
   const giver = { kind: 'authorization' in by.headers ? ('api' as const) : ('person' as const), id: by.id }
-  const begun = await files.begin({ areaId: 'finance', by: giver, name, size: bytes.length })
+  const begun = await files.begin({ areaId, by: giver, name, size: bytes.length })
   if (begun.kind === 'refused') throw new Error(begun.message)
   if (!isAllHere) return begun.file
-  const received = await files.receive({ areaId: 'finance', id: begun.file.id, by: giver, from: 0, bytes: (async function* () { yield bytes })() })
+  const received = await files.receive({ areaId, id: begun.file.id, by: giver, from: 0, bytes: (async function* () { yield bytes })() })
   if (received.kind === 'refused') throw new Error(received.message)
-  return files.whenLookedAt('finance', received.file, 5_000)
+  return files.whenLookedAt(areaId, received.file, 5_000)
 }
 
 const active = new WeakSet<Program>()
@@ -58,8 +58,11 @@ export async function photoOfRun(program: Program, lines: readonly string[] = ['
 export const photo = (): Promise<Uint8Array> => new Bun.Image(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64')).resize(10, 14, { fit: 'fill' }).png().bytes()
 
 /** As if a program had read these lines in the picture of a file. */
-export async function readIn(program: Program, { file, run: runId, caseId }: { file: string; run: string; caseId: string }, lines: readonly string[]): Promise<void> {
+export const readIn = (program: Program, { file, run: runId, caseId }: { file: string; run: string; caseId: string }, lines: readonly string[]): Promise<void> =>
+  readBy(program, { areaId: 'finance', runId, caseId }, { id: file, form: 'picture', bytes: new Uint8Array(1) }, [1], { read: async () => ({ ok: true, read: { ...pageWith(lines), isBlank: lines.length === 0 } }) })
+
+/** The pages of a file that this reader finds are kept with the case, as after a step of an agent. */
+export async function readBy(program: Program, owner: OwnerOfFile, file: { id: string; form: PageForm; bytes: Uint8Array }, pages: readonly number[], reader: PageReader): Promise<void> {
   const { store, clock, settings } = program.runtime
-  const reader = { read: async () => ({ ok: true as const, read: { ...pageWith(lines), isBlank: false } }) }
-  await new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf: () => ({ codes: ['eng'], folder: null }), reader }).read({ areaId: 'finance', runId, caseId }, { id: file, form: 'picture', bytes: new Uint8Array(1) }, [1])
+  await new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf: () => ({ codes: ['eng', 'deu'], folder: null }), reader }).read(owner, file, pages)
 }

@@ -24,7 +24,7 @@ export interface CasePicturesOptions {
   clock: Clock
   content: ContentChecks
   pages: Pick<ReadPages, 'kept'>
-  shower: PageShower
+  shower: Pick<PageShower, 'show'>
   shownToModels(areaId: string): ShownToModels
 }
 

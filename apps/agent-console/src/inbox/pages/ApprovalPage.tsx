@@ -147,7 +147,7 @@ function Basis({ place, view, times }: { place: InboxPlace; view: Approval; time
       {view.files.length > 0 && (
         <Section title={t('inbox.files')}>
           <p className="mb-2 text-label text-secondary">{t('inbox.files.note')}</p>
-          <FilesBehind area={place.area.id} files={view.files} />
+          <FilesBehind area={place.area.id} files={view.files} {...(place.area.features?.includes('files') && { action: view })} />
         </Section>
       )}
       <Section title={t('inbox.data')}>

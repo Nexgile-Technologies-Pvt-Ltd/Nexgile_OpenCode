@@ -211,12 +211,18 @@ areas:
 
 ### A person says what a word is
 
+**Where:** the page of a run has the tab **Files**, and the page of an approval the button **Look at the pages** at each file of the run that holds pages.
+
+- **What came in** stands on the left, with what was read in each file: `Text recognised, 98% sure · 1 word to check`. **Look** marks a file with a word to check or a page that nobody could read. The first such file is open.
+- **The page** stands beside it, upright. A dashed line is around each word that is not sure. A press on a word shows it large, with the field in which the person writes what stands there. The words to check are buttons above the page too, so all of it works with the keyboard, and **The text of this page** finds every other word by a few letters.
+- **Values that the agents used**, and on the page of an approval the values with which the action would be done: a press on `amount 500.01` shows the part of the page where 500,01 stands, and marks it in the page. Amounts and days are found in the way in which each country writes them. Two things are left out: a value that stands nowhere on the page, or in more than six places; and short numbers such as 12, when none of the longer values stands on the page, because they stand there by chance.
+
 A word that was not sure can be put right. From then on every agent of the case reads what the person has said, and hears no more that the word is not sure. The person can also say that it was read rightly, or that no word stands there.
 
 | Route | What it does |
 | --- | --- |
 | `GET …/runs/{run}/files` | The files of the case of a run, those of an answer too. `recognised` says of each how many pictures were read, how many words, and how many of them are not sure |
-| `GET …/files/{file}/pages` and `…/pages/{page}` | The pages that were read, and the words of one: text, place, `sure`, and `corrected` with who, when and what the program had read |
+| `GET …/files/{file}/pages` and `…/pages/{page}` | The pages that were read, with `count`, how many the file has, and the words of one: text, place, `isSure`, and `corrected` with who, when and what the program had read |
 | `GET …/files/{file}/pages/{page}/picture?side=2000` | The page as a picture (WebP). It is drawn anew, so the place and the phone that a photo names inside do not go along |
 | `POST …/files/{file}/pages/{page}/words/{word}` with `{"was": "l2", "since": null, "now": "12"}` | What stands there. `was` and `since` are the word and its `corrected.at` as the person has seen them. When somebody was faster, the answer is 409 `word_changed`, and nothing is changed |
 

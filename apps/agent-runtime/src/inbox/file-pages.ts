@@ -51,6 +51,27 @@ export async function pagesOf(runtime: Runtime, area: string, found: Found): Pro
 }
 export const summaryOf = (page: PageOfFile): z.input<typeof FilePageSummary> => ({ page: page.page, state: stateOf(page), words: page.words, unsure: page.unsure })
 
+/** What a file holds never changes, so it is opened once for this question. */
+const counts = new WeakMap<Runtime, Map<string, number>>()
+const MOST_COUNTS = 5000
+
+/** How many pages the file has. Null: it is no picture and no PDF, or nobody can open it. */
+export async function countOfPages(runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<number | null> {
+  const known = counts.get(runtime) ?? new Map<string, number>()
+  counts.set(runtime, known)
+  const key = `${area}/${found.file.id}`
+  const before = known.get(key)
+  if (before !== undefined) return before
+  const form = formOfFile(found.file)
+  const bytes = form && (found.kind === 'answer' || found.file.state === 'ready') ? await bytesOf(runtime, area, found) : null
+  if (form === null || bytes === null) return null
+  const count = await runtime.files.shower.count(bytes, form, signal)
+  if (count === null) return null
+  if (known.size >= MOST_COUNTS) known.delete(known.keys().next().value!)
+  known.set(key, count)
+  return count
+}
+
 export async function viewOfPage(runtime: Runtime, area: string, page: PageOfFile, mayCorrect: boolean): Promise<FilePage> {
   const { width = 0, height = 0, angle = 0, lines = [] } = page.content ?? {}
   const people = [...new Set(lines.flat(2).flatMap(({ corrected }) => corrected?.by ?? []))]

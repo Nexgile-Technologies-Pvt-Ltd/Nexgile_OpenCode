@@ -3,7 +3,7 @@
  * pages show come with these pages. The files of the languages stay whole: `scripts/late-texts.ts` cuts them when the Console is built, by the
  * beginning of the keys. `__tests__/late.test.ts` follows the imports and says which page lacks them, or which beginning can stand here too.
  */
-export const LATE = ['bases', 'box', 'budgets', 'changes', 'channels', 'connections', 'keys', 'mcp', 'models', 'setting', 'traces'] as const
+export const LATE = ['bases', 'box', 'budgets', 'changes', 'channels', 'connections', 'keys', 'mcp', 'models', 'paper', 'setting', 'traces'] as const
 
 /** The title of a page is in the navigation, which every start shows. */
 export function isLate(key: string): boolean {

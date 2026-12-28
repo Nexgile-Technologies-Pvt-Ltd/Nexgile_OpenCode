@@ -110,6 +110,8 @@ async function at(bench: Bench, context: BrowserContext, area: string, path: str
   return { page, id, name, get }
 }
 
+/** An area with files. */
+const PHOTO_AREA = 'darkroom'
 /** An area with the made-up Todoist. */
 const APP_AREA = 'grindery'
 /** Somebody has agreed on the page of the made-up Todoist, for the area or for themselves. */
@@ -1056,6 +1058,22 @@ export const BUTTONS: Record<string, PressedButton> = {
       return {
         page, file: { name: 'letter.txt', mimeType: 'text/plain', buffer }, carries: buffer, button: () => page.getByLabel(/^The letter/), shows: says(page, /^letter\.txt \(.*\) is here/),
         count: async () => (await seen()).files,
+      }
+    },
+  },
+  'what stands at a word of a photo': {
+    route: 'files.correct_word',
+    hears: /^Saved: 12\. Every word of this page is sure or was checked\.$/,
+    async open(bench, context) {
+      const { run } = await bench.tell('files', { area: PHOTO_AREA, files: [{ name: 'note.png', pages: [['Pumps | l2?']] }] })
+      const { page, get } = await at(bench, context, PHOTO_AREA, `runs/${run}/files`, ['operator'])
+      await main(page).getByRole('button', { name: 'l2', exact: true }).click()
+      const written = (): Locator => main(page).getByLabel('What stands there?')
+      await written().fill('12')
+      await settled(page)
+      return {
+        page, written, words: '12', button: () => main(page).getByRole('button', { name: 'Save', exact: true }), shows: says(page, 'Every word of this page is sure or was checked.'),
+        count: async () => (await get(`runs/${run}/events?limit=200`)).events.filter(({ event }: any) => event.type === 'file.corrected').length,
       }
     },
   },

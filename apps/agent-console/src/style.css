@@ -77,6 +77,32 @@
   }
 }
 
+/* The marks on the picture of a page. A page is white paper in the dark look as well, so their colours are the same in both */
+@layer components {
+  .paper-unsure,
+  .paper-chosen {
+    fill: none;
+    pointer-events: none;
+  }
+
+  .paper-unsure {
+    stroke: #a14a00;
+    stroke-width: 1.5px;
+    stroke-dasharray: 5 3;
+  }
+
+  .paper-chosen {
+    stroke: #006b61;
+    stroke-width: 2.5px;
+  }
+
+  .paper-edge {
+    stroke: #fff;
+    stroke-width: 5px;
+    stroke-dasharray: none;
+  }
+}
+
 @keyframes appear {
   from {
     visibility: hidden;

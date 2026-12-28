@@ -37184,7 +37184,7 @@
     "/api/v1/areas/{area}/files/{file}/pages": {
       "get": {
         "operationId": "files.pages",
-        "summary": "The pages of a file that are pictures and that a program has read for an agent: how many words, and how many of them a person has to look at. For whoever may open the file.",
+        "summary": "The pages of a file that are pictures and that a program has read for an agent: how many words, and how many of them a person has to look at; and how many pages the file has. For whoever may open the file.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has \"files\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -37253,10 +37253,23 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "count": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "pages"
+                    "pages",
+                    "count"
                   ],
                   "additionalProperties": false
                 }

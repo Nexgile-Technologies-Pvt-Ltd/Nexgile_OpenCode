@@ -15,8 +15,8 @@ function codeOf(file: string): string {
   texts.set(file, text)
   return text
 }
-const LAZY = /import\('(\.[^']+\.tsx?)'\)/g
-/** The files that a file brings along, also those that it loads later. The pages are a start of their own. */
+const LAZY = /(?<!withLateTexts\()import\('(\.[^']+\.tsx?)'\)/g
+/** The files that a file brings along, also those that it loads later. The pages are a start of their own, and a part of one can bring its late texts itself. */
 function broughtBy(file: string, found = new Set<string>()): Set<string> {
   if (found.has(file)) return found
   found.add(file)
@@ -45,6 +45,12 @@ test('each page that names a late text brings them along, and no other page does
     const named = lateIn([...files].filter((file) => !start.has(file)))
     expect([path, isWith ? named.length > 0 : named]).toEqual([path, isWith ? true : []])
   }
+})
+
+test('a part of a page that brings late texts itself names one', () => {
+  const parts = [...new Bun.Glob('**/*.tsx').scanSync(SRC)].flatMap((name) => [...codeOf(join(SRC, name)).matchAll(/withLateTexts\(import\('([^']+)'\)/g)].map(([, file]) => join(SRC, dirname(name), file!)))
+  expect(parts.length).toBeGreaterThan(1)
+  for (const part of parts) expect([part, lateIn(broughtBy(part)).length > 0]).toEqual([part, true])
 })
 
 test('the two parts of a language are the whole, and the titles of the pages come with a start', () => {

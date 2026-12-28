@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import type { FileProblem } from '../sending.ts'
-import { limitsText, problemOfCode, problemOfFile } from '../words.ts'
+import { aboutFileOfCase, limitsText, problemOfCode, problemOfFile, recognisedText, standingOf } from '../words.ts'
 
 const MB = 1024 * 1024
 const EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -36,5 +36,38 @@ describe('why a file is not taken', () => {
 
   test('comes from the code of the field when the Runtime says it', () => {
     expect(['file_unknown', 'file_not_whole', 'file_used', 'file_kind', 'file_too_large', 'file_new_one', 'constructor'].map(problemOfCode)).toEqual(['gone', 'lost', 'used', 'kind', 'too_large', 'other', 'other'])
+  })
+})
+
+describe('a file of a case', () => {
+  const [PDF, JPEG] = ['application/pdf', 'image/jpeg']
+  const read = (pages: number, words: number, unsure = 0, unread = 0) => ({ pages, words, unsure, unread })
+  const file = { type: JPEG, size: 177_221, recognised: null, hasPassword: false, state: 'ready' as const, hasPictures: true }
+
+  test('has something for a person to do, or was read, or neither is known', () => {
+    expect([null, read(1, 55, 1), read(1, 55), read(0, 0, 0, 1), read(0, 0)].map((recognised) => standingOf({ recognised, state: 'ready' }))).toEqual([null, 'look', 'read', 'look', 'read'])
+    expect(standingOf({ recognised: read(1, 55, 1), state: 'refused' })).toBeNull()
+  })
+
+  test.each([
+    ['a photo with one word to check', JPEG, read(1, 55, 1), 'Text recognised, 98% sure · 1 word to check', 'Text erkannt, 98 % sicher · 1 Wort zu prüfen'],
+    ['a photo that is sure', JPEG, read(1, 55), 'Text recognised', 'Text erkannt'],
+    ['a scan', PDF, read(3, 400), 'Scan, 3 pages, text recognised', 'Scan, 3 Seiten, Text erkannt'],
+    ['a scan of one page', PDF, read(1, 40), 'Scan, 1 page, text recognised', 'Scan, 1 Seite, Text erkannt'],
+    ['a scan with a page that nobody could read', PDF, read(2, 1000, 1, 1), 'Scan, 3 pages, text recognised, 99% sure · 1 word to check · 1 page could not be read', 'Scan, 3 Seiten, Text erkannt, 99 % sicher · 1 Wort zu prüfen · 1 Seite konnte nicht gelesen werden'],
+    ['handwriting', JPEG, read(0, 0, 0, 1), '1 page could not be read', '1 Seite konnte nicht gelesen werden'],
+    ['a photo of nothing', JPEG, read(1, 0), 'No text stands on it', 'Es steht kein Text darauf'],
+  ])('%s says what was read in it', (_, type, recognised, inEnglish, inGerman) => {
+    expect([recognisedText(en, { type, recognised }), recognisedText(de, { type, recognised })?.replace(/\u00a0/g, ' ')]).toEqual([inEnglish, inGerman])
+  })
+
+  test('that nobody has read says what it is, and why nobody can', () => {
+    expect(aboutFileOfCase(en, file)).toBe('Picture · 177 kB · no agent has read it yet')
+    expect(aboutFileOfCase(en, { ...file, type: PDF })).toBe('PDF · 177 kB')
+    expect(aboutFileOfCase(en, { ...file, type: PDF, hasPassword: true })).toBe('PDF · 177 kB · opens only with a password')
+    expect(aboutFileOfCase(en, { ...file, hasPictures: false })).toBe('Picture · 177 kB')
+    expect(aboutFileOfCase(en, { ...file, state: 'refused' })).toBe('Was refused. Nobody gets it.')
+    expect(aboutFileOfCase(en, { ...file, state: 'waiting' })).toBe('Is being looked at')
+    expect(aboutFileOfCase(en, { ...file, recognised: read(1, 55) })).toBe('Text recognised')
   })
 })

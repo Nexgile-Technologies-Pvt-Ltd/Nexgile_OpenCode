@@ -270,6 +270,26 @@ def kinds():
     first.save(f'{HERE}/photo.png'); subprocess.run(['heif-enc', '-q', '20', f'{HERE}/photo.png', '-o', f'{HERE}/photo.heic'], check=True); os.remove(f'{HERE}/photo.png')
 
 
+def note():
+    """A delivery note on a table, turned by 15 degrees, with a drop of water on one number: nearly all of it can be read, and a person looks at the rest."""
+    im = Image.new('L', (W, H), 255); d = ImageDraw.Draw(im); f = font('LiberationSans-Regular.ttf', 40); bold = font('LiberationSans-Bold.ttf', 40)
+    d.text((160, 170), 'Nordwerk GmbH', font=font('LiberationSans-Bold.ttf', 62), fill=0)
+    d.text((160, 250), 'Lindenallee 7, 20457 Hamburg', font=f, fill=0)
+    d.text((160, 470), 'Delivery note 4711', font=font('LiberationSans-Bold.ttf', 56), fill=0)
+    for i, (name, value) in enumerate([('Date', '21 December 2026'), ('Order', 'PO-88213'), ('To', 'Acme Dev, 14 Harbour Road, Bristol')]):
+        d.text((160, 590 + i * 70), name, font=bold, fill=0); d.text((400, 590 + i * 70), value, font=f, fill=0)
+    rows = [('Part', 'Ordered', 'Delivered'), ('Pump P-20', '12', '10'), ('Seal ring 40 mm', '40', '40'), ('Hose, 5 m', '36', '36'), ('Filter set', '15', '15')]
+    for i, row in enumerate(rows):
+        for x, text in zip((160, 820, 1160), row): d.text((x, 900 + i * 90), text, font=bold if i == 0 else f, fill=0)
+        d.line((160, 965 + i * 90, 1490, 965 + i * 90), fill=0 if i == 0 else 150, width=3)
+    d.text((160, 1420), 'Weight 212.50 kg, 3 boxes', font=f, fill=0)
+    d.text((160, 1520), 'Received by the warehouse in Hall 4.', font=f, fill=0)
+    drop = Image.new('L', (W, H), 0); ImageDraw.Draw(drop).ellipse((1148, 980, 1222, 1048), fill=255)
+    wet = im.filter(ImageFilter.GaussianBlur(5)).point(lambda v: int(v * 0.8))
+    im = Image.composite(wet, im, drop.filter(ImageFilter.GaussianBlur(5)))
+    photo(random.Random(15), im, 15, 0.04, 0.25, 0.5, 1800).save(f'{HERE}/delivery-note.jpg', quality=52)
+
+
 os.makedirs(HERE, exist_ok=True)
 invoices(None if len(sys.argv) > 1 else KEPT)
-if len(sys.argv) == 1: pages(); kinds()
+if len(sys.argv) == 1: pages(); kinds(); note()

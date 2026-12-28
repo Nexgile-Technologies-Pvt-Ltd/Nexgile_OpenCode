@@ -36,6 +36,7 @@ import { changedSource } from './changed-source.ts'
 import { changedTool } from './changed-tool.ts'
 import { OWNER as BASE_OWNER } from './knowledge-base.ts'
 import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './inbox-things.ts'
+import { filesOfCase } from './files-of-case.ts'
 import { freePort } from './free-port.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
 import { madeUpChannels, seenThere, sendEvent } from './made-up-channels.ts'
@@ -102,8 +103,10 @@ channels.talks.offered = [{ id: 'help.desk', title: 'Help desk' }, { id: 'refund
 const BOX_AREAS = ['canyon', 'grotto', 'cavern']
 BOOKING_AREAS.push(...BOX_AREAS)
 const boxes = await madeUpBoxes()
+// and those of the pages of scans and photos (#2023). Their buttons are pressed in `darkroom`
+const PHOTO_AREAS = ['darkroom', 'album', 'easel', 'frieze', 'mosaic', 'mural', 'fresco', 'gazette', 'almanac', 'folio']
 // and those of the files with which runs begin (#2022): nobody looks for viruses in the last one
-const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'granary', 'loft']
+const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'granary', ...PHOTO_AREAS, 'loft']
 BOOKING_AREAS.push(...FILE_AREAS)
 const scanner = await testClamd()
 /** What the settings of an area say about its files. In the last one, nobody looks for viruses. */
@@ -554,6 +557,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await installation.owner`insert into approvals select (jsonb_populate_record(a, jsonb_build_object('id', a.id || '-' || i, 'request_key', 'many/' || i, 'digest', md5(a.id || i), 'title', 'Refund number ' || i, 'ends_at', a.ends_at + i * interval '1 minute', 'due_at', a.due_at + i * interval '1 minute'))).*
       from approvals a, generate_series(1, ${count}::int) i where a.id = ${like}`
     await installation.owner`analyze approvals`
+  },
+  /** A case with files: `FilesOfCaseOptions` of files-of-case.ts. `many`: so many more files after the last one, which nobody has read. */
+  async files({ many = 0, ...options }) {
+    const made = await filesOfCase(program!, options)
+    if (many > 0)
+      await installation.owner`insert into files select (jsonb_populate_record(f, jsonb_build_object('id', overlay(f.id placing lpad(to_hex(i), 8, '0') from length(f.id) - 7), 'name', 'receipt ' || i || '.png', 'added_at', f.added_at + i * interval '1 millisecond'))).*
+        from files f, generate_series(1, ${many}::int) i where f.id = ${made.files.at(-1)!}`
+    return made
   },
   /** What the program for viruses says from now on: `silence`, or null for what it finds. */
   async scanner({ says }) {

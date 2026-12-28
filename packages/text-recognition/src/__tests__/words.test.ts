@@ -56,6 +56,9 @@ describe('what is sure', () => {
 
 describe('what both readings get wrong in the same way is never sure', () => {
   for (const text of ['DEO4', 'DES6', 'DE1S', '1O4', '2l5', '9S1', '29;240.76', 'fiir']) test(text, () => expect(agree([word(text, 0)], [word(text, 0)])).toEqual([`${text}?`]))
+  for (const text of ['=', '~', '“', '..']) test(`${text} alone, which a drop on a number looks like`, () => expect(agree([word(text, 0)], [word(text, 0)])).toEqual([`${text}?`]))
+  for (const text of ['-', '–', '&', '•']) test(`but ${text} alone is`, () => expect(agree([word(text, 0)], [word(text, 0)])).toEqual([text]))
+  test('and not one of them that is hardly seen', () => expect(agree([word('-', 0, { certainty: 70 })], [word('-', 0, { certainty: 70 })])).toEqual(['-?']))
   for (const text of ['DE04', 'BS1', 'P-20', 'Order', '29,240.76', 'A4,', '14:30']) test(`but ${text} is`, () => expect(agree([word(text, 0)], [word(text, 0)])).toEqual([text]))
 })
 

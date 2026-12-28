@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
-import { correctWord, FilePage, FilePageSummary, mayCorrect, pagesOf, pictureOfPage, summaryOf, viewOfPage } from '../inbox/file-pages.ts'
+import { correctWord, countOfPages, FilePage, FilePageSummary, mayCorrect, pagesOf, pictureOfPage, summaryOf, viewOfPage } from '../inbox/file-pages.ts'
 import { filesOfCase, type Found, GivenFile, givenFile } from '../inbox/given-file.ts'
 import { runsOf } from '../runs/may-see.ts'
 
@@ -45,11 +45,17 @@ export const filePageRoutes = [
     path: PAGES,
     who: { kind: 'any_role' },
     feature: 'files',
-    summary: 'The pages of a file that are pictures and that a program has read for an agent: how many words, and how many of them a person has to look at. For whoever may open the file.',
+    summary: 'The pages of a file that are pictures and that a program has read for an agent: how many words, and how many of them a person has to look at; and how many pages the file has. For whoever may open the file.',
     params: z.object({ area: z.string(), file: Id }),
-    answer: z.object({ pages: z.array(FilePageSummary) }),
+    answer: z.object({
+      pages: z.array(FilePageSummary),
+      /** How many pages the file has, also those with a text of their own. Null: it is no picture and no PDF, or nobody can open it. */
+      count: z.int().nullable(),
+    }),
     async handle(ctx) {
-      return { pages: (await pagesOf(ctx.runtime, ctx.area, await fileOf(ctx, ctx.params.file))).map(summaryOf) }
+      const found = await fileOf(ctx, ctx.params.file)
+      const [pages, count] = await Promise.all([pagesOf(ctx.runtime, ctx.area, found), countOfPages(ctx.runtime, ctx.area, found, ctx.request.signal)])
+      return { pages: pages.map(summaryOf), count }
     },
   }),
   route({

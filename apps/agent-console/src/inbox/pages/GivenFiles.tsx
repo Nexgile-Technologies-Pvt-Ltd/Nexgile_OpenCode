@@ -2,8 +2,13 @@
  * A value or a text can have the number of a file in it that a person gave with an answer. The number is what a system gets, and a person
  * opens the file. The Runtime says whether this person may have it. When not, or when there is no such file, the number stands there alone.
  */
+import { useId, useState, type ReactNode } from 'react'
 import { addressOf } from '../../api/client.ts'
+import { recognisedText } from '../../files/words.ts'
+import { withLateTexts } from '../../i18n/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
 import { sizeOf } from '../../ui/FormField.tsx'
 import { visible } from '../../ui/outside.ts'
 import { aboutFile, type Approval } from '../words.ts'
@@ -21,16 +26,20 @@ export function GivenFiles({ text }: { text: string }) {
   return place.kind === 'area' && filesIn(text).map((id) => <GivenFile key={id} area={place.area} id={id} />)
 }
 
-/** The files with which a run began, for whoever decides about an action of it. */
-export function FilesBehind({ area, files }: { area: string; files: Approval['files'] }) {
-  const texts = useTexts()
+/** Loaded when somebody looks at the pages of a file: most decisions are made without. */
+const PAGES = { path: 'inbox/pages-of-file', load: async () => (await withLateTexts(import('./PagesOfFile.tsx'))).PagesOfFile }
+
+/** What an action would be done with, to be found on the pages of a scan. */
+export type DoneWith = Pick<Approval, 'input' | 'inputFields'>
+
+/** The files with which a run began, for whoever decides about an action of it. Without `action`, nobody looks at pages here. */
+export function FilesBehind({ area, files, action }: { area: string; files: Approval['files']; action?: DoneWith }) {
   return (
     files.length > 0 && (
       <ul className="space-y-2">
         {files.map((file) => (
           <li key={file.id}>
-            <FileLink area={area} file={file} />
-            <p className="text-label break-words text-secondary">{aboutFile(texts, file)}</p>
+            <FileBehind area={area} file={file} {...(action && { action })} />
           </li>
         ))}
       </ul>
@@ -38,13 +47,38 @@ export function FilesBehind({ area, files }: { area: string; files: Approval['fi
   )
 }
 
-/** Its name, and a press saves it. */
-export function FileLink({ area, file: { id, name } }: { area: string; file: { id: string; name: string } }) {
+function FileBehind({ area, file, action }: { area: string; file: Approval['files'][number]; action?: DoneWith }) {
+  const texts = useTexts()
+  const { t } = texts
+  const id = useId()
+  const [isOpen, setOpen] = useState(false)
+  const read = recognisedText(texts, file)
+  return (
+    <>
+      <FileLink area={area} file={file} />
+      <p className="text-label break-words text-secondary">{aboutFile(texts, file)}</p>
+      {read && <p className="text-label break-words text-secondary">{read}</p>}
+      {action && file.hasPictures && (
+        <>
+          <Button className="mt-2" aria-expanded={isOpen} aria-controls={id} aria-label={t(isOpen ? 'files.pages.hide.of' : 'files.pages.show.of', { name: visible(file.name) })} onClick={() => setOpen(!isOpen)}>
+            {t(isOpen ? 'files.pages.hide' : 'files.pages.show')}
+          </Button>
+          <div id={id} className="mt-3 rounded-lg border bg-sunken p-3 empty:hidden">
+            {isOpen && <OpenPage page={PAGES} area={area} file={file} action={action} />}
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
+/** Its name, or other words that say what a press does: it saves the file. */
+export function FileLink({ area, file: { id, name }, children }: { area: string; file: { id: string; name: string }; children?: ReactNode }) {
   const { address } = useConsole()
   return (
     // a page of its own: when the file is lost, the page that says so does not take the place of a half-written answer
     <a href={address.base + addressOf('files.content', { area, file: id })} target="_blank" rel="noopener" className="inline-flex min-h-6 items-center break-all underline underline-offset-2 pointer-coarse:min-h-11">
-      <bdi>{visible(name)}</bdi>
+      {children ?? <bdi>{visible(name)}</bdi>}
     </a>
   )
 }

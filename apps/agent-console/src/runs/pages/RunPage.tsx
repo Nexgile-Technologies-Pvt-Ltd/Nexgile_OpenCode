@@ -4,8 +4,9 @@ import { StopButton } from '../../agents/pages/StopButton.tsx'
 import { maySetStops, StopsThatHold, useStops } from '../../agents/pages/StopsThatHold.tsx'
 import { coveredBy, type StopTarget } from '../../agents/words.ts'
 import { addressOf, type Answer } from '../../api/client.ts'
-import { LANGUAGE_NAMES, LANGUAGES, type TextKey, type Texts } from '../../i18n/index.ts'
-import { maySee, type AreaOfMe, type ConsolePageProps } from '../../pages/index.ts'
+import { LANGUAGE_NAMES, LANGUAGES, type TextKey, type Texts, withLateTexts } from '../../i18n/index.ts'
+import { isHere, maySee, type AreaOfMe, type ConsolePageProps } from '../../pages/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
@@ -38,12 +39,15 @@ import { useTimes } from './useTimes.ts'
 import { Waits } from './Waits.tsx'
 
 type Run = Answer<'runs.get'>
-const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['agents', 'runs.depth.agents'], ['events', 'runs.depth.events']] as const satisfies ReadonlyArray<readonly [string, TextKey]>
+const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['files', 'runs.depth.files'], ['agents', 'runs.depth.agents'], ['events', 'runs.depth.events']] as const satisfies ReadonlyArray<readonly [string, TextKey]>
+/** Loaded when somebody opens it: most areas have no files yet, and it draws pages. */
+const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./FilesView.tsx'))).FilesView }
 const EVERY_MS = 3000
 /** After so long without a new event, a run that should be at work says so. */
 const QUIET_MS = 10 * 60_000
 
-export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'area' | 'me'> & { run: string; depth: string }) {
+/** `rest`: the parts of the address after the depth. */
+export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & { run: string; depth: string }) {
   const texts = useTexts()
   const { t, language } = texts
   const params = { area: area.id, run: id }
@@ -113,8 +117,8 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
           <Said>{byOthers && <Notice>{t('runs.again.byOthers')}</Notice>}</Said>
           <Head area={area.id} me={me.id} run={run} times={times} />
           {!isPrint && <RunTags area={area} known={known} />}
-          {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : <Depths area={area.id} run={id} depth={depth} />}
-          {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} run={run} followed={followed} times={times} depth={depth} />}
+          {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : <Depths area={area} run={id} depth={depth} />}
+          {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} run={run} followed={followed} times={times} depth={depth} rest={rest} />}
           <Proof area={area.id} run={id} isPrint={isPrint} />
         </>
       )}
@@ -232,18 +236,22 @@ function Head({ area, me, run, times }: { area: string; /** Of the person who re
   )
 }
 
-function Depths({ area, run, depth }: { area: string; run: string; depth: string }) {
+/** Files stand only where they are switched on. */
+const depthsOf = (area: AreaOfMe) => DEPTHS.filter(([path]) => path !== 'files' || isHere({ feature: 'files' }, area))
+
+function Depths({ area, run, depth }: { area: AreaOfMe; run: string; depth: string }) {
   const { t } = useTexts()
+  const depths = depthsOf(area)
   // the focus stays on the link, and what it shows stands below
-  const shown = DEPTHS.find(([path]) => path === depth)
+  const shown = depths.find(([path]) => path === depth)
   useHeard(() => (shown ? t('runs.depth.shown', { view: t(shown[1]) }) : null), { when: depth })
   return (
     <nav aria-label={t('runs.depth.title')} className="mt-6 mb-4 border-b print:hidden">
       <ul className="flex flex-wrap gap-x-1">
-        {DEPTHS.map(([path, name]) => (
+        {depths.map(([path, name]) => (
           <li key={path}>
             <Link
-              to={areaPath(area, 'runs', run, ...(path ? [path] : []))}
+              to={areaPath(area.id, 'runs', run, ...(path ? [path] : []))}
               aria-current={path === depth ? 'page' : undefined}
               className="-mb-px flex min-h-9 pointer-coarse:min-h-11 items-center border-b-2 border-transparent px-3 text-label hover:bg-fill-hover aria-[current=page]:border-accent aria-[current=page]:font-semibold"
             >
@@ -256,7 +264,7 @@ function Depths({ area, run, depth }: { area: string; run: string; depth: string
   )
 }
 
-function Told({ area, run, followed, times, depth }: { area: AreaOfMe; run: Run; followed: Followed; times: Times; depth: string }) {
+function Told({ area, run, followed, times, depth, rest }: { area: AreaOfMe; run: Run; followed: Followed; times: Times; depth: string; rest: readonly string[] }) {
   const { texts, address } = useConsole()
   const now = useNow()
   const { events, people, keys } = followed
@@ -267,11 +275,14 @@ function Told({ area, run, followed, times, depth }: { area: AreaOfMe; run: Run;
   const shown = useMemo(() => {
     if (depth === 'steps') return <StepsView steps={stepLines(events, words)} times={times} now={now} />
     if (depth === 'agents') return <AgentsView area={area.id} run={run} />
+    if (depth === 'files' && isHere({ feature: 'files' }, area)) return <OpenPage page={FILES} area={area} run={run.id} rest={rest} events={events} words={words} times={times} />
     if (depth === 'events') return <EventsView events={events} index={indexRun(events, words.names)} words={words} fileOf={(number) => address.base + addressOf('runs.events', { area: area.id, run: run.id }, { after: number - 1, limit: 1 })} />
     return <StoryView items={storyOf(events, words)} times={times} isWhole={depth === 'print'} eventsPath={areaPath(area.id, 'runs', run.id, 'events')} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
     // the time goes on for steps that are open only
-  }, [area, depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0])
+  }, [area, rest.join('/'), depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0])
   if (run.recordDeleted) return null
+  // the files are there before the first step
+  if (depth === 'files') return <div className="mt-4">{shown}</div>
   if (!followed.isComplete && events.length === 0) return <Waiting />
   if (events.length === 0) return <Notice>{texts.t('runs.noEvents')}</Notice>
   return <div className="mt-4">{shown}</div>
