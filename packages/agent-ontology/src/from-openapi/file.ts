@@ -59,6 +59,9 @@ const refuse = (code: FileRefusal, message: string) => ({ ok: false as const, co
 /** Examples of calls as the file of a service. */
 const fromExamples = (form: FileForm, title: string, { requests, taken }: { requests: Parameters<typeof apiOfRequests>[1]; taken: TakenOut[] }): { ok: true; file: ApiFile } => ({ ok: true, file: { root: apiOfRequests(title, requests), form, version: '3.0.3', taken } })
 
+/** What somebody has who saved the page with the description and not the file. */
+const WEB_PAGE = /^\s*<(?:!doctype\s+html|html)\b/i
+
 /** Reads the text of an OpenAPI file, JSON or YAML, of a Postman collection, or of cURL commands. It never throws. Of a name that is there twice, the last one counts, as for other readers. */
 export function readApiFile(text: string): { ok: true; file: ApiFile } | { ok: false; code: FileRefusal; message: string } {
   const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
@@ -74,7 +77,8 @@ export function readApiFile(text: string): { ok: true; file: ApiFile } | { ok: f
     try {
       const document = parseDocument(clean, { uniqueKeys: false, merge: true, prettyErrors: false, logLevel: 'silent' })
       const [error] = document.errors
-      if (error) why = ` ${error.message.split('\n')[0]!.slice(0, 200)} (at character ${error.pos[0] + 1})`
+      if (error && WEB_PAGE.test(clean)) why = ' It is a web page. The page has a link to the file, or a button that downloads it.'
+      else if (error) why = ` ${error.message.split('\n')[0]!.slice(0, 200)} (at character ${error.pos[0] + 1})`
       // An alias gives the same value again and never a copy, so a small file of aliases stays small.
       else root = document.toJS({ maxAliasCount: -1 })
     } catch {

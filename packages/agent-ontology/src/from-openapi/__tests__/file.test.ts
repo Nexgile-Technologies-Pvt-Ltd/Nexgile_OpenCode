@@ -51,6 +51,12 @@ describe('which files can be read', () => {
     ['{"asyncapi":"3.0.0"}', 'not_openapi'], ['{"openapi":true}', 'not_openapi'], ['{"swagger":"1.2"}', 'other_version'], ['{"openapi":"2.0"}', 'other_version'], ['{"openapi":"4.0.0"}', 'other_version'], ['{"openapi":"3.1.0 and more"}', 'other_version'],
   ])('%p is refused as %p', (file, wanted) => { expect(code(file)).toBe(wanted) })
 
+  test('a web page that was saved instead of the file is called one', () => {
+    for (const page of ['<!DOCTYPE html><html><body><a style="color: red">API: x</a></body></html>', ' \n<html lang="en"><p>a: b: c</p></html>']) {
+      expect(readApiFile(page)).toEqual({ ok: false, code: 'not_readable', message: 'This file is neither JSON nor YAML. It is a web page. The page has a link to the file, or a button that downloads it.' })
+    }
+  })
+
   test('says what is wrong in words, with the place of a mistake in YAML', () => {
     const read = readApiFile('openapi: 3.1.0\npaths: {a: [}\n')
     expect(read).toMatchObject({ ok: false, code: 'not_readable' })

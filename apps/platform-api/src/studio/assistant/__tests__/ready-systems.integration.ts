@@ -9,7 +9,7 @@ import { appIds, readExamples } from '@nexgile/agent-connectors/files'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { StudioAssistant, type StudioChatMessage, type StudioNeed } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
-import { assistantWorld, REFUND, type AssistantWorld, type Model, type ToolSaid } from './assistant-world.ts'
+import { assistantWorld, REFUND, until, type AssistantWorld, type Model, type ToolSaid } from './assistant-world.ts'
 
 setDefaultTimeout(60_000)
 
@@ -165,6 +165,39 @@ describe('the card', () => {
     expect(said.slice(1).map(({ isError }) => isError)).toEqual([false, false, false])
     expect(answer.proposals).toEqual([{ sentence: 'two', fits: [expect.objectContaining({ id: 'find-tasks' })] }])
     expect(answer.questions).toHaveLength(1)
+  })
+
+  test('an action that somebody took out of the map meanwhile cannot be proposed', async () => {
+    const id = await world.project()
+    const again: ToolSaid[] = []
+    const { said, answer } = await calls(id, [['propose_systems', { needs: [need('book it', BOOK)] }]], {
+      model: async (turn) => {
+        await world.save(id, [], ['ontology/actions/book-refund.yaml'])
+        again.push(await turn.call('propose_systems', { needs: [need('book it again', BOOK)] }))
+        turn.done('It is gone.')
+      },
+    })
+    expect([...said, ...again].map((one) => (one.isError ? codeOf(one) : 'taken'))).toEqual(['taken', 'invalid_input'])
+    expect(answer.proposals).toMatchObject([{ sentence: 'book it' }])
+  })
+
+  test('nothing is put on the card of an answer that ends while the call waits for the chat', async () => {
+    const id = await world.project()
+    let late: Promise<ToolSaid> | undefined
+    const { answer } = await calls(id, [], {
+      model: async (turn) => {
+        await world.w.t.admin.begin(async (tx) => {
+          await tx`select 1 from studio_chats where id = ${turn.req.chatId} for update`
+          late = turn.call('propose_systems', { needs: [need('too late')] })
+          await until('the call to wait', async () => (await tx`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length, (waiting) => waiting === 1)
+          await tx`update studio_chat_messages set status = 'canceled', finished_at = now() where chat_id = ${turn.req.chatId} and status = 'streaming'`
+        })
+        await late
+      },
+    })
+    const said = await late!
+    expect([said.isError, codeOf(said)]).toEqual([true, 'forbidden'])
+    expect(answer.proposals).toBeNull()
   })
 
   test('is not kept with an answer that did not come to its end', async () => {
