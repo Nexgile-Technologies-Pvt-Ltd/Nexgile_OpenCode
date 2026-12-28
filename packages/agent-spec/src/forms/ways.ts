@@ -42,6 +42,8 @@ export function waysOf(schemas: readonly JsonSchema[]): Way[] {
     if (schema.type === 'array') return [{ id: 'list', schema, blank: [] }]
     if (schema.type === 'null') return [{ id: 'null', schema, blank: null }]
     const { properties = {}, required = [] } = schema
+    // Its names are chosen by the person: a column for each field
+    if (Object.keys(properties).length === 0) return [{ id: 'map', schema, blank: {} }]
     const mark = markOf(schema)
     if (mark !== undefined) return [{ id: String(properties[mark]!.const), schema, blank: { [mark]: properties[mark]!.const as Json } }]
     const own = required.find((name) => objects.every((other) => other === schema || !Object.hasOwn(other.properties ?? {}, name))) ?? required[0]

@@ -27,8 +27,8 @@ const EXAMPLES: Partial<Record<TextForm, string>> = {
   duration: '24h', amount: '500.00', currency: 'EUR', date: '2027-01-31', moment: '2027-01-31T09:00:00+01:00', role: 'role:finance-lead', owner: 'role:finance-head',
   time_zone: 'Europe/Berlin', schedule: '0 6 * * 1-5', expression: '${input.amount} > 500',
 }
-const AS_CODE: ReadonlySet<TextForm> = new Set(['expression', 'schedule', 'id', 'field_name', 'code'])
-const LONG: ReadonlySet<TextForm> = new Set(['lines', 'expression'])
+const AS_CODE: ReadonlySet<TextForm> = new Set(['expression', 'schedule', 'id', 'field_name', 'code', 'xml'])
+const LONG: ReadonlySet<TextForm> = new Set(['lines', 'expression', 'xml'])
 
 export interface TextInputProps extends ControlProps {
   value: string
@@ -53,7 +53,7 @@ export const withLastBreak = (text: string, before: string): string => (text !==
 /** What a field takes of the text in it. A copy from Word or a PDF brings signs along that nobody sees, and none of them is taken. */
 export function takenText(draft: string, before: string, form: TextForm | 'whole'): string {
   const seen = withoutStrange(draft)
-  return form === 'whole' ? seen : form === 'lines' ? withLastBreak(seen.replace(/\s+$/, ''), before) : seen.trim()
+  return form === 'whole' ? seen : form === 'lines' || form === 'xml' ? withLastBreak(seen.replace(/\s+$/, ''), before) : seen.trim()
 }
 
 export function TextInput({ id, value, form, example = EXAMPLES[form], most, isLong: isWhole = false, label, describedBy, isWrong, disabled, asTyped, onCommit }: TextInputProps) {

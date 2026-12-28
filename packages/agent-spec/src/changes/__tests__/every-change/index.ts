@@ -16,8 +16,8 @@ export const versionOf = (model: Partial<AgentPackage>): Version => ({
   files: new Map(),
   broken: new Set(),
 })
-/** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, a step that reshapes data, tables that agents may ask, one whose models have to be in a region, and a system of the catalogue. */
-export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/helpdesk', 'v1/judges', 'v1/offer', 'v1/orders', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+/** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, a step that reshapes data, tables that agents may ask, one whose models have to be in a region, a system of the catalogue, and systems that speak XML. */
+export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/helpdesk', 'v1/judges', 'v1/offer', 'v1/orders', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
@@ -30,6 +30,7 @@ const LIKE: [RegExp, string[]][] = [
   [/^docs:/, ['docs://handbook/all']],
   [/^(action|read|rule|object):/, ['read:another-one', 'action:another-one', 'object:another-one']],
   [/^\d+ .* .* .* /, ['5 7 * * 1']],
+  [/^\s*</, ['<Other/>']],
   // over the rows of a table, whose columns stand without `${…}`
   [/^(?!.*\$\{(?!person\.)).*[<>=]/, ['another_one > 1', 'true']],
   [/\$\{(?!person\.).*[<>=]|[<>=].*\$\{(?!person\.)|^\$\{/, ['decimal(${input.amount}) > 1', 'true', '${input.other}', 'always']],
@@ -40,7 +41,7 @@ const GROUPS = [
   ['person', 'itself'], ['once', 'never'], ['one', 'first'], ['signature', 'access_key'], ['before_effect', 'any_error'], ['up', 'down'], ['from', 'to', 'both', 'none'], ['done', 'failed', 'waiting'], ['yes', 'no', 'none'],
   ['create', 'update'], ['equals', 'more', 'one_of'], ['in_query', 'row_rules'], ['decimal', 'date', 'email'], ['GET', 'POST', 'PUT', 'DELETE'], ['slow', 'late', 'twice'], ['document', 'code', 'person'], ['key', 'match', 'model'],
   ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents'], ['none', 'connection'],
-  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['follows-instructions', 'complete'],
+  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['1.1', '1.2'], ['follows-instructions', 'complete'],
 ]
 function others(value: unknown): unknown[] {
   if (typeof value === 'number') return [value + 1, Math.max(value - 1, 0)]

@@ -1,0 +1,46 @@
+id: move-delivery
+title: Move a delivery to another day
+time_zone: Europe/Berlin
+case: { key: "${input.number}", keep: 30d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    number: { type: string, title: Number of the delivery, minLength: 1, maxLength: 40 }
+    day: { type: string, format: date, title: New day }
+    note: { type: string, title: For the driver, maxLength: 500 }
+  required: [number, day]
+steps:
+  - { id: look, title: Read the delivery, kind: read, read: delivery, with: { number: "${input.number}" } }
+  - { id: prices, title: Read what the day costs, kind: read, read: prices-of-day, with: { day: "${input.day}" } }
+  - { id: stops, title: Read the stops of the day, kind: read, read: stops-of-day, with: { day: "${input.day}" } }
+  - id: is-possible
+    title: Has the day room?
+    kind: choose
+    branches:
+      - id: room
+        title: There is room
+        when: ${steps.look.output.State} == 'planned' and len(${steps.prices.output}) > 0 and len(${steps.stops.output}) < 40
+        steps:
+          - id: move
+            title: Move it
+            kind: action
+            action: move-delivery
+            with: { number: "${input.number}", day: "${input.day}" }
+            on_failure: stop
+          # the program has changed the delivery itself, so what comes next is decided with what stands there now
+          - { id: again, title: Read the delivery again, kind: read, read: delivery, with: { number: "${input.number}" } }
+          - id: tell
+            title: Tell the driver
+            kind: action
+            when: not is_missing(${input.note}) and ${steps.again.output.State} == 'planned'
+            action: write-note
+            with: { number: "${input.number}", text: "${input.note}", language: en }
+            on_failure: stop
+          - { id: moved, title: Moved, kind: end, result: moved, message: "Delivery ${input.number} comes on ${input.day}." }
+    otherwise:
+      steps:
+        - { id: remark, title: Read what the driver has written, kind: read, read: note-of-driver, with: { number: "${input.number}" } }
+        - { id: full, title: Not possible, kind: end, result: not-possible, message: "This day has no room. The driver writes: ${steps.remark.output}" }
+deadline: 1d

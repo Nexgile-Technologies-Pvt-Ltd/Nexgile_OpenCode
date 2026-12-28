@@ -39,6 +39,10 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "function",
     "action",
   ],
+  "actions call.answer": [
+    "json",
+    "xml",
+  ],
   "actions input.field": [
     "string",
     "integer",
@@ -212,6 +216,16 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "function",
     "action",
   ],
+  "reads call.answer": [
+    "json",
+    "xml",
+    "text",
+    "csv",
+  ],
+  "reads call.answer.columns": [
+    "map",
+    "list",
+  ],
   "reads call.person": [
     "row_rules",
     "column",
@@ -245,6 +259,27 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "object",
   ],
   "reads output.items.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "reads output.properties.Item.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "reads output.properties.Item.items.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "reads output.properties.Weight.field": [
     "string",
     "integer",
     "boolean",

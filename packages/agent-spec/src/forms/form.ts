@@ -14,6 +14,7 @@ import { FIELD_NAME_PATTERN, ID_PATTERN, RoleSchema, OwnerSchema } from '../sche
 import { DecimalSchema, DurationSchema, PositiveDecimalSchema } from '../schema/values.ts'
 import type { Json } from '../schema/values.ts'
 import type { StepPath } from '../schema/workflows.ts'
+import { XML_PATTERN } from '../schema/xml.ts'
 import { namedAt } from './names.ts'
 import { choicesOf, formsOf, inWay, wayOf, waysOf, type Way } from './ways.ts'
 
@@ -22,6 +23,7 @@ export type TextForm =
   | 'line' | 'lines' | 'expression' | 'duration' | 'amount' | 'currency' | 'date' | 'moment' | 'role' | 'owner' | 'time_zone' | 'schedule' | 'id' | 'field_name'
   /** Something for machines, such as a digest or the path of an address. */
   | 'code'
+  | 'xml'
 
 export interface Named {
   part: PartName
@@ -51,7 +53,7 @@ export type Input =
 
 /** An expression, a reference or a sentence with references can stand here. `references.ts` says which ones. */
 export interface Takes {
-  form: 'expression' | 'template' | 'value'
+  form: 'expression' | 'template' | 'value' | 'xml'
   /** What the one who gets the value needs, when the package says it. */
   into: DataSchema | null
 }
@@ -87,11 +89,13 @@ export interface FormField {
 const patternOf = (schema: z.ZodType) => String(schema.meta()?.pattern)
 const PATTERNS = new Map<string, TextForm>([
   [patternOf(DurationSchema), 'duration'], [patternOf(DecimalSchema), 'amount'], [patternOf(PositiveDecimalSchema), 'amount'], [patternOf(RoleSchema), 'role'], [patternOf(AnsweredBySchema), 'role'], [patternOf(OwnerSchema), 'owner'],
-  [ID_PATTERN.source, 'id'], [FIELD_NAME_PATTERN.source, 'field_name'], ['^[A-Z]{3}$', 'currency'],
+  [ID_PATTERN.source, 'id'], [FIELD_NAME_PATTERN.source, 'field_name'], ['^[A-Z]{3}$', 'currency'], [XML_PATTERN, 'xml'],
 ])
 const BY_NAME: Readonly<Record<string, TextForm>> = { time_zone: 'time_zone', cron: 'schedule' }
 /** These have room for long names, and are one line all the same. */
 const ONE_LINE = new Set(['ref', 'source', 'place', 'table', 'column', 'function', 'version', 'tool', 'prompt'])
+/** So is each value of these groups. */
+const LINES_OF = new Set(['headers', 'namespaces', 'examples'])
 /** From here on, a text is more than a title. */
 const LONG = 500
 
@@ -101,9 +105,8 @@ function textForm({ pattern, format, maxLength }: JsonSchema, path: StepPath): T
   if (format === 'date') return 'date'
   if (format === 'date-time') return 'moment'
   if (pattern !== undefined) return PATTERNS.get(pattern) ?? 'code'
-  // a header, an example of a column, and a value that a word of a column means
-  const isValue = path.at(-2) === 'headers' || path.at(-2) === 'examples' || path.at(-4) === 'value_words'
-  return (maxLength ?? 0) > LONG && !ONE_LINE.has(String(name)) && !isValue ? 'lines' : 'line'
+  // so is what a word of a column means
+  return (maxLength ?? 0) > LONG && !ONE_LINE.has(String(name)) && !LINES_OF.has(String(path.at(-2))) && path.at(-4) !== 'value_words' ? 'lines' : 'line'
 }
 
 /** How a value is filled in whose shape the package itself describes. */

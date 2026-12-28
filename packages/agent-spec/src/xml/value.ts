@@ -83,6 +83,12 @@ export function valueOfXml(root: XmlElement, schema: DataSchema | null, { namesp
 const isOwn = ({ space }: { space: string }): boolean => space !== INSTANCE
 const fieldOf = (schema: ObjectData | null, name: string): DataSchema | null => (schema && Object.hasOwn(schema.properties, name) ? schema.properties[name]! : null)
 
+/** The same rule for a value that comes as a text from somewhere else, such as the cell of a table. Undefined: there is none. */
+export function valueOfText(text: string, schema: DataSchema): Json | undefined {
+  const found = scalar(text, schema)
+  return found === NOTHING ? undefined : found
+}
+
 /** A text as the value that the package names there. One that does not fit stays a text, and then whoever compares it says what is wrong. */
 function scalar(text: string, schema: DataSchema | null): Found {
   if (schema === null) return text

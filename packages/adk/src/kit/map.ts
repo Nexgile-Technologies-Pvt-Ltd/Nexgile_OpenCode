@@ -32,7 +32,9 @@ export const MAP_FIELDS = {
   approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'own', 'together', 'mail', 'outside'],
   noApproval: ['when', 'reason'],
   together: ['maxAmount', 'reason'],
-  httpCall: ['method', 'path', 'query', 'headers', 'body', 'isError'],
+  httpCall: ['method', 'path', 'query', 'headers', 'body', 'xml', 'soap', 'answer', 'isError'],
+  soap: ['version', 'action', 'header', 'body'],
+  answer: ['kind', 'namespaces', 'separator', 'columns', 'decimalSign', 'limit'],
   toolCall: ['tool', 'digest'],
   resourceCall: ['resource'],
   promptCall: ['prompt', 'digest', 'values'],
@@ -306,7 +308,40 @@ export function number<const F extends Shape>(id: string, spec: NumberSpec<F>): 
 /** A value that is sent: fixed values, values of the case, and lists and objects of them. */
 export type Sent = string | number | boolean | null | AnyExpr | readonly Sent[] | { readonly [name: string]: Sent }
 
-interface HttpCall<Method extends string> {
+interface SoapMessage {
+  version: '1.1' | '1.2'
+  /** The name of the operation, as the description of the service (WSDL) says it. */
+  action?: string
+  /** What stands inside of "Header", when the service asks for something there. */
+  header?: string
+  /** What stands inside of "Body". The program writes the envelope. */
+  body: string
+}
+interface XmlAnswer {
+  kind: 'xml'
+  /** Short names of namespaces, for elements that have the same name in two of them: { bank: 'http://bank.example/2024' }. */
+  namespaces?: { readonly [short: string]: string }
+}
+/** How a system answers. Without it: in XML when XML is sent, and else in JSON. */
+type ReadAs = { kind: 'json' } | XmlAnswer
+interface TextAnswer {
+  kind: 'text'
+  /** The most characters. What comes after them is left out, and the answer says so. */
+  limit: number
+}
+interface CsvAnswer {
+  kind: 'csv'
+  /** What stands between two columns: "," when nothing is written. */
+  separator?: ',' | ';' | '|' | 'tab'
+  /** For each field the title of its column. When the first line is a row already: the fields in the order of the columns. */
+  columns?: { readonly [field: string]: string } | readonly string[]
+  /** What stands before the cents in a number: "." when nothing is written. */
+  decimalSign?: '.' | ','
+  /** The most rows. What comes after them is left out, and the answer says so. */
+  limit: number
+}
+
+interface HttpCall<Method extends string, As = ReadAs> {
   method: Method
   /** The path behind the address of the connection. A field of the input stands in braces: "/invoices/{invoiceId}". */
   path: `/${string}`
@@ -314,8 +349,14 @@ interface HttpCall<Method extends string> {
   query?: { readonly [name: string]: Sent }
   /** Headers with a fixed value. */
   headers?: { readonly [name: string]: string }
-  /** What is sent. Without it, each input that is not in the path. */
+  /** What is sent, as JSON. Without it and without "xml" and "soap", each input that is not in the path. */
   body?: Sent
+  /** What is sent, as one element of XML. A field of the input stands where its value belongs: `<No>${input.no}</No>`. */
+  xml?: string
+  /** What is sent, as a message of SOAP. */
+  soap?: SoapMessage
+  /** How the system answers. */
+  answer?: As
   /** True when an answer with a good code is an error all the same. Only the answer is known here. */
   isError?: Condition
 }
@@ -408,7 +449,7 @@ interface RecordCall {
   values: { readonly [column: string]: Sent }
 }
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST'> | ToolCall | ResourceCall | PromptCall | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall | AppReadCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall | AppReadCall
 export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | RecordCall | FunctionCall | AppCall
 
 /** The call as it is, or a function that gets the input and gives the call, so that fields of the input can be sent. */
@@ -424,7 +465,16 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
   if ('method' in call) {
     only(call, 'A call with "method"', MAP_FIELDS.httpCall)
     const query = call.query === undefined ? undefined : textsOf(call.query as object, 'call.query')
-    return said({ method: call.method, path: call.path, query, headers: call.headers, body: sent(call.body, 'call.body'), is_error: call.isError === undefined ? undefined : conditionText(call.isError, 'call.isError') })
+    const text = (value: unknown, where: string) => (value === undefined ? undefined : templateText(value, where))
+    const { soap, answer } = call
+    if (isGroup(soap)) only(soap, '"soap" of a call', MAP_FIELDS.soap)
+    if (isGroup(answer)) only(answer, '"answer" of a call', MAP_FIELDS.answer)
+    return said({
+      method: call.method, path: call.path, query, headers: call.headers, body: sent(call.body, 'call.body'), xml: text(call.xml, 'call.xml'),
+      soap: isGroup(soap) ? said({ version: soap.version, action: soap.action, header: text(soap.header, 'call.soap.header'), body: text(soap.body, 'call.soap.body') }) : soap,
+      answer: isGroup(answer) ? said({ kind: answer.kind, namespaces: answer.namespaces, separator: answer.separator, columns: answer.columns, decimal_sign: answer.decimalSign, limit: answer.limit }) : answer,
+      is_error: call.isError === undefined ? undefined : conditionText(call.isError, 'call.isError'),
+    })
   }
   if ('tool' in call) return only(call, 'A call with "tool"', MAP_FIELDS.toolCall) ?? { tool: call.tool, digest: call.digest }
   if ('resource' in call) return only(call, 'A call with "resource"', MAP_FIELDS.resourceCall) ?? { resource: call.resource }

@@ -5,6 +5,7 @@
  *
  *   /ledgerly    a made-up finance system: REST, described by OpenAPI 3.1 at /ledgerly/openapi.json (`fake-business/ledgerly.ts`)
  *   /servicely   a made-up service desk in the shape of the Table API of ServiceNow, with rights for each user (`fake-business/servicely.ts`)
+ *   /yardly      a made-up system of a freight company that is older than JSON: SOAP, XML, tables and texts (`fake-business/yardly.ts`)
  *
  * No real system answers late, twice or not at all on request. These do. A test orders a fault for the next calls and
  * then compares what the agent said with what was really done:
@@ -35,11 +36,13 @@ import type { AddressInfo } from 'node:net'
 import { BadOrder, BadStart, FAULTS, FaultQueue, isRecord, jsonOf, LATE_AFTER_MS, SYSTEM_NAMES, toJson, wrongShape, type Answer, type Call, type FaultForCall, type FaultKind, type FaultOrder, type MadeUpSystem, type SystemName } from './fake-business/core.ts'
 import { createLedgerly, DEV_LEDGERLY, type Ledgerly } from './fake-business/ledgerly.ts'
 import { createServicely, DEV_SERVICELY, SERVICELY_RIGHTS, SERVICELY_TABLES, type Servicely } from './fake-business/servicely.ts'
+import { createYardly, DEV_YARDLY, YARDLY_SERVICES, type Yardly } from './fake-business/yardly.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
 export { FAULT_KINDS, FAULTS, LATE_AFTER_MS, RETRY_AFTER_SECONDS, type FaultKind, type FaultOrder, type SystemName } from './fake-business/core.ts'
 export { DEV_LEDGERLY, OPERATIONS as LEDGERLY_OPERATIONS } from './fake-business/ledgerly.ts'
 export { DEV_SERVICELY, SERVICELY_RIGHTS, SERVICELY_TABLES } from './fake-business/servicely.ts'
+export { DEV_YARDLY, type YardlyState } from './fake-business/yardly.ts'
 
 export const FAKE_BUSINESS_PORT = 4151
 export const FAKE_BUSINESS_PORT_VARIABLE = 'NEXGILE_DEV_BUSINESS_PORT'
@@ -72,6 +75,7 @@ export interface SeenCall {
 export interface BusinessState {
   ledgerly: unknown
   servicely: unknown
+  yardly: unknown
   calls: { total: number; worked: number }
   waiting: { faults: FaultOrder[]; late: number }
 }
@@ -80,7 +84,7 @@ export interface FakeBusiness {
   readonly port: number
   /** `http://127.0.0.1:<port>`. */
   readonly url: string
-  /** Where each system is reached: `http://127.0.0.1:<port>/ledgerly`, `http://127.0.0.1:<port>/servicely`. */
+  /** Where each system is reached: `http://127.0.0.1:<port>/ledgerly` and so on. */
   readonly urls: Readonly<Record<SystemName, string>>
   /** The last 20,000 calls to the systems, in order. */
   readonly calls: SeenCall[]
@@ -126,6 +130,8 @@ export interface FakeBusinessOptions {
   faultOf?: (call: Call) => FaultForCall | null
 }
 
+const urlsAt = (url: string): Record<SystemName, string> => Object.fromEntries(SYSTEM_NAMES.map(name => [name, `${url}/${name}`])) as Record<SystemName, string>
+
 const signInOf = (headers: Record<string, string>): SeenCall['signIn'] => (/^bearer /i.test(headers.authorization ?? '') ? 'bearer' : /^basic /i.test(headers.authorization ?? '') ? 'basic' : headers['x-api-key'] !== undefined ? 'key' : 'none')
 
 async function bodyOf(request: IncomingMessage): Promise<Uint8Array | null> {
@@ -140,8 +146,8 @@ async function bodyOf(request: IncomingMessage): Promise<Uint8Array | null> {
 }
 
 function send(response: ServerResponse, answer: Answer, head = false): void {
-  const isText = typeof answer.body === 'string'
-  const bytes = Buffer.from(answer.body === undefined ? '' : isText ? (answer.body as string) : toJson(answer.body))
+  const isText = typeof answer.body === 'string' || answer.body instanceof Uint8Array
+  const bytes = answer.body instanceof Uint8Array ? answer.body : Buffer.from(answer.body === undefined ? '' : isText ? (answer.body as string) : toJson(answer.body))
   // A connection of its own for each call: a client sends a call again by itself when a connection that it used before is cut
   const headers: Record<string, string> = { connection: 'close', ...(answer.body === undefined ? {} : { 'content-type': isText ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8' }), ...answer.headers }
   if (answer.status !== 204 && answer.status !== 304) headers['content-length'] = String(bytes.byteLength)
@@ -161,7 +167,8 @@ function createSystems(options: FakeBusinessOptions, base: () => string, start: 
   const now = options.now ?? (() => new Date())
   const ledgerly: Ledgerly = createLedgerly(start.ledgerly)
   const servicely: Servicely = createServicely(start.servicely)
-  const systems: Record<SystemName, MadeUpSystem> = { ledgerly, servicely }
+  const yardly: Yardly = createYardly(start.yardly)
+  const systems: Record<SystemName, MadeUpSystem> = { ledgerly, servicely, yardly }
   const faults = new FaultQueue()
   const calls: SeenCall[] = []
   let total = 0
@@ -202,7 +209,7 @@ function createSystems(options: FakeBusinessOptions, base: () => string, start: 
     worked = 0
   }
 
-  const state = (): BusinessState => ({ ledgerly: ledgerly.state(), servicely: servicely.state(), calls: { total, worked }, waiting: { faults: faults.waiting(), late: late.size } })
+  const state = (): BusinessState => ({ ledgerly: ledgerly.state(), servicely: servicely.state(), yardly: yardly.state(), calls: { total, worked }, waiting: { faults: faults.waiting(), late: late.size } })
 
   const help = () => ({
     what: 'Made-up business systems for tests of agents. Nothing here is a real company, person or account.',
@@ -215,6 +222,7 @@ function createSystems(options: FakeBusinessOptions, base: () => string, start: 
         signIn: { basic: DEV_SERVICELY.users, oauthPassword: { ...DEV_SERVICELY.oauth, tokenUrl: `${base()}/servicely${DEV_SERVICELY.oauth.tokenPath}` } },
         rights: SERVICELY_RIGHTS,
       },
+      yardly: { url: `${base()}/yardly`, descriptions: YARDLY_SERVICES.map(({ path }) => `${base()}/yardly${path}?wsdl`), signIn: { 'X-Api-Key': DEV_YARDLY.apiKey, basic: DEV_YARDLY.basic } },
     },
     faults: FAULTS,
     commands: {
@@ -349,7 +357,7 @@ function createSystems(options: FakeBusinessOptions, base: () => string, start: 
 interface Asked { method: string; path: string; search: string; body: Uint8Array }
 
 const WORLD_COMMANDS = {
-  'POST /_dev/worlds': '{ start? } makes a world: a set of all systems for one test, below an address of its own, with its own state, faults, calls and commands. `start` names what a system begins with: { ledgerly: { customers, invoices, refunds, suppliers }, servicely: { incident, sc_request, sysapproval_approver, kb_knowledge } }',
+  'POST /_dev/worlds': '{ start? } makes a world: a set of all systems for one test, below an address of its own, with its own state, faults, calls and commands. `start` names what a system begins with: { ledgerly: { customers, invoices, refunds, suppliers }, servicely: { incident, sc_request, sysapproval_approver, kb_knowledge }, yardly: { deliveries } }',
   'GET /_dev/worlds': 'the worlds that there are',
   'DELETE /_dev/worlds/<id>': 'takes one away',
 }
@@ -370,7 +378,7 @@ export async function startFakeBusiness(options: FakeBusinessOptions = {}): Prom
     const world: World = {
       id,
       url,
-      urls: { ledgerly: `${url}/ledgerly`, servicely: `${url}/servicely` },
+      urls: urlsAt(url),
       calls: systems.calls,
       state: systems.state,
       close: () => {
@@ -455,7 +463,7 @@ export async function startFakeBusiness(options: FakeBusinessOptions = {}): Prom
   return {
     port,
     url: origin,
-    urls: { ledgerly: `${origin}/ledgerly`, servicely: `${origin}/servicely` },
+    urls: urlsAt(origin),
     calls: main.calls,
     fault: order => main.faults.order(order),
     clearFaults: () => main.faults.clear(),
@@ -497,7 +505,7 @@ if (import.meta.main) {
     const args = parseArgs(process.argv.slice(2))
     const business = await startFakeBusiness({ port: args.port, hostname: args.hostname, log: line => console.log(line) })
     if (args.json) console.log(JSON.stringify({ url: business.url, pid: process.pid }))
-    console.log(`[fake-business] listening on ${business.url}: Ledgerly at /ledgerly, Servicely at /servicely; the sign-ins, the faults and the commands: ${business.url}/_dev`)
+    console.log(`[fake-business] listening on ${business.url}: Ledgerly at /ledgerly, Servicely at /servicely, Yardly at /yardly; the sign-ins, the faults and the commands: ${business.url}/_dev`)
     const stop = async () => {
       await business.stop()
       process.exit(0)

@@ -7,8 +7,8 @@
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { startFakeBusiness, type FakeBusiness } from '../../../../../infra/dev/fake-business.ts'
-import type { ActionRequest, ActionResult, JsonObject } from '../../contracts/index.ts'
+import { DEV_YARDLY, startFakeBusiness, type FakeBusiness, type YardlyState } from '../../../../../infra/dev/fake-business.ts'
+import type { ActionRequest, ActionResult, JsonObject, ToolConnector } from '../../contracts/index.ts'
 import { refundsPackage } from '../../gateway/__tests__/package.ts'
 import { type GatewayWorld, gatewayWorld } from '../../gateway/__tests__/world.ts'
 import type { Fetch } from '../../http/index.ts'
@@ -24,7 +24,13 @@ const text = { type: 'string', minLength: 1, maxLength: 200 }
 const input = (...names: string[]) => ({ type: 'object', properties: Object.fromEntries(names.map((name) => [name, text])), required: names })
 const free = { limit: { max: 'none', reason: 'A test.' }, approval: { when: 'never', reason: 'A test.' }, undo: null, effect: 'final' }
 
-/** The package `refunds` with calls that Ledgerly and Servicely know. */
+/** A message of SOAP to Yardly: `id` writes the key of the action into it, and without one the system cannot know a repeat. */
+const moving = (id: boolean) => ({
+  method: 'POST', path: '/services/planning',
+  soap: { version: '1.2', action: 'http://freight.example/MoveDelivery', ...(id && { header: '<a:MessageID xmlns:a="http://www.w3.org/2005/08/addressing"/>' }), body: '<f:MoveDelivery xmlns:f="http://freight.example/2009"><f:Number>${input.invoiceId}</f:Number><f:Day>2027-04-01</f:Day></f:MoveDelivery>' },
+})
+
+/** The package `refunds` with calls that Ledgerly, Servicely and Yardly know. */
 function wildPackage(): AgentPackage {
   const it = refundsPackage()
   const { state, source, owner, valid } = it.actions['book-refund']!
@@ -32,10 +38,17 @@ function wildPackage(): AgentPackage {
   const ticket = { type: 'object', properties: { id: { type: 'string' }, state: { type: 'string' } }, required: ['id'] }
   const refund = { type: 'object', properties: { id: { type: 'string' }, invoiceId: { type: 'string' }, amount: { type: 'string', format: 'decimal', currency: 'EUR' } }, required: ['id', 'invoiceId'] }
   const booked = { key: ['${input.invoiceId}'], check: { read: 'refunds-of', expect: 'len(${output.items}) > 0', times: 'len(${output.items})', late: '4s' }, ...free, ...stands }
+  const moved = { type: 'object', properties: { Number: { type: 'string' }, Day: { type: 'string', format: 'date' } }, required: ['Number', 'Day'] }
+  const isMoved = { read: 'a-delivery', expect: "not is_missing(${output.Day}) and ${output.Day} == 2027-04-01", late: '4s' }
   Object.assign(it.reads, {
     'an-invoice': { id: 'an-invoice', title: 'Read an invoice', object: 'invoice', connection: 'ledgerly', call: { method: 'GET', path: '/invoices/{invoiceId}' }, input: input('invoiceId'), output: { type: 'object', properties: { id: { type: 'string' }, description: { type: 'string' }, total: { type: 'string', format: 'decimal', currency: 'EUR' } }, required: ['id', 'total'] }, ...stands },
     'refunds-of': { id: 'refunds-of', title: 'The refunds of an invoice', connection: 'ledgerly', call: { method: 'GET', path: '/refunds', query: { invoiceId: '${input.invoiceId}' } }, input: input('invoiceId'), output: { type: 'object', properties: { items: { type: 'array', items: refund } }, required: ['items'] }, ...stands },
     'find-ticket': { id: 'find-ticket', title: 'Find the ticket of an invoice', connection: 'desk', call: { table: 'incident', columns: { id: 'sys_id', state: 'state' }, where: [{ column: 'u_invoice_no', is: 'equals', value: '${input.invoiceId}' }], limit: 10 }, input: input('invoiceId'), output: { type: 'array', items: ticket }, ...stands },
+    'a-delivery': {
+      id: 'a-delivery', title: 'Read a delivery', connection: 'yard', input: input('invoiceId'), ...stands,
+      call: { method: 'POST', path: '/services/delivery', soap: { version: '1.1', action: 'http://freight.example/GetDelivery', body: '<f:GetDelivery xmlns:f="http://freight.example/2009"><f:Number>${input.invoiceId}</f:Number></f:GetDelivery>' } },
+      output: { type: 'object', properties: { Number: { type: 'string' }, State: { type: 'string' }, Day: { type: 'string', format: 'date' } }, required: ['Number', 'State'] },
+    },
   })
   Object.assign(it.actions, {
     'refund-with-key': { id: 'refund-with-key', title: 'Pay back', object: 'invoice', connection: 'ledgerly', call: { method: 'POST', path: '/refunds', body: { invoiceId: '${input.invoiceId}', amount: '10.00', currency: 'EUR' } }, key_sent_as: { header: 'Idempotency-Key' }, input: input('invoiceId'), output: refund, ...booked },
@@ -44,9 +57,11 @@ function wildPackage(): AgentPackage {
       ...booked, id: 'open-ticket', title: 'Open a ticket', object: 'invoice', connection: 'desk', call: { table: 'incident', change: 'create', values: { u_invoice_no: '${input.invoiceId}', short_description: 'A refund is missing' } }, key_sent_as: 'none',
       input: input('invoiceId'), output: { type: 'object', properties: { sys_id: { type: 'string' }, number: { type: 'string' } }, required: ['sys_id'] }, check: { read: 'find-ticket', expect: 'len(${output}) > 0', times: 'len(${output})', late: '4s' },
     },
+    'move-with-id': { ...booked, id: 'move-with-id', title: 'Move a delivery', object: 'invoice', connection: 'yard', call: moving(true), key_sent_as: { field: 'MessageID' }, input: input('invoiceId'), output: moved, check: isMoved },
+    'move-old-way': { ...booked, id: 'move-old-way', title: 'Move a delivery the old way', object: 'invoice', connection: 'yard', call: moving(false), key_sent_as: 'none', input: input('invoiceId'), output: moved, check: isMoved },
   })
-  it.agents['refund-agent']!.tools.push('read:an-invoice', 'read:refunds-of', 'read:find-ticket', 'action:refund-with-key', 'action:refund-old-way', 'action:open-ticket')
-  Object.assign(it.connections!.connections, { desk: { kind: 'servicenow', access: 'itself' } })
+  it.agents['refund-agent']!.tools.push('read:an-invoice', 'read:refunds-of', 'read:find-ticket', 'read:a-delivery', 'action:refund-with-key', 'action:refund-old-way', 'action:open-ticket', 'action:move-with-id', 'action:move-old-way')
+  Object.assign(it.connections!.connections, { desk: { kind: 'servicenow', access: 'itself' }, yard: { kind: 'http', access: 'itself' } })
   return it
 }
 
@@ -63,9 +78,12 @@ afterAll(async () => {
   await w?.drop()
 })
 
-/** Each action of a story has invoices of its own, so that what stands in the system says which one it was. "open" ones are not paid, and nobody pays them back. */
-const ACTIONS = { 'refund-with-key': ['key-1', 'key-2', 'key-open'], 'refund-old-way': ['old-1', 'old-2', 'old-open'], 'open-ticket': ['ticket-1', 'ticket-2'] } as const
-const READS = { 'an-invoice': ['key-1', 'old-open', 'nobody'], 'refunds-of': ['key-1', 'old-1'], 'find-ticket': ['ticket-1'] } as const
+/**
+ * Each action of a story has invoices of its own, so that what stands in the system says which one it was. "open" ones are not paid, and nobody
+ * pays them back. The deliveries of Yardly are named like invoices, and its open ones are on their way already.
+ */
+const ACTIONS = { 'refund-with-key': ['key-1', 'key-2', 'key-open'], 'refund-old-way': ['old-1', 'old-2', 'old-open'], 'open-ticket': ['ticket-1', 'ticket-2'], 'move-with-id': ['move-1', 'move-2', 'move-open'], 'move-old-way': ['old-move-1', 'old-move-open'] } as const
+const READS = { 'an-invoice': ['key-1', 'old-open', 'nobody'], 'refunds-of': ['key-1', 'old-1'], 'find-ticket': ['ticket-1'], 'a-delivery': ['move-1', 'old-move-open', 'nobody'] } as const
 const KINDS = ['done', 'refused', 'failed', 'unknown', 'approval_required']
 
 interface Asked { id: keyof typeof ACTIONS; invoice: string }
@@ -73,22 +91,26 @@ interface Asked { id: keyof typeof ACTIONS; invoice: string }
 async function play(story: number, random: Random, count: (what: string) => void): Promise<{ told: string[]; wrong: string[] }> {
   const [told, wrong]: [string[], string[]] = [[], []]
   const own = (invoice: string): string => `${invoice}-${story}`
-  const invoices = Object.values(ACTIONS).flat().map((id) => ({ id: own(id), customerId: 'c-1', total: '10.00', description: 'Ada ✓', ...(id.includes('open') && { status: 'open' }) }))
-  const world = await business.openWorld({ ledgerly: { customers: [{ id: 'c-1' }], invoices } })
+  const [moves, others] = [[...ACTIONS['move-with-id'], ...ACTIONS['move-old-way']], [...ACTIONS['refund-with-key'], ...ACTIONS['refund-old-way'], ...ACTIONS['open-ticket']]]
+  const invoices = others.map((id) => ({ id: own(id), customerId: 'c-1', total: '10.00', description: 'Ada ✓', ...(id.includes('open') && { status: 'open' }) }))
+  const world = await business.openWorld({ ledgerly: { customers: [{ id: 'c-1' }], invoices }, yardly: { deliveries: moves.map((id) => ({ number: own(id), ...(id.includes('open') && { state: 'on the way' }) })) } })
   const signIn = SIGN_INS[random.pick(['header', 'basic', 'oauth'] as const)]
-  const way = new WildWay(random, fetch as Fetch, random.pick([10, 30, 60, 90]), (url) => url.pathname.includes('/api/now/') ? signInAs('svc.agents').secret : signIn.secret)
+  const way = new WildWay(random, fetch as Fetch, random.pick([10, 30, 60, 90]), (url) => url.pathname.includes('/api/now/') ? signInAs('svc.agents').secret : url.pathname.includes('/yardly/') ? DEV_YARDLY.apiKey : signIn.secret)
   way.mayLie = random.below(4) === 0
   const ledgerly = connected({ url: world.urls.ledgerly, sign_in: signIn.sign_in(world.urls.ledgerly) }, signIn.secret, { fetch: way.fetch })
   // the connection has another name and another area in the tests of the connector
   const http = ledgerly.connector
   const given = (call: Parameters<typeof http.read>[0]) => ({ ...call, connection: 'ledger' })
   const desk = deskOf(world, 'svc.agents', { fetch: way.fetch })
-  w.parts.connectors = { of: async (_area, name) => (name === 'desk' ? desk : { kind: 'http', read: (call, signal) => http.read(given(call), signal), write: (call, signal) => http.write(given(call), signal) }) }
+  const { connector: yard } = connected({ url: world.urls.yardly, sign_in: { header: 'X-Api-Key' } }, DEV_YARDLY.apiKey, { fetch: way.fetch })
+  const named = (it: typeof http): ToolConnector => ({ kind: 'http', read: (call, signal) => it.read(given(call), signal), write: (call, signal) => it.write(given(call), signal) })
+  w.parts.connectors = { of: async (_area, name) => (name === 'desk' ? desk : named(name === 'yard' ? yard : http)) }
   w.restart()
 
   const stands = (invoice: string): number => {
     const { refunds } = (world.state() as unknown as { ledgerly: { refunds: Array<{ invoiceId: string }> } }).ledgerly
-    return refunds.filter(({ invoiceId }) => invoiceId === invoice).length + rowsOf(world).filter((row) => row['u_invoice_no'] === invoice).length
+    const { moves } = world.state().yardly as YardlyState
+    return refunds.filter(({ invoiceId }) => invoiceId === invoice).length + rowsOf(world).filter((row) => row['u_invoice_no'] === invoice).length + moves.filter(({ number }) => number === invoice).length
   }
   let [scope, asks] = [await w.newRun(), 0]
   const ask = async (kind: 'read' | 'action', id: string, invoice: string, requestKey: string): Promise<ActionResult | null> => {
@@ -104,7 +126,7 @@ async function play(story: number, random: Random, count: (what: string) => void
     count(`${id} ${result.kind}${'code' in result ? ` ${result.code}` : ''}`)
     if (!KINDS.includes(result.kind)) wrong.push(`${result.kind} is no answer`)
     const all = JSON.stringify(result)
-    for (const secret of [signIn.secret, signInAs('svc.agents').secret]) if (all.includes(secret)) wrong.push('An answer tells a secret')
+    for (const secret of [signIn.secret, signInAs('svc.agents').secret, DEV_YARDLY.apiKey]) if (all.includes(secret)) wrong.push('An answer tells a secret')
     if (kind === 'action' && !way.mayLie) {
       const found = stands(own(invoice))
       if (found > 1) wrong.push(`${invoice}: it stands there ${found} times`)

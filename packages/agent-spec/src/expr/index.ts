@@ -7,6 +7,8 @@
  */
 export { checkExpression, checkTree } from './check.ts'
 export type { CheckedExpression, ExprCheck, ExprCheckOptions, ExprReference } from './check.ts'
+export { csvRows } from './csv-text.ts'
+export type { CsvRow } from './csv-text.ts'
 export { evaluate, evaluateCondition, evaluatorOfItems } from './evaluate.ts'
 export type { ConditionResult, ExprResult, ExprValues, StepResult } from './evaluate.ts'
 export { fillFromInput } from './fill.ts'

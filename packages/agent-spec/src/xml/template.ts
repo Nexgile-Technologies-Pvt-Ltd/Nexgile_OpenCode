@@ -37,7 +37,7 @@ export interface TemplateProblem {
   from: number
 }
 /** Several elements can stand beside each other: the body of a SOAP call has none around them. */
-export type TemplateRead = { ok: true; elements: TemplateElement[]; /** Prefixes that the text uses and does not name. */ unknown: string[] } | { ok: false; problem: TemplateProblem }
+export type TemplateRead = { ok: true; elements: TemplateElement[]; /** Prefixes that the text uses and does not name, each where it stands first. */ unknown: Array<{ name: string; from: number }> } | { ok: false; problem: TemplateProblem }
 
 class Wrong extends Error {
   readonly from: number
@@ -63,8 +63,8 @@ export function referenceOf({ content }: TemplateElement): TextPiece | null {
 
 export function readTemplate(source: string): TemplateRead {
   try {
-    const unknown = new Set<string>()
-    return { ok: true, elements: read(source, unknown), unknown: [...unknown] }
+    const unknown = new Map<string, number>()
+    return { ok: true, elements: read(source, unknown), unknown: [...unknown].map(([name, from]) => ({ name, from })) }
   } catch (error) {
     if (!(error instanceof Wrong)) throw error
     return { ok: false, problem: { message: error.message, from: error.from } }
@@ -88,7 +88,7 @@ function meant(text: string, from: number): string {
 
 const STRUCTURE = 'A value can only be the text of an element or of an attribute.'
 
-function read(source: string, unknown: Set<string>): TemplateElement[] {
+function read(source: string, unknown: Map<string, number>): TemplateElement[] {
   const roots: TemplateElement[] = []
   const open: Array<{ element: TemplateElement; prefixes: ReadonlySet<string> }> = []
   const put = (piece: string, from: number) => {
@@ -150,7 +150,8 @@ function read(source: string, unknown: Set<string>): TemplateElement[] {
       const prefixes = own.length === 0 ? before : new Set([...before, ...own])
       for (const name of [tag, ...attributes.map((one) => one.name)]) {
         const colon = name.indexOf(':')
-        if (colon > 0 && !isOfSpace(name) && !prefixes.has(name.slice(0, colon))) unknown.add(name.slice(0, colon))
+        const prefix = name.slice(0, colon)
+        if (colon > 0 && !isOfSpace(name) && !prefixes.has(prefix) && !unknown.has(prefix)) unknown.set(prefix, next)
       }
       const element: TemplateElement = { tag, from: next, attributes, content: [] }
       const around = open.at(-1)

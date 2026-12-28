@@ -174,6 +174,9 @@ const http = {
   query,
   headers: query,
   body: value(unclear, optional),
+  xml: value(unclear, optional),
+  soap: value(unclear, { ...optional, covers: ['version', 'action', 'header', 'body'] }),
+  answer: value(unclear, { ...optional, covers: ['kind', 'namespaces'] }),
   is_error: { as: 'expression', risk: unclear, optional: true },
 } satisfies Shape['fields']
 const TOOL: Shape = { name: 'call', fields: { tool: value(unclear), digest: value(unclear) } }
@@ -192,7 +195,7 @@ const READ_CALL: Shape = {
     of: callForm,
     risk: unclear,
     shapes: {
-      http: { name: 'call', fields: http },
+      http: { name: 'call', fields: { ...http, answer: value(unclear, { ...optional, covers: ['kind', 'namespaces', 'separator', 'columns', 'decimal_sign', 'limit'] }) } },
       tool: TOOL,
       table: {
         name: 'call',

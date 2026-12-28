@@ -1347,6 +1347,16 @@ the system shows now, and compares.
 | `query` |  | by name: text | What stands behind "?" in the address. For a read without this field, each input that is not in the path stands there. |
 | `headers` |  | by name: text | Headers with a fixed value. |
 | `body` |  | any value | What is sent. Without this field, each input that is not in the path is sent as a JSON object. |
+| `xml` |  | text | What is sent as XML, in place of "body": one element. A field of the input stands where its value belongs: "&lt;No>${input.no}&lt;/No>". Without a value, the element is left out. The answer is XML too, unless "answer" says something else. |
+| `soap` |  | fields | What is sent with SOAP, in place of "body". The answer is what stands inside of "Body" there, and an error of SOAP is an error of the call. |
+| `soap.version` | yes | `1.1`, `1.2` | The version of SOAP, in quotes. The WSDL file says it: "1.1" for schemas.xmlsoap.org/wsdl/soap/, "1.2" for wsdl/soap12/. |
+| `soap.action` |  | text | What the WSDL file calls "soapAction". Left out when it is empty there. |
+| `soap.header` |  | text | What stands inside of "Header", without the sign-in: the connection has that. |
+| `soap.body` | yes | text | What stands inside of "Body". A field of the input stands where its value belongs: "&lt;No>${input.no}&lt;/No>". The program writes the envelope. |
+| `answer` |  | fields | How the system answers. Without it: XML when the call sends XML, and JSON in all other cases. |
+| `answer.kind` | yes | `json` | JSON. This is so without "answer" too, unless the call sends XML. |
+| `answer.kind` | yes | `xml` | XML. The names of the elements are the fields of the output, an attribute has "_" in front of its name. |
+| `answer.namespaces` |  | by name: text | Only for elements of the same name in two namespaces: a short name for a namespace. { bank: "http://bank.example/2024" } makes the field "bank_Id" of an "Id" there. Without it, the namespace of an element says nothing. |
 | `is_error` |  | text | True when an answer with a good code is an error all the same: "${output.error} != ''". |
 
 <!-- end -->

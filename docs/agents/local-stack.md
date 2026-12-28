@@ -176,6 +176,23 @@ curl -u "svc.agents:$SERVICELY_PASSWORD" \
 
 `GET /_dev/state` shows under `servicely` every record with its stored values, the entries of the journal, and under `ignored` the last 200 parts of queries, of field lists and of bodies that were left out without a word, each with its reason. A test reads there what its connector did not notice.
 
+### Yardly, the system of a freight company
+
+A system that is older than JSON, at `http://127.0.0.1:4151/yardly`. The example package [`freight`](../../packages/agent-spec/fixtures/v1/freight) works with it, and so do the tests of [XML and SOAP](xml.md). It has 24 made-up deliveries, `D-4701` to `D-4724`.
+
+| Address | What it does |
+| --- | --- |
+| `POST /services/delivery` | SOAP 1.1: `GetDelivery`. A number that nobody knows comes back with the state `UNKNOWN`. The answer is in ISO-8859-1 |
+| `POST /services/planning` | SOAP 1.2: `MoveDelivery` and `CancelMove`. The same `MessageID` gives the first answer again; with other words it is refused. Without one, each message moves the delivery |
+| `GET /services/delivery?wsdl`, `GET /services/planning?wsdl` | The descriptions, without a sign-in |
+| `GET /deliveries/{number}` | XML with two elements called `Id` in two namespaces |
+| `PUT /deliveries/{number}/note` | Takes XML and answers in JSON. Knows `Idempotency-Key` |
+| `GET /export/prices.csv?day=…` | A table with `;`, a comma in the amounts, and in Windows-1252 |
+| `POST /export/stops` | A table with a tab between the values and without titles |
+| `GET /notes/{number}.txt` | A text in Windows-1252 |
+
+It refuses what the documents of SOAP refuse: another version of the envelope, another content type, a wrong `SOAPAction`, elements in another order or namespace, and a head that it has to understand and does not. Each refusal has its test in `infra/dev/__tests__/yardly.test.ts`. `GET /_dev` lists its made-up sign-ins.
+
 ### Faults on request
 
 A test asks for a fault for the next calls, and the made-up systems behave like a business system on a bad day:
@@ -208,10 +225,11 @@ Tests that run side by side must not see each other. `POST /_dev/worlds` makes a
 ```sh
 curl -X POST http://127.0.0.1:4151/_dev/worlds -H 'Content-Type: application/json' \
   -d '{ "start": { "ledgerly": { "customers": [{ "id": "cus-1" }], "invoices": [{ "id": "inv-1", "customerId": "cus-1", "total": "120.00" }] } } }'
-# { "id": "…", "url": "http://127.0.0.1:4151/_worlds/…", "urls": { "ledgerly": "http://127.0.0.1:4151/_worlds/…/ledgerly", "servicely": "http://127.0.0.1:4151/_worlds/…/servicely" } }
+# { "id": "…", "url": "http://127.0.0.1:4151/_worlds/…", "urls": { "ledgerly": "http://127.0.0.1:4151/_worlds/…/ledgerly", "servicely": "http://127.0.0.1:4151/_worlds/…/servicely", "yardly": "http://127.0.0.1:4151/_worlds/…/yardly" } }
 ```
 
 - A system that `start` does not name begins as always. In one that it names, a list that is left out is empty. A field that is left out gets a plain value (`EUR`, `paid`), and a row that the system could not hold is refused with a sentence.
+- For Yardly, `start` names the `deliveries`: `{ "yardly": { "deliveries": [{ "number": "D-1", "day": "2027-03-01" }] } }`.
 - For Servicely, `start` names the records of `incident`, `sc_request`, `sysapproval_approver` and `kb_knowledge`. The users and the groups are always the made-up ones. A record names fields of its table with their stored values, as texts, and what it leaves out is what a new record has. A reference is a `sys_id`, or what a person would write: the `user_name` of a user, the `name` of a group, the `number` of an incident or a request of the same start. `comments` and `work_notes` take a text, which becomes one entry of the journal. An incident with a caller, and a request for somebody, is opened and made by that user when the start does not say by whom. A start is strict where a write is quiet: a field that the table does not have, a choice that is none, or a `priority` that does not follow from `impact` and `urgency` is refused with a sentence.
 
   ```json

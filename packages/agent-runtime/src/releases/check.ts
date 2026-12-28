@@ -80,7 +80,8 @@ export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: re
 const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = {
   // its reads compare what the question means, and not only its words, or search in a knowledge base of the area
   knowledge: ({ reads, connections }) => Object.values(reads).some(isByMeaning) || Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge'),
-  connections: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app'),
+  // a ready connection, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
+  connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => ['xml', 'soap', 'answer'].some((field) => field in call)),
   // without it nobody has said which connection has a label, or how far an agent may go
   models: ({ agents }) => Object.values(agents).some((agent) => agent.model_labels !== undefined || agent.temperature !== undefined || agent.top_p !== undefined),
 }

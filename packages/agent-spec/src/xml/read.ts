@@ -97,7 +97,28 @@ export function* readingXml(whole: string): Generator<undefined, XmlRead> {
   }
 }
 
+/** Where an element stands that is one too many, or nothing. It is looked for first: until then, all those before it would fill the memory. */
+function tooMany(source: string): number | undefined {
+  let count = 0
+  for (let at = source.indexOf('<'); at >= 0; at = source.indexOf('<', at + 1)) {
+    const next = source[at + 1]
+    if (next === '/' || next === '?') continue
+    if (next !== '!') {
+      if (++count > MOST_ELEMENTS) return at
+      continue
+    }
+    // what stands in these two is a text
+    const end = source.startsWith('<!--', at) ? source.indexOf('-->', at + 4) : source.startsWith('<![CDATA[', at) ? source.indexOf(']]>', at) : at
+    if (end < 0) return undefined
+    at = end
+  }
+  return undefined
+}
+
 function* read(source: string): Generator<undefined, XmlElement> {
+  const extra = tooMany(source)
+  if (extra !== undefined) throw new NotXml(extra, 'too_large')
+  yield
   for (const { index, 0: sign } of source.matchAll(/[\0-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g)) if (sign) throw new NotXml(index)
   yield
   let root: XmlElement | null = null
@@ -139,8 +160,8 @@ function* read(source: string): Generator<undefined, XmlElement> {
       TAG.lastIndex = next
       const found = TAG.exec(source)
       if (!found || (root && open.length === 0)) throw new NotXml(next)
-      if (++count > MOST_ELEMENTS || open.length >= MOST_DEPTH) throw new NotXml(next, 'too_large')
-      if (count % AT_ONCE === 0) yield
+      if (open.length >= MOST_DEPTH) throw new NotXml(next, 'too_large')
+      if (++count % AT_ONCE === 0) yield
       const [, tag = '', said = '', closed] = found
       const before = open.at(-1)?.spaces ?? XML_SPACE
       let spaces = before

@@ -1,0 +1,9 @@
+id: another-day
+title: A day with room gets the delivery
+workflow: move-delivery
+input: { number: D-4711, day: 2027-03-05, note: The gate is behind the house. }
+expect:
+  result: moved
+  actions:
+    - { action: move-delivery, times: 1, with: { number: D-4711 } }
+    - { action: write-note, times: 1 }

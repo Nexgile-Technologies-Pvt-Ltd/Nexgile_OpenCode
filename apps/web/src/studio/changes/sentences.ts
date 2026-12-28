@@ -52,10 +52,10 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // texts for people and for models
   ...all('agent.description agent.instructions agent.role connection.description data.description entry.description form_field.help manifest.description', TEXT),
   ...all('agent.memory.what agent.sign_of_life.question', TEXT),
-  ...all('model.description policy policy.statement row.note document.body fact.words skill.body skill.description step.description step.message step.question test.description', TEXT),
+  ...all('call.xml model.description policy policy.statement row.note document.body fact.words skill.body skill.description step.description step.message step.question test.description', TEXT),
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
   ...all('mail.subject mail.text mail.page', TEXT),
-  ...all('call.body mail.fields test.start', DATA),
+  ...all('call.answer call.body call.soap mail.fields test.start', DATA),
   // numbers, times and money
   ...all('agent.budget.money agent.chat.budget.money workflow.budget.money', { as: v.money }),
   ...all('agent.budget.tokens agent.chat.budget.tokens agent.max_answer_tokens workflow.budget.tokens', { as: v.count('tokens') }),

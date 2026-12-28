@@ -71,6 +71,36 @@ export async function* textOf(body: ReadableStream<Uint8Array> | null, { maxByte
   yield decoder.decode()
 }
 
+interface BytesOptions {
+  maxBytes: number
+  system: string
+  /** After each piece: whether what is there may be all that is needed. The rest is not fetched then. */
+  isEnough?(bytes: number, chunk: Uint8Array): boolean
+  /** Asked when it may be enough. False: it is not. Without it, it always is. */
+  look?(bytes: Uint8Array): Promise<boolean>
+  /** Told once, when more than so many bytes are there. */
+  onLarge?: { bytes: number; tell(): void }
+}
+
+/** The bytes of an answer up to a limit, for a text whose character set stands within it. */
+export async function bytesOf(body: ReadableStream<Uint8Array> | null, { maxBytes, system, isEnough, look, onLarge }: BytesOptions): Promise<Uint8Array> {
+  if (body === null) return new Uint8Array()
+  const chunks: Uint8Array[] = []
+  let bytes = 0
+  let isLarge = false
+  for await (const chunk of body) {
+    bytes += chunk.length
+    if (bytes > maxBytes) throw new CallFailure('unusable', 'too_large', `The answer of ${system} has more than ${Math.round(maxBytes / 1_000_000)} MB.`)
+    chunks.push(chunk)
+    if (!isLarge && onLarge && bytes >= onLarge.bytes) {
+      isLarge = true
+      onLarge.tell()
+    }
+    if (isEnough?.(bytes, chunk) && (!look || (await look(Buffer.concat(chunks))))) break
+  }
+  return Buffer.concat(chunks)
+}
+
 function decoderOf(charset: string | undefined, system: string): TextDecoder {
   try {
     return new TextDecoder(charset as 'utf-8')

@@ -147,7 +147,7 @@ describe('a template that is wrong is refused with its place', () => {
   ])('%s', (_, text, message, from) => expect(readTemplate(text)).toEqual({ ok: false, problem: { message, from } }))
 
   test('the prefixes that nobody has named are told', () => {
-    expect(readTemplate('<a:b xmlns:a="urn:a" c:d="1"><e:f/><xml:g/></a:b>')).toMatchObject({ ok: true, unknown: ['c', 'e'] })
+    expect(readTemplate('<a:b xmlns:a="urn:a" c:d="1"><e:f/><xml:g/></a:b>')).toMatchObject({ ok: true, unknown: [{ name: 'c', from: 0 }, { name: 'e', from: 29 }] })
   })
   test('the places of the references', () => {
     const text = '<a b="${input.x}" c="- ${input.y}"><d> ${input.z} </d><e>x ${input.z}</e></a>'

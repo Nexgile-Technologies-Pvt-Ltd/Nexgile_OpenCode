@@ -6,7 +6,7 @@
  * was really done. `handle` reads the time only from the call: the same calls in the same order give the same state.
  */
 
-export const SYSTEM_NAMES = ['ledgerly', 'servicely'] as const
+export const SYSTEM_NAMES = ['ledgerly', 'servicely', 'yardly'] as const
 export type SystemName = (typeof SYSTEM_NAMES)[number]
 
 export interface Call {
@@ -28,7 +28,7 @@ export interface Call {
 export interface Answer {
   status: number
   headers?: Record<string, string>
-  /** A string is sent as it is. Anything else is sent as JSON; a bigint becomes a number with all its digits. */
+  /** A string and bytes are sent as they are. Anything else is sent as JSON; a bigint becomes a number with all its digits. */
   body?: unknown
 }
 

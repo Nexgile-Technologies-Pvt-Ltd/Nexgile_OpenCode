@@ -1,0 +1,29 @@
+id: stops-of-day
+title: Read the stops of a day
+connection: yard
+call:
+  method: POST
+  path: /export/stops
+  xml: |
+    <Stops><Day>${input.day}</Day></Stops>
+  # its first line is a stop already, so the columns are named in their order
+  answer: { kind: csv, separator: tab, columns: [number, town, pieces], limit: 200 }
+input:
+  type: object
+  properties:
+    day: { type: string, format: date }
+  required: [day]
+output:
+  type: array
+  maxItems: 200
+  items:
+    type: object
+    properties:
+      number: { type: string }
+      town: { type: string }
+      pieces: { type: integer }
+    required: [number, town]
+state: approved
+source: { kind: service, ref: stops.txt }
+owner: role:dispatch-lead
+valid: { from: 2026-01-01, until: null }

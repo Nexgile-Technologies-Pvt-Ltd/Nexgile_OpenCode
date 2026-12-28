@@ -72,6 +72,11 @@ export const PACKAGE_LIMITS = {
   /** Characters of a fixed value: a choice, a path, a name in another system. */
   value: 1_000,
 
+  /** Characters of what one call sends as XML, before anything is filled in. */
+  xmlText: 50_000,
+  /** Characters of an answer that is read as a text. */
+  textAnswer: 200_000,
+
   /** Steps of one workflow, with those inside other steps. */
   steps: 200,
   triggers: 20,

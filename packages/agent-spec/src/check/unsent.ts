@@ -107,8 +107,9 @@ function inSentence(names: readonly string[]): string {
 function whatIsSent(call: Read['call'] | Action['call'], app: AppActionFacts | undefined): { fields: readonly string[]; how(name: string): string } | null {
   const into = (place: string) => (name: string) => `Write "\${input.${name}}" into "${place}" of "call"`
   if ('method' in call) {
-    if (call.query === undefined && call.body === undefined) return null
-    return { fields: pathFields(call.path), how: into(call.body === undefined ? 'query' : 'body') }
+    const place = call.soap !== undefined ? 'body" of "soap' : (['xml', 'body', 'query'] as const).find((name) => call[name] !== undefined)
+    if (place === undefined) return null
+    return { fields: pathFields(call.path), how: into(place) }
   }
   // what has the same name goes in by itself. A call that nobody knows is said by itself
   if (isAppCall(call)) return app ? { fields: Object.keys(app.input.properties), how: into('values') } : null

@@ -12,9 +12,9 @@ const BOOK = 'ontology/actions/book-refund.yaml'
 
 describe('good packages', () => {
   test('the example packages have no finding', () => {
-    for (const name of ['smallest', 'refund', 'complaints', 'credit', 'helpdesk', 'notes', 'offer', 'orders', 'region', 'sales', 'knowledge', 'servers'] as const) expect(checkPackage(good(name))).toEqual({ ok: true, findings: [], rest: 0, errors: 0, warnings: 0 })
+    for (const name of ['smallest', 'refund', 'complaints', 'credit', 'helpdesk', 'notes', 'offer', 'orders', 'region', 'sales', 'knowledge', 'servers', 'freight'] as const) expect(checkPackage(good(name))).toEqual({ ok: true, findings: [], rest: 0, errors: 0, warnings: 0 })
     // the last one holds every field of the format, and makes no sense as a process
-    expect(fixtureNames.sort()).toEqual(['complaints', 'credit', 'everything', 'helpdesk', 'judges', 'knowledge', 'notes', 'offer', 'orders', 'refund', 'region', 'sales', 'servers', 'smallest', 'tasks'])
+    expect(fixtureNames.sort()).toEqual(['complaints', 'credit', 'everything', 'freight', 'helpdesk', 'judges', 'knowledge', 'notes', 'offer', 'orders', 'refund', 'region', 'sales', 'servers', 'smallest', 'tasks'])
   })
 
   test('it takes what was read already', () => {
