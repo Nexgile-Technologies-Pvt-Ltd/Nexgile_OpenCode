@@ -303,6 +303,7 @@ describe('another round', () => {
     expect(sent.note).toContain('Olivia Owner looked at the result')
     expect(sent.note).toContain('round 2')
     expect(sent.note).toContain('push to the same branch')
+    expect(sent.note).toContain('it has to say what the pull request changes now')
     expect(states()).toEqual({ build: 'running', tests: 'waits', pull_request: 'waits' })
     expect(thread().runSteps).toMatchObject({ round: 2, asked: true, spentUsd: 1.2 })
     // nothing new yet, although the branch has the changes of the first round

@@ -4,6 +4,7 @@ import {
   beginRunRound, beginRunStep, countTestRun, endRunStep, judgeRunStep, restRunSteps, resumeRunSteps, runStepAtWork, runStepOf, spendOnRunStep, threadRunStepsSchema, tryWithinBytes, waitAgain, withinBytes, workItemThreadSteps, workItemThreadStepsKey, workItemThreadTry,
   type RunStepFacts, type RunTests, type ThreadRunSteps,
 } from '../run-steps.ts'
+import { runRoundNote } from '../run-steps-prompt.ts'
 import type { TryOut } from '../try-out.ts'
 
 const at = (seconds: number) => new Date(Date.UTC(2026, 11, 28, 10, 0, seconds)).toISOString()
@@ -300,5 +301,15 @@ describe('what the platform is told', () => {
     expect(size(without)).toBeLessThanOrEqual(8_192)
     expect(without.steps).toEqual(base.steps)
     expect(without.plan).toBeTruthy()
+  })
+})
+
+describe('the note of a later round', () => {
+  const note = (more: Partial<Parameters<typeof runRoundNote>[0]> = {}) => runRoundNote({ round: 2, askedBy: 'Olivia Owner', opensPullRequest: true, hasPullRequest: true, ...more })
+  test('the description of the pull request has to stay true, where the agent can change it', () => {
+    expect(note({ editsPullRequest: true })).toMatch(/push to the same branch.*it has to say what the pull request changes now.*gh pr edit --body-file -.*which the app writes/)
+    // On another host the app opened it, and there is no `gh`
+    expect(note()).toContain('push to the same branch')
+    for (const without of [note(), note({ hasPullRequest: false }), note({ opensPullRequest: false, hasPullRequest: false })]) expect(without).not.toContain('gh pr')
   })
 })
