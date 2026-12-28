@@ -159,7 +159,6 @@ import { runCheckOfChange, wantedOf, type RunCheckAsk } from './run-check'
 import { criteriaOfItemFile, keptRunFiles, placedRunFiles, placeRunFiles } from './run-files'
 import { runStepOf, type ThreadRunSteps } from '@nexgile/shared/threads/run-steps'
 import { runStepsSection } from '@nexgile/shared/threads/run-steps-prompt'
-import { getProjectThreadsPath } from '@nexgile/shared/threads/storage'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
 import { countAddressed, fileStamps, folderChanges, folderGitState, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
@@ -175,6 +174,7 @@ import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-ho
 import { ThreadReviewGit } from './review'
 import { ThreadApps } from './apps'
 import { TryOuts, type TryOutBrowser } from './try-out'
+import { tryFilmsPath } from './work-item-events'
 import {
   nextRecordings,
   pageFiles,
@@ -641,9 +641,9 @@ export class ThreadRunner {
         const { thread } = at(id)
         return !!thread.budget && budgetReached({ usd: thread.budget.usd, spentUsd: this.spentOf(thread) ?? 0 })
       },
-      recordings: id => {
+      films: id => {
         const { project } = at(id)
-        return join(getProjectThreadsPath(project.workspaceRootPath, project.config.slug), 'try-outs', id)
+        return tryFilmsPath(project.workspaceRootPath, project.config.slug, id)
       },
       stateTree: (folder, key) => this.review.stateTree(folder, key),
       now: () => new Date(host.now?.() ?? Date.now()),

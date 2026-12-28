@@ -2,7 +2,7 @@
  * CWK-4: tries a thread's change out in the running application before its pull request (rules and texts: `@nexgile/shared/threads/try-out`).
  *
  * One try: the application is started from the thread's checkout, on a port of its own and in a sandbox of its own (`ThreadApps`), and
- * waited for; an agent that knows nothing of the change uses it in a browser that is recorded (`ISessionManager.tryOutInChild`), and says
+ * waited for; an agent that knows nothing of the change uses it in a browser that is filmed (`ISessionManager.tryOutInChild`), and says
  * of each "Done when" line whether it holds; the application is stopped. What came of it is kept with the thread's steps.
  *
  * - The thread's agent asks for it with `try_it_out` once its tests pass (`fromAgent`), and waits for the answer. When it never did, or
@@ -16,7 +16,7 @@
  *   `.nexgile/start.json`, a file of the change that a person agrees to with the pull request.
  */
 import { execFile } from 'node:child_process'
-import { copyFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { dirname, join, relative, sep } from 'node:path'
 import type { TryItOutToolInput } from '@nexgile/session-tools-core'
@@ -29,8 +29,9 @@ import { threadAppOwner } from '@nexgile/shared/threads/apps'
 import {
   countTry, findStart, lastLine, notStartedWhy, readStartFile, saidStartFile, startFileText, startHints, tryFindingsMessage, trySummary, TryTally,
   START_FILE, START_FILE_MAX_BYTES, TRY_OUT_LIMITS,
-  type AppStart, type FoundStart, type SaidStart, type StartFile, type StartHint, type TryOut, type TryOutKind,
+  type AppStart, type FoundStart, type SaidStart, type StartFile, type StartHint, type TryFilm, type TryOut, type TryOutKind,
 } from '@nexgile/shared/threads/try-out'
+import { filmSteps } from '@nexgile/shared/threads/try-film'
 import { tryOutMessage, tryOutReminder } from '@nexgile/shared/threads/try-out-prompt'
 import type { ThreadRecord, ThreadSetup } from '@nexgile/shared/threads/types'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
@@ -42,7 +43,7 @@ import type { ThreadApps } from './apps'
 import { branchChanges, changedBetween, mattersToRun, type RunStepsKeeper } from './run-steps'
 import { runTryCommand, triedCommandText, tryCommandsHere } from './try-command'
 
-export type TryOutBrowser = Pick<IBrowserPaneManager, 'createForSessionAsync' | 'navigate' | 'browserRecordingAsync' | 'destroyForSession' | 'redactBrowserSecretsAsync'>
+export type TryOutBrowser = Pick<IBrowserPaneManager, 'createForSessionAsync' | 'navigate' | 'startFilm' | 'finishFilm' | 'destroyForSession' | 'redactBrowserSecretsAsync'>
 
 /** Where a thread's change is: the checkout, the folder in it that the thread works in, and the branch it started from. */
 export interface TryOutPlace {
@@ -72,8 +73,8 @@ export interface TryOutsHost {
   listen(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void
   /** Whether the thread has spent its budget, with what the agent that tries costs. */
   overBudget(threadId: string): boolean
-  /** The folder that keeps the thread's recordings. */
-  recordings(threadId: string): string | undefined
+  /** The folder that keeps the thread's films. */
+  films(threadId: string): string
   stateTree(folder: string, key: string): Promise<string>
   now(): Date
   log?: { info(message: string): void; warn(message: string): void }
@@ -101,6 +102,8 @@ const BROWSER_STEP_MS = 30_000
 /** The first page of an application is often built when it is asked for. */
 const FIRST_PAGE_MS = 90_000
 const PHONE_WIDTH = 480
+/** Putting the film together takes a few seconds; the browser host itself ends it after three minutes. */
+const FILM_MS = 200_000
 /** Commands of the browser that neither do anything in the application nor look at it. */
 const NOT_USE = new Set(['help', '--help', 'window-resize', 'device', 'windows', 'focus', 'release', 'hide', 'close', 'start-video', 'stop-video', 'video-chapter', 'start-tracing', 'stop-tracing', 'emulate-media'])
 
@@ -375,12 +378,11 @@ export class TryOuts {
     const refused = new Set<string>()
     const address = origin && `${origin}${start.path}`
     const byValue = new Map([...facts.made].map(([name, value]) => [value, name]))
-    const kept: { recording?: TryOut['recording'] } = {}
+    let film: TryFilm | undefined
     let sessionId = ''
-    let recordingAt: number | undefined
+    let isFilmed = false
     let stopListening = () => {}
     let reminded = false
-    const second = () => (recordingAt === undefined ? undefined : (Date.now() - recordingAt) / 1000)
     const clean = async (text: string) => redactSecretsInText(redactFilledValues(sessionId && origin ? await browser!.redactBrowserSecretsAsync(sessionId, text).catch(() => '') : text, byValue))
     if (origin && !browser) return { tryOut: this.notTried(start.kind, 'there is no browser here'), words: '' }
 
@@ -391,11 +393,11 @@ export class TryOuts {
         timeoutMs: TRY_OUT_LIMITS.minutes * 60_000,
         signal: AbortSignal.any([signal, used]),
         tools: {
-          result: async input => tally.record({ ...input, line: input.line ?? undefined, also: input.also ? await clean(input.also) : undefined, sentence: await clean(input.sentence) }),
+          result: async input => tally.record({ ...input, line: input.line ?? undefined, also: input.also ? await clean(input.also) : undefined, sentence: await clean(input.sentence) }, Date.now()),
           ...(start.kind === 'command' ? {
             command: async ({ command }) => {
               const ran = await runTryCommand({ sessionId, command, cwd: facts.cwd, readable: [place.folder], signal })
-              tally.acted(undefined)
+              tally.acted(Date.now())
               return { ok: true, message: redactFilledValues(triedCommandText(ran), byValue) }
             },
           } : {}),
@@ -414,13 +416,12 @@ export class TryOuts {
             })
             const page = await within(browser!.createForSessionAsync(id), BROWSER_STEP_MS, 'Opening the browser')
             await within(browser!.navigate(page, address!), FIRST_PAGE_MS, 'Its first page')
-            if (start.kind === 'web') {
-              const began = Date.now()
-              await within(browser!.browserRecordingAsync(id, undefined, { op: 'start', format: 'webm', name: 'try-out', app: { maxMs: TRY_OUT_LIMITS.minutes * 60_000 } }), BROWSER_STEP_MS, 'The recording')
-                .then(() => { recordingAt = began })
-                .catch((error: unknown) => this.host.log?.warn(`[threads] thread ${threadId}: trying it out is not recorded: ${error instanceof Error ? error.message : String(error)}`))
+            if (start.kind === 'web' && browser!.startFilm) {
+              await within(browser!.startFilm(id), BROWSER_STEP_MS, 'The film')
+                .then(() => { isFilmed = true })
+                .catch((error: unknown) => this.host.log?.warn(`[threads] thread ${threadId}: trying it out is not filmed: ${error instanceof Error ? error.message : String(error)}`))
             }
-            stopListening = this.follow(id, tally, second)
+            stopListening = this.follow(id, tally)
           }
           return tryOutMessage({ title: thread.title, lines, kind: start.kind, accounts: facts.accounts, sites: facts.sites, ...(record.askedFor ? { askedFor: record.askedFor } : {}), ...(address ? { address } : {}), ...(record.lookAt ? { lookAt: record.lookAt } : {}) })
         },
@@ -428,7 +429,7 @@ export class TryOuts {
           stopListening()
           if (!origin) return
           try {
-            if (recordingAt !== undefined && !signal.aborted) kept.recording = await this.keepRecording(threadId, record, id, browser!)
+            if (isFilmed && !signal.aborted) film = await this.keepFilm(threadId, record, id, browser!, tally)
           } finally {
             browser!.destroyForSession(id)
             setTryOutBrowsing(id, undefined)
@@ -456,25 +457,21 @@ export class TryOuts {
             : 'the agent that tries it out said nothing about any line'
       return { tryOut: this.notTried(start.kind, why, { ...more, lines: found.lines }), words: '' }
     }
-    if (kept.recording) {
-      const { seconds } = kept.recording
-      for (const row of [...found.lines, ...found.extras]) if (row.second !== undefined && row.second > seconds) delete row.second
-    } else for (const row of [...found.lines, ...found.extras]) delete row.second
     return {
-      tryOut: this.result('tried', start.kind, { ...found, ...more, ...kept }),
+      tryOut: this.result('tried', start.kind, { ...found, ...more, ...(film ? { film } : {}) }),
       words: result.ended === 'completed' ? await clean(result.text) : '',
     }
   }
 
   /** What the agent does in its browser: each thing done there is one that a result can rest on. */
-  private follow(sessionId: string, tally: TryTally, second: () => number | undefined): () => void {
-    const calls = new Map<string, { second: number | undefined; input: Record<string, unknown> }>()
+  private follow(sessionId: string, tally: TryTally): () => void {
+    const calls = new Map<string, { at: number; input: Record<string, unknown> }>()
     let phone = false
     return this.host.listen(sessionId, event => {
       if (!event?.toolUseId || event.parentToolUseId) return
       if (event.type === 'tool_start') {
         const call = calls.get(event.toolUseId)
-        calls.set(event.toolUseId, { second: call ? call.second : second(), input: { ...call?.input, ...event.input } })
+        calls.set(event.toolUseId, { at: call?.at ?? Date.now(), input: { ...call?.input, ...event.input } })
         return
       }
       if (event.type !== 'tool_result') return
@@ -491,29 +488,27 @@ export class TryOuts {
         if (device) phone = device === 'phone'
         if (!NOT_USE.has(word)) used = true
       }
-      if (used) tally.acted(call?.second ?? second(), { phone })
+      if (used) tally.acted(call?.at ?? Date.now(), { phone })
     })
   }
 
-  /** Ends the recording and puts it where it stays, in place of those of the thread's earlier tries. */
-  private async keepRecording(threadId: string, record: ThreadRunSteps, sessionId: string, browser: TryOutBrowser): Promise<TryOut['recording']> {
+  /** Ends the film and puts it where it stays, in place of those of the thread's earlier tries; each result gets its second of it. */
+  private async keepFilm(threadId: string, record: ThreadRunSteps, sessionId: string, browser: TryOutBrowser, tally: TryTally): Promise<TryFilm | undefined> {
     try {
-      const { artifact } = await within(browser.browserRecordingAsync(sessionId, undefined, { op: 'stop', app: true }), 2 * BROWSER_STEP_MS, 'The recording')
-      const folder = this.host.recordings(threadId)
-      if (artifact?.kind !== 'recording' || !folder) return undefined
-      const seconds = (JSON.parse(readFileSync(`${artifact.path}.json`, 'utf-8')) as { durationMs: number }).durationMs / 1000
+      const folder = this.host.films(threadId)
       rmSync(folder, { recursive: true, force: true })
-      mkdirSync(folder, { recursive: true })
-      const file = `${record.round}-${(record.tries ?? 0) + 1}.webm`
-      try {
-        renameSync(artifact.path, join(folder, file))
-      } catch {
-        copyFileSync(artifact.path, join(folder, file))
-        unlinkSync(artifact.path)
-      }
-      return { file, seconds }
+      const about = tally.about()
+      const film = await within(browser.finishFilm!(sessionId, { folder, name: `${record.round}-${(record.tries ?? 0) + 1}`, marks: about }), FILM_MS, 'The film')
+      if (!film) return undefined
+      const pictures = about.flatMap(({ found }, i) => {
+        const mark = film.marks[i]
+        if (!mark) return []
+        if (mark.second !== undefined) found.second = mark.second
+        return [{ ...('line' in found ? { line: found.line } : { extra: tally.extras.indexOf(found) }), file: mark.picture }]
+      })
+      return { width: film.width, height: film.height, ...(film.video ? { video: film.video } : {}), pictures, steps: filmSteps(film.steps) }
     } catch (error) {
-      this.host.log?.warn(`[threads] thread ${threadId}: the recording of the try was not kept: ${error instanceof Error ? error.message : String(error)}`)
+      this.host.log?.warn(`[threads] thread ${threadId}: the film of the try was not kept: ${error instanceof Error ? error.message : String(error)}`)
       return undefined
     }
   }

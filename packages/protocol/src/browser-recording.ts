@@ -39,9 +39,8 @@ export interface BrowserRecordingSummary {
 }
 
 export type BrowserRecordingAction =
-  /** `app`: the app records what the agent does, for at most `maxMs`; the agent's own commands do not end it. */
-  | { op: 'start'; format?: BrowserRecordingFormat; name?: string; fps?: number; width?: number; height?: number; app?: { maxMs: number } }
-  | { op: 'stop'; app?: true }
+  | { op: 'start'; format?: BrowserRecordingFormat; name?: string; fps?: number; width?: number; height?: number }
+  | { op: 'stop' }
   | { op: 'chapter'; title: string; description?: string; durationMs?: number }
   | { op: 'start-trace' }
   | { op: 'stop-trace' }

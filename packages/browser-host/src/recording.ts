@@ -103,10 +103,6 @@ interface Recording<I> {
   instance: I
   format: BrowserRecordingFormat
   by: 'agent' | 'user'
-  /** The app itself records what the agent does (CWK-4): the agent's own commands do not end it. */
-  app?: true
-  /** How long it runs at most. */
-  maxMs: number
   startedAt: number
   pausedAt: number | null
   pausedTotal: number
@@ -182,11 +178,6 @@ export class BrowserRecordings<I extends { id: string }> {
     this.limits = { ...RECORDING_LIMITS, ...host.limits }
   }
 
-  /** Whether the app itself records the browser now (CWK-4). */
-  isTheApps(id: string): boolean {
-    return this.recordings.get(id)?.app === true
-  }
-
   isRecording(id: string): boolean {
     return this.recordings.has(id)
   }
@@ -205,7 +196,7 @@ export class BrowserRecordings<I extends { id: string }> {
   }
 
   /** Starts recording a browser's page. Throws when one already runs, or when the recorder cannot start. */
-  async start(instance: I, options: { format: BrowserRecordingFormat; by: 'agent' | 'user'; name?: string; fps?: number; width?: number; height?: number; app?: { maxMs: number } }): Promise<BrowserRecordingInfo> {
+  async start(instance: I, options: { format: BrowserRecordingFormat; by: 'agent' | 'user'; name?: string; fps?: number; width?: number; height?: number }): Promise<BrowserRecordingInfo> {
     const running = this.recordings.get(instance.id)
     if (running) throw new Error(recordingRunningError(running.format))
     const format: BrowserRecordingFormat = options.format === 'webm' ? 'webm' : 'gif'
@@ -239,8 +230,6 @@ export class BrowserRecordings<I extends { id: string }> {
       instance,
       format,
       by: options.by,
-      ...(options.app ? { app: true } : {}),
-      maxMs: options.app?.maxMs ?? this.limits.maxMs,
       startedAt: now,
       pausedAt: null,
       pausedTotal: 0,
@@ -301,10 +290,10 @@ export class BrowserRecordings<I extends { id: string }> {
       this.reportEnd(recording, result, summary)
       const onItsOwn = recording.stoppedBy
       if (onItsOwn) {
-        const text = stoppedOnItsOwn(summary, onItsOwn, { ...this.limits, maxMs: recording.maxMs })
+        const text = stoppedOnItsOwn(summary, onItsOwn, this.limits)
         if (recording.by === 'agent') {
           this.endedForAgent.set(instance.id, { summary, reason: onItsOwn })
-          if (!recording.app) this.host.tellAgent(instance, text)
+          this.host.tellAgent(instance, text)
         }
         this.host.noteStep(instance, text, summary.error ? undefined : { kind: 'recording', path: summary.path })
       } else if (by === 'user') {
@@ -448,10 +437,10 @@ export class BrowserRecordings<I extends { id: string }> {
     return recording.sending
   }
 
-  /** Stops the recording at its longest time (10 minutes, unless the app gave another) or 200 MB. */
+  /** Stops the recording at 10 minutes of recorded time or 200 MB. */
   private async checkLimits(instance: I, recording: Recording<I>): Promise<void> {
     if (recording.stopping || recording.checking || this.recordings.get(instance.id) !== recording) return
-    if (recordingClock(recording, this.host.now()) >= recording.maxMs) {
+    if (recordingClock(recording, this.host.now()) >= this.limits.maxMs) {
       recording.stoppedBy = 'time'
       void this.stop(instance, recording.by)
       return
@@ -476,7 +465,7 @@ export class BrowserRecordings<I extends { id: string }> {
     if (recording.sending) await recording.sending
     // The last picture always reaches the file
     if (recording.pausedAt === null && recording.stoppedBy !== 'gone') await this.pump(instance, recording, true)
-    const durationMs = Math.min(recordingClock(recording, this.host.now()), recording.stoppedBy === 'time' ? recording.maxMs : Number.POSITIVE_INFINITY)
+    const durationMs = Math.min(recordingClock(recording, this.host.now()), recording.stoppedBy === 'time' ? this.limits.maxMs : Number.POSITIVE_INFINITY)
     const sidecarPath = `${recording.file}.json`
     const base = { path: recording.file, sidecarPath, format: recording.format, durationMs, chapters: recording.chapters.length }
     try {

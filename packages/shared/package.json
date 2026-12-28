@@ -159,6 +159,7 @@
     "./threads/run-left": "./src/threads/run-left.ts",
     "./threads/test-output": "./src/threads/test-output.ts",
     "./threads/try-out": "./src/threads/try-out.ts",
+    "./threads/try-film": "./src/threads/try-film.ts",
     "./threads/try-out-prompt": "./src/threads/try-out-prompt.ts",
     "./threads/session-placement": "./src/threads/session-placement.ts",
     "./memory": "./src/memory/index.ts",

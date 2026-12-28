@@ -69,6 +69,8 @@ import {
   type BrowserConsoleOptions,
   type BrowserDownloadEntry,
   type BrowserDownloadOptions,
+  type BrowserFilm,
+  type BrowserFilmMark,
   type BrowserInstanceSnapshot,
   type BrowserKeyArgs,
   type BrowserNetworkEntry,
@@ -166,6 +168,8 @@ import type { BrowserMetrics } from './metrics'
 import { redactingLog, TestAccounts, type BrowserSecretStore, type SecretTypedEvent } from './secrets'
 import type { ForgottenSignIns } from '@nexgile/server-core/handlers/rpc/browser-settings'
 import { SignIns, type SignInStore } from './sign-ins'
+import { BrowserFilms } from './film/film'
+import { openFilmPage, type FilmPage } from './film/page'
 import { BrowserRecordings, describeRecording, openRecorderPage, stoppedOnItsOwn, type BrowserRecordingEvent, type RecorderPage, RECORDING_LIMITS } from './recording'
 import { pageWorkflowContents } from './workflow-contents'
 import { WORKFLOW_SIGNAL_PREFIX, type RecordableContents } from '@nexgile/server-core/browser/workflow-recorder'
@@ -251,6 +255,8 @@ export const RESIZE_LIMITS = { minWidth: 320, maxWidth: 1280, minHeight: 240, ma
 export const NO_WINDOW_MESSAGE = 'The cloud browser has no window to show: it runs on the runner, out of sight. Its pages are read with snapshot and screenshot.'
 /** The live view's tap a recording takes its frames from (RUN-18). */
 const RECORDING_TAP = 'recording'
+/** The one a film takes its pictures from (CWK-5). */
+const FILM_TAP = 'film'
 
 /** The step under way (or the last one), as a GIF's caption; else the page's title (the desktop's). */
 function stepCaption(instance: HeadlessInstance): string {
@@ -325,6 +331,8 @@ export interface HeadlessBrowserPaneManagerOptions {
   recordingClock?: { now(): number; every(ms: number, run: () => void): () => void }
   /** RUN-18: the recorder page (default: a page of its own on the runner's Chromium). */
   openRecorder?: () => Promise<RecorderPage>
+  /** CWK-5: the page that draws and encodes a film (default: one of its own on the runner's Chromium). */
+  openFilmPage?: () => Promise<FilmPage>
 }
 
 /**
@@ -534,6 +542,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   private readonly signIns: SignIns
   /** GIF and video recordings (RUN-18 step 5). */
   private readonly recordings: BrowserRecordings<HeadlessInstance>
+  /** Films of what a chat's browsers show (CWK-5). */
+  private readonly films: BrowserFilms<HeadlessInstance>
   /** Traces (RUN-18 step 5). */
   private readonly tracing: BrowserTracing<HeadlessInstance>
   /** RUN-14: the page's dialogs, file choosers, print requests and pickers, as panel cards. */
@@ -596,6 +606,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       changed: (instance) => {
         // A recording pauses while a person has the browser, or the agent waits for one (RUN-18)
         this.recordings.setPaused(instance as HeadlessInstance, !!instance.takeover)
+        if (!instance.takeover) this.films.handedBack(instance as HeadlessInstance)
         this.emitStateChange(instance as HeadlessInstance)
       },
       noteStep: (instance, text) => { (instance as HeadlessInstance).steps.note(text, { url: this.stepUrl(instance as HeadlessInstance) }, this.now()) },
@@ -645,6 +656,26 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       },
       log: this.log,
       ...(options.recordingLimits ? { limits: options.recordingLimits } : {}),
+    })
+    this.films = new BrowserFilms<HeadlessInstance>({
+      now: () => this.now(),
+      every: (ms, run) => recordingClock.every(ms, run),
+      tap: (instance, onFrame, box) => this.liveView.tap(instance.id, FILM_TAP, onFrame, box),
+      untap: instance => this.liveView.untap(instance.id, FILM_TAP),
+      picture: async (instance, box) => {
+        const live = instance.live
+        if (!live || live.page.isClosed()) return null
+        // as the live view takes them, so that a page that did not change gives the same picture
+        const { image, width, height } = await pictureOfPage(live.page, box, BROWSER_LIVE_VIEW_LIMITS.quality)
+        return { data: image.toString('base64'), width, height, pageWidth: this.pageSizeOf(instance).width }
+      },
+      isHidden: instance => !!instance.takeover || !instance.live || instance.live.page.url() === 'about:blank',
+      name: instance => (instance.browserSession === DEFAULT_BROWSER_SESSION ? '' : instance.browserSession),
+      steps: instance => instance.steps.list(),
+      redact: text => this.accounts.redact(text),
+      dir: sessionId => join(this.sessionArtifactsDir(sessionId), 'film'),
+      openPage: options.openFilmPage ?? (async () => openFilmPage(await this.chromium.get(), this.log)),
+      log: this.log,
     })
     this.tracing = new BrowserTracing<HeadlessInstance>({
       now: () => this.now(),
@@ -733,7 +764,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     const open = this.livePages().filter(other => other !== instance)
     if (open.length < this.limits.livePages) return
     // A watched or recording page stays open
-    const idle = open.filter(other => other.live && !other.opening && other.busy === 0 && !this.liveView.isWatched(other.id) && !this.recordings.isRecording(other.id)).sort((a, b) => a.lastUsedAt - b.lastUsedAt)
+    const idle = open.filter(other => other.live && !other.opening && other.busy === 0 && !this.liveView.isWatched(other.id) && !this.recordings.isRecording(other.id) && !this.films.isFilmed(other.id)).sort((a, b) => a.lastUsedAt - b.lastUsedAt)
     for (const other of idle.slice(0, open.length - this.limits.livePages + 1)) {
       const where = whereFor(other.live?.page.url() || other.url)
       await this.park(other, 'limit')
@@ -758,7 +789,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   private closedUnusedOf(own: readonly HeadlessInstance[]): boolean {
     const unusedSince = this.now() - (this.options.parkAfterMs ?? PAGE_PARK_AFTER_MS)
     const oldest = own
-      .filter(instance => instance.busy === 0 && !instance.opening && instance.lastUsedAt <= unusedSince && !this.liveView.isWatched(instance.id) && !this.recordings.isRecording(instance.id))
+      .filter(instance => instance.busy === 0 && !instance.opening && instance.lastUsedAt <= unusedSince && !this.liveView.isWatched(instance.id) && !this.recordings.isRecording(instance.id) && !this.films.isFilmed(instance.id))
       .sort((a, b) => a.lastUsedAt - b.lastUsedAt)[0]
     if (!oldest) return false
     this.log.info(`[browser-host] browser closed for the limit id=${oldest.id} manual by=${oldest.openedBy?.sub || '-'}`)
@@ -868,6 +899,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     instance.busy++
     try {
       const live = await this.use(instance)
+      const chat = instance.boundSessionId ?? instance.ownerSessionId
+      if (this.films.isFilming(chat)) void this.films.join(chat, instance)
       await this.recheckSite(instance, live)
       return await unlessItHangs(work(live, instance), {
         ask: () => live.scripts.evaluate('1'),
@@ -1588,7 +1621,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     const parkAfter = this.options.parkAfterMs ?? PAGE_PARK_AFTER_MS
     for (const instance of this.instances.values()) {
       // A watched page stays open (RUN-14), and a recording one (RUN-18); it parks once nobody watches and it is idle
-      if (instance.live && !instance.opening && instance.busy === 0 && !this.liveView.isWatched(instance.id) && !this.recordings.isRecording(instance.id) && now - instance.lastUsedAt >= parkAfter) {
+      if (instance.live && !instance.opening && instance.busy === 0 && !this.liveView.isWatched(instance.id) && !this.recordings.isRecording(instance.id) && !this.films.isFilmed(instance.id) && now - instance.lastUsedAt >= parkAfter) {
         await this.park(instance, 'idle')
       }
     }
@@ -1610,6 +1643,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     this.accounts.forget(instance.id)
     // Its recording is kept as it is (RUN-18); a trace not stopped is not
     this.recordings.instanceGone(instance)
+    this.films.instanceGone(instance)
     instance.trace = null
     this.liveView.instanceGone(instance.id)
     this.cards.drop(instance, 'destroyed')
@@ -1681,6 +1715,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       }
       this.destroyInstance(instance.id)
     }
+    this.films.discard(sessionId)
     const dir = this.sessionArtifactsDir(sessionId)
     void Promise.all(discarding).then(() => {
       rmSync(dir, { recursive: true, force: true })
@@ -2553,6 +2588,15 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     return checked
   }
 
+  /** CWK-5: films the chat's browsers, also those that it opens later. */
+  async startFilm(sessionId: string): Promise<void> {
+    await this.films.start(sessionId, [...this.instances.values()].filter(instance => instance.live && (instance.boundSessionId ?? instance.ownerSessionId) === sessionId))
+  }
+
+  async finishFilm(sessionId: string, to: { folder: string; name: string; marks: readonly BrowserFilmMark[] }): Promise<BrowserFilm | null> {
+    return this.films.finish(sessionId, to)
+  }
+
   /**
    * The agent's recording commands on one of the session's browser sessions (RUN-18, the desktop's):
    * `start-video`, `video-chapter`, `stop-video`, `start-tracing`, `stop-tracing`. The file a stop
@@ -2568,7 +2612,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         if (!instance) throw new Error('No browser is open for this session.')
         const format = action.format === 'webm' ? 'webm' : 'gif'
         this.recordings.takeEndedForAgent(instance.id)
-        await this.recordings.start(instance, { format, by: 'agent', ...(action.name ? { name: action.name } : {}), ...(action.fps !== undefined ? { fps: action.fps } : {}), ...(action.width !== undefined ? { width: action.width } : {}), ...(action.height !== undefined ? { height: action.height } : {}), ...(action.app ? { app: action.app } : {}) })
+        await this.recordings.start(instance, { format, by: 'agent', ...(action.name ? { name: action.name } : {}), ...(action.fps !== undefined ? { fps: action.fps } : {}), ...(action.width !== undefined ? { width: action.width } : {}), ...(action.height !== undefined ? { height: action.height } : {}) })
         const paused = instance.takeover ? ' A person has this browser now: the recording starts when they give it back.' : ''
         return {
           text: format === 'gif'
@@ -2577,7 +2621,6 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         }
       }
       case 'stop': {
-        if (instance && !action.app && this.recordings.isTheApps(instance.id)) return { text: `The app records session "${name}" itself, so that people see what you do. The recording goes on: there is nothing to stop.` }
         const stopped = instance ? this.recordings.stop(instance, 'agent') : null
         if (!stopped) {
           const ended = instance ? this.recordings.takeEndedForAgent(instance.id) : null
@@ -2589,12 +2632,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
                 : `No recording is running in session "${name}": a person stopped your ${kind} in the Browser panel; it was saved to ${ended.summary.path} (${describeRecording(ended.summary)}).`,
             }
           }
-          if (ended) {
-            return {
-              text: `No recording is running in session "${name}". ${stoppedOnItsOwn(ended.summary, ended.reason, this.recordingLimits())}`,
-              ...(ended.summary.error ? {} : { artifact: { kind: 'recording' as const, path: ended.summary.path } }),
-            }
-          }
+          if (ended) return { text: `No recording is running in session "${name}". ${stoppedOnItsOwn(ended.summary, ended.reason, this.recordingLimits())}` }
           return { text: `No recording is running in session "${name}". Nothing was saved.` }
         }
         const summary = await stopped
@@ -2705,6 +2743,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     this.accounts.forget(id)
     // Its recording is kept as it is (RUN-18); a trace not stopped is not
     this.recordings.instanceGone(instance)
+    this.films.instanceGone(instance)
     instance.trace = null
     // Its watchers are told it closed, and its screencast stops with it (RUN-14)
     this.liveView.instanceGone(id)

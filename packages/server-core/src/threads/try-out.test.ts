@@ -24,16 +24,16 @@ import { readThreadsIndex, updateThreadsIndex, type ThreadRecord } from '@nexgil
 import type { RunStepName } from '@nexgile/shared/threads/run-steps'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import { TRY_OUT_KINDS, TRY_OUT_LIMITS, TRY_RESULTS, tryOutSchema } from '@nexgile/shared/threads/try-out'
-import { getProjectThreadsPath } from '@nexgile/shared/threads/storage'
 import type { StartWorkItemThreadRequest, WorkItemThreadInput } from '@nexgile/shared/threads/work-items'
 import { tryOutBrowsingOf } from '../browser/try-out-sessions'
+import type { BrowserFilmMark } from '../handlers/browser-pane-manager-interface'
 import type { TryOutChildInput, TryOutChildResult } from '../handlers/session-manager-interface'
 import { portAnswers } from './apps'
 import { ThreadGitHub } from './github'
 import { ThreadsService } from './service'
 import { Chats, GitHub, ProcessHost } from './threads.test-support'
 import { browserCommands, type TryOutBrowser } from './try-out'
-import { WorkItemThreadEvents, type WorkItemThreadStepsChanged, type WorkItemThreadTried } from './work-item-events'
+import { tryFilmsPath, WorkItemThreadEvents, type WorkItemThreadStepsChanged, type WorkItemThreadTried } from './work-item-events'
 import { ThreadWorktrees } from './worktrees'
 
 setDefaultTimeout(40_000)
@@ -55,8 +55,9 @@ const START = { start: 'exec node shop.js' }
 class Browser {
   readonly calls: string[] = []
   pages: string[] = []
-  recorded = 90
   refuse?: string
+  /** What each result was about, as the film was asked to mark it. */
+  marks: Array<readonly BrowserFilmMark[]> = []
   readonly typed = new Map<string, string>()
   readonly api: TryOutBrowser = {
     createForSessionAsync: async (sessionId: string) => {
@@ -69,15 +70,22 @@ class Browser {
       this.pages.push(await (await fetch(url)).text())
       return { url, title: '' }
     },
-    browserRecordingAsync: async (_sessionId, _name, action) => {
-      this.calls.push(action.op)
-      if (this.refuse === 'record') throw new Error('The recorder could not start')
-      if (action.op !== 'stop') return { text: 'started' }
-      if (this.refuse === 'keep') throw new Error('The recording is too large')
-      const path = join(dir, 'browser', 'rec.webm')
-      write(dir, 'browser/rec.webm', 'webm')
-      write(dir, 'browser/rec.webm.json', JSON.stringify({ durationMs: this.recorded * 1000 }))
-      return { text: 'saved', artifact: { kind: 'recording', path } }
+    startFilm: async () => {
+      this.calls.push('film')
+      if (this.refuse === 'film') throw new Error('The page went away')
+    },
+    finishFilm: async (_sessionId, { folder, name, marks }) => {
+      this.calls.push('cut')
+      this.marks.push(marks)
+      if (this.refuse === 'cut') throw new Error('The disk is full')
+      if (this.refuse === 'nothing seen') return null
+      const video = this.refuse === 'encode' ? {} : { video: { file: `${name}.webm`, seconds: 42, bytes: 4 } }
+      if (video.video) write(folder, video.video.file, 'webm')
+      return {
+        width: 1280, height: 720, ...video,
+        marks: marks.map((_, i) => ({ ...(video.video ? { second: i * 10 } : {}), picture: `${name}-${i + 1}.jpg` })),
+        steps: [{ second: 1, command: 'click', label: 'Click “Basket”' }, { second: 2, command: 'snapshot', label: 'Read the page' }],
+      }
     },
     destroyForSession: () => { this.calls.push('close') },
     redactBrowserSecretsAsync: async (_sessionId, text) => {
@@ -327,13 +335,21 @@ describe('the application is tried out', () => {
     expect(answer).toContain('all 3 lines hold')
     expect(answered).toBe(true)
     expect(browser.pages).toEqual(['<h1>Basket: 3</h1>'])
-    expect(browser.calls).toEqual(['open', 'navigate /', 'start', 'stop', 'close'])
+    expect(browser.calls).toEqual(['open', 'navigate /', 'film', 'cut', 'close'])
     expect(states()).toMatchObject({ build: 'done', tests: 'done', try: 'done', pull_request: 'running' })
     expect(step('try')).toMatchObject({ summary: 'Signed in and filled the basket.', numbers: { lines: 3, held: 3, findings: 0 } })
     const { tryOut } = thread().runSteps!
-    expect(tryOut).toMatchObject({ state: 'tried', kind: 'web', recording: { file: '1-1.webm', seconds: 90 }, sessionId: `try-${children}` })
-    expect(tryOut!.lines.map(line => [line.line, line.text, line.result, line.second])).toEqual([[1, INPUT.acceptance[0]!, 'holds', 0], [2, INPUT.acceptance[1]!, 'holds', 0], [3, INPUT.acceptance[2]!, 'holds', 0]])
-    expect(readFileSync(join(getProjectThreadsPath(root, slug()), 'try-outs', thread().id, '1-1.webm'), 'utf8')).toBe('webm')
+    expect(tryOut).toMatchObject({ state: 'tried', kind: 'web', film: { width: 1280, video: { file: '1-1.webm', seconds: 42 }, steps: [{ second: 1, did: 'click', what: 'Basket' }] }, sessionId: `try-${children}` })
+    expect(tryOut!.lines.map(line => [line.line, line.text, line.result, line.second])).toEqual([[1, INPUT.acceptance[0]!, 'holds', 0], [2, INPUT.acceptance[1]!, 'holds', 10], [3, INPUT.acceptance[2]!, 'holds', 20]])
+    expect(tryOut!.film!.pictures.slice(0, 3)).toEqual([{ line: 1, file: '1-1-1.jpg' }, { line: 2, file: '1-1-2.jpg' }, { line: 3, file: '1-1-3.jpg' }])
+    // each result is about the time from the first thing done for it until it was given
+    const marks = browser.marks[0]!
+    expect(marks.every(({ from, until }, i) => from > Date.now() - 60_000 && until >= from && (i === 0 || from >= marks[i - 1]!.until))).toBe(true)
+    const folder = tryFilmsPath(root, slug(), thread().id)
+    expect(readFileSync(join(folder, '1-1.webm'), 'utf8')).toBe('webm')
+    await settled()
+    // the platform hears of it with where its files are
+    expect(told.flatMap(entry => ('tried' in entry ? [entry.tried] : []))).toMatchObject([{ recordingSeconds: 42, film: { folder, video: { file: '1-1.webm' } } }])
     // Nothing is left of it: not the application, not the browser's leave
     expect(await portAnswers(basePort)).toBe(false)
     expect(await portAnswers(basePort + 1)).toBe(false)
@@ -382,18 +398,18 @@ describe('the application is tried out', () => {
     expect(await builder.tryIt()).toContain('report the step "build" first')
     await builder.build('3')
     expect(await builder.tryIt()).toContain('all 3 lines hold')
-    expect(thread().runSteps).toMatchObject({ tries: 2, sentBack: 1, tryOut: { recording: { file: '1-2.webm' } } })
+    expect(thread().runSteps).toMatchObject({ tries: 2, sentBack: 1, tryOut: { film: { video: { file: '1-2.webm' } } } })
     expect(states()).toMatchObject({ build: 'done', tests: 'done', try: 'done' })
     // The platform is told of each time once, before the report of the steps that rests on it
     await settled()
     const tries = told.flatMap(entry => ('tried' in entry ? [entry.tried] : []))
     expect(tries.map(tried => [tried.round, tried.time, tried.state, tried.lines.map(line => line.result)])).toEqual([[1, 1, 'tried', ['does_not_hold', 'holds', 'holds']], [1, 2, 'tried', ['holds', 'holds', 'holds']]])
-    for (const { workspaceId, projectId, ...data } of tries) {
+    for (const { workspaceId, projectId, film: _film, ...data } of tries) {
       expect([workspaceId, typeof projectId]).toEqual(['ws', 'string'])
       expect(runnerEventRejection({ id: crypto.randomUUID(), type: 'work_item_thread.tried', at: data.at, data })).toBeNull()
     }
-    // The recording before is gone
-    expect(existsSync(join(getProjectThreadsPath(root, slug()), 'try-outs', thread().id, '1-1.webm'))).toBe(false)
+    // The film before is gone
+    expect(existsSync(join(tryFilmsPath(root, slug(), thread().id), '1-1.webm'))).toBe(false)
   })
 
   it('goes back twice at most; then the run goes on and says what does not hold', async () => {
@@ -642,11 +658,11 @@ describe('when it cannot be started or tried', () => {
     }
   })
 
-  it('a try whose time is over keeps what was found, and one without a recording has no seconds', async () => {
+  it('a try whose time is over keeps what was found, and one without a film has no seconds', async () => {
     repository({ '.nexgile/start.json': START })
     await start()
     await builder.build()
-    browser.refuse = 'record'
+    browser.refuse = 'film'
     chats.tester = tester(async hands => {
       hands.use()
       await hands.say(1)
@@ -656,21 +672,37 @@ describe('when it cannot be started or tried', () => {
     expect(answer).toContain('1 of 3 lines hold')
     expect(thread().runSteps!.tryOut!.lines[1]!.sentence).toBe('The 15 minutes for it were over before this was tried.')
     expect(thread().runSteps!.tryOut!.lines[0]!.second).toBeUndefined()
-    expect(thread().runSteps!.tryOut!.recording).toBeUndefined()
+    expect(thread().runSteps!.tryOut!.film).toBeUndefined()
     expect(states().try).toBe('done')
   })
 
-  it('a recording that is lost at its end takes its seconds with it, and nothing else', async () => {
+  it.each(['cut', 'nothing seen'])('a film that is lost at its end (%s) takes its seconds with it, and nothing else', async refuse => {
     repository({ '.nexgile/start.json': START })
     await start()
     await builder.build()
-    browser.refuse = 'keep'
+    browser.refuse = refuse
     chats.tester = tester(hands => hands.all())
     expect(await builder.tryIt()).toContain('all 3 lines hold')
     const { tryOut } = thread().runSteps!
-    expect(tryOut!.recording).toBeUndefined()
+    expect(tryOut!.film).toBeUndefined()
     expect(tryOut!.lines.map(line => [line.result, line.second])).toEqual([['holds', undefined], ['holds', undefined], ['holds', undefined]])
     expect(browser.calls.at(-1)).toBe('close')
+  })
+
+  it('a film that could not be made leaves its pictures, and the run is not failed for it', async () => {
+    repository({ '.nexgile/start.json': START })
+    await start()
+    await builder.build()
+    browser.refuse = 'encode'
+    chats.tester = tester(hands => hands.all())
+    expect(await builder.tryIt()).toContain('all 3 lines hold')
+    const { tryOut } = thread().runSteps!
+    expect(tryOut!.film).toMatchObject({ pictures: [{ line: 1 }, { line: 2 }, { line: 3 }, ...tryOut!.extras.map((_, extra) => ({ extra }))] })
+    expect(tryOut!.film!.video).toBeUndefined()
+    expect(tryOut!.lines.map(line => line.second)).toEqual([undefined, undefined, undefined])
+    await settled()
+    expect(told.flatMap(entry => ('tried' in entry ? [entry.tried.recordingSeconds] : []))).toEqual([undefined])
+    expect(states()).toMatchObject({ try: 'done' })
   })
 
   it('somebody stops only the agent that tries: nothing it said is kept, and it is tried again before the run ends', async () => {
@@ -943,7 +975,7 @@ describe('with a second agent that checks (CWK-3)', () => {
 })
 
 describe('what has no pages', () => {
-  it('an API is asked with requests, without a recording', async () => {
+  it('an API is asked with requests, without a film', async () => {
     repository({ '.nexgile/start.json': { ...START, kind: 'api', path: '/env/HOME' } })
     await start()
     await builder.build()
@@ -1017,7 +1049,7 @@ describe('another round', () => {
     await builder.tryIt()
     expect(messages.at(-1)).toContain('<asked_for>\nShow the word Basket in blue.\n</asked_for>')
     expect(browser.pages.at(-1)).toContain('Basket: 7')
-    expect(thread().runSteps!.tryOut!.recording!.file).toBe('2-1.webm')
+    expect(thread().runSteps!.tryOut!.film!.video!.file).toBe('2-1.webm')
   })
 })
 
