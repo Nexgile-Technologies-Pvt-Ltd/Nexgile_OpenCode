@@ -20,9 +20,10 @@ describe('a value', () => {
     expect(shortValue(en, 'models.main', { model: 'large', connection: 'house', prices: {} })).toBe('large, over the connection house')
     expect(shortValue(en, 'connections.tools', { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp\u202E' } })).toBe('https://tools.example.com/mcp[U+202E]')
     expect(shortValue(en, 'models.main', { model: 'large', connection: 'house', next: [{}, {}] })).toBe('large, over the connection house, and 2 models that step in')
+    expect(shortValue(en, 'channels.teams', { name: 'Finance agents', agents: ['finance.helpdesk'] })).toBe('The bot “Finance agents”')
     // only its JSON says these
     for (const value of [{ places: {} }, [{ name: 'x' }]]) expect(shortValue(en, 'content', value)).toBeNull()
-    expect([shortValue(en, 'models.main', { model: 1 }), shortValue(en, 'connections.tools', {}), shortValue(en, 'connections.tools', { settings: {} })]).toEqual([null, null, null])
+    expect([shortValue(en, 'models.main', { model: 1 }), shortValue(en, 'connections.tools', {}), shortValue(en, 'connections.tools', { settings: {} }), shortValue(en, 'channels.teams', {})]).toEqual([null, null, null, null])
   })
   test('what went out of a list and what came in', () => {
     expect(listChanges({ before: ['a', 'b'], after: ['b', 'c'] })).toEqual({ added: ['c'], removed: ['a'] })

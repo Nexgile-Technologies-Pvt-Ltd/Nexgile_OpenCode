@@ -10,6 +10,7 @@ import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/quality'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
+import { channelsKind } from './channels.ts'
 import { connectionsKind, type ServerRules } from './connections.ts'
 import type { SettingOfPages } from './names.ts'
 
@@ -20,7 +21,7 @@ const WITHOUT_AREA: OfArea = {
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, checks, models, development }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development'>, clock: Pick<Clock, 'now'> = systemClock, rules?: ServerRules) {
+export function areaSettingKinds({ areas, checks, models, development, signIn }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn'>, clock: Pick<Clock, 'now'> = systemClock, rules?: ServerRules) {
   const kindOfCheck = (id: string): string | null => checks.find((server) => server.id === id)?.kind ?? null
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
@@ -51,6 +52,7 @@ export function areaSettingKinds({ areas, checks, models, development }: Pick<Se
       read: (_id, value) => readValue(budgetSchema, value),
       write: (value) => withoutMissing(value),
     }),
+    channels: channelsKind({ areas, signIn }, clock),
     checks: oneKind<AreaChecks>({
       console: { how: 'stricter', than: 'always', join: joinChecks },
       looser: looserChecks,

@@ -36,13 +36,44 @@ When a person has to approve something first, the bot says so once. The answer c
 
 Whom you are linked with stands on the page **Channels** of the Console, under **Your own links**. **Undo** ends it at once. From then on you get no answers there, also none that are on their way.
 
+## Set one up
+
+A channel is made in two places: in the chat program, where an administrator of the company registers the bot, and here, where the bot gets its agents. Both need each other's address, so begin with the chat program.
+
+| Chat program | What its administrator does |
+| --- | --- |
+| Microsoft Teams | [Teams, step by step](teams-channel.md) |
+
+Here it is a setting of the area, `channels.<program>`. It stands in the settings file, or an administrator of the area saves it in the Console ([settings that administrators change](area-settings.md)). A chat program that the file names stays with the file.
+
+```yaml
+areas:
+  finance:
+    features: [chat, channels]
+    channels:
+      teams:
+        appId: 0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f9
+        tenant: acme.onmicrosoft.com
+        name: Finance agents
+        agents: [finance.helpdesk, refunds.refund-agent]
+        secret: { file: /run/secrets/teams-bot }
+```
+
+| Field | What it says |
+| --- | --- |
+| `agents` | Who answers there: the package and the agent in it, up to 50. With more than one, the bot asks which one |
+| `inChannels` | `true`: also in channels that many people read, when somebody names the bot. Without it, only in chats |
+| `secret` and others | [Where the secret lies](secrets.md). Without it, the Runtime waits until an administrator gives the secret in the Console. It is stored encrypted, and nobody can read it back |
+
+The other fields belong to the chat program, and stand in its guide. When the bot becomes another one, or the channel is taken away, the secrets that were stored for it are deleted, and what waited for the bot of before is not sent.
+
 ## For administrators and operators
 
 The page **Channels** (`areas/<area>/channels`) shows each chat program of the area:
 
 | Column | Says |
 | --- | --- |
-| State | **Works**; **The login of the bot is refused**: the chat program does not take its password or token any more, and nobody gets an answer until it has a new one; **Does not answer**: the chat program is away, and what the bot has to say waits. The Runtime asks every five minutes, and learns it from each message too |
+| State | **Works**; **The login of the bot is refused**: the chat program does not take its password or token any more, and nobody gets an answer until it has a new one; **Does not answer**: the chat program is away, and what the bot has to say waits; **The secret of the bot is missing**: nobody has given one yet. The Runtime asks every five minutes, and learns it from each message too |
 | People linked | How many of the people with a role in the area have linked themselves |
 | Agents | Who answers there. An agent that is not active in the area stands there with "does not run here" |
 | Last message | When somebody last wrote to the bot |
@@ -92,13 +123,16 @@ The log names channels, areas, numbers and times, and never what somebody wrote.
 
 ## For whoever writes the next one
 
-A chat program is one small file behind the interface `Channel` ([`packages/agent-runtime/src/channels/channel.ts`](../../packages/agent-runtime/src/channels/channel.ts)): check an event, read it, answer, change a message, take and send files, open a chat with one person, and say who the bot is. `ChannelEvent.kind` says what somebody did: they wrote, changed or deleted a message, took a file, or put the bot somewhere. Whatever it cannot do ends with a `ChannelProblem`, whose code says whether to wait, to try again or to give up. `ChannelDesk` ([`desk.ts`](../../packages/agent-runtime/src/channels/desk.ts)) does the rest, for all of them.
+A chat program is one small file behind the interface `Channel` ([`packages/agent-runtime/src/channels/channel.ts`](../../packages/agent-runtime/src/channels/channel.ts)): check an event, read it, answer, change a message, take and send files, open a chat with one person, and say who the bot is. `ChannelEvent.kind` says what somebody did: they wrote, changed or deleted a message, took a file, or put the bot somewhere. Whatever it cannot do ends with a `ChannelProblem`, whose code says whether to wait, to try again or to give up. `ChannelDesk` ([`desk.ts`](../../packages/agent-runtime/src/channels/desk.ts)) does the rest, for all of them. What the settings say of it, and which secrets it has, is an entry of `PROGRAMS` in [`apps/agent-runtime/src/channel-programs.ts`](../../apps/agent-runtime/src/channel-programs.ts).
 
 | Route | What it does |
 | --- | --- |
 | `POST /api/v1/channels/<channel>/<area>` | Takes an event. It answers as soon as the event is written down |
 | `GET /channel-link` | The page behind the button of the bot |
 | `GET /api/v1/areas/<area>/channels` | The table of the page |
+| `GET`, `PUT /api/v1/areas/<area>/channels/<channel>` | How it is set up, and the change of it, with secrets in the same step |
+| `PUT`, `DELETE /api/v1/areas/<area>/channels/<channel>/secrets/<secret>` | Another secret, or none |
+| `GET /api/v1/areas/<area>/channels/<channel>/app-file` | The file that is installed in the chat program |
 | `POST /api/v1/areas/<area>/channels/<channel>/test` | The test message |
 | `GET`, `DELETE /api/v1/areas/<area>/channel-links` | Who is who, and the end of a link |
 | `GET`, `POST`, `DELETE /api/v1/areas/<area>/my-channel-links` | The same for the person who asks |

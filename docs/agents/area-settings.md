@@ -19,6 +19,7 @@ Without it nothing here holds: its pages and routes are not there, and the file 
 | Setting | What it is | In the Console | Second administrator | A run that has begun |
 | --- | --- | --- | --- | --- |
 | `budgets.<name>` | What the area, a package, an agent, each person or each access key [may use in a day, a week or a month](budgets.md). Only with the switch `budgets` | Any value | No | Is not stopped. What waits is looked at again |
+| `channels.<program>` | [A chat program in which agents answer](channels.md#set-one-up), `channels.teams`, without the secrets of its bot. Only with the switch `channels` | Beside the file: a chat program that the file names stays with the file | No. Whoever writes to a bot shows who they are first, whichever bot it is | Does not notice it |
 | `checks` | [Which servers of your company](company-checks.md) and [which services of your cloud](cloud-checks.md) are asked before something goes on, at which places, and what follows while one is away or when a service finds something. The server has to stand in the file | Only stricter than the file: one more server or place, and `stop` or `ask` in the place of `go_on` | To ask less than now | Gets the new value |
 | `confirmWithinDays` | So many days an entry of the business map stays in use while its owner is asked [whether it is still right](map-watch.md#what-a-change-means) | Any value | No | Gets the new value |
 | `connections.<name>` | [A service over HTTP](sign-ins.md#connect-a-service-on-a-page) (with the switch `connections`) or [an MCP server](mcp.md#a-connection-that-a-page-saves) (with `mcp`) that agents may use, without its secret | Beside the file: a name of the file stays with the file | To lead an existing one to another address, to let it sign in in another way, or to let tests reach it | Gets the new value |
@@ -31,7 +32,7 @@ Without it nothing here holds: its pages and routes are not there, and the file 
 
 Everything else stands in the file alone: who has which role, other kinds of connections, the place of a secret, folders, the switches of new parts, and the keys of the installation. A page cannot change it, and its route answers 403 `only_in_file`.
 
-A connection that is taken away here is gone at once, with the secret that was stored for it. When somebody makes one with the same name again, what held before counts too: with another address it needs a second administrator, so nobody leads agents elsewhere alone. The file says which addresses a page may name: `connectionHosts`, and `mcpServers` for MCP servers ([mcp.md](mcp.md#a-connection-that-a-page-saves)).
+A connection that is taken away here is gone at once, with the secret that was stored for it. When somebody makes one with the same name again, what held before counts too: with another address it needs a second administrator, so nobody leads agents elsewhere alone. The secrets of a bot are deleted with its channel too, and when the channel gets another bot. The file says which addresses a page may name: `connectionHosts`, and `mcpServers` for MCP servers ([mcp.md](mcp.md#a-connection-that-a-page-saves)).
 
 `locked` takes a setting away from the Console. `models` locks all models of the area, `models.main` only this one. The page shows it as fixed, and its route answers 403 `locked`. A change from before does not hold any more. It stays in the list and holds again when the name leaves `locked`.
 
@@ -53,7 +54,7 @@ A value that this version of the Runtime cannot use holds nowhere: a name from a
 - Where a second administrator is needed, the change waits as a proposal. It shows the differences. Nobody agrees to their own. Only one proposal waits for a setting at a time; whoever made it can take it back, and any other administrator can refuse it.
 - Each of these steps stands in the [record](record.md) of the area: `setting.changed`, `setting.proposed`, `setting.proposal_refused`, `setting.proposal_withdrawn`. The record has the digest of the value, and the list has the value.
 
-**No secret is ever stored here.** A value with the shape of a key or a password, or a field with such a name, is refused. Secrets belong to connections and are [stored encrypted](secrets.md).
+**No secret is ever stored here.** A value with the shape of a key or a password, or a field with such a name, is refused. Secrets belong to connections and to the bots of [channels](channels.md), and are [stored encrypted](secrets.md).
 
 Each row is sealed with the [encryption key](change-secrets.md#the-encryption-key) of the Runtime. Somebody who writes into the database by hand changes nothing: the row does not hold, and the log says `setting_not_ours`. `keys renew` seals the rows with a new key.
 

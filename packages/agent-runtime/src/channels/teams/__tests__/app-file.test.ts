@@ -18,6 +18,7 @@ describe('the app file', () => {
   test.each<[string, Partial<AppFile>]>([
     ['as it usually is', {}],
     ['with the sign-in of the company', { knowsPeople: true }],
+    ['with the permission for files', { at: new Date('2027-01-15T00:00:00Z') }],
     ['long names and other scripts', { name: 'Fragen & Antworten für die Buchhaltung 🙂🙂🙂 in Köln', company: 'Größte Gesellschaft für "alles" mit beschränkter Haftung 🙂' }],
   ])('%s: Microsoft’s own checker takes it', (_name, app) => {
     const files = filesOf(app)
@@ -34,6 +35,14 @@ describe('the app file', () => {
     expect(manifestOf(APP)).toMatchObject({ id: APP.appId.toLowerCase(), version: '1.20261228.755', name: { short: 'Finance agents' }, validDomains: ['agents.acme.test:8443'], bots: [{ botId: APP.appId.toLowerCase(), supportsFiles: true, scopes: ['personal', 'groupChat', 'team'] }] })
     expect(manifestOf(APP)).not.toHaveProperty('webApplicationInfo')
     expect(manifestOf({ ...APP, knowsPeople: true })).toHaveProperty('webApplicationInfo', { id: APP.appId.toLowerCase(), resource: `api://botid-${APP.appId.toLowerCase()}` })
+  })
+
+  test('asks for the permission for files from the day on which Teams takes it, and not a minute earlier', () => {
+    const [id, until] = [APP.appId.toLowerCase(), new Date('2027-01-14T23:59:59Z')]
+    for (const knowsPeople of [false, true]) expect(manifestOf({ ...APP, at: until, knowsPeople })).not.toHaveProperty('authorization')
+    const at = new Date('2027-01-15T00:00:00Z')
+    expect(manifestOf({ ...APP, at })).toMatchObject({ webApplicationInfo: { id }, authorization: { permissions: { resourceSpecific: [{ name: 'File.ReadWriteSelected.User', type: 'Application' }] } } })
+    expect(manifestOf({ ...APP, at, knowsPeople: true })).toHaveProperty('webApplicationInfo.resource', `api://botid-${id}`)
   })
 
   test('the pictures: 192 by 192 on the colour of the company, and 32 by 32 in white alone on nothing', () => {

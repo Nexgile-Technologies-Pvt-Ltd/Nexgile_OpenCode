@@ -28,6 +28,13 @@ export async function setChannels(tx: AreaTx, kinds: readonly string[], at: Date
   await sql`update channels set gone_at = ${at} where area_id = ${tx.area} and gone_at is null and kind not in (select jsonb_array_elements_text(${JSON.stringify(kinds)}::text::jsonb))`
 }
 
+/** The same for one of them, that somebody has set up with another bot or taken away. What was known of the bot of before is asked anew. */
+export async function setChannel(tx: AreaTx, kind: string, isThere: boolean, at: Date): Promise<void> {
+  const sql = sqlOf(tx)
+  if (isThere) await sql`insert into channels (area_id, kind, state_at) values (${tx.area}, ${kind}, ${at}) on conflict (area_id, kind) do update set gone_at = null, state = 'not_tried', state_at = ${at}, bot = null, place = null`
+  else await sql`update channels set gone_at = ${at} where area_id = ${tx.area} and kind = ${kind} and gone_at is null`
+}
+
 export async function listChannels(tx: AreaTx): Promise<Array<ChannelRow & { linked: number; people: number }>> {
   return all(await sqlOf(tx)<ChannelRow & { linked: number; people: number }>`
     select c.kind, c.state, c.state_at as "stateAt", c.bot, c.place, c.refused, c.refused_at as "refusedAt", c.last_at as "lastAt",

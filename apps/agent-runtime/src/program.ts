@@ -58,6 +58,7 @@ import { cleaning } from './cleaning.ts'
 import { createFiles } from './files-part.ts'
 import { alsoTo, errorWords, jsonLog, type Log } from './log.ts'
 import { McpServers } from './mcp-servers.ts'
+import { SavedChannels } from './saved-channels.ts'
 import { SavedConnections } from './saved-connections.ts'
 import { createModels, createModelTests, openOutside, type Environment } from './models-part.ts'
 import { objectsOf } from './objects-part.ts'
@@ -419,7 +420,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const signs = new SignsOfLife({ store, clock, models, stops, content, releasesOf: (area) => releases.activeReleases(area), log })
     const { quality, part: qualityPart } = createQuality({ settings, areaSettings, store, record, releases, stops, content, models, files, programId, clock, log }, options.qualityTimes)
     const { conversations, part: conversationsPart } = createConversations({ settings, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, log, runtime: () => runtime })
-    const { part: channelsPart, channels } = createChannels({ settings, store, talks: talksIn(settings, conversations, files), clock, log }, options.channels)
+    const { part: channelsPart, channels } = createChannels({ settings, areaSettings, store, secrets, network, talks: talksIn(settings, conversations, files), clock, machineClock, log }, options.channels)
     const { part: programsPart, programs } = createPrograms({ settings, store, record, secrets, network: options.callsWith ? { ...network, fetch: options.callsWith } : network, clock, log, runtime: () => runtime })
     const identities = new Identities({ store, clock, switches })
     const { origin, path } = settings.address
@@ -437,8 +438,9 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       },
     })
     const savedConnections = new SavedConnections({ now: connectionsNow, store, desk: settingsDesk, secrets, kept: keptSecrets, clock })
+    const savedChannels = new SavedChannels({ settings, areaSettings, store, desk: settingsDesk, secrets, channels, clock })
     const mcpServers = new McpServers({ settings, now: connectionsNow, rules, connectors, desk: settingsDesk, secrets, kept: keptSecrets, people: personAccess, fetch: network.fetch, clock, log })
-    const runtime: Runtime = { settings, areaSettings, settingsDesk, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => (await releases.active(area, name))?.workflows[workflow]?.kept?.[of] ?? null }), code, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, savedConnections, personAccess, areaAccess, readyConnections, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, modelTests, companyChecks, files, starts, eventDoor, appAsker, appEventDoor, appEvents, workflows, workers, door, budgets, quality, conversations, live, streams: new EventStreams({ store, clock, log }, options.streamTimes), channels, programs, search, bases: knowledge.bases, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
+    const runtime: Runtime = { settings, areaSettings, settingsDesk, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => (await releases.active(area, name))?.workflows[workflow]?.kept?.[of] ?? null }), code, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, savedChannels, savedConnections, personAccess, areaAccess, readyConnections, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, modelTests, companyChecks, files, starts, eventDoor, appAsker, appEventDoor, appEvents, workflows, workers, door, budgets, quality, conversations, live, streams: new EventStreams({ store, clock, log }, options.streamTimes), channels, programs, search, bases: knowledge.bases, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

@@ -71,9 +71,9 @@ const DE: Words = {
 /** What a person has chosen as a name is not read as Markdown, and calls nobody. */
 const plain = (value: string): string => value.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/[\\`*_{}[\]()<>#+\-.!|~@]/g, '\\$&')
 
-/** A message that says nothing but this ends the answer that is on its way. */
+/** A message that says nothing but this ends the answer that is on its way. In some chat programs people write such a word as `/stop`. */
 const STOP_WORDS: ReadonlySet<string> = new Set(['stop', 'cancel', 'stopp', 'stoppen', 'halt', 'abbrechen', 'abbruch'])
-export const isStop = (text: string): boolean => STOP_WORDS.has(text.trim().toLowerCase().replace(/[.!]+$/, ''))
+export const isStop = (text: string): boolean => STOP_WORDS.has(text.trim().toLowerCase().replace(/^\/|[.!]+$/g, ''))
 
 export function say(language: Language, word: keyof Words, values: Record<string, string> = {}): string {
   return (language === 'de' ? DE : EN)[word].replace(/\{(\w+)\}/g, (all, name: string) => (Object.hasOwn(values, name) ? plain(values[name]!) : all))

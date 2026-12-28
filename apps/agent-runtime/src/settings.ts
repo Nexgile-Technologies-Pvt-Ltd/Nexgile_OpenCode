@@ -26,6 +26,7 @@ import { STUDIO_LINK_TAKES, type StudioLinkTakes } from '@nexgile/agent-spec/stu
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
 import { isSettingName, SETTINGS_OF_PAGES } from './area-settings/names.ts'
+import { channelProblems, type ChannelSettings, channelsSchema, programOf } from './channel-programs.ts'
 import { cloudChecks, cloudServer, nemoCheck } from './cloud-check-settings.ts'
 import { checkSwitches, connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
@@ -75,6 +76,8 @@ export interface AreaSettings {
   connectionHosts: string[]
   /** Which MCP servers an administrator may add on a page. */
   mcpServers: McpServersSettings
+  /** The chat programs in which its agents answer, by their names. They work where the feature `channels` is on. */
+  channels: Readonly<Record<string, ChannelSettings>>
   /** With which secret other systems sign the events that start its workflows. */
   events: EventSecrets[]
   /** With which keys its workflows make a hash that nobody else can make, by the names that packages use. */
@@ -581,6 +584,7 @@ function schemas({ folder, env }: SettingsSource) {
     connections: connectionsSchema,
     connectionHosts: z.array(host).max(200).nullish().transform((v) => v ?? []),
     mcpServers,
+    channels: channelsSchema,
     events: eventsSchema,
     hashKeys: hashKeysSchema,
     releasesFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
@@ -812,6 +816,7 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
       }),
       ...Object.entries(isGroup(area.events) ? area.events : {}).flatMap(([trigger, event]) => ['secret', 'oldSecret'].map((field) => ({ path: ['events', trigger, field], place: isGroup(event) ? event[field] : null }))),
       ...Object.entries(isGroup(area.hashKeys) ? area.hashKeys : {}).map(([name, place]) => ({ path: ['hashKeys', name], place })),
+      ...Object.entries(isGroup(area.channels) ? area.channels : {}).flatMap(([kind, channel]) => Object.keys(programOf(kind)?.secrets ?? {}).map((name) => ({ path: ['channels', kind, name], place: isGroup(channel) ? channel[name] : null }))),
     ]
     for (const { path, place } of places) needsKeyService(['areas', id, ...path], place)
     const topics = isGroup(area.content) ? area.content.topics : undefined
@@ -856,6 +861,17 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
       const part = features.includes('models') ? null : partOfRole(models.connections, chosen, { isFile: true })
       if (part) problem(at(part.path), `${part.message}, which is off in this area. Write "features: [models]" in "areas.${id}" to switch it on`)
       for (const { path, message } of labelProblems(models.connections, chosen, modelLabels)) problem(at(path), message)
+    }
+  }
+}
+
+/** An agent answers in a chat program with a conversation, so both parts have to be there. */
+function checkChannels({ areas = [], signIn, development }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  for (const { id, features, forTests, channels } of areas) {
+    const missing = (['channels', 'chat'] as const).filter((feature) => !features.includes(feature))
+    for (const [kind, settings] of Object.entries(channels)) {
+      if (missing.length > 0) problem(['areas', id, 'channels', kind], `needs ${missing.map((feature) => `"${feature}"`).join(' and ')} under "features" of the area`)
+      for (const { path, message } of channelProblems(kind, settings, { issuer: signIn?.issuer ?? null, forTests: forTests || Boolean(development) })) problem(['areas', id, 'channels', kind, ...path], message)
     }
   }
 }
@@ -931,6 +947,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   checkDevelopment(given, settings, problem)
   checkStudio(settings, problem)
   checkModels(settings, problem)
+  checkChannels(settings, problem)
   if (problems.length === 0 && settings.record.copies && placeOf(settings.record.copies) === placeOf(settings.objects)) {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }

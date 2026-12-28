@@ -209,7 +209,7 @@ describe('an answer grows', () => {
 })
 
 describe('Stop', () => {
-  test.each(['stop', ' Stop. ', 'STOPP', 'abbrechen'])('"%s" ends the answer that is on its way, and what is there stays', async (word) => {
+  test.each(['stop', ' Stop. ', 'STOPP', 'abbrechen', '/stop'])('"%s" ends the answer that is on its way, and what is there stays', async (word) => {
     await w.link('ada')
     await w.write({ text: 'Was it paid?' })
     w.talks.now(HALF)

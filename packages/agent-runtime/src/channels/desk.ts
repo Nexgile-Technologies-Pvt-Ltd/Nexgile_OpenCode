@@ -245,13 +245,20 @@ export class ChannelDesk {
 
   /** Asks each chat program who the bot is there. So the page says whether its login holds, also before somebody writes. */
   async lookAtBots(): Promise<void> {
-    await Promise.all([...this.deps.channels].flatMap(([areaId, channels]) => channels.map(async ({ channel }) => {
-      const seen = await channel.about().then((about) => ({ state: 'works' as const, ...about }), (error: unknown) => ({ state: error instanceof ChannelProblem && error.code === 'login' ? 'login' as const : 'away' as const }))
-      const at = this.deps.clock.now()
-      await this.deps.store.inArea(areaId, async (tx) => {
-        if ((await noteChannelState(tx, channel.kind, seen, at)) && seen.state === 'works') await hurryChannelMessages(tx, channel.kind, at)
-      }, 'channels.look').catch((error: unknown) => this.deps.log.warn('channels.not_looked_at', { area: areaId, channel: channel.kind, error: nameOf(error) }))
-    })))
+    await Promise.all([...this.deps.channels].flatMap(([areaId, channels]) => channels.map(({ channel }) => this.lookAtBot(areaId, channel.kind))))
+  }
+
+  /** The same for one of them, after somebody has set it up or given it another secret. */
+  async lookAtBot(areaId: string, kind: string): Promise<void> {
+    const of = this.of(areaId, kind)
+    if (!of) return
+    const seen = await of.channel.about().then((about) => ({ state: 'works' as const, ...about }), (error: unknown) => ({ state: error instanceof ChannelProblem && error.code === 'login' ? 'login' as const : 'away' as const }))
+    // it has become another bot in the meantime
+    if (this.of(areaId, kind)?.channel !== of.channel) return
+    const at = this.deps.clock.now()
+    await this.deps.store.inArea(areaId, async (tx) => {
+      if ((await noteChannelState(tx, kind, seen, at)) && seen.state === 'works') await hurryChannelMessages(tx, kind, at)
+    }, 'channels.look').catch((error: unknown) => this.deps.log.warn('channels.not_looked_at', { area: areaId, channel: kind, error: nameOf(error) }))
   }
 
   // ── one event ──────────────────────────────────────────────────────────────
@@ -462,12 +469,15 @@ export class ChannelDesk {
       files: channel.file ? event.files.map(({ name, type, size, ref }) => ({ name, type, size, bytes: () => channel.file!(ref) })) : [],
     })
     // the chat program does not give what they have sent
+    let notRead: string | null = null
     const taken = await asks.catch((error: unknown) => {
-      if (isForGood(error, row)) return { kind: 'refused' as const, message: say(event.language, 'file_not_read') }
-      throw error
+      if (!isForGood(error, row)) throw error
+      notRead = (error as ChannelProblem).word
+      return { kind: 'refused' as const, message: say(event.language, 'file_not_read') }
     })
     const now = clock.now()
     await this.write(areaId, async (tx) => {
+      if (notRead !== null) await addTrouble(tx, { code: 'channel.file_not_read', about: { channel: row.kind, code: notRead }, message: `A file that somebody sent in the channel "${channel.title}" could not be read (${notRead}).${notRead === 'no_certificate' ? ' The bot needs a certificate for files: an administrator of the area gives it under "Channels".' : ''}`, at: now })
       if (choice !== undefined) await endChannelEvent(tx, choice, { result: 'chosen', channelPersonId: outside.id, at: now })
       if (taken.kind === 'refused') return this.end(tx, areaId, at, 'refused', [{ place: event.place.id, message: { text: taken.message } }], { needsRole: true })
       await putChannelTalk(tx, { kind: row.kind, place: event.place.id, channelPersonId: outside.id, agent: agent.id, conversation: taken.conversation, at: now })
@@ -609,6 +619,11 @@ export class ChannelDesk {
   /** What an area has. Null: channels are switched off there. */
   inArea(areaId: string): readonly ChannelOfArea[] | null {
     return this.deps.channels.get(areaId) ?? null
+  }
+
+  /** Those that can answer in a channel of this area. */
+  agentsIn(areaId: string): Promise<TalkAgent[]> {
+    return this.deps.talks.agents(areaId, null)
   }
 
   /** The agents of a channel, as the page shows them. Null as a title: no such agent is active in the area, or nobody may talk with it. */

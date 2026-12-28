@@ -11,6 +11,7 @@ export type Difference = Proposal['differences'][number]
 /** `{{key}}` is what stands behind the dot: `main` of `models.main`. */
 const NAMES: Readonly<Record<string, TextKey>> = {
   budgets: 'setting.budgets',
+  channels: 'setting.channels',
   checks: 'setting.checks',
   confirmWithinDays: 'setting.confirmWithinDays',
   connections: 'setting.connections',
@@ -46,6 +47,10 @@ export function shortValue(texts: Texts, name: string, value: unknown): string |
     if (typeof model !== 'string' || typeof connection !== 'string') return null
     const others = Array.isArray(next) ? next.length : 0
     return [t('changes.value.model', { model: visible(model), connection: visible(connection) }), others > 0 && t('changes.value.models', { count: others })].filter(Boolean).join(', ')
+  }
+  if (name.startsWith('channels.')) {
+    const { name: bot } = value as { name?: unknown }
+    if (typeof bot === 'string') return t('changes.value.channel', { bot: visible(bot) })
   }
   if (name.startsWith('connections.')) {
     const { url } = (value as { settings?: { url?: unknown } }).settings ?? {}

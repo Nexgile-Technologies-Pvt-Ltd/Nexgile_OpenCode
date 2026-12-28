@@ -8,6 +8,12 @@ import { zipSync } from 'fflate'
 const VERSION = '1.31'
 const SCHEMAS = `https://developer.microsoft.com/en-us/json-schemas/teams/v${VERSION}`
 const SCOPES = ['personal', 'groupChat', 'team']
+/**
+ * From then on Teams takes this permission, which a bot needs for files from March 2027 on. "If your manifest includes either permission" earlier,
+ * "users can't install your app": https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/bots-filesv4 (read on 28 December 2026)
+ */
+const FILES_FROM = new Date('2027-01-15')
+const FILES = { permissions: { resourceSpecific: [{ name: 'File.ReadWriteSelected.User', type: 'Application' }] } }
 
 export interface AppFile {
   appId: string
@@ -50,7 +56,8 @@ export function manifestOf({ appId, name, company, colour, address, knowsPeople,
     // whether the bot answers in a channel is a setting here, and needs no other file
     bots: [{ botId: appId.toLowerCase(), scopes: SCOPES, supportsFiles: true, isNotificationOnly: false, commandLists: [{ scopes: SCOPES, commands: [{ title: 'stop', description: en.stop }] }] }],
     validDomains: [new URL(address).host],
-    ...(knowsPeople && { webApplicationInfo: { id: appId.toLowerCase(), resource: `api://botid-${appId.toLowerCase()}` } }),
+    ...((knowsPeople || at >= FILES_FROM) && { webApplicationInfo: { id: appId.toLowerCase(), ...(knowsPeople && { resource: `api://botid-${appId.toLowerCase()}` }) } }),
+    ...(at >= FILES_FROM && { authorization: FILES }),
   }
 }
 

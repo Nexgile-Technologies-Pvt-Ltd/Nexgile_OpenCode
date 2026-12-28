@@ -8,6 +8,7 @@ import { areaAccountRoutes } from './area-accounts.ts'
 import { areaSettingRoutes } from './area-settings.ts'
 import { boxRoutes } from './box.ts'
 import { budgetRoutes } from './budgets.ts'
+import { channelSettingRoutes } from './channel-settings.ts'
 import { channelRoutes } from './channels.ts'
 import { checkRoutes } from './checks.ts'
 import { connectRoutes } from './connect.ts'
@@ -59,6 +60,7 @@ export const ROUTES: readonly Route[] = [
   ...areaAccountRoutes,
   ...connectRoutes,
   ...channelRoutes,
+  ...channelSettingRoutes,
   ...peopleRoutes,
   ...accessKeyRoutes,
   ...identityRoutes,

@@ -63,6 +63,10 @@ describe('the settings file', () => {
 describe('the kinds', () => {
   const samples: Record<keyof typeof SETTINGS_OF_PAGES, Json[]> = {
     budgets: [{ for: 'area', per: 'day', money: '20.00', atEnd: 'wait' }, { for: 'agent', package: 'help-desk', agent: 'clerk', per: 'month', tokens: 1_000_000, atEnd: 'refuse' }, { for: 'person', per: 'week', runs: 1, atEnd: 'warn' }],
+    channels: [
+      { appId: '0f1e2d3c-4b5a-4968-8776-655443322110', tenant: 'acme.onmicrosoft.com', name: 'Finance agents', agents: ['help-desk.clerk'] },
+      { appId: '0f1e2d3c-4b5a-4968-8776-655443322110', tenant: '99887766-5544-4332-8110-ffeeddccbbaa', name: 'Finanz-Agenten', agents: ['help-desk.clerk', 'refunds.helpdesk'], inChannels: true, company: 'Acme', colour: '#123abc' },
+    ],
     checks: [{}, { 'export-control': null, prices: { away: 'ask' } }, { 'export-control': { places: ['to_system', 'input'], away: 'go_on' } }],
     confirmWithinDays: [1, 365],
     connections: [
@@ -78,17 +82,18 @@ describe('the kinds', () => {
   }
   test('what is written is read again as the same, for each of them', () => {
     const all = kinds()
+    const keyOf = (name: string) => (name === 'channels' ? 'teams' : 'main')
     for (const [name, values] of Object.entries(samples) as Array<[keyof typeof samples, Json[]]>) {
       const { read: take, write } = all[name] as { read(area: string, value: Json, key: string | null): { ok: true; value: any } | { ok: false }; write(value: any): Json }
       for (const value of values) {
-        const first = take('finance', value, 'main')
+        const first = take('finance', value, keyOf(name))
         if (!first.ok) throw new Error(`${name}: ${JSON.stringify(first)}`)
         const written = write(first.value)
-        expect(take('finance', JSON.parse(JSON.stringify(written)) as Json, 'main')).toEqual(first)
+        expect(take('finance', JSON.parse(JSON.stringify(written)) as Json, keyOf(name))).toEqual(first)
       }
       // and what the settings file says is a value of its kind
       const file = all[name].ofFile('finance') as object
-      for (const one of SETTINGS_OF_PAGES[name] === 'many' ? Object.values(file) : [file]) expect(take('finance', write(one), 'main')).toEqual({ ok: true, value: one })
+      for (const one of SETTINGS_OF_PAGES[name] === 'many' ? Object.values(file) : [file]) expect(take('finance', write(one), keyOf(name))).toEqual({ ok: true, value: one })
     }
   })
 

@@ -1056,7 +1056,7 @@ export interface ApiRoutes {
       channels: Array<{
         channel: string
         title: string
-        state: "not_tried" | "works" | "login" | "away"
+        state: "no_secret" | "not_tried" | "works" | "login" | "away"
         stateAt: string
         bot: string | null
         place: string | null
@@ -1070,6 +1070,10 @@ export interface ApiRoutes {
         lastAt: string | null
         refused: number
         refusedAt: string | null
+      }>
+      others: Array<{
+        channel: string
+        title: string
       }>
     }
   }
@@ -1177,6 +1181,96 @@ export interface ApiRoutes {
       area: string
       link: string
     }
+    body: undefined
+    answer: unknown
+  }
+  /** How a chat program is set up, or what is needed to set it up. No secret is in the answer. */
+  'channels.get': {
+    params: {
+      area: string
+      channel: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      channel: string
+      title: string
+      from: "file" | "page" | null
+      change: number | null
+      settings: Record<string, unknown> | null
+      secrets: Array<{
+        name: string
+        state: "kept" | "missing" | "elsewhere"
+        changedBy: {
+          id: string
+          name: string | null
+        } | null
+        changedAt: string | null
+        until: string | null
+      }>
+      isReady: boolean
+      address: string
+      reach: "seen" | "open" | "not_encrypted" | "inside" | "unknown"
+      canKnowPeople: boolean
+      hasAppFile: boolean
+      agents: Array<{
+        id: string
+        title: string
+      }>
+      canChange: boolean
+      timeZone: string
+    }
+  }
+  /** Sets up a chat program, or changes how it is set up, with the secrets of its bot in the same step. A secret that cannot be right is not taken. With another bot, the secrets of the one before are deleted. The answer comes when the chat program was asked whether it takes the bot. */
+  'channels.save': {
+    params: {
+      area: string
+      channel: string
+    }
+    query: undefined
+    body: {
+      settings: Record<string, unknown>
+      secrets?: Record<string, string>
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+    }
+  }
+  /** Gives the bot of a chat program a secret, or another one in its place. The chat program is asked at once whether it takes it. Nobody can read it back. */
+  'channels.put_secret': {
+    params: {
+      area: string
+      channel: string
+      secret: string
+    }
+    query: undefined
+    body: {
+      value: string
+    }
+    answer: null
+  }
+  /** The Runtime forgets a secret of the bot. Without one that it needs, no answer goes out until there is another. */
+  'channels.remove_secret': {
+    params: {
+      area: string
+      channel: string
+      secret: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** The file that the administrator of the chat program installs there, with the name and the colour of the bot and the address of this Runtime. There is no secret in it. */
+  'channels.app_file': {
+    params: {
+      area: string
+      channel: string
+    }
+    query: undefined
     body: undefined
     answer: unknown
   }
@@ -9834,6 +9928,11 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'my_channel_links.claim': { method: 'POST', path: '/api/v1/areas/{area}/my-channel-links', roles: ['*'] },
   'my_channel_links.undo': { method: 'DELETE', path: '/api/v1/areas/{area}/my-channel-links/{link}', roles: ['*'] },
   'my_channel_links.page': { method: 'GET', path: '/channel-link', roles: null },
+  'channels.get': { method: 'GET', path: '/api/v1/areas/{area}/channels/{channel}', roles: ['administrator', 'auditor'] },
+  'channels.save': { method: 'PUT', path: '/api/v1/areas/{area}/channels/{channel}', roles: ['administrator'] },
+  'channels.put_secret': { method: 'PUT', path: '/api/v1/areas/{area}/channels/{channel}/secrets/{secret}', roles: ['administrator'] },
+  'channels.remove_secret': { method: 'DELETE', path: '/api/v1/areas/{area}/channels/{channel}/secrets/{secret}', roles: ['administrator'] },
+  'channels.app_file': { method: 'GET', path: '/api/v1/areas/{area}/channels/{channel}/app-file', roles: ['administrator'] },
   'people.list': { method: 'GET', path: '/api/v1/areas/{area}/people', roles: ['administrator', 'auditor'] },
   'people.find': { method: 'GET', path: '/api/v1/areas/{area}/find-person', roles: ['administrator'] },
   'people.give_role': { method: 'PUT', path: '/api/v1/areas/{area}/people/{person}/roles/{role}', roles: ['administrator'] },

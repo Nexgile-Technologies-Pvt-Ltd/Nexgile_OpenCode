@@ -23,7 +23,7 @@ import { recordedRun } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
 import { activeLetters, keep } from './letters.ts'
 import { ordersIn } from './orders.ts'
-import { seenThere } from './made-up-channels.ts'
+import { seenThere, TEAMS, teamsThere } from './made-up-channels.ts'
 import { failedTestRun } from './test-runs.ts'
 import { HOOK, hookIn, sentCall } from './webhook-things.ts'
 import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
@@ -368,6 +368,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // nobody has signed this event
   'channels.take': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/channels/chat/finance', body: new Blob(['{}'], { type: 'application/json' }) }) },
   'channels.list': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/channels') },
+  'channels.get': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/channels/teams') },
+  // `channel-settings.integration.ts` saves some. Here, somebody else was faster
+  'channels.save': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: await teamsThere(program), body: { settings: TEAMS, replaces: 999_999, reason: 'We work in Teams' } }) },
+  'channels.put_secret': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `${await teamsThere(program)}/secrets/secret`, body: { value: 'a-made-up-secret' } }) },
+  'channels.remove_secret': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `${await teamsThere(program)}/secrets/secret` }) },
+  'channels.app_file': { who: ['administrator'], status: 200, request: async (program) => ({ path: `${await teamsThere(program)}/app-file` }) },
   'channels.test': { who: ['administrator', 'operator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/channels/chat/test', body: { language: 'en' } }) },
   'channel_links.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/channel-links?state=linked&search=mia&limit=2') },
   'channel_links.undo': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/channel-links/${await seenThere(program, { person: (await anybody(program)).id })}` }) },
