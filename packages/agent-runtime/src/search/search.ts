@@ -87,7 +87,7 @@ export interface DocumentSearchParts {
   clock: Clock
   models: VectorModels
   /** What of a text may go to a model over the network, by the rules of the area. Null: nothing of it. */
-  forVendor(areaId: string, text: string): Promise<string | null>
+  forVendor(areaId: string, text: string, model: VectorModel): Promise<string | null>
   /** Hears why a search went without the meaning, for the log. Never a word of the question. */
   onWithout?(areaId: string, why: WithoutMeaning, details: string): void
   /** Tests: as if pgvector was not there. */
@@ -173,7 +173,7 @@ export class DocumentSearch {
   private async vectorOf(areaId: string, model: VectorModel, question: string, signal?: AbortSignal): Promise<{ vector: Float32Array } | { without: 'away' | 'late' | 'kept' | 'no_vector'; why: string }> {
     let text: string | null = question
     try {
-      if (!model.isHere) text = await this.parts.forVendor(areaId, question)
+      if (!model.isHere) text = await this.parts.forVendor(areaId, question, model)
     } catch (err) {
       if (!(err instanceof VectorProblem)) throw err
       return { without: 'away', why: err.message }

@@ -36,7 +36,7 @@ import { labelOf } from './meaning/labels.ts'
 import { OUTSIDE_PLACES, PATHS_MAX, type ContentHit } from './kinds.ts'
 import { findOwn, type OwnHit, type OwnRule, OwnWork } from './own-rules.ts'
 import { lookForOrders } from './orders.ts'
-import type { OutsideCheck, OutsideCheckAnswer } from './outside-checks.ts'
+import type { OutsideCheck, OutsideCheckAnswer, OutsideCheckRequest } from './outside-checks.ts'
 import type { ContentPolicy } from './policy.ts'
 import { type Reading, read, readingOf } from './reading.ts'
 import { Readable } from './readable.ts'
@@ -342,7 +342,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
     let refusedBy: ContentAnswer['refusedBy']
     for (const other of request.isBeginning ? [] : outside) {
       if (!other.places.has(place) || texts.length === 0 || ((request.onlyOwn || request.forPerson) && !other.isOwn) || other.isFor?.(areaId, place) === false) continue
-      const answer = await ask(other, { areaId, place, texts, signal })
+      const answer = await ask(other, { areaId, place, texts, modelLabels: request.modelLabels ?? [], signal })
       if (answer === null) {
         failed('outside_check_failed', other.name, '')
         continue
@@ -449,7 +449,7 @@ function isPicture(node: { [key: string]: Json }): boolean {
 }
 
 /** The answer of an outside check, or null when it failed or took too long. */
-async function ask(other: OutsideCheck, request: { areaId: string; place: ContentPlace; texts: readonly string[]; signal: AbortSignal | undefined }): Promise<OutsideCheckAnswer | null> {
+async function ask(other: OutsideCheck, request: Omit<OutsideCheckRequest, 'signal'> & { signal: AbortSignal | undefined }): Promise<OutsideCheckAnswer | null> {
   // it may have been stopped before this line: then no event comes any more
   request.signal?.throwIfAborted()
   const over = new AbortController()

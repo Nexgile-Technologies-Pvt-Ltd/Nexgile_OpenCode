@@ -16,6 +16,7 @@ import type { PostgresLedger } from '@nexgile/agent-runtime/ledger'
 import type { PageDesk } from '@nexgile/agent-runtime/knowledge'
 import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
+import type { ModelTests } from '@nexgile/agent-runtime/models'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -101,6 +102,8 @@ export interface Runtime {
   readonly network: Network
   /** The models that the settings give each area. */
   readonly models: ModelClient
+  /** Whether each model of a list can do the work, before anybody needs it. */
+  readonly modelTests: ModelTests
   /** What people and programs hand in to begin a run with. */
   readonly files: FileDesk
   /** The only way in which a run begins, unless a step of another run starts it. */

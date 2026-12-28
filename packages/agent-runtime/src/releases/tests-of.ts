@@ -3,7 +3,7 @@
  * when the tests passed with it, and the operators are told what time or the settings did to the report of the active one.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { checkReport, passedWithReserve, type Reason, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { checkReport, type ModelHere, passedWithReserve, type Reason, rolesAtWork, type TestReportFile } from '@nexgile/agent-spec/test-report'
 
 /** Why the tests of a release are no proof here: a reason of `checkReport`, or that there are none. */
 export interface TestsReason {
@@ -20,8 +20,8 @@ export interface TestsOfRelease {
   warnings: TestsReason[]
 }
 
-/** The exact name of the model that does the work of each role in an area. */
-export type AreaModels = Readonly<Record<string, string>>
+/** The model that does the work of each role in an area: its exact name, and its values where the area has the part `models`. */
+export type AreaModels = Readonly<Record<string, ModelHere>>
 
 interface TestsQuestion {
   report: Uint8Array | undefined
@@ -39,10 +39,13 @@ export async function testsOf({ report, ...question }: TestsQuestion): Promise<T
 }
 
 /**
- * Whether the tests of this release passed with `model` in place of its main model. What time did to the report does not count here: the
- * main model is away right now, and its operators know already that the tests are old.
+ * Whether the tests of this release passed with `model` in place of the one that has this role. What time did to the report does not count
+ * here: the first model is away right now, and its operators know already that the tests are old.
  */
-export async function passedWith(question: Omit<TestsQuestion, 'models' | 'isStepBack'>, model: string): Promise<boolean> {
+export async function passedWith(question: Omit<TestsQuestion, 'models' | 'isStepBack'>, role: string, model: ModelHere, isInList: boolean): Promise<boolean> {
   const { report, reasons } = await testsOf({ ...question, models: {}, isStepBack: true })
-  return report !== null && reasons.length === 0 && passedWithReserve(report, 'main', model)
+  return report !== null && reasons.length === 0 && passedWithReserve(report, role, model, question.package, isInList)
 }
+
+/** Whether tests of this release can say anything about a model of this role: no agent works with that of a judge. */
+export const isTestedRole = (pkg: AgentPackage, role: string): boolean => rolesAtWork(pkg).includes(role)

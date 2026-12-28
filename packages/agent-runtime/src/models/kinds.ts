@@ -15,6 +15,7 @@ import type { ListedModel } from './price-list.ts'
 import type { SecretSource } from '../secrets/local.ts'
 import { MOST_THINKING_TOKENS } from './highest-use.ts'
 import type { ModelChoice, WritingConnection } from './settings.ts'
+import type { ModelValues } from './values.ts'
 
 /** When nobody says how much a model can read and write. */
 const DEFAULT_CONTEXT_TOKENS = 128_000
@@ -80,6 +81,7 @@ export async function vendorCall(
   chosen: ModelChoice,
   listed: ListedModel | null,
   tools: CallTools,
+  { temperature, topP }: ModelValues = {},
 ): Promise<VendorCall> {
   // These libraries print a piece of an answer that is no JSON, and at other levels each request: the words of a case would stand in a log
   process.env.OPENAI_LOG = 'off'
@@ -108,7 +110,10 @@ export async function vendorCall(
     cacheRetention: 'short',
     identity: { userAgent: { custom: 'nexgile-agent-runtime' } },
     ...(chosen.thinking !== 'off' && { reasoning: chosen.thinking }),
+    ...(temperature !== undefined && { temperature }),
   }
+  // Pi knows `top_p` for OpenAI's APIs alone. For the others it is written into what is sent
+  const topPOfOpenAi = topP === undefined ? {} : { samplingParams: { top_p: topP } }
 
   switch (connection.kind) {
     case 'openai-compatible': {
@@ -119,6 +124,7 @@ export async function vendorCall(
         stream: (context, more) => api.streamSimple(model, context, more),
         options: {
           ...options,
+          ...topPOfOpenAi,
           apiKey: key ?? 'none',
           ...(key === null && { fetch: withHeaders(tools.fetch, headers => headers.delete('authorization')) }),
         },
@@ -135,7 +141,7 @@ export async function vendorCall(
       return {
         model,
         stream: (context, more) => anthropicMessagesApi().streamSimple(model, context, more),
-        options: { ...options, apiKey: key },
+        options: { ...options, apiKey: key, ...(topP !== undefined && { onPayload: payload => ({ ...(payload as object), top_p: topP }) }) },
         factsOf: anthropicFacts,
         roomToThink: 0,
         secrets: [key],
@@ -148,6 +154,7 @@ export async function vendorCall(
         stream: (context, more) => azureOpenAIResponsesApi().streamSimple(model, context, more),
         options: {
           ...options,
+          ...topPOfOpenAi,
           apiKey: key,
           // Set here, so that variables of the same name in the environment of the program change nothing
           env: { AZURE_OPENAI_BASE_URL: connection.address, AZURE_OPENAI_API_VERSION: connection.apiVersion },
@@ -181,7 +188,15 @@ export async function vendorCall(
       return {
         model,
         stream: (context, more) => bedrockConverseStreamApi().streamSimple(model, context, more),
-        options: { ...withoutFetch, env, ...(bearer !== undefined && { apiKey: bearer }), onPayload: payload => ({ ...(payload as object), messages: takingTurns((payload as { messages?: BedrockMessage[] }).messages ?? []) }) },
+        options: {
+          ...withoutFetch,
+          env,
+          ...(bearer !== undefined && { apiKey: bearer }),
+          onPayload: payload => {
+            const { messages = [], inferenceConfig } = payload as { messages?: BedrockMessage[]; inferenceConfig?: object }
+            return { ...(payload as object), messages: takingTurns(messages), ...(topP !== undefined && { inferenceConfig: { ...inferenceConfig, topP } }) }
+          },
+        },
         factsOf: bedrockFacts,
         roomToThink: 0,
         secrets,
@@ -203,7 +218,7 @@ export async function vendorCall(
             headers.delete('x-goog-api-key')
             headers.set('authorization', `Bearer ${token}`)
           }),
-          onPayload: payload => ({ ...(payload as object), model: path }),
+          onPayload: payload => ({ ...(payload as object), model: path, ...(topP !== undefined && { config: { ...(payload as { config?: object }).config, topP } }) }),
         },
         factsOf: vertexFacts,
         roomToThink: THINKING_TOKENS[chosen.thinking],

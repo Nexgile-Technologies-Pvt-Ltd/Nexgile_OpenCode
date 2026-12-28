@@ -343,6 +343,30 @@ exports[`every event has a sentence in every language en 1`] = `
     (bad)"
 ,
   
+"model.called: The model model-a answered, because model-b has not answered since 4 Dec 2026, 09:12.
+    (plain)"
+,
+  
+"model.called: The model model-a answered, because model-away did not answer, model-slow was too slow, the limit of model-limit was used up, a person stopped model-stopped, the key for model-not_allowed was refused, the key for model-not_set_up could not be read, model-model_gone does not exist any more, model-bad_request refused the question, the text was too long for model-too_long, model-not_tested has no good test, model-not_for_agent lacks a label that this agent needs, and model-price_unknown has no price.
+    (plain)"
+,
+  
+"model.called: The model model-a answered, because the limit of model-a (house) was used up.
+    (plain)"
+,
+  
+"model.called: The model model-a gave no answer (timeout). It was asked because a person stopped model-b.
+    (bad)"
+,
+  
+"model.called: No model answered for “reasoning”, because model-b has no good test.
+    (bad)"
+,
+  
+"model.called: The model model-b answered again.
+    (plain)"
+,
+  
 "action.asked: “Refund to the customer” was asked for.
     (waiting)
     With: customer Ada Example · amount 300.00"
@@ -1219,6 +1243,30 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "model.called: Das Modell für „reasoning“ hat nicht geantwortet (no_model).
     (bad)"
+,
+  
+"model.called: Das Modell model-a hat geantwortet, weil model-b seit 4. Dez. 2026, 09:12 nicht mehr antwortet.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a hat geantwortet, weil model-away nicht geantwortet hat, model-slow zu langsam war, das Limit von model-limit aufgebraucht war, jemand model-stopped angehalten hat, der Schlüssel für model-not_allowed abgelehnt wurde, der Schlüssel für model-not_set_up nicht gelesen werden konnte, es model-model_gone nicht mehr gibt, model-bad_request die Frage abgelehnt hat, der Text für model-too_long zu lang war, model-not_tested keinen guten Test hat, model-not_for_agent ein Kennzeichen fehlt, das dieser Agent verlangt und model-price_unknown keinen Preis hat.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a hat geantwortet, weil das Limit von model-a (house) aufgebraucht war.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a hat nicht geantwortet (timeout). Es wurde gefragt, weil jemand model-b angehalten hat.
+    (bad)"
+,
+  
+"model.called: Kein Modell hat für „reasoning“ geantwortet, weil model-b keinen guten Test hat.
+    (bad)"
+,
+  
+"model.called: Das Modell model-b hat wieder geantwortet.
+    (plain)"
 ,
   
 "action.asked: „Refund to the customer“ wurde angefragt.

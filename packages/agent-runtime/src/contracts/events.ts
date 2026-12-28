@@ -285,7 +285,9 @@ interface CodeEnded {
   files: CodeFile[]
 }
 
-interface ModelCalled {
+type ModelCalled = ModelCalled1 | ModelCalled2
+
+interface ModelCalled1 {
   type: 'model.called'
   v: 1
   step: string
@@ -296,6 +298,13 @@ interface ModelCalled {
   costUsd: Decimal | null
   /** The code of the failure, or null for an answer. */
   failure: string | null
+}
+
+/** A role with a list of models (MDL-2), and not the first one of them answered. */
+interface ModelCalled2 extends Omit<ModelCalled1, 'v'> {
+  v: 2
+  /** The ones before it in the list, in their order, each with why it did not answer, and since when when it is away. */
+  passedOver: Array<{ connection: string; model: string; reason: string; since: Time | null }>
 }
 
 /** An agent or a step asked the gateway. Each one is followed by exactly one of done, refused, failed or unknown. */
@@ -635,7 +644,7 @@ export const RUN_EVENTS = {
   'sources.compared': [1],
   'code.asked': [1],
   'code.ended': [1],
-  'model.called': [1],
+  'model.called': [1, 2],
   'action.asked': [1],
   'action.done': [1, 2, 3],
   'action.refused': [1, 2],

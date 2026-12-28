@@ -7,7 +7,7 @@
  * words of an error and the names of people are not in it, unless `content` is given.
  */
 import { createHmac } from 'node:crypto'
-import type { Json, RunEvent, RunEventType } from '../contracts/index.ts'
+import type { Json, PassedOver, RunEvent, RunEventType } from '../contracts/index.ts'
 import { personIn } from '../people/who.ts'
 import type { RunEventRow, RunOfEvent } from '../store/index.ts'
 import { AI, AI_OPERATIONS, ERROR_TYPE, OUR } from './names.ts'
@@ -151,7 +151,7 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
       })
     }
     case 'model.called': {
-      const { step = '', role, model, usage, costUsd, failure } = saidOf<'model.called'>(end)
+      const { step = '', role, model, usage, costUsd, failure, passedOver = [] }: Said<'model.called'> & { passedOver?: PassedOver[] } = saidOf<'model.called'>(end)
       const own = await stepStart(step)
       // The record knows when the answer was there. The question went out after the last thing that happened in the step
       const start = await before((event) => {
@@ -178,6 +178,7 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
           [OUR.calledBy]: calledBy(end),
           [OUR.step]: plain(step),
           [OUR.role]: plain(role),
+          [OUR.passedOver]: passedOver.length === 0 ? null : passedOver.map((one) => `${plain(one.connection)}/${plain(one.model)}:${plain(one.reason)}`).join(' '),
           [OUR.costUsd]: costUsd === null || costUsd === undefined ? null : Number(costUsd),
         },
       })

@@ -217,6 +217,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `hosted` | A Runtime of ours for trials |
 | `knowledge` | [Search by meaning](search.md) in the documents of a package. Knowledge bases that many agents share are being built |
 | `mcp` | More of [MCP servers](mcp.md): the program signs in by itself, by its own document, and a server can ask a person back. With `settings`, administrators add one without the file |
+| `models` | [An ordered list of models](models.md#models-in-their-order) for each role, a test of each before it may step in, and temperature and top-p for a role and for an agent |
 | `outside_index` | An index for the search outside of this Runtime |
 | `quality` | Judging the answers of agents |
 | `runs` | Finding and comparing runs by everything in them. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |

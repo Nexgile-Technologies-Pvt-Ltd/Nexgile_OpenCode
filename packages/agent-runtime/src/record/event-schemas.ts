@@ -59,6 +59,7 @@ const program = z.string().max(300_000)
 const printed = z.string().max(70_000_000)
 const codeFiles = z.array(z.strictObject({ name, bytes: count, digest: name })).max(10_000)
 const milliseconds = z.number().min(0)
+const modelCalled = { step: name, role: name, model: model.nullable(), usage: usage.nullable(), costUsd: decimal.nullable(), failure: name.nullable() }
 const decision = z.strictObject({
   person: name,
   answer: z.enum(['yes', 'no']),
@@ -200,15 +201,12 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     }),
   },
   'model.called': {
-    1: z.strictObject({
+    1: z.strictObject({ type: z.literal('model.called'), v: v1, ...modelCalled }),
+    2: z.strictObject({
       type: z.literal('model.called'),
-      v: v1,
-      step: name,
-      role: name,
-      model: model.nullable(),
-      usage: usage.nullable(),
-      costUsd: decimal.nullable(),
-      failure: name.nullable(),
+      v: z.literal(2),
+      ...modelCalled,
+      passedOver: z.array(z.strictObject({ connection: name, model: name, reason: name, since: time.nullable() })).min(1).max(10),
     }),
   },
   'action.asked': {

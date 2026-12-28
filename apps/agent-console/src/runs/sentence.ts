@@ -4,7 +4,7 @@
  */
 import type { ContentFinding, Json, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { kindName } from '../files/words.ts'
-import type { TextKey } from '../i18n/index.ts'
+import { keyNamed, type TextKey } from '../i18n/index.ts'
 import { sizeOf } from '../ui/FormField.tsx'
 import { goesBack } from './run-index.ts'
 import type { RunEventView } from './types.ts'
@@ -26,12 +26,25 @@ export interface Asked {
   action(requestKey: string): EventOf<'action.asked'> | undefined
   /** Whether at first nobody knew if it had happened. */
   wasUnknown(requestKey: string): boolean
+  /** Whether another model answers from this call on, or the first one again. */
+  isOtherModel(event: RunEvent): boolean
 }
 
 type Said = ReadonlyArray<Fact | null | Fact[]>
 
 /** The name of the row that holds when none of the others fits. */
 const OTHERWISE = 'otherwise'
+
+/** Why the models before this one did not answer, for a sentence that goes on after "because". Two with one name say their connections too. */
+function whyPassedOver({ model, passedOver }: Extract<EventOf<'model.called'>, { v: 2 }>, words: Words): string {
+  const all = [...(model ? [model] : []), ...passedOver]
+  const isTwice = (name: string) => all.filter((one) => one.model === name).length > 1
+  return words.list(passedOver.map(({ connection, model: name, reason, since }) => {
+    const values = { model: isTwice(name) ? `${name} (${connection})` : name }
+    if (reason === 'away' && since !== null) return words.t('runs.story.passed.awaySince', { ...values, at: words.times.moment(since) })
+    return words.t(keyNamed(`runs.story.passed.${reason}`) ?? 'runs.story.passed.away', values)
+  }))
+}
 
 export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, asked: Asked, words: Words): Sentence {
   const { event, actor } = view
@@ -131,7 +144,13 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
     }
     case 'model.called': {
       const model = event.model ? event.model.model : words.t('runs.story.modelRole', { role: words.quoted(event.role) })
-      return event.failure === null ? say('plain', sentence('runs.story.modelAnswered', { model })) : say('bad', sentence('runs.story.modelFailed', { model, code: event.failure }))
+      if (event.v === 2 && event.passedOver.length > 0) {
+        const reasons = whyPassedOver(event, words)
+        if (event.failure === null) return say('plain', sentence('runs.story.modelInstead', { model, reasons }))
+        return say('bad', event.model ? sentence('runs.story.modelInsteadFailed', { model, code: event.failure, reasons }) : sentence('runs.story.modelNobody', { role: words.quoted(event.role), reasons }))
+      }
+      if (event.failure === null) return say('plain', sentence(asked.isOtherModel(event) ? 'runs.story.modelBack' : 'runs.story.modelAnswered', { model }))
+      return say('bad', sentence('runs.story.modelFailed', { model, code: event.failure }))
     }
     case 'action.asked': {
       const tool = words.tool(event.tool)

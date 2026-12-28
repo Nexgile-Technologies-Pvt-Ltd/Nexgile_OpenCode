@@ -34,9 +34,10 @@ const RETRIED = new Set(['no_connection', 'rate_limited', 'server_error', 'broke
 const AWAY = new Set(['no_connection', 'rate_limited', 'server_error'])
 /**
  * What an administrator repairs in the settings or at the vendor, and is told: the key is refused, the role has no model, the vendor has none of
- * this name, or nobody says what the model costs or what the currency of a budget is worth. It costs nothing to ask until then.
+ * this name, nobody says what the model costs or what the currency of a budget is worth, or the model lacks a label that the agent asks for. It
+ * costs nothing to ask until then.
  */
-export const TO_REPAIR = ['not_allowed', 'not_set_up', 'model_gone', 'price_unknown'] as const
+export const TO_REPAIR = ['not_allowed', 'not_set_up', 'model_gone', 'price_unknown', 'not_for_agent'] as const
 export type ToRepair = (typeof TO_REPAIR)[number]
 /** Between two calls of a model that is away for longer: a quarter of the time that it has been away, and not less or more than this. */
 const AWAY_PAUSE_MS = { least: 300_000, most: 1_800_000 }
@@ -194,7 +195,11 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
     async (_attempt, stepSignal, interrupted): Promise<Json> => {
       const mostOf = async (request: ModelRequest) => {
         const price = await models.highestCost(request)
-        const highest = { cost: price.kind === 'cost' ? moneyToBillionths(price.usd, 'up') : null, tokens: highestTokens(request, input.counted) }
+        const tokens = highestTokens(request, input.counted)
+        const ofOne = { cost: price.kind === 'cost' ? moneyToBillionths(price.usd, 'up') : null, tokens }
+        // a model can be left for the next one of its list after it began to work, and then two are paid
+        const ofTwo = price.kind === 'cost' && price.usdOfTwo !== undefined ? { cost: moneyToBillionths(price.usdOfTwo, 'up'), tokens: 2 * tokens } : null
+        const highest = ofTwo ?? ofOne
         // A program that stopped in the middle of the call has paid for it, and could not write down how much. It is no call of the agent: a
         // new version of the Runtime must not take one from it
         if (interrupted > lost.interrupted) {
@@ -202,7 +207,7 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
           lost.cost += interrupted * (highest.cost ?? 0)
           lost.tokens += interrupted * highest.tokens
         }
-        return highest
+        return { ofOne, ofTwo }
       }
       if (interrupted > 0) await mostOf(input.request)
       const watch = await input.watch?.()
@@ -213,13 +218,21 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
       }
       const { request, note } = await input.check(input.request, stepSignal)
       if (note.verdict !== 'pass') return { kind: 'held', note: note as unknown as Json, ms: 0, lost, taken }
-      const highest = await mostOf(request)
+      const { ofOne, ofTwo } = await mostOf(request)
+      // no money for two is no reason to stop: then the model that is asked keeps its time
+      let highest = ofTwo !== null && limitForModelCall(withLost(use, lost), limits, ofTwo) === null ? ofTwo : ofOne
       const hit = limitForModelCall(withLost(use, lost), limits, highest)
       if (hit) return { kind: 'limit', hit: { ...hit }, ms: 0, lost, taken }
-      const most = { cost: highest.cost ?? 0, tokens: highest.tokens }
+      let most = { cost: highest.cost ?? 0, tokens: highest.tokens }
       if (shared.length > 0) {
         const blocked = unweighable(shared, highest)
-        const answer = blocked ? ({ kind: 'reached', hit: blocked } as const) : await budgets.take({ areaId: scope.areaId, budgets: shared, most, lastsMs: leftMs + GRACE_MS })
+        const take = () => budgets.take({ areaId: scope.areaId, budgets: shared, most, lastsMs: leftMs + GRACE_MS })
+        let answer = blocked ? ({ kind: 'reached', hit: blocked } as const) : await take()
+        if (answer.kind !== 'taken' && highest === ofTwo) {
+          highest = ofOne
+          most = { cost: ofOne.cost ?? 0, tokens: ofOne.tokens }
+          answer = await take()
+        }
         if (answer.kind === 'reached') return { kind: 'limit', hit: { ...answer.hit }, ms: 0, lost, taken }
         if (answer.kind === 'wait') return { kind: 'crowded', ms: 0, lost, taken }
         // until the call says what it used, it counts with the most
@@ -235,7 +248,7 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
         lost.tokens += most.tokens
       }
       try {
-        const answer = await models.call({ ...request, ...(awaySince && { awaySince }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
+        const answer = await models.call({ ...request, ...(awaySince && { awaySince }), ...(ofTwo !== null && highest !== ofTwo && { onePaid: true as const }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
         await watch?.ends(answer)
         if (taken.length > 0) Object.assign(taken.at(-1)!, useOf(answer))
         const kept = { answer, note } as unknown as { [key: string]: Json }
@@ -265,11 +278,9 @@ function addUse(use: StepUse, saved: SavedCall, waitsForModel: boolean): void {
   Object.assign(use, plus(use, { calls: saved.kind === 'called' && isUsed ? 1 : 0, cost, tokens, ms: isUsed || !waitsForModel ? saved.ms : 0 }))
 }
 
-function useOf({ usage, costUsd }: ModelAnswer): CallUse {
-  return {
-    cost: costUsd === null ? 0 : moneyToBillionths(costUsd, 'up'),
-    tokens: usage ? usage.input + usage.output + usage.cacheRead + usage.cacheWrite : 0,
-  }
+function useOf({ usage, costUsd, left }: ModelAnswer): CallUse {
+  const tokensOf = (one: typeof usage | undefined) => (one ? one.input + one.output + one.cacheRead + one.cacheWrite : 0)
+  return { cost: costUsd === null ? 0 : moneyToBillionths(costUsd, 'up'), tokens: tokensOf(usage) + tokensOf(left?.usage) }
 }
 
 /** The shared budgets get back what the call did not need. A step of its own: when it fails, the paid answer is not lost with it. */

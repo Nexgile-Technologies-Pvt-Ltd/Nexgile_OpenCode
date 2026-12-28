@@ -127,6 +127,8 @@ const SETTING: store.SettingRow = { number: 1, name: 'content', value: {}, repla
 /** As SEALED, with another key. */
 const OTHER = { ciphertext: new Uint8Array([4]), keyId: 'k2' }
 const WAITS_AFTER_RESTORE: store.RecoveryQuestion = { questionId: 'question', recoveryId: 'recovery', saw: 'not_there', action: 'book-refund' }
+const AWAY_MODEL: store.ModelStateRow = { connection: 'main', model: 'm', reason: 'away', since: at, failures: 1, triedAt: at, nextTryAt: at, message: 'x' }
+const MODEL_TEST: store.ModelTestRow = { what: 'digest', connection: 'main', model: 'm', problem: null, ms: 1, version: null, leftOut: [], costUsd: null, byId: PERSON, at, nextAt: at }
 const TROUBLE: store.NewTrouble = { code: 'model.gone', about: { connection: 'main', model: 'm' }, message: 'x', at }
 const PAGE = { connection: 'handbook', page: 'file/library/1', version: '1.0', title: 'Returns', address: 'https://acme.test/returns', owner: 'support-lead', from: '2027-01-01', until: '2027-12-31', holdsFor: {}, note: null, approvedBy: PERSON, approvedAt: at }
 const ASKS = { requestKey: 'read/1', retries: 0 }
@@ -167,6 +169,16 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getArea: { call: (tx) => store.getArea(tx).then((area) => area?.id), answer: 'finance' },
   // asked.ts
   listAsked: { call: (tx, ids) => store.listAsked(tx, ids.runId), answer: [] },
+  // model-list.ts
+  modelFacts: { call: (tx) => store.modelFacts(tx).then(({ states, good }) => [states, [...good]]), answer: [[], []] },
+  claimModelTry: { call: (tx) => store.claimModelTry(tx, AWAY_MODEL, at, new Date('2027-01-01')), answer: false },
+  failedAgain: { call: (tx) => store.failedAgain(tx, AWAY_MODEL, () => ({ ...AWAY_MODEL, failures: 2 })).then(({ state, isNew }) => [state.failures, isNew]), answer: [2, true] },
+  answeredAgain: { call: (tx) => store.answeredAgain(tx, AWAY_MODEL), answer: undefined },
+  putModelTest: { call: (tx) => store.putModelTest(tx, { ...MODEL_TEST, ms: 2 }), answer: undefined },
+  listModelTests: { call: (tx) => store.listModelTests(tx), answer: [] },
+  claimModelTest: { call: (tx) => store.claimModelTest(tx, MODEL_TEST, { at, until: new Date('2027-01-01'), ifDue: false }), answer: true },
+  leaveModelTest: { call: (tx) => store.leaveModelTest(tx, MODEL_TEST.what, new Date('2027-01-01')), answer: undefined },
+  deleteOldModelTests: { call: (tx) => store.deleteOldModelTests(tx, new Date('2030-01-01')), answer: undefined },
   // area-settings.ts
   holdSettings: { call: (tx) => store.holdSettings(tx), answer: { next: 1 } },
   addSetting: { call: (tx) => store.addSetting(tx, { ...SETTING, number: 1 }), answer: undefined },
@@ -1084,6 +1096,8 @@ beforeAll(async () => {
     await store.endCall(tx, { id: 'ended-call', ticket: 'ticket' }, WORKER_KEY, { at, seal: () => SEALED })
     await store.changeRunTags(tx, runId, { add: ['tag-of-sales'], remove: [], by: PERSON, at })
     await store.addRunView(tx, VIEW)
+    await store.failedAgain(tx, AWAY_MODEL, () => AWAY_MODEL)
+    await store.putModelTest(tx, MODEL_TEST)
     await store.addSetting(tx, SETTING)
     await store.addSettingProposal(tx, { ...SETTING, id: 'proposal-of-sales' })
     await store.setCodeSwitch(tx, { isOn: true, reason: 'r', by: PERSON, at })
@@ -1135,7 +1149,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null, settings_number = 0 where id = 'finance'`
-      for (const table of ['outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 

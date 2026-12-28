@@ -66,5 +66,10 @@ export function mostInputTokens(request: ModelRequest, place: { connection: stri
   return contextTokens === null ? most : Math.min(most, contextTokens)
 }
 
+/** No usual text has fewer tokens than this for its length, so a model with less room cannot read it. */
+const MOST_BYTES_FOR_A_TOKEN = 8
+export const leastInputTokens = (request: ModelRequest): number =>
+  Math.floor((bytes(request.instructions) + bytes(JSON.stringify(request.tools)) + request.messages.reduce((all, message) => all + bytes(message.text), 0)) / MOST_BYTES_FOR_A_TOKEN)
+
 export const mostOutputTokens = (request: ModelRequest, thinking: boolean): number =>
   Math.max(LEAST_OUTPUT_TOKENS, request.maxOutputTokens) + (thinking ? MOST_THINKING_TOKENS : 0)

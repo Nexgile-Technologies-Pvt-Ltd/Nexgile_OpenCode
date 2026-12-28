@@ -11,21 +11,22 @@ import { pause } from '../clock/index.ts'
 import type { JsonObject } from '../contracts/index.ts'
 import { missingFor } from '../identity/needs.ts'
 import { CannotRun, type Releases } from '../interpreter/index.ts'
+import { labelsInWords, type ReserveQuestion } from '../models/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
   activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listIdentities, listOutsideDomains, listReleases,
   listReleasesInUse, lockReleases, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, wasReleaseActive, whyRetired,
 } from '../store/index.ts'
-import { readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
+import { type ModelHere, readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
 import { followRelease } from '../triggers/rows.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
 import { problemsInArchive, sayProblem } from './check-archive.ts'
 import { compareArchives, type Comparison } from './compare.ts'
-import { asksOf, connectionsOf, featuresOf, modelsOf } from './check.ts'
+import { asksOf, connectionsOf, featuresOf, labelsMissing, modelsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
 import { readArchive } from './read-archive.ts'
-import { passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
+import { isTestedRole, passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
 import type { ActivateResult, By, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'
 
 /** Packages that a process keeps ready. */
@@ -203,6 +204,8 @@ export class StoredReleases implements Releases {
       const missing = await this.missingOf(tx, pkg)
       if (missing.connections.length > 0) return { kind: 'refused', reason: 'missing_connections', names: missing.connections, message: `This release needs ${listed(missing.connections, 'the connection', 'the connections')}, which this area does not have, or has as another kind. Set ${missing.connections.length === 1 ? 'it' : 'them'} up first.` }
       if (missing.models.length > 0) return { kind: 'refused', reason: 'missing_models', names: missing.models, message: `The settings of this area name no model for ${listed(missing.models, 'the role', 'the roles')}, which this release uses.` }
+      const [lacks] = missing.labels
+      if (lacks) return { kind: 'refused', reason: 'missing_labels', names: [...new Set(missing.labels.map(({ role }) => role))], message: `The model of the role "${lacks.role}" in this area lacks ${labelsInWords(lacks.labels)}, which the agent "${lacks.agent}" asks for. Give the role a model of a connection that has ${lacks.labels.length === 1 ? 'it' : 'them'}, or the connection the ${lacks.labels.length === 1 ? 'label when it holds' : 'labels when they hold'} there.` }
       if (missing.features.length > 0) return { kind: 'refused', reason: 'missing_features', names: missing.features, message: `This release uses ${listed(missing.features, 'the part', 'the parts')} of the Runtime, and ${missing.features.length === 1 ? 'it is' : 'they are'} switched off in this area. Whoever runs the Runtime writes "features: [${missing.features.join(', ')}]" to the area in its settings.` }
       // Pressed twice, or two people wanted the same
       const before = (await getActiveRelease(tx, release.package))?.releaseId ?? null
@@ -323,14 +326,19 @@ export class StoredReleases implements Releases {
     return report?.ok ? withDecisions(report.report) : null
   }
 
-  /** Whether this release may use `model` while its main model is away: only when its tests passed with it. */
-  async reserveTested({ areaId, releaseDigest: digest, model }: { areaId: string; releaseDigest: string; model: string }): Promise<boolean> {
+  /**
+   * Whether this release may use `model` while the one of the role is away: only when its tests passed with it. `isInList`: it has passed a
+   * test of its own, so where the tests of a release say nothing about the role, that one is enough.
+   */
+  async reserveTested({ areaId, releaseDigest: digest, role, model, values, isInList }: ReserveQuestion): Promise<boolean> {
+    // who writes down the values of its models also asks for tests with them
+    const here: ModelHere = typeof this.options.models(areaId)[role] === 'object' ? { name: model, values } : model
     // New tests of the same files come in another archive
     const release = await this.options.store.inArea(areaId, (tx) => findReleaseByDigest(tx, digest), 'releases.find')
-    const name = JSON.stringify([areaId, digest, release?.archive.digest ?? null, model])
+    const name = JSON.stringify([areaId, digest, release?.archive.digest ?? null, role, here, isInList])
     let known = this.keptReserves.get(name)
     if (!known) {
-      known = this.opened(areaId, digest).then((opened) => opened !== null && passedWith({ report: opened.report, package: opened.model, digest, now: this.options.clock.now() }, model))
+      known = this.opened(areaId, digest).then((opened) => opened !== null && ((isInList && !isTestedRole(opened.model, role)) || passedWith({ report: opened.report, package: opened.model, digest, now: this.options.clock.now() }, role, here, isInList)))
       this.keptReserves.set(name, known)
       known.catch(() => this.keptReserves.delete(name))
       if (this.keptReserves.size > MOST_KEPT) this.keptReserves.delete(this.keptReserves.keys().next().value!)
@@ -567,9 +575,9 @@ export class StoredReleases implements Releases {
       if (!pkg) continue
       const rates = dollarsFor ? currenciesOf(pkg).filter((currency) => dollarsFor(currency) === null) : []
       const missing = { ...(await this.missingIn(areaId, pkg)), rates }
-      if (missing.connections.length + missing.models.length + missing.features.length + rates.length === 0) continue
+      if (missing.connections.length + missing.models.length + missing.labels.length + missing.features.length + rates.length === 0) continue
       const { id, package: name, version } = release
-      const named = [...missing.connections.map((one) => `the connection "${one}" (${kindOf(pkg, one)})`), ...missing.models.map((one) => `a model for the role "${one}"`), ...rates.map((one) => `what one ${one} is worth (models.exchangeRates.${one})`)]
+      const named = [...missing.connections.map((one) => `the connection "${one}" (${kindOf(pkg, one)})`), ...missing.models.map((one) => `a model for the role "${one}"`), ...missing.labels.map(({ role, agent, labels }) => `a model of the role "${role}" with ${labelsInWords(labels)} for the agent "${agent}"`), ...rates.map((one) => `what one ${one} is worth (models.exchangeRates.${one})`)]
       const off = missing.features.map((one) => `"${one}"`).join(', ')
       const message = [
         ...(named.length > 0 ? [`The settings of this area do not have what ${name} ${version} needs: ${named.join(', ')}. A case that comes to it waits there. Put it into the settings, and the cases go on by themselves.`] : []),
@@ -595,7 +603,7 @@ export class StoredReleases implements Releases {
     const access = missingFor([pkg], await listIdentities(tx), this.options.isForTests(tx.area) ? connectionsOf(pkg) : [])
     const roles = new Set(Object.keys(this.options.models(tx.area)))
     const { needed, reserves } = modelsOf(pkg)
-    return { connections: connectionsOf(pkg).filter((name) => there.get(name) !== kindOf(pkg, name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [] }
+    return { connections: connectionsOf(pkg).filter((name) => there.get(name) !== kindOf(pkg, name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), labels: labelsMissing(pkg, this.options.lacksLabels ? (role, asked) => this.options.lacksLabels!(tx.area, role, asked) : () => []), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [] }
   }
 
   private async asksOf(tx: AreaTx, pkg: AgentPackage): Promise<Missing['asks']> {

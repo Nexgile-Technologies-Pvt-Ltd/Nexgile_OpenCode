@@ -49,6 +49,7 @@ export function modelHere({ folder, command, freeBytes, processes = processesFor
   return {
     name: EMBEDDING_MODEL.id,
     isHere: true,
+    labels: [],
     least: LEAST,
     atOnce: 8,
     sideBySide: processes,

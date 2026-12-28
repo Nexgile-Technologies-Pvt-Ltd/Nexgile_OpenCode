@@ -98,6 +98,11 @@ export interface AgentStepRequest {
     /** The same as the package writes it: it also knows amounts, which a JSON Schema cannot compare. */
     output?: ObjectData
     maxOutputTokens: number
+    /** What its file asks for in place of what the role has. The area says how far that goes. */
+    temperature?: number
+    topP?: number
+    /** What has to hold for the connection of every model that it asks. */
+    modelLabels?: readonly string[]
     limits: StepLimits
   }
   /** The person in whose name the agent acts, or null. */

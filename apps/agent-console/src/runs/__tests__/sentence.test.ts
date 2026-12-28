@@ -1,6 +1,6 @@
 /** Every event has its sentence in every language, and the sentence never holds a value of the case. */
 import { describe, expect, test } from 'bun:test'
-import type { Actor, BoxLimit, CodeRefusal, ContentGapKind, ContentKind, ContentMarkKind, ContentPlace, LeftOut, NotAsked, Refusal, RunEvent, RunEventType } from '@nexgile/agent-runtime/contracts'
+import type { Actor, BoxLimit, CodeRefusal, ContentGapKind, ContentKind, ContentMarkKind, ContentPlace, LeftOut, NotAsked, PassedOver, PassedOverReason, Refusal, RunEvent, RunEventType } from '@nexgile/agent-runtime/contracts'
 import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/all.ts'
 import { sentenceOf } from '../sentence.ts'
 import { NO_NAMES } from '../types.ts'
@@ -11,9 +11,10 @@ import { NAMES, views, wordsFor } from './made-up.ts'
 type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>['v']}` }[RunEventType]
 const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
 const EVENT_NAMES = all<EventName>({
-  'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.read v1': true, 'step.started v1': true, 'step.finished v1': true, 'step.finished v2': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'memory.used v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'model.called v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.refused v1': true, 'action.refused v2': true,
+  'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.read v1': true, 'step.started v1': true, 'step.finished v1': true, 'step.finished v2': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'memory.used v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'model.called v1': true, 'model.called v2': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.refused v1': true, 'action.refused v2': true,
   'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.said v1': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'outside.asked v1': true, 'outside.sent v1': true, 'outside.opened v1': true, 'outside.answered v1': true, 'outside.ended v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
 })
+const PASSED_OVER = all<PassedOverReason>({ away: true, slow: true, limit: true, stopped: true, not_allowed: true, not_set_up: true, model_gone: true, bad_request: true, too_long: true, not_tested: true, not_for_agent: true, price_unknown: true })
 const REFUSALS = all<Refusal>({ stopped: true, cannot_undo: true, not_valid: true, not_named: true, no_access: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, not_the_writer: true, key_reused: true, approval_refused: true, not_answered: true, data_changed: true, over_limit: true, unavailable: true })
 const LEFT_OUT = all<LeftOut>({ not_approved: true, other_version: true, other_case: true, not_now: true, draft: true, not_read: true, no_room: true })
 const CONTENT_KINDS = all<ContentKind>({
@@ -64,13 +65,17 @@ const LIMITS = all<BoxLimit>({ time: true, memory: true, processes: true, disk: 
 const CODE_REFUSALS = all<CodeRefusal>({ not_here: true, not_allowed: true, content: true, overdue: true, no_box: true, too_weak: true, busy: true, too_large: true, bad_call: true })
 const ended = (result: string, more: object = {}): RunEvent => ({ type: 'code.ended', v: 1, step: 'add-up', requestKey: 'add-up', result, limit: null, refusal: null, way: 'gvisor', limits: null, times: { waitedMs: 0, startMs: 240, tookMs: 1260 }, exit: 0, output: 'Ada Example', errors: '', files: [], ...more }) as RunEvent
 const called = (more: object): RunEvent => ({ type: 'model.called', v: 1, step: 'read-letter', role: 'reasoning', model: { connection: 'models', model: 'model-a', version: null }, usage: null, costUsd: '0.004', failure: null, ...more }) as RunEvent
+const passedOver = (before: PassedOver[], more: object = {}): RunEvent => called({ v: 2, passedOver: before, ...more })
+/** The first model of the list answers again. */
+const back = called({ model: { connection: 'models', model: 'model-b', version: null } })
 
 /** The requests that the events below speak of. */
 const requests = new Map(
   [asked('pay'), asked('read', read), ...['undo', 'undo-lost'].map((key) => asked(key, { tool: { kind: 'action', id: 'cancel-refund' }, undoes: 'R-1' }))].map((event) => [(event as { requestKey: string }).requestKey, event as Extract<RunEvent, { type: 'action.asked' }>]),
 )
 const wasUnknown = (requestKey: string) => requestKey === 'undo-lost'
-const other = { action: (requestKey: string) => requests.get(requestKey), wasUnknown }
+const isOtherModel = (event: RunEvent) => event === back
+const other = { action: (requestKey: string) => requests.get(requestKey), wasUnknown, isOtherModel }
 
 /** Each way in which each event can come. */
 const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
@@ -91,6 +96,13 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   ...CODE_REFUSALS.map((refusal) => ended('refused', { refusal, way: null, times: null, exit: null, output: '' })),
   compared('decided'), compared('decided', 'person-3'), compared('conflict'), compared('not_known'), compared('not_compared'),
   called({}), called({ failure: 'rate_limited', costUsd: null }), called({ model: null, failure: 'no_model' }),
+  // since a role can have a list of models: who answered in the place of whom, and since when that one is away
+  passedOver([{ connection: 'models', model: 'model-b', reason: 'away', since: '2026-12-04T08:12:00.000Z' }]),
+  passedOver(PASSED_OVER.map((reason) => ({ connection: 'models', model: `model-${reason}`, reason, since: null }))),
+  passedOver([{ connection: 'house', model: 'model-a', reason: 'limit', since: null }]),
+  passedOver([{ connection: 'models', model: 'model-b', reason: 'stopped', since: null }], { failure: 'timeout' }),
+  passedOver([{ connection: 'models', model: 'model-b', reason: 'not_tested', since: null }], { failure: 'server_error', model: null }),
+  back,
   asked('pay'), asked('pay', { agentId: 'letter-reader', forPerson: 'person-1' }), asked('pay', read), asked('pay', { ...read, agentId: 'letter-reader' }),
   { type: 'action.done', v: 1, requestKey: 'pay', receipt: 'R-1', output: { to: 'Ada Example' }, allowedBy: ['small-refund'], saw: null },
   { type: 'action.done', v: 1, requestKey: 'read', receipt: 'O-1', output: { to: 'Ada Example' }, allowedBy: [], saw: null },
@@ -240,7 +252,7 @@ describe('the values of the case', () => {
   })
 
   test('without the right to them, or when they were deleted, the sentence is the same and no value is there', () => {
-    const none = { action: (requestKey: string) => { const request = requests.get(requestKey); return request && (emptied(request) as typeof request) }, wasUnknown }
+    const none = { action: (requestKey: string) => { const request = requests.get(requestKey); return request && (emptied(request) as typeof request) }, wasUnknown, isOtherModel: (event: RunEvent) => JSON.stringify(event) === JSON.stringify(back) }
     for (const language of LANGUAGES) {
       const words = wordsFor(language, events)
       for (const view of events) {

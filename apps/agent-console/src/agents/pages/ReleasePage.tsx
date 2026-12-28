@@ -137,6 +137,7 @@ function Missing({ release }: { release: OneRelease }) {
     ...(release.canBeOpened ? [] : [t('agents.release.refused.release_unusable')]),
     ...(release.missingConnections.length > 0 ? [t('agents.release.missing.connections', { names: list(release.missingConnections) })] : []),
     ...(release.missingModels.length > 0 ? [t('agents.release.missing.models', { names: list(release.missingModels) })] : []),
+    ...(release.missingLabels ?? []).map(({ role, agent, labels }) => t('agents.release.missing.labels', { role: visible(role), agent: visible(agent), names: list(labels) })),
     ...(release.missingFeatures ? [t('agents.release.missing.features', { names: list(release.missingFeatures) })] : []),
     ...reasons.map(({ message }) => visible(message)),
   ]

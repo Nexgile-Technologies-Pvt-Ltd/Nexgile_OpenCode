@@ -221,5 +221,8 @@ export function requestOf(areaId: string, digest: string, agent: Agent): ModelRe
     areaId, releaseDigest: digest, role: agent.model, thinks: false, maxOutputTokens: ANSWER_TOKENS, tools: [],
     instructions: [`You are "${agent.title}".`, agent.description, 'This is a check whether you can answer. Nobody waits for it and nothing comes of it. Answer the question in one short sentence.'].filter(Boolean).join('\n'),
     messages: [{ role: 'user', text: agent.sign_of_life!.question }],
+    ...(agent.temperature !== undefined && { temperature: Number(agent.temperature) }),
+    ...(agent.top_p !== undefined && { topP: Number(agent.top_p) }),
+    ...(agent.model_labels && { labels: agent.model_labels }),
   }
 }

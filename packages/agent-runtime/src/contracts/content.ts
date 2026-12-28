@@ -111,6 +111,8 @@ export interface ContentRequest<T extends Json = Json> {
   isBeginning?: boolean
   /** What a reader of files saw and the text does not show any more, such as words in white in a PDF. */
   marks?: ReadonlyArray<{ kind: ContentMarkKind; by: string }>
+  /** What a model that looks at this value must have: the labels of the models of the agent that works with it. */
+  modelLabels?: readonly string[]
 }
 
 export interface ContentAnswer<T extends Json = Json> {

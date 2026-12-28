@@ -9,6 +9,9 @@
  *   same number for Azure: `learn.microsoft.com/azure/ai-services/openai/how-to/function-calling`.
  * - Amazon Bedrock: `ToolSpecification` and `ToolUseBlock` in the reference of the API, and the errors of `Converse`.
  * - Google: `FunctionDeclaration` in the reference of Vertex AI.
+ * - Temperature and top-p, read on 28 December 2026: the release notes of the Claude Platform (7 October 2026: not with Haiku 4.5's successors),
+ *   `docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-request-response.html` (0 to 1, and one of the two with
+ *   Claude 4.5), and the errors of OpenAI's API: `Unsupported parameter: 'temperature' is not supported with this model.`
  *
  * The list is not complete, and a vendor can change it. The one proof is a request to the real vendor.
  */
@@ -23,7 +26,34 @@ const listOf = (value: unknown): Loose[] => (Array.isArray(value) ? value.map(ob
 const isBlank = (value: unknown): boolean => typeof value !== 'string' || value.trim() === ''
 
 /** What this vendor would say to the request, or an empty list when it takes it. */
-export function vendorRefuses(shape: VendorShape, body: Record<string, unknown>, { isAzure = false }: { isAzure?: boolean } = {}): string[] {
+export function vendorRefuses(shape: VendorShape, body: Record<string, unknown>, { isAzure = false, model = String(body.model) }: { isAzure?: boolean; model?: string } = {}): string[] {
+  return [...valueFaults(shape, body, model), ...requestFaults(shape, body, isAzure)]
+}
+
+/** Models of OpenAI that think take neither of the two. */
+const THINKS = /^(o\d|gpt-5)/
+/** Claude's newer models take neither, and those of 4.5 one of them. */
+const CLAUDE_WITHOUT = /claude-(opus-4-[7-9]|(opus|sonnet|haiku)-5)/
+const CLAUDE_ONE_OF = /claude-(sonnet|haiku|opus)-4-5/
+
+function valueFaults(shape: VendorShape, body: Loose, model: string): string[] {
+  const group = shape === 'bedrock' ? objectOf(body.inferenceConfig) : shape === 'vertex' ? objectOf(body.generationConfig) : body
+  const { temperature } = group
+  const topP = shape === 'bedrock' || shape === 'vertex' ? group.topP : group.top_p
+  const given = [...(temperature === undefined ? [] : ['temperature']), ...(topP === undefined ? [] : ['top_p'])]
+  const most = shape === 'anthropic' || shape === 'bedrock' ? 1 : 2
+  const faults: string[] = []
+  if (temperature !== undefined && !(typeof temperature === 'number' && temperature >= 0 && temperature <= most)) faults.push(`temperature: range: 0..${most}`)
+  if (topP !== undefined && !(typeof topP === 'number' && topP >= 0 && topP <= 1)) faults.push('top_p: range: 0..1')
+  if ((shape === 'chat' || shape === 'responses') && THINKS.test(model)) faults.push(...given.map((name) => `Unsupported parameter: '${name}' is not supported with this model.`))
+  if (shape !== 'anthropic' && shape !== 'bedrock') return faults
+  if (CLAUDE_WITHOUT.test(model)) faults.push(...given.map((name) => `\`${name}\` is deprecated for this model.`))
+  if (CLAUDE_ONE_OF.test(model) && given.length === 2) faults.push('`temperature` and `top_p` cannot both be specified for this model. Please use only one.')
+  if (objectOf(body.thinking).type !== undefined && objectOf(body.thinking).type !== 'disabled' && temperature !== undefined && temperature !== 1) faults.push('`temperature` may only be set to 1 when thinking is enabled')
+  return faults
+}
+
+function requestFaults(shape: VendorShape, body: Loose, isAzure: boolean): string[] {
   switch (shape) {
     case 'chat':
       return chat(body)

@@ -21,6 +21,7 @@ import { fitData } from '@nexgile/agent-spec/schema'
 import {
   type Actor,
   type ContentAllowed,
+  type ContentRequest,
   type Json,
   type JsonObject,
   type ModelAnswer,
@@ -255,7 +256,7 @@ class AgentStep {
           const kept = await files.read(scope, file.id, signal)
           if (kept?.recognised) await record.append({ scope, eventKey: `file.read:${file.id}`, actor: { kind: 'system' }, event: { type: 'file.read', v: 1, file: file.id, ...kept.recognised } })
           const found = textOfFile(file, kept, most)
-          const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text } }, signal)
+          const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text }, ...this.forModels }, signal)
           if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(`${key}/file-${index + 1}`, 'from_outside', note) })
           return note.verdict === 'refuse' ? { refused: whyFileHeld(file, note) } : value
         },
@@ -440,6 +441,12 @@ class AgentStep {
     }
   }
 
+  /** Whoever looks at what this agent works with needs the labels of its models too. */
+  private get forModels(): Pick<ContentRequest, 'modelLabels'> {
+    const { modelLabels } = this.request.agent
+    return modelLabels === undefined ? {} : { modelLabels }
+  }
+
   private modelRequest(): ModelRequest {
     const { agent, scope } = this.request
     return {
@@ -451,6 +458,9 @@ class AgentStep {
       messages: [...this.messages],
       tools: [...this.tools.values()].map(({ name, description, input }) => ({ name, description, input })),
       maxOutputTokens: agent.maxOutputTokens,
+      ...(agent.temperature !== undefined && { temperature: agent.temperature }),
+      ...(agent.topP !== undefined && { topP: agent.topP }),
+      ...(agent.modelLabels !== undefined && { labels: agent.modelLabels }),
     }
   }
 
@@ -803,8 +813,12 @@ class AgentStep {
     }
     if (answer) {
       const failure = answer.kind === 'failed' ? answer.code : null
-      const { model, usage, costUsd } = answer
-      events.push({ type: 'model.called', v: 1, step: key, role: agent.model, model, usage, costUsd, failure })
+      const { model, usage, costUsd, left, passedOver } = answer
+      const of = { type: 'model.called', step: key, role: agent.model } as const
+      // a model that was left after it began to work has a line and a cost of its own
+      if (left) events.push({ ...of, v: 1, model: left.model, usage: left.usage, costUsd: left.costUsd, failure: left.failure })
+      const said = { ...of, model, usage, costUsd: left ? left.restUsd : costUsd, failure }
+      events.push(passedOver ? { ...said, v: 2, passedOver } : { ...said, v: 1 })
     }
     if (events.length > 0) await this.write(`${callKey}/event`, events)
   }
@@ -815,7 +829,11 @@ class AgentStep {
     await ctx.step(
       key,
       async () => {
-        for (const event of events) await record.append({ scope, eventKey: `${key}/${event.type}`, actor: this.actor, event })
+        for (const [index, event] of events.entries()) {
+          // the last one of a kind has the name that it always had
+          const isLast = !events.slice(index + 1).some(({ type }) => type === event.type)
+          await record.append({ scope, eventKey: `${key}/${event.type}${isLast ? '' : `/${index}`}`, actor: this.actor, event })
+        }
         return null
       },
       RECORD_OPTIONS,
@@ -889,7 +907,7 @@ class AgentStep {
     const checked = await ctx.step(
       name,
       async (_attempt, signal): Promise<Json> => {
-        const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'to_system', value: output, ...(isForPerson ? { forPerson: true } : { onlyOwn: true }) }, signal)
+        const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'to_system', value: output, ...(isForPerson ? { forPerson: true } : { onlyOwn: true }), ...this.forModels }, signal)
         if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(name, 'to_system', note) })
         const why = whyAnswerHeld(note)
         return why === null ? { output: value, why } : { output: null, why }

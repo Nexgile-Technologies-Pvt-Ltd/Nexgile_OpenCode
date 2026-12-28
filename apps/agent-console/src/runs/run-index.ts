@@ -38,6 +38,8 @@ export interface RunIndex {
   stepOf(event: RunEventView['event']): string | null
   /** Whether a request has its answer. */
   isAnswered(id: string): boolean
+  /** Whether another model of the list answers from this call on, or the first one again. A run of many calls says that once. */
+  isOtherModel(event: RunEvent): boolean
   /** Null also after a person let a failed run go on. */
   finished: EventOf<'run.finished'> | null
   /** A person paused it and nobody has let it go on. */
@@ -78,6 +80,9 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   const answered = new Set<string>()
   const unknown = new Set<string>()
   const openLoops: StepState[] = []
+  /** For each role, the model that answers in the place of the first one. */
+  const inPlace = new Map<string, string>()
+  const otherModel = new Set<RunEvent>()
   let finished: RunIndex['finished'] = null
   let isPaused = false
 
@@ -138,6 +143,12 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
       }
       case 'model.called': {
         const step = steps.get(stepOfKey(event.step))
+        const answers = event.v === 2 && event.passedOver.length > 0 && event.model ? `${event.model.connection}/${event.model.model}` : undefined
+        if (event.failure === null && answers !== inPlace.get(event.role)) {
+          otherModel.add(event)
+          if (answers) inPlace.set(event.role, answers)
+          else inPlace.delete(event.role)
+        }
         if (step) {
           step.modelCalls++
           if (event.costUsd !== null) step.costUnits += unitsOf(event.costUsd)
@@ -191,6 +202,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     action: (requestKey) => actions.get(requestKey),
     wasUnknown: (requestKey) => unknown.has(requestKey),
     isAnswered: (id) => answered.has(id),
+    isOtherModel: (event) => otherModel.has(event),
     finished,
     isPaused,
     isKnown: events.every(({ event }) => event.type !== 'newer'),

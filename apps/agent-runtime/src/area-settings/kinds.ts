@@ -3,7 +3,7 @@ import { keyedKind, oneKind, type LiveSettings, type OneKind, type SettingKind }
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, writeContentPolicy } from '@nexgile/agent-runtime/content-checks'
-import { isSameReserve, type ModelChoice, modelChoice, roleProblem, SAME_RESERVE } from '@nexgile/agent-runtime/models'
+import { choiceProblems, isSameReserve, labelProblems, type ModelChoice, modelChoice, PART_MODELS, SAME_RESERVE } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, readValue, type Settings } from '../settings.ts'
@@ -66,12 +66,17 @@ export function areaSettingKinds({ areas, models, development }: Pick<Settings, 
       second: 'never',
       forRuns: 'kept',
       ofFile: (id) => models.areas[id] ?? {},
-      read(_id, value, key) {
+      read(id, value, key) {
         const reading = readValue(modelChoice, value)
         if (!reading.ok) return reading
-        if (!Object.hasOwn(models.connections, reading.value.connection)) return { ok: false, problems: [{ path: ['connection'], message: 'is no connection of "models.connections" in the settings file' }] }
-        const problem = roleProblem(key!, models.connections[reading.value.connection]!.kind, reading.value)
-        return problem ? { ok: false, problems: [{ path: [problem.at], message: problem.message }] } : reading
+        const { features = [], modelLabels = [] } = byId.get(id) ?? {}
+        const part = features.includes('models') ? undefined : PART_MODELS.find((name) => reading.value[name] !== undefined)
+        const problems = [
+          ...(part ? [{ path: [part], message: 'is a new part of the models, which is off in this area. The settings file switches it on: "features: [models]"' }] : []),
+          ...choiceProblems(key!, models.connections, reading.value, () => 'is no connection of "models.connections" in the settings file'),
+          ...labelProblems(models.connections, reading.value, modelLabels),
+        ]
+        return problems.length > 0 ? { ok: false, problems } : reading
       },
       write: (value) => withoutMissing(value),
       needs(_id, would, now, key) {

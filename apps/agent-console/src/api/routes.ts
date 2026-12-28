@@ -76,7 +76,7 @@ export interface ApiRoutes {
           starts: boolean
           runs: boolean
         }
-        features?: Array<"a2a" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "outside_index" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
+        features?: Array<"a2a" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "models" | "outside_index" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
       }>
       version: string
       development: boolean
@@ -211,7 +211,7 @@ export interface ApiRoutes {
         namesNotPossible: "too_little_memory" | "does_not_start" | "closed" | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words">
       }
-      features?: Array<"a2a" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "outside_index" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
+      features?: Array<"a2a" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "models" | "outside_index" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -1481,6 +1481,11 @@ export interface ApiRoutes {
       }
       missingConnections: Array<string>
       missingModels: Array<string>
+      missingLabels?: Array<{
+        role: string
+        agent: string
+        labels: Array<string>
+      }>
       missingReserves: Array<string>
       missingAccess: Array<{
         kind: "agent" | "workflow"
@@ -1552,6 +1557,11 @@ export interface ApiRoutes {
       needsConnections: Array<string>
       missingConnections: Array<string>
       missingModels: Array<string>
+      missingLabels?: Array<{
+        role: string
+        agent: string
+        labels: Array<string>
+      }>
       missingReserves: Array<string>
       missingAccess: Array<{
         kind: "agent" | "workflow"
@@ -2133,6 +2143,11 @@ export interface ApiRoutes {
       }
       missingConnections: Array<string>
       missingModels: Array<string>
+      missingLabels?: Array<{
+        role: string
+        agent: string
+        labels: Array<string>
+      }>
       missingReserves: Array<string>
       missingAccess: Array<{
         kind: "agent" | "workflow"

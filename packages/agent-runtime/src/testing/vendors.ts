@@ -95,7 +95,7 @@ export async function startVendors(tls?: { key: string; cert: string }): Promise
       seen.push(asked)
       const next = plans.shift() ?? { kind: 'text' }
       const plan = typeof next === 'function' ? next(asked) : next
-      const [fault, ...more] = vendorRefuses(shapeOf(path), asked.body, { isAzure: request.headers['api-key'] !== undefined })
+      const [fault, ...more] = vendorRefuses(shapeOf(path), asked.body, { isAzure: request.headers['api-key'] !== undefined, ...modelIn(path) })
       if (fault !== undefined) {
         refused.push(fault, ...more)
         return void write(shapeOf(path), refusalOf(shapeOf(path), fault), response)
@@ -138,6 +138,12 @@ async function writeEndless(response: http.ServerResponse, vendors: MadeUpVendor
     if (!response.write(piece) && !response.destroyed) await new Promise<void>(resolve => (goOn = resolve))
   }
   response.end()
+}
+
+/** Bedrock and Google have the name of the model in the address. */
+const modelIn = (path: string): { model?: string } => {
+  const found = /\/models?\/([^/:]+(?::\d+)?)/.exec(decodeURIComponent(path))
+  return found ? { model: found[1]! } : {}
 }
 
 function shapeOf(path: string): VendorShape {

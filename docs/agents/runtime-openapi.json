@@ -453,6 +453,7 @@
                                 "hosted",
                                 "knowledge",
                                 "mcp",
+                                "models",
                                 "outside_index",
                                 "quality",
                                 "runs",
@@ -1753,6 +1754,7 @@
                           "hosted",
                           "knowledge",
                           "mcp",
+                          "models",
                           "outside_index",
                           "quality",
                           "runs",
@@ -11616,6 +11618,32 @@
                         "type": "string"
                       }
                     },
+                    "missingLabels": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "agent": {
+                            "type": "string"
+                          },
+                          "labels": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "agent",
+                          "labels"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "missingReserves": {
                       "type": "array",
                       "items": {
@@ -11976,6 +12004,32 @@
                       "type": "array",
                       "items": {
                         "type": "string"
+                      }
+                    },
+                    "missingLabels": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "agent": {
+                            "type": "string"
+                          },
+                          "labels": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "agent",
+                          "labels"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "missingReserves": {
@@ -12458,6 +12512,32 @@
                       "type": "array",
                       "items": {
                         "type": "string"
+                      }
+                    },
+                    "missingLabels": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "agent": {
+                            "type": "string"
+                          },
+                          "labels": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "agent",
+                          "labels"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "missingReserves": {
@@ -17155,6 +17235,32 @@
                         "type": "string"
                       }
                     },
+                    "missingLabels": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "agent": {
+                            "type": "string"
+                          },
+                          "labels": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "agent",
+                          "labels"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "missingReserves": {
                       "type": "array",
                       "items": {
@@ -17515,6 +17621,32 @@
                       "type": "array",
                       "items": {
                         "type": "string"
+                      }
+                    },
+                    "missingLabels": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "agent": {
+                            "type": "string"
+                          },
+                          "labels": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "agent",
+                          "labels"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "missingReserves": {

@@ -15,22 +15,25 @@ export class DraftModelFailed extends Error {
 export interface DraftModelOptions {
   /** The role in the settings of the area. */
   role?: string
+  /** Of the agent for which somebody asks: a model without them never gets the question (docs/agents/models.md, "Labels"). */
+  labels?: readonly string[]
   /** What may go to the model by the rules of the area. Throws `DraftModelFailed` when nothing may. */
   allowed?(text: string): Promise<string>
   /** After each call, also one that failed: what it cost in US dollars. */
   onCost?(usd: Decimal): void
 }
 
-/** `releaseDigest` says who asks: drafts are made without a release, so the reserve model is never taken for them. */
-export function draftModel(client: Pick<ModelClient, 'call'>, areaId: string, signal?: AbortSignal, { role = 'main', allowed, onCost }: DraftModelOptions = {}): DraftModel {
+/** Drafts are made without a release: a model of the list needs only a test of its own, and the reserve is never taken for them. */
+export function draftModel(client: Pick<ModelClient, 'call'>, areaId: string, signal?: AbortSignal, { role = 'main', labels, allowed, onCost }: DraftModelOptions = {}): DraftModel {
   return {
     async ask({ instructions, text, answer, maxOutputTokens }) {
       const data = allowed ? await allowed(text) : text
       const said = await client.call(
         {
           areaId,
-          releaseDigest: 'drafts of the business map',
+          releaseDigest: '',
           role,
+          ...(labels && { labels }),
           instructions: `${instructions}\n\nThe JSON Schema of your answer:\n${JSON.stringify(answer)}`,
           messages: [{ role: 'user', text: data }],
           tools: [],

@@ -78,6 +78,7 @@ export async function checkForModel(
         })),
       },
       allowed,
+      ...(request.labels && { modelLabels: request.labels }),
     },
     signal,
   )

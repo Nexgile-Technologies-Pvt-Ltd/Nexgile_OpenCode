@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { isGood, JUDGE_ROLE, judgingCost, type ReleaseBench, type ReleaseRun, runTests, testRelease, type TestResult } from '@nexgile/agent-runtime/evals'
-import { sum } from '@nexgile/agent-runtime/models'
+import { modelsInOrder, sum } from '@nexgile/agent-runtime/models'
 import { modelsOf } from '@nexgile/agent-runtime/releases'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { type ExpectedJudge, judgingRoles } from '@nexgile/agent-spec/judges'
@@ -34,7 +34,7 @@ Each takes --at-once <number>, --minutes <number> for one test, and --settings <
 Or, beside a Runtime with real work: its --settings, and --area <id>, one for tests. The tests get a new database at "studio.testDatabase".
   --package <archive>  The package, as "nexgile-agents build" packs it. The path begins in the folder of the settings
   --against one-agent  One agent alone runs the same tests too, in the place of all that work on a case
-  --release            The runs before a release, and the report from them: each test three times without --runs, and with the reserve too
+  --release            The runs before a release, and the report from them: each test three times without --runs, and with each model that may step in
   --before <archive>   The version that is active now, which runs the same tests
   --locked <file>      More cases, as a JSON list. The report names each by a number alone
   --area <id>          The business systems for tests and the models of this area. It ends when its standard input does`
@@ -127,12 +127,27 @@ async function openArchive(path: string): Promise<Opened | { problem: string }> 
   return { package: read.package.model, digest: digest.digest }
 }
 
-/** The settings in which the reserve does the work of `main`, or null when there is none for this package. */
-function withoutMain(settings: Settings, pkg: AgentPackage): Settings | null {
+type AreaModels = Settings['models']['areas'][string]
+
+/** Each role with its first model alone: a test says something about one model, and never about the one that happened to answer. */
+const withFirstModels = (models: AreaModels): AreaModels => Object.fromEntries(Object.entries(models).map(([role, { next: _next, slowAfter: _slowAfter, ...choice }]) => [role, choice]))
+
+/** The settings of the tests: with the first model of each role, and once more for each model that may do the work of a role of this package in its place. */
+export function settingsForTests(settings: Settings, pkg: AgentPackage): { first: Settings; others: Array<{ reserveFor: string; settings: Settings }> } {
   const [area] = settings.areas
-  const { main, reserve, ...others } = (area && settings.models.areas[area.id]) ?? {}
-  if (!main || !reserve || !modelsOf(pkg).needed.includes('main')) return null
-  return { ...settings, models: { ...settings.models, areas: { ...settings.models.areas, [area!.id]: { ...others, main: reserve } } } }
+  const models = (area && settings.models.areas[area.id]) ?? {}
+  const [first, { needed }] = [withFirstModels(models), modelsOf(pkg)]
+  const withModels = (models: AreaModels): Settings => (area ? { ...settings, models: { ...settings.models, areas: { ...settings.models.areas, [area.id]: models } } } : settings)
+  const inTheirPlace = needed.flatMap((role): Array<{ role: string; models: AreaModels }> => {
+    const [one, ...next] = models[role] ? modelsInOrder(models[role]) : []
+    // one model at two places is one model, as in the report: it runs the tests once
+    const names = new Set([one?.model])
+    if (next.length > 0) return next.filter(({ model }) => !names.has(model) && names.add(model)).map((model) => ({ role, models: { ...first, [role]: model } }))
+    if (role !== 'main' || !first.main || !first.reserve) return []
+    const { reserve, ...others } = first
+    return [{ role, models: { ...others, main: reserve } }]
+  })
+  return { first: withModels(first), others: inTheirPlace.map(({ role, models }) => ({ reserveFor: role, settings: withModels(models) })) }
 }
 
 /** The answer is the exit code: 0 when every test passed, or with `--release` when the report allows one. */
@@ -196,7 +211,8 @@ async function runCommand(command: TestCommand, settings: Settings, output: Outp
   const workers = TestWorkers.open({ settings, log, signal })
   if (workers) say({ workers: { address: workers.address } })
   const benchWith = (settings: Settings) => new ProgramBench(settings, { log, env, signal, workers })
-  const bench = benchWith(settings)
+  const { first, others } = settingsForTests(settings, pkg)
+  const bench = benchWith(first)
   const benches = [bench]
   const options = { ...(atOnce !== undefined && { atOnce }), ...(longestMs !== undefined && { longestMs }), signal }
   try {
@@ -212,15 +228,14 @@ async function runCommand(command: TestCommand, settings: Settings, output: Outp
     const cases = [...Object.values(pkg.tests), ...locked]
     const roles = [...new Set([...modelsOf(pkg).needed, ...(cases.some(({ expect }) => expect.judge) ? [JUDGE_ROLE] : []), ...judgingRoles(pkg, cases)])]
     const asBench = (one: ProgramBench): Pick<ReleaseBench, 'bench' | 'judge' | 'models' | 'close'> => ({ bench: one, judge: one.judge, models: () => one.models(roles), close: () => one.close() })
-    const others = withoutMain(settings, pkg)
-    const reserve = others && benchWith(others)
-    if (reserve) benches.push(reserve)
+    const inTheirPlace = others.map(({ reserveFor, settings }) => ({ reserveFor, bench: benchWith(settings) }))
+    benches.push(...inTheirPlace.map(({ bench }) => bench))
     // both versions run all cases with each model, and one agent alone with the first one
     await sayJudging(cases, (runs ?? START_RULES.runs) * (benches.length * (before ? 2 : 1) + (teamsOf(pkg).length > 0 ? 1 : 0)))
     const report = await testRelease({
       ...options,
       package: pkg, digest, active: before, locked,
-      benches: [asBench(bench), ...(reserve ? [{ ...asBench(reserve), reserveFor: 'main' }] : [])],
+      benches: [asBench(bench), ...inTheirPlace.map(({ reserveFor, bench }) => ({ ...asBench(bench), reserveFor }))],
       rules: { ...START_RULES, ...(runs !== undefined && { runs }) },
       madeBy: release.by, program: { name: 'agent-runtime', version: VERSION }, clock: systemClock,
       onResult,

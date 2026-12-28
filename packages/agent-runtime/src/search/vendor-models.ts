@@ -91,6 +91,7 @@ export function vendorModel(connectionName: string, connection: VendorConnection
   return {
     name: `${whose(connection)}/${choice.knownAs ?? choice.model}:${choice.dimensions ?? 'usual'}`,
     isHere: false,
+    labels: connection.labels,
     least: null,
     atOnce: way.atOnce,
     sideBySide: way.sideBySide,
