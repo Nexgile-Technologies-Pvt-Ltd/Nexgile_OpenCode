@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test'
-import { ApiError, Unreachable } from '../../api/client.ts'
 import { LANGUAGES, textsOf } from '../../i18n/all.ts'
 import { problemWords, refusalWords, standingOf, usedInWords, whomInWords } from '../words.ts'
 import { approval, question, source, tool } from './made-up.ts'
@@ -42,12 +41,12 @@ test('the sign of a card says for whom it waits, and what became of it', () => {
 })
 
 test('why there is no answer, and why a message was not taken, stands there in words for a person', () => {
-  const refused = (reason: string | null, say: string | null = null) => new ApiError(409, 'refused', 'The words of the Runtime.', [], 'r', reason, say)
+  const refused = (reason: string | null, say: string | null = null) => ({ reason, say })
   for (const language of LANGUAGES) {
     const texts = textsOf(language)
     expect(problemWords(texts, { code: 'something_new', message: 'The words of the Runtime.' } as never)).toBe('The words of the Runtime.')
-    expect(refusalWords(texts, new Unreachable(true))).toBe(texts.t('chat.unsure'))
-    for (const reason of [null, 'something_new']) expect(refusalWords(texts, refused(reason))).toBe(texts.t('chat.refused.other'))
+    expect(refusalWords(texts, refused('ended'))).toBe(texts.t('chat.refused.ended'))
+    for (const reason of [null, 'something_new']) expect(refusalWords(texts, refused(reason))).toBeNull()
     // the area can say it in its own words
     expect(refusalWords(texts, refused('something_new', 'Ask \u202ethe finance team.'))).toBe('Ask [U+202E]the finance team.')
   }

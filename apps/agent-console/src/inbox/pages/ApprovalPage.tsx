@@ -13,6 +13,7 @@ import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { moneyIn } from '../money.ts'
+import { oftenFor } from '../often.ts'
 import { limitWords, roleName, toolName, type Approval } from '../words.ts'
 import { AskedOutside } from './AskedOutside.tsx'
 import { Before as DidBefore } from './Before.tsx'
@@ -25,13 +26,10 @@ import { CaseLine, Section, TrueValues, Until, Ways, type InboxPlace } from './p
 import { Earlier, SaidBefore } from './Said.tsx'
 import { OutsideBox, Values } from './Values.tsx'
 
-/** Somebody else can be faster. */
-const EVERY_MS = 5000
-
 /** `onNone`: there is no such approval, or it is not for this person. The same address can be a question. */
 export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: string; onNone(): void }) {
   const { t } = useTexts()
-  const known = useAnswer('approvals.get', { params: { area: place.area.id, approval: id } }, { every: EVERY_MS })
+  const known = useAnswer('approvals.get', { params: { area: place.area.id, approval: id } }, { every: oftenFor })
   const isNone = known.error?.code === 'not_found'
   useEffect(() => {
     if (isNone) onNone()

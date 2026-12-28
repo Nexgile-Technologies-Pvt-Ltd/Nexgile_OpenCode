@@ -1,5 +1,5 @@
 /** What the page of a conversation says about an answer, its tools and the people who are asked. */
-import { ApiError, type Unreachable } from '../api/client.ts'
+import type { ApiError } from '../api/client.ts'
 import { keyNamed, type TextKey, type Texts } from '../i18n/index.ts'
 import { roleName } from '../inbox/words.ts'
 import type { Tone } from '../runs/sentence.ts'
@@ -63,10 +63,9 @@ export const problemWords = ({ t }: Texts, { code, message }: NonNullable<Answer
   return key ? t(key) : message
 }
 
-/** Why a message was not taken. The area can have words of its own for whoever wrote it. */
-export function refusalWords({ t }: Texts, error: ApiError | Unreachable): string {
-  if (!(error instanceof ApiError)) return t('chat.unsure')
-  if (error.say !== null) return visible(error.say)
-  const key: TextKey | null = error.reason === null ? null : keyNamed(`chat.refused.${error.reason}`)
-  return t(key ?? 'chat.refused.other')
+/** Why a message was not taken. The area can have words of its own for whoever wrote it. Null: it has nothing to do with conversations. */
+export function refusalWords({ t }: Texts, { say, reason }: Pick<ApiError, 'say' | 'reason'>): string | null {
+  if (say !== null) return visible(say)
+  const key: TextKey | null = reason === null ? null : keyNamed(`chat.refused.${reason}`)
+  return key && t(key)
 }

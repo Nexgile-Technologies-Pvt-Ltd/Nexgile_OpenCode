@@ -1020,9 +1020,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async budgetRound({ area }) {
     return program!.runtime.budgets.round(area)
   },
-  /** The help desk is there, with an invoice of its own for each test: `{ area, invoices: { 'INV-7': '480.00' } }`. */
-  async helpDesk({ area, invoices = {} }: { area: string; invoices?: Record<string, string> }) {
+  /** The help desk is there, with an invoice of its own for each test: `{ area, invoices: { 'INV-7': '480.00' } }`. `isSilent`: from now on it books, and nobody hears of it. */
+  async helpDesk({ area, invoices = {}, isSilent = false }: { area: string; invoices?: Record<string, string>; isSilent?: boolean }) {
     await desk.openIn(program!, area)
+    desk.world.isSilent = isSilent
     for (const [invoiceId, amount] of Object.entries(invoices)) desk.world.invoices.set(invoiceId, { invoiceId, customerId: 'C-1', amount, status: 'paid' })
   },
   /** What was booked for these invoices, as the finance system has it. */

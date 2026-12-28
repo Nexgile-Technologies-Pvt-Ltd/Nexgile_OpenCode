@@ -1,6 +1,6 @@
 /**
  * The help desk of the browser tests: the example "helpdesk" (`helpdesk.ts`) in areas of its own. Its model does what the message says, so that a
- * test needs no script: "Please pay 480.00 back for INV-7", also for two at once, "Is the parcel of INV-7 damaged?", "Write slowly".
+ * test needs no script: "Please pay 480.00 back for INV-7", "Is the parcel of INV-7 damaged?", also for two at once, "Write slowly", "Break once: something".
  */
 import type { Program } from '../program.ts'
 import { type Heard, helpdeskIn, HelpdeskWorld, type Says, withDamage } from './helpdesk.ts'
@@ -10,8 +10,15 @@ export const TALK_AREAS = ['parlour', 'lounge', 'veranda', 'pergola', 'rotunda',
 
 const SLOW = 'Every parcel is looked at by hand when it comes back, and that takes a day or two. After that the money is on its way.'
 
+const broken = new Set<string>()
+
 export function deskSays({ asked, answers }: Heard): Says {
   const said = asked.at(-1) ?? ''
+  const once = /Break once: (.+)/.exec(said)?.[1]
+  if (once !== undefined && !broken.has(once)) {
+    broken.add(once)
+    return { status: 400 }
+  }
   const refunds = [...said.matchAll(/([\d.]+) back for (INV-[\w-]*\w)/g)].map(([, amount, invoiceId]) => ({ amount: amount!, invoiceId: invoiceId! }))
   const parcels = [...said.matchAll(/parcel of (INV-[\w-]*\w)/g)].map(([, invoiceId]) => ({ invoiceId: invoiceId! }))
   if (refunds.length > 0) {

@@ -7,6 +7,7 @@ import type { Times } from '../../runs/times.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { failureOf, type Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { sizeOf } from '../../ui/FormField.tsx'
 import { Icon } from '../../ui/Icon.tsx'
@@ -14,10 +15,11 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { entriesOf, type Entry } from '../entries.ts'
 import { type AnswerMessage, isOver, type Part, partsOf, type PersonMessage, Talk, type TalkState, textOf } from '../talk.ts'
-import { problemWords, refusalWords, standingOf } from '../words.ts'
+import { problemWords, standingOf } from '../words.ts'
 import { AnswerText, spoken } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 import { Composer } from './Composer.tsx'
+import { NotTaken } from './NotTaken.tsx'
 import { ToolLines } from './ToolLines.tsx'
 import { deedOf } from '../../inbox/words.ts'
 
@@ -42,7 +44,7 @@ export interface TalkViewProps {
   state: TalkState
 }
 
-export function TalkView({ place, about, onChange, talk, state: { messages, hasEarlier, deleted } }: TalkViewProps) {
+export function TalkView({ place, about, onChange, talk, state: { messages, hasEarlier, deleted, at } }: TalkViewProps) {
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
@@ -76,19 +78,18 @@ export function TalkView({ place, about, onChange, talk, state: { messages, hasE
       </ol>
       <div className="sticky bottom-0 z-10 space-y-2 border-t border-subtle bg-paper pt-3 pb-3">
         {about.state === 'ended' ? (
-          <>
+          <div className="flex flex-wrap items-start justify-end gap-2">
+            <p className="min-w-0 flex-1 basis-32 text-label text-secondary">{t('chat.ended')}</p>
             {stop}
-            <p className="text-label text-secondary">{t('chat.ended')}</p>
-          </>
+          </div>
         ) : (
           <Composer
             agent={agent}
-            newest={newest ? textOf(newest) : null}
-            send={(text, key) => client('conversations.send', { params, body: { text } }, { idempotencyKey: key }).catch(async (error) => {
-              // it can have ended in another window, and after an answer that got lost the messages say whether this one came
-              await Promise.all([onChange(), talk.refresh()])
-              throw error
-            })}
+            newest={newest ? { number: newest.number, text: textOf(newest) } : null}
+            at={at}
+            send={(text, key) => client('conversations.send', { params, body: { text } }, { idempotencyKey: key })}
+            // it can have ended in another window, and after an answer that got lost the messages say whether this one came
+            onFailed={() => void Promise.all([onChange(), talk.refresh()])}
             onTaken={() => {
               toEnd()
               void talk.refresh()
@@ -289,9 +290,8 @@ function HowItStands({ place, answer, about, talk, times }: { place: TalkPlace; 
 const Quiet = ({ children }: { children: ReactNode }) => <p className="flex items-center gap-2 text-label text-secondary">{children}</p>
 
 /** A button that sends something without words of the person. A second press while it is on its way sends nothing. */
-function usePressed(does: () => Promise<unknown>): { press(): void; isOff: boolean; error: ReactNode } {
-  const texts = useTexts()
-  const [state, setState] = useState<'idle' | 'sends' | ApiError | Unreachable>('idle')
+function usePressed(talk: Talk, does: () => Promise<unknown>): { press(): void; isOff: boolean; error: ReactNode } {
+  const [state, setState] = useState<'idle' | 'sends' | ApiError | Lost>('idle')
   const isBusy = useRef(false)
   const press = async (): Promise<void> => {
     if (isBusy.current) return
@@ -302,54 +302,37 @@ function usePressed(does: () => Promise<unknown>): { press(): void; isOff: boole
       setState('idle')
     } catch (error) {
       if (!(error instanceof ApiError || error instanceof Unreachable)) throw error
-      setState(error)
+      setState(failureOf(error))
     } finally {
       isBusy.current = false
+      void talk.refresh()
     }
   }
   return {
     press: () => void press(), isOff: state === 'sends',
-    error: (
-      <div role="alert" className="empty:hidden">
-        {typeof state === 'object' && <p className="mt-1 text-label font-medium text-destructive">{refusalWords(texts, state)}</p>}
-      </div>
-    ),
+    error: <NotTaken error={typeof state === 'object' ? state : null} at={talk.get().at} />,
   }
 }
 
 function Stop({ place, conversation, talk }: { place: TalkPlace; conversation: string; talk: Talk }) {
   const { t } = useTexts()
-  const { client, voice } = useConsole()
-  const { press, isOff, error } = usePressed(async () => {
-    try {
-      const { turns } = await client('conversations.stop', { params: { area: place.area.id, conversation }, body: {} })
-      if (turns.length > 0) voice.say(t('chat.state.stopped'))
-      talk.stopped(turns)
-    } finally {
-      await talk.refresh()
-    }
-  })
+  const { client } = useConsole()
+  const { press, isOff, error } = usePressed(talk, async () => talk.stopped((await client('conversations.stop', { params: { area: place.area.id, conversation }, body: {} })).turns))
   return (
-    <div className="text-end">
+    <>
       <Button disabled={isOff} onClick={press}>
         <Icon name="stop" />
         {t('chat.stop')}
       </Button>
-      {error}
-    </div>
+      <div className="order-last basis-full empty:hidden has-[>:empty]:hidden">{error}</div>
+    </>
   )
 }
 
 function Again({ place, conversation, talk }: { place: TalkPlace; conversation: string; talk: Talk }) {
   const { t } = useTexts()
   const { client } = useConsole()
-  const { press, isOff, error } = usePressed(async () => {
-    try {
-      await client('conversations.again', { params: { area: place.area.id, conversation } })
-    } finally {
-      await talk.refresh()
-    }
-  })
+  const { press, isOff, error } = usePressed(talk, () => client('conversations.again', { params: { area: place.area.id, conversation } }))
   return (
     <>
       <Button className="mt-2" disabled={isOff} onClick={press}>

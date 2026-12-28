@@ -1272,7 +1272,6 @@
   "chat.refused.ended": "This conversation has ended. Begin a new one.",
   "chat.refused.no_such_agent": "Nobody can talk with this agent any more, or you cannot. Ask the people who look after it.",
   "chat.refused.not_failed": "There is nothing to try again: the answer came, or is on its way.",
-  "chat.refused.other": "The Runtime did not take this. What you wrote is still here.",
   "chat.refused.release_revoked": "This version of the agent is not trusted any more. Ask the people who look after it.",
   "chat.refused.release_unusable": "This version of the agent cannot be read any more. Ask the people who look after it.",
   "chat.refused.result_unknown": "Nobody knows yet whether something has happened. The people who look after this agent find out first.",

@@ -1272,7 +1272,6 @@
   "chat.refused.ended": "Dieses Gespräch ist beendet. Beginnen Sie ein neues.",
   "chat.refused.no_such_agent": "Mit diesem Agenten kann niemand mehr sprechen, oder Sie können es nicht. Fragen Sie die Leute, die sich um ihn kümmern.",
   "chat.refused.not_failed": "Es gibt nichts noch einmal zu versuchen: Die Antwort ist da oder unterwegs.",
-  "chat.refused.other": "Die Runtime hat das nicht angenommen. Was Sie geschrieben haben, steht noch hier.",
   "chat.refused.release_revoked": "Dieser Version des Agenten wird nicht mehr vertraut. Fragen Sie die Leute, die sich um ihn kümmern.",
   "chat.refused.release_unusable": "Diese Version des Agenten kann nicht mehr gelesen werden. Fragen Sie die Leute, die sich um ihn kümmern.",
   "chat.refused.result_unknown": "Noch weiß niemand, ob etwas geschehen ist. Zuerst klären es die Leute, die sich um diesen Agenten kümmern.",

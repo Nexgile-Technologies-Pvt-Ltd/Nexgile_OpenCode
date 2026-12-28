@@ -8,6 +8,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
+import { oftenFor } from '../often.ts'
 import { roleName, type Question } from '../words.ts'
 import { AnswerForm } from './AnswerForm.tsx'
 import { Answered, Connect } from './Answered.tsx'
@@ -15,12 +16,10 @@ import { AskedOutside } from './AskedOutside.tsx'
 import { CaseLine, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { LongText, OutsideBox } from './Values.tsx'
 
-const EVERY_MS = 5000
-
 export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
   const texts = useTexts()
   const { t } = texts
-  const known = useAnswer('questions.get', { params: { area: place.area.id, question: id } }, { every: EVERY_MS })
+  const known = useAnswer('questions.get', { params: { area: place.area.id, question: id } }, { every: oftenFor })
   const now = useNow()
   const view = known.data
   const times = useTimes(view?.run.createdAt, view?.endsAt)
