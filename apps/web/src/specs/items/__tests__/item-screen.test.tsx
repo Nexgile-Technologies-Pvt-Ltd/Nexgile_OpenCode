@@ -121,6 +121,12 @@ describe('the fields of an item', () => {
     })
     const html = screen(all)
     expect(rowsOf(html)).toEqual(['assignee', 'priority', 'phase', 'waitsFor', 'blocks', 'startDate', 'dueDate', 'labels', 'type', 'parent'])
+    // One that the plan sets has no cross and says so, also to a screen reader; one that a person set has the cross
+    const both = screen(bare({ waitsFor: [waitsFor('NEX-1'), { ...waitsFor('NEX-2'), origin: 'tasks' } as WorkItemDependency] }))
+    expect(both.match(new RegExp(en('specs.workItems.page.fromTasks'), 'g'))).toHaveLength(2)
+    expect(both).toContain(`title="Title of NEX-2, ${en('specs.workItems.page.fromTasks')}"`)
+    expect(both).toContain(en('specs.workItems.page.removeDependency').replace('{{key}}', 'NEX-1'))
+    expect(both).not.toContain(en('specs.workItems.page.removeDependency').replace('{{key}}', 'NEX-2'))
     for (const field of ['assignee', 'priority', 'phase', 'type']) {
       const [, id] = new RegExp(`<select id="([^"]+)"[^>]*data-item-field="${field}"`).exec(html)!
       expect(html).toContain(`<label for="${id}"`)
