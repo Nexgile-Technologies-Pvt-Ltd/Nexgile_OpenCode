@@ -267,7 +267,7 @@ describe('the pull request', () => {
     const run = await runOf()
     const n = await withPull(run)
     await report(run, { lines: [NAME] })
-    h.pulls.fails.push(new HostRequestError('github', 'pulls.get', 503, 'down', true))
+    h.pulls.fails.push(new HostRequestError('gitlab', 'merge_requests.get', 503, 'down', true))
     expect((await h.jobs(TRIED_JOB)).filter(Boolean)).toHaveLength(1)
     expect(await h.jobs(TRIED_JOB, run.id)).toEqual([null])
     expect(bodyOf(n)).toContain('- [ ] Should be put right')
