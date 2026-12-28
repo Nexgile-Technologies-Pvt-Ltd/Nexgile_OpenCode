@@ -42,6 +42,7 @@ import { readOpenWaits, type ConfirmDone } from '../../items/done-waits'
 import { neighboursAt } from './board-model'
 import { GROUP_FIELDS } from './columns'
 import { LIVE_MAX_IDS } from './live'
+import { placeOf } from './order'
 import { listQuery, viewSearch, withTimeZone, type ViewFilters } from './query-url'
 import { emptySection, findItem, groupFilter, holdItem, keptInSection, memberOf, mergeChanged, patchItems, sectionsOfGroups, withPage, type Section, type Stray } from './sections'
 
@@ -168,6 +169,8 @@ export class TableStore {
   confirmDone: ConfirmDone | null = null
   /** WRK-3: it is asked for lines of Done when without a test, or with a failed one, too. */
   asksForLines = false
+  /** WRK-4: the order in which the sections read their first rows (none: as the groups are ordered). */
+  readingOrder: ((sections: readonly Section[]) => Section[]) | null = null
   /** A change of one item is stored: the version that it named and the one that it made. */
   onStored: ((key: string, named: number, stored: number) => void) | null = null
 
@@ -263,7 +266,7 @@ export class TableStore {
       } else {
         sections = [emptySection()]
       }
-      const first = sections.filter((s) => !s.collapsed && !s.complete).slice(0, this.opts.firstSections ?? FIRST_SECTIONS)
+      const first = (this.readingOrder?.(sections) ?? sections).filter((s) => !s.collapsed && !s.complete).slice(0, this.opts.firstSections ?? FIRST_SECTIONS)
       const pages = await Promise.all(first.map((s) => this.list(q, s, null)))
       if (mine !== this.round) return
       const read = new Map(first.map((s, i) => [s.id, pages[i]!]))
@@ -492,6 +495,43 @@ export class TableStore {
       })
       if (kind === 'conflict') void this.recheck(new Set([id]))
       return false
+    }
+  }
+
+  /**
+   * WRK-4: an item goes into another group of the list: it stands there at once, at the place its order gives it, and is put back when
+   * the change is refused. The project's own order of the items, which the board shows, stays as it is. `seen`, `toDone`: as for `edit`.
+   */
+  async regroup(id: string, to: Omit<MoveTarget, 'index'>, change: Omit<UpdateWorkItemBody, 'version'>, shown: Partial<WorkItemListItem>, seen?: number, toDone: boolean = shown.status === 'done'): Promise<WorkItemDetail | null> {
+    const item = findItem(this.state.sections, id)
+    const from = this.state.sections.find((s) => s.items.some((i) => i.id === id))
+    if (!item || !from || this.state.saving.has(id)) return null
+    const target = this.state.sections.find((s) => s.id === to.sectionId) ?? { ...emptySection(to.sectionId, to.value, to.name, 0), complete: true }
+    const moved = { ...item, ...shown }
+    const sort = this.query?.sort ?? []
+    this.set({ saving: new Set([...this.state.saving, id]), failure: null, sections: placeCard(this.state.sections, from.id, target, id, moved, placeOf(target.items, moved, sort), from.id !== target.id) })
+    const done = () => new Set([...this.state.saving].filter((x) => x !== id))
+    const putBack = () => {
+      const current = this.state.sections.find((s) => s.items.some((i) => i.id === id))
+      const home = this.state.sections.find((s) => s.id === from.id) ?? from
+      return current ? placeCard(this.state.sections, current.id, home, id, item, placeOf(home.items.filter((i) => i.id !== id), item, sort), current.id !== home.id) : this.state.sections
+    }
+    if (toDone && !(await this.mayBeDone([item]))) {
+      this.set({ saving: done(), sections: putBack() })
+      void this.recheck(new Set([id]))
+      return null
+    }
+    try {
+      const answer = await this.write((signal) => this.client.call('specs.workItems.update', { params: { orgId: this.scope.orgId, key: item.key }, body: { ...change, version: seen ?? item.version } as UpdateWorkItemBody }, { signal }))
+      this.onStored?.(item.key, seen ?? item.version, answer.version)
+      this.set({ saving: done(), sections: patchItems(this.state.sections, id, sameFields(moved, answer as unknown as Record<string, unknown>)) })
+      void this.recheck(new Set([id]))
+      return answer
+    } catch (error) {
+      const kind = failureKind(error)
+      this.set({ saving: done(), sections: putBack(), failure: { kind, error, keys: [item.key], retry: kind === 'notSaved' ? () => void this.regroup(id, to, change, shown, seen, false) : null } })
+      if (kind === 'conflict') void this.recheck(new Set([id]))
+      return null
     }
   }
 
