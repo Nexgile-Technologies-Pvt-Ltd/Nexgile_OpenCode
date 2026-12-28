@@ -73,7 +73,8 @@ export type CodeAnswer =
 export const inBytes = ({ name, content }: Pick<FileOut, 'name' | 'content'>): BoxFile => ({ name, bytes: new Uint8Array(Buffer.from(content, 'base64')) })
 
 const MB = 1024 * 1024
-const LIMIT_WORDS: Record<BoxLimit, (most: number) => string> = {
+/** "The program was broken off: " and one of these. */
+export const LIMIT_WORDS: Record<BoxLimit, (most: number) => string> = {
   time: (seconds) => `it took longer than ${seconds} ${seconds === 1 ? 'second' : 'seconds'}`,
   memory: (bytes) => `it needed more than ${Math.floor(bytes / MB)} MB of memory`,
   processes: (most) => `it began more than ${most} processes at once`,
@@ -198,7 +199,7 @@ async function once(desk: CodeDesk, call: Call, isAgain: boolean, signal: AbortS
     if (error instanceof FolderFileLost) return refused('bad_call', error.message)
     throw error
   }
-  let box: BoxCall = { language, program, files: opened ?? known?.files ?? files, sites, limits, writtenBy }
+  let box: BoxCall = { language, program: known?.program ?? program, files: opened ?? known?.files ?? files, sites, limits, writtenBy }
   const notes: NoteOfContent[] = []
   if (sites.length > 0) {
     // what the program can send out is looked at as the input of an action is

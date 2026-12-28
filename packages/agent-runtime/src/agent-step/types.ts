@@ -26,7 +26,8 @@ import type { CaseFiles, InputFile } from './input-files.ts'
 import type { CasePictures } from './pictures.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
-import type { RulesInUse, RunTime, StepRule, StepSkill } from './own-tools.ts'
+import type { RulesInUse, RunTime, StepRule } from './own-tools.ts'
+import type { StepSkill } from './skills.ts'
 import type { ToRepair } from './model-step.ts'
 import type { KnowledgeEntry, SourceText, WithheldEntry, WrittenName } from './prompt.ts'
 import type { SameQuestions } from './same-questions.ts'
@@ -35,6 +36,7 @@ import type { AnswerSource, Source } from './sources.ts'
 import type { ChatSummary, KeptAct, OlderMessage } from './older-messages.ts'
 import type { SourceAnswers } from '../knowledge/answers.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
+import type { CodeDesk } from '../code/index.ts'
 import type { StepMemory } from './memory-step.ts'
 import type { StepCalculate } from './calculate-step.ts'
 import type { Calculations } from '../calculations/index.ts'
@@ -231,6 +233,8 @@ export interface AgentStepServices {
   memory: AgentMemory
   /** The folder, the box and the place for the files of the programs that an agent writes. Left out: no program runs, and the model hears it. */
   calculations?: Calculations
+  /** The sealed boxes, for the programs of skills. Without them such a program can be read, and does not run. */
+  code?: CodeDesk
   /** Hears of what went wrong beside the work, such as an answer that could not be shown while it came. The work goes on. */
   onProblem?(what: 'answer_not_shown', error: unknown): void
 }

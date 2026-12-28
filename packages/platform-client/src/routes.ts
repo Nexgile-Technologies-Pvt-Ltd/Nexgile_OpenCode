@@ -67,6 +67,7 @@ import { STUDIO_TREND_ROUTES } from './schemas/studio-test-trend.ts'
 import { STUDIO_JUDGE_ROUTES } from './schemas/studio-judges.ts'
 import { STUDIO_TABLES_ROUTES } from './schemas/studio-tables.ts'
 import { STUDIO_TEXT_ROUTES } from './schemas/studio-texts.ts'
+import { STUDIO_SKILL_ROUTES } from './schemas/studio-skills.ts'
 import { STUDIO_GIT_ROUTES } from './schemas/studio-git.ts'
 import { STUDIO_MAP_ROUTES } from './schemas/studio-map.ts'
 import { STUDIO_LINK_ROUTES } from './schemas/studio-link.ts'
@@ -420,6 +421,7 @@ export const ROUTES = {
   ...STUDIO_DOCUMENT_ROUTES,
   ...STUDIO_STORE_ROUTES,
   ...STUDIO_TEXT_ROUTES,
+  ...STUDIO_SKILL_ROUTES,
   ...STUDIO_AGENT_ROUTES,
   ...STUDIO_REGISTRY_ROUTES,
   ...STUDIO_PROGRESS_ROUTES,

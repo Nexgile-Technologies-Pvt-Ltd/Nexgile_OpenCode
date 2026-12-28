@@ -102,6 +102,7 @@ import { studioJudgeHandlers } from './studio/judges/routes.ts'
 import { studioTablesHandlers } from './studio/tables/routes.ts'
 import { studioRegistryHandlers } from './studio/registry/routes.ts'
 import { studioTextHandlers } from './studio/texts/routes.ts'
+import { studioSkillHandlers } from './studio/skills/routes.ts'
 import { studioDocumentHandlers } from './studio/documents/routes.ts'
 import { studioGitHandlers } from './studio/git/routes.ts'
 import { studioMapHandlers } from './studio/ontology/routes.ts'
@@ -218,6 +219,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioContentRulesHandlers(deps),
       ...studioTablesHandlers(deps),
       ...studioTextHandlers(deps),
+      ...studioSkillHandlers(deps),
       ...studioRegistryHandlers(deps),
       ...studioAgentHandlers(deps),
       ...studioProgressHandlers(deps),

@@ -2,9 +2,9 @@
  * The file that a person takes in, and everything that they have to know before anything of it is stored (FLW-8): what comes in, what stays
  * out and why, what is wrong with its place, and what becomes different in the project.
  */
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleCheck, FileUp } from 'lucide-react'
+import { CircleCheck } from 'lucide-react'
 import { MOST_FILE_BYTES, type LeftOut, type TakenPackage } from '@nexgile/agent-spec/as-file'
 import type { BpmnLeft } from '@nexgile/agent-spec/bpmn'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
@@ -19,6 +19,7 @@ import { partsWord } from '../edit/things'
 import { SUMMARY } from '../layout'
 import { readFiles } from '../project/check'
 import { DmnFound } from '../tables/DmnDialog'
+import { PickFile } from './PickFile'
 import type { Judged } from './reading'
 import { bpmnLeftWords, bpmnRefusedWords, refusedWords, saysTheSame } from './taking'
 import type { Found, TakingIn } from './use-take-in'
@@ -166,46 +167,16 @@ function Flows({ found: { drawing: { flows, left, passed } } }: { found: Extract
 
 export function TakeInFile({ of: { found, choose, after, judged, isStopped, again }, disabled }: { of: TakingIn; disabled: boolean }) {
   const { t } = useTranslation()
-  const picker = useRef<HTMLInputElement>(null)
-  const hint = useId()
-  const [isOver, setOver] = useState(false)
   const [isMany, setMany] = useState(false)
   const give = (files: readonly File[]) => {
     const [first] = files
     setMany(files.length > 1)
-    if (first && !disabled && files.length === 1) choose(first)
+    if (first && files.length === 1) choose(first)
   }
   const name = found.is === 'nothing' ? null : found.name
   return (
     <div className="flex min-w-0 flex-col gap-4" data-take-in={found.is} data-taken-ready={judged ? '' : undefined}>
-      <div
-        className={`flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-dashed border-[color:var(--border-control)] bg-sunken p-3 sm:p-4 ${isOver ? 'outline-2 outline-offset-2 outline-dashed outline-accent' : ''}`}
-        onDragOver={(event) => {
-          if (disabled || !event.dataTransfer.types.includes('Files')) return
-          event.preventDefault()
-          event.dataTransfer.dropEffect = 'copy'
-          setOver(true)
-        }}
-        onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false) }}
-        onDrop={(event) => {
-          setOver(false)
-          if (!event.dataTransfer.types.includes('Files')) return
-          event.preventDefault()
-          give([...event.dataTransfer.files])
-        }}
-      >
-        <SecondaryButton onClick={() => picker.current?.click()} disabled={disabled} aria-describedby={hint} className="gap-1.5" data-take-in-choose=""><FileUp aria-hidden="true" className="size-4 shrink-0" />{t(name === null ? 'studio.asFile.choose' : 'studio.asFile.chooseOther')}</SecondaryButton>
-        <p id={hint} className="min-w-0 flex-1 basis-56 text-label-sm text-secondary">{t('studio.asFile.hint', { max: formatBytes(MOST_FILE_BYTES) })}</p>
-        <input
-          ref={picker} type="file" accept={TAKES} hidden tabIndex={-1} data-take-in-file=""
-          onChange={({ target }) => {
-            const files = [...(target.files ?? [])]
-            // The same file can be chosen again, after somebody repaired it
-            target.value = ''
-            give(files)
-          }}
-        />
-      </div>
+      <PickFile accept={TAKES} hint={t('studio.asFile.hint', { max: formatBytes(MOST_FILE_BYTES) })} disabled={disabled} onFiles={give}>{t(name === null ? 'studio.asFile.choose' : 'studio.asFile.chooseOther')}</PickFile>
       <SaidHere>
         {isMany && <p className="text-label-sm" data-take-in-many="">{t('studio.asFile.oneOnly')}</p>}
         {name !== null && found.is !== 'being_read' && <p dir="auto" className="text-label font-medium wrap-anywhere" data-taken-name="">{t('studio.asFile.read', { name })}</p>}

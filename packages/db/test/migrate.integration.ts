@@ -536,6 +536,8 @@ describe('bun run db:migrate', () => {
       'studio_test_numbers',
       'studio_test_reports',
       'studio_test_sets',
+      'studio_text_files',
+      'studio_text_shares',
       'studio_text_uses',
       'studio_text_versions',
       'studio_texts',

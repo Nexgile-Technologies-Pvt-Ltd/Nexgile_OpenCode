@@ -52,6 +52,8 @@ const ADMINS = [
   'studio.runtime.manage',
   'studio.git.manage',
   'studio.store.approve',
+  // LIB-2: a version of a skill, for all projects
+  'studio.skill.approve',
   // ORG-1: make groups, find projects that only some people see, and say what a new project is
   'studio.people.manage',
 ] as const
@@ -75,9 +77,9 @@ export function roleAllows(role: OrgRole, action: string): boolean {
 /**
  * What a member of any role may do when an administrator lets them approve in Studio (`studioApprover` of a member and of a
  * membership): decide about entries of the business map and test cases, approve a release that they changed nothing in, and
- * approve apps for the store, and lock a project that they approve in. For the people who answer for a decision and do not run the organisation, such as a head of finance.
+ * approve apps for the store and skills for the library, and lock a project that they approve in. For the people who answer for a decision and do not run the organisation, such as a head of finance.
  */
-export const STUDIO_APPROVER_ACTIONS: readonly string[] = ['studio.entry.approve', 'studio.project.lock', 'studio.release.approve', 'studio.store.approve']
+export const STUDIO_APPROVER_ACTIONS: readonly string[] = ['studio.entry.approve', 'studio.project.lock', 'studio.release.approve', 'studio.skill.approve', 'studio.store.approve']
 
 /**
  * What a member of any role may do when an administrator makes them an auditor (`auditor` of a member and of a membership): read

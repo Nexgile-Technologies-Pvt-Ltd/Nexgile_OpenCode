@@ -64,12 +64,17 @@ describe('the start page', () => {
   })
   test('says for each role what it may do, in words too', () => {
     for (const role of ['owner', 'admin', 'editor', 'viewer'] as const) {
-      const html = render({ snapshot: ready(homeOf(role)) })
+      const html = render({ snapshot: ready(homeOf(role)), hasSkills: true })
       expect([role, rightsIn(html)]).toEqual([role, Object.fromEntries(STUDIO_ACTIONS.map(action => [action, ROLE_ACTIONS[role].includes(action)]))])
       expect(textOf(html).match(/You can:/g)?.length ?? 0).toBe(ACTIONS(role).length)
       expect(textOf(html).match(/You can't:/g)?.length ?? 0).toBe(STUDIO_ACTIONS.length - ACTIONS(role).length)
       expect(html).not.toContain('data-studio-approval')
     }
+  })
+  test('the library of skills stands where the shared texts were, and its right only with it (LIB-2)', () => {
+    const [before, now] = [false, true].map((hasSkills) => render({ snapshot: ready(homeOf('owner')), hasSkills }))
+    expect([before!.includes('/studio/texts"'), before!.includes('/studio/skills"'), Object.hasOwn(rightsIn(before!), 'studio.skill.approve')]).toEqual([true, false, false])
+    expect([now!.includes('/studio/texts"'), now!.includes('/studio/skills"'), rightsIn(now!)['studio.skill.approve']]).toEqual([false, true, true])
   })
   test('an empty Studio: who may make a project reads where theirs will be, a viewer who can make one', () => {
     expect(textOf(render({ snapshot: ready(homeOf('editor')) }))).toContain('The projects that you and your team make will be listed here.')

@@ -7269,9 +7269,22 @@ export const AUDIT_ACTIONS = {
   // #1771: the shared texts (ids and numbers; never a title or a text).
   'studio.text.written': {
     targetType: 'studio_text',
-    details: z.strictObject({ version: Count, characters: Count }),
-    description: 'A person wrote a shared text of the organisation, or a new version of it. No project has it before somebody takes it there.',
-    sample: { version: 2, characters: 1_840 },
+    // LIB-2: with the library of skills also how many files and programs it has, how it came, and that it waits for its approval
+    details: z.strictObject({ version: Count, characters: Count, files: Count.optional(), programs: Count.optional(), from: z.enum(['hand', 'zip', 'git']).optional(), waits: z.boolean().optional() }),
+    description: 'A person wrote a shared text of the organisation or a skill with files, or a new version of it, or took one in from a zip or a repository (`from`). No project has it before somebody takes it there, and while it `waits` for its approval none can.',
+    sample: { version: 2, characters: 1_840, files: 4, programs: 1, from: 'zip', waits: true },
+  },
+  'studio.skill.decided': {
+    targetType: 'studio_text',
+    details: z.strictObject({ number: Count, decision: z.enum(['approve', 'refuse']), own: z.boolean(), marked: Count }),
+    description: 'A person approved a version of a skill (LIB-2), so that projects can take it, or refused it. `own`: they wrote it themselves, which only somebody who is alone in the organisation can approve. `marked`: how many kinds of things the look had marked, such as a key or a hidden order; the person said to have seen each.',
+    sample: { number: 2, decision: 'approve', own: false, marked: 1 },
+  },
+  'studio.skill.shared': {
+    targetType: 'studio_text',
+    details: z.strictObject({ owner: z.enum(['person', 'role', 'nobody']).optional(), audience: z.enum(['everybody', 'projects']).optional(), projects: Count.optional() }),
+    description: 'A person said who answers for a skill (`owner`), or which projects may take it: everybody, or the named ones (`projects`: how many).',
+    sample: { owner: 'person', audience: 'projects', projects: 2 },
   },
   'studio.text.deleted': {
     targetType: 'studio_text',

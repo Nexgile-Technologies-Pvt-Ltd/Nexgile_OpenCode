@@ -38,11 +38,12 @@ import { type AnswerReader, betweenParts, LiveAnswer } from './live-answer.ts'
 import { callModel, type ModelStepInput, type ModelStepResult, type Watch } from './model-step.ts'
 import { allPictures, MOST_PICTURES, picturesOf, type ShownFile, withPictures } from './pictures.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
-import { askRule, readSkill, type StepRule } from './own-tools.ts'
+import { askRule, type StepRule } from './own-tools.ts'
 import { buildFirstMessage, buildInstructions, chatMessage, type PromptParts, type ServerPrompt, type SourceText } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
 import { SameQuestions } from './same-questions.ts'
 import { placesOf, signOf, Sources } from './sources.ts'
+import { PROGRAM_WORDS, programInput, readInput, readSkill, runSkillProgram } from './skills.ts'
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
@@ -68,6 +69,9 @@ const LONGEST_ASKED = 80
 const PICTURES = 'pictures'
 /** The tool that reads the text of a skill. */
 const SKILL_TOOL = 'read-skill'
+const PROGRAM_TOOL = 'run-skill-program'
+/** For a person who follows an answer: "refund-letters: scripts/days_late.py". */
+const titleOf = (skill: unknown, file: unknown): string => (typeof file === 'string' && file !== '' ? `${String(skill)}: ${file}` : String(skill))
 const ANSWER_NOW = 'Give your final answer now, with what you know. Where that is not enough, the answer says so.'
 const NO_CALLS_LEFT = `This call was not started: all tool calls that this step may make are used. ${ANSWER_NOW}`
 const LAST_ANSWER = `This is your last answer in this step, and no tool can be called any more. ${ANSWER_NOW}`
@@ -193,10 +197,12 @@ class AgentStep {
     if (memoryNames) for (const does of ['recall', 'remember'] as const) this.offer(this.memoryTool(memoryNames[does], does, agent.memory!))
     const calculates = agent.calculate && this.freeName('calculate', '-with-code')
     if (calculates !== undefined) this.offer(this.calculateTool(calculates, agent.calculate!))
-    let skillTool = SKILL_TOOL
-    while (this.tools.has(skillTool)) skillTool += '-text'
-    if (agent.skills.length > 0) this.offer(this.skillTool(skillTool))
-    this.parts = { ...agent, ...request, skillTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(calculates !== undefined && { calculates }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
+    const skillTool = this.freeName(SKILL_TOOL, '-text')
+    const programs = programInput(agent.skills)
+    const programTool = programs && this.freeName(PROGRAM_TOOL, '-of-text')
+    if (agent.skills.length > 0) this.offer(this.skillTool(skillTool, programTool))
+    if (programs && programTool) this.offer(this.programTool(programTool, programs))
+    this.parts = { ...agent, ...request, skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(calculates !== undefined && { calculates }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
   }
 
   /** The first messages, with the text of the files that the input names. */
@@ -670,19 +676,24 @@ class AgentStep {
     return { ref: null, helper, name, description, input, call: () => Promise.reject(new Error(`The helper "${name}" has no turn of its own`)) }
   }
 
-  private skillTool(name: string): Omit<Offered, 'check'> {
+  private skillTool(name: string, programs: string | null): Omit<Offered, 'check'> {
     const { skills } = this.request.agent
+    const hasFiles = skills.some(({ files }) => files.length > 0)
     return {
       ref: null,
       name,
-      description: 'Gives the whole text of one piece of know-how. It changes nothing.',
-      input: {
-        type: 'object',
-        properties: { name: { type: 'string', enum: skills.map((skill) => skill.name) } },
-        required: ['name'],
-        additionalProperties: false,
-      },
-      call: (key, input) => this.told(key, { kind: 'skill', id: String(input.name) }, String(input.name), async () => readSkill(skills, input.name)),
+      description: `Gives the whole text of one piece of know-how${hasFiles ? ', or one of its files' : ''}. It changes nothing.`,
+      input: readInput(skills),
+      call: (key, input) => this.told(key, { kind: 'skill', id: String(input.name) }, titleOf(input.name, input.file), async () => readSkill(skills, input, programs)),
+    }
+  }
+
+  private programTool(name: string, input: JsonObject): Omit<Offered, 'check'> {
+    const { ctx, code } = this.services
+    const { agent, scope, workflowId, calledBy, key: step, until = null } = this.request
+    return {
+      ref: null, name, description: PROGRAM_WORDS, input,
+      call: (key, asked) => this.told(key, { kind: 'skill', id: String(asked.name) }, titleOf(asked.name, asked.program), () => runSkillProgram(code, agent.skills, asked, { ctx, scope, actor: this.actor, workflowId, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), step, key, until })),
     }
   }
 

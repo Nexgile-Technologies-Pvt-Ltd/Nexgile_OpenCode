@@ -60,6 +60,8 @@ export interface PromptParts {
   skills: ReadonlyArray<{ name: string; description: string }>
   /** The name of the tool that reads the text of a skill. */
   skillTool: string
+  /** The name of the tool that starts a program of a skill, or null when none has one. */
+  programTool?: string | null
   writtenNames: readonly WrittenName[]
   /** The names of the tools of its memory, whose memory it is, and what it keeps. */
   remembers?: { recall: string; remember: string; about: string | null; what: string }
@@ -119,7 +121,7 @@ export function buildInstructions(parts: PromptParts): string {
   if (objects.length > 0) sections.push(entries('Business objects', objects))
   if (rules.length > 0) sections.push(entries('Business rules that hold', rules))
   if (parts.withheld.length > 0) sections.push(withheldEntries(parts.withheld))
-  if (parts.skills.length > 0) sections.push(knowHow(parts.skills, parts.skillTool))
+  if (parts.skills.length > 0) sections.push(knowHow(parts.skills, parts.skillTool, parts.programTool ?? null))
   if (parts.remembers) sections.push(memoryRules(parts.remembers))
   if (parts.calculates !== undefined) sections.push(calculateRules(parts.calculates, parts.isChat ?? false))
   if (parts.writtenNames.length > 0) {
@@ -169,9 +171,10 @@ function withheldEntries(list: readonly WithheldEntry[]): string {
   return `# Not in use\n\nYour instructions may speak of these. Do not guess what they say, and do not follow them:\n\n${lines.join('\n')}`
 }
 
-function knowHow(skills: PromptParts['skills'], tool: string): string {
+function knowHow(skills: PromptParts['skills'], tool: string, programs: string | null): string {
   const lines = skills.map(({ name, description }) => `- ${name}: ${description}`)
-  return `# Know-how\n\nThe tool "${tool}" gives you the whole text. Read it before you do what it is about:\n\n${lines.join('\n')}`
+  const run = programs === null ? '' : `\n\nWhere a text tells you to run a program of its know-how, use the tool "${programs}", and never guess what the program would give.`
+  return `# Know-how\n\nThe tool "${tool}" gives you the whole text. Read it before you do what it is about:\n\n${lines.join('\n')}${run}`
 }
 
 function memoryRules({ recall, remember, about, what }: NonNullable<PromptParts['remembers']>): string {

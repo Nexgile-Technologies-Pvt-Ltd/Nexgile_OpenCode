@@ -1440,6 +1440,12 @@
   "studio_test_sets": {
     "optional": true
   },
+  "studio_text_files": {
+    "optional": true
+  },
+  "studio_text_shares": {
+    "optional": true
+  },
   "studio_text_uses": {
     "optional": true
   },

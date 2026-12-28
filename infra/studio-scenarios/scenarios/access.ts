@@ -86,6 +86,11 @@ const BODIES: Record<string, unknown> = {
   'studio.texts.create': { title: 'Should not be there', description: 'x', body: 'x' },
   'studio.texts.write': { base: 1, title: 'Should not be there', description: 'x', body: 'x' },
   'studio.texts.take': { textId: NONE, version: 1, base: 1 },
+  'studio.skills.create': { title: 'Should not be there', given: { kind: 'hand', files: [{ path: 'SKILL.md', content: '---\nname: x\ndescription: x\n---\n\nx\n' }] } },
+  'studio.skills.look': { repositoryId: NONE },
+  'studio.skills.write': { base: 1, given: { kind: 'hand', files: [{ path: 'x.md', content: 'x' }] } },
+  'studio.skills.change': { audience: 'everybody' },
+  'studio.skills.decide': { decision: 'approve' },
 }
 const QUERIES: Record<string, string> = {
   'studio.versions.file': '?path=agent-package.yaml',
@@ -94,6 +99,7 @@ const QUERIES: Record<string, string> = {
   'studio.assistant.addDocument': '?name=a.txt',
   'studio.documents.read': '?name=a.txt',
   'studio.store.compare': '?from=1&to=1',
+  'studio.skills.file': '?path=SKILL.md',
 }
 
 async function call(route: Route, who: Person, projectId: string, more: Ask = {}, orgId?: string) {

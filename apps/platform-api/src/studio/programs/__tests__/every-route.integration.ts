@@ -32,6 +32,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   unlock: 'locks.lock locks.unlock tests.updateSet tests.deleteSet tests.decide tests.lock',
   marks: 'judges.mark',
   store: 'store.delete store.withdraw store.bringBack store.decide',
+  skills: 'skills.decide',
   runtimes: 'runtimes.create runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack',
   git: 'git.connect git.disconnect git.decide',
   assistant: `
@@ -131,6 +132,8 @@ const REFUSED_TO_HIM: Record<string, number> = {
   // no Runtime for tests stands ready
   'studio.tries.start': 404,
   'studio.judges.measure': 404,
+  // no repository is connected
+  'studio.skills.look': 404,
 }
 
 test('with its right alone each route answers as it answers the person', async () => {

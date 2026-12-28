@@ -569,8 +569,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_releases: ['org_id', 'project_id', 'package', 'version', 'for_tests', 'asked_by', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'published_by', 'published_at', 'taken_back_by', 'taken_back_at', 'taken_back_words'],
     // studio-store.json (#1775): what the person put in the app store, and about which of its versions they decided
     studio_store_versions: ['org_id', 'entry_id', 'number', 'title', 'state', 'put_in_by', 'put_in_at', 'note', 'decided_by', 'decided_at', 'reason'],
-    // studio-texts.json (#1771): the versions of shared texts that the person wrote
-    studio_text_versions: ['org_id', 'text_id', 'version', 'title', 'note', 'written_by', 'written_at'],
+    // studio-texts.json (#1771, LIB-2): the versions of shared texts and skills that the person wrote, and those about which they decided
+    studio_text_versions: ['org_id', 'text_id', 'version', 'title', 'state', 'note', 'written_by', 'written_at', 'decided_by', 'decided_at', 'reason'],
     // studio-judges.json (QUA-1): the versions of judges that the person wrote, and the answers that they marked
     studio_judge_versions: ['org_id', 'judge_id', 'version', 'title', 'note', 'written_by', 'written_at'],
     studio_judge_answers: ['org_id', 'id', 'judge_id', 'ready', 'mark', 'marked_by', 'marked_at'],

@@ -1995,6 +1995,9 @@ The base tables:
   became of each meeting that a choice was for. Both show the app only the rows of the person who asks (`own_rows`, with the setting of the private
   areas). `knowledge_meetings`: the meetings of a source, with `area_limit`, as `knowledge_threads` has the threads. New columns of
   `connected_system_people` say when somebody's meetings are looked for. Expand only.
+- `0512_studio_skills.sql` (LIB-2, [../agents/skills.md](../agents/skills.md)) makes the library of skills out of the shared texts of 0393: a version can
+  have files beside its text (`studio_text_files`) and waits until a second person approved it, a skill has somebody who answers for it, and can be for some
+  projects only (`studio_text_shares`). Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -15,6 +15,7 @@ import {
   type Memory,
   type ObjectField,
   type Rule,
+  skillOfFile,
   toolOf,
   useOf,
   whyNotInUse,
@@ -33,6 +34,7 @@ import { filesOf } from './input-files.ts'
 import { asMoney, type LimitHit, moneyToBillionths, type StepLimits } from './limits.ts'
 import type { StepMemory } from './memory-step.ts'
 import type { RuleStanding, RunTime, StepRule } from './own-tools.ts'
+import type { StepSkillFile } from './skills.ts'
 import type { KnowledgeEntry, WithheldEntry } from './prompt.ts'
 import type { AgentStepRequest, StepPrompt, StepTool } from './types.ts'
 
@@ -93,9 +95,9 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
   const day = dayOf(new Date(startedAt), time.timeZone)
   const helpers = (agent.team?.helpers ?? []).map((helper) => ({ ...helper, ref: `agent:${helper.agent}` }))
   const names = toolNames([...agent.tools, ...helpers.map(({ ref }) => ref)])
-  const skills = (agent.skills ?? []).map((id) => pkg.skills[id]!)
+  const skills = (agent.skills ?? []).map((id) => ({ ...pkg.skills[id]!, files: filesOfSkill(pkg, id) }))
   const { knowledge, withheld } = knowledgeOf(pkg, agent.knows ?? [], day)
-  const words = [agent.role, agent.instructions, ...skills.map(({ body }) => body)].join('\n')
+  const words = [agent.role, agent.instructions, ...skills.flatMap(({ body, files }) => [body, ...files.flatMap(({ path, content }) => (/\.md$/i.test(path) ? [content] : []))])].join('\n')
   const modelLabels = modelLabelsOf([{ model_labels: [...(input.modelLabels ?? [])] }, agent])
   return {
     key: input.key,
@@ -199,6 +201,10 @@ function helperOf(agent: Agent, name: string, handsOver: readonly string[], requ
 }
 
 /** Why this agent cannot run, or null. The check of the package finds the same before a release; the Runtime does not rely on it. */
+/** The files beside the text of a skill, by their paths below its folder. */
+const filesOfSkill = ({ skillFiles }: AgentPackage, name: string): StepSkillFile[] =>
+  Object.entries(skillFiles).flatMap(([id, content]) => { const { skill, path } = skillOfFile(id); return skill === name ? [{ path, content }] : [] }).sort((a, b) => (a.path < b.path ? -1 : 1))
+
 export function agentProblem(pkg: AgentPackage, agentId: string): string | null {
   const file = filePath('agents', agentId)
   const has = (all: Record<string, unknown>, id: string) => Object.hasOwn(all, id)

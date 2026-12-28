@@ -44,6 +44,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `studio.unit.manage` (make, rename, move and close a unit that the person manages, say who has a place in it; ORG-3, [units](../agents/units.md)) | ✓ | ✓ | ✓ | |
 | `studio.people.manage` (groups, who sees new Studio projects, access to a project that is shut to them; ORG-1) | ✓ | ✓ | | |
 | `studio.store.approve` (approve what is put in the app store, take it out again; #1775, [App store](../agents/app-store.md)) | ✓ | ✓ | approver | approver |
+| `studio.skill.approve` (approve a version of a skill for all projects, never of one that they wrote something in; LIB-2, [Skills](../agents/skills.md)) | ✓ | ✓ | approver | approver |
 | `workspace.create` | ✓ | ✓ | ✓ | |
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
 | `workspace.connect`, `workspace.secret.manage` | resource grant only (PLT-07) | | | |

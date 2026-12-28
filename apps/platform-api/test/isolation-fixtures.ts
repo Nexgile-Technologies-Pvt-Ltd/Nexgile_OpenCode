@@ -4193,7 +4193,7 @@ function studioStoreFixture(request: { ofVersion?: true; ofProject?: true; waiti
 }
 
 /** #1771: a fixture of a route of a shared text of A, which a project of A has. */
-function studioTextFixture(request: { ofVersion?: true; ofProject?: true; body?: (textId: string) => unknown } = {}): IsolationFixture {
+function studioTextFixture(request: { ofVersion?: true; ofProject?: true; query?: Record<string, string>; body?: (textId: string) => unknown } = {}): IsolationFixture {
   return {
     setup: async (ctx) => {
       const p = await aStudioProject(ctx)
@@ -4208,6 +4208,7 @@ function studioTextFixture(request: { ofVersion?: true; ofProject?: true; body?:
       await ctx.world.t.admin`insert into studio_text_uses (org_id, project_id, text_id, version) values (${A(ctx)}, ${p.projectId}, ${textId}, 1)`
       const make = (orgId: string): FixtureRequest => ({
         params: { orgId, ...(request.ofProject ? { projectId: p.projectId } : { textId }), ...(request.ofVersion && { version: '1' }) },
+        ...(request.query && { query: request.query }),
         ...(request.body && { body: request.body(textId) }),
       })
       return { input: make(A(ctx)), ids: [...p.ids, textId, name, title, words], mixed: make(B(ctx)) }
@@ -7318,6 +7319,24 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.texts.delete': studioTextFixture(),
   'studio.texts.ofProject': studioTextFixture({ ofProject: true }),
   'studio.texts.take': studioTextFixture({ ofProject: true, body: (textId) => ({ textId, version: 1, base: 1 }) }),
+  // LIB-2: the library of skills
+  'studio.skills.list': {
+    setup: async (ctx) => {
+      const { ids } = await studioTextFixture().setup!(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids }
+    },
+  },
+  'studio.skills.create': {
+    setup: async (ctx) => ({
+      input: { params: { orgId: A(ctx) }, body: { title: 'Written by B', given: { kind: 'hand', files: [{ path: 'SKILL.md', content: '---\nname: written-by-b\ndescription: By B.\n---\n\nBy B.\n' }] } } }, ids: [A(ctx)],
+    }),
+  },
+  'studio.skills.look': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { repositoryId: Bun.randomUUIDv7() } }, ids: [A(ctx)] }) },
+  'studio.skills.get': studioTextFixture(),
+  'studio.skills.change': studioTextFixture({ body: () => ({ audience: 'projects' }) }),
+  'studio.skills.write': studioTextFixture({ body: () => ({ base: 1, title: 'Written by B', given: { kind: 'hand', files: [{ path: 'notes.md', content: 'By B.' }] } }) }),
+  'studio.skills.file': studioTextFixture({ ofVersion: true, query: { path: 'SKILL.md' } }),
+  'studio.skills.decide': studioTextFixture({ ofVersion: true, body: () => ({ decision: 'approve' }) }),
   // #1775: the app store
   'studio.store.list': {
     setup: async (ctx) => {

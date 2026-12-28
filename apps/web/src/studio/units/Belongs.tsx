@@ -38,13 +38,14 @@ export function useIsApart(client: StudioClient, unit: Pick<StudioUnitOfProject,
 /** Whether the person has this right on a Runtime, a text or an entry of the app store. What belongs to the whole organisation: the role alone says it. */
 export const mayOnThing = ({ unit }: { unit?: StudioUnitOfThing }, right: StudioProjectRight): boolean => !unit || studioRightHolds(unit.may, right)
 
-export type PlacedWhat = 'project' | 'runtime' | 'text' | 'entry'
+export type PlacedWhat = 'project' | 'runtime' | 'text' | 'skill' | 'entry'
 
 /** Puts it into another unit. */
 const PUT = {
   project: (client: StudioClient, orgId: string, id: string, body: { unitId: UnitId; was: UnitId }) => client.call('studio.units.placeProject', { params: { orgId, projectId: id }, body }),
   runtime: (client: StudioClient, orgId: string, id: string, body: { unitId: UnitId; was: UnitId }) => client.call('studio.units.placeRuntime', { params: { orgId, runtimeId: id }, body }),
   text: (client: StudioClient, orgId: string, id: string, body: { unitId: UnitId; was: UnitId }) => client.call('studio.units.placeText', { params: { orgId, textId: id }, body }),
+  skill: (client: StudioClient, orgId: string, id: string, body: { unitId: UnitId; was: UnitId }) => client.call('studio.units.placeText', { params: { orgId, textId: id }, body }),
   entry: (client: StudioClient, orgId: string, id: string, body: { unitId: UnitId; was: UnitId }) => client.call('studio.units.placeEntry', { params: { orgId, entryId: id }, body }),
 } as const
 

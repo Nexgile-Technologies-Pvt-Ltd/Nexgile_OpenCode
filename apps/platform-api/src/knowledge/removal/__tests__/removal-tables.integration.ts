@@ -502,8 +502,9 @@ describe('what the report reads', () => {
     studio_map_decisions: 'kind entry_id decision digest digest_after',
     studio_store_versions: 'state area digest',
     // the name is made out of the first title, and is that of a folder
-    studio_texts: 'name',
-    studio_text_versions: 'sha256',
+    studio_texts: 'name owner_role audience',
+    studio_text_versions: 'sha256 state folder_sha256 notices source',
+    studio_text_files: 'path sha256',
     studio_registry_outside: 'address does card_address problem owner_role tags',
     studio_judges: 'name',
     studio_judge_versions: 'counts_as',

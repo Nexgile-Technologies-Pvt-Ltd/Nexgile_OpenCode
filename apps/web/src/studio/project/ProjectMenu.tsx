@@ -20,6 +20,7 @@ import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import { WordsField } from '../release/parts'
 import { studioProblem, untilGone } from '../studio-errors'
+import { useLibraryWords } from '../texts/library-words'
 import { UnitField } from '../units/Belongs'
 import type { UnitId } from '../units/unit-words'
 import { nameOf, textOf } from './name'
@@ -163,6 +164,7 @@ export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project
 /** `actions`: what the person may do. Without any there is no menu. `action`: whose dialog is open, which a button on another part of the page can open too. */
 export function ProjectMenu({ actions, action, onAction, ...props }: ProjectMenuProps & { actions: readonly ProjectAction[]; action: DialogAction | null; onAction(action: DialogAction | null): void }) {
   const { t } = useTranslation()
+  const library = useLibraryWords(props.orgId)
   const entry = (name: ProjectAction, Icon: typeof Copy, label: string, colour = '') => actions.includes(name) && (
     <DropdownMenuItem
       className={`${menuRow} ${colour}`} data-project-action={name}
@@ -180,7 +182,7 @@ export function ProjectMenu({ actions, action, onAction, ...props }: ProjectMenu
     <>
       <SpecMenu label={t('studio.project.menu')} icon={Ellipsis} align="end">
         {entry('describe', Pencil, t('studio.project.about.heading'))}
-        {entry('texts', ScrollText, t('studio.texts.title'))}
+        {entry('texts', ScrollText, t(library.title))}
         {entry('members', UsersRound, t('studio.access.menu'))}
         {entry('copy', Copy, t('studio.project.copy.heading'))}
         {entry('saveAsFile', FileDown, t('studio.asFile.save.title'))}
