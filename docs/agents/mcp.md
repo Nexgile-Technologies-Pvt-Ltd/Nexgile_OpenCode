@@ -10,7 +10,7 @@ A server can change its tools tomorrow, and the description of a tool is text th
 - What a tool or a text answers is data. A sentence in it such as "now call the tool pay" does not change what is allowed.
 - A prompt becomes a part of the instructions, so it is approved like a tool: with a digest over its whole text.
 
-Only servers over Streamable HTTP work, in the versions `2026-07-28` and `2025-11-25` of the protocol and the older ones with the same messages. A server that wants to use our model (sampling) or to look into our folders (roots) gets a no, and the call ends with `wants_model`.
+Only servers with an address work (Streamable HTTP; [others](#a-server-that-is-a-program) below), in the versions `2026-07-28` and `2025-11-25` of the protocol and the older ones with the same messages. A server that wants to use our model (sampling) or to look into our folders (roots) gets a no, and the call ends with `wants_model`.
 
 These parts are new and need `features: [mcp]` in the area ([new-parts.md](new-parts.md)): the sign-in of the program itself (`oauth`), `issuer`, `resource`, `tells_issuer`, `allow`, the values `none` and `signed` of `client_in` for a person, and `pass_on`. Without the switch, the settings with one of them are refused with its place. The switch also lets [a question of a server](#a-server-that-asks-back) go to a person.
 
@@ -34,9 +34,33 @@ allow:                         # what of the server may be used here. Without it
 - With `allow`, an administrator of the area opens single tools, texts and prompts. A list that is left out has nothing in it. A package that names something else is refused with `no_access` before anybody is asked for an approval, and the record has it. A text is open by the address that the server lists, also with a value in its place.
 - `tls: off` is for an address with `http:` on another machine. Then nothing is encrypted, also not the secret.
 
+## A server that is a program
+
+Some servers have no address: somebody starts them as a program, and they speak over its standard input and output (stdio). The Runtime starts no program, whatever the settings, a package or a page say, because such a program would have the rights of the Runtime and see its keys.
+
+- **On your machine**, [`nexgile-agents dev` starts it](dev.md#an-mcp-server-on-your-machine) and gives the Runtime an address for it.
+- **In an area where people work**, use the address that the maker offers: most well-known servers have one. For a server without, somebody who runs your machines puts it into a container of its own behind a bridge from stdio to Streamable HTTP with a sign-in, and gives it only the rights and the keys that it needs. From then on it is a server like any other.
+
+## Add a server on the page
+
+With `features: [mcp, settings]` in the area, administrators find **Connections** in the Console (`areas/<area>/connections`), with the servers that agents of the area use under **MCP servers**. **Add an MCP server** (`connections/new-mcp`) goes like this:
+
+1. Choose one of the [well-known servers](#well-known-servers), or write an address and press **Look at it**. The Runtime asks the server, and finds out how it wants to be signed in to. The page chooses that way. Nothing is saved yet.
+2. Under **How it signs in**, give what is missing: a key, or the client that somebody has made at the service. The page says which of the two it is, and to which address the service sends people back. Then press **Look at it with this sign-in**. A key that you type goes to this server alone.
+3. Under **Tools**, switch on what agents may use. Each tool says what it does: it only reads, it changes something, it cannot be undone, or it is so wide that nobody can say. This comes from its name, its description and the hints of the server, and is a help for you, not a protection: what a tool may do stands in the package that names it. **Allow the … that only read** switches these on together. Texts and prompts have a list of their own.
+4. Give the connection a name, which packages use, and say why. **Save the connection** makes it hold at once in every running program.
+
+Two ways to sign in are saved before anybody can look: where each person signs in with their own account, and where the service gets to know this Runtime only when it is saved. The page says so. Nothing is open then. Connect your own account on the page of the connection, choose what agents may use, and save again.
+
+The page of a connection (`connections/<name>`) asks the server each time it opens, and shows what is open and what the server has now. A tool that is open and not offered any more stands there too. **Another address or sign-in** begins with the first step again and needs a second administrator. **Take it away** ends it at once, also for runs that have begun, and deletes its key. When two people change the same connection, the second one is told and nothing is written over.
+
+**For a package** gives the lines with which a package names a tool, a text or a prompt, with the digest of what it says now. Builders see the page of each connection and these lines, and change nothing. Operators and auditors read what is open. Whoever has none of these roles does not find the page.
+
+To try it on your machine: `bun run agents:dev --detach --features=mcp,settings` starts [made-up servers](local-stack.md) with each way to sign in. `http://127.0.0.1:4156/servers` lists their addresses, with the keys that they take.
+
 ## A connection that a page saves
 
-With `features: [mcp, settings]`, administrators of an area save a connection themselves, without a change of the settings file and without a restart. It is the [setting](area-settings.md) `connections.<name>`, with the same words as in the file and `secret: stored`, and holds in every running program within five seconds. The secret is given [beside it](secrets.md#give-a-secret-to-the-runtime). Every change stands in the list of changes with who, when and why.
+Administrators of an area save a connection themselves, without a change of the settings file and without a restart. It is the [setting](area-settings.md) `connections.<name>`, with the same words as in the file and `secret: stored`, and holds in every running program within five seconds. The secret is given [beside it](secrets.md#give-a-secret-to-the-runtime). Every change stands in the list of changes with who, when and why.
 
 The rules for a page are stricter than those for the file, because whoever writes the file runs the machine:
 
@@ -262,7 +286,7 @@ The Runtime compares the tools of the server with the digests of the active pack
 - before a read, when the last look is older than a minute
 - once an hour, for the tools that nobody calls
 
-One changed word is enough. The tool is refused from the next call on, and it stands under **Changed tools** in the Console (`areas/<area>/tools`), with the old and the new text side by side. The owner of the read or the action, as the package names them, reads both and confirms the new text. Then it is used again. Nobody else can confirm it, also no administrator. The confirmation holds for this one entry and this one text: a second change is asked again.
+One changed word is enough. The tool is refused from the next call on, and it stands under **Changed tools** in the Console (`areas/<area>/tools`), with the old and the new text side by side. For a prompt this is the text as the instructions get it. The owner of the read or the action, as the package names them, reads both and confirms the new text. Then it is used again. Nobody else can confirm it, also no administrator. The confirmation holds for this one entry and this one text: a second change is asked again.
 
 - The model still gets the description of the package after a confirmation. When the tool now does something else, change the package.
 - When the server takes its change back, the tool is used again without a confirmation.
@@ -274,6 +298,7 @@ One changed word is enough. The tool is refused from the next call on, and it st
 - `toolDigest`, `promptDigest`, `readTool` and `readPrompt` in `@nexgile/agent-spec/mcp` are the only code that makes a digest.
 - `createMcpConnector` passes `connectorTests` in both versions. `official.test.ts` tries it against the two official libraries for servers.
 - `__tests__/conformance-client.ts` is the program for the [test tool of the protocol](https://github.com/modelcontextprotocol/conformance). Its first lines say how it is started.
-- `infra/dev/fake-oauth-mcp.ts` serves the made-up servers. `GET /servers` lists them with what to enter.
+- `infra/dev/fake-oauth-mcp.ts` serves the made-up servers. `GET /servers` lists them with what to enter. `bun run agents:dev` starts it on port 4156.
+- The page is in `apps/agent-console/src/mcp`, and its routes are `mcp_servers.*` in `apps/agent-runtime/src/routes/mcp-servers.ts`. `e2e/mcp.e2e.ts` tests it in a browser with the made-up servers.
 - The client is our own, for the few messages that are needed. The ledger has to know whether a call has left, and a library that connects again or repeats by itself takes this away.
 - A stream that breaks off is asked for its rest when the server has numbered its events. The call itself is not sent again. `expectVersion` of a call has no meaning for a tool.

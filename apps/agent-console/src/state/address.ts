@@ -93,13 +93,16 @@ export class Address {
     return new URLSearchParams(this.window.location.search)
   }
 
-  /** Goes to a page, `areas/finance/inbox`, also with a question behind it. `replace`: the button "back" does not come here again. */
-  go(path: string, options: { replace?: boolean } = {}): void {
+  /**
+   * Goes to a page, `areas/finance/inbox`, also with a question behind it. `replace`: the button "back" does not come here again. `isByPerson`: it still is the
+   * person who goes there, by something that is done now, so the keyboard goes along.
+   */
+  go(path: string, { replace = false, isByPerson = !replace }: { replace?: boolean; isByPerson?: boolean } = {}): void {
     const url = this.base + path
     this.cameBackFrom = null
-    if (options.replace) {
+    if (replace) {
       this.window.history.replaceState(null, '', url)
-      return this.show()
+      return isByPerson ? this.moved() : this.show()
     }
     if (url !== this.full()) {
       this.wentTo.set(this.full(), url)

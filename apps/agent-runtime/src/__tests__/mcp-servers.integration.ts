@@ -188,6 +188,10 @@ describe('a server that is saved', () => {
     const again = await save('ledger', { address: urlOf('ledger'), allow: NOTHING, replaces: seen.number })
     expect(again).toMatchObject({ status: 200, secret: 'kept' })
     expect(namesOf((await api('POST', '/ledger/look')).offer)).toEqual(TOOLS)
+    // another key alone is no other connection, and a wrong one is used as it was given
+    const other = await save('ledger', { address: urlOf('ledger'), signIn: { way: 'key', secret: 'wrong' }, allow: NOTHING, replaces: again.number })
+    expect(other).toMatchObject({ status: 200, state: 'changed', number: again.number, secret: 'kept' })
+    expect(await api('POST', '/ledger/look')).toMatchObject({ offer: null, problem: { code: 'sign_in_needed' } })
     const events = await t.owner`select * from area_events`
     expect(JSON.stringify([seen, again, await listed('ledger'), events, t.lines])).not.toContain(KEY)
   })

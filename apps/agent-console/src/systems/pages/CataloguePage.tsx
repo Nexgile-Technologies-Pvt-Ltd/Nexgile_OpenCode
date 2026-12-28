@@ -1,7 +1,7 @@
 /** All systems with which agents can work without anybody having to write something: found by their name, or by the task, "send a mail". */
 import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import { type Group, GROUPS } from '@nexgile/agent-connectors/schema'
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -31,7 +31,8 @@ function askedIn(query: URLSearchParams): Asked {
   return { find: query.get('find') ?? '', group: GROUPS.find((one) => one === group) ?? null, system: query.get('system') }
 }
 
-export function CataloguePage({ area }: { area: AreaOfMe }) {
+/** `above`: the way to the other lists of this page. */
+export function CataloguePage({ area, above }: { area: AreaOfMe; above?: ReactNode }) {
   const { t, language } = useTexts()
   const { address } = useConsole()
   const place = usePlace()
@@ -62,7 +63,7 @@ export function CataloguePage({ area }: { area: AreaOfMe }) {
     focusOn(() => panel.current)
   }, [focusOn])
   return (
-    <Page title={t('connections.ready')} known={known} actions={<AskForSystem suggested={cards.length === 0 ? text : ''} />}>
+    <Page title={t('connections.ready')} above={above} known={known} actions={<AskForSystem suggested={cards.length === 0 ? text : ''} />}>
       <p className="-mt-3 mb-4 max-w-prose text-secondary sm:-mt-5">{t('connections.about')}</p>
       <div className="mb-4 flex flex-wrap items-end gap-x-4 gap-y-3">
         <label className="w-full text-label sm:w-72">

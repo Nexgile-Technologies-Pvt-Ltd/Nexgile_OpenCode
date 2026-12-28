@@ -257,6 +257,8 @@ The code is `src/starts`, and that of the files is `src/files`: `sending.ts` bri
 
 The page **Changed tools** (`areas/<area>/tools`) lists the tools of MCP servers that are not the approved ones any more, with the read or the action that waits for them ([mcp.md](mcp.md#when-a-tool-changes)). One of them (`tools/<package>/<kind>/<entry>`) shows the old and the new name, description and schemas side by side, with the changed words marked. Signs that a server can hide in a text are written out, such as `[U+202E]`. Only the owner of the entry gets the button to confirm. When the tool changes while somebody reads, the text on the page stays as it is, and the confirmation is refused, because it is for the text that was read.
 
+A prompt of a server stands there in the same way, with its text as the instructions get it.
+
 ## Changed sources
 
 The page **Changed sources** (`areas/<area>/sources`) lists the entries of the business map whose database, service or document is not as it was when they were approved, or whose last day is near or over, those of the reader first ([map-watch.md](map-watch.md)). It also names the sources that could not be read at the last look. One entry (`sources/<package>/<kind>/<entry>`) shows for each source what has changed in full sentences, whether the entry is still used, and which workflows and agents use it. Only the owner gets the button **It is still right**. As with a changed tool, the text on the page stays as it is while somebody reads, and a confirmation is for the text that was read. The sentences about a change are English in the German Console too.
@@ -285,7 +287,11 @@ The page **Channels** (`areas/<area>/channels`) is there when the area has the p
 
 ## Connections
 
-The page **Connections** (`areas/<area>/connections`) is there when the area has the part `connections`. Administrators, operators, builders and auditors find the [systems with which agents can work](ready-connections.md#the-pages-in-the-console), by their name or by a task such as "send a mail", and see for each of them what it can do, which connections of the area lead to it, whose account they have, and who works with them. Administrators connect an account and take it back, and test it, which operators do too.
+The page **Connections** (`areas/<area>/connections`) is there when the area has the part `connections` or `mcp`. With both, two lists stand on it: **Ready connections** and **MCP servers**.
+
+With `connections`, administrators, operators, builders and auditors find the [systems with which agents can work](ready-connections.md#the-pages-in-the-console), by their name or by a task such as "send a mail", and see for each of them what it can do, which connections of the area lead to it, whose account they have, and who works with them. Administrators connect an account and take it back, and test it, which operators do too.
+
+With `mcp`, the same people see the MCP servers that agents of the area use (`connections?list=mcp`): the address, how the Runtime signs in, and how many tools, texts and prompts are open. With the part `settings` too, administrators add one there and change what is open ([mcp.md](mcp.md#add-a-server-on-the-page)). A connection of the settings file is shown and not changed. When a change waits for a second administrator, the list says for which connection, and the page [Changes](#changes) has it.
 
 ## People outside
 

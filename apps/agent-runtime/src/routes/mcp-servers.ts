@@ -117,6 +117,8 @@ export const mcpServerRoutes = [
         /** The id of the server in `servers`. Null: it is none of the list. */
         server: z.string().nullable(),
         way: z.enum(WAYS),
+        /** The name of the header, with `way: header`. */
+        header: z.string().nullable(),
         /** `file`: the settings file names it, and no page changes it. */
         from: z.enum(['file', 'page']),
         /** The Runtime has no secret for it, so nothing leaves. */

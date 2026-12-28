@@ -201,8 +201,9 @@ class Tests {
     const tell = around.tell ?? (() => {})
     const file = readDevFile(place.folder, call.options.settings, around)
     if (file.findings.length > 0) return { exit: EXIT.problem, json: {}, findings: file.findings }
-    const { withoutTest, functions } = connectionsOf(packages, file.value.connections)
+    const { withoutTest, functions, programs } = connectionsOf(packages, file.value.connections)
     const named = (names: readonly string[]) => names.map((name) => `"${name}"`).join(', ')
+    if (programs.length > 0) throw problem('not_for_tests', `Only "nexgile-agents dev" starts an MCP server that is a program of this machine, and in ${file.name} ${named(programs)} ${programs.length === 1 ? 'is one' : 'are such'}. Tests need a server with an address: name another file with --settings.`)
     if (withoutTest.length > 0) throw problem('not_for_tests', `Tests never touch a system that is not marked as one for tests. ${file.name} has to say this about ${named(withoutTest)}, below "connections": "test: { worlds: <address>, system: <name> }" for systems that are made for each test, or "test: true" for one that all tests share, and for functions that only calculate. docs/agents/tests.md explains both.`)
     const launch = launchOf(call, place, around)
     const { program, server } = launch

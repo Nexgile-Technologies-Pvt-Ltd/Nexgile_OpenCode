@@ -85,6 +85,8 @@ export interface SavedServer {
   /** Its id in the list. */
   server: string | null
   way: SignInWay
+  /** The name of the header that has the secret. */
+  header: string | null
   from: 'file' | 'page'
   needsSecret: boolean
   pausedAt: Date | null
@@ -166,7 +168,7 @@ export class McpServers {
     return now.of(areaId).all.filter(({ kind }) => kind === 'mcp').map(({ name, settings, test }) => {
       const [row, address, allow] = [byName.get(name), String(settings.url), settings.allow as McpAllow | undefined]
       return {
-        name, address, server: wellKnownAt(address)?.id ?? null, way: wayOf(settings.sign_in),
+        name, address, server: wellKnownAt(address)?.id ?? null, way: wayOf(settings.sign_in), header: wayOf(settings.sign_in) === 'header' ? String((settings.sign_in as JsonObject).header) : null,
         from: now.savedBy(areaId, name) === null ? 'file' : 'page',
         needsSecret: row?.secret?.source === 'stored' && row.secret.kept === null,
         pausedAt: row?.pausedAt ?? null,
@@ -284,7 +286,9 @@ export class McpServers {
       }
     }
 
-    const answer = await desk.change(areaId, { ...change, value: next.value })
+    const made = await desk.change(areaId, { ...change, value: next.value })
+    // the same connection with another key
+    const answer = made.kind === 'refused' && made.code === 'unchanged' && own !== null && next.needsSecret ? { kind: 'changed' as const, number: replaces! } : made
     if (answer.kind === 'refused') return answer
     if (answer.kind === 'waits') return { kind: 'saved', saved: { number: null, proposal: answer.proposal, secret: next.needsSecret ? 'missing' : 'none' } }
     if (!next.needsSecret) return { kind: 'saved', saved: { number: answer.number, proposal: null, secret: 'none' } }

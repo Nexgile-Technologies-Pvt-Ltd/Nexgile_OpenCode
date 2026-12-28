@@ -4467,6 +4467,12 @@
                               "person"
                             ]
                           },
+                          "header": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "from": {
                             "type": "string",
                             "enum": [
@@ -4546,6 +4552,7 @@
                           "address",
                           "server",
                           "way",
+                          "header",
                           "from",
                           "needsSecret",
                           "pausedAt",
@@ -33148,7 +33155,7 @@
     "/api/v1/areas/{area}/tool-changes": {
       "get": {
         "operationId": "tools.list_changes",
-        "summary": "The reads and actions whose tool is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new tool.",
+        "summary": "The reads and actions whose tool or prompt is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new one.",
         "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
@@ -33208,6 +33215,13 @@
                           "connection": {
                             "type": "string"
                           },
+                          "thing": {
+                            "type": "string",
+                            "enum": [
+                              "tool",
+                              "prompt"
+                            ]
+                          },
                           "tool": {
                             "type": "string"
                           },
@@ -33228,6 +33242,7 @@
                           "entry",
                           "what",
                           "connection",
+                          "thing",
                           "tool",
                           "owner",
                           "seenAt",
@@ -33316,7 +33331,7 @@
     "/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}": {
       "get": {
         "operationId": "tools.get_change",
-        "summary": "What the server said about the approved tool, and what it says now.",
+        "summary": "What the server said about the approved tool or prompt, and what it says now.",
         "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
@@ -33404,6 +33419,13 @@
                     },
                     "connection": {
                       "type": "string"
+                    },
+                    "thing": {
+                      "type": "string",
+                      "enum": [
+                        "tool",
+                        "prompt"
+                      ]
                     },
                     "tool": {
                       "type": "string"
@@ -33525,6 +33547,7 @@
                     "entry",
                     "what",
                     "connection",
+                    "thing",
                     "tool",
                     "owner",
                     "seenAt",
@@ -33615,7 +33638,7 @@
     "/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm": {
       "post": {
         "operationId": "tools.confirm_change",
-        "summary": "The owner of the read or the action takes the new tool. From then on it is used again. The record of the area names the person.",
+        "summary": "The owner of the read or the action takes the new tool or prompt. From then on it is used again. The record of the area names the person.",
         "description": "Needs a role in the area, also one that only a package names. Not with an access key.",
         "parameters": [
           {

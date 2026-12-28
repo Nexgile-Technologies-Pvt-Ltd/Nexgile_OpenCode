@@ -562,6 +562,7 @@ export interface ApiRoutes {
         address: string
         server: string | null
         way: "none" | "key" | "header" | "program" | "person"
+        header: string | null
         from: "file" | "page"
         needsSecret: boolean
         pausedAt: string | null
@@ -4082,7 +4083,7 @@ export interface ApiRoutes {
       } | null
     }
   }
-  /** The reads and actions whose tool is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new tool. */
+  /** The reads and actions whose tool or prompt is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new one. */
   'tools.list_changes': {
     params: {
       area: string
@@ -4098,6 +4099,7 @@ export interface ApiRoutes {
         }
         what: "changed" | "gone" | "twice" | "unusable"
         connection: string
+        thing: "tool" | "prompt"
         tool: string
         owner: string
         seenAt: string
@@ -4106,7 +4108,7 @@ export interface ApiRoutes {
       more: boolean
     }
   }
-  /** What the server said about the approved tool, and what it says now. */
+  /** What the server said about the approved tool or prompt, and what it says now. */
   'tools.get_change': {
     params: {
       area: string
@@ -4124,6 +4126,7 @@ export interface ApiRoutes {
       }
       what: "changed" | "gone" | "twice" | "unusable"
       connection: string
+      thing: "tool" | "prompt"
       tool: string
       owner: string
       seenAt: string
@@ -4145,7 +4148,7 @@ export interface ApiRoutes {
       digest: string | null
     }
   }
-  /** The owner of the read or the action takes the new tool. From then on it is used again. The record of the area names the person. */
+  /** The owner of the read or the action takes the new tool or prompt. From then on it is used again. The record of the area names the person. */
   'tools.confirm_change': {
     params: {
       area: string

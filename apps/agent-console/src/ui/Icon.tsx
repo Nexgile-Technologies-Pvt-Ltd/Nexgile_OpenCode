@@ -6,6 +6,8 @@ const PATHS = {
   warning: 'M12 3 2 20h20zM12 10v4M12 17v.5',
   cross: 'M6 6l12 12M18 6 6 18',
   handle: 'M9 5.5v.01M15 5.5v.01M9 12v.01M15 12v.01M9 18.5v.01M15 18.5v.01',
+  check: 'M4 12.5 9.5 18 20 7',
+  dot: 'M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
 } as const
 
 export function Icon({ name, className = '' }: { name: keyof typeof PATHS; className?: string }) {

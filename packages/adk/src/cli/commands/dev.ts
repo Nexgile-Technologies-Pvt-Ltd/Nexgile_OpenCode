@@ -8,6 +8,7 @@ import { Desk } from '../dev/desk.ts'
 import { Deployer, NotDeployed, readSource, type Source } from '../dev/deploy.ts'
 import { openDocker } from '../dev/docker.ts'
 import { inTheirFile, LAUNCH_OPTIONS, launchOf } from '../dev/launch.ts'
+import { LocalServers } from '../dev/local-servers.ts'
 import { signIn, type Person } from '../dev/people.ts'
 import { hasPlace, openPlace, PLACES, type Place } from '../dev/place.ts'
 import { portFor, type Running } from '../dev/program.ts'
@@ -174,14 +175,19 @@ class Development {
     const launch = launchOf(call, place, around)
     const { program, server } = launch
     this.port = await portFor(call.options.port, place.state.port)
+    const servers = new LocalServers(place, around, this.tell)
+    this.ends.push(() => servers.close())
+    await servers.open(file)
 
     let database: Database | null = null
     const settingsWith = (of: DevFile) => {
       for (const role of source.package ? modelRoles(source.package) : []) this.roles.add(role)
-      return runtimeSettings(place, of, { port: this.port, database: database ?? { ownerUrl: 'postgres://not-yet', programUrl: 'postgres://not-yet' }, model, roles: this.roles.size === 0 && model ? ['main'] : [...this.roles], around, recording: recorded && (recorded.kind === 'record' ? 'record' : 'play'), seen: program.seen })
+      return runtimeSettings(place, of, { port: this.port, database: database ?? { ownerUrl: 'postgres://not-yet', programUrl: 'postgres://not-yet' }, model, roles: this.roles.size === 0 && model ? ['main'] : [...this.roles], around, recording: recorded && (recorded.kind === 'record' ? 'record' : 'play'), servers, seen: program.seen })
     }
     /** What the Runtime does not take, as findings in the file. */
     const wrongIn = async (of: DevFile): Promise<Finding[]> => {
+      const missing = servers.wrongIn(of)
+      if (missing.length > 0) return missing
       const { text, env } = settingsWith(of)
       return inTheirFile(await program.check(text, env), of)
     }
@@ -197,6 +203,7 @@ class Development {
     if (wrong.status === 'rejected') throw wrong.reason
     if (wrong.value.length > 0) return { exit: EXIT.problem, json: {}, findings: wrong.value }
     if (begun.status === 'rejected') throw begun.reason
+    await servers.use(file)
 
     let running: Running | null = null
     let settings = settingsWith(file)
@@ -232,6 +239,7 @@ class Development {
     const { replay } = this
     const runs = new Runs(developer!, this.tell, waiting, () => (replay ?? desk).look(), (replay ?? traces)?.hear)
     const desk: Desk = new Desk({ people, waiting: replay?.left ?? waiting, around, tell: this.tell, start: (test) => this.startRun(developer!, test) })
+    await servers.ready(stop)
     await this.bring(deployer, source, null)
     await runs.begin()
     if (!running!.hasConsole) this.tell('The Console is not built. Run "bun run build" in apps/agent-console of the repository, and start again. Everything else works without it.')
@@ -251,18 +259,24 @@ class Development {
       if (next === null) continue
       const isOther = next.source.state !== source.state
       ;({ source, file } = next)
+      await servers.open(file)
       const wanted = settingsWith(file)
-      if (wanted.text !== settings.text) {
+      const isOtherText = wanted.text !== settings.text
+      if (isOtherText || servers.areOther(file)) {
         const problems = [...file.findings, ...(file.findings.length === 0 ? await wrongIn(file) : [])]
         if (problems.length > 0) {
           this.tellFindings(problems, 'The Runtime goes on with the settings of before')
           if (!isOther) continue
         } else {
-          settings = wanted
-          this.tell('The settings are others now. The Runtime starts again ...')
-          await running!.stop()
-          await start()
-          this.tell(`The Runtime is back, after ${seconds(since)}.`)
+          await servers.use(file)
+          if (isOtherText) {
+            settings = wanted
+            this.tell('The settings are others now. The Runtime starts again ...')
+            await running!.stop()
+            await start()
+            this.tell(`The Runtime is back, after ${seconds(since)}.`)
+          }
+          await servers.ready(stop)
         }
       }
       // what could not be active before may be so with other settings

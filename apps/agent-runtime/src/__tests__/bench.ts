@@ -23,6 +23,7 @@ import { startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
 import { DEV_TODOIST, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
 import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
+import { startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
 import { partsOf, type Program } from '../program.ts'
@@ -175,14 +176,26 @@ const appsIn = (area: string): string => {
 // and those of the knowledge bases (#1995)
 const BASE_AREAS = ['scriptorium']
 BOOKING_AREAS.push(...BASE_AREAS)
+// and those of the MCP servers (#2019): for one test each, one with a thousand connections, and one whose settings file alone names them. The buttons are pressed in `echo`
+const mcp = await startFakeOAuthMcp({ port: 0 })
+const MCP_AREAS = ['smithy', 'tannery', 'pottery', 'joinery', 'weavery', 'smokery', 'saddlery', 'cooperage']
+BOOKING_AREAS.push(...MCP_AREAS)
+/** One with more servers than a screen has, one whose servers stand in the file alone, and one that also has the catalogue of ready connections. */
+const [MANY_SERVERS, OF_FILE, WITH_CATALOGUE] = ['tannery', 'joinery', 'cooperage']
+const mcpServersIn = (area: string): string => (area === 'echo' || MCP_AREAS.includes(area) ? `    mcpServers: { hosts: [127.0.0.1]${area === 'weavery' ? ', offered: [linear, github], others: false' : ''} }\n` : '')
+const mcpIn = (area: string): string => {
+  const one = (name: string, url: string): string => `      ${name}: { kind: mcp, settings: { url: '${url}', sign_in: none } }\n`
+  if (area === OF_FILE) return one('handbook', mcp.servers.of('handbook').url)
+  return area === MANY_SERVERS ? Array.from({ length: 1000 }, (_, at) => one(`server-${at + 1}`, `https://tools-${at + 1}.example.com/mcp`)).join('') : ''
+}
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && area !== WITHOUT_SETTINGS) ? ['settings'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) ? ['connections'] : [])]
+const partsIn = (area: string): string[] => [...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && area !== WITHOUT_SETTINGS) || (MCP_AREAS.includes(area) && area !== OF_FILE) ? ['settings'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${SETTING_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -301,6 +314,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const { id, headers } = await addPerson(program!, name, roles, minutes === undefined ? {} : { endsAt: new Date(Date.now() + minutes * 60_000) })
     const [cookie = '', value = ''] = headers.cookie!.split('=')
     return { id, cookie: { name: cookie, value, url: `${address}/` } }
+  },
+  /** The addresses of the made-up MCP servers, by their names. */
+  async mcpServers() {
+    return Object.fromEntries((mcp.servers.list() as Array<{ name: string; url: string }>).map(({ name, url }) => [name, url]))
+  },
+  /** The server says something else about its first tool from now on, or again what it said at the beginning. */
+  async mcpServerSays({ name, description }) {
+    mcp.servers.of(name).kind.content.tools![0]!.description = description
   },
   /** One more role for somebody who is there already, such as a person from the sign-in service. */
   async role({ area, person, role }) {
@@ -944,6 +965,7 @@ await service.close()
 await collector.stop(true)
 await bookings.stop()
 await apps.stop()
+await mcp.close()
 await business.stop()
 await boxes.stop()
 await scanner.close()

@@ -554,6 +554,10 @@ describe('the business systems of an area', () => {
     ['a database without a password', '        secret: { file: ./stock-password }\n', '', `${field}.stock.secret`, 'is missing'],
     ['a key service that the settings do not know', '{ env: LEDGER_KEY }', '{ vault: secret/data/finance/ledger#key }', `${field}.ledger.secret.vault`, 'needs "secrets.vault"'],
     ['the address of an API in place of the instance', 'https://acme.service-now.com', 'https://acme.service-now.com/api/now', `${field}.desk.settings.url`, 'Write only the address of the instance'],
+    // only the command line of a developer starts one, and gives the Runtime an address for it
+    ['a server that is a program', '        settings: { url: https://tools.example.com/mcp, sign_in: none }\n', '        program: { command: [npx, a-server] }\n        settings: { url: https://tools.example.com/mcp, sign_in: none }\n', `${field}.search.program`, 'is not a setting'],
+    ['a program among the settings of a server', 'url: https://tools.example.com/mcp, ', 'url: https://tools.example.com/mcp, command: npx, ', `${field}.search.settings.command`, 'is not a setting'],
+    ['a server at its standard input', 'https://tools.example.com/mcp', 'stdio://a-server', `${field}.search.settings.url`, 'https'],
     ['a secret that nobody sends', 'sign_in: none }\n', 'sign_in: none }\n        secret: { env: LEDGER_KEY }\n', `${field}.search.secret`, 'is never sent'],
   ])('%s', (_, from, to, at, says) => {
     expect(wrong(from, to)).toMatchObject([{ field: at, line: expect.any(Number), message: expect.stringContaining(says) }])

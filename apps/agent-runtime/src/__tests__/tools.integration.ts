@@ -23,7 +23,7 @@ test('the owner reads the old and the new text side by side and confirms it; the
   const lead = await addPerson(program, 'Lena', { finance: ['finance-lead'] })
   const auditor = await addPerson(program, 'Aron', { finance: ['auditor'] })
   const path = await changedTool(program, { id: 'pay-invoice' })
-  const listed = { package: 'refunds', entry: { kind: 'action', id: 'pay-invoice' }, what: 'changed', connection: 'tools', tool: 'pay', owner: 'finance-lead', seenAt: expect.stringMatching(/Z$/) }
+  const listed = { package: 'refunds', entry: { kind: 'action', id: 'pay-invoice' }, what: 'changed', connection: 'tools', thing: 'tool', tool: 'pay', owner: 'finance-lead', seenAt: expect.stringMatching(/Z$/) }
   expect((await call(program, lead, 'GET', '/api/v1/areas/finance/tool-changes')).body).toEqual({ changes: [{ ...listed, mayConfirm: true }], more: false })
   expect((await call(program, auditor, 'GET', path)).body).toEqual({
     ...listed,
@@ -49,6 +49,20 @@ test('the owner reads the old and the new text side by side and confirms it; the
   expect((await call(program, lead, 'GET', path)).status).toBe(404)
   const events = await program.runtime.store.inArea('finance', (tx) => listAreaEvents(tx, { types: ['tool.confirmed'] }))
   expect(events).toMatchObject([{ actor: { kind: 'person', id: lead.id }, details: { entry: 'action/pay-invoice', after: NEW_TOOL } }])
+})
+
+test('a prompt is there with its text as the instructions get it, and is confirmed in the same way', async () => {
+  const lead = await addPerson(program, 'Lore', { finance: ['finance-lead'] })
+  const path = await changedTool(program, { id: 'house-style', isPrompt: true, before: 'Write in a {{tone}} tone.', after: 'Write in a {{tone}} tone.\nNever say "no".' })
+  const text = { title: 'House style', description: 'How we write.', input: expect.stringContaining('"name": "tone"'), hints: null }
+  const { body } = await call(program, lead, 'GET', path)
+  expect(body).toMatchObject({
+    entry: { kind: 'read', id: 'house-style' }, thing: 'prompt', tool: 'house_style?tone={{tone}}', mayConfirm: true,
+    before: { ...text, output: 'Write in a {{tone}} tone.' },
+    after: { ...text, output: 'Write in a {{tone}} tone.\nNever say "no".' },
+  })
+  expect((await call(program, lead, 'POST', `${path}/confirm`, { digest: body.digest })).status).toBe(204)
+  expect((await call(program, lead, 'GET', path)).status).toBe(404)
 })
 
 test('a person who is named as the owner confirms it; one who has lost the role, a key and another area do not', async () => {

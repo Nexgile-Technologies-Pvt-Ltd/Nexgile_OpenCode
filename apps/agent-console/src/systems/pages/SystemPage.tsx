@@ -12,6 +12,7 @@ import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
+import { Tabs as OnePageInParts } from '../../ui/Tabs.tsx'
 import { Said, useHeard } from '../../ui/Voice.tsx'
 import { cataloguePath, isTab, systemPath, type Tab, TABS } from '../address.ts'
 import { Pill, StatePill } from '../parts.tsx'
@@ -122,23 +123,7 @@ function Tabs({ area, app, tab, connection }: { area: string; app: string; tab: 
   const { t } = useTexts()
   // the focus stays on the link, and what it shows stands below
   useHeard(() => t('connections.part.shown', { part: t(NAMES[tab]) }), { when: tab })
-  return (
-    <nav aria-label={t('connections.parts')} className="mb-4 border-b">
-      <ul className="flex flex-wrap gap-x-1">
-        {TABS.map((one) => (
-          <li key={one}>
-            <Link
-              to={systemPath(area, app, { tab: one, connection })}
-              aria-current={one === tab ? 'page' : undefined}
-              className="-mb-px flex min-h-9 items-center border-b-2 border-transparent px-3 text-label hover:bg-fill-hover aria-[current=page]:border-accent aria-[current=page]:font-semibold pointer-coarse:min-h-11"
-            >
-              {t(NAMES[one])}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  )
+  return <OnePageInParts label={t('connections.parts')} tabs={TABS.map((one) => ({ to: systemPath(area, app, { tab: one, connection }), name: t(NAMES[one]), isShown: one === tab }))} />
 }
 
 /** One after the other: the system is asked for each account, and nobody shall ask it for twenty at once. */

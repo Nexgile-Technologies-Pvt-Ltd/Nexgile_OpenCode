@@ -217,6 +217,27 @@ async function views(bench: Bench, context: BrowserContext) {
   return { ...opened, viewName: name, view, chosen: () => main(opened.page).getByRole('combobox', { name: 'View' }).locator('option:checked') }
 }
 
+const KEEPS = 'The shop needs it.'
+/** An MCP server that an administrator is about to save (#2019). `isThere`: it is saved already, with nothing open, and the page shows what it offers. */
+async function mcpServer(bench: Bench, context: BrowserContext, { isThere = false } = {}) {
+  const connection = unique('desk').toLowerCase()
+  const { handbook } = await bench.tell('mcpServers')
+  const nothing = { tools: [], texts: [], prompts: [] }
+  const opened = await at(bench, context, 'pottery', isThere ? `connections/${connection}` : 'connections/new-mcp', ['administrator'], {
+    first: async (send) => isThere && send('PUT', `mcp-servers/${connection}`, { address: handbook, signIn: { way: 'none' }, passOn: [], allow: nothing, test: false, replaces: null, reason: 'First' }),
+  })
+  const { page } = opened
+  await settled(page)
+  if (!isThere) {
+    await main(page).getByLabel('Or an address').fill(handbook)
+    await main(page).getByRole('button', { name: 'Look at it', exact: true }).click()
+  }
+  await expect(main(page).getByRole('heading', { name: 'Tools: 1 found' })).toBeVisible()
+  const written = (): Locator => main(page).getByLabel('Reason, for the record')
+  const one = async (): Promise<any> => (await opened.get('mcp-servers')).connections.find(({ name }: { name: string }) => name === connection)
+  return { ...opened, connection, one, written, tool: main(page).getByRole('region', { name: /^Tools/ }).getByRole('switch').first() }
+}
+
 const DAYS = 'Days to confirm an entry of the business map'
 /** The page of the changed settings, and the changes that somebody has made there: each has its own reason. */
 async function settings(bench: Bench, context: BrowserContext, changes: readonly string[] = []) {
@@ -485,6 +506,38 @@ export const BUTTONS: Record<string, PressedButton> = {
       const older = all.getByRole('listitem').filter({ hasText: reason })
       const form = await inDialog(page, older.getByRole('button', { name: 'Go back to this' }), 'Reason, for the record', 'Take this value again')
       return { page, ...form, shows: () => expect(all.getByRole('listitem').first()).toContainText(/The value of change \d+ again\./), count: async () => (await count()) - before }
+    },
+  },
+  'an MCP server that is added': {
+    route: 'mcp_servers.save',
+    hears: /^Saved\. It holds at once\./,
+    async open(bench, context) {
+      const { page, connection, one, written, tool } = await mcpServer(bench, context)
+      await tool.check()
+      await main(page).getByLabel('Name of the connection').fill(connection)
+      await written().fill(KEEPS)
+      const button = (): Locator => main(page).getByRole('button', { name: 'Save the connection' })
+      return { page, button, written, words: KEEPS, shows: () => expect(page.getByRole('heading', { level: 1, name: connection })).toBeVisible(), count: async () => ((await one()) ? 1 : 0) }
+    },
+  },
+  'an MCP server of which another tool is allowed': {
+    route: 'mcp_servers.save',
+    hears: /^Saved\. It holds at once\./,
+    async open(bench, context) {
+      const { page, one, written, tool } = await mcpServer(bench, context, { isThere: true })
+      await tool.check()
+      await written().fill(KEEPS)
+      const button = (): Locator => main(page).getByRole('button', { name: 'Save', exact: true })
+      return { page, button, written, words: KEEPS, shows: () => expect(written()).toHaveValue(''), count: async () => (await one()).allow.tools.length }
+    },
+  },
+  'an MCP server that is taken away': {
+    route: 'settings.back',
+    hears: /^“desk-.*” is taken away\./,
+    async open(bench, context) {
+      const { page, one } = await mcpServer(bench, context, { isThere: true })
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Take it away' }), 'Reason, for the record', 'Take it away')
+      return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: 'MCP servers' })).toBeVisible(), count: async () => ((await one()) ? 0 : 1) }
     },
   },
   'a change that a second administrator agrees to': {
