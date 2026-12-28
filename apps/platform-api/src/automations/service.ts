@@ -57,8 +57,9 @@ import { agentToolWords, toolsThatAlwaysAsk, toolsTheRoleMayNotAllow, unknownAge
 import { projectRoleOf, roleMayUseRiskySettings } from './authz.ts'
 import { settleRunNotes, type NotesChanged } from './notes.ts'
 import { recommendedViewOf, SHIPPED_CATALOGUE, type RecommendedCatalogue } from './recommended-catalogue.ts'
-import { automationState, effectivePermissions, loopGuardTrips, nextRunAs, nextRunTimeOf, permitsAction, riskyChanges, sameJson, scheduleProblem } from './rules.ts'
+import { automationState, effectivePermissions, loopGuardTrips, monthRoom, nextRunAs, nextRunTimeOf, permitsAction, riskyChanges, sameJson, scheduleProblem, startOfUtcMonth } from './rules.ts'
 import {
+  automationMonthSpend,
   automationTypes,
   cancelActiveRuns,
   countAutomationRunsSince,
@@ -263,6 +264,8 @@ async function checkAgentToolRights(tx: OrgTx, projectId: string, action: Automa
 
 function checkRestrictions(env: AutomationsEnv, r: AutomationRestrictions): void {
   if (r.maxCostUsdPerRun > env.limits.jobMaxCostUsd) throw invalid('body.restrictions.maxCostUsdPerRun', `must be at most ${env.limits.jobMaxCostUsd} (the cost limit of one agent job)`)
+  // LRN-1: a month that holds less than one run would start none
+  if (r.maxCostUsdPerMonth !== undefined && r.maxCostUsdPerMonth < r.maxCostUsdPerRun) throw invalid('body.restrictions.maxCostUsdPerMonth', `must be at least ${r.maxCostUsdPerRun} (the cost limit of one run)`)
 }
 
 /** A webhook whose host the restrictions do not name, or that is an address of a private network, could only be refused in each of its runs. */
@@ -529,6 +532,9 @@ export async function createAutomation(
     updatedAt: now,
     recommendedId: from?.entryId ?? null,
     recommendedVersion: from?.version ?? null,
+    // LRN-1: made on, the person who made it switched it on
+    switchedBy: body.enabled ? callerId : null,
+    switchedAt: body.enabled ? now : null,
   })
   await audit(tx, env, 'automations.created', personActor(callerId), { type: 'automation', id: row.id }, {
     project_id: projectId,
@@ -653,7 +659,7 @@ export async function setEnabled(tx: OrgTx, env: AutomationsEnv, callerId: strin
   const now = new Date(env.now())
   if (!enabled) {
     if (!row.enabled) return row
-    const saved = await saveAutomation(tx, row, { enabled: false, nextRunAt: null, updatedBy: callerId, updatedAt: now })
+    const saved = await saveAutomation(tx, row, { enabled: false, nextRunAt: null, updatedBy: callerId, updatedAt: now, switchedBy: callerId, switchedAt: now })
     await audit(tx, env, 'automations.disabled', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId })
     return saved
   }
@@ -664,7 +670,7 @@ export async function setEnabled(tx: OrgTx, env: AutomationsEnv, callerId: strin
       throw new ApiError('conflict', 'The person this automation runs as has no access to the project. Ask a member to take it over first.', { details: { reason: 'run_as_no_access' } })
     }
   }
-  const saved = await saveAutomation(tx, row, { enabled: true, pausedReason: null, failureStreak: 0, nextRunAt: nextRunTimeOf(row.triggers, now), updatedBy: callerId, updatedAt: now })
+  const saved = await saveAutomation(tx, row, { enabled: true, pausedReason: null, failureStreak: 0, nextRunAt: nextRunTimeOf(row.triggers, now), updatedBy: callerId, updatedAt: now, switchedBy: callerId, switchedAt: now })
   await audit(tx, env, 'automations.enabled', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId, was_paused: row.pausedReason })
   await enqueueSchedule(tx, saved)
   return saved
@@ -749,6 +755,13 @@ export async function startRun(tx: OrgTx, env: AutomationsEnv, row: AutomationRo
     else if (trigger.skip) reason = trigger.skip
     else if (!trigger.test && (await countAutomationRunsSince(tx, row.id, startOfUtcDay(now))) >= row.acceptedRestrictions.maxRunsPerDay) reason = 'daily_limit'
     else if ((await countOrgRunsSince(tx, new Date(now.getTime() - 3_600_000))) >= env.limits.orgRunsPerHour) reason = 'org_hourly_limit'
+    else if (row.acceptedRestrictions.maxCostUsdPerMonth !== undefined && row.action.type !== 'webhook') {
+      // LRN-1: what is left of the month, as the runs that go on may cost all they are allowed to; a Test costs money as well
+      const { maxCostUsdPerMonth, maxCostUsdPerRun } = row.acceptedRestrictions
+      const room = monthRoom(maxCostUsdPerMonth, await automationMonthSpend(tx, row.id, startOfUtcMonth(now)), maxCostUsdPerRun)
+      if (room === null) reason = 'month_limit'
+      else permissions = { ...permissions, maxCostUsd: room }
+    }
   }
 
   const run = await insertRun(tx, {

@@ -5914,6 +5914,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.automations.recommended': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId } })),
   'specs.automations.addRecommended': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, entryId: 'fixture-entry' }, body: {} })),
   'specs.automations.updateRecommended': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, body: { version: 2 } })),
+  // LRN-1: the numbers, the six lines and the runs of A's project, and the switch of a line; B's owner gets 404 and nothing is switched
+  'specs.automations.overview': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId } })),
+  'specs.automations.projectRuns': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId } })),
+  'specs.automations.switchLine': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, lineId: 'sort' }, body: { on: true } })),
   // RPO-13: the offer of A's project, Turn on and Not now; B's owner gets 404 and nothing is made or hidden
   'specs.automations.codeDriftOffer': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId } })),
   'specs.automations.turnOnCodeDrift': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId } })),

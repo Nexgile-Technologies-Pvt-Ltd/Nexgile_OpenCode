@@ -330,6 +330,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.automations.editor.readOnlyNew': 'team',
   'specs.automations.editor.webhookAdminOnly': 'team',
   'specs.automations.errors.riskySetting': 'team',
+  'specs.automations.recommended.adminsOnly': 'team',
   'specs.comments.errors.mentionNotMember': 'team',
   'specs.knowledge.mail.whoChanges': 'team',
   // the customer's organisation at Microsoft

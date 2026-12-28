@@ -148,6 +148,7 @@ describe('the list', () => {
       firstRun: null,
       added: [],
       knowledgeFileRequired: false,
+      adminsOnly: false,
     })
     expect(drift.trigger).toEqual({ type: 'code_push', branches: ['main'] })
     expect((await list(P.editor, p)).body.canManage).toBe(true)

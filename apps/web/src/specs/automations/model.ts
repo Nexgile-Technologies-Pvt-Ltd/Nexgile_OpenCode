@@ -367,6 +367,7 @@ export const SKIP_REASON_KEYS: Readonly<Record<AutomationSkipReason, string>> = 
   awaiting_take_over: 'specs.automations.errors.awaitingTakeOver',
   no_linked_documents: 'specs.automations.errors.noLinkedDocuments',
   no_workspace: 'specs.automations.errors.noWorkspace',
+  month_limit: 'specs.automations.errors.monthLimit',
 }
 
 /** Why a run failed or was canceled, for the codes SAG-04 writes itself (SAG-01's and HND-02's own read "the code"). */
@@ -939,6 +940,8 @@ export interface AutomationDraft extends TriggerDraft {
   agentTools: Record<string, AgentPromptToolPolicy>
   maxCostUsdPerRun: string
   maxRunsPerDay: string
+  /** LRN-1: what all its runs of a month may cost ('' no limit). */
+  maxCostUsdPerMonth: string
   cloudTaskPermissionMode: AutomationPermissionMode
   mayChangeWorkItemStatus: boolean
   mayOpenPullRequests: boolean
@@ -977,6 +980,7 @@ export const DRAFT_FIELDS = [
   'agentTools',
   'maxCostUsdPerRun',
   'maxRunsPerDay',
+  'maxCostUsdPerMonth',
   'webhookAllowedHosts',
   'allowedSourceSlugs',
   'runAsUserId',
@@ -1029,6 +1033,7 @@ export const FIELD_LABEL_KEYS: Readonly<Record<DraftField, string>> = {
   agentTools: 'specs.automations.editor.agentTools',
   maxCostUsdPerRun: 'specs.automations.editor.maxCost',
   maxRunsPerDay: 'specs.automations.editor.maxRuns',
+  maxCostUsdPerMonth: 'specs.automations.editor.maxMonth',
   webhookAllowedHosts: 'specs.automations.editor.hosts',
   allowedSourceSlugs: 'specs.automations.editor.sources',
   runAsUserId: 'specs.automations.editor.runAs',
@@ -1129,6 +1134,7 @@ export function draftOf(a: Automation | null, me: string, timezone: string): Aut
     agentTools: toolsDraftOf(act?.type === 'agent_prompt' ? act.tools : null),
     maxCostUsdPerRun: String(r.maxCostUsdPerRun),
     maxRunsPerDay: String(r.maxRunsPerDay),
+    maxCostUsdPerMonth: r.maxCostUsdPerMonth === undefined ? '' : String(r.maxCostUsdPerMonth),
     cloudTaskPermissionMode: r.cloudTaskPermissionMode,
     mayChangeWorkItemStatus: r.mayChangeWorkItemStatus,
     mayOpenPullRequests: r.mayOpenPullRequests,
@@ -1277,7 +1283,7 @@ export function fieldOfPath(path: readonly (string | number)[]): FieldKey | null
     return (second && map[second]) || null
   }
   if (head === 'restrictions') {
-    const map: Record<string, DraftField> = { maxCostUsdPerRun: 'maxCostUsdPerRun', maxRunsPerDay: 'maxRunsPerDay', webhookAllowedHosts: 'webhookAllowedHosts', allowedSourceSlugs: 'allowedSourceSlugs' }
+    const map: Record<string, DraftField> = { maxCostUsdPerRun: 'maxCostUsdPerRun', maxRunsPerDay: 'maxRunsPerDay', maxCostUsdPerMonth: 'maxCostUsdPerMonth', webhookAllowedHosts: 'webhookAllowedHosts', allowedSourceSlugs: 'allowedSourceSlugs' }
     return (second && map[second]) || null
   }
   return null
@@ -1435,6 +1441,7 @@ export function bodyOf(d: AutomationDraft): DraftCheck {
   const restrictions = AutomationRestrictions.safeParse({
     maxCostUsdPerRun: Number(d.maxCostUsdPerRun),
     maxRunsPerDay: Number(d.maxRunsPerDay),
+    ...(d.actionType !== 'webhook' && d.maxCostUsdPerMonth.trim() ? { maxCostUsdPerMonth: Number(d.maxCostUsdPerMonth) } : {}),
     cloudTaskPermissionMode: d.cloudTaskPermissionMode,
     mayChangeWorkItemStatus: d.mayChangeWorkItemStatus,
     mayOpenPullRequests: d.mayOpenPullRequests,
@@ -1444,6 +1451,8 @@ export function bodyOf(d: AutomationDraft): DraftCheck {
   if (!restrictions.success) for (const issue of restrictions.error.issues) bad.add(fieldOfPath(['restrictions', ...issue.path.map(String)]) ?? 'maxCostUsdPerRun')
   // a webhook to a host that is not in the list could only be refused in each run (platform-api's `checkWebhookHost`)
   else if (action.success && (webhookHostNotAllowed(action.data, restrictions.data) !== null || webhookHostUnnamed(action.data, restrictions.data))) bad.add('webhookAllowedHosts')
+  // LRN-1: a month that holds less than one run would start none (platform-api's `checkRestrictions`)
+  if (restrictions.success && (restrictions.data.maxCostUsdPerMonth ?? Infinity) < restrictions.data.maxCostUsdPerRun) bad.add('maxCostUsdPerMonth')
   if (bad.size > 0 || !name.success || !triggerList?.success || !action.success || !restrictions.success) {
     const fields = orderedFields(bad, drafts.length)
     return { ok: false, fields: fields.length > 0 ? fields : ['triggerType'] }
@@ -1804,6 +1813,9 @@ export interface ToolChange {
   to: AgentPromptToolPolicy
 }
 
+/** What an action tells the agent: the instructions of a prompt, the prompt of a cloud task (null: none). */
+export const instructionsOf = (action: AutomationAction): string | null => (action.type === 'agent_prompt' ? action.instructions : action.type === 'cloud_task' ? action.prompt : null)
+
 /** What updating an automation to its entry's version changes in its action (the rest stays). Pure. */
 export function updateChanges(
   current: AutomationAction,
@@ -1811,14 +1823,14 @@ export function updateChanges(
 ): { actionType: boolean; instructions: boolean; skill: { from: string | null; to: string | null } | null; tools: ToolChange[]; nothing: boolean } {
   const now = current.type === 'agent_prompt' ? current : null
   const then = next.type === 'agent_prompt' ? next : null
-  const instructions = (now?.instructions ?? '') !== (then?.instructions ?? '')
+  const instructions = (instructionsOf(current) ?? '') !== (instructionsOf(next) ?? '')
   const fromSkill = now?.skill ?? null
   const toSkill = then?.skill ?? null
   const skill = fromSkill !== toSkill ? { from: fromSkill, to: toSkill } : null
   const before = toolsDraftOf(now?.tools ?? null)
   const after = toolsDraftOf(then?.tools ?? null)
   const tools = AGENT_TOOLS.filter((tool) => before[tool] !== after[tool]).map((tool) => ({ tool, from: before[tool]!, to: after[tool]! }))
-  // an automation whose action someone changed to another type becomes an agent prompt again
+  // an automation whose action someone changed to another type becomes the entry's again
   const actionType = current.type !== next.type
   return { actionType, instructions, skill, tools, nothing: !actionType && !instructions && !skill && tools.length === 0 }
 }

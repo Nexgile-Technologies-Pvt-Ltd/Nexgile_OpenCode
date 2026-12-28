@@ -95,7 +95,7 @@ async function entryThatRuns(tx: OrgTx, env: OfferEnv, catalogue: RecommendedCat
   return entry && (await readOrgPause(tx)) === null ? entry : null
 }
 
-interface ConnectedRepository {
+export interface ConnectedRepository {
   repositoryId: string
   fullName: string
   /** Its pushes start automations: on GitHub, GitLab, Azure DevOps or Bitbucket, and still connected. */
@@ -108,7 +108,7 @@ export const PUSH_SWITCHES = { gitlab: 'specs.gitlab_pushes', azure_devops: 'clo
 /** The hosts whose pushes start automations now. */
 export const hostsWithPushes = (on: (flag: (typeof PUSH_SWITCHES)[keyof typeof PUSH_SWITCHES]) => boolean): string[] => ['github', ...Object.entries(PUSH_SWITCHES).flatMap(([host, flag]) => (on(flag) ? [host] : []))]
 
-async function connectedRepositories(tx: OrgTx, projectId: string, hosts: readonly string[]): Promise<ConnectedRepository[]> {
+export async function connectedRepositories(tx: OrgTx, projectId: string, hosts: readonly string[]): Promise<ConnectedRepository[]> {
   return tx.named('automations.code_drift_repositories')<ConnectedRepository>`
     select r.id as "repositoryId", r.full_name as "fullName",
       (r.provider in (select jsonb_array_elements_text((${{ hosts: [...hosts] }}::jsonb) -> 'hosts')) and r.removed_at is null) as pushes
@@ -118,7 +118,7 @@ async function connectedRepositories(tx: OrgTx, projectId: string, hosts: readon
 }
 
 /** Of these automations, those whose first check ran or is on its way (one that failed or was skipped is made again). */
-async function withFirstCheck(tx: OrgTx, automationIds: readonly string[]): Promise<Set<string>> {
+export async function withFirstCheck(tx: OrgTx, automationIds: readonly string[]): Promise<Set<string>> {
   if (automationIds.length === 0) return new Set()
   const rows = await tx.named('automations.code_drift_first_checks')<{ id: string }>`
     select distinct automation_id as id from automation_runs
@@ -153,14 +153,14 @@ async function isHidden(tx: OrgTx, env: Pick<AutomationsEnv, 'now'>, projectId: 
   return !!at && at.getTime() + HIDDEN_MS > env.now()
 }
 
-/** Some of the people who may turn the check on: the project's Owners first, then its Admins and Editors. */
-async function whoMayTurnOn(tx: OrgTx, projectId: string): Promise<string[]> {
+/** Some of the people who may turn the check on: the project's Owners first, then its Admins and Editors (LRN-1: or those with one of `roles`). */
+export async function whoMayTurnOn(tx: OrgTx, projectId: string, roles: readonly string[] = ['owner', 'admin', 'editor']): Promise<string[]> {
   const rows = await tx.named('automations.code_drift_people')<{ name: string }>`
     select left(u.display_name, 200) as name
     from spec_project_members p
     join memberships m on m.org_id = p.org_id and m.user_id = p.user_id
     join users u on u.id = p.user_id and u.deleted_at is null
-    where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.role in ('owner', 'admin', 'editor') and nullif(trim(u.display_name), '') is not null
+    where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.role = any(array(select jsonb_array_elements_text((${{ roles: [...roles] }}::jsonb) -> 'roles'))) and nullif(trim(u.display_name), '') is not null
     order by case p.role when 'owner' then 0 when 'admin' then 1 else 2 end, p.created_at, u.id limit 3`
   return rows.map((r) => r.name)
 }
@@ -209,7 +209,7 @@ export async function codeDriftState(tx: OrgTx, flags: { check: boolean; hosts: 
 // ---- the two buttons ----
 
 /** Run-as pauses: the person the automation runs as has no access any more, so somebody must take it over. */
-const RUN_AS_PAUSES: ReadonlyArray<AutomationRow['pausedReason']> = ['run_as_no_access', 'run_as_left']
+export const RUN_AS_PAUSES: ReadonlyArray<AutomationRow['pausedReason']> = ['run_as_no_access', 'run_as_left']
 
 /** **Turn on**: every repository of the offer gets the automation, on, with its first check (see the file comment). */
 export async function turnOnCodeDrift(tx: OrgTx, env: AutomationsEnv, catalogue: RecommendedCatalogue, callerId: string, projectId: string): Promise<TurnOnCodeDriftAnswer> {

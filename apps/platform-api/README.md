@@ -6454,6 +6454,9 @@ approvals and releases (migration `0418_automation_approval_triggers.sql`) read 
 | `GET /spec-projects/:projectId/recommended-automations` | `specs.automations.recommended` (with `canManage`) | `automations.read` |
 | `POST /spec-projects/:projectId/recommended-automations/:entryId/add` `{ repositoryId?, firstRun? }` | `specs.automations.addRecommended` (201, `Idempotency-Key`; with `firstRun`, the run it started) | `automations.manage` |
 | `POST /automations/:automationId/recommended-update` `{ version }` | `specs.automations.updateRecommended` | `automations.manage` |
+| `GET /spec-projects/:projectId/automations/overview` | `specs.automations.overview` (LRN-1: the figures of this month and the one before, the six lines, the facts of each automation) | `automations.read` |
+| `GET /spec-projects/:projectId/automation-runs?month&of&automationId&cursor` | `specs.automations.projectRuns` (LRN-1: the runs behind a figure, with their number and cost) | `automations.read` |
+| `POST /spec-projects/:projectId/automation-lines/:lineId` `{ on, maxCostUsdPerMonth? }` | `specs.automations.switchLine` (LRN-1, `Idempotency-Key`; what it changed) | `automations.manage`; `build` on: project Admin or Owner |
 | `GET /spec-projects/:projectId/code-drift-offer` | `specs.automations.codeDriftOffer` (RPO-13: the offer with its costs, or whom to ask, or neither) | `automations.read` |
 | `POST /spec-projects/:projectId/code-drift-offer/turn-on` | `specs.automations.turnOnCodeDrift` (`Idempotency-Key`; what is on now, with each first check; an empty list when nothing was left to turn on) | `automations.manage` |
 | `POST /spec-projects/:projectId/code-drift-offer/not-now` | `specs.automations.hideCodeDriftOffer` (answers the offer as it is then) | `automations.manage` |
@@ -6484,6 +6487,17 @@ the run-as person may not use is 422), keeping the name, trigger, restrictions, 
 test and for trying an entry before its story ships it; a file that does not parse or that the catalogue's checks
 refuse is left out with the warning `automations.dev_recommended_skipped` (the file and why). Staging and production
 never read the folder.
+
+**The numbers and the six lines** (LRN-1, `overview.ts`, `lines.ts`, `overview-routes.ts`, migration
+`0431_automation_switched.sql`; the shapes in `packages/platform-client/src/schemas/specs-automation-overview.ts`). A month is a calendar month in UTC. `figureFilter` is the
+one place that says which runs a figure counts (never a skipped one), for the figures and for the list behind them;
+everything is counted in the database. Which automation does which line is told by `doesTheSame`
+(`packages/spec-model/src/automations/lines.ts`): from what starts it and what it is to do, never from its name. The
+switch works under the project's lock and changes nothing when it is asked for what is so already; while something a line
+needs is missing it answers 409 `conflict` `needs_repository`, `needs_pushes`, `needs_workspace` or `needs_ai`, and
+`org_paused` while the organisation's automations are paused. `automations.switched_by` and `switched_at` hold who
+switched an automation on or off last. `maxCostUsdPerMonth` (in the restrictions) is the limit of a month: `startRun`
+gives a run no more than what is left (`monthRoom`) and skips it `month_limit` when that is less than a tenth of a run's.
 
 **Detect code drift** (SYNC-1.2, the first entry the app ships: `packages/spec-model/src/automations/recommended/
 detect-code-drift.ts`, its skill `builtin/detect-code-drift.md`): a code push with `linkedFilesOnly`,

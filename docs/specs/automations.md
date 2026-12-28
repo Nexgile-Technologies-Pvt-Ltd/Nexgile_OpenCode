@@ -388,7 +388,7 @@ On the **Agent** page, a chat an automation started says "Started by the automat
 
 The **Recommended** automations are ready automations that come with Nexgile, for keeping specs and the project's
 knowledge up to date (AUTO-2): **Detect code drift**, **Requirements and design in step**, **Check design references**,
-**Architecture standards**, **Document new code** and **Triage feedback**, each listed once the story that ships its skill has landed (an automation whose skill is not
+**Architecture standards**, **Document new code**, **Triage feedback**, **Decide on feedback** and **Build it**, each listed once the story that ships its skill has landed (an automation whose skill is not
 there yet is not listed), and the two knowledge automations below (KB-5). Every member of the project sees them;
 Editors and above add them. **Detect code drift** ships (SYNC-1.2): on each push to the default branch that changes a
 linked file it comments on the passages the code now contradicts ([drift-checks.md](drift-checks.md#drift-on-push)).
@@ -593,6 +593,17 @@ work item that already covers it and the theme's new brief ([feedback.md](feedba
 - Every other automation that runs the agent has the three feedback writes too, at **Confirm** unless its tools say
   otherwise (AUTO-1's default for a write): set them to **Deny** where they do not belong.
 
+### Decide on feedback and Build it (LRN-1)
+
+- **Decide on feedback** looks at the themes of the project's [feedback](feedback.md) each working day at 06:00 UTC. For
+  each theme that grew and that nobody decided about, it says in one or two sentences what the project should do and
+  asks you to make it **Planned** or **Declined**: every such change waits for a person's yes. It has no skill of its own.
+- **Build it** starts a [cloud task](run-in-cloud.md) on each work item that is made with the label **build it**, in a
+  cloud workspace of the person it runs as, and opens a pull request for a person to review. Its settings let the agent
+  work without asking and open pull requests, so only Owners and Admins of the project can add it: an Editor reads so on
+  its card. A run may cost 1 US dollar and at most ten start in a day. Without a workspace that holds a repository of the
+  project its runs are skipped.
+
 ### On the Automations page (AUTO-2.2)
 
 - **Recommended** is below the project's automations, and shows only when Nexgile offers at least one. Each entry
@@ -661,6 +672,7 @@ restrictions allow. Every run records both, as **What this run was allowed** on 
 |---|---|---|
 | Most a run may cost (USD) | 1 | Editors, Admins and Owners |
 | Most runs a day (counted per UTC day) | 24, at most 288 | Editors, Admins and Owners |
+| Most a month may cost (USD): all its runs of a calendar month (UTC) together, tests too | None; at least what one run may cost | Editors, Admins and Owners |
 | Cloud task permissions: Safe, Ask or Allow all | Safe | Allow all: Admins and Owners |
 | May change a work item's status | Off | Turning it on: Admins and Owners |
 | May open pull requests | Off | Turning it on: Admins and Owners |
@@ -670,6 +682,12 @@ restrictions allow. Every run records both, as **What this run was allowed** on 
 An Editor sees these settings but cannot widen them ("Only owners and admins can choose this setting"). When an Admin
 widens one on an existing automation, runs keep what the run-as person agreed to until that person presses **Take
 over** again; narrowing one applies at once.
+
+**The limit of a month** (LRN-1). A run may cost no more than what is left of it, and the runs that still go on count
+with all that they may cost. Once less than a tenth of a run's limit is left, the runs are **Skipped** ("This automation
+used up its cost limit for this month…") until the first day of the next month, or until somebody raises the limit. The
+automation stays on, and such a skipped run is not counted as a refusal. An automation with no such limit is held only by
+its limits of a run and of a day and by your organisation's.
 
 ## The loop guard
 

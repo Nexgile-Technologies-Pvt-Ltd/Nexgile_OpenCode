@@ -54,6 +54,9 @@ export interface AutomationRow {
   /** AUTO-2: the Recommended entry it was added from, and that entry's version its action came from (null: none). */
   recommendedId: string | null
   recommendedVersion: number | null
+  /** LRN-1: who switched it on or off last, and when (null at: nobody did since this is kept). */
+  switchedBy: string | null
+  switchedAt: Date | null
 }
 
 /**
@@ -68,7 +71,8 @@ export const AUTOMATION_COLUMNS = (tx: OrgTx) =>
     run_as_accepted_at as "runAsAcceptedAt", pending_run_as_user_id as "pendingRunAsUserId", trigger, ${AUTOMATION_TRIGGERS_SQL(tx)} as triggers, action, restrictions,
     accepted_restrictions as "acceptedRestrictions", paused_reason as "pausedReason", failure_streak as "failureStreak",
     next_run_at as "nextRunAt", created_by as "createdBy", updated_by as "updatedBy", created_at as "createdAt",
-    updated_at as "updatedAt", recommended_id as "recommendedId", recommended_version as "recommendedVersion"`
+    updated_at as "updatedAt", recommended_id as "recommendedId", recommended_version as "recommendedVersion",
+    switched_by as "switchedBy", switched_at as "switchedAt"`
 
 /**
  * AUTO-3: the trigger that fired a run (its summary's `triggerIndex`), or the first when the summary names none (a run
@@ -91,11 +95,11 @@ export async function insertAutomation(tx: OrgTx, row: Omit<AutomationRow, 'orgI
   const rows = await tx.named('automations.insert')<AutomationRow>`
     insert into automations (id, org_id, project_id, name, enabled, run_as_user_id, run_as_accepted_at, pending_run_as_user_id,
       trigger, triggers, action, restrictions, accepted_restrictions, paused_reason, next_run_at, created_by, updated_by, created_at, updated_at,
-      recommended_id, recommended_version)
+      recommended_id, recommended_version, switched_by, switched_at)
     values (${row.id}, ${tx.orgId}, ${row.projectId}, ${row.name}, ${row.enabled}, ${row.runAsUserId}, ${row.runAsAcceptedAt},
       ${row.pendingRunAsUserId}, ${firstTrigger(row.triggers) as never}::jsonb, ${row.triggers as never}::jsonb, ${row.action as never}::jsonb, ${row.restrictions as never}::jsonb,
       ${row.acceptedRestrictions as never}::jsonb, ${row.pausedReason}, ${row.nextRunAt}, ${row.createdBy}, ${row.updatedBy},
-      ${row.createdAt}, ${row.updatedAt}, ${row.recommendedId}, ${row.recommendedVersion})
+      ${row.createdAt}, ${row.updatedAt}, ${row.recommendedId}, ${row.recommendedVersion}, ${row.switchedBy}, ${row.switchedAt})
     returning ${AUTOMATION_COLUMNS(tx)}`
   const out = rows[0]
   if (!out) throw new Error('automations: the insert returned no row')
@@ -159,6 +163,8 @@ export type AutomationChange = Partial<
     | 'updatedBy'
     | 'updatedAt'
     | 'recommendedVersion'
+    | 'switchedBy'
+    | 'switchedAt'
   >
 >
 
@@ -172,7 +178,8 @@ export async function saveAutomation(tx: OrgTx, before: AutomationRow, change: A
       triggers = ${r.triggers as never}::jsonb, action = ${r.action as never}::jsonb,
       restrictions = ${r.restrictions as never}::jsonb, accepted_restrictions = ${r.acceptedRestrictions as never}::jsonb,
       paused_reason = ${r.pausedReason}, failure_streak = ${r.failureStreak}, next_run_at = ${r.nextRunAt},
-      updated_by = ${r.updatedBy}, updated_at = ${r.updatedAt}, recommended_version = ${r.recommendedVersion}
+      updated_by = ${r.updatedBy}, updated_at = ${r.updatedAt}, recommended_version = ${r.recommendedVersion},
+      switched_by = ${r.switchedBy}, switched_at = ${r.switchedAt}
     where org_id = ${tx.orgId} and id = ${before.id}
     returning ${AUTOMATION_COLUMNS(tx)}`
   const out = rows[0]
@@ -217,6 +224,15 @@ const RUN_COLUMNS = (tx: OrgTx) =>
     thread_ref as "threadRef", webhook_status as "webhookStatus", cost_usd::float8 as "costUsd", error_code as "errorCode",
     requested_by as "requestedBy", test, created_at as "createdAt", started_at as "startedAt", finished_at as "finishedAt"`
 
+/** The runs of these ids with the name of their automation, in no order. */
+export async function runsWithNames(tx: OrgTx, ids: readonly string[]): Promise<Map<string, RunRow & { automationName: string }>> {
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('automations.runs_with_names')<RunRow & { automationName: string }>`
+    select ${RUN_COLUMNS(tx)}, (select a.name from automations a where a.org_id = automation_runs.org_id and a.id = automation_runs.automation_id) as "automationName"
+    from automation_runs where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[])`
+  return new Map(rows.map((r) => [r.id, r]))
+}
+
 export interface NewRun {
   id: string
   automationId: string
@@ -257,11 +273,11 @@ interface RunCursor {
   id: string
 }
 
-function encodeRunCursor(us: string, id: string): string {
+export function encodeRunCursor(us: string, id: string): string {
   return Buffer.from(`${us}.${id}`, 'utf8').toString('base64url')
 }
 
-function decodeRunCursor(cursor: string | undefined): RunCursor | null {
+export function decodeRunCursor(cursor: string | undefined): RunCursor | null {
   if (cursor === undefined) return null
   const text = /^[A-Za-z0-9_-]{1,200}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
   const m = /^(\d{1,19})\.([0-9a-f-]{36})$/i.exec(text)
@@ -307,6 +323,18 @@ export async function countAutomationRunsSince(tx: OrgTx, automationId: string, 
     select count(*)::int as n from automation_runs
     where org_id = ${tx.orgId} and automation_id = ${automationId} and created_at >= ${since} and status <> 'skipped' and not test`
   return rows[0]?.n ?? 0
+}
+
+/**
+ * LRN-1: what the runs of an automation made since `since` cost in US dollars: a run that goes on or waits for a person with all
+ * that it may cost, so that several runs at once cannot pass the month's limit together.
+ */
+export async function automationMonthSpend(tx: OrgTx, automationId: string, since: Date): Promise<number> {
+  const rows = await tx.named('automations.month_spend')<{ usd: number }>`
+    select coalesce(sum(case when status in ('queued', 'running', 'waiting')
+      then greatest(coalesce((effective_permissions ->> 'maxCostUsd')::numeric, 0), coalesce(cost_usd, 0)) else cost_usd end), 0)::float8 as usd
+    from automation_runs where org_id = ${tx.orgId} and automation_id = ${automationId} and created_at >= ${since}`
+  return rows[0]?.usd ?? 0
 }
 
 /** Runs of the organisation since `since` that were not skipped (`AUTOMATION_ORG_RUNS_PER_HOUR`). */

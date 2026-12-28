@@ -451,6 +451,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
       'updated_by',
       'recommended_id',
       'recommended_version',
+      'switched_by',
+      'switched_at',
     ],
     // LRN-3: in the same file, each automation's notes as they are now
     automation_notes: ['org_id', 'automation_id', 'keeps', 'notes'],

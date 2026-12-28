@@ -102,6 +102,8 @@ interface AutomationExportRow {
   updated_at: Date
   recommended_id: string | null
   recommended_version: number | null
+  switched_by: string | null
+  switched_at: Date | null
   keeps_notes: boolean
   notes: StoredNote[]
 }
@@ -126,7 +128,7 @@ export async function automationsOrgPart(ctx: ExportPartContext): Promise<void> 
       (tx) => tx.named('automations.export')<AutomationExportRow>`
         select id, org_id, project_id, name, enabled, trigger, ${AUTOMATION_TRIGGERS_SQL(tx)} as triggers, action, restrictions, accepted_restrictions, run_as_user_id,
           run_as_accepted_at, pending_run_as_user_id, paused_reason, failure_streak, next_run_at, created_by, updated_by,
-          created_at, updated_at, recommended_id, recommended_version,
+          created_at, updated_at, recommended_id, recommended_version, switched_by, switched_at,
           coalesce((select n.keeps from automation_notes n where n.org_id = automations.org_id and n.automation_id = automations.id), true) as keeps_notes,
           coalesce((select n.notes from automation_notes n where n.org_id = automations.org_id and n.automation_id = automations.id), '[]') as notes
         from automations where org_id = ${orgId} and project_id = ${p.id} order by created_at, id`,
@@ -157,6 +159,8 @@ export async function automationsOrgPart(ctx: ExportPartContext): Promise<void> 
         updatedAt: iso(r.updated_at),
         recommendedId: r.recommended_id,
         recommendedVersion: r.recommended_version,
+        switchedBy: r.switched_by,
+        switchedAt: r.switched_at,
         keepsNotes: r.keeps_notes,
         notes: r.notes.map((n) => ({ no: n.no, part: n.part, text: n.text, runId: n.runId, at: n.runAt ?? n.at })),
       })),

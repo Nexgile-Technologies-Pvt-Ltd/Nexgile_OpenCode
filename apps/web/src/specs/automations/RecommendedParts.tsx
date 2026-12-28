@@ -31,7 +31,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { automationPath, automationRunPath, knowledgePath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { MonthlyCostLine } from './DriftOffer'
-import { actionWords, entryNeedsKnowledgeFile, entryNeedsRepository, firstRunPlan, type KnowledgeFileOption, mayAdd, recommendedTriggerWords, repositoriesToAdd, TOOL_POLICY_KEYS, toolWords, updateChanges, usdWords } from './model'
+import { actionWords, entryNeedsKnowledgeFile, entryNeedsRepository, firstRunPlan, instructionsOf, type KnowledgeFileOption, mayAdd, recommendedTriggerWords, repositoriesToAdd, TOOL_POLICY_KEYS, toolWords, updateChanges, usdWords } from './model'
 
 const TRIGGER_ICONS: Partial<Record<RecommendedAutomation['trigger']['type'], LucideIcon>> = {
   code_push: GitBranch,
@@ -70,6 +70,8 @@ export interface RecommendedSectionProps {
   orgSlug: string
   projectKey: string
   state: RecommendedListState
+  /** LRN-1: whether the caller may add an entry that is for Owners and Admins of the project alone. */
+  canSetRisky: boolean
   /** The project's automations, for the repositories a code push entry was added for already. */
   automations: ReadonlyArray<Pick<Automation, 'id' | 'trigger'>>
   /** The project's repositories (not removed); null while they are read. */
@@ -151,10 +153,12 @@ function FirstRunConfirm({ entry, p, repositoryId }: { entry: RecommendedAutomat
   )
 }
 
-function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: RecommendedSectionProps; canManage: boolean }) {
+function EntryCard({ entry, p, canManage: manages }: { entry: RecommendedAutomation; p: RecommendedSectionProps; canManage: boolean }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
+  const notTheirs = manages && entry.adminsOnly && !p.canSetRisky
+  const canManage = manages && !notTheirs
   const needsRepository = entryNeedsRepository(entry)
   const left = repositoriesToAdd(entry, p.automations, p.repositories ?? [])
   const [chosen, setChosen] = useState('')
@@ -224,6 +228,12 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
             </li>
           ))}
         </ul>
+      )}
+      {notTheirs && entry.added.length === 0 && (
+        <p className="flex items-start gap-2 text-label-sm text-muted-foreground" data-recommended-admins-only="">
+          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span>{t('specs.automations.recommended.adminsOnly')}</span>
+        </p>
       )}
       {canManage && needsRepository && p.repositories !== null && p.repositories.length === 0 && (
         <p className="flex items-start gap-2 text-label-sm text-muted-foreground" data-recommended-no-repository="">
@@ -464,7 +474,7 @@ function UpdateReview(p: RecommendedUpdateProps & { entry: { status: 'ready'; en
   useEffect(() => {
     headingRef.current?.focus()
   }, [])
-  const instructions = next.action.type === 'agent_prompt' ? next.action.instructions : ''
+  const instructions = instructionsOf(next.action) ?? ''
   return (
     <div className="flex flex-col gap-2" data-automation-update-review={next.version}>
       <h3 ref={headingRef} id={`${id}-title`} tabIndex={-1} className="text-label font-semibold outline-none" data-automation-update-review-title="">

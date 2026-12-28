@@ -438,6 +438,8 @@ export function AutomationForm(p: AutomationFormProps) {
     if (field === 'runAt' && isPast((index === 0 ? d : d.moreTriggers[index - 1])?.runAt)) return t('specs.automations.editor.runAtPast')
     // a number out of its range: say the range
     if (field === 'maxCostUsdPerRun') return t('specs.automations.editor.amountRange', { max: formatNumber(AUTOMATION_LIMITS.maxCostUsdPerRun) })
+    // LRN-1: a month holds at least one run
+    if (field === 'maxCostUsdPerMonth') return t('specs.automations.editor.monthRange', { min: d.maxCostUsdPerRun, max: formatNumber(AUTOMATION_LIMITS.maxCostUsdPerMonth) })
     if (field === 'maxRunsPerDay') return t('specs.automations.editor.numberRange', { min: 1, max: AUTOMATION_LIMITS.maxRunsPerDay })
     const range = field === 'quietMinutes' ? t('specs.automations.editor.numberRange', { min: AUTOMATION_LIMITS.quietMinutesMin, max: AUTOMATION_LIMITS.quietMinutesMax }) : null
     if (range !== null && index === 0) return range
@@ -679,6 +681,9 @@ export function AutomationForm(p: AutomationFormProps) {
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField id={`${uid}-cost`} type="number" min={0.01} step={0.01} label={t('specs.automations.editor.maxCost')} value={d.maxCostUsdPerRun} disabled={off} error={problem('maxCostUsdPerRun') ?? undefined} onChange={(e) => set({ maxCostUsdPerRun: e.target.value })} data-automation-field="maxCostUsdPerRun" />
           <TextField id={`${uid}-runs`} type="number" min={1} max={AUTOMATION_LIMITS.maxRunsPerDay} label={t('specs.automations.editor.maxRuns')} value={d.maxRunsPerDay} disabled={off} error={problem('maxRunsPerDay') ?? undefined} onChange={(e) => set({ maxRunsPerDay: e.target.value })} data-automation-field="maxRunsPerDay" />
+          {d.actionType !== 'webhook' && (
+            <TextField id={`${uid}-month`} type="number" min={0.01} step={0.01} label={t('specs.automations.editor.maxMonth')} hint={t('specs.automations.editor.maxMonthHint')} value={d.maxCostUsdPerMonth} disabled={off} error={problem('maxCostUsdPerMonth') ?? undefined} onChange={(e) => set({ maxCostUsdPerMonth: e.target.value })} data-automation-field="maxCostUsdPerMonth" />
+          )}
         </div>
         <fieldset className="flex flex-col gap-1" aria-describedby={`${uid}-mode-hint`} data-automation-field="cloudTaskPermissionMode">
           <legend className="text-label-sm font-medium">{t('specs.automations.editor.mode')}</legend>

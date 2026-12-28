@@ -58,6 +58,19 @@ export function effectivePermissions(runAsUserId: string | null, role: SpecsRole
   }
 }
 
+/** LRN-1: the first moment of the month (UTC) `months` after the one of `at`. Pure. */
+export const startOfUtcMonth = (at: Date, months = 0): Date => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + months, 1))
+
+/**
+ * LRN-1: what the next run of an automation with a limit for the month may cost: what one run may, and no more than what is
+ * left. Null: the limit is used up, which it is already when less than a tenth of a run's limit is left, since a run that starts
+ * with so little is stopped halfway and costs money for nothing. Pure.
+ */
+export function monthRoom(limitUsd: number, spentUsd: number, perRunUsd: number): number | null {
+  const left = Math.floor((limitUsd - spentUsd) * 10_000 + 1e-6) / 10_000
+  return left < Math.max(0.01, perRunUsd / 10) ? null : Math.min(perRunUsd, left)
+}
+
 /** Whether the effective permissions cover the automation's action (else the run is skipped `not_permitted`). */
 export function permitsAction(p: AutomationEffectivePermissions, action: Pick<AutomationAction, 'type'>): boolean {
   if (action.type === 'agent_job') return p.mayRunAgentJob

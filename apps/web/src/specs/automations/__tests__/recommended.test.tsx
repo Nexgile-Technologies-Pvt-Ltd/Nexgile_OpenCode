@@ -65,6 +65,7 @@ function entry(over: Partial<RecommendedAutomation> = {}): RecommendedAutomation
     action: { type: 'agent_prompt', instructions: 'Read the edited design. Comment on each passage that breaks a rule.', tools: { comment_on_document: 'allow', suggest_spec_change: 'deny' }, skill: 'design-writing-rules' },
     restrictions: { ...RESTRICTIONS, webhookAllowedHosts: [], allowedSourceSlugs: [] },
     added: [],
+    adminsOnly: false,
     ...over,
   } as RecommendedAutomation
 }
@@ -140,6 +141,7 @@ function section(over: Partial<RecommendedSectionProps> = {}) {
     orgSlug: ORG_SLUG,
     projectKey: 'NEX',
     state: { status: 'ready', items: [entry(), PUSH()], canManage: true },
+    canSetRisky: true,
     automations: [],
     repositories: REPOS,
     adding: null,
@@ -199,6 +201,24 @@ describe('a Recommended entry in words', () => {
     // an entry with a first run and no repository: the project's documents
     const projectWide = entry({ firstRun: { scope: 'design_documents_with_code_links', documents: 2, estimatedCostUsd: 0.1, maxCostUsd: 0.5, monthlyRuns: 20, monthlyCostUsd: 2, repositories: [] } })
     expect(firstRunPlan(projectWide, null)).toEqual({ documents: 2, checked: 2, estimatedCostUsd: 0.1, maxCostUsd: 0.5, monthlyRuns: 20, monthlyCostUsd: 2 })
+  })
+
+  test('LRN-1: an entry for Owners and Admins alone says so to an Editor, and has no Add; whoever may only read is told nothing of it', () => {
+    const build = entry({ id: 'build-it', name: 'Build it', skill: null, adminsOnly: true, action: { type: 'cloud_task', prompt: 'Build it.', useTriggerWorkItem: true } })
+    const shown = (canManage: boolean, canSetRisky: boolean, over: Partial<RecommendedAutomation> = {}) => section({ state: { status: 'ready', items: [{ ...build, ...over }], canManage }, canSetRisky })
+    expect(shown(true, true)).toContain('data-recommended-add=""')
+    expect(shown(true, true)).not.toContain('data-recommended-admins-only')
+    expect(shown(true, false)).not.toContain('data-recommended-add=""')
+    expect(shown(true, false)).toContain(en('specs.automations.recommended.adminsOnly'))
+    expect(shown(false, false)).not.toContain('data-recommended-admins-only')
+    expect(shown(true, false, { added: [{ automationId: A1, name: 'Build it', version: 1, updateAvailable: false }] })).not.toContain('data-recommended-admins-only')
+    expect(shown(true, false, { adminsOnly: false })).toContain('data-recommended-add=""')
+  })
+
+  test('LRN-1: a new version of a cloud task whose prompt changed says that its instructions change', () => {
+    const task = (prompt: string) => ({ type: 'cloud_task' as const, prompt, useTriggerWorkItem: true })
+    expect(updateChanges(task('Build it.'), task('Build it well.'))).toMatchObject({ actionType: false, instructions: true, nothing: false })
+    expect(updateChanges(task('Build it.'), task('Build it.'))).toMatchObject({ instructions: false, nothing: true })
   })
 
   test("a failed Add: already added (with the automation), no longer offered, the repository, the rest as an automation's", () => {

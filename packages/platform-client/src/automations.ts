@@ -78,7 +78,8 @@ export type AutomationPendingCallStatus = (typeof AUTOMATION_PENDING_CALL_STATUS
  * Why a run did not start (`skipped`): the run-as person lost access, a limit, the loop guard, a pause or the kill
  * switch, the organisation's cost limit, an action the effective permissions do not cover, or (SYNC-1.1) a push to a
  * code push trigger with `linkedFilesOnly` that changed no file a document's code links point at, or a cloud task whose
- * run-as person can work in no cloud workspace that holds a repository of the project (`no_workspace`).
+ * run-as person can work in no cloud workspace that holds a repository of the project (`no_workspace`), or (LRN-1) the
+ * limit its people set for a month's cost (`maxCostUsdPerMonth`) is used up until the first day of the next (`month_limit`).
  */
 export const AUTOMATION_SKIP_REASONS = [
   'run_as_no_access',
@@ -95,6 +96,7 @@ export const AUTOMATION_SKIP_REASONS = [
   'awaiting_take_over',
   'no_linked_documents',
   'no_workspace',
+  'month_limit',
 ] as const
 export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number]
 
@@ -171,6 +173,8 @@ export const AUTOMATION_LIMITS = {
   defaultMaxRunsPerDay: 24,
   defaultMaxCostUsdPerRun: 1,
   maxCostUsdPerRun: 1000,
+  /** LRN-1: the most a month's cost limit can be set to. */
+  maxCostUsdPerMonth: 100_000,
   quietMinutesMin: 5,
   quietMinutesMax: 240,
   defaultQuietMinutes: 10,
@@ -545,6 +549,11 @@ export const AutomationRestrictions = z.strictObject({
   /** At most SAG-01's per-job cap (checked by platform-api). */
   maxCostUsdPerRun: z.number().gt(0).max(AUTOMATION_LIMITS.maxCostUsdPerRun).default(AUTOMATION_LIMITS.defaultMaxCostUsdPerRun),
   maxRunsPerDay: z.number().int().min(1).max(AUTOMATION_LIMITS.maxRunsPerDay).default(AUTOMATION_LIMITS.defaultMaxRunsPerDay),
+  /**
+   * LRN-1: what all its runs of a calendar month (UTC) may cost together; at least `maxCostUsdPerRun` (checked by
+   * platform-api). Once it is used up, its runs are skipped `month_limit` until the next month. Left out: no such limit.
+   */
+  maxCostUsdPerMonth: z.number().gt(0).max(AUTOMATION_LIMITS.maxCostUsdPerMonth).optional(),
   cloudTaskPermissionMode: z.enum(AUTOMATION_PERMISSION_MODES).default('safe'),
   mayChangeWorkItemStatus: z.boolean().default(false),
   mayOpenPullRequests: z.boolean().default(false),
@@ -676,6 +685,7 @@ export function narrowestRestrictions(accepted: AutomationRestrictions, next: Au
   return {
     maxCostUsdPerRun: next.maxCostUsdPerRun,
     maxRunsPerDay: next.maxRunsPerDay,
+    ...(next.maxCostUsdPerMonth === undefined ? {} : { maxCostUsdPerMonth: next.maxCostUsdPerMonth }),
     cloudTaskPermissionMode: mode,
     mayChangeWorkItemStatus: next.mayChangeWorkItemStatus && accepted.mayChangeWorkItemStatus,
     mayOpenPullRequests: next.mayOpenPullRequests && accepted.mayOpenPullRequests,

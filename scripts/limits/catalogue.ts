@@ -2231,6 +2231,7 @@ function automationRows(c: PlatformConfig): Limit[] {
     { what: "A code push trigger's branch globs", key: 'automation', limit: `${num(L.branches)} of ${num(L.branchChars)} characters`, window: '—', over: invalid, owner: 'SAG-04' },
     { what: 'Cost of one run (`maxCostUsdPerRun`)', key: 'automation', limit: "above 0, at most SAG-01's cost of one agent job", window: '—', over: invalid, owner: 'SAG-04' },
     { what: 'Runs that start (`maxRunsPerDay`; 24 unless set)', key: 'automation', limit: `1 to ${num(L.maxRunsPerDay)}`, window: '1 day (UTC)', over: skipped('daily_limit'), owner: 'SAG-04' },
+    { what: 'Cost of a month (`maxCostUsdPerMonth`; none unless set, and never less than one run)', key: 'automation', limit: `above 0, at most ${num(L.maxCostUsdPerMonth)} USD`, window: '1 month (UTC)', over: skipped('month_limit'), owner: 'LRN-1' },
     {
       what: "Runs that start, all the organisation's automations together",
       key: 'organisation',

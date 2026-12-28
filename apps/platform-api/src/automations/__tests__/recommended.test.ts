@@ -44,6 +44,13 @@ const KNOWLEDGE_FILE = '0190a1b2-0000-7000-8000-0000000000f1'
 /** SPECS_AGENT_JOB_MAX_COST_USD's default: what an entry's cost limit must stay within to be added everywhere. */
 const DEFAULT_JOB_MAX_COST_USD = 1
 
+/** What an entry that asks the project agent does (every entry but **Build it**, a cloud task). */
+function agentAction(e: RecommendedAutomationEntry): Extract<ReturnType<typeof entryAction>, { type: 'agent_prompt' }> {
+  const action = entryAction(e)
+  if (action.type !== 'agent_prompt') throw new Error(`${e.id} does not ask the project agent`)
+  return action
+}
+
 describe('every entry, shipped or fixture, is one an Editor can add', () => {
   const entries = [...RECOMMENDED_AUTOMATIONS, ...FIXTURE_ENTRIES]
 
@@ -61,15 +68,17 @@ describe('every entry, shipped or fixture, is one an Editor can add', () => {
       expect(body.triggers).toBeUndefined()
       expect(body.trigger?.type).toBe(e.trigger.type as never)
       if (body.trigger?.type === 'code_push') expect(body.trigger.repositoryId).toBe(REPO)
-      expect(body.action).toEqual({ type: 'agent_prompt', instructions: e.instructions, tools: { ...e.tools }, skill: e.skill, ...(entryNeedsKnowledgeFile(e) ? { knowledgeFileId: KNOWLEDGE_FILE } : {}) })
+      if (e.task) expect(body.action).toEqual({ type: 'cloud_task', prompt: e.instructions, useTriggerWorkItem: e.task.useTriggerWorkItem })
+      else expect(body.action).toEqual({ type: 'agent_prompt', instructions: e.instructions, tools: { ...e.tools }, skill: e.skill, ...(entryNeedsKnowledgeFile(e) ? { knowledgeFileId: KNOWLEDGE_FILE } : {}) })
       expect(body.runAsUserId).toBeUndefined()
     })
 
-    test(`${e.id}: only tools of the project agent, nothing that needs an Admin, no Allow an Editor (in a programme, who runs it) may not use, a cost limit within the default cap`, () => {
+    test(`${e.id}: only tools of the project agent, nothing that needs an Admin without saying so, no Allow an Editor (in a programme, who runs it) may not use, a cost limit within the default cap`, () => {
       const body = entryCreateBody(e, entryNeedsRepository(e) ? REPO : null)
       expect(unknownAgentTools(e.tools)).toEqual([])
-      expect(riskyChanges(null, { action: body.action, restrictions: body.restrictions })).toEqual([])
-      expect(toolsTheRoleMayNotAllow(entryAction(e), e.onlyIn === 'programme' ? 'admin' : 'editor')).toEqual([])
+      // LRN-1: an entry says so when only an Owner or an Admin may add it, and has a reason to
+      expect(riskyChanges(null, { action: body.action, restrictions: body.restrictions }).length > 0).toBe(e.adminsOnly === true)
+      if (!e.task) expect(toolsTheRoleMayNotAllow(agentAction(e), e.onlyIn === 'programme' ? 'admin' : 'editor')).toEqual([])
       expect(body.restrictions.maxCostUsdPerRun).toBeLessThanOrEqual(DEFAULT_JOB_MAX_COST_USD)
     })
 
@@ -78,7 +87,7 @@ describe('every entry, shipped or fixture, is one an Editor can add', () => {
         ? { type: 'code_push', branches: (e.trigger.branches as string[] | undefined) ?? [], ...(e.trigger.linkedFilesOnly === true ? { linkedFilesOnly: true } : {}) }
         : e.trigger
       const firstRun = e.firstRun ? { scope: e.firstRun.scope, documents: 3, estimatedCostUsd: 3 * e.firstRun.usdPerDocument, maxCostUsd: AUTOMATION_LIMITS.defaultMaxCostUsdPerRun, monthlyRuns: e.firstRun.typicalMonth.runs, monthlyCostUsd: 2, repositories: [{ repositoryId: Bun.randomUUIDv7(), documents: 3, estimatedCostUsd: 3 * e.firstRun.usdPerDocument, monthlyCostUsd: 2 }] } : null
-      const item = { id: e.id, version: e.version, name: e.name, description: e.description, skill: e.skill, trigger, action: entryAction(e), restrictions: e.restrictions ?? {}, added: [], firstRun, knowledgeFileRequired: entryNeedsKnowledgeFile(e) }
+      const item = { id: e.id, version: e.version, name: e.name, description: e.description, skill: e.skill, trigger, action: entryAction(e), restrictions: e.restrictions ?? {}, added: [], firstRun, knowledgeFileRequired: entryNeedsKnowledgeFile(e), adminsOnly: e.adminsOnly === true }
       expect(RecommendedAutomation.safeParse(item).success).toBe(true)
     })
   }
@@ -243,7 +252,7 @@ describe('SYNC-1.2: Detect code drift, the first entry the app ships', () => {
   test('its skill ships, so it is listed; it runs on pushes that change a linked file, may comment and never suggests', () => {
     expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id)).toContain('detect-code-drift')
     expect(entry).toMatchObject({ skill: 'detect-code-drift', trigger: { type: 'code_push', branches: [], linkedFilesOnly: true }, flag: 'specs.code_drift' })
-    expect(effectiveAgentTools(entryAction(entry), 'editor')).toMatchObject({ comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny', get_push_changes: 'allow', list_linked_documents: 'allow' })
+    expect(effectiveAgentTools(agentAction(entry), 'editor')).toMatchObject({ comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny', get_push_changes: 'allow', list_linked_documents: 'allow' })
     expect(entryCreateBody(entry, REPO).trigger).toEqual({ type: 'code_push', repositoryId: REPO, branches: [], linkedFilesOnly: true })
     expect(entry.instructions.length).toBeLessThanOrEqual(AUTOMATION_LIMITS.agentInstructionsChars)
     expect(entry.firstRun).toEqual({ scope: RECOMMENDED_FIRST_RUN_SCOPES[0], usdPerDocument: 0.05, typicalMonth: { runs: 20, documentsPerRun: 2 } })
@@ -275,7 +284,7 @@ describe('SYNC-1.2: Detect code drift, the first entry the app ships', () => {
       projectKey: 'NEX',
       instructions: entry.instructions,
       triggerSummary: { type: 'first_run', repositoryId: REPO, documents: 3 },
-      tools: entryAction(entry).tools,
+      tools: agentAction(entry).tools,
       skill: null,
     })
     expect(text).toContain(`What started this run: type: first_run, repositoryId: ${REPO}.`)
@@ -290,8 +299,8 @@ describe('KB-5: Weekly decision log and Release notes each Friday', () => {
 
   test('the app ships both, in that order, and lists both: their skills (KB-4) are built-in skills every project gets', () => {
     // after SYNC-1.2's Detect code drift and SYNC-2.2's Requirements and design in step
-    expect(RECOMMENDED_AUTOMATIONS.map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'check-design-references', 'architecture-standards', 'document-new-code', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback', 'programme-week'])
-    expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'check-design-references', 'architecture-standards', 'document-new-code', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback', 'programme-week'])
+    expect(RECOMMENDED_AUTOMATIONS.map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'check-design-references', 'architecture-standards', 'document-new-code', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback', 'decide-on-feedback', 'build-it', 'programme-week'])
+    expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'check-design-references', 'architecture-standards', 'document-new-code', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback', 'decide-on-feedback', 'build-it', 'programme-week'])
     expect(KB5.map((e) => [e.skill, builtinSkillShips(e.skill!)])).toEqual([
       ['decision-log', true],
       ['release-notes', true],
@@ -322,11 +331,11 @@ describe('KB-5: Weekly decision log and Release notes each Friday', () => {
 
   test('their one write is a suggestion, made without waiting (a person reviews the suggestion itself); comments are not theirs', () => {
     for (const e of KB5) {
-      const tools = effectiveAgentTools(entryAction(e), 'editor')
+      const tools = effectiveAgentTools(agentAction(e), 'editor')
       expect([tools.suggest_spec_change, tools.comment_on_document, tools.add_comment]).toEqual(['allow', 'deny', 'deny'])
       expect(tools.list_done_work_items).toBe('allow')
       // a Viewer as the run-as person: the write is Deny in the run, whatever the entry says
-      expect(effectiveAgentTools(entryAction(e), 'viewer').suggest_spec_change).toBe('deny')
+      expect(effectiveAgentTools(agentAction(e), 'viewer').suggest_spec_change).toBe('deny')
       expect(entryCreateBody(e).restrictions).toEqual({ ...DEFAULT_AUTOMATION_RESTRICTIONS, maxCostUsdPerRun: 1, maxRunsPerDay: 2 })
     }
   })
@@ -335,7 +344,7 @@ describe('KB-5: Weekly decision log and Release notes each Friday', () => {
     const tools = new Set<string>(SPECS_MCP_TOOL_NAMES)
     for (const e of KB5) {
       const named = [...new Set(e.instructions.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])].filter((w) => tools.has(w))
-      const allowed = effectiveAgentTools(entryAction(e), 'editor')
+      const allowed = effectiveAgentTools(agentAction(e), 'editor')
       expect(named.filter((t) => allowed[t] !== 'allow')).toEqual([])
       expect(named).toContain('suggest_spec_change')
       expect(named).toContain('search_knowledge')
@@ -367,7 +376,7 @@ describe('KB-5: Weekly decision log and Release notes each Friday', () => {
         projectKey: 'NEX',
         instructions: e.instructions,
         triggerSummary: { type: 'schedule', dueAt: '2026-12-18T16:00:00.000Z', test: true },
-        tools: effectiveAgentTools(entryAction(e), 'editor'),
+        tools: effectiveAgentTools(agentAction(e), 'editor'),
         skill: { name: e.skill!, body },
       })
       expect([...text].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
@@ -406,11 +415,11 @@ describe('SYNC-2.2: Requirements and design in step', () => {
   })
 
   test('it only comments: suggestions and work item comments are Deny, a Viewer as the run-as person comments nothing; the default restrictions', () => {
-    const tools = effectiveAgentTools(entryAction(IN_STEP), 'editor')
+    const tools = effectiveAgentTools(agentAction(IN_STEP), 'editor')
     expect([tools.comment_on_document, tools.suggest_spec_change, tools.add_comment]).toEqual(['allow', 'deny', 'deny'])
     expect([tools.read_spec_document, tools.list_spec_documents, tools.list_document_comments, tools.search_specs]).toEqual(['allow', 'allow', 'allow', 'allow'])
-    expect(effectiveAgentTools(entryAction(IN_STEP), 'commenter').comment_on_document).toBe('allow')
-    expect(effectiveAgentTools(entryAction(IN_STEP), 'viewer').comment_on_document).toBe('deny')
+    expect(effectiveAgentTools(agentAction(IN_STEP), 'commenter').comment_on_document).toBe('allow')
+    expect(effectiveAgentTools(agentAction(IN_STEP), 'viewer').comment_on_document).toBe('deny')
     expect(entryCreateBody(IN_STEP).restrictions).toEqual(DEFAULT_AUTOMATION_RESTRICTIONS)
     expect(IN_STEP.firstRun).toBeUndefined()
   })
@@ -424,7 +433,7 @@ describe('SYNC-2.2: Requirements and design in step', () => {
   test('every tool its instructions name is one it may call; it never asks the agent to suggest, propose or ask', () => {
     const tools = new Set<string>(SPECS_MCP_TOOL_NAMES)
     const named = [...new Set(IN_STEP.instructions.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])].filter((w) => tools.has(w))
-    const allowed = effectiveAgentTools(entryAction(IN_STEP), 'editor')
+    const allowed = effectiveAgentTools(agentAction(IN_STEP), 'editor')
     expect(named.filter((t) => allowed[t] !== 'allow')).toEqual([])
     expect(named).toEqual(expect.arrayContaining(['read_spec_document', 'list_spec_documents', 'list_document_comments', 'comment_on_document']))
     expect(IN_STEP.instructions).not.toMatch(/suggest_spec_change|propose_document|ask_questions|propose_work_items/)
@@ -443,7 +452,7 @@ describe('SYNC-2.2: Requirements and design in step', () => {
       projectKey: 'REP',
       instructions: IN_STEP.instructions,
       triggerSummary: { type: 'document_edited', verb: 'specs.document.changed', objectType: 'spec_document', objectId: doc, documentId: doc, lastEditAt: '2026-12-19T10:00:00.000Z' },
-      tools: effectiveAgentTools(entryAction(IN_STEP), 'editor'),
+      tools: effectiveAgentTools(agentAction(IN_STEP), 'editor'),
       skill: { name: IN_STEP.skill!, body },
     })
     expect([...text].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
@@ -477,11 +486,11 @@ describe('SYNC-3: Check design references', () => {
   })
 
   test('it only comments: suggestions and work item comments are Deny, a Viewer as the run-as person comments nothing; the default restrictions', () => {
-    const tools = effectiveAgentTools(entryAction(REFERENCES), 'editor')
+    const tools = effectiveAgentTools(agentAction(REFERENCES), 'editor')
     expect([tools.comment_on_document, tools.suggest_spec_change, tools.add_comment]).toEqual(['allow', 'deny', 'deny'])
     expect([tools.get_document_changes, tools.list_backlinks, tools.read_spec_document, tools.list_document_comments]).toEqual(['allow', 'allow', 'allow', 'allow'])
-    expect(effectiveAgentTools(entryAction(REFERENCES), 'commenter').comment_on_document).toBe('allow')
-    expect(effectiveAgentTools(entryAction(REFERENCES), 'viewer').comment_on_document).toBe('deny')
+    expect(effectiveAgentTools(agentAction(REFERENCES), 'commenter').comment_on_document).toBe('allow')
+    expect(effectiveAgentTools(agentAction(REFERENCES), 'viewer').comment_on_document).toBe('deny')
     expect(entryCreateBody(REFERENCES).restrictions).toEqual(DEFAULT_AUTOMATION_RESTRICTIONS)
     expect(REFERENCES.firstRun).toBeUndefined()
   })
@@ -495,7 +504,7 @@ describe('SYNC-3: Check design references', () => {
   test('every tool its instructions name is one it may call; it never asks the agent to suggest, propose or ask', () => {
     const tools = new Set<string>(SPECS_MCP_TOOL_NAMES)
     const named = [...new Set(REFERENCES.instructions.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])].filter((w) => tools.has(w))
-    const allowed = effectiveAgentTools(entryAction(REFERENCES), 'editor')
+    const allowed = effectiveAgentTools(agentAction(REFERENCES), 'editor')
     expect(named.filter((t) => allowed[t] !== 'allow')).toEqual([])
     expect(named.sort()).toEqual(['comment_on_document', 'get_document_changes', 'list_backlinks', 'list_document_comments', 'read_spec_document'])
     expect(REFERENCES.instructions).not.toMatch(/suggest_spec_change|propose_document|ask_questions|propose_work_items/)
@@ -515,7 +524,7 @@ describe('SYNC-3: Check design references', () => {
       projectKey: 'MKT',
       instructions: REFERENCES.instructions,
       triggerSummary: { type: 'document_edited', verb: 'specs.document.changed', objectType: 'spec_document', objectId: doc, documentId: doc, lastEditAt: '2026-12-19T10:00:00.000Z' },
-      tools: effectiveAgentTools(entryAction(REFERENCES), 'editor'),
+      tools: effectiveAgentTools(agentAction(REFERENCES), 'editor'),
       skill: { name: REFERENCES.skill!, body },
     })
     expect([...text].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
@@ -531,10 +540,10 @@ describe('FB-3: Triage feedback on each new feedback item', () => {
 
   test('its skill ships, so it is listed; it runs on a new feedback item, its triage waits for a person, and it may not merge, comment or suggest', () => {
     expect(builtinSkillShips('triage-feedback')).toBe(true)
-    expect(entry).toMatchObject({ version: 1, skill: 'triage-feedback', trigger: { type: 'feedback_created' }, flag: 'specs.feedback_agent' })
+    expect(entry).toMatchObject({ version: 2, skill: 'triage-feedback', trigger: { type: 'feedback_created' }, flag: 'specs.feedback_agent' })
     expect(FLAGS.find((f) => f.key === 'specs.feedback_agent')).toMatchObject({ killSwitch: true, defaultOn: true })
     expect(FLAG_KEYS).toContain('specs.feedback_agent')
-    expect(effectiveAgentTools(entryAction(entry), 'editor')).toMatchObject({
+    expect(effectiveAgentTools(agentAction(entry), 'editor')).toMatchObject({
       triage_feedback: 'confirm',
       update_feedback_theme: 'confirm',
       merge_feedback_themes: 'deny',
@@ -547,8 +556,8 @@ describe('FB-3: Triage feedback on each new feedback item', () => {
       list_work_items: 'allow',
     })
     // a Viewer run-as person may not triage: everything that writes is Deny, and nothing is refused at save (nothing is Allow)
-    expect(Object.entries(effectiveAgentTools(entryAction(entry), 'viewer')).filter(([, p]) => p !== 'deny').every(([t]) => !t.includes('feedback_') || t.startsWith('get_') || t.startsWith('list_'))).toBe(true)
-    expect(toolsTheRoleMayNotAllow(entryAction(entry), 'viewer')).toEqual([])
+    expect(Object.entries(effectiveAgentTools(agentAction(entry), 'viewer')).filter(([, p]) => p !== 'deny').every(([t]) => !t.includes('feedback_') || t.startsWith('get_') || t.startsWith('list_'))).toBe(true)
+    expect(toolsTheRoleMayNotAllow(agentAction(entry), 'viewer')).toEqual([])
     expect(entryCreateBody(entry, null).trigger).toEqual({ type: 'feedback_created' })
     expect(CreateAutomationBody.safeParse(entryCreateBody(entry, null)).success).toBe(true)
     expect(entry.instructions.length).toBeLessThanOrEqual(AUTOMATION_LIMITS.agentInstructionsChars)
@@ -566,7 +575,7 @@ describe('FB-3: Triage feedback on each new feedback item', () => {
       projectKey: 'NEX',
       instructions: entry.instructions,
       triggerSummary: { type: 'feedback_created', verb: 'specs.feedback.created', objectType: 'feedback_item', objectId: REPO, feedback: 'FB-17' },
-      tools: effectiveAgentTools(entryAction(entry), 'editor'),
+      tools: effectiveAgentTools(agentAction(entry), 'editor'),
       skill: { name: 'triage-feedback', body },
     })
     expect([...text].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
@@ -585,17 +594,17 @@ describe('SGN-4.2: Weekly state of the programme', () => {
     expect(RECOMMENDED_AUTOMATIONS.filter((e) => e.onlyIn).map((e) => e.id)).toEqual(['programme-week'])
     expect(catalogueProblems([{ ...entry, onlyIn: 'project' as never }])).toEqual(["programme-week: onlyIn is not 'programme'"])
     expect(CreateAutomationBody.safeParse(entryCreateBody(entry, null)).success).toBe(true)
-    const tools = effectiveAgentTools(entryAction(entry), 'admin')
+    const tools = effectiveAgentTools(agentAction(entry), 'admin')
     expect(Object.entries(tools).filter(([t, p]) => p !== 'deny' && SPECS_MCP_TOOLS[t as keyof typeof SPECS_MCP_TOOLS].access === 'write')).toEqual([['write_programme_week', 'allow']])
     expect(tools.read_programme_state).toBe('allow')
     // its page waits for a person who runs the programme: another person cannot add it to run as them
-    expect(toolsTheRoleMayNotAllow(entryAction(entry), 'owner')).toEqual([])
-    expect(toolsTheRoleMayNotAllow(entryAction(entry), 'editor')).toEqual(['write_programme_week'])
+    expect(toolsTheRoleMayNotAllow(agentAction(entry), 'owner')).toEqual([])
+    expect(toolsTheRoleMayNotAllow(agentAction(entry), 'editor')).toEqual(['write_programme_week'])
     for (const word of ['read_programme_state', 'write_programme_week', 'you never send it']) expect(entry.instructions).toContain(word)
   })
 
   test("a run's first message says which tools it may not call, and that nothing waits for a person", () => {
-    const text = agentPromptMessage({ automationName: entry.name, runAsName: 'Ada Admin', projectKey: 'BANK', instructions: entry.instructions, triggerSummary: { type: 'schedule', dueAt: '2026-12-18T14:00:00.000Z' }, tools: effectiveAgentTools(entryAction(entry), 'admin') })
+    const text = agentPromptMessage({ automationName: entry.name, runAsName: 'Ada Admin', projectKey: 'BANK', instructions: entry.instructions, triggerSummary: { type: 'schedule', dueAt: '2026-12-18T14:00:00.000Z' }, tools: effectiveAgentTools(agentAction(entry), 'admin') })
     expect([...text].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
     expect(text).toContain('suggest_spec_change, comment_on_document, add_comment, triage_feedback, update_feedback_theme, merge_feedback_themes.')
     expect(text).not.toContain("wait for a person's approval")
@@ -626,15 +635,15 @@ describe('SYNC-5: Architecture standards', () => {
   })
 
   test('the update replaces the instructions, skill and tools and keeps the knowledge file the person picked', () => {
-    expect(entryUpdateBody(STANDARDS, KNOWLEDGE_FILE).action).toEqual({ ...entryAction(STANDARDS), knowledgeFileId: KNOWLEDGE_FILE })
-    expect(entryUpdateBody(STANDARDS).action).toEqual(entryAction(STANDARDS))
+    expect(entryUpdateBody(STANDARDS, KNOWLEDGE_FILE).action).toEqual({ ...agentAction(STANDARDS), knowledgeFileId: KNOWLEDGE_FILE })
+    expect(entryUpdateBody(STANDARDS).action).toEqual(agentAction(STANDARDS))
   })
 
   test('it only comments: suggestions and work item comments are Deny; a Viewer as the run-as person comments nothing; the default restrictions', () => {
-    const tools = effectiveAgentTools(entryAction(STANDARDS), 'editor')
+    const tools = effectiveAgentTools(agentAction(STANDARDS), 'editor')
     expect([tools.comment_on_document, tools.suggest_spec_change, tools.add_comment]).toEqual(['allow', 'deny', 'deny'])
     expect([tools.read_knowledge_file, tools.read_spec_document, tools.list_document_comments]).toEqual(['allow', 'allow', 'allow'])
-    expect(effectiveAgentTools(entryAction(STANDARDS), 'viewer').comment_on_document).toBe('deny')
+    expect(effectiveAgentTools(agentAction(STANDARDS), 'viewer').comment_on_document).toBe('deny')
     expect(entryCreateBody(STANDARDS, null, KNOWLEDGE_FILE).restrictions).toEqual(DEFAULT_AUTOMATION_RESTRICTIONS)
     expect(STANDARDS.firstRun).toBeUndefined()
   })
@@ -648,7 +657,7 @@ describe('SYNC-5: Architecture standards', () => {
   test('every tool its instructions name is one it may call; one comment per passage that breaks a rule, labelled Conflict, quoting the rule; nothing else', () => {
     const tools = new Set<string>(SPECS_MCP_TOOL_NAMES)
     const named = [...new Set(STANDARDS.instructions.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])].filter((w) => tools.has(w))
-    const allowed = effectiveAgentTools(entryAction(STANDARDS), 'editor')
+    const allowed = effectiveAgentTools(agentAction(STANDARDS), 'editor')
     expect(named.filter((t) => allowed[t] !== 'allow')).toEqual([])
     expect(named.sort()).toEqual(['comment_on_document', 'list_document_comments', 'read_knowledge_file', 'read_spec_document'])
     expect(STANDARDS.instructions).not.toMatch(/suggest_spec_change|propose_document|ask_questions|propose_work_items/)
@@ -671,7 +680,7 @@ describe('SYNC-5: Architecture standards', () => {
         projectKey: 'STD',
         instructions: STANDARDS.instructions,
         triggerSummary: { type: 'document_edited', verb: 'specs.document.changed', objectType: 'spec_document', objectId: doc, documentId: doc, lastEditAt: '2026-12-19T10:00:00.000Z' },
-        tools: effectiveAgentTools(entryAction(STANDARDS), 'editor'),
+        tools: effectiveAgentTools(agentAction(STANDARDS), 'editor'),
         skill: { name: STANDARDS.skill!, body },
         knowledgeFile: { id: KNOWLEDGE_FILE, readable },
       })
@@ -704,7 +713,7 @@ describe('RPO-8: Document new code', () => {
     expect(NEW_CODE).toMatchObject({ id: 'document-new-code', version: 1, name: 'Document new code', skill: null, flag: 'specs.new_code' })
     expect(scheduleProblem(NEW_CODE.trigger as { type: 'schedule'; cron: string; timezone: string })).toBeNull()
     expect(nextRunTime(NEW_CODE.trigger as never, new Date('2026-12-23T12:00:00Z'))?.toISOString()).toBe('2026-12-28T05:00:00.000Z')
-    const tools = effectiveAgentTools(entryAction(NEW_CODE), 'editor')
+    const tools = effectiveAgentTools(agentAction(NEW_CODE), 'editor')
     expect(Object.entries(tools).filter(([, p]) => p !== 'allow')).toEqual([
       ['suggest_spec_change', 'deny'],
       ['comment_on_document', 'deny'],
@@ -714,14 +723,14 @@ describe('RPO-8: Document new code', () => {
       ['update_feedback_theme', 'deny'],
       ['merge_feedback_themes', 'deny'],
     ])
-    expect(effectiveAgentTools(entryAction(NEW_CODE), 'commenter').propose_document).toBe('deny')
+    expect(effectiveAgentTools(agentAction(NEW_CODE), 'commenter').propose_document).toBe('deny')
     expect(FLAGS.find((f) => f.key === 'specs.new_code')).toMatchObject({ killSwitch: true, defaultOn: true })
   })
 
   test('every tool its instructions name is one it may call; at most three folders, nothing to do said and stopped, code is data', () => {
     const tools = new Set<string>(SPECS_MCP_TOOL_NAMES)
     const named = [...new Set(NEW_CODE.instructions.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])].filter((w) => tools.has(w))
-    const allowed = effectiveAgentTools(entryAction(NEW_CODE), 'editor')
+    const allowed = effectiveAgentTools(agentAction(NEW_CODE), 'editor')
     expect(named.filter((t) => allowed[t] === 'deny')).toEqual([])
     expect(named.sort()).toEqual(['get_code_coverage', 'list_spec_documents', 'propose_document', 'read_skill', 'read_spec_document'])
     // the skill it reads ships with every project

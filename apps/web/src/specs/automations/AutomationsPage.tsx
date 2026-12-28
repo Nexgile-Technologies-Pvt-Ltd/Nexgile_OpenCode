@@ -26,7 +26,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath } from '../paths'
 import { specsProblem } from '../specs-errors'
-import { actionWords, addRecommendedProblem, AUTOMATIONS_REFRESH_MS, entryNeedsKnowledgeFile, loadKnowledgeFileOptions, timeIsPast, triggersOf, triggersText, type KnowledgeFileOption } from './model'
+import { actionWords, addRecommendedProblem, AUTOMATIONS_REFRESH_MS, entryNeedsKnowledgeFile, loadKnowledgeFileOptions, rightsOf, timeIsPast, triggersOf, triggersText, type KnowledgeFileOption } from './model'
 import { LINK_BUTTON, PauseBanner, RunReason, RunStatusBadge, StateBadge } from './parts'
 import { RecommendedSection, UpdateBadge, type AddProblem, type RecommendedListState, type RecommendedSectionProps } from './RecommendedParts'
 
@@ -245,6 +245,7 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
             orgSlug={org.slug}
             projectKey={project.key}
             state={recommended}
+            canSetRisky={rightsOf(project.myRole).canSetRisky}
             automations={state.items}
             repositories={connected}
             knowledgeFiles={knowledgeFiles}

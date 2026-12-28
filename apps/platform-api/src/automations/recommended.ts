@@ -40,7 +40,7 @@ const invalid = (path: string, message: string) => new ApiError('validation_fail
 const conflict = (reason: string, message: string, more: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
 
 /** An entry's trigger as the list shows it (a code push without a repository; the schema's defaults filled in). */
-function listedTrigger(e: RecommendedAutomationEntry): z.input<typeof RecommendedAutomation>['trigger'] {
+export function listedTrigger(e: RecommendedAutomationEntry): z.input<typeof RecommendedAutomation>['trigger'] {
   if (entryNeedsRepository(e)) {
     return {
       type: 'code_push',
@@ -60,7 +60,7 @@ export function offeredOf(catalogue: RecommendedCatalogue, env: Pick<Automations
 }
 
 /** SGN-4.2: those of them the project is offered: an entry that is for programmes only in a programme. */
-async function offeredIn(tx: OrgTx, catalogue: RecommendedCatalogue, env: Pick<AutomationsEnv, 'flagEnabled'>, projectId: string): Promise<RecommendedAutomationEntry[]> {
+export async function offeredIn(tx: OrgTx, catalogue: RecommendedCatalogue, env: Pick<AutomationsEnv, 'flagEnabled'>, projectId: string): Promise<RecommendedAutomationEntry[]> {
   const entries = offeredOf(catalogue, env, tx.orgId)
   return entries.some((e) => e.onlyIn) && !(await isProgramme(tx, projectId)) ? entries.filter((e) => !e.onlyIn) : entries
 }
@@ -117,6 +117,7 @@ export async function listRecommended(
         .map((r) => ({ automationId: r.id, name: r.name, version: r.recommendedVersion!, updateAvailable: e.version > r.recommendedVersion! })),
       firstRun: firstRuns.get(e.id) ?? null,
       knowledgeFileRequired: entryNeedsKnowledgeFile(e),
+      adminsOnly: e.adminsOnly === true,
     }))
 }
 
@@ -133,7 +134,7 @@ export async function addRecommended(
   callerId: string,
   projectId: string,
   entryId: string,
-  body: { repositoryId?: string | undefined; firstRun?: boolean | undefined; knowledgeFileId?: string | undefined } | undefined,
+  body: { repositoryId?: string | undefined; firstRun?: boolean | undefined; knowledgeFileId?: string | undefined; /** LRN-1: the limit of the month it starts with (lines.ts). */ maxCostUsdPerMonth?: number | undefined } | undefined,
 ): Promise<{ row: AutomationRow; firstRun: RunRow | null }> {
   refuseWhileDisabled(env)
   const entry = (await offeredIn(tx, catalogue, env, projectId)).find((e) => e.id === entryId)
@@ -157,7 +158,7 @@ export async function addRecommended(
       automationId: added.id,
     })
   }
-  const row = await createAutomation(tx, env, callerId, projectId, entryCreateBody(entry, repositoryId, knowledgeFileId), { entryId: entry.id, version: entry.version })
+  const row = await createAutomation(tx, env, callerId, projectId, entryCreateBody(entry, repositoryId, knowledgeFileId, body?.maxCostUsdPerMonth ?? null), { entryId: entry.id, version: entry.version })
   if (entry.skill) await addSkillCopy(tx, env, callerId, projectId, entry.skill)
   if (!body?.firstRun) return { row, firstRun: null }
   // an entry added for a repository checks the documents whose links point into it

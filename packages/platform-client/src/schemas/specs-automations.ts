@@ -223,6 +223,8 @@ export const RecommendedAutomation = z.strictObject({
    * automation checks against (Architecture standards: the team's standards).
    */
   knowledgeFileRequired: z.boolean(),
+  /** LRN-1: only Owners and Admins of the project may add it (its settings let it open pull requests by itself). */
+  adminsOnly: z.boolean(),
 })
 export type RecommendedAutomation = z.infer<typeof RecommendedAutomation>
 

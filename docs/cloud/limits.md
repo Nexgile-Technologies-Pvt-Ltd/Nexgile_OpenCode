@@ -372,8 +372,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.automations.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/automations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.noteVersions` (GET /api/v1/orgs/:orgId/automations/:automationId/notes/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LRN-3 |
 | `specs.automations.notes` (GET /api/v1/orgs/:orgId/automations/:automationId/notes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LRN-3 |
+| `specs.automations.overview` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/automations/overview) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.pauseAll` (POST /api/v1/orgs/:orgId/automations/pause) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.pauseState` (GET /api/v1/orgs/:orgId/automations-pause) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.projectRuns` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/automation-runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.recommended` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recommended-automations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.rejectCall` (POST /api/v1/orgs/:orgId/automation-runs/:runId/pending-calls/:callId/reject) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.restoreNotes` (POST /api/v1/orgs/:orgId/automations/:automationId/notes/restore) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LRN-3 |
@@ -381,6 +383,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.automations.run` (GET /api/v1/orgs/:orgId/automation-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.runNow` (POST /api/v1/orgs/:orgId/automations/:automationId/run-now) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.runs` (GET /api/v1/orgs/:orgId/automations/:automationId/runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.switchLine` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/automation-lines/:lineId) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.test` (POST /api/v1/orgs/:orgId/automations/:automationId/test) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.testRecords` (GET /api/v1/orgs/:orgId/automations/:automationId/test-records) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.turnOnCodeDrift` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-drift-offer/turn-on) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
@@ -2455,6 +2458,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | A code push trigger's branch globs | automation | 20 of 100 characters | — | 400 `validation_failed` naming the field | SAG-04 |
 | Cost of one run (`maxCostUsdPerRun`) | automation | above 0, at most SAG-01's cost of one agent job | — | 400 `validation_failed` naming the field | SAG-04 |
 | Runs that start (`maxRunsPerDay`; 24 unless set) | automation | 1 to 288 | 1 day (UTC) | the run is `skipped` / `daily_limit` | SAG-04 |
+| Cost of a month (`maxCostUsdPerMonth`; none unless set, and never less than one run) | automation | above 0, at most 100,000 USD | 1 month (UTC) | the run is `skipped` / `month_limit` | LRN-1 |
 | Runs that start, all the organisation's automations together | organisation | 120 (`AUTOMATION_ORG_RUNS_PER_HOUR`) | 1 h | the run is `skipped` / `org_hourly_limit` | SAG-04 |
 | An automation's notes, all together | automation | 100 notes with 4,000 characters | — | 422 `limit_reached` (`details.limit`: `automation_notes`); what a run has no room for waits until there is some | LRN-3 |
 | One note of an automation | automation | 500 characters | — | 400 `validation_failed` naming the field | LRN-3 |

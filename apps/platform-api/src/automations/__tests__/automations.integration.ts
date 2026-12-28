@@ -699,6 +699,9 @@ describe('privacy', () => {
         'restrictions',
         'runAsAcceptedAt',
         'runAsUserId',
+        // LRN-1: who switched it on or off last
+        'switchedAt',
+        'switchedBy',
         'trigger',
         // AUTO-3: every trigger (this one has one)
         'triggers',

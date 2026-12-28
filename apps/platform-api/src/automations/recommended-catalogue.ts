@@ -35,10 +35,16 @@ export const listedOf = (catalogue: RecommendedCatalogue): RecommendedAutomation
  * `knowledgeFileId` for an entry that checks against a knowledge file) and restrictions, turned off. Throws on an entry
  * the API's schemas refuse (the catalogue's unit test parses every entry).
  */
-export function entryCreateBody(e: RecommendedAutomationEntry, repositoryId: string | null = null, knowledgeFileId: string | null = null): z.output<typeof CreateAutomationBody> {
+export function entryCreateBody(
+  e: RecommendedAutomationEntry,
+  repositoryId: string | null = null,
+  knowledgeFileId: string | null = null,
+  /** LRN-1: the limit of the month it starts with (null: none). */
+  maxCostUsdPerMonth: number | null = null,
+): z.output<typeof CreateAutomationBody> {
   const trigger = entryNeedsRepository(e) ? { ...e.trigger, repositoryId } : e.trigger
   const action = entryNeedsKnowledgeFile(e) ? { ...entryAction(e), knowledgeFileId } : entryAction(e)
-  return CreateAutomationBody.parse({ name: e.name, enabled: false, trigger, action, restrictions: e.restrictions ?? {} })
+  return CreateAutomationBody.parse({ name: e.name, enabled: false, trigger, action, restrictions: { ...e.restrictions, ...(maxCostUsdPerMonth === null ? {} : { maxCostUsdPerMonth }) } })
 }
 
 /**

@@ -374,6 +374,28 @@ describe('the draft and the body it sends', () => {
     if (!checked.ok) expect(checked.fields).toEqual(['cron', 'timezone', 'maxCostUsdPerRun', 'maxRunsPerDay'])
   })
 
+  test('LRN-1: the limit of a month is kept, may be left out, holds at least one run, and is nothing of a webhook', () => {
+    const base: AutomationDraft = { ...draftOf(null, ANN, 'UTC'), ...OWN_JOB, name: 'x' }
+    const month = (over: Partial<AutomationDraft>) => {
+      const checked = bodyOf({ ...base, ...over })
+      return checked.ok ? checked.body.restrictions.maxCostUsdPerMonth : checked.fields
+    }
+    expect(base.maxCostUsdPerMonth).toBe('')
+    expect(month({})).toBeUndefined()
+    expect(month({ maxCostUsdPerMonth: ' ' })).toBeUndefined()
+    expect(month({ maxCostUsdPerMonth: '20' })).toBe(20)
+    expect(month({ maxCostUsdPerMonth: '1', maxCostUsdPerRun: '1' })).toBe(1)
+    for (const bad of ['0.99', '0', '-5', '100001', 'much']) expect([bad, month({ maxCostUsdPerMonth: bad, maxCostUsdPerRun: '1' })]).toEqual([bad, ['maxCostUsdPerMonth']])
+    // the form of an automation that has one shows it, and saving something else keeps it
+    const saved = automation({ restrictions: { ...automation().restrictions, maxCostUsdPerMonth: 12.5 } })
+    const d = draftOf(saved, ANN, 'UTC')
+    expect(d.maxCostUsdPerMonth).toBe('12.5')
+    const again = bodyOf({ ...d, ...OWN_JOB, name: 'Another name' })
+    expect(again.ok && again.body.restrictions.maxCostUsdPerMonth).toBe(12.5)
+    const hook = bodyOf({ ...base, actionType: 'webhook', url: 'https://hooks.example.com/x', webhookAllowedHosts: 'hooks.example.com', maxCostUsdPerMonth: '0.1' })
+    expect(hook.ok && 'maxCostUsdPerMonth' in hook.body.restrictions).toBe(false)
+  })
+
   test('a webhook keeps a secret header as a reference, and a bad secret name is the headers field', () => {
     const base: AutomationDraft = { ...draftOf(null, ANN, 'UTC'), name: 'Ping', actionType: 'webhook', url: 'https://hooks.example.com/x', bodyTemplate: '{"run":"{{event.runId}}"}', webhookAllowedHosts: 'Hooks.Example.com' }
     const ok = bodyOf({ ...base, headers: [{ name: 'Authorization', value: 'HOOK_TOKEN', secret: true }, { name: 'X-Team', value: 'specs', secret: false }, { name: ' ', value: 'ignored', secret: false }] })
@@ -914,6 +936,9 @@ describe('the editor form', () => {
     expect(textOf(form({ draft: { ...blank, triggerType: 'once', runAt: '2020-01-01T10:00' }, fields: ['runAt'] }))).toContain(en('specs.automations.editor.runAtPast'))
     // a number out of its range: the range is said
     for (const [field, range] of [['maxRunsPerDay', 'from 1 to 288'], ['quietMinutes', 'from 5 to 240'], ['maxCostUsdPerRun', 'at most 1,000']] as const) expect(textOf(form({ draft: { ...blank, triggerType: 'document_edited', [field]: '99999' }, fields: [field] }))).toContain(range)
+    const task = { ...blank, triggerType: 'document_edited' as const, actionType: 'cloud_task' as const, maxCostUsdPerRun: '2', maxCostUsdPerMonth: '1' }
+    expect(textOf(form({ draft: task, fields: ['maxCostUsdPerMonth'] }))).toContain('from 2, which one run may cost, up to 100,000')
+    expect(form({ draft: webhook })).not.toContain('data-automation-field="maxCostUsdPerMonth"')
     // something is written there: it is named
     expect(textOf(form({ draft: { ...blank, timezone: 'Mars' }, fields: ['timezone'] }))).toContain('“Mars” is no time zone that Nexgile knows.')
     expect(textOf(form({ draft: { ...blank, actionType: 'webhook', url: 'http://hooks.example.com' }, fields: ['url'] }))).toContain(en('specs.automations.editor.urlBad'))
