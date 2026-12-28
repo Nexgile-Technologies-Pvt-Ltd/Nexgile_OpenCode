@@ -4,8 +4,7 @@
  */
 import type { Standing } from '@nexgile/agent-runtime/connectors/area'
 import { connectionForms } from '@nexgile/agent-runtime/connectors'
-import { TEST_QUESTIONS } from '@nexgile/agent-runtime/connectors/sql'
-import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { type ConnectionTest, type JsonObject, TEST_QUESTIONS, type TestAsked } from '@nexgile/agent-runtime/contracts'
 import { usesOfConnection } from '@nexgile/agent-runtime/identity'
 import type { ShownSecret } from '@nexgile/agent-runtime/secrets'
 import { listConnectionEvents, listConnections, listIdentities } from '@nexgile/agent-runtime/store'
@@ -247,39 +246,46 @@ export const connectionRoutes = [
     path: '/api/v1/areas/:area/connections/:connection/test',
     who: { kind: 'roles', roles: ['operator', 'administrator'] },
     feature: 'connections',
-    summary: 'Asks a database whether the connection to it works: does it answer, is its certificate right, does it take the account, can the account read, and can it only read. For the last one it tries to make a table, which the database has to refuse. Asks a system of the catalogue whose account this is and what it may do, which changes nothing there.',
+    summary: 'Tests a connection, question by question: does the system answer, is its certificate right, does it take the account, can the account read, and can it only read. The secret that the connection has now is tried alone; when it is refused, so is the one that goes on beside it. It changes nothing: of a database it asks for a new table, which the database has to refuse. Where each person has an account of their own, the one of whoever asks is tried.',
     params,
-    errors: ['conflict'],
     answer: z.object({
-      /** Every question has the right answer. */
+      /** The system answers, and no question has the wrong answer. */
       ok: z.boolean(),
-      /** Such as `Oracle 19.24`. Null when nobody got so far. */
+      /** Such as `Oracle 19.24`. Null when nobody got so far, or the system does not say it. */
       version: z.string().nullable(),
       steps: z.array(
         z.object({
           question: z.enum(TEST_QUESTIONS),
-          /** `not_tested`: a question before it has no right answer, or the connection is not encrypted. */
+          /** `not_tested`: a question before it has the wrong answer, it does not apply, or nobody can know. */
           state: z.enum(['yes', 'no', 'not_tested']),
-          /** Why not, as the read of an agent would say it. */
+          /** Why not, as the read of an agent would say it. Of what was not tested: only when somebody can do something about it. */
           code: z.string().optional(),
           message: z.string(),
+          /** After so many milliseconds the system answered. */
+          ms: z.number().optional(),
+          /** So many tables, tools, sites or functions there are to read. */
+          count: z.number().optional(),
         }),
       ),
       warnings: z.array(z.string()),
-      /** Of a database without `steps`: the settings or the secret are not right, so nothing was asked. Of a system of the catalogue: why it does not work, or `rights_missing`. */
+      /** Why it is not `ok`: what the first question with the wrong answer says. Without `steps`: why nothing was asked, such as settings that are not right. */
       code: z.string().optional(),
       message: z.string().optional(),
+      /** The system refused the new secret, and another one goes on beside it: whether agents can still work with that one, and until when. */
+      old: z.object({ works: z.boolean(), until: Time.nullable() }).optional(),
       /** Of a system of the catalogue: how it stands now. */
       ready: Ready.optional(),
     }),
     async handle({ runtime, area, caller, params: { connection } }) {
       const row = (await runtime.keptSecrets.list(area)).connections.find(({ name }) => name === connection)
       if (!row) throw notThere()
-      if (row.kind === 'app') return testReady(runtime, area, connection, actorOf(caller).id)
-      if (row.kind !== 'sql') throw new HttpError('conflict', 'Only a connection to a database or to a system of the catalogue can be tested so far.', { reason: 'no_database' })
-      const result = await runtime.connectors.testDatabase(area, connection)
-      runtime.log.info('connection_tested', { area, connection, by: actorOf(caller).id, ok: result.ok })
-      return result
+      // where each person has an account of their own, the one of whoever tests it is tried
+      const asked = { areaId: area, connection, forPerson: caller.kind === 'person' ? caller.id : null, signal: AbortSignal.timeout(TEST_MS) }
+      const tested = row.kind === 'app' ? await testReady(runtime, asked) : { test: await runtime.connectors.test(asked) }
+      if (!tested.test) throw notThere()
+      const { test, ...more } = tested
+      runtime.log.info('connection_tested', { area, connection, by: actorOf(caller).id, ok: test.ok, ...(test.code !== undefined && { code: test.code }) })
+      return { ...test, ...more }
     },
   }),
   route({
@@ -439,17 +445,23 @@ const wrongSecret = (field: string, message: string): HttpError => new HttpError
 const asInTheRequest = ({ code, message, more }: HttpError): HttpError =>
   new HttpError(code, message, { ...more, ...(more.fields && { fields: more.fields.map((one) => ({ ...one, field: one.field.replace(/^value\./, '') })) }) })
 
-async function testReady(runtime: Runtime, area: string, connection: string, by: string) {
-  const standing = await runtime.readyConnections.look(area, connection, AbortSignal.timeout(TEST_MS))
-  if (!standing) throw new HttpError('conflict', 'Each person has an account of their own here, so there is no account of the area to ask about.', { reason: 'of_people' })
-  const { look, lacks, system } = standing
-  const problem = look?.problem ?? (lacks && { code: 'rights_missing', message: `The account works, but it lacks rights that the connection allows: ${lacks.rights.map(({ right }) => right).join(', ')}. An administrator of ${system} gives them.` })
-  // it was changed while the system was asked
-  const why = look ? problem : { code: 'changed_meanwhile', message: 'The connection was changed while it was tested. Test it again.' }
-  runtime.log.info('connection_tested', { area, connection, by, ok: why === null, ...(why && { code: why.code }) })
+async function testReady(runtime: Runtime, asked: TestAsked) {
+  const { areaId: area, connection, signal } = asked
+  let test: ConnectionTest | null = null
+  // what the system says about the account is kept, so it is asked once
+  const standing = await runtime.readyConnections.look(area, connection, signal, async () => {
+    const tested = await runtime.connectors.testAccount(asked)
+    test = tested.test
+    return tested.account
+  })
+  // of an account of their own, nothing is kept for the area
+  test ??= await runtime.connectors.test(asked)
+  if (!test || !standing) return { test }
+  const ready = readyOf(standing, await namesIn(runtime, area, agreedBy([standing])))
+  if (test.ok && !standing.look) return { test: { ...test, ok: false, code: 'changed_meanwhile', message: 'The connection was changed while it was tested. Test it again.' }, ready }
   // it may have been repaired just now
-  if (why === null) await runtime.appAsker.hurryConnection(area, connection)
-  return { ok: why === null, version: null, steps: [], warnings: [], ...(why ?? {}), ready: readyOf(standing, await namesIn(runtime, area, agreedBy([standing]))) }
+  if (test.ok) await runtime.appAsker.hurryConnection(area, connection)
+  return { test, ready }
 }
 /** Somebody waits in front of the page. */
-const TEST_MS = 20_000
+const TEST_MS = 40_000

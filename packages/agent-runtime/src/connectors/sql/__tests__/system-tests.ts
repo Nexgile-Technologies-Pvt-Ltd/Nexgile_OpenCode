@@ -488,7 +488,7 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
             expect({ name, code: codeOf(outcome) }).toEqual({ name, code: 'refused too_many_rights' })
             expect({ name, message: outcome.kind === 'refused' && outcome.message }).toEqual({ name, message: expect.stringContaining(says) as unknown as string })
             expect({ name, message: outcome.kind === 'refused' && outcome.message }).toEqual({ name, message: expect.stringMatching(howToRead) as unknown as string })
-            const tested = await shop.connector.test('sales', name)
+            const tested = await shop.connector.test({ areaId: 'sales', connection: name })
             expect({ name, ok: tested.ok, last: tested.steps.at(-1) }).toMatchObject({ name, ok: false, last: { question: 'no_write', state: 'no', code: 'too_many_rights' } })
           }
         }
@@ -498,13 +498,13 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
       }, 60_000)
 
       test('the test of a connection asks one question after the other, and leaves nothing behind', async () => {
-        expect(await shop.connector.test('sales', 'warehouse')).toMatchObject({
+        expect(await shop.connector.test({ areaId: 'sales', connection: 'warehouse' })).toMatchObject({
           ok: true, version: expect.stringMatching(version),
           steps: [{ question: 'reached', state: 'yes' }, { question: 'certificate', state: 'not_tested' }, { question: 'sign_in', state: 'yes' }, { question: 'can_read', state: 'yes' }, { question: 'no_write', state: 'yes', message: 'It can only read. The server refused to make a table.' }],
         })
         const of = async (settings: JsonObject, password = shop.secret) => {
           shop.connections.tested = { settings: { ...shop.settings, ...settings }, password }
-          const { ok, steps } = await shop.connector.test('sales', 'tested')
+          const { ok, steps } = await shop.connector.test({ areaId: 'sales', connection: 'tested' })
           expect(JSON.stringify(steps)).not.toContain(password)
           return { ok, steps: steps.map(({ state }) => state).join(' '), code: steps.find(({ state }) => state === 'no')?.code }
         }

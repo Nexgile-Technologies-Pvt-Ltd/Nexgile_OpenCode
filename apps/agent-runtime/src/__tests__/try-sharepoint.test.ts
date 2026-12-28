@@ -77,10 +77,9 @@ test('a read of a package shows what each person finds', async () => {
   expect((JSON.parse(adam.out) as { title: string }[]).map(({ title }) => title).sort()).toEqual(['Exceptions.md', 'Returns.md'])
 })
 
-test('without a read, only the settings are looked at', async () => {
-  const before = docs.server.requests
-  expect(await run(file('MIA'))).toMatchObject({ code: 0, out: '', err: expect.stringContaining('Nothing was called') })
-  expect(docs.server.requests).toBe(before)
+test('without a read, the sites are opened with the account of this person', async () => {
+  expect(await run(file('MIA'))).toMatchObject({ code: 0, out: '', err: expect.stringContaining('\nyes Your account can open the site.\n') })
+  expect(await run(file('OLD'))).toMatchObject({ code: 1, out: '', err: expect.stringContaining('(sign_in_needed)') })
 })
 
 test('what stands in the way is said in a sentence', async () => {

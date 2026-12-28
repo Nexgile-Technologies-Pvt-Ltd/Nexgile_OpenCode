@@ -9,5 +9,3 @@ export { DEFAULT_PERSON_SETTING, SqlSettingsSchema, settingsProblem } from './se
 export type { SettingsOf, SqlSettings, SystemName } from './settings.ts'
 export { SYSTEMS } from './systems.ts'
 export type { DatabaseSystem } from './systems.ts'
-export { TEST_QUESTIONS } from './test.ts'
-export type { ConnectionTest, TestStep } from './test.ts'

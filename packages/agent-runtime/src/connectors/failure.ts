@@ -27,10 +27,14 @@ export const VERSION_CHANGED = 'version_changed'
 /** The settings or the secret of the connection cannot be read now, and in a moment they can. The gateway does not take it for an answer. */
 export const SETTINGS_AWAY = 'settings_away'
 
-/** Why the settings or the secret cannot be read: the database or the key service is away, or it is a mistake that somebody has to put right. */
-export function whyNoSettings(error: unknown): { code: 'settings_away' | 'no_settings'; mayPass: boolean } {
+/**
+ * Why the settings or the secret of a connection cannot be read: the database or the key service is away, or it is a mistake that somebody has to put right.
+ * Where the secret should be stays out of the message, and stands in the trouble that the operators see. `what`: what was read, in words.
+ */
+export function whyNoSettings(error: unknown, connection: string, what = 'The settings or the secret'): { code: 'settings_away' | 'no_settings'; message: string; mayPass: boolean } {
   const mayPass = isAway(error) || (error instanceof SecretUnreadable && error.code === 'away')
-  return { code: mayPass ? SETTINGS_AWAY : 'no_settings', mayPass }
+  if (error instanceof SecretUnreadable && error.code === 'not_there') return { code: 'no_settings', message: `The connection "${connection}" has no secret yet: nobody has stored one, or its place is empty.`, mayPass }
+  return { code: mayPass ? SETTINGS_AWAY : 'no_settings', message: `${what} of the connection "${connection}" cannot be read at the moment.`, mayPass }
 }
 
 export class CallFailure extends Error {

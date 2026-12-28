@@ -1525,6 +1525,8 @@
   "connect.field.subject.hint": "Das Konto, für das das Token steht.",
   "connect.field.tenant": "Mandant",
   "connect.field.tenant.hint": "Die ID Ihres Verzeichnisses in Microsoft Entra oder eine seiner Domänen.",
+  "connect.field.test_path": "Was ein Test liest",
+  "connect.field.test_path.hint": "Ein Pfad hinter der Adresse, den nur das Konto lesen kann, etwa /customers?limit=1. Ohne ihn kann ein Test nicht immer sagen, ob das Geheimnis stimmt.",
   "connect.field.time_as": "Schreibweise der Zeit",
   "connect.field.tls": "Verschlüsselung",
   "connect.field.token_url": "Adresse, die Token gibt",

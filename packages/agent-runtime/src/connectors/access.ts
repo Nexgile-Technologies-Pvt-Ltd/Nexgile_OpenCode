@@ -10,8 +10,8 @@ export async function readable<T>(connection: string, asked: Promise<T>): Promis
     return await asked
   } catch (error) {
     if (error instanceof CallFailure) throw error
-    const { code, mayPass } = whyNoSettings(error)
-    throw new CallFailure('not_sent', code, `The settings or the secret of the connection "${connection}" cannot be read at the moment.`, mayPass)
+    const { code, message, mayPass } = whyNoSettings(error, connection)
+    throw new CallFailure('not_sent', code, message, mayPass)
   }
 }
 

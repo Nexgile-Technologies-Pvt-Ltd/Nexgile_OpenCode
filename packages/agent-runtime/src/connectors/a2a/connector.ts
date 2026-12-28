@@ -7,7 +7,7 @@
  * (docs/agents/other-agents.md)
  */
 import { skillDigest } from '@nexgile/agent-spec/a2a'
-import type { FoundWrite, JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import type { ConnectionTest, FoundWrite, JsonObject, TestAsked, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import type { Talk } from '../../store/index.ts'
 import { readable } from '../access.ts'
 import { CallFailure } from '../failure.ts'
@@ -17,6 +17,7 @@ import { Cards, type SeenCard } from './cards.ts'
 import { CANCEL_WITHIN_MS, checkedAddress, Line, TASK_GONE } from './line.ts'
 import type { Task } from './protocol.ts'
 import { type A2aSettings, A2aSettingsSchema } from './settings.ts'
+import { testA2a } from './test.ts'
 import { NO_TALK, type Operation, operationOf, Work, type WorkParts } from './work.ts'
 
 export interface A2aConnectorOptions extends HttpWayOptions {
@@ -29,6 +30,7 @@ export interface A2aConnectorOptions extends HttpWayOptions {
 }
 
 export interface A2aConnector extends ToolConnector {
+  test(asked: TestAsked): Promise<ConnectionTest>
   /** The card of a connection as it is now. For the watch, and for the page of a person who looks at it. */
   look(areaId: string, connection: string, signal?: AbortSignal): Promise<({ ok: true; at: string } & SeenCard) | NoLook>
   /** The same with settings that nobody has saved yet. */
@@ -96,6 +98,7 @@ export function createA2aConnector({ talks, confirmed, changed, callBackAt, ...o
       if (outcome.kind === 'not_sent') return outcome.code === NO_TALK ? { kind: 'not_found' } : { kind: 'not_known', code: outcome.code, message: outcome.message }
       return outcome
     },
+    test: (asked) => testA2a(options, asked),
     look: (areaId, connection, signal) => looking(way, areaId, connection, signal),
     survey: (connection, signal) => looking(new HttpWay(A2aSettingsSchema, { ...options, connectionOf: async () => connection }), 'survey', 'agent', signal),
     stateOf: (areaId, talk, signal) =>

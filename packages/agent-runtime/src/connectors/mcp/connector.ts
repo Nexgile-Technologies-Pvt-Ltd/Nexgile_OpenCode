@@ -28,6 +28,7 @@ import { AsksBack, SignInNeeded } from './failures.ts'
 import { valueOf } from './result.ts'
 import { type McpSettings, mcpSettingsProblem, McpSettingsSchema } from './settings.ts'
 import type { Challenge } from './sign-in/challenge.ts'
+import { testMcp } from './test.ts'
 import { addressOf, askOf, filledPrompt, pinnedPrompt, type SeenPrompt, textOf } from './texts.ts'
 
 export interface McpConnection {
@@ -81,6 +82,7 @@ export interface McpOffer {
 }
 
 export interface McpConnector extends ToolConnector {
+  test: ToolConnector['test'] & {}
   /** All tools of a server as they are now, for the page of a person who chooses or confirms one, and those of its prompts that are asked for. */
   look(areaId: string, connection: string, signal?: AbortSignal, prompts?: readonly PromptAsk[]): Promise<McpLook>
   /** What a server offers with settings that nobody has saved yet. The session with it ends here. */
@@ -135,7 +137,8 @@ function withoutSecretIn<T extends SeenTool>(tools: T[], secrets: readonly strin
   return tools.map((tool) => (tool.digest === null ? tool : { ...tool, definition: cleanedValue({ ...tool.definition }, words) as unknown as ReadTool['definition'] }))
 }
 
-export function createMcpConnector({ connectionOf, confirmed, changed, isNew: isNewIn = () => false, sign, fetch = globalThis.fetch, now = () => new Date() }: McpConnectorOptions): McpConnector {
+export function createMcpConnector(options: McpConnectorOptions): McpConnector {
+  const { connectionOf, confirmed, changed, isNew: isNewIn = () => false, sign, fetch = globalThis.fetch, now = () => new Date() } = options
   const servers = new Map<string, Server>()
   const tokens = new Tokens(fetch, now, sign)
   const whichFirst = new WhichFirst(now)
@@ -379,6 +382,8 @@ export function createMcpConnector({ connectionOf, confirmed, changed, isNew: is
           }
         }
       }),
+    // with a connector of its own, so that a token which others have got proves nothing
+    test: (asked) => testMcp({ connectionOf, survey: createMcpConnector(options).survey, fetch }, asked),
     survey: (connection, outer) =>
       once(connection, outer, async (client, signal, endsAt) => {
         const about = await client.about(signal)

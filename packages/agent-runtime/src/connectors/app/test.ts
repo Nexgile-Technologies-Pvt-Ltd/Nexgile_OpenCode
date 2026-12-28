@@ -1,0 +1,44 @@
+/** The test of a ready connection (CNX-1, #2009): it asks the system whose account this is and what it may do, and changes nothing there. */
+import { type ConnectionTest, notAsked, notTested, type Said, saidNo, saidYes, type TestAsked } from '../../contracts/index.ts'
+import { CallFailure } from '../failure.ts'
+import { HttpWay, type HttpWayOptions } from '../http/way.ts'
+import { aboutSignIn, oldOf, orFailure, TEST_MS, testOverHttp } from '../test-over-http.ts'
+import { type AppAccount, createAppConnector, type AppConnectorOptions } from './connector.ts'
+import { openAppSchema, rightsLackingIn } from './settings.ts'
+
+/** `account`: what the system said about the account, for whoever keeps that. */
+export async function testApp(options: AppConnectorOptions, { signal, ...asked }: TestAsked): Promise<{ test: ConnectionTest; account: AppAccount }> {
+  const { apps } = options
+  const way = new HttpWay(openAppSchema(apps), options)
+  const known = await orFailure(way.lookedUp({ ...asked, forPerson: null }))
+  // no account is connected yet, or its access has ended: the settings are right, and the first thing to do is known
+  if (known instanceof CallFailure) return { test: notAsked(known), account: { ok: false, code: known.code, message: known.message } }
+  const { settings: open } = known
+  const { app, url, sign_in: signIn } = open
+  const isOfPeople = typeof signIn === 'object' && 'person' in signIn
+  let account: AppAccount | null = null
+  const test = await testOverHttp({
+    system: app.name, address: url, fetch: options.fetch ?? globalThis.fetch, lacksPerson: isOfPeople && asked.forPerson === null,
+    async look(uses) {
+      const answer = await createAppConnector({ ...options, connectionOf: onlyWith(options, uses) }).account(asked.areaId, asked.connection, isOfPeople ? asked.forPerson : null, signal, TEST_MS)
+      if (uses === 'new') account = answer
+      if (!answer.ok) return aboutSignIn(answer) ?? { signIn: notTested('Does the server take the account? Not tested yet.'), canRead: saidNo(answer) }
+      return { signIn: saidYes(`${app.name} takes the account. It is "${answer.name}" (${answer.id}).`), canRead: rightsOf(answer.granted) }
+    },
+    old: () => oldOf(way.lookedUp({ ...asked, forPerson: isOfPeople ? asked.forPerson : null })),
+  }, signal)
+  const reached = test.steps.find(({ state }) => state === 'no')
+  return { test, account: account ?? { ok: false, code: reached?.code ?? 'not_tested', message: reached?.message ?? 'Nobody has asked yet.' } }
+
+  function rightsOf(granted: string | null): Said {
+    if (granted === null) return notTested(`${app.name} does not say what the account may do.`, 'not_told')
+    const lacks = rightsLackingIn(open, granted)
+    return lacks ? saidNo({ code: 'rights_missing', message: `The account works, but it lacks rights that the connection allows: ${lacks.rights.map(({ right }) => right).join(', ')}. An administrator of ${lacks.system} gives them here: ${lacks.page}` }) : saidYes('It may do everything that the connection allows.')
+  }
+}
+
+/** The same connection with one of its two secrets alone. */
+const onlyWith = ({ connectionOf }: HttpWayOptions, uses: 'new' | 'old'): HttpWayOptions['connectionOf'] => async (...of) => {
+  const found = await connectionOf(...of)
+  return found && { ...found, old: null, ...(uses === 'old' && found.old && { secret: found.old.value }) }
+}

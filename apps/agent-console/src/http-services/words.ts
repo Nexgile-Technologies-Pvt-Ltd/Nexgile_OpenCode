@@ -33,6 +33,7 @@ const FIELDS: Readonly<Record<string, Words>> = {
   tls: words('connect.field.tls'),
   ca: words('connect.field.ca', 'connect.field.ca.hint'),
   openapi: words('connect.field.openapi', 'connect.field.openapi.hint'),
+  test_path: words('connect.field.test_path', 'connect.field.test_path.hint'),
   at_once: words('connect.field.at_once', 'connect.field.at_once.hint'),
   per_second: words('connect.field.per_second', 'connect.field.per_second.hint'),
   user: words('connect.field.user'),

@@ -13,8 +13,7 @@ import { parseArgs } from 'node:util'
 import { stringify } from 'yaml'
 import { personSignInOf, rightsLacking } from '@nexgile/agent-runtime/connectors'
 import { type A2aSettings, notAllowed, skillsSeen, type SignatureState, USUAL_SECONDS } from '@nexgile/agent-runtime/connectors/a2a'
-import type { ConnectionTest } from '@nexgile/agent-runtime/connectors/sql'
-import type { JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
+import type { ConnectionTest, JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { skillKey } from '@nexgile/agent-spec/a2a'
 import { ReadSchema, fitData, pathText, type Read } from '@nexgile/agent-spec/schema'
 import { checkPlace, placesOfRead } from '@nexgile/agent-spec/places'
@@ -43,13 +42,16 @@ const USAGE = `Usage: try-read --connection <file> [--tool <name> | --skill <nam
                        named with their digests, and with what the settings say of them
   --prompt <name>      One prompt of an MCP server as a package names it, with its digest. With --input, these values are
                        fixed: the server gets them now, such as '{"tone":"friendly"}'. Every other value stays open
-  --read <file>        A read of a package, such as ontology/reads/order.yaml. Without it, only the connection is tested. The
-                       test of a database tries to make a table, which has to be refused. A read of an agent of another platform asks
-                       that agent, which begins a task for it
+  --read <file>        A read of a package, such as ontology/reads/order.yaml. Without it, only the connection is tested, with
+                       one line for each question. The test of a database tries to make a table, which has to be refused.
+                       That of an HTTP service reads what "test_path" of its settings names. A read of an agent of another
+                       platform asks that agent, which begins a task for it
   --input <json>       The input of the read, such as '{"orderId":"A-1"}'
   --for <person>       In the name of this person, such as mia@example.com. For databases only`
 
 const TIMEOUT_MS = 10_000
+/** A command knows one connection, and no area. */
+const ONE = { areaId: '', connection: 'connection', forPerson: null }
 /** The system knows by the token who it is. */
 const OF_THE_TOKEN = 'the person of the token'
 interface Options {
@@ -130,8 +132,8 @@ function triedIn(options: Options, output: Output, env: Record<string, string | 
     case 'a2a': return otherAgentIn(opened, options, output, signal)
     case 'sql': return databaseIn(opened, options, output)
     case 'app': return appIn(opened, options, output, signal)
-    case 'http': return serviceIn(opened, options, output)
-    case 'sharepoint': return documentsIn(opened, options, output)
+    case 'http': return serviceIn(opened, options, output, signal)
+    case 'sharepoint': return documentsIn(opened, options, output, signal)
     case 'servicenow': return serviceNowIn(opened, options, output, signal)
     case 'mcp': return serverIn(opened, options, output, signal)
   }
@@ -144,7 +146,7 @@ function databaseIn({ kind, connector }: Opened<'sql'>, options: Options, output
     forPerson: options.for,
     connector,
     async look() {
-      if (options.read === undefined) return sayTest(await connector.test('', 'connection'), output)
+      if (options.read === undefined) return sayTest(await connector.test(ONE), output)
       const account = await connector.inspect('', 'connection')
       if (!account.ok) {
         output.err(`${account.message} (${account.code})`)
@@ -163,10 +165,10 @@ const STATES = { yes: 'yes', no: 'NO', not_tested: '-' } as const
 
 /** One line for each question, so that it is known where to look: the network, the certificate, the account or its rights. */
 function sayTest({ ok, version, warnings, steps, code, message }: ConnectionTest, output: Output): boolean {
-  if (version !== null) output.err(`Connected: ${version}.`)
-  for (const warning of warnings) output.err(`Look at this: ${warning}`)
-  if (message !== undefined) output.err(`${message} (${code})`)
-  for (const step of steps) output.err(`${STATES[step.state].padEnd(3)} ${step.message}${step.code === undefined ? '' : ` (${step.code})`}`)
+  if (version !== null) output.err(`Connected: ${plain(version)}.`)
+  for (const warning of warnings) output.err(`Look at this: ${plain(warning)}`)
+  if (steps.length === 0) output.err(`${plain(message ?? '')} (${code})`)
+  for (const step of steps) output.err(`${STATES[step.state].padEnd(3)} ${plain(step.message)}${step.code === undefined ? '' : ` (${step.code})`}`)
   return ok
 }
 
@@ -180,30 +182,26 @@ function appIn({ kind, connector, settings }: Opened<'app'>, options: Options, o
     connector,
     async look() {
       if (options.read !== undefined) return true
-      const answer = await connector.account('', 'connection', forPerson ?? null, signal)
-      output.err(answer.ok ? `Connected. The account is "${plain(answer.name)}" (${plain(answer.id)}). Name a read with --read to see what it gives.` : `${answer.message} (${answer.code})`)
-      const lacks = answer.ok ? rightsLacking(settings, answer.granted) : null
-      if (lacks) output.err(`Look at this: it lacks rights that these settings allow: ${lacks.rights.map(({ right, title }) => `${title.en} (${right})`).join(', ')}. An administrator of ${lacks.system} gives them here: ${lacks.page}`)
-      return answer.ok
+      const isGood = sayTest(await connector.test({ ...ONE, forPerson: forPerson ?? null, signal }), output)
+      if (isGood) output.err('Name a read with --read to see what it gives.')
+      return isGood
     },
   }
 }
 
-function serviceIn({ kind, connector }: Opened<'http'>, options: Options, output: Output): Tried {
+function serviceIn({ kind, connector }: Opened<'http'>, options: Options, output: Output, signal?: AbortSignal): Tried {
   return {
     what: NAMES[kind],
     reads: ({ call }) => 'method' in call,
     connector,
     async look() {
-      // no address is the same in all of them, so only a read shows whether the service answers
-      if (options.read === undefined) output.err('The settings are right. Nothing was called: name a read with --read to see what the service answers.')
-      return true
+      if (options.read !== undefined) return true
+      const isGood = sayTest(await connector.test({ ...ONE, signal }), output)
+      if (isGood) output.err('Name a read with --read to see what the service answers.')
+      return isGood
     },
   }
 }
-
-/** The least that every read needs: the account signs in and may read which columns there are. */
-const NAMES_OF_TASK: JsonObject = { table: 'sys_dictionary', columns: { column: 'element' }, where: [{ column: 'name', is: 'equals', value: 'task' }], order: [{ column: 'element', direction: 'up' }], limit: 1 }
 
 function serviceNowIn({ kind, connector }: Opened<'servicenow'>, options: Options, output: Output, signal?: AbortSignal): Tried {
   return {
@@ -212,23 +210,24 @@ function serviceNowIn({ kind, connector }: Opened<'servicenow'>, options: Option
     connector,
     async look() {
       if (options.read !== undefined) return true
-      const answer = await connector.read({ areaId: '', connection: 'connection', operation: NAMES_OF_TASK, input: {}, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: TIMEOUT_MS }, signal)
-      if (answer.kind !== 'done') output.err(`${answer.message} (${answer.code})`)
-      else output.err('Connected. The account may read the names of tables and columns, which every read needs. Name a read with --read to see what it gives.')
-      return answer.kind === 'done'
+      const isGood = sayTest(await connector.test({ ...ONE, signal }), output)
+      if (isGood) output.err('Name a read with --read to see what it gives.')
+      return isGood
     },
   }
 }
 
-function documentsIn({ kind, connector }: Opened<'sharepoint'>, options: Options, output: Output): Tried {
+function documentsIn({ kind, connector }: Opened<'sharepoint'>, options: Options, output: Output, signal?: AbortSignal): Tried {
   return {
     what: NAMES[kind],
     reads: ({ call }) => 'search' in call,
     forPerson: OF_THE_TOKEN,
     connector,
-    look() {
-      if (options.read === undefined) output.err('The settings are right. Nothing was called: name a read with --read to see what this person finds.')
-      return Promise.resolve(true)
+    async look() {
+      if (options.read !== undefined) return true
+      const isGood = sayTest(await connector.test({ ...ONE, forPerson: OF_THE_TOKEN, signal }), output)
+      if (isGood) output.err('Name a read with --read to see what this person finds.')
+      return isGood
     },
   }
 }

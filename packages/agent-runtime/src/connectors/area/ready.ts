@@ -81,9 +81,9 @@ export class ReadyConnections {
     return (await this.deps.store.inArea(areaId, (tx) => this.known(tx), 'ready_connections.list')).map(({ standing }) => standing)
   }
 
-  /** Asks the system whose account this is, which changes nothing there, and keeps what it says. Null: there is no such connection, or each person has an account of their own. */
-  async look(areaId: string, connection: string, signal?: AbortSignal): Promise<Standing | null> {
-    const { store, clock, accountOf } = this.deps
+  /** Asks the system whose account this is, which changes nothing there, and keeps what it says. Null: there is no such connection, or each person has an account of their own. `accountOf`: another way to ask, such as a test. */
+  async look(areaId: string, connection: string, signal?: AbortSignal, accountOf = this.deps.accountOf): Promise<Standing | null> {
+    const { store, clock } = this.deps
     const before = (await store.inArea(areaId, (tx) => this.known(tx), 'ready_connections.before')).find(({ row }) => row.name === connection)
     if (!before || before.standing.way === 'person') return null
     const answer = await accountOf(areaId, connection, null, signal)

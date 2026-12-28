@@ -1,5 +1,6 @@
 /** What the connector says to Oracle, MySQL and MariaDB, without one of them. What they answer is tried in the files that end in `.container.ts`. */
 import { describe, expect, spyOn, test } from 'bun:test'
+import type { ConnectionTest } from '../../../contracts/index.ts'
 import type { AccountReport, Question, Session } from '../driver.ts'
 import { ownCertificateFailure, SqlFailure } from '../failure.ts'
 import { fitting } from '../fit.ts'
@@ -10,7 +11,7 @@ import { secretOf, secretsIn } from '../secret.ts'
 import { settingsProblem, SqlSettingsSchema, type SqlSettings } from '../settings.ts'
 import { howToRead, refusalOf, SYSTEMS, systemOf } from '../systems.ts'
 import { AROUND } from './world.ts'
-import { testConnection, type ConnectionTest } from '../test.ts'
+import { testConnection } from '../test.ts'
 import { checkWords, type Words } from '../words.ts'
 
 const ATTACK = `x' or 1=1 --`

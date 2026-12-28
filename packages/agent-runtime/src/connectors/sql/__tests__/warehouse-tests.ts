@@ -383,7 +383,7 @@ export function warehouseTests(special: WarehouseSpecial, theShop: () => AnyWare
       const shop = theShop()
       shop.connections.as_said = await shop.madeAsSaid()
       expect(idsOf(await read(orders(), {}, { connection: 'as_said' }))).toEqual(ALL)
-      expect(await shop.connector.test('sales', 'as_said')).toMatchObject({ ok: true, warnings: [] })
+      expect(await shop.connector.test({ areaId: 'sales', connection: 'as_said' })).toMatchObject({ ok: true, warnings: [] })
     })
 
     test('an account that may only read is right, and one that may do more is told so', async () => {

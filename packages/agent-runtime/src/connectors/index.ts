@@ -3,7 +3,7 @@
  * this folder: nothing else calls a business system.
  */
 import { skillKey } from '@nexgile/agent-spec/a2a'
-import type { ToolConnector } from '../contracts/index.ts'
+import type { ConnectionTest, TestAsked, ToolConnector } from '../contracts/index.ts'
 import type { SecretsToTry } from '../secrets/index.ts'
 import { type A2aConnector, type A2aConnectorOptions, type A2aSettings, createA2aConnector, notAllowed as skillNotAllowed, skillsSeen, StoredTalks, type TalkBook } from './a2a/index.ts'
 import { confirmedToolDigests, getConnection, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
@@ -58,8 +58,13 @@ export interface Connectors {
   of(areaId: string, connection: string): Promise<ToolConnector | null>
   /** For an administrator: what the account of a database may do. */
   inspectDatabase: SqlConnector['inspect']
-  /** For the page of a connection: whether it works, question by question. It tries to write, which has to be refused. */
-  testDatabase: SqlConnector['test']
+  /**
+   * For the page of a connection: whether it works, question by question. It changes nothing; of a database it asks for a change that has to be refused.
+   * Null when there is no such connection, or nobody can speak with its kind.
+   */
+  test(asked: TestAsked): Promise<ConnectionTest | null>
+  /** The same of a ready connection, with what the system said about its account. */
+  testAccount: AppConnector['tested']
   /** For the page of a ready connection: whose account it has, and which rights are missing. It changes nothing. */
   accountOf: AppConnector['account']
   /** What has happened since a time, for a start of the kind `app`. It changes nothing. */
@@ -180,7 +185,11 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, m
       return (row && byKind.get(row.kind)) ?? null
     },
     inspectDatabase: sql.inspect,
-    testDatabase: sql.test,
+    async test(asked) {
+      const row = await rowOf(asked.areaId, asked.connection)
+      return (await (row && byKind.get(row.kind))?.test?.(asked)) ?? null
+    },
+    testAccount: app.tested,
     accountOf: app.account,
     happened: app.happened,
     async lookAtTools(areaId, connection, signal, prompts) {

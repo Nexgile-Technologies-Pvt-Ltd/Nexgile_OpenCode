@@ -141,9 +141,9 @@ const anybody = (program: Program): ReturnType<typeof addPerson> => {
 }
 
 /** A connection in the area whose secret an administrator has given. */
-async function storedSecret({ runtime: { store, clock, keptSecrets } }: Program, { withOld = false } = {}): Promise<string> {
+async function storedSecret({ runtime: { store, clock, keptSecrets } }: Program, { withOld = false, url = 'https://ledger.example.com' } = {}): Promise<string> {
   const name = `ledger-${crypto.randomUUID()}`
-  await store.inArea('finance', (tx) => putConnection(tx, { name, kind: 'http', settings: { url: 'https://ledger.example.com', sign_in: 'bearer' }, secret: name, by: 'test', at: clock.now() }))
+  await store.inArea('finance', (tx) => putConnection(tx, { name, kind: 'http', settings: { url, sign_in: 'bearer' }, secret: name, by: 'test', at: clock.now() }))
   await keptSecrets.put('finance', name, 'made-up', { kind: 'person', id: 'mia' })
   if (withOld) await keptSecrets.put('finance', name, 'made-up too', { kind: 'person', id: 'mia' }, { oldUntil: new Date(clock.now().getTime() + 3_600_000) })
   return name
@@ -383,8 +383,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'connections.forms': { who: ['administrator'], status: 200, request: at('/api/v1/areas/finance/connection-forms') },
   'connections.get': { who: ['operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await savedConnection(program)}` }) },
   'connections.save': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/connections/made-${crypto.randomUUID().slice(0, 8)}`, body: LEDGER }) },
-  // none of the connections there is a database
-  'connections.test': { who: ['operator', 'administrator'], status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/test` }) },
+  // nobody listens there, which is an answer too
+  'connections.test': { who: ['operator', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program, { url: 'http://127.0.0.1:1' })}/test` }) },
   'connections.uses': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/uses` }) },
   'connections.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/changes` }) },
   'connections.put_secret': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret`, body: { value: 'made-up' } }) },

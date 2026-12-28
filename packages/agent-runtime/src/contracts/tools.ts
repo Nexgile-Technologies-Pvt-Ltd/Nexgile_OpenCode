@@ -1,3 +1,4 @@
+import type { ConnectionTest, TestAsked } from './connection-test.ts'
 import type { ContentShape } from './content.ts'
 import type { ApprovedVersion, FoundDocument } from './documents.ts'
 import type { Json, JsonObject, Time } from './json.ts'
@@ -250,6 +251,17 @@ export interface ToolConnector {
    * - Cancel: before it left, `not_sent` with the code `canceled`. After it, `not_known` with the code `canceled`.
    */
   write(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome>
+
+  /**
+   * The test of a connection, one line for each question: for the page of an administrator and for the command `try-read`. It changes nothing; of a
+   * database it asks for a change that has to be refused. Only the secret that the connection has now is tried, and when the system refuses it, the one that
+   * goes on beside it.
+   *
+   * - Repeat: safe. A test of a database that runs already gives its answer to both.
+   * - Restart: call again.
+   * - Cancel: rejects.
+   */
+  test?(asked: TestAsked): Promise<ConnectionTest>
 
   /**
    * Whether a write changes the very record that a read gives, so that the version of this read can be its `expectVersion`. Both go through

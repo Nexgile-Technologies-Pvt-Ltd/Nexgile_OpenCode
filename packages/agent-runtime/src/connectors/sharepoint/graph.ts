@@ -158,6 +158,13 @@ export class Graph {
     return site?.webUrl ?? null
   }
 
+  /** Whether this person may open the site at an address. */
+  async opens(site: string): Promise<boolean> {
+    const { host, pathname } = new URL(site)
+    const path = pathname.replace(/\/+$/, '')
+    return (await this.orNull(this.json(SiteSchema, this.get(`/sites/${host}${path === '' ? '' : `:${path}`}?$select=id,webUrl`)))) !== null
+  }
+
   private get(path: string): HttpRequest {
     return { method: 'GET', url: `${this.base}${path}`, headers: new Headers({ 'user-agent': USER_AGENT }), body: null }
   }

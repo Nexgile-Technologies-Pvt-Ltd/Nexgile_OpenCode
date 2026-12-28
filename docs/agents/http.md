@@ -25,6 +25,7 @@ areas:
               scope: ledger.write               # when the service wants one; audience is there too
           at_once: 10                           # calls at the same time; without it, 10
           per_second: 20                        # calls that begin within a second; without it, no limit
+          test_path: /customers?limit=1         # what the test of the connection reads; without it, the test cannot say that the account may read
           openapi: /openapi.json                # where the service describes itself; without it, nobody looks whether it has changed
         secret: { env: LEDGER_CLIENT_SECRET }   # or a file or a key service: secrets.md
 ```
@@ -47,6 +48,7 @@ Beside each of them, `client_certificate: true` shows [a certificate on the line
 - An address with `http:` is only taken for the machine itself. For another one write `tls: off`; then everybody on the way can read along.
 - The proxy of the company and its own certificates stand in the settings of the network and hold for this connector too.
 - `openapi` is a path behind `url`, asked with the sign-in of the connection, or a full address. A full address never gets the secret of the connection. With `sign_in: { person: … }` only a full address is possible, because the Runtime cannot sign in by itself. The description is JSON or YAML, OpenAPI 3.x or Swagger 2.0, and has at most 50 MB.
+- `test_path` is a path behind `url` that only the account of the connection can read, and that changes nothing: [the test](connections.md#the-test) asks for it with GET, once without the sign-in and once with it. When both get the same answer, the path says nothing about the secret, and the test tells you. Without `test_path` it takes `openapi`, when that is a path, and else the address itself.
 - The limits hold for each process of the Runtime. With two of them, a system gets up to twice as much.
 - A call above a limit waits in line, for at most half of its time: 15 seconds for a read, 30 for a write. After that it is not sent, and the message says `was not called: 10 calls to it were open`. So a slow system is asked only for what somebody still waits for. If you see that message, the system is too slow or `at_once` is too low.
 - Calls in the name of a person use this person's own access and never the account of the connection. A connection has one or the other: without `person` in `sign_in`, such a call does not leave.
@@ -121,10 +123,21 @@ secret: { env: LEDGER_KEY }                # or { file: /run/secrets/ledger }
 
 ```sh
 bun run agents:dev --detach                # with Ledgerly, a made-up finance system; http://127.0.0.1:4151/_dev lists its keys
+bun run apps/agent-runtime/src/main.ts try-read --connection ledger.yaml
 bun run apps/agent-runtime/src/main.ts try-read --connection ledger.yaml \
   --read packages/agent-runtime/examples/refund/ontology/reads/get-invoice.yaml --input '{"invoiceId":"inv-1001"}'
 ```
 
-It prints the answer as JSON, with only the fields that the read names. It ends with 1 when the system refuses or does not answer, and with 2 when a file or an argument is wrong. The proxy is the one of the environment (`HTTPS_PROXY`).
+The first one [tests the connection](connections.md#the-test), with a line for each question:
+
+```text
+yes The server answers in 3 ms.
+yes The certificate is right.
+yes The server takes the account.
+yes It can read "/customers?limit=1".
+-   What an agent may change is said by its release: the actions it has, their limits, and who agrees. A test changes nothing.
+```
+
+The second one prints the answer as JSON, with only the fields that the read names. It ends with 1 when the system refuses or does not answer, and with 2 when a file or an argument is wrong. The proxy is the one of the environment (`HTTPS_PROXY`).
 
 [The local stack](local-stack.md) says how to order faults such as a lost answer. To draft reads and actions from the OpenAPI file of a system, see [Drafts from OpenAPI](drafts-from-openapi.md).

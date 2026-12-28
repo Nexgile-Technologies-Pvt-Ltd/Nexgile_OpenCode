@@ -81,7 +81,7 @@ A connection asks for the rights of the actions that its area allows, and no oth
 
 - **When a release is installed or activated**, the answer has `missingAccounts`, the command prints them, and the page of the release shows them: the connection, whether an account is missing, is over or lacks a right, the right in words, and the page of the system where its administrator gives it. The release can be activated all the same, because the other steps work.
 - **The operators have the entry `connection.account`** for as long as a release that is in use needs what is missing. It goes by itself when it is repaired.
-- **The test of a connection** (`POST /api/v1/areas/<area>/connections/<connection>/test`) asks at once. It answers `ok`, whose account it is, and `code`: `rights_missing`, or why the system could not be asked. `GET …/connections` shows what the last test has found.
+- **The test of a connection** (`POST /api/v1/areas/<area>/connections/<connection>/test`) asks at once. It answers [the questions of every test](connections.md#the-test), whose account it is, and `code` when something is wrong: `rights_missing`, or why the system could not be asked. `GET …/connections` shows what the last test has found.
 - **In a run**, a call for which a right is missing does not leave when the system has told which rights there are. The step says the right and the page.
 
 Some systems do not say which rights a key has. Then nothing is named before, and the step says it when the system refuses.
@@ -138,7 +138,7 @@ secret: { env: TODOIST_KEY }
 ```
 
 ```sh
-try-read --connection to-do.yaml                    # Connected. The account is "Mia Member" (2671355).
+try-read --connection to-do.yaml                    # tests the connection: Todoist takes the account. It is "Mia Member" (2671355).
 try-read --connection to-do.yaml --read ontology/reads/open-tasks.yaml --input '{"order":"LO-4711"}'
 ```
 

@@ -5287,7 +5287,7 @@
     "/api/v1/areas/{area}/connections/{connection}/test": {
       "post": {
         "operationId": "connections.test",
-        "summary": "Asks a database whether the connection to it works: does it answer, is its certificate right, does it take the account, can the account read, and can it only read. For the last one it tries to make a table, which the database has to refuse. Asks a system of the catalogue whose account this is and what it may do, which changes nothing there.",
+        "summary": "Tests a connection, question by question: does the system answer, is its certificate right, does it take the account, can the account read, and can it only read. The secret that the connection has now is tried alone; when it is refused, so is the one that goes on beside it. It changes nothing: of a database it asks for a new table, which the database has to refuse. Where each person has an account of their own, the one of whoever asks is tried.",
         "description": "Needs the role operator or administrator in the area. Only where the area has \"connections\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -5355,6 +5355,12 @@
                           },
                           "message": {
                             "type": "string"
+                          },
+                          "ms": {
+                            "type": "number"
+                          },
+                          "count": {
+                            "type": "number"
                           }
                         },
                         "required": [
@@ -5376,6 +5382,31 @@
                     },
                     "message": {
                       "type": "string"
+                    },
+                    "old": {
+                      "type": "object",
+                      "properties": {
+                        "works": {
+                          "type": "boolean"
+                        },
+                        "until": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "works",
+                        "until"
+                      ],
+                      "additionalProperties": false
                     },
                     "ready": {
                       "type": "object",
@@ -5727,16 +5758,6 @@
           },
           "404": {
             "description": "not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {

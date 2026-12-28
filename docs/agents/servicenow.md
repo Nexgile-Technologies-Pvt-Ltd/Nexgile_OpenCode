@@ -161,6 +161,6 @@ bun run apps/agent-runtime/src/main.ts try-read --connection desk.yaml
 bun run apps/agent-runtime/src/main.ts try-read --connection desk.yaml --read incident.yaml --input '{"number":"INC0010001"}'
 ```
 
-Without `--read` it signs in and looks whether the account may read the names of tables and columns.
+Without `--read` it [tests the connection](connections.md#the-test): whether the instance answers, whether it takes the account, and whether the account may read the names of tables and columns.
 
 The connector is tested with [Servicely](local-stack.md#servicely-a-made-up-service-desk), which is written after the public documentation of the Table API. It has not been tried with a real instance yet.

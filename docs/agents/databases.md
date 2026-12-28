@@ -275,7 +275,7 @@ yes It can read 14 tables and views.
 yes It can only read. The server refused to make a table.
 ```
 
-For the last one the test tries to make a table with a name of its own, `nexgile_write_test_…`. The database has to refuse it. When it does not, the table is taken away at once, and the test says which right is too much and how to make a better account. With `features: [connections]` in the area, an operator or an administrator asks the running program for the same test: `POST /api/v1/areas/<area>/connections/<name>/test`.
+For the last one the test tries to make a table with a name of its own, `nexgile_write_test_…`. The database has to refuse it. When it does not, the table is taken away at once, and the test says which right is too much and how to make a better account. With `features: [connections]` in the area, an operator or an administrator asks the running program for [the same test](connections.md#the-test).
 
 The others read the way an agent reads, and print the rows as JSON, with the time and the notes behind them. The command ends with 1 when the database refuses something, and with 2 when a file or an argument is wrong.
 

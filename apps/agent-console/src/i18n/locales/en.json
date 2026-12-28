@@ -1525,6 +1525,8 @@
   "connect.field.subject.hint": "The account for which the token stands.",
   "connect.field.tenant": "Tenant",
   "connect.field.tenant.hint": "The ID of your directory in Microsoft Entra, or one of its domains.",
+  "connect.field.test_path": "What a test reads",
+  "connect.field.test_path.hint": "A path behind the address that only the account can read, such as /customers?limit=1. Without it, a test cannot always say whether the secret is right.",
   "connect.field.time_as": "The time is written as",
   "connect.field.tls": "Encryption",
   "connect.field.token_url": "Address that gives the tokens",

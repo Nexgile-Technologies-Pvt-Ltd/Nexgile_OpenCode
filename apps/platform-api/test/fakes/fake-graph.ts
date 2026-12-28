@@ -1113,6 +1113,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     pages: () => [...sites.values()].flatMap((site) => site.content.pages(siteGrants(site.name))),
     ofPage: (request, siteId, path) => siteOf(siteId).content.answer(request, path, false) ?? notFound(),
     ofSite: (siteId) => ({ status: 200, body: siteJson(siteOf(siteId)) }),
+    siteAt: (at, path) => (at.toLowerCase() === host.toLowerCase() ? ([...sites.values()].find((site) => site.path.toLowerCase() === path.toLowerCase())?.id ?? null) : null),
   })
 
   const fake: FakeGraph = {

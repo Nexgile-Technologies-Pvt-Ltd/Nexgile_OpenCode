@@ -54,7 +54,7 @@ test('a read of a package shows what an agent would get', async () => {
 })
 
 test('without a read, the sign-in is tried and whether the account may read the names of tables and columns', async () => {
-  expect(await run(file())).toEqual({ code: 0, out: '', err: expect.stringContaining('Connected. The account may read the names of tables and columns') })
+  expect(await run(file())).toEqual({ code: 0, out: '', err: expect.stringContaining('\nyes It can read which tables and columns there are, which every read needs.\n') })
   expect(await run(file('secret: { env: OLD }'))).toMatchObject({ code: 1, out: '', err: expect.stringContaining('(sign_in_needed)') })
 })
 

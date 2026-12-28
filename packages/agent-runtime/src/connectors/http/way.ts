@@ -12,12 +12,13 @@ import { Deadline, paused, within } from '../deadline.ts'
 import type { OldSecret } from '../../secrets/index.ts'
 import { CallFailure, clockWords, mayWriteAgain, networkFailure, outcomeOf, SIGN_IN_NEEDED } from '../failure.ts'
 import { problemIn } from '../settings.ts'
+import type { Uses } from '../test-over-http.ts'
 import { failureIn } from './answer.ts'
 import { Gate, MOST_WAIT_MS } from './gate.ts'
 import type { HttpRequest } from './request.ts'
 import { DEFAULT_AT_ONCE, type HttpSettings } from './settings.ts'
 import { certificateFailure, KnownLines, showing, trustFailure, trusting } from './sign-ins/certificate.ts'
-import { type Access, type SignIn, SignIns, type SignInSettings } from './sign-ins/index.ts'
+import { type Access, isByConsent, type SignIn, SignIns, type SignInSettings } from './sign-ins/index.ts'
 
 export interface HttpConnection {
   settings: JsonObject
@@ -105,7 +106,10 @@ interface Under {
   takesStatus: readonly number[]
 }
 
-type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs'>
+type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs'> & {
+  /** For a test: only this one of two secrets is tried. */
+  uses?: Uses
+}
 
 export class HttpWay<S extends WaySettings> {
   private readonly gates = new Map<string, Gate>()
@@ -197,12 +201,22 @@ export class HttpWay<S extends WaySettings> {
     return gate
   }
 
-  private async settingsOf({ areaId, connection: name, forPerson }: Asked): Promise<Omit<HttpConnection, 'settings'> & { settings: S }> {
+  /** The settings of a connection and the secret that goes on beside its new one, without a call. Rejects with a `CallFailure`. */
+  async lookedUp(call: Omit<Asked, 'timeoutMs' | 'uses'>): Promise<{ settings: S; old: OldSecret | null }> {
+    const { settings, old = null } = await this.settingsOf(call)
+    return { settings, old }
+  }
+
+  private async settingsOf({ areaId, connection: name, forPerson, uses }: Omit<Asked, 'timeoutMs'>): Promise<Omit<HttpConnection, 'settings'> & { settings: S }> {
     const connection = await readable(name, this.options.connectionOf(areaId, name, forPerson))
     if (!connection) throw new CallFailure('not_sent', 'no_connection', `The area has no connection "${name}".`)
     const problem = problemIn(this.schema, connection.settings)
     if (problem !== null) throw new CallFailure('not_sent', 'bad_connection', `The settings of the connection "${name}" are not right. ${problem}`)
-    return { ...connection, settings: this.schema.parse(connection.settings) }
+    const settings = this.schema.parse(connection.settings)
+    if (uses === undefined) return { ...connection, settings }
+    const { old } = connection
+    // where somebody has agreed, the two are those of the connection itself, for the line
+    return { ...connection, settings, old: null, ...(uses === 'old' && old && (isByConsent(settings) ? { own: old.value } : { secret: old.value })) }
   }
 
   /** One request with its sign-in, behind the gate of the system. `take` gets a good answer. */

@@ -19,6 +19,7 @@ import { queryOf } from './query.ts'
 import { numberOf, readDocument, readNumbered, UNKNOWN, type Reading } from './read.ts'
 import { SharePointSettingsSchema } from './settings.ts'
 import { Sites } from './sites.ts'
+import { testSharePoint } from './test.ts'
 
 export interface SharePointConnectorOptions extends HttpWayOptions {
   reader?: DocumentReader
@@ -41,7 +42,7 @@ const READING_ENDS_AT = 0.8
 /** Those end the call. Others say something about one document only. */
 const ENDS_THE_CALL: readonly string[] = [NO_PERSON_ACCESS, 'sign_in_needed', 'too_many_calls', 'proxy_refused', 'no_settings', SETTINGS_AWAY, 'bad_connection']
 
-export function createSharePointConnector({ reader = createDocumentReader(), readsEveryKind = () => false, ...options }: SharePointConnectorOptions): ToolConnector {
+export function createSharePointConnector({ reader = createDocumentReader(), readsEveryKind = () => false, ...options }: SharePointConnectorOptions): ToolConnector & Required<Pick<ToolConnector, 'test'>> {
   const way = new HttpWay(SharePointSettingsSchema, options)
   const { now = () => new Date() } = options
 
@@ -94,6 +95,7 @@ export function createSharePointConnector({ reader = createDocumentReader(), rea
 
   return {
     kind: 'sharepoint',
+    test: (asked) => testSharePoint(options, asked),
     async read(call, outer) {
       const { search, limit = USUAL_PARTS } = operationOf(call.operation)
       const schema = outputSchemaOf(call.outputSchema)

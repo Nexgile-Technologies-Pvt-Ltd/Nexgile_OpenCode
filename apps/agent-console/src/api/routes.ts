@@ -675,7 +675,7 @@ export interface ApiRoutes {
       secret: "kept" | "missing" | "none"
     }
   }
-  /** Asks a database whether the connection to it works: does it answer, is its certificate right, does it take the account, can the account read, and can it only read. For the last one it tries to make a table, which the database has to refuse. Asks a system of the catalogue whose account this is and what it may do, which changes nothing there. */
+  /** Tests a connection, question by question: does the system answer, is its certificate right, does it take the account, can the account read, and can it only read. The secret that the connection has now is tried alone; when it is refused, so is the one that goes on beside it. It changes nothing: of a database it asks for a new table, which the database has to refuse. Where each person has an account of their own, the one of whoever asks is tried. */
   'connections.test': {
     params: {
       area: string
@@ -691,10 +691,16 @@ export interface ApiRoutes {
         state: "yes" | "no" | "not_tested"
         code?: string
         message: string
+        ms?: number
+        count?: number
       }>
       warnings: Array<string>
       code?: string
       message?: string
+      old?: {
+        works: boolean
+        until: string | null
+      }
       ready?: {
         app: string
         system: string
