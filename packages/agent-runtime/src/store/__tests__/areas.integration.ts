@@ -1465,7 +1465,7 @@ beforeAll(async () => {
     await store.putPage(tx, { fileId: FILE.given, page: 2 }, { state: 'read', words: 2, unsure: 1, certainty: 90, content: new Uint8Array([3]), at })
     await store.dropFile(tx, FILE.gone)
     for (const id of [FILE.older, FILE.made]) await store.addMadeFile(tx, madeFile(id, { runId, caseId: 'c' }))
-    for (const id of [FILE.letter, FILE.nextLetter]) await store.addWrittenFile(tx, writtenFile(id, { runId, caseId: 'c' }), MOST_WRITTEN)
+    for (const id of [FILE.letter, FILE.nextLetter]) await store.addWrittenFile(tx, writtenFile(id, { runId, caseId: theirCase }), MOST_WRITTEN)
     await store.appendRunEvent(tx, runId, 'program', () => ({ ...NEW_EVENT, type: 'code.kept', v: 1, details: { inline: { type: 'code.kept', v: 1, step: 'read', requestKey: 'program', receipt: 'kept-1' } } }))
     await store.appendRunEvent(tx, runId, `file.made:${FILE.made}`, () => ({ ...NEW_EVENT, type: 'file.made', v: 1, details: { inline: { type: 'file.made', v: 1, file: FILE.made } } }))
     // somebody who has no role any more, in every sense: what is theirs would be deleted, and only in their own area
