@@ -41,8 +41,8 @@ export function ChatCostLimit({ sessionId, spentUsd, isUnpriced = false, limitUs
     setSaving(true)
     try {
       await window.electronAPI.sessionCommand(sessionId, { type: 'setCostLimit', usd: next })
-    } catch {
-      toast.error(t('chat.costLimit.saveFailed'))
+    } catch (error) {
+      toast.error(t('chat.costLimit.saveFailed'), { description: error instanceof Error ? error.message : String(error) })
     } finally {
       setSaving(false)
     }
