@@ -626,6 +626,22 @@ export class RunStepsKeeper {
   }
 
   /**
+   * The check that the thread's agent waited for ended without a result, because that agent's process did, and it begins again. The agent
+   * that goes on does not know of it: it would have its change tried out before anybody read it.
+   */
+  private async checkBrokeOff(threadId: string): Promise<boolean> {
+    return await this.queue(threadId, async () => {
+      const thread = this.host.thread(threadId)
+      if (!thread?.runSteps || this.checking.has(threadId) || runStepOf(thread.runSteps, 'check')?.state !== 'running') return false
+      if (REPORTED_RUN_STEPS.some(step => { const row = runStepOf(thread.runSteps!, step); return row && isOpen(row) })) return false
+      if (!this.checkDue(thread, await this.facts(thread))) return false
+      const at = this.host.now().toISOString()
+      this.host.change(threadId, record => { beginCheck(record, at); return true })
+      return true
+    }) ?? false
+  }
+
+  /**
    * The thread reported that it is finished: its change is checked first when no second agent read it as it is. Returns the message that
    * sends the thread back, when something was found that stops it.
    */
@@ -652,8 +668,8 @@ export class RunStepsKeeper {
    * Asks a second agent for the change as it is now, and records what it found. `sentBack`: what stops goes to the builder, whose build
    * begins again; `said`: the run goes on, and this is what the builder is told.
    */
-  private async checkNow(threadId: string): Promise<{ sentBack?: string; said: string }> {
-    const over = { said: 'The check was stopped, because the run was.' }
+  private async checkNow(threadId: string): Promise<{ sentBack?: string; said: string; stopped?: true }> {
+    const over = { said: 'The check was stopped, because the run was.', stopped: true } as const
     const thread = this.host.thread(threadId)
     const place = thread?.runSteps && this.host.checkout(thread)
     if (!thread?.runSteps || !place || !this.host.check) return { said: nextWords(undefined) }
@@ -715,6 +731,10 @@ export class RunStepsKeeper {
    * the thread's agent has to have reported them first. Answers why it cannot begin, for that agent.
    */
   async tryBegins(threadId: string, by: 'agent' | 'app'): Promise<string | undefined> {
+    if (by === 'agent' && await this.checkBrokeOff(threadId)) {
+      const checked = await this.checkNow(threadId)
+      if (checked.sentBack || checked.stopped) return `Not started. ${checked.sentBack ?? checked.said}`
+    }
     const answer = await this.queue(threadId, async () => {
       const thread = this.host.thread(threadId)
       if (!thread?.runSteps || !runStepOf(thread.runSteps, 'try')) return { refused: 'Nothing is tried out in this run. Go on with the next step.' }

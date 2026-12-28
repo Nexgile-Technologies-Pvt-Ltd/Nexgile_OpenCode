@@ -5,7 +5,7 @@
  * timeout after 30 s while the backend kept waiting 45 s).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ensureConfigDir } from '../../config/storage/config-file.ts'
@@ -103,6 +103,50 @@ describe('Pi subprocess ending while a turn waits for it', () => {
 
 describe('Pi subprocess ending in the middle of a turn', () => {
   beforeAll(() => ensureConfigDir())
+
+  it('the turn after it has its tools, also when a request beside it started the new process first', async () => {
+    const seen = join(dir, 'seen-by-the-processes')
+    const agent = agentRunning(`
+      const fs = require('node:fs')
+      const say = message => process.stdout.write(JSON.stringify(message) + '\\n')
+      const first = !fs.existsSync(${JSON.stringify(seen)})
+      const note = what => fs.appendFileSync(${JSON.stringify(seen)}, (first ? '1 ' : '2 ') + what + '\\n')
+      let asked = false, later = () => {}
+      note('ready')
+      say({ type: 'ready', sessionId: null })
+      require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+        const { type, id, tools } = JSON.parse(line)
+        if (type === 'register_tools') note(tools.some(tool => tool.name === 'mcp__session__SubmitPlan') ? 'tools' : 'other tools')
+        if (type === 'mini_completion') return say({ type: 'mini_completion_result', id, text: 'ok' })
+        // The start of the second process takes long: it answers only when the turn's prompt is there
+        const answer = () => say({ type: type + '_result', id, success: true, enabled: true, updated: true })
+        if (!first && !asked && type === 'set_auto_compaction') return void (later = answer)
+        if (id && type !== 'prompt') return answer()
+        if (type !== 'prompt') return
+        note('prompt')
+        if (first) process.kill(process.pid, 'SIGKILL')
+        say({ type: 'event', event: { type: 'agent_start' } })
+        say({ type: 'event', event: { type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }], stopReason: 'stop' } } })
+        say({ type: 'event', event: { type: 'agent_end', messages: [] } })
+        asked = true
+        later()
+      })
+    `)
+    const types = async (message: string) => {
+      const found: string[] = []
+      for await (const event of agent.chat(message)) if (['typed_error', 'text_complete'].includes(event.type)) found.push(event.type)
+      return found
+    }
+    try {
+      expect(await types('Say ok')).toEqual(['typed_error'])
+      const beside = agent.runMiniCompletion('Beside it').catch(() => null)
+      expect(await types('Go on')).toEqual(['text_complete'])
+      expect(await beside).toBe('ok')
+      expect(readFileSync(seen, 'utf8').trim().split('\n')).toEqual(['1 ready', '1 tools', '1 prompt', '2 ready', '2 tools', '2 prompt'])
+    } finally {
+      agent.destroy()
+    }
+  }, 20_000)
 
   it('a turn that read a text with U+2028 in it ends: its last message, which holds the text, is one line', async () => {
     const agent = agentRunning(`

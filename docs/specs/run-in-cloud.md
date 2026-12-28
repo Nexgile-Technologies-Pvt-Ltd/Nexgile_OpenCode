@@ -188,6 +188,8 @@ them decides: that is for you.
   agent, which remembers nothing of the check before, reads the change as it is now. It gets the builder's reason as a claim to test, not as a fact.
 - **At most three times in a round.** What is left then is for you: the page of the run lists it under **Left for you**, and so does the pull
   request, with a box to tick for each. The run goes on; it does not wait for you.
+- **A check that broke off is made up for.** When the process of the building agent ends while the second agent reads (the workspace has no memory
+  left, for example), the check begins again before the change is tried out.
 - **No answer is never "all right".** When nobody could check the change (the second agent gave no usable answer twice, or its part of the budget
   was used up), the step says so, and the first line of the pull request too: read that change with more care.
 - **A long change** is read in parts of 60,000 characters, at most six. The files that nobody read are named under **Left for you**. Lock files, minified

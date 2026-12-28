@@ -430,6 +430,49 @@ describe('a second agent checks (CWK-3)', () => {
       expect(chats.asked).toHaveLength(3)
     })
 
+    // The builder goes on after its try, and its process ends while the second agent reads
+    const breaksOff = async (text: string) => {
+      chats.checker = () => says()
+      await both()
+      await agent.report('build')
+      await tested()
+      await steps().tryBegins(thread().id, 'agent')
+      await steps().tried(thread().id, held(await treeNow()))
+      chats.checker = ({ signal }) => new Promise((_, reject) => signal!.addEventListener('abort', () => reject(new Error('aborted')), { once: true }))
+      await agent.edit('src/basket.ts', text)
+      await agent.bash('bun test', PASS)
+      const reporting = agent.report('build')
+      while (chats.asked.length < 2) await Bun.sleep(5)
+      steps().stopCheck(thread().id)
+      await reporting
+      expect(states()).toMatchObject({ build: 'done', check: 'running', tests: 'done' })
+      chats.checker = honest
+    }
+
+    it('a check that broke off with the process of the agent that waited for it is made up for before anybody tries the change', async () => {
+      await breaksOff('export const total = 5\n')
+      expect(await steps().tryBegins(thread().id, 'agent')).toBeUndefined()
+      expect(chats.asked).toHaveLength(3)
+      expect(states()).toMatchObject({ build: 'done', check: 'done', tests: 'done', try: 'running' })
+    })
+
+    it('and what it finds goes back before anybody tries the change', async () => {
+      await breaksOff('export const total = 3\nexport const EMPTIES = true\n')
+      expect(await steps().tryBegins(thread().id, 'agent')).toContain('Not started. A second agent')
+      expect(states()).toMatchObject({ build: 'running', check: 'waits', tests: 'waits', try: 'waits' })
+    })
+
+    it('stopped while that check reads: nobody tries the change', async () => {
+      await breaksOff('export const total = 5\n')
+      chats.checker = ({ signal }) => new Promise((_, reject) => signal!.addEventListener('abort', () => reject(new Error('aborted')), { once: true }))
+      const trying = steps().tryBegins(thread().id, 'agent')
+      while (chats.asked.length < 3) await Bun.sleep(5)
+      await service.runner.stop('ws', slug(), thread().id)
+      expect(await trying).toContain('Not started. The check was stopped')
+      await settled()
+      expect(states()).toMatchObject({ check: 'stopped', try: 'done' })
+    })
+
     it('cannot begin while the second agent reads', async () => {
       let answer: ((text: string) => void) | undefined
       chats.checker = () => new Promise<string>(resolve => { answer = resolve })
