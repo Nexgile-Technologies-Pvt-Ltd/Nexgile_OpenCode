@@ -15,6 +15,11 @@ number is the same in all of these places.
 - **On top** stands how many places say different things, when a check looked last, and at which commit: "15 places say different
   things. Last checked today at 14:20 on a1b2c3d." The commit is a link to the Git host for who may see the code. With nothing in the
   list it says "Code and documents say the same", and when nobody compared them yet, that no check has looked.
+- **While a repository cannot be read** the list names it above everything else, with the reason and since when: the GitHub App was taken away from it or
+  uninstalled, its connection was removed, the App is suspended on GitHub, or the Git host refuses the access token. Owners and Admins of the organisation
+  have the link to the Git settings, everybody else reads who can repair it. The differences stay in the list, can be answered, and go on with the next
+  push once it can be read again. An empty list then says that nobody can say now whether both say the same. Only taking the repository out of the
+  project (project settings, Repositories) ends its differences.
 - **Four views**, each with its number: **Waits for me**, **Open** (all that wait, whomever they wait for), **Decided** and **Gone** (it ended by
   itself). Differences of a pull request that is not merged yet wait for nobody and are not in them.
 - **Cards**: the designs that are behind the code, the requirements, and documents that contradict each other. **Group by** makes cards
@@ -491,9 +496,10 @@ into a renamed file is the same place.
   difference" stays so until one of its sides has changed and a check finds it again.
 - **A person can take an answer back** and open it again. Of two people who answer at the same moment the first answer counts, and
   the second person is told what was decided and by whom.
-- **What is no longer there does not wait.** When the document or the passage was deleted, or the repository was disconnected, a
+- **What is no longer there does not wait.** When the document or the passage was deleted, or the repository was taken out of the project, a
   difference with fewer than two sides left asks nobody any more. When the code cannot be found in its file it still waits, and says
-  that the lines are not there now.
+  that the lines are not there now. It also waits while [its repository cannot be read](#the-list): the page then says that the code said this
+  when it was read last.
 - **Before a merge** nobody is asked: see [What a pull request brings](#what-a-pull-request-brings).
 
 Every change of a state is in the project's activity and in the organisation's [audit log](../cloud/audit-log.md).

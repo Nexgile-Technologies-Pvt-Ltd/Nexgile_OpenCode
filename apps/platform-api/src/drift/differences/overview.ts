@@ -12,6 +12,7 @@ import type { z } from 'zod'
 import { startOfUtcMonth } from '../../automations/rules.ts'
 import { pointDocuments } from '../../specs/open-points/store.ts'
 import { commitPage } from '../../specs/repo-sync/host-pages.ts'
+import { unreadJson, unreadRepositories } from '../../specs/repo-sync/unread.ts'
 import { pendingDocuments } from '../../specs/suggestions.ts'
 import { reportOf } from './changes.ts'
 import { repositoriesOf } from './repositories.ts'
@@ -179,6 +180,7 @@ export async function differenceOverview(tx: OrgTx, projectId: string, query: z.
     ...(await linesOf(tx, projectId, query, reader)),
     counts: { mine, waiting, decided, gone },
     checked: await lastCheck(tx, projectId, (id) => reader.repositories === null || (id !== null && reader.repositories.has(id.toLowerCase()))),
+    unread: (await unreadRepositories(tx, projectId)).filter((r) => reader.repositories === null || reader.repositories.has(r.id.toLowerCase())).slice(0, L.unread).map((r) => ({ repository: r.fullName, provider: r.provider, ...unreadJson(r)! })),
     atWork: await atWork(tx, projectId),
     may: { changeDesigns: mayTogether(reader, 'text_wrong'), makeItems: mayTogether(reader, 'code_wrong') },
     costPerDesignUsd: await costPerDesign(tx),

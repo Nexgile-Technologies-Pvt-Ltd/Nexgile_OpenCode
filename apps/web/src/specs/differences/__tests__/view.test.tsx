@@ -54,6 +54,16 @@ describe('the sides', () => {
     expect(said[2]).toContain('jobs/clear-baskets.ts, lines 14 to 15')
   })
 
+  test('code that cannot be read now: its last words stay, with a line that says so; a place that is gone says only that', () => {
+    const unread = { why: 'suspended', since: AT } as const
+    const withUnread = (o: Partial<Parameters<typeof code>[0]> = {}) => code({ code: { ...code().code!, unread }, ...o })
+    const html = render(<SideCards difference={difference({ places: [requirement(), withUnread()] })} />)
+    expect(cards(html)[1]).toContain('const KEEP_DAYS = 60 Nexgile cannot read this repository now. The code said this when it was read last.')
+    expect(html.match(/data-difference-unread="suspended"/g)).toHaveLength(1)
+    expect(render(<SideCards difference={difference({ places: [requirement(), withUnread({ gone: true })] })} />)).not.toContain('data-difference-unread')
+    expect(render(<SideCards difference={difference({ places: [requirement(), code({ code: { ...code().code!, unread: null } })] })} />)).not.toContain('data-difference-unread')
+  })
+
   test('words that look like markup stay words', () => {
     const html = view(difference({ places: [requirement({ says: '<img src=x onerror=alert(1)> 90 days' }), code({ says: 'if (a < b && c > 60) {}' })], pullRequest: { ...difference().pullRequest!, title: '<b>big</b>' } }))
     expect(html).not.toContain('<img')

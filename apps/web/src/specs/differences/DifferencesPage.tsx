@@ -12,7 +12,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleCheck, Clock, GitBranch, Settings2 } from 'lucide-react'
+import { CircleCheck, CircleQuestionMark, Clock, GitBranch, Settings2 } from 'lucide-react'
 import type { DecideTogetherResult, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatMonth, formatNumber } from '../../format'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -22,6 +22,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { agentProblem } from '../agent/model'
 import { PageBar } from '../components/PageBar'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { UnreadRepositories } from '../components/UnreadRepositories'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_FILTER_SELECT, SPECS_LINK_ACTION } from '../components/specs-styles'
@@ -154,6 +155,7 @@ function Page({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="differences" bar={bar}>
       <div className="flex min-w-0 flex-col gap-4" data-differences={overview ? waiting : ''} data-differences-ready={items && !isReading ? '' : undefined}>
+        {overview?.unread && <UnreadRepositories unread={overview.unread} org={org} project={project}>{t('specs.differences.list.unread.means')}</UnreadRepositories>}
         {overview && !isAllTheSame && <Checked overview={overview} isOpenView={found === null} />}
         {overview && <Views address={address} overview={overview} orgSlug={org.slug} projectKey={project.key} onGroup={(next) => go({ by: next })} withGroups={(items?.length ?? 0) > 1 || by !== 'kind'} />}
         {problem && <SpecsProblemNotice problem={problem} onRetry={() => void reload()} retrying={isReading} />}
@@ -302,13 +304,15 @@ function Said({ outcome: { answer, result }, boxRef, orgSlug, projectKey }: { ou
 function NothingWaits({ overview, checks, org, project, client, isPart }: { overview: Overview; checks: ReturnType<typeof useChecks>; org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; isPart: boolean }) {
   const { t } = useTranslation()
   const { checks: now } = checks
+  // what the code says now is not known, so nothing says that they are the same
+  const isUnread = (overview.unread?.length ?? 0) > 0
   const place = { orgSlug: org.slug, projectKey: project.key }
   return (
     <>
       {overview.checked ? (
-        <ProjectEmpty icon={CircleCheck} data-differences-same="">
+        <ProjectEmpty icon={isUnread ? CircleQuestionMark : CircleCheck} {...{ [isUnread ? 'data-differences-unknown' : 'data-differences-same']: '' }}>
           <p className="text-label font-medium" data-same-words="">
-            {t('specs.differences.list.same.title')} <CheckedAt checked={overview.checked} start="now" />
+            {t(isUnread ? 'specs.differences.list.unread.title' : 'specs.differences.list.same.title')} <CheckedAt checked={overview.checked} start={isUnread ? 'last' : 'now'} />
           </p>
         </ProjectEmpty>
       ) : (
@@ -321,7 +325,7 @@ function NothingWaits({ overview, checks, org, project, client, isPart }: { over
         )
       )}
       {checks.problem && <SpecsProblemNotice problem={checks.problem} onRetry={checks.reload} />}
-      {now && !now.hasCode && !isPart && (
+      {now && !now.hasCode && !isUnread && !isPart && (
         <ProjectEmpty icon={GitBranch} data-differences-no-code="">
           <p className="text-label font-medium">{t('specs.differences.list.noCode.title')}</p>
           <p className="text-label-sm text-muted-foreground">{t('specs.differences.list.noCode.says')}</p>

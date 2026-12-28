@@ -129,6 +129,7 @@ function Said({ place, marks }: { place: DifferencePlace; marks: readonly WordRa
         {words}
       </p>
       {place.gone && said('specs.differences.sides.gone')}
+      {!place.gone && place.code?.unread && <p className="text-label-sm text-foreground/80" data-difference-unread={place.code.unread.why}>{t('specs.differences.sides.unread')}</p>}
     </>
   )
 }

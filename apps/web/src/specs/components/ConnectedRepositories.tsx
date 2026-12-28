@@ -32,6 +32,14 @@ export function RepositoryFolders({ repository, className }: { repository: Pick<
   )
 }
 
+/** Why nothing of a repository can be read now. */
+export function WhyUnread({ repository: { removed, unread } }: { repository: Pick<SpecProjectRepository, 'removed' | 'unread'> }) {
+  const { t } = useTranslation()
+  if (!removed && !unread) return null
+  const why = removed || unread!.why === 'removed' ? 'specs.project.repositories.removed' : unread!.why === 'suspended' ? 'specs.project.repositories.unread.suspended' : 'specs.project.repositories.unread.refused'
+  return <span className="text-destructive" data-repository-unread={unread?.why ?? 'removed'}>{t(why)}</span>
+}
+
 export function ConnectedRepositories({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
   const [connected, list] = usePagedList<SpecProjectRepository>(`repositories:${org.orgId}:${project.id}`, cursor =>
@@ -71,7 +79,7 @@ export function ConnectedRepositoriesList({ project, connected, codeRead, onLoad
       cell: r => (
         <div className="flex min-w-0 flex-col">
           <span className="break-all font-mono" data-repository-name="">{r.fullName}</span>
-          {r.removed && <span className="text-destructive">{t('specs.project.repositories.removed')}</span>}
+          <WhyUnread repository={r} />
           {codeRead && !r.removed && <CodeReadCell {...codeRead} repositoryId={r.gitRepositoryId} />}
           {/* uploaded code and an imported database have no folders of ours */}
           {r.provider !== 'import' && <RepositoryFolders repository={r} className="flex @2xl:hidden" />}
