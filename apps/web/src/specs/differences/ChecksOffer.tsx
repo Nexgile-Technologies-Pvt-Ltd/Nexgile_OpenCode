@@ -210,7 +210,7 @@ const CHECK_KEYS = { pulls: ['specs.differences.offer.pulls', 'specs.differences
 function Check({ id, name, isOn, isOnAlready, month, onChange, t }: { id: string; name: 'pulls' | 'merges'; isOn: boolean; isOnAlready: boolean; month: number | null; onChange(isOn: boolean): void; t: T }) {
   return (
     <div className="flex min-w-0 items-start gap-2.5">
-      <input id={id} type="checkbox" checked={isOn} disabled={isOnAlready} onChange={(event) => onChange(event.target.checked)} aria-describedby={`${id}-says`} className="mt-0.5 size-4 shrink-0 pointer-coarse:size-5" data-checks-choose={name} />
+      <input id={id} type="checkbox" checked={isOn} disabled={isOnAlready} onChange={(event) => onChange(event.target.checked)} aria-describedby={`${id}-says`} className="mt-0.5 size-4 shrink-0 accent-accent-solid pointer-coarse:size-5" data-checks-choose={name} />
       <div className="flex min-w-0 flex-col">
         <label htmlFor={id} className="min-w-0 font-medium wrap-anywhere">{t(CHECK_KEYS[name][0])}</label>
         <span id={`${id}-says`} className="min-w-0 text-foreground/75 wrap-anywhere">
