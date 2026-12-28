@@ -94,9 +94,12 @@ export function DesignLists({ orgSlug, projectKey, orgId, items, client }: { org
       )}
     </section>
   )
+  // MAP-4: a project may have features without having a design of one
+  const ofFeatures = items.filter(d => d.scope === 'feature')
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
       {FIXED_SCOPES.map(scope => group(scope, t(SCOPE_KEYS[scope]), items.filter(d => d.scope === scope), { 'data-design-scope': scope }))}
+      {ofFeatures.length > 0 && group('feature', t('specs.designMap.tree.features'), ofFeatures, { 'data-design-scope': 'feature' })}
       {categoryGroups(items).map(g => group(`category-${g.id ?? 'none'}`, g.id === null ? t('specs.designDocs.page.noCategory') : (g.name ?? ''), g.docs, { 'data-design-scope': 'category', 'data-design-category-group': g.name ?? '' }))}
       <DecisionLog orgSlug={orgSlug} projectKey={projectKey} items={items.filter(d => d.scope === 'decision')} />
     </div>

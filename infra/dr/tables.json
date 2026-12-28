@@ -1058,6 +1058,9 @@
   "spec_design_files": {
     "optional": true
   },
+  "spec_design_updates": {
+    "optional": true
+  },
   "spec_doc_clients": {
     "optional": true
   },

@@ -23,6 +23,7 @@
  *   A job that was made is `started`; its own status says the rest (the changes list, features.ts).
  * - IMP-3: with `specs.rule_states` on, the finish makes the spec's changes of rules land that its features say already
  *   (`finishRuleChanges`), and a reopened spec takes its landings back (`reopenRuleChanges`; feature-rules.ts).
+ * - MAP-4: the design of the spec goes on into the designs of its features and of the parts it touches (feature-designs/finish.ts).
  * - Nothing here changes a document: the agent's answer becomes suggestions of source `agent` that a person accepts or
  *   rejects. Payloads, log lines and link rows hold ids, numbers and codes only.
  */
@@ -35,6 +36,7 @@ import { onSpecsActivity, type SpecsActivityEntry } from './activity.ts'
 import { FEATURE_UPDATE_KIND, registerFeatureUpdateKind } from './agent-jobs/kinds/feature-update.ts'
 import { DAILY_COST_LIMIT_KEY } from './agent-jobs/limits.ts'
 import { createAgentJobWith, type AgentJobsEnv } from './agent-jobs/service.ts'
+import { queueDesignUpdates } from './feature-designs/finish.ts'
 import { finishRuleChanges, reopenRuleChanges } from './feature-rules.ts'
 import { IS_ITS_RETIREMENT } from './retirement/store.ts'
 
@@ -112,8 +114,8 @@ interface SpecFinishRow {
   createdBy: string | null
 }
 
-/** What `noteSpecProgress` found: the spec just finished (its number, the features queued), was reopened, or neither. */
-export type FinishOutcome = { kind: 'finished'; finish: number; features: number } | { kind: 'reopened' } | { kind: 'unchanged' }
+/** What `noteSpecProgress` found: the spec just finished (its number, the features and the designs queued), was reopened, or neither. */
+export type FinishOutcome = { kind: 'finished'; finish: number; features: number; designs: number } | { kind: 'reopened' } | { kind: 'unchanged' }
 
 /**
  * Work out, under the spec's row lock, whether the spec is finished now, and record the change: a new finish gets the
@@ -159,7 +161,8 @@ export async function noteSpecProgress(tx: OrgTx, specId: string, by: string | n
       tx,
     )
   }
-  return { kind: 'finished', finish, features: links.length }
+  const designs = await queueDesignUpdates(tx, IN_TX, spec, finish, requestedBy, at)
+  return { kind: 'finished', finish, features: links.length, designs }
 }
 
 /** The subscriber: the spec of an activity row (none for a work item without a spec) is looked at again. */
@@ -179,6 +182,7 @@ export async function onFinishActivity(env: Pick<FeatureUpdatesEnv, 'db' | 'logg
       spec_id: specId,
       finish: outcome.finish,
       features: outcome.features,
+      designs: outcome.designs,
     })
   }
   return outcome
@@ -195,7 +199,7 @@ interface UpdatePayload {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-function payloadOf(p: Record<string, unknown>): UpdatePayload | null {
+export function payloadOf(p: Record<string, unknown>): UpdatePayload | null {
   const { specId, documentId, finish, requestedBy } = p
   if (typeof specId !== 'string' || !UUID.test(specId) || typeof documentId !== 'string' || !UUID.test(documentId)) return null
   if (typeof finish !== 'number' || !Number.isInteger(finish) || finish < 1) return null
@@ -314,6 +318,8 @@ export async function runFeatureUpdate(env: FeatureUpdatesEnv, orgId: string, ra
 // ── wiring ──────────────────────────────────────────────────────────────────
 
 let active: FeatureUpdatesEnv | null = null
+/** The environment of this process, also for the updates of designs (MAP-4). */
+export const featureUpdatesEnv = (): FeatureUpdatesEnv | null => active
 
 /**
  * Registers the agent job kind and the `features.finish` subscriber (API and worker roles: both record the activity
@@ -332,7 +338,7 @@ export function startFeatureUpdates(env: FeatureUpdatesEnv): () => void {
 }
 
 /** The worker's `specs.feature_update` (one feature's update of one finish). */
-export function registerFeatureUpdateJobs(registry: JobRegistry, envOf: () => FeatureUpdatesEnv | null = () => active): void {
+export function registerFeatureUpdateJobs(registry: JobRegistry, envOf: () => FeatureUpdatesEnv | null = featureUpdatesEnv): void {
   if (registry.has(FEATURE_UPDATE_JOB)) return
   registry.register(FEATURE_UPDATE_JOB, {
     samplePayload: { specId: '01a2273d-97a2-7000-9e62-0000000000c1', documentId: '01a2273d-97a2-7000-9e62-0000000000d2', finish: 1, requestedBy: '01a2273d-97a2-7000-9e62-0000000000e3' },

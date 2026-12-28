@@ -260,7 +260,7 @@ const PublishKind = z.enum(PUBLISH_TARGET_KINDS)
 /** DSI-6: kinds of personal data and how many of each. */
 const PersonalDataCounts = z.array(z.strictObject({ kind: z.enum(PERSONAL_DATA_KINDS), count: z.number().int().min(1) })).max(PERSONAL_DATA_KINDS.length)
 const ProjectDocKind = z.enum(['product', 'steering', 'skill', 'feature'])
-const DesignScope = z.enum(['overview', 'service', 'module', 'decision', 'category'])
+const DesignScope = z.enum(['overview', 'service', 'module', 'decision', 'category', 'feature'])
 /** DOC-5: a document template's type. */
 const TemplateType = z.enum(TEMPLATE_TYPES)
 
@@ -2898,7 +2898,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.design_document.updated': {
     targetType: 'spec_document',
-    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['name', 'title', 'scope', 'category', 'export_path', 'repository'])).min(1).max(6) }),
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['name', 'title', 'scope', 'category', 'feature', 'export_path', 'repository'])).min(1).max(7) }),
     description: "A system design document's name, title, scope, category (DOC-3), export path or repository changed (the field names only).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['title', 'scope'] },
   },

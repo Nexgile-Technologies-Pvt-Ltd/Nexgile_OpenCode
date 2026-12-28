@@ -22,8 +22,10 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { ArrowDown, ArrowUp, IndentDecrease, IndentIncrease, Pencil, Plus, Trash2, ArrowLeftRight, ChartNoAxesCombined, ClipboardCheck, Cloud, FileQuestion, Files, GitCompare, GitFork, GitMerge, History, Layers3, ListChecks, MapPin, Scale, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, IndentDecrease, IndentIncrease, Pencil, Plus, Trash2, ArrowLeftRight, ChartNoAxesCombined, ClipboardCheck, Cloud, FileQuestion, Files, GitCompare, GitFork, GitMerge, History, Layers3, ListChecks, MapPin, Scale, Workflow, type LucideIcon } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
+import { FeatureDesignsDialog } from '../feature-designs/FeatureDesignsDialog'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useMoveQuestion } from '../areas/PartReaders'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -64,6 +66,8 @@ export interface FeatureListProps {
   onFilter(filter: string): void
   onSelect(feature: FeatureTreeNode | null): void
   onNew(): void
+  /** MAP-4: how the features work inside; absent on the screens of before. */
+  onDesigns?: (() => void) | undefined
   onRename(feature: FeatureTreeNode): void
   onDelete(feature: FeatureTreeNode): void
   onMoveButton(arrow: (typeof MOVE_BUTTONS)[number]['arrow']): void
@@ -75,7 +79,7 @@ export interface FeatureListProps {
 
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
 export function FeatureList(props: FeatureListProps) {
-  const { orgSlug, projectKey, state, now, view, filter, selected, mayCreate, mayEdit, mayDelete, request, onView, onFilter, onSelect, onNew, onRename, onDelete, onMoveButton, onMove, askMove, onRetry } = props
+  const { orgSlug, projectKey, state, now, view, filter, selected, mayCreate, mayEdit, mayDelete, request, onView, onFilter, onSelect, onNew, onDesigns, onRename, onDelete, onMoveButton, onMove, askMove, onRetry } = props
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.features.page.loading')} />
@@ -108,7 +112,15 @@ export function FeatureList(props: FeatureListProps) {
     <div className="flex flex-col gap-4" data-features-list={nodes.length}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 flex-1 basis-80 text-label-sm text-muted-foreground">{t('specs.features.page.intro')}</p>
-        {newButton}
+        <div className="flex flex-wrap items-center gap-2">
+          {onDesigns && (
+            <SecondaryButton className="gap-2" onClick={onDesigns} data-feature-designs-open="">
+              <Workflow aria-hidden="true" className="size-4" />
+              {t('specs.featureDesigns.dialog.title')}
+            </SecondaryButton>
+          )}
+          {newButton}
+        </div>
       </div>
       {full && mayCreate && <p className="text-label-sm text-foreground/70" data-features-full="">{t('specs.features.errors.tooManyFeatures', { max: formatNumber(SPEC_FEATURE_LIMITS.perProject, { locale }) })}</p>}
       <FeatureTreeControls view={view} filter={filter} onView={onView} onFilter={onFilter} />
@@ -194,6 +206,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const { t, i18n } = useTranslation()
   const { state, reload, move } = useFeatureTree(client, org.orgId, project.id)
   const { ask, question } = useMoveQuestion(client, org.orgId, project)
+  const newScreens = useNewScreens()
   const parityOn = useFlag('specs.parity', org.orgId)
   const cutoverOn = useFlag('specs.cutover', org.orgId)
   const mergeOn = useFlag('specs.product_merge', org.orgId)
@@ -211,7 +224,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const [query, setQuery] = useState(() => (typeof window === 'undefined' ? { view: 'tree' as FeatureView, filter: '' } : readTreeQuery(window.location.search)))
   const [selected, setSelected] = useState<FeatureTreeNode | null>(null)
   const [request, setRequest] = useState<{ plan: MovePlan; seq: number } | null>(null)
-  const [dialog, setDialog] = useState<{ kind: 'new' } | { kind: 'rename' | 'delete'; feature: FeatureTreeNode } | null>(null)
+  const [dialog, setDialog] = useState<{ kind: 'new' | 'designs' } | { kind: 'rename' | 'delete'; feature: FeatureTreeNode } | null>(null)
   // After a delete, Delete is off once nothing is selected: the focus goes to the tree (or New feature when none is
   // left) once the tree no longer shows the deleted feature. Not when this page's own reload answers: the delete's
   // project event starts another, which replaces that answer, and the old rows were still there to take the focus
@@ -273,6 +286,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
           onFilter={(filter) => setQuery((q) => ({ ...q, filter }))}
           onSelect={setSelected}
           onNew={() => setDialog({ kind: 'new' })}
+          onDesigns={newScreens ? () => setDialog({ kind: 'designs' }) : undefined}
           onRename={(feature) => setDialog({ kind: 'rename', feature })}
           onDelete={(feature) => setDialog({ kind: 'delete', feature })}
           onMoveButton={(arrow) => {
@@ -295,6 +309,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
         </ul>
       )}
       {question}
+      {dialog?.kind === 'designs' && <FeatureDesignsDialog client={client} orgId={org.orgId} orgSlug={org.slug} project={project} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'new' && (
         <NewFeatureDialog
           orgId={org.orgId}

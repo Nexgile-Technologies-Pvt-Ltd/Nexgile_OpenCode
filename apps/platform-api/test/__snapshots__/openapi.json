@@ -28678,7 +28678,8 @@
                                   "service",
                                   "module",
                                   "decision",
-                                  "category"
+                                  "category",
+                                  "feature"
                                 ]
                               },
                               {
@@ -28837,7 +28838,8 @@
                                         "service",
                                         "module",
                                         "decision",
-                                        "category"
+                                        "category",
+                                        "feature"
                                       ]
                                     },
                                     {
@@ -29043,7 +29045,8 @@
                                       "service",
                                       "module",
                                       "decision",
-                                      "category"
+                                      "category",
+                                      "feature"
                                     ]
                                   },
                                   {
@@ -29235,7 +29238,8 @@
                                       "service",
                                       "module",
                                       "decision",
-                                      "category"
+                                      "category",
+                                      "feature"
                                     ]
                                   },
                                   {
@@ -29321,7 +29325,8 @@
                                   "service",
                                   "module",
                                   "decision",
-                                  "category"
+                                  "category",
+                                  "feature"
                                 ]
                               },
                               {

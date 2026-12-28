@@ -63,9 +63,9 @@ const Boxes = z.array(BoxId).max(DESIGN_MAP_LIMITS.boxes)
 export const DesignMapDocument = z.strictObject({
   id: Id,
   title: z.string().max(200),
-  /** The scope of a design of the system; null for the design of a feature. */
+  /** The scope of a design of the project; null for the design of a spec. */
   scope: DesignScopeSchema.nullable(),
-  /** The name of a design of the system; null for the design of a feature, whose spec is `spec`. */
+  /** The name of a design of the project; null for the design of a spec, whose slug is `spec`. */
   name: z.string().max(64).nullable(),
   spec: z.string().max(64).nullable(),
 })
@@ -144,7 +144,7 @@ export const DesignMap = z.strictObject({
   arrows: z.array(DesignMapArrow).max(DESIGN_MAP_LIMITS.arrows),
   decisions: z.array(DesignMapDecision).max(DESIGN_MAP_LIMITS.entries),
   marks: z.array(DesignMapMark).max(DESIGN_MAP_LIMITS.entries),
-  /** The designs of features that name a box of this level; on the system's, every one. */
+  /** The designs of features, then those of specs, that name a box of this level; on the system's, every one. Without the finished specs that the designs of their features have taken in. */
   features: z.array(DesignMapFeature).max(DESIGN_MAP_LIMITS.entries),
   /** Designs of the project's own categories; on the system's level only. */
   others: z.array(DesignMapDocument).max(DESIGN_MAP_LIMITS.entries),

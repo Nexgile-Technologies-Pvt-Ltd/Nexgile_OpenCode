@@ -828,6 +828,26 @@ Tests: `packages/spec-model/src/__tests__/features.test.ts` (the prompt), `src/s
 off, a feature or spec deleted or reopened before the job, another job running, a link made after the finish, the
 create route per role and other organisation).
 
+**A finished spec updates designs (MAP-4, `src/specs/feature-designs/`, migrations `0483_feature_designs.sql` and `0484_feature_design_indexes.sql`;
+[docs/specs/features.md](../../docs/specs/features.md#how-a-feature-works-inside)).**
+
+- **The document.** A `system_design` document of the scope `feature` names its feature (`featureId`, `design_feature_id`); a feature has one live
+  design (409 `conflict`, `details.reason: 'feature_has_design'`).
+- **The finish.** In the same transaction as the updates above, a spec whose design somebody wrote queues one `specs.design_update` job for the
+  design of each of its live features and for the design of each part or piece that its own design names (at most 10). The job keeps the rules, the reasons and
+  the switches of `specs.feature_update`; its state is in `spec_design_updates`, one row for each spec and design.
+- **The agent job** `design_update` reads the design and every finished spec that is not in it (the newest 20), and answers the whole document with a
+  second block of reasons. The block diff makes suggestions whose note names the spec, why, and what stood there; a passage that tells of the change is
+  left out and counted as skipped. Pending suggestions of an earlier run are withdrawn with the answer of the newer one.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/feature-designs?featureId=` | `specs.featureDesigns.list` (each live feature with its design, its `state`, the finished specs that are not in it and why) | `specs.document.read` |
+| `POST /spec-projects/:projectId/feature-designs` `{ featureIds }` (1 to 20) | `specs.featureDesigns.write` (202 `{ items: [{ featureId, documentId, jobId, reason }] }`; a feature that a job works on already answers that job) | `specs.document.edit` |
+
+Tests: `packages/spec-model/src/__tests__/feature-design.test.ts` (the prompt, the notes, what tells of a change),
+`src/specs/feature-designs/__tests__/feature-designs.integration.ts`.
+
 **In a repository and in the web app (DOC-1.3).**
 
 - **Repository.** SPC-13's export writes each feature to `.nexgile/features/<name>.md` (`featureFilePath` of
@@ -1847,8 +1867,8 @@ all under `/api/v1/orgs/:orgId`):
 
 | Method and path | Route id | Action |
 |---|---|---|
-| `POST /spec-projects/:projectId/documents` `{ kind: 'system_design', name, title, scope, categoryId?, exportPath?, repositoryId? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
-| `PATCH /documents/:documentId` `{ title?, name?, scope?, categoryId?, exportPath?, repositoryId? }` | `specs.projectDocs.update` | `specs.document.edit` |
+| `POST /spec-projects/:projectId/documents` `{ kind: 'system_design', name, title, scope, categoryId?, featureId?, exportPath?, repositoryId? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
+| `PATCH /documents/:documentId` `{ title?, name?, scope?, categoryId?, featureId?, exportPath?, repositoryId? }` | `specs.projectDocs.update` | `specs.document.edit` |
 | `GET /spec-projects/:projectId/design-documents?scope=` | `specs.designDocs.list` (with each document's link counts, and RPO-1's `missingHere` when other repositories may hold links missing here) | `specs.document.read` |
 | `GET /documents/:documentId/links` | `specs.designDocs.links` (the document's links with their status, its last check, and `filePath`: its file in the repository, which the web app's links are relative to) | `specs.document.read` |
 | `GET /documents/:documentId/backlinks` | `specs.designDocs.backlinks` (the documents whose links point at it) | `specs.document.read` |

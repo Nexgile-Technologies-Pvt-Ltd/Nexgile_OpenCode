@@ -1122,6 +1122,10 @@
  * OLD-3 (2026-12-28): rules checked against their code (two routes, the marks beside a rule and what a person decides) come after the
  * folders of Studio's agents, the locks of a project and the themes' verdicts: 1,283,999 bytes minified, 6,047 past 1,248 KB, and
  * 305,917 gzip. Both plans (#1848, #1959) go on, so the budget is now 1,312 KB minified and 316 KB gzip.
+ *
+ * MAP-4 (2026-12-28): one lasting design for each feature (two routes and the state of each design), which the pages of features and
+ * designs read, comes after the programs that try a Studio package and the uses of a skill: 1,344,058 bytes minified, 570 past 1,312 KB,
+ * and 320,698 gzip. Both plans still go on, so the budget is now 1,376 KB minified and 332 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1137,7 +1141,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 1312 * 1024, gzipBytes: 316 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 1376 * 1024, gzipBytes: 332 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

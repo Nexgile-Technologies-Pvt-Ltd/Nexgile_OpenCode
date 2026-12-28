@@ -169,6 +169,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   // RVW-5: the agent writes a question with answers for each finding of a review
   review_questions: 'specs.agent.panel.kindReviewQuestions',
   comment_checks: 'specs.agent.panel.kindCommentChecks',
+  // MAP-4: the design of a feature follows a finished spec
+  design_update: 'specs.agent.panel.kindDesignUpdate',
 }
 
 export function isActive(job: Pick<AgentJob, 'status'> | null): boolean {

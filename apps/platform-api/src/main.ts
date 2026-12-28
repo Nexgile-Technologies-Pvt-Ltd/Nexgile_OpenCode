@@ -165,12 +165,14 @@ import { codeOwnersOn } from './specs/code-owners/files.ts'
 import { readOwnersAfterPush } from './specs/code-owners/pushes.ts'
 import { startCodeOwners } from './specs/code-owners/service.ts'
 import { startCommentChecks } from './specs/comment-checks/env.ts'
+import { startFeatureDesigns } from './specs/feature-designs/env.ts'
+import { registerDesignUpdateJobs } from './specs/feature-designs/updates.ts'
 import { startReviewWalks } from './specs/review-walk/env.ts'
 import { startSecondLooks } from './specs/second-look/env.ts'
 import { expertInterviewsEnv } from './specs/expert-interviews/env.ts'
 import { startExpertInterviews } from './specs/expert-interviews/service.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
-import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
+import { featureUpdatesEnv, registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
 import { apiLookEnv, registerApiCallerJobs } from './specs/api-callers/index.ts'
 import { IMPACT_FLAG, impactEnv, registerImpactJobs, registerImpactPushes, registerImpactPushJobs } from './specs/impact/index.ts'
 import { overlapsEnv, startOverlaps } from './specs/overlaps/index.ts'
@@ -713,6 +715,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // the subscriber's job in the change's transaction; the worker runs it and the updates)
     const stopFeatureUpdates = startFeatureUpdates({ db, logger, flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx), jobs: configuredAgentJobsEnv, now: deps.now })
     deps.lifecycle.onShutdown('specs.feature_updates', async () => stopFeatureUpdates())
+    // MAP-4: the agent brings the designs of features, parts and pieces up to date with finished specs
+    const stopFeatureDesigns = startFeatureDesigns()
+    deps.lifecycle.onShutdown('specs.feature_designs', async () => stopFeatureDesigns())
     // FDB-1: what a feedback theme is, again when something it hangs on changes (both roles enqueue the subscriber's job in
     // the change's transaction)
     const verdicts = verdictEnvOf(deps)
@@ -885,6 +890,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRulePointsJob(registry, () => ({ db: deps.db, logger: deps.logger, points: openPointsEnv(deps), ruleTests: testsJobEnv(deps).ruleTests }))
     // DOC-1.2: specs.feature_update (one feature's update of one finish of a spec)
     registerFeatureUpdateJobs(registry)
+    // MAP-4: specs.design_update (one design's update of one finish of a spec)
+    registerDesignUpdateJobs(registry, featureUpdatesEnv)
     // IMP-5: an urgent fix's pull request and draft, the daily look at open ones, and the reminders of owed specs
     registerUrgentFixJobs(registry, () => urgentFixesEnv(deps))
     registerRequestReminders(registry, () => requestRemindersEnv(deps))

@@ -263,6 +263,19 @@ web app words it):
 | `job_running` | Another agent job on the feature still ran after six tries (about ten minutes). | Start one from the API once it ends. |
 | `no_person` | Nobody could be named for the job (the person and the spec's author left). | Update the feature by hand. |
 
+### Designs when a spec is finished
+
+When the finished spec has a design that somebody wrote, a job of the kind `design_update` runs for the design of each of those features, and for the
+design of each part or piece of the system that the spec's design names (MAP-4, [features.md](features.md#how-a-feature-works-inside)). It reads the
+design, the feature's document and every finished spec that is not in the design yet, and proposes the changes as suggestions, each with a note that
+names the spec, the reason and what stood there before.
+
+- It follows the rules above: once per finish, for the same person, under the same limits and switches, and it waits for another job on the design.
+- Suggestions of an earlier `design_update` that still wait are withdrawn when a newer one has its answer: the newer one read their specs too.
+- `POST …/spec-projects/:projectId/feature-designs` with `{ "featureIds": [...] }` starts one for up to 20 features, also the first text of a feature that has
+  no design. `POST …/agent-jobs` does not take this kind.
+- `GET …/spec-projects/:projectId/feature-designs` says of each feature how new its design is and, for a spec that is not in it, the reason from the table above.
+
 ## Suggest themes
 
 **Suggest themes** is at the top of a project's feedback inbox, for Editors, Admins and Owners (SAG-05). The agent

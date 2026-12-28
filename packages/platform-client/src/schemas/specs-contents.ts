@@ -193,7 +193,13 @@ export const TreeSpec = z.strictObject({
 })
 export type TreeSpec = z.infer<typeof TreeSpec>
 
-export const TreeDocument = WithParts.extend({ kind: z.enum(CONTENTS_DOCUMENTS), name: z.string().max(64), title: z.string().max(200) })
+export const TreeDocument = WithParts.extend({
+  kind: z.enum(CONTENTS_DOCUMENTS),
+  name: z.string().max(64),
+  title: z.string().max(200),
+  /** MAP-4: the feature that this is the design of; absent for every other document. */
+  featureId: Id.optional(),
+})
 export type TreeDocument = z.infer<typeof TreeDocument>
 
 export const TreeFeature = WithParts.extend({

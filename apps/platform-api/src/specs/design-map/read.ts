@@ -11,6 +11,7 @@ import { DESIGN_MAP_LIMITS, DESIGN_REGISTRY_LIMITS } from '@nexgile/platform-cli
 import { parseItemMention } from '@nexgile/spec-editor/mentions'
 import { decisionFieldsOf } from '@nexgile/spec-model/project-docs'
 import { documentRepositorySql, linkFilePathSql, linkFileRepositorySql } from '../design-docs/link-repository.ts'
+import { specsTakenIn } from '../feature-designs/store.ts'
 import { placesAround, warnedOf } from '../open-points/warned.ts'
 import type { MapBlock, MapDocument, MapInput, MapLink, MapPoint } from './build.ts'
 import { designFactsOf, type DesignFacts } from './facts.ts'
@@ -31,6 +32,7 @@ interface DocumentRow {
   title: string
   scope: DesignScopeName | null
   name: string | null
+  specId: string | null
   spec: string | null
   feature: string | null
   createdAt: Date
@@ -38,14 +40,15 @@ interface DocumentRow {
   repositoryId: string | null
 }
 
-/** The live designs of the system, the oldest first, then those of the project's specs that say something. */
+/** The live designs of the project, the oldest first, without those of features that the product no longer has; then those of its specs that say something. */
 async function documentsOf(tx: OrgTx, projectId: string): Promise<DocumentRow[]> {
   return tx.named('specs.design_map.documents')<DocumentRow>`
-    select d.id, left(d.title, 200) as title, d.design_scope as scope, d.name, s.slug as spec, left(s.title, 200) as feature, d.created_at as "createdAt",
+    select d.id, left(d.title, 200) as title, d.design_scope as scope, d.name, s.id as "specId", s.slug as spec, left(coalesce(s.title, f.title), 200) as feature, d.created_at as "createdAt",
            case when d.design_scope in ('overview', 'service', 'module', 'decision') then left(d.markdown, ${TEXT_CHARS}) end as text,
            ${documentRepositorySql(tx)} as "repositoryId"
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.retired_at is null and d.code_release_id is null
+    left join spec_documents f on f.org_id = d.org_id and f.id = d.design_feature_id and f.deleted_at is null
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.retired_at is null and d.code_release_id is null and f.retired_at is null
       and (d.kind = 'system_design' or (d.kind = 'design' and s.id is not null and s.deleted_at is null and d.size_bytes > 0))
     order by (d.spec_id is not null), d.created_at, d.id
     limit ${2 * DESIGN_MAP_LIMITS.entries}`
@@ -101,7 +104,10 @@ const pointsOf = async (tx: OrgTx, projectId: string): Promise<MapPoint[]> => {
 }
 
 export async function readMap(tx: OrgTx, projectId: string, options: MapOptions): Promise<MapInput> {
-  const rows = await documentsOf(tx, projectId)
+  const all = await documentsOf(tx, projectId)
+  // MAP-4: a finished change stands in the lasting design of its feature
+  const takenIn = all.some((d) => d.scope === 'feature') ? await specsTakenIn(tx, projectId) : new Set()
+  const rows = all.filter((d) => d.specId === null || !takenIn.has(d.specId))
   if (rows.length === 0) return { documents: [], blocks: [], links: [], points: options.oddities ? await pointsOf(tx, projectId) : [] }
   const ids = rows.map((r) => r.id)
   const blocks = await blocksOf(tx, projectId, ids, options.integrations)
@@ -112,7 +118,7 @@ export async function readMap(tx: OrgTx, projectId: string, options: MapOptions)
   const nameOf = new Map(repositories.map((r) => [r.id, r.name]))
   const repositoryName = (id: string | null) => (id === null ? null : (nameOf.get(id) ?? null))
   return {
-    documents: rows.map(({ text, repositoryId, ...d }): MapDocument => ({
+    documents: rows.map(({ text, repositoryId, specId: _, ...d }): MapDocument => ({
       ...d,
       facts: text === null || d.scope === 'decision' ? NO_FACTS : designFactsOf(text),
       ...(d.scope === 'decision' && text !== null ? decisionFieldsOf(text) : { status: null, date: null }),

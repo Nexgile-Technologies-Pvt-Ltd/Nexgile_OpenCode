@@ -85,7 +85,7 @@ export async function retiredWith(tx: OrgTx, documentId: string): Promise<{ at: 
 }
 
 /** Whether the spec `specId` is the one that retires the feature `documentId`: its text stays what the feature was. */
-export const IS_ITS_RETIREMENT = (tx: OrgTx, documentId: SqlFragment, specId: string): SqlFragment => tx.fragment`
+export const IS_ITS_RETIREMENT = (tx: OrgTx, documentId: SqlFragment, specId: string | SqlFragment): SqlFragment => tx.fragment`
   exists (select 1 from feature_retirements t where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.spec_id = ${specId} and t.state in ('waiting', 'approved', 'retired'))`
 
 export interface RetiredFeatureRow {

@@ -394,6 +394,9 @@ export const SPEC_AGENT_GUESS_TEXT_MAX_CHARS = 1_000;
 /** GRN-6.2: the tag of the answer's guesses block. */
 export const SPEC_AGENT_GUESSES_LANGUAGE = 'guesses';
 
+/** MAP-4: the tag of the block that says from which spec each change of a design is (feature-design.ts). */
+export const DESIGN_REASONS_LANGUAGE = 'reasons';
+
 /** GRN-6.2: a place where the agent had to guess: the words of its document, and what it assumed. */
 export interface SpecAgentGuess {
   quote: string;
@@ -1286,7 +1289,7 @@ const isDocumentTag = (tag: string) => /^(markdown|md)$/i.test(tag);
 
 /** The tags of the blocks an answer has after its document: a block with one of them ends the document before it. */
 const isAnswerTag = (tag: string) =>
-  [RULE_CHANGES_LANGUAGE, SPEC_AGENT_ASSUMPTIONS_LANGUAGE, SPEC_AGENT_GUESSES_LANGUAGE, SPEC_AGENT_NAMED_SOURCES_LANGUAGE, SPEC_AGENT_OPEN_POINTS_LANGUAGE].includes(tag.toLowerCase());
+  [RULE_CHANGES_LANGUAGE, DESIGN_REASONS_LANGUAGE, SPEC_AGENT_ASSUMPTIONS_LANGUAGE, SPEC_AGENT_GUESSES_LANGUAGE, SPEC_AGENT_NAMED_SOURCES_LANGUAGE, SPEC_AGENT_OPEN_POINTS_LANGUAGE].includes(tag.toLowerCase());
 
 /** The line that closes the block opened with `fence` before line `from`, with CommonMark's rules; -1 when none does. */
 function closingLine(lines: readonly string[], from: number, fence: string): number {
@@ -1400,7 +1403,7 @@ export function explainSpecAgentDocumentReply(text: string): SpecAgentReplyParse
  * The body of the last top-level fenced code block whose tag (the first word of its info string) passes `test`; a block
  * never closed ends the search. Null when there is none.
  */
-function lastFencedBlock(text: string, test: (tag: string) => boolean): string | null {
+export function lastFencedBlock(text: string, test: (tag: string) => boolean): string | null {
   return replyBlocks(text).blocks.findLast((block) => test(block.tag))?.body ?? null;
 }
 

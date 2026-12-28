@@ -158,7 +158,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
   const { tree, items } = state
   const { folders } = tree.tree
   const place = useMemo(() => ({ orgSlug, projectKey: project.key }), [orgSlug, project.key])
-  const featuresTitle = t('specs.features.navigator.title')
+  const featuresTitle = t(half === 'designs' ? 'specs.designMap.tree.features' : 'specs.features.navigator.title')
   const nodes = useMemo(() => treeNodes(place, tree, items, half, featuresTitle), [place, tree, items, half, featuresTitle])
   const open = useMemo(() => openAt(place, nodes, path), [place, nodes, path])
 
@@ -241,7 +241,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
   }
   const mayMoveFeatures = mayChangeFeatures(project)
   const mayMove = (row: TreeRow) => isMovable(row) && (row.node.kind === 'feature' ? mayMoveFeatures : tree.mayEdit)
-  const partsOf = (all: readonly TreeRow[]) => all.filter((r) => r.folder || r.item)
+  const partsOf = (all: readonly TreeRow[]) => all.filter((r) => isMovable(r) && (r.folder || r.item))
   const onArrow = (row: TreeRow, arrow: TreeArrow) => {
     if (row.node.kind === 'feature') {
       const visible = isFiltered ? new Set(rows.flatMap((r) => (r.node.kind === 'feature' ? [r.node.feature.id] : []))) : null
@@ -261,7 +261,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
       const plan = dropMove(features, id, target.node.feature.id, zone)
       return { zone, refused: plan.ok ? null : (refusalText(t, plan.reason, dragged.node.title) ?? ''), run: () => void moveFeature(plan) }
     }
-    if (!target.folder && !target.item) return null
+    if (!isMovable(target) || (!target.folder && !target.item)) return null
     const entries = [entryOf(dragged)]
     const zone = target === over ? zoneAt(target, entries, share, 1) : 'after'
     const to = dropOn(folders, items, entries, target, zone)
@@ -304,7 +304,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
     const item: ChangeableItem = spec ? { of: 'spec', id: spec.id, title: spec.title } : { of: 'document', id: document!.id, title: document!.title, name: document!.name }
     return [
       ...(mayRename ? [{ id: 'rename', label: t('specs.tree.row.rename'), icon: Pencil, run: () => onDialog({ is: 'rename', item, row }) }] : []),
-      ...(tree.mayEdit
+      ...(tree.mayEdit && !node.isFixed
         ? [
             { id: 'move', label: t('specs.contents.row.move'), icon: FolderInput, run: () => onDialog({ is: 'move', row }) },
             ...(row.number === '' ? [] : [{ id: 'takeOut', label: t('specs.contents.row.takeOut'), icon: FolderMinus, run: () => tryMove({ ok: true, body: { entries: [entryOf(row)], to: null } }) }, ...steps(false)]),

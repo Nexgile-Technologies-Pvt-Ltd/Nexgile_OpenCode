@@ -1890,6 +1890,13 @@ The base tables:
 - `0482_difference_checks_asked.sql` (DFT-6, [drift-checks.md](../specs/drift-checks.md)) adds `checks_asked_at` to
   `spec_project_repositories`: when a person last answered the offer to be told of differences while the repository was connected, so that the
   offer comes once for each repository. Expand only.
+- `0483_feature_designs.sql` (MAP-4, [features.md](../specs/features.md#how-a-feature-works-inside)) gives each feature one lasting design:
+  `spec_documents.design_scope` may be `feature`, and `design_feature_id` says which feature (one live design each; null again when
+  the feature is deleted for good). `spec_design_updates` holds what the finish of a spec did to a design: queued, started as an
+  agent job, or not updated and why; it goes with the spec and the design. `area_tree` and `area_limit` of `spec_documents` count a
+  feature's design to the parts of a project that have the feature. Expand only.
+- `0484_feature_design_indexes.sql` builds the two indexes of `design_feature_id` concurrently: one live design for each feature, and the
+  foreign key's.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

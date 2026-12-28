@@ -862,6 +862,9 @@ describe('AGT-2.2: the proposal tools', () => {
       expect(messageOf(taken)).toStartWith(`name: the project has a feature named "${existing}" already.`)
       expect(codeOf(await call(c, 'propose_document', { type: 'feature', title: '***', markdown: '## A', summary: 's' }))).toBe('invalid_input')
       expect(codeOf(await call(c, 'propose_document', { type: 'feature', title: 'x', name: 'Not A Name', markdown: '## A', summary: 's' }))).toBe('invalid_input')
+      // MAP-4: the design of a feature is made on that feature's page; a card for it could never be created
+      const designOfFeature = await call(c, 'propose_document', { type: 'system_design', scope: 'feature', title: 'Basket inside', markdown: '## A', summary: 's' })
+      expect([codeOf(designOfFeature), messageOf(designOfFeature)]).toEqual(['invalid_input', expect.stringContaining('scope')])
     })
     const stored = await proposalsOf(turn.messageId)
     expect(stored.map((p) => [p.documentType, p.name, p.specType, p.flow, p.scope])).toEqual([

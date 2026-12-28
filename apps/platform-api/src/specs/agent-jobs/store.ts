@@ -139,7 +139,7 @@ export const readerOfJob = (job: Pick<AgentJobRow, 'requestedBy'>): FileReader =
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
-const READ_ELSEWHERE: ReadonlySet<unknown> = new Set(['explain_rule', 'feature_second_look', 'skill_try', 'review_questions', 'difference_changes', 'comment_checks'])
+const READ_ELSEWHERE: ReadonlySet<unknown> = new Set(['explain_rule', 'feature_second_look', 'skill_try', 'review_questions', 'difference_changes', 'comment_checks', 'design_update'])
 
 /**
  * A report as the job routes answer it. What an `explain_rule` (DBR-3.2) or a `feature_second_look` job (RUL-6) read stays
@@ -147,7 +147,7 @@ const READ_ELSEWHERE: ReadonlySet<unknown> = new Set(['explain_rule', 'feature_s
  * those who decide about the proposal read it, while the chat with the question is shared. Which comments a `review_questions`
  * job (RVW-5) read is said by its walk, and which ones a `comment_checks` job (RVW-6) looks at by their threads. And what a
  * `difference_changes` job (DFT-4) would change is about documents and tests, which the page of its difference shows to
- * whoever may read those.
+ * whoever may read those. The specs that a `design_update` job (MAP-4) read are named by the notes of its suggestions.
  */
 function reportJson(result: Record<string, unknown> | null): Record<string, unknown> | null {
   if (!result || !READ_ELSEWHERE.has(result.kind)) return result

@@ -407,6 +407,7 @@ describe('bun run db:migrate', () => {
       'spec_design_categories',
       'spec_design_components',
       'spec_design_files',
+      'spec_design_updates',
       'spec_doc_clients',
       'spec_document_files',
       'spec_document_link_checks',

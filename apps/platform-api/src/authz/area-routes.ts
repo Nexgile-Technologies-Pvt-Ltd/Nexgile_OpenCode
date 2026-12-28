@@ -51,6 +51,7 @@ const ROUTES = [
   'specs.features.tree',
   'specs.features.ofSpec',
   'specs.features.changes',
+  'specs.featureDesigns.list',
   'specs.projectDocs.list',
   'specs.contracts.list',
   'specs.document.get',

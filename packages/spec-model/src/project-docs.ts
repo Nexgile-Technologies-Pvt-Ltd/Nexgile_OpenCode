@@ -166,12 +166,13 @@ export const MAX_DESIGN_DOCS_PER_PROJECT = 200;
 
 /**
  * What a system design document describes: the whole system, one service, one module inside a service, one decision
- * (DOC-3: the project's decision log), or a category the project added (DOC-3: a name and a starting text, such as
- * "Integrations"; the document's `design_category_id` says which).
+ * (DOC-3: the project's decision log), a category the project added (DOC-3: a name and a starting text, such as
+ * "Integrations"; the document's `design_category_id` says which), or how one feature works inside (MAP-4: the document's
+ * `design_feature_id` says which feature; a feature has at most one).
  */
-export type DesignScope = 'overview' | 'service' | 'module' | 'decision' | 'category';
+export type DesignScope = 'overview' | 'service' | 'module' | 'decision' | 'category' | 'feature';
 
-export const DESIGN_SCOPES: readonly DesignScope[] = ['overview', 'service', 'module', 'decision', 'category'];
+export const DESIGN_SCOPES: readonly DesignScope[] = ['overview', 'service', 'module', 'decision', 'category', 'feature'];
 
 /** The scopes with a template of their own (a category's document starts with the category's starting text). */
 export type TemplateDesignScope = Exclude<DesignScope, 'category'>;
@@ -255,6 +256,17 @@ const DESIGN_TEMPLATES: Readonly<Record<TemplateDesignScope, DesignTemplate>> = 
       { heading: 'Date', body: TODAY_PLACEHOLDER },
     ],
   },
+  // MAP-4: what stays of the designs of a feature's finished specs
+  feature: {
+    intro: '_How this feature works inside today: what it is made of, and what happens in which order. Each finished spec that changes the feature brings it up to date._',
+    sections: [
+      { heading: 'How it works', body: '_What happens from the start to the end, step by step, with the part that does each step._' },
+      { heading: 'Parts it uses', body: '_Each part and piece of the system that takes part, one a line, with a link to its design and what it does here._' },
+      { heading: 'Data', body: '_What is stored, where, in which form, and for how long._' },
+      { heading: 'When something fails', body: '_What each part does when another one is slow, away or answers nonsense._' },
+      { heading: 'Decisions', body: '_What was decided on the way that is not to be seen in the parts, each with its reason._' },
+    ],
+  },
 };
 
 /** The starting text of a scope in a language (LNG-3: German and French in `project-doc-texts.ts`). */
@@ -270,6 +282,8 @@ export interface NewDesignDocOptions {
   today?: string;
   /** A category's document (DOC-3): the category's name (in the front matter) and its starting text. */
   category?: { name: string; startingText: string };
+  /** The design of a feature (MAP-4): the name of that feature's document, in the front matter. */
+  feature?: string;
   /** DOC-5: the project's own template of the scope (not for a category). */
   projectTemplate?: string;
   /** LNG-3: the language of the project's documents, for a scope without a template of the project's own (default: English). */
@@ -295,10 +309,11 @@ export function newDesignDocMarkdown(scope: DesignScope, title: string, options:
   const today = options.today ?? new Date().toISOString().slice(0, 10);
   if (options.projectTemplate !== undefined) {
     const text = renderTemplate(options.projectTemplate, { title: heading });
+    if (scope === 'feature' && options.feature) return withFeatureName(text, options.feature);
     return scope === 'decision' ? text.split(TODAY_PLACEHOLDER).join(today) : text;
   }
   const template = designTemplateOf(scope, options.language ?? 'en');
-  const parts = [`---\ninclusion: manual\nkind: ${SYSTEM_DESIGN_FRONT_MATTER_KIND}\nscope: ${scope}\n---\n`, `# ${heading}\n`, `${template.intro}\n`];
+  const parts = [`---\ninclusion: manual\nkind: ${SYSTEM_DESIGN_FRONT_MATTER_KIND}\nscope: ${scope}\n${scope === 'feature' && options.feature ? `feature: ${options.feature}\n` : ''}---\n`, `# ${heading}\n`, `${template.intro}\n`];
   for (const s of template.sections) parts.push(`## ${s.heading}\n`, `${s.body.replace(TODAY_PLACEHOLDER, today)}\n`);
   return parts.join('\n');
 }
@@ -388,9 +403,10 @@ const CATEGORY_VALUE = /^category:[ \t]*("(?:[^"\\\n]|\\.)*"|[^\s#"'][^#\n]*?)[ 
 
 /**
  * What a file's front matter says about system design (SPC-13's import): whether `kind` is `system-design`, and its
- * `scope` when it is one of the three. Reads only those two top-level keys, line by line, so any text is cheap.
+ * `scope` when it is one of the known ones, with the category or the feature it names. Reads only those top-level keys, line by line, so
+ * any text is cheap.
  */
-export function designFrontMatterOf(markdown: string): { systemDesign: boolean; scope: DesignScope | null; category: string | null } {
+export function designFrontMatterOf(markdown: string): { systemDesign: boolean; scope: DesignScope | null; category: string | null; feature?: string } {
   const block = FRONT_MATTER_BLOCK.exec(markdown.slice(0, 64 * 1024))?.[1];
   if (block === undefined) return { systemDesign: false, scope: null, category: null };
   const kind = yamlValue('kind').exec(block)?.[2];
@@ -404,5 +420,14 @@ export function designFrontMatterOf(markdown: string): { systemDesign: boolean; 
       category = null;
     }
   }
-  return { systemDesign: kind === SYSTEM_DESIGN_FRONT_MATTER_KIND, scope: isDesignScope(scope) ? scope : null, category: category || null };
+  const feature = scope === 'feature' ? yamlValue('feature').exec(block)?.[2] : undefined;
+  return { systemDesign: kind === SYSTEM_DESIGN_FRONT_MATTER_KIND, scope: isDesignScope(scope) ? scope : null, category: category || null, ...(feature !== undefined && isProjectDocName(feature) ? { feature } : {}) };
+}
+
+/** The text with `feature: <name>` in its front matter, in place of another one; as it is where there is no front matter. */
+function withFeatureName(markdown: string, name: string): string {
+  const front = FRONT_MATTER_BLOCK.exec(markdown);
+  if (!front) return markdown;
+  const lines = front[1]!.split(/\r?\n/).filter((line) => !/^feature:/.test(line));
+  return `---\n${[...lines, `feature: ${name}`].join('\n')}\n---\n${markdown.slice(front[0].length)}`;
 }

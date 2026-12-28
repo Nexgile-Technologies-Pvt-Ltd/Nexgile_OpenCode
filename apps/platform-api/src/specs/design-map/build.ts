@@ -29,7 +29,7 @@ import { placesOf } from './places.ts'
 export interface MapDocument {
   id: string
   title: string
-  /** Null for the design of a feature. */
+  /** Null for the design of a spec. */
   scope: DesignScopeName | null
   name: string | null
   spec: string | null
@@ -478,7 +478,7 @@ export function levelOf(map: SystemMap, level: string): DesignMap | null {
     arrows: all.slice(0, DESIGN_MAP_LIMITS.arrows),
     decisions: some(input.documents.filter((d) => d.scope === 'decision').map((d) => ({ document: documentJson(d), status: d.status, date: d.date, boxes: here(boxesOf(d.id)) }))),
     marks: some(input.points.map(({ places: at, at: when, ...p }) => ({ ...p, at: when.toISOString(), boxes: here(markedBoxes(map.boxes, at)) }))),
-    features: some(input.documents.filter((d) => d.scope === null).map((d) => ({ document: documentJson(d), feature: (d.feature ?? d.title).slice(0, 200), boxes: here(boxesOf(d.id)) }))),
+    features: some([...input.documents.filter((d) => d.scope === 'feature'), ...input.documents.filter((d) => d.scope === null)].map((d) => ({ document: documentJson(d), feature: (d.feature ?? d.title).slice(0, 200), boxes: here(boxesOf(d.id)) }))),
     others: part ? [] : input.documents.filter((d) => d.scope === 'category').map(documentJson).slice(0, DESIGN_MAP_LIMITS.entries),
     truncated: map.truncated || all.length > DESIGN_MAP_LIMITS.arrows,
   }

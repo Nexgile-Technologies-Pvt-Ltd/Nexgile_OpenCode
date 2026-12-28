@@ -50,6 +50,7 @@ export const TEMPLATE_TYPES = [
   'system-design-service',
   'system-design-module',
   'system-design-decision',
+  'system-design-feature',
   'work-item',
 ] as const
 export type TemplateTypeName = (typeof TEMPLATE_TYPES)[number]
