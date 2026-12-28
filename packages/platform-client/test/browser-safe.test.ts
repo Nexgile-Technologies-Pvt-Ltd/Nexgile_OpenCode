@@ -1110,6 +1110,9 @@
  * themes' pages read, after the first tasks of the redesign (comments with a kind, the home's five numbers, an automation's notes,
  * the steps of an answer): 1,164,613 bytes minified, 1,349 past 1,136 KB, and 276,345 gzip. The budget is now 1,152 KB minified and
  * 276 KB gzip.
+ *
+ * DFT-1 (2026-12-28): the differences between code and documents (six routes) come after them. About sixty more issues of the same
+ * redesign (#1848) add routes in the next days, so the budget is now 1,184 KB minified and 284 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1125,7 +1128,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 1152 * 1024, gzipBytes: 276 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 1184 * 1024, gzipBytes: 284 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

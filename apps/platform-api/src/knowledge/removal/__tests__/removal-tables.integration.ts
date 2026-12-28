@@ -314,7 +314,7 @@ describe('a file whose words stand everywhere', () => {
 describe('what the report reads', () => {
   /** Columns that cannot hold 40 characters of a file: one word of ours, a name of a branch, an id, a digest, a cursor, an address. */
   const NOT_READ: Record<string, string> = {
-    spec_documents: 'kind name markdown_sha256 lock sources_since_version design_scope export_path skill_source position repository_path authors_since_version agent_chats_since_version',
+    spec_documents: 'kind name markdown_sha256 lock sources_since_version design_scope export_path skill_source position repository_path authors_since_version agent_chats_since_version criterion_ids',
     spec_document_versions: 'kind name state markdown_sha256 source authors sources agent_chats requirement_sources',
     requirement_sources: 'anchor anchor_text kind url label heading_path quote_sha256 origin source source_ref wording_key confirm_note valid_seen_step valid_told_step',
     requirement_source_files: 'passage_key state now_heading_path now_key now_quote',
