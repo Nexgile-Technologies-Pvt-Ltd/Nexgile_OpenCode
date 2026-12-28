@@ -1,16 +1,17 @@
 /**
- * Answers that stay open and tell a page what happens (`text/event-stream`): how many there may be, for how long, and that they end for whoever
- * is no longer signed in. A browser opens the next one by itself and says which event it saw last, so any of them may end at any moment.
+ * Answers that stay open and tell a page or a program what happens (`text/event-stream`): how many there may be, for how long, and that they end
+ * for whoever is no longer signed in, or whose access key holds no more. A browser opens the next one by itself and says which event it saw last,
+ * so any of them may end at any moment.
  */
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { openSignIns, type Store } from '@nexgile/agent-runtime/store'
+import { openAccessKeys, openSignIns, type Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from '../log.ts'
-import type { PersonCaller } from './caller.ts'
+import type { KeyCaller, PersonCaller } from './caller.ts'
 import { HttpError } from './errors.ts'
 
 export interface StreamEvent {
   /** What the browser says when it comes back after a cut. Left out: it stays as it was. */
-  id?: number
+  id?: number | string
   type: string
   data: unknown
 }
@@ -18,6 +19,10 @@ export interface StreamEvent {
 /** What writes to one of them. After its end, nothing that is sent goes anywhere. */
 export interface StreamOut {
   send(events: readonly StreamEvent[]): void
+  /** The same for whoever has much to say and can wait: each piece goes when most of what came before it was read. So nobody is cut off for reading slowly. */
+  write(events: readonly StreamEvent[]): Promise<void>
+  /** How far this one is, also when nothing came that is for it: the next sign of life says it. */
+  at(id: string): void
   end(): void
 }
 
@@ -31,11 +36,12 @@ export interface EventStreamTimes {
 }
 
 const TIMES: EventStreamTimes = { signEveryMs: 15_000, lookEveryMs: 60_000, longestMs: 10 * 60_000 }
-/** So many of one person in this program: about as many as they have pages open. */
-const MOST_OF_PERSON = 20
-const MOST = 2_000
+/** So many in this program: of one person about as many as they have pages open. Programs have places of their own, so that they take none from people. */
+const MOST = { person: { ofOne: 20, ofAll: 2_000 }, access_key: { ofOne: 500, ofAll: 2_000 } }
 /** What one that does not read leaves lying here, at most. */
 const MOST_WAITING_BYTES = 1_048_576
+/** Whoever can wait writes the next piece when less than this lies here. */
+const LITTLE_WAITING_BYTES = 65_536
 
 const HEADERS = {
   'content-type': 'text/event-stream; charset=utf-8',
@@ -46,12 +52,16 @@ const HEADERS = {
 
 const UTF8 = new TextEncoder()
 
+type StreamCaller = Pick<PersonCaller, 'kind' | 'id' | 'signInId'> | Pick<KeyCaller, 'kind' | 'id'>
+
 interface Open {
-  personId: string
-  signInId: string
+  caller: StreamCaller
   endsAt: number
   out: StreamOut
+  place?: string
 }
+/** What has to hold as long as the answer is open. */
+const loginOf = (caller: StreamCaller): string => (caller.kind === 'person' ? caller.signInId : caller.id)
 
 export class EventStreams {
   private readonly open = new Set<Open>()
@@ -75,16 +85,20 @@ export class EventStreams {
    * Begins one. `begin` starts what writes to it, and says how that is ended; null: there is nothing here for this person, and this gives null
    * too, before the first byte.
    */
-  async answer(request: Request, caller: PersonCaller, begin: (out: StreamOut) => Promise<{ close(): void } | null>): Promise<Response | null> {
-    this.assertRoom(caller.id)
+  async answer(request: Request, caller: PersonCaller | KeyCaller, begin: (out: StreamOut) => Promise<{ close(): void } | null>): Promise<Response | null> {
+    this.assertRoom(caller)
     const now = performance.now()
     let source: { close(): void } | null = null
     let controller!: ReadableStreamDefaultController<Uint8Array>
-    const body = new ReadableStream<Uint8Array>({ start: (given) => void (controller = given), cancel: () => end('left') }, new ByteLengthQueuingStrategy({ highWaterMark: MOST_WAITING_BYTES }))
+    /** Whoever waits until something was read. */
+    const waiting: Array<() => void> = []
+    const goOn = (): void => waiting.splice(0).forEach((go) => go())
+    const body = new ReadableStream<Uint8Array>({ start: (given) => void (controller = given), pull: goOn, cancel: () => end('left') }, new ByteLengthQueuingStrategy({ highWaterMark: MOST_WAITING_BYTES }))
     const end = (how: 'over' | 'left' | 'not_read' = 'over'): void => {
       if (!this.open.delete(one)) return
       request.signal.removeEventListener('abort', gone)
       source?.close()
+      goOn()
       if (this.open.size === 0) clearInterval(this.timer)
       if (how === 'over') controller.close()
       // nothing of what lies there stays in the memory
@@ -96,13 +110,27 @@ export class EventStreams {
         if (!this.open.has(one)) return
         controller.enqueue(UTF8.encode(events.map(written).join('')))
         if (controller.desiredSize! > 0) return
-        this.base.log.warn('stream_not_read', { person: caller.id })
+        this.base.log.warn('stream_not_read', { [caller.kind]: caller.id })
         end('not_read')
       },
+      write: async (events) => {
+        for (let at = 0; at < events.length && this.open.has(one); ) {
+          if (MOST_WAITING_BYTES - controller.desiredSize! > LITTLE_WAITING_BYTES) {
+            await new Promise<void>((done) => waiting.push(done))
+            continue
+          }
+          let piece = ''
+          while (at < events.length && piece.length < LITTLE_WAITING_BYTES) piece += written(events[at++]!)
+          controller.enqueue(UTF8.encode(piece))
+          // else a sign of life would send the reader back to a place before these
+          if (one.place !== undefined) one.place = String(events[at - 1]!.id ?? one.place)
+        }
+      },
+      at: (id) => void (one.place = id),
       end: () => end(),
     }
     // not all of them at the same moment
-    const one: Open = { personId: caller.id, signInId: caller.signInId, endsAt: now + this.times.longestMs * (0.9 + Math.random() / 5), out }
+    const one: Open = { caller, endsAt: now + this.times.longestMs * (0.9 + Math.random() / 5), out }
     this.open.add(one)
     this.watch()
     request.signal.addEventListener('abort', gone)
@@ -123,12 +151,20 @@ export class EventStreams {
     return new Response(request.method === 'HEAD' ? null : body, { headers: HEADERS })
   }
 
-  private assertRoom(personId: string): void {
-    let theirs = 0
-    for (const one of this.open) if (one.personId === personId) theirs++
-    const isTheirs = theirs >= MOST_OF_PERSON
-    if (!isTheirs && this.open.size < MOST) return
-    throw new HttpError('too_many', isTheirs ? `You have ${MOST_OF_PERSON} pages open that hear what happens. Close one of them.` : 'Too many pages are open here that hear what happens. Try again in a moment.', { reason: 'too_many_streams', headers: { 'retry-after': '10' } })
+  private assertRoom({ kind, id }: StreamCaller): void {
+    const most = MOST[kind]
+    let [ofOne, ofAll] = [0, 0]
+    for (const { caller } of this.open) {
+      if (caller.kind !== kind) continue
+      ofAll++
+      if (caller.id === id) ofOne++
+    }
+    const isTheirs = ofOne >= most.ofOne
+    if (!isTheirs && ofAll < most.ofAll) return
+    const words = !isTheirs ? 'Too many answers are open here that say what happens. Try again in a moment.'
+      : kind === 'person' ? `You have ${most.ofOne} pages open that hear what happens. Close one of them.`
+        : `This access key has ${most.ofOne} answers open that say what happens. Follow all its runs with one: GET /api/v1/areas/<area>/events.`
+    throw new HttpError('too_many', words, { reason: 'too_many_streams', headers: { 'retry-after': '10' } })
   }
 
   private watch(): void {
@@ -137,15 +173,15 @@ export class EventStreams {
     clearInterval(this.timer)
     this.timer = setInterval(() => {
       const now = performance.now()
-      for (const { endsAt, out } of this.open) {
+      for (const { endsAt, out, place } of this.open) {
         if (now >= endsAt) out.end()
-        else out.send([ALIVE])
+        else out.send([place === undefined ? ALIVE : { ...ALIVE, id: place }])
       }
       if (now - this.lookedAt >= this.times.lookEveryMs) void this.look()
     }, this.times.signEveryMs)
   }
 
-  /** Ends those of the people who are signed in no longer. */
+  /** Ends those of the people who are signed in no longer, and of the keys that hold no more. */
   private async look(): Promise<void> {
     if (this.isLooking) return
     this.isLooking = true
@@ -153,8 +189,10 @@ export class EventStreams {
     const { store, clock, log } = this.base
     const asked = [...this.open]
     try {
-      const there = new Set(await store.asAdministrator((tx) => openSignIns(tx, [...new Set(asked.map(({ signInId }) => signInId))], clock.now()), 'streams.sessions'))
-      for (const { signInId, out } of asked) if (!there.has(signInId)) out.end()
+      const logins = (kind: StreamCaller['kind']): string[] => [...new Set(asked.filter(({ caller }) => caller.kind === kind).map(({ caller }) => loginOf(caller)))]
+      const [people, keys] = [logins('person'), logins('access_key')]
+      const there = new Set(await store.asAdministrator(async (tx) => [...(people.length > 0 ? await openSignIns(tx, people, clock.now()) : []), ...(keys.length > 0 ? await openAccessKeys(tx, keys, clock.now()) : [])], 'streams.sessions'))
+      for (const { caller, out } of asked) if (!there.has(loginOf(caller))) out.end()
     } catch (error) {
       // the next look asks again, and none of them lives longer than some minutes
       log.warn('stream_sessions_not_asked', errorWords(error))
@@ -163,6 +201,9 @@ export class EventStreams {
     }
   }
 }
+
+/** Whether somebody asks for an answer that stays open. */
+export const wantsStream = (request: Request): boolean => (request.headers.get('accept') ?? '').toLowerCase().includes('text/event-stream')
 
 /** Says that the way is open, at once and from time to time. An event and no comment, because a page hears nothing of a comment. */
 const ALIVE: StreamEvent = { type: 'alive', data: {} }

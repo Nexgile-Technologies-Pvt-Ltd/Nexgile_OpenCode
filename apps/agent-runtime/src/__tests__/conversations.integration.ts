@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaul
 import { takeRole } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
-import { helpdeskIn, HelpdeskWorld, type Says, Talker, type Took, wordsOf } from './helpdesk.ts'
+import { asksFor, decide, helpdeskIn, HelpdeskWorld, type Says, Talker, wordsOf } from './helpdesk.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
@@ -52,12 +52,6 @@ const allTables = async (words: string, schemas = ['public', 'agent_engine', 'ag
   for (const { name } of tables) if (((await t.owner.unsafe(`select count(*)::int as n from "${name}" t where t::text ilike '%${words}%'`)) as [{ n: number }])[0].n > 0) found.push(name)
   return found
 }
-/** Waits for the approval that an answer needs, and gives its id. */
-async function asksFor(talker: Talker, took: Took): Promise<string> {
-  const { parts } = await talker.answer(took, ['waits'])
-  return parts.find(({ kind }: { kind: string }) => kind === 'approval').id
-}
-const decide = (who: Talker, approval: string, body: object) => who.ask('POST', `/approvals/${approval}/decide`, body)
 const areaEvents = (type: string) => t.owner`select details, actor_kind as "actorKind", actor_id as "actorId" from area_events where area_id = 'finance' and type = ${type} order by number` as unknown as Promise<Array<{ details: Record<string, unknown>; actorKind: string; actorId: string | null }>>
 
 describe('a conversation', () => {
@@ -260,7 +254,7 @@ describe('the same rules as before', () => {
     expect(world.refunds).toEqual([])
     // while it waits, the person can go on talking
     expect(wordsOf(await mia.answer(await mia.send(first, 'Thank you')))).toBe('You are welcome.')
-    expect((await mia.answer(first, ['waits'])).parts).toMatchObject([{ kind: 'approval', state: 'open' }])
+    expect((await mia.answer(first, ['waits'])).parts).toMatchObject([{ kind: 'tool', state: 'works' }, { kind: 'approval', state: 'open' }])
     // small refunds are the matter of whoever asks for them, as the action says
     expect((await decide(mia, approval, { answer: 'yes' })).body).toMatchObject({ outcome: 'taken' })
     const answer = await mia.answer(first)

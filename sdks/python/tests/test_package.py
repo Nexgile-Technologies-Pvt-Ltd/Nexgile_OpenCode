@@ -48,8 +48,10 @@ from nexgile_adk import (
     retry,
     role,
     rows,
+    script,
     skill,
     source,
+    start,
     team,
     testing,
     workflow,
@@ -678,3 +680,27 @@ def test_a_column_says_what_people_call_it_and_its_values() -> None:
     region = data.field(data.text(), agents_may=["show", "group"], also=["country"], examples=["DE"], value_words={"DACH": ["DE", "AT"]})
     assert region.value["value_words"] == [{"word": "DACH", "values": ["DE", "AT"]}]
     assert data.field(data.text(), agents_may="never").value == {"type": "string", "agents_may": "never"}
+
+
+def test_a_script_is_a_file_of_its_language_and_its_shapes_stand_in_the_step(tmp_path: Path) -> None:
+    program = 'def run(input):\n    return {"days": input["a"]}\n'
+    late = script("late", program, input={"a": data.integer()}, output={"days": data.integer()}, seconds=2)
+    also = script("late", "export const run = ({ a }) => a\n", language="javascript", input={"a": data.integer()}, output=data.integer())
+
+    @workflow("flow", time_zone="UTC", case_key="one", triggers=[start.manual("by-hand")], input={}, deadline="1d")
+    def flow(w: Steps) -> None:
+        first = w.script("first", late, {"a": 1})
+        w.script("second", also, {"a": first.output.days})
+
+    built = build(agent_package("small", version="1.0.0", description="Small.", owner=role("head"), parts=[flow]))
+    assert built.files["scripts/late.py"] == program.encode()
+    assert built.files["scripts/late.js"] == b"export const run = ({ a }) => a\n"
+    text = built.files["workflows/flow.yaml"].decode()
+    assert "limits: { seconds: 2 }" in text or "limits:\n      seconds: 2" in text
+    # a file of a package that this one does not hold any more
+    built.write(tmp_path)
+    (tmp_path / "scripts" / "old.py").write_text("def run(input): return 1\n")
+    with pytest.raises(WrongPackage, match=r"scripts/old\.py"):
+        built.write(tmp_path)
+    with pytest.raises(WrongPackage, match='"python" or "javascript"'):
+        script("late", program, language="ruby", input={}, output={})  # type: ignore[arg-type]

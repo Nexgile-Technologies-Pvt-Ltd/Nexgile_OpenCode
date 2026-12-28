@@ -18,6 +18,7 @@ import type { FeedbackSummary, SpecProjectDetail, Theme } from '@nexgile/platfor
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
 import { usePagedList } from '../../../settings/components/use-paged-list'
+import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
@@ -26,7 +27,7 @@ import { useSession } from '../../../shell/session'
 import { useAppliedFeedback } from '../../agent/chat/applied'
 import { canCancel } from '../../agent/model'
 import { BoardPointerSensor } from '../../components/board-pointer'
-import { EmptyWays } from '../../components/EmptyWays'
+import { PlaceEmpty } from '../../help/PlaceEmpty'
 import { PageBar, type PageBarGroup } from '../../components/PageBar'
 import { ShellLink } from '../../components/parts'
 import { ProjectFrame } from '../../components/ProjectFrame'
@@ -34,13 +35,13 @@ import { useSearchAndAgent } from '../../components/useSearchAndAgent'
 import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
 import { compareCasesPath, feedbackItemPath, feedbackPath, projectSettingsPath, themePath, themesPath } from '../../paths'
+import { ALARMS_REFRESH_MS } from '../alarm-model'
 import { FeedbackItemPane } from '../FeedbackItemPage'
 import FeedbackInboxPage, { useSuggestStore } from '../FeedbackInboxPage'
 import { ALL_FEEDBACK, asksForList, feedbackProblem, mayTriage, openProposals, type FeedbackProblem } from '../model'
 import { NewFeedbackForm } from '../NewFeedbackForm'
 import { ThemeForm } from '../ThemesPage'
 import { ThemeProposalsPanel } from '../ThemeProposalsPanel'
-import { useEachMinute } from '../use-each-minute'
 import { DeskList } from './DeskList'
 import { BESIDE_FROM, growingThemes, NEW_ITEMS_PAGE, sortsNewItems } from './model'
 import { MoveDialog, MoveNotice, useMoves, type Movable } from './moves'
@@ -118,7 +119,8 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   }, [readThemes, newsList])
   useProjectEvents(org.orgId, project.id, refresh)
   useAppliedFeedback(org.orgId, refresh)
-  useEachMinute(news.items.some((item) => item.source === 'alarm') || (themes?.some((theme) => theme.alarms) ?? false), refresh)
+  // an alarm that came again, or that closed itself or opened its message again
+  usePeriodicRefresh(refresh, ALARMS_REFRESH_MS)
 
   const isBare = themes?.length === 0 && news.status === 'ready' && news.items.length === 0
   useEffect(() => {
@@ -130,6 +132,8 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
     }
   }, [isBare, client, params, themes, news.items])
   const isEmpty = isBare && hasAny === false && open === null
+  // something came, and all of it is decided
+  const isDone = isBare && hasAny === true && open === null
 
   const suggest = useSuggestStore(client, org.orgId, project.id, refresh)
   const suggested = useSyncExternalStore(suggest.subscribe, suggest.snapshot, suggest.snapshot)
@@ -213,7 +217,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   const bar = <PageBar title={t('specs.project.tabs.feedback')} headingRef={heading} actions={[canTriage ? { id: 'connect', label: t('specs.feedback.desk.connect'), icon: Plug, href: connectHref } : search, agent]} menu={menu} />
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={open ? (title ?? open.key) : t('specs.project.tabs.feedback')} bar={bar}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="feedback" word={open ? undefined : 'feedback-theme'} title={open ? (title ?? open.key) : t('specs.project.tabs.feedback')} bar={bar}>
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}
@@ -281,13 +285,23 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
             />
           )}
           {isEmpty ? (
-            <EmptyWays
-              icon={MessageSquareText}
-              heading={t('specs.feedback.desk.empty.title')}
-              sentence={t(canTriage ? 'specs.feedback.desk.empty.text' : 'specs.feedback.desk.empty.textRead')}
-              {...(canTriage
-                ? { main: { label: t('specs.feedback.desk.empty.connect'), href: connectHref }, ...(canSend ? { others: [{ label: t('specs.feedback.desk.empty.write'), onPress: newFeedback }] as const } : {}) }
-                : canSend ? { main: { label: t('specs.feedback.desk.empty.write'), onPress: newFeedback } } : { children: null })}
+            <PlaceEmpty
+              place="feedback"
+              mayMake={canTriage}
+              ways={[
+                canTriage && { label: t('specs.help.empty.feedback.connect'), href: connectHref },
+                canSend && { label: t('specs.help.empty.feedback.write'), onPress: newFeedback },
+              ]}
+            />
+          ) : isDone ? (
+            <PlaceEmpty
+              place="feedback"
+              mayMake={canTriage}
+              sentence={t('specs.help.empty.feedback.sentenceDone')}
+              ways={[
+                { label: t('specs.help.empty.feedback.seeAll'), href: feedbackPath(org.slug, project.key, ALL_FEEDBACK) },
+                { label: t('specs.help.empty.feedback.seeThemes'), href: themesPath(org.slug, project.key) },
+              ]}
             />
           ) : (
             <div className={`grid min-w-0 items-start gap-6 ${hasRoom ? 'grid-cols-[minmax(17rem,22.5rem)_minmax(0,1fr)]' : 'grid-cols-1'}`}>

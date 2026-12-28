@@ -6,7 +6,8 @@
  *
  * Two different alarms joined into one hide a problem, two items for the same one only cost a look. So a number stays
  * wherever it may be a name: in a word (`web-01`, `eu-west-1`, `p99`), behind a word that numbers things (`shard 3`,
- * `HTTP 503`, `port 5432`), a status code before its noun (`503 errors`), and in an address or a version (`10.0.0.5`, `2.4.1`).
+ * `HTTP 503`, `port 5432`), at the end behind one thing (`Probe 7`, `Fridge 12: too warm`), a status code before its noun
+ * (`503 errors`), and in an address or a version (`10.0.0.5`, `2.4.1`).
  *
  * The result is a SHA-256 of the tool and these words, made before anything in them is hidden, so that two servers stay two.
  */
@@ -35,6 +36,18 @@ const NUMBERED = new Set(
 )
 /** Behind these a small number is a name (`worker 3`) and a long one is this one run (`job 48213`). */
 const NUMBERED_WHEN_SMALL = new Set('job worker thread process task batch'.split(' '))
+/**
+ * A small number at the end, or before a sign, is the name of the one thing before it (`Probe 7`), unless that is a quantity
+ * (`Queue length 250`), more than one (`Errors 52`) or no thing at all (`Load above 14`).
+ */
+const AT_THE_END = /^\s*(?:$|[,;|()[\]–—:]|-\s)/
+const NO_THING = new Set(
+  ('at above over below under than by to of in on for from after before since until per with and or is was are be has had now only just about around nearly almost reached hit crossed passed max min limit threshold ' +
+    'count total sum amount number value average mean median latency delay lag length size depth age load usage use rate ratio percent score speed temperature temp memory ram traffic backlog duration time uptime downtime ' +
+    'response pressure humidity voltage power capacity volume weight balance stock demand').split(' '),
+)
+const isOneThing = (word: string): boolean => word.length > 1 && !NO_THING.has(word) && (!word.endsWith('s') || /(?:ss|us|is)$/.test(word))
+
 const STATUS = /^[45]\d\d$/
 /** What stands behind a status code that is a name: `503 errors`, `404 not found`. */
 const AFTER_STATUS = /^\s*(?:errors?|responses?|status|statuses|bad|internal|service|gateway|not|unauthorized|forbidden|too many|unprocessable)\b/
@@ -51,6 +64,8 @@ export function withoutNumbers(text: string): string {
     const isBare = /^\d+$/.test(digits)
     const before = /([a-z]+)[\s:#=_]*$/.exec(plain.slice(0, at))?.[1]
     if (isBare && before && (NUMBERED.has(before) || (digits.length <= 2 && NUMBERED_WHEN_SMALL.has(before)))) return found
+    const thing = /([a-z]+)[ #]+$/.exec(plain.slice(0, at))?.[1]
+    if (/^\d{1,3}$/.test(found.replace(/^#/, '')) && thing && isOneThing(thing) && AT_THE_END.test(plain.slice(at + found.length))) return found
     if (STATUS.test(digits) && AFTER_STATUS.test(plain.slice(at + found.length))) return found
     return ' '
   })

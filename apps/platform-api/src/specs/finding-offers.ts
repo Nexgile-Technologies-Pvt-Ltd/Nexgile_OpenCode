@@ -76,11 +76,13 @@ const itsOwn = (side: OfferSide, seen: string | undefined): PickChange => (_, fi
 const nothingNew: PickChange = (_tx, _finding, hasOther) => (hasOther ? 'other_waits' : 'not_waiting')
 
 /** Holds the finding until the transaction ends. Not `for update`: the suggestion that is stored meanwhile names the thread, which only needs its key. */
-async function holdFinding(tx: OrgTx, documentId: string, threadId: string): Promise<FindingRow | null> {
+async function holdFinding(tx: OrgTx, documentId: string, threadId: string, side: OfferSide): Promise<FindingRow | null> {
+  // whose change it is: the first comment's, or that of the agent which was asked about it later (RVW-6)
+  const offering = side === 'here' ? tx.fragment`id is distinct from t.offer_by, ` : tx.fragment``
   const rows = await tx.named('specs.offers.finding')<FindingRow>`
     select t.document_id as "documentId", t.anchor, t.status, t.offer, t.other, c.source, c.source_ref as "sourceRef"
     from spec_comment_threads t
-    left join lateral (select source, source_ref from spec_comments where org_id = t.org_id and thread_id = t.id order by seq limit 1) c on true
+    left join lateral (select source, source_ref from spec_comments where org_id = t.org_id and thread_id = t.id order by ${offering}seq limit 1) c on true
     where t.org_id = ${tx.orgId} and t.id = ${threadId} and t.document_id = ${documentId}
     for no key update of t`
   return rows[0] ?? null
@@ -102,7 +104,7 @@ async function suggestOffer(env: SuggestionsEnv, actor: SuggestionActor, orgId: 
   return env.db.withOrg(
     orgId,
     async (tx) => {
-      const finding = await holdFinding(tx, documentId, threadId)
+      const finding = await holdFinding(tx, documentId, threadId, side)
       if (!finding) return refused(threadId, 'gone')
       if (finding.status === 'resolved') return refused(threadId, 'settled')
       const isTheirs = async (there: string, action: SpecsAction) => there === documentId || (await documentActions(tx, actor, there)).includes(action)

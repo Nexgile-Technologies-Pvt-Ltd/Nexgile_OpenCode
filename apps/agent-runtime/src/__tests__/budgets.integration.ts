@@ -219,7 +219,7 @@ describe('money, with an agent in a chat', () => {
     expect(answer.waitsFor).toMatchObject({ for: 'agent', package: 'helpdesk', agent: 'refunds', isHeld: true, message: expect.stringContaining('the rest is set aside for runs that are at work. This run waits and begins by itself.') })
     // an open window hears the same, and then that the agent has begun
     const told = async (): Promise<Array<Record<string, unknown>>> => (await tom!.ask('GET', `/conversations/${second.conversation}/events?as=list&after=0`)).body.events
-    expect(await told()).toEqual([{ type: 'state', turn: 1, state: 'in_line' }])
+    expect(await told()).toEqual([{ type: 'state', turn: 1, state: 'in_line', asks: [] }])
     const { all } = await budget('help')
     // the example has a rate of 1.10 dollars for a euro
     expect(all).toMatchObject({ isFull: false, used: '0', held: '0.22', waiting: 1 })

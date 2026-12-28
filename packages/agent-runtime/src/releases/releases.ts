@@ -24,7 +24,7 @@ import { followRelease } from '../triggers/rows.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
 import { problemsInArchive, sayProblem } from './check-archive.ts'
 import { compareArchives, type Comparison } from './compare.ts'
-import { asksOf, basesOf, connectionsOf, featuresOf, labelsMissing, modelsOf } from './check.ts'
+import { asksOf, basesOf, bringsCode, connectionsOf, featuresOf, labelsMissing, modelsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
 import { readArchive } from './read-archive.ts'
@@ -86,6 +86,9 @@ export class StoredReleases implements Releases {
 
     for (;;) {
       const there = await store.inArea(areaId, (tx) => findRelease(tx, name, version), 'releases.find')
+      // what is here already may come again: it brings its new signature
+      const noCode = there ? null : await this.noCodeIn(areaId, read.model)
+      if (noCode !== null) return refuse('code_not_allowed', noCode, { name, version })
       const { isNew, release } = there ? { isNew: false, release: there } : await this.add(input, read)
       if (release.digest !== digest) return refuse('version_taken', `${name} ${version} is installed already, with other files. A version never changes: give this one a new number.`, { name, version })
       const now = isNew ? release : await this.broughtAgain(input, read, release)
@@ -183,9 +186,10 @@ export class StoredReleases implements Releases {
       }
       // Pressed twice: what is active already is not asked for its tests again
       const isAsked = active?.releaseId !== releaseId
+      const noCode = isAsked ? await this.noCodeIn(areaId, pkg) : null
       const tests = isAsked ? await this.tests(areaId, release.digest, wasActive) : null
       try {
-        const result = await this.activateIn(areaId, { release, pkg, instead, isAsked, refusals: tests?.reasons ?? [], warnings: tests?.warnings ?? [] }, { actor: by.actor, reason })
+        const result = await this.activateIn(areaId, { release, pkg, instead, isAsked, noCode, refusals: tests?.reasons ?? [], warnings: tests?.warnings ?? [] }, { actor: by.actor, reason })
         if (result.kind === 'active') this.options.onChange?.(areaId)
         return result
       } catch (error) {
@@ -195,7 +199,7 @@ export class StoredReleases implements Releases {
   }
 
   private activateIn(
-    areaId: string, { release, pkg, instead, isAsked, refusals, warnings }: { release: ReleaseRow; pkg: AgentPackage; instead: string | null | undefined; isAsked: boolean; refusals: TestsReason[]; warnings: TestsReason[] }, by: By,
+    areaId: string, { release, pkg, instead, isAsked, noCode, refusals, warnings }: { release: ReleaseRow; pkg: AgentPackage; instead: string | null | undefined; isAsked: boolean; noCode: string | null; refusals: TestsReason[]; warnings: TestsReason[] }, by: By,
   ): Promise<ActivateResult> {
     const { store, clock } = this.options
     const { id: releaseId } = release
@@ -213,6 +217,7 @@ export class StoredReleases implements Releases {
       if (missing.features.length > 0) return { kind: 'refused', reason: 'missing_features', names: missing.features, message: `This release uses ${listed(missing.features, 'the part', 'the parts')} of the Runtime, and ${missing.features.length === 1 ? 'it is' : 'they are'} switched off in this area. Whoever runs the Runtime writes "features: [${missing.features.join(', ')}]" to the area in its settings.` }
       const closed = missing.bases.filter(({ why }) => why !== 'not_approved')
       if (closed.length > 0) return { kind: 'refused', reason: 'missing_bases', names: closed.map(({ base }) => base), message: closed.map((need) => sayBase(need, pkg.manifest.name)).join(' ') }
+      if (noCode !== null) return { kind: 'refused', reason: 'code_not_allowed', message: noCode }
       // Pressed twice, or two people wanted the same
       const before = (await getActiveRelease(tx, release.package))?.releaseId ?? null
       if (before === releaseId) return { kind: 'active', release: there, before: there, missing, warnings: [] }
@@ -607,6 +612,12 @@ export class StoredReleases implements Releases {
       lacking.push({ release, missing })
     }
     return lacking
+  }
+
+  /** Null: it brings no code, or the area lets it run. */
+  private async noCodeIn(areaId: string, pkg: AgentPackage): Promise<string | null> {
+    const why = bringsCode(pkg) ? ((await this.options.whyNoCode?.(areaId)) ?? null) : null
+    return why && `This release has scripts, which run in a sealed box. ${why}`
   }
 
   private featuresOff(areaId: string, pkg: AgentPackage): string[] {

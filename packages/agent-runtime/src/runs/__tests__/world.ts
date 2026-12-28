@@ -8,6 +8,8 @@ import { agentRequests } from '../../agent-step/index.ts'
 import { type ActionGateway, type Clock, type ContentChecks, type ContentKind, type Json, type JsonObject, type KeptEvent, type ModelClient, type Question, type RunEvent, type RunEventType } from '../../contracts/index.ts'
 import { type HarmDesk, harmDesk } from '../../content-checks/index.ts'
 import { type ContentNote, saysSomething } from '../../content-checks/note.ts'
+import { MadeUpBoxes } from '../../box/testing/index.ts'
+import { CodeDesk } from '../../code/index.ts'
 import { migrateEngine, PostgresEngine } from '../../engine/index.ts'
 import {
   cancelRun, CannotRun, checkedWorkflow, type Functions, type InterpreterServices, PROGRAM, registerInterpreter, type RunResult, type RunStart,
@@ -50,6 +52,8 @@ export interface Outside {
   gateway: ActionGateway
   models: ModelClient
   functions: Functions['call']
+  /** What runs the scripts. Left out: each of them ends with an error. */
+  boxes?: Pick<MadeUpBoxes, 'run' | 'state'>
   content: ContentChecks['check']
   reveal: ContentChecks['reveal']
   settledTo: NonNullable<ContentChecks['settledTo']>
@@ -138,7 +142,9 @@ export class RunsWorld {
       },
     }
     this.inner = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals: this.approvals })
+    const nobody = new MadeUpBoxes(() => ({ kind: 'refused', code: 'too_large', message: 'This test has no boxes.' }))
     this.services = {
+      code: new CodeDesk({ store, clock, record, content, stops: this.stops, isHere: () => true, boxes: { state: nobody.state, run: call => (this.outside.boxes ?? nobody).run(call) } }),
       releases, record, journal, engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, events: this.waits, agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
       rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }),
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },

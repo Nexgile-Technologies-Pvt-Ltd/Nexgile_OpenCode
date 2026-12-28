@@ -53,7 +53,7 @@ A **case** is one trace. In it there is one span for each run, and below it:
 | `invoke_agent <agent>` | A call of a helper in a [team](teams.md), within the step of the agent that asked it | `gen_ai.agent.name`, `nexgile.agent.called_by`, `nexgile.step`, `nexgile.result` |
 | `step <id>` | A step, with the time for which it waited | `nexgile.step` with its places in loops, `nexgile.step.kind`, `nexgile.result` |
 | `chat <model>` | A call of a model. It begins with the last thing before it in the same step | `gen_ai.*`, `nexgile.role`, `nexgile.cost.usd`. When [another model of the list](models.md#models-in-their-order) answers: `nexgile.model.passed_over`, with the ones before it and why, such as `house/model-a:away` |
-| `execute_tool <tool>` | A read or an action through the gateway, with the wait for an approval | `gen_ai.tool.name`, `gen_ai.agent.name`, `nexgile.tool.kind`, `nexgile.result` |
+| `execute_tool <tool>` | A read or an action through the gateway, with the wait for an approval. When a step [tries again](package-format.md), there is one for each try, and it begins where the one before it failed | `gen_ai.tool.name`, `gen_ai.agent.name`, `nexgile.tool.kind`, `nexgile.result` |
 | `code <language>` | A program in a [sealed box](sealed-box.md), with its wait for a box | `nexgile.code.language`, `nexgile.result`, and in seconds `nexgile.code.waited` for a free box, `nexgile.code.started` until its first line and `nexgile.code.took` of the program itself |
 | `settled` | From an unknown result to the time at which it was known what had happened | `nexgile.result` |
 | `approval`, `question` | From the question to the answer of a person | `nexgile.result`, `nexgile.role` (`person` when one person was asked, and not a role) |

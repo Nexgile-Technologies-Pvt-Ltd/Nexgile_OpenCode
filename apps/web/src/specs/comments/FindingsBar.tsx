@@ -17,6 +17,7 @@ import { useSheet } from '../components/sheet-address'
 import { DifferenceSheets } from '../differences/DifferenceSheet'
 import { showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { useNewScreens } from '../hooks/useNewScreens'
+import { COMMENT_BUTTON } from './buttons'
 import { COMMENTS_PANEL_ID, showThreadText } from './attach'
 import { inOrder, isOpenFinding, type KindCounts } from './kinds'
 import { PASSAGE, PassageSheet } from './PassageSheet'
@@ -72,7 +73,7 @@ function Bar({ ctx }: { ctx: SpecDocumentContext }) {
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5" data-findings-bar="">
           <FindingChips counts={counts} kind={view.kind} onKind={(kind) => showKind(ctx, store, kind, positions)} />
           <SecondaryButton
-            className="h-7 px-2 text-label-sm pointer-coarse:h-11 pointer-coarse:px-3"
+            className={COMMENT_BUTTON}
             onClick={() => store.setView({ hidden: !view.hidden })}
             aria-label={t(view.hidden ? 'specs.comments.kinds.unhideLabel' : 'specs.comments.kinds.hideLabel')}
             data-findings-hide={view.hidden ? 'hidden' : 'shown'}

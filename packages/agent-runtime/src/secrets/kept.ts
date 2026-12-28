@@ -5,7 +5,7 @@
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { type AreaActor, type ConnectionRow, deleteStoredSecret, forgetConnectionLook, getConnection, getSecret, isOfPeople, listConnections, listSecrets, putSecret, type SecretSource, type SecretSummary, type Store } from '../store/index.ts'
+import { type AreaActor, type AreaTx, type ConnectionRow, deleteStoredSecret, forgetConnectionLook, getConnection, getSecret, isOfPeople, listConnections, listSecrets, putSecret, type SecretSource, type SecretSummary, type Store } from '../store/index.ts'
 import { clean } from './area-secrets.ts'
 import { sealSecret } from './stored.ts'
 import { MOST_BYTES, SecretUnreadable } from './unreadable.ts'
@@ -24,7 +24,8 @@ export interface ShownConnection extends Pick<ConnectionRow, 'name' | 'kind' | '
   secret: { source: SecretSource; kept: KeptSecret | null } | null
 }
 
-export type SecretKept = { kind: 'kept'; wasCut: boolean } | { kind: 'refused'; code: 'no_connection' | 'not_stored' | 'not_usable'; message: string }
+/** `not_right`: it does not do what the settings of the connection say. */
+export type SecretKept = { kind: 'kept'; wasCut: boolean } | { kind: 'refused'; code: 'no_connection' | 'not_stored' | 'not_usable' | 'not_right'; message: string }
 
 /** What a person typed, as it is kept, or why it cannot be. */
 export function usableAsSecret(text: string): { value: string; wasCut: boolean } | { problem: string } {
@@ -38,7 +39,8 @@ export function usableAsSecret(text: string): { value: string; wasCut: boolean }
 }
 
 export class KeptSecrets {
-  constructor(private readonly deps: { store: Pick<Store, 'inArea'>; clock: Pick<Clock, 'now'>; keys: RuntimeKeys }) {}
+  /** `problemOf`: why the connection could not sign in with this value, or null. */
+  constructor(private readonly deps: { store: Pick<Store, 'inArea'>; clock: Pick<Clock, 'now'>; keys: RuntimeKeys; problemOf?(connection: ConnectionRow, value: string): Promise<string | null> }) {}
 
   /** `unused`: a value that the Runtime still keeps for a connection that the settings do not name any more, or that needs none now. */
   async list(areaId: string): Promise<{ connections: ShownConnection[]; unused: Array<KeptSecret & { name: string }> }> {
@@ -53,22 +55,36 @@ export class KeptSecrets {
 
   /** Keeps the value for this connection in the place of the one before. The next call signs in with it. */
   async put(areaId: string, name: string, text: string, actor: AreaActor & { kind: 'person' }): Promise<SecretKept> {
-    const { store, clock, keys } = this.deps
     const usable = usableAsSecret(text)
     if ('problem' in usable) return { kind: 'refused', code: 'not_usable', message: usable.problem }
     const { value, wasCut } = usable
-    return store.inArea(areaId, async (tx): Promise<SecretKept> => {
+    return this.deps.store.inArea(areaId, async (tx): Promise<SecretKept> => {
       const connection = await getConnection(tx, name)
       if (!connection) return { kind: 'refused', code: 'no_connection', message: `The area has no connection "${name}".` }
       if (connection.secret === null) return { kind: 'refused', code: 'not_stored', message: `The connection "${name}" signs in without a secret.` }
       const before = await getSecret(tx, connection.secret)
       if (before && before.source !== 'stored') return { kind: 'refused', code: 'not_stored', message: `The settings of the installation say where the secret of "${name}" lies. Change it there, or write "secret: stored" in the settings.` }
-      const version = await putSecret(tx, { name: connection.secret, source: 'stored', ...sealSecret(keys, ['secret', areaId, connection.secret], value), by: actor.id, at: clock.now() })
-      // what was found out with the one before says nothing about this one
-      await forgetConnectionLook(tx, name)
-      await addAreaEvent(tx, clock, { type: 'connection.secret_stored', v: 1, actor, details: { connection: name, version } })
+      const problem = (await this.deps.problemOf?.(connection, value)) ?? null
+      if (problem !== null) return { kind: 'refused', code: 'not_right', message: problem }
+      await this.write(tx, areaId, { name, secret: connection.secret }, value, actor)
       return { kind: 'kept', wasCut }
     }, 'secrets.put')
+  }
+
+  /**
+   * The same together with the change that makes the connection, which the Runtime knows only when that is done. So whoever calls it has made sure
+   * that its settings say `secret: stored`, and has held the value to them (`lookAtSecret`).
+   */
+  async putWith(tx: AreaTx, areaId: string, name: string, value: string, actor: AreaActor & { kind: 'person' }): Promise<void> {
+    await this.write(tx, areaId, { name, secret: name }, value, actor)
+  }
+
+  private async write(tx: AreaTx, areaId: string, { name, secret }: { name: string; secret: string }, value: string, actor: AreaActor & { kind: 'person' }): Promise<void> {
+    const { clock, keys } = this.deps
+    const version = await putSecret(tx, { name: secret, source: 'stored', ...sealSecret(keys, ['secret', areaId, secret], value), by: actor.id, at: clock.now() })
+    // what was found out with the one before says nothing about this one
+    await forgetConnectionLook(tx, name)
+    await addAreaEvent(tx, clock, { type: 'connection.secret_stored', v: 1, actor, details: { connection: name, version } })
   }
 
   /** The Runtime forgets the value. Calls that need it do not leave until there is another. False: it keeps none. */

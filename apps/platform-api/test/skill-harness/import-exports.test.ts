@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { refusedCalls, scriptedSkillModel, startSkillChat, type SkillModelCall } from './harness.ts'
 import { fixtureId, loadSkillFixture, type SkillFixture } from './fixtures.ts'
-import { convertCsv } from '../../src/knowledge/convert/csv.ts'
+import { convertCsv } from '@nexgile/file-readers/csv'
 
 const shop = loadSkillFixture('greenfield-jira')
 const skill = shop.skills.find((k) => k.name === 'import-from-jira')!

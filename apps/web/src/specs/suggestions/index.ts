@@ -9,11 +9,16 @@
 import { createElement } from 'react'
 import { platform } from '../../shell/platform'
 import { driftFilterOf } from '../drift/model'
-import { registerSpecDocumentBar, registerSpecSidePanel, registerSuggestModeController } from '../editor/registries'
+import { registerSpecDocumentBar, registerSpecSidePanel, registerSuggestModeController, type SpecDocumentContext } from '../editor/registries'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { createSuggestModeController } from './controller'
 import { chatFilterOf } from './panel-model'
 import { ReviewBar } from './ReviewBar'
+import { ReviewDock } from './ReviewDock'
 import { SuggestionsPanel } from './SuggestionsPanel'
+
+/** LIV-5: on the new screens the bar at the lower edge, which goes on to the next document. */
+const Bar = ({ ctx }: { ctx: SpecDocumentContext }) => createElement(useNewScreens() ? ReviewDock : ReviewBar, { ctx, deps: { client: platform } })
 
 if (typeof window !== 'undefined') {
   const removeController = registerSuggestModeController(createSuggestModeController({ client: platform }))
@@ -27,10 +32,12 @@ if (typeof window !== 'undefined') {
     shared: true,
     // a drift check's "Review the suggested spec changes" link (SAG-06), a document's link in an agent chat (EDT-1)
     openOnLoad: (search) => driftFilterOf(search) !== null || chatFilterOf(search) !== null,
+    // LIV-5: from the agent's box, which stands beside the text and stays in sight; the bar leads through the changes
+    openBehind: (search) => driftFilterOf(search) === null,
   })
   const removeBar = registerSpecDocumentBar({
     id: 'suggestions.review',
-    component: ({ ctx }) => createElement(ReviewBar, { ctx, deps }),
+    component: Bar,
     part: true,
     visible: () => true,
     shared: true,

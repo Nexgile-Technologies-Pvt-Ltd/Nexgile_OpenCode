@@ -3,13 +3,13 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import type { PackageNote } from '@nexgile/agent-spec/schema'
+import { isWrong, nameOfStep, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
+import { iconOf, START_ICON } from '@nexgile/agent-picture/page'
 import { stepOf } from '../notes/model'
 import { NoteRow } from '../notes/NotesList'
 import { factsInWords, kindWord, laneWords, startWords } from './facts'
-import { isWrong, nameOfStep, type PictureLane, type PictureStep } from './picture'
 import { FactIcon, InsertButton, Mark, type StepsViewProps } from './PictureView'
 import { isInHand, PullMark, useHeldKey } from './PullMarks'
-import { iconOf, START_ICON } from './shapes'
 
 interface ListProps extends Omit<StepsViewProps, 'active'> {
   /** Everything about a step, below it when it is open. */

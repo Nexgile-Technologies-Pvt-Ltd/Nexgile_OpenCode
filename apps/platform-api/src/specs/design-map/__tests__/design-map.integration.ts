@@ -17,7 +17,7 @@ import { connectionsWorld, type ConnectionsWorld, type Project } from '../../con
 import { sharedTrees } from '../../design-docs/link-check.ts'
 import { nameKey } from '../build.ts'
 import { MADE_UP } from './repositories.ts'
-import { SHOP, type ShopDocument } from './shop.ts'
+import { SHOP, type ShopDocument } from './shop-documents.ts'
 
 setDefaultTimeout(60_000)
 

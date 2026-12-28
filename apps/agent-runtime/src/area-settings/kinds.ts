@@ -1,4 +1,5 @@
 /** What this program knows of each setting that a page of the Console may change (BAS-2, #1981). The names stand in names.ts. */
+import { type AreaChecks, joinChecks, looserChecks, NO_CHECKS, writeChecks } from '@nexgile/agent-runtime/company-checks'
 import { keyedKind, oneKind, type LiveSettings, type OneKind, type SettingKind } from '@nexgile/agent-runtime/area-settings'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
@@ -6,19 +7,21 @@ import { type Budget, BUDGET_ID, budgetSchema } from '@nexgile/agent-runtime/bud
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, writeContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { choiceProblems, isSameReserve, labelProblems, type ModelChoice, modelChoice, PART_MODELS, SAME_RESERVE } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
+import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/quality'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
-import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, readValue, type Settings } from '../settings.ts'
+import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, problemsOfChecks, readValue, type Settings } from '../settings.ts'
 import { connectionsKind, type ServerRules } from './connections.ts'
 import type { SettingOfPages } from './names.ts'
 
 const JUDGE = 'judge'
-type OfArea = Pick<AreaSettings, 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'observationDays' | 'pageOwners'>
+type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'observationDays' | 'pageOwners'>
 const WITHOUT_AREA: OfArea = {
-  confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [],
+  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [],
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, models, development }: Pick<Settings, 'areas' | 'models' | 'development'>, clock: Pick<Clock, 'now'> = systemClock, rules?: ServerRules) {
+export function areaSettingKinds({ areas, checks, models, development }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development'>, clock: Pick<Clock, 'now'> = systemClock, rules?: ServerRules) {
+  const kindOfCheck = (id: string): string | null => checks.find((server) => server.id === id)?.kind ?? null
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
   const ofFile = <Name extends keyof OfArea>(name: Name) => (id: string): OfArea[Name] => byId.get(id)?.[name] ?? WITHOUT_AREA[name]
@@ -47,6 +50,18 @@ export function areaSettingKinds({ areas, models, development }: Pick<Settings, 
       ofFile: (id) => byId.get(id)?.budgets ?? {},
       read: (_id, value) => readValue(budgetSchema, value),
       write: (value) => withoutMissing(value),
+    }),
+    checks: oneKind<AreaChecks>({
+      console: { how: 'stricter', than: 'always', join: joinChecks },
+      looser: looserChecks,
+      second: 'looser',
+      forRuns: 'at_once',
+      ofFile: ofFile('checks'),
+      isInFile: isInFile('checks'),
+      // a server that the file does not have any more is not asked, and the others of the value still are
+      read: (_id, value) => readValue(AREA_VALUES.checks, value),
+      write: (value) => writeChecks(value, (id) => kindOfCheck(id) !== 'opa'),
+      needs: (_id, would) => problemsOfChecks(writeChecks(would, (id) => kindOfCheck(id) !== 'opa'), kindOfCheck),
     }),
     confirmWithinDays: oneKind<number>({
       console: { how: 'free' },
@@ -105,6 +120,24 @@ export function areaSettingKinds({ areas, models, development }: Pick<Settings, 
       isInFile: isInFile('pageOwners'),
       read: (_id, value) => readValue(AREA_VALUES.pageOwners, value),
       write: (value) => [...value],
+    }),
+    // a judge decides about nothing. What it reads goes to a model that the settings file names, and what it may cost stands in the setting
+    quality: keyedKind<Quality>({
+      key: QUALITY_ID,
+      console: { how: 'free' },
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: (id) => byId.get(id)?.quality ?? {},
+      read: (_id, value) => readValue(qualitySchema, value),
+      write: (value) => withoutMissing(value),
+      needs(_id, would, now, key) {
+        const own = Object.hasOwn(would, key) ? would[key]! : undefined
+        const same = own && Object.keys(would).find((other) => other !== key && would[other]!.package === own.package && would[other]!.agent === own.agent)
+        return [
+          ...(same === undefined ? [] : [{ path: ['agent'], message: `has judges already, in the setting "quality.${same}"` }]),
+          ...(own?.judges.some(({ ready }) => ready !== undefined) && !(JUDGE in (now('models') as object)) ? [{ path: ['judges'], message: 'needs a model that judges: "models.judge"' }] : []),
+        ]
+      },
     }),
   } satisfies Record<SettingOfPages, SettingKind>
 }

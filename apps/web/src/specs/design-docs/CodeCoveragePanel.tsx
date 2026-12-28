@@ -217,9 +217,12 @@ export function CodeCoverageView({ coverage, orgSlug, projectKey, readLeftOut, n
           <GitBranch aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
           <p className="text-label-sm text-muted-foreground">{t('specs.designDocs.coverage.noRepository')}</p>
         </div>
-        <ShellLink href={projectSettingsPath(orgSlug, projectKey, 'repositories')} className={`${SECONDARY_BUTTON_CLASS} min-h-9 max-w-full !px-3 text-label-sm no-underline`}>
-          {t('specs.designDocs.coverage.openSettings')}
-        </ShellLink>
+        {/* only for who may connect one: `note` is theirs alone */}
+        {note && (
+          <ShellLink href={note.repositoriesHref} className={`${SECONDARY_BUTTON_CLASS} min-h-9 max-w-full !px-3 text-label-sm no-underline`}>
+            {t('specs.designDocs.coverage.openSettings')}
+          </ShellLink>
+        )}
       </div>
     )
   }

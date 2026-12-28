@@ -1,6 +1,7 @@
 /** Knowledge bases with their documents, versions, owners and readers, on a real PostgreSQL and a folder (KBS-2). */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { MOST_OF_A_FILE, USUAL_FILE_RULES } from '../../files/index.ts'
+import { createDocumentReader } from '../../documents/reader.ts'
+import { MOST_FOR_BASES, MOST_OF_A_FILE, MOST_UNUSED, USUAL_FILE_RULES } from '../../files/index.ts'
 import { letGoItems, listGoneFiles, listTroubles, takeItem } from '../../store/index.ts'
 import { docxFile, oldWord, paragraph as docxParagraph, pdfFile } from '../../testing/made-up-documents.ts'
 import { type Asker, BaseRefused, type GivenDocument, MOST_IN_A_CHANGE } from '../index.ts'
@@ -212,6 +213,37 @@ describe('Documents', () => {
     expect(await ask('refund', SVEN, 1)).toEqual(['limits@1: We refund 80 euros.'])
   })
 
+  test('keep their title and their address until somebody says others', async () => {
+    await make()
+    const now = async (name = 'limits') => {
+      const { title, about: { address }, texts } = await w.bases.document(AREA, EDDIE, base, name)
+      return [title, address, texts.map(({ text }) => text).join()]
+    }
+    await change([text('limits', 'We refund 80 euros.', { title: 'The limits', address: 'https://intranet.acme.test/limits' })])
+    await change([text('limits', 'We refund 85 euros.')])
+    expect(await now()).toEqual(['The limits', 'https://intranet.acme.test/limits', 'We refund 85 euros.'])
+    // the name of a file is only the title of a document that has none
+    await send('limits', 'limits (3) final.md', new TextEncoder().encode('We refund 90 euros.'))
+    await w.read()
+    expect(await now()).toEqual(['The limits', 'https://intranet.acme.test/limits', 'We refund 90 euros.'])
+    // the head of a Markdown file says what the document is called, and is no text of it
+    await send('limits', 'limits.md', new TextEncoder().encode('---\ntitle: The new limits\nid: x\n---\nWe refund 95 euros.'))
+    await w.read()
+    expect(await now()).toEqual(['The new limits', 'https://intranet.acme.test/limits', 'We refund 95 euros.'])
+    await change([text('limits', 'We refund 95 euros.', { address: null })])
+    expect(await now()).toEqual(['The new limits', null, 'We refund 95 euros.'])
+    // taken out and back, and while the change before is still being read
+    await change([], ['limits'])
+    await w.bases.change(AREA, EDDIE, base, { put: [text('limits', 'We refund 96 euros.'), text('trains', 'By train.', { title: 'Trains', address: 'https://intranet.acme.test/trains' })] })
+    await w.bases.change(AREA, EDDIE, base, { put: [text('limits', 'We refund 97 euros.'), text('trains', 'By night train.')] })
+    await w.read()
+    expect([await now(), await now('trains')]).toEqual([['The new limits', null, 'We refund 97 euros.'], ['Trains', 'https://intranet.acme.test/trains', 'By night train.']])
+    // a text without a title is called like the document, and its file too
+    await change([text('night/limits', 'At night 10 euros.')])
+    expect(await now('night/limits')).toEqual(['night/limits', null, 'At night 10 euros.'])
+    expect((await w.bases.file(AREA, EDDIE, base, 'night/limits'))?.name).toBe('limits.md')
+  })
+
   test('go, and come back with what they said before', async () => {
     await make()
     await change([text('limits', 'We refund 80 euros.'), text('time', 'After 14 days.')])
@@ -286,6 +318,25 @@ describe('Documents', () => {
     await w.read()
     expect((await names()).length).toBe(1)
   })
+
+  test('come in several changes of one person at the same moment, also beside many files for runs that never began; at some number they are asked to wait', async () => {
+    await make()
+    const by = { kind: 'person' as const, id: 'eddie' }
+    const invoices = await Promise.all(Array.from({ length: MOST_UNUSED.files }, () => w.files.begin({ areaId: AREA, by, name: 'invoice.pdf', size: 9 })))
+    expect(invoices.every(({ kind }) => kind === 'begun')).toBe(true)
+    expect(await w.files.begin({ areaId: AREA, by, name: 'invoice.pdf', size: 9 })).toMatchObject({ kind: 'refused', reason: 'too_many_files' })
+    const sent = await Promise.all([1, 2, 3, 4].map((one) => w.bases.change(AREA, EDDIE, base, { put: Array.from({ length: 20 }, (_, at) => text(`doc-${one}-${at}`, `Rule ${one} of ${at}.`)) })))
+    expect(sent.map(({ number }) => number).sort()).toEqual([1, 2, 3, 4])
+    await w.read()
+    expect(await w.bases.get(AREA, EDDIE, base)).toMatchObject({ latest: 4, documents: 80 })
+    // the most of all, without 1,800 files in this test: as many stand here as there may be
+    await w.sql`insert into files (area_id, id, state, name, type, size, data_key, key_id, given_as, given_by, added_at, until)
+      select area_id, 'file-' || gen_random_uuid(), state, name, type, size, data_key, key_id, given_as, given_by, added_at, until from files, generate_series(1, ${MOST_FOR_BASES.files / MOST_UNUSED.files}) where given_by = 'eddie' and state = 'coming'`
+    const error = await w.bases.change(AREA, EDDIE, base, { put: [text('one-more', 'x')] }).catch((e) => e)
+    expect(error).toMatchObject({ code: 'too_many_files' })
+    expect(error.message).toStartWith('2,000 files from you, or 4 GB, are on their way into knowledge bases')
+    await w.sql`delete from files where given_by = 'eddie' and state = 'coming'`
+ }, 60_000)
 
   test(`come up to ${MOST_IN_A_CHANGE} at once, and pages of the list join without a gap`, async () => {
     await make()
@@ -540,6 +591,24 @@ describe('Many at the same time', () => {
     await w.read()
     expect(await w.bases.get(AREA, EDDIE, base)).toMatchObject({ state: 'ready', documents: 2, latest: 1 })
     await w.t.store.inArea(AREA, (tx) => letGoItems(tx, 'dead'))
+  })
+
+  test('a program that comes back after its time was over writes nothing: another one has read the document meanwhile', async () => {
+    await make()
+    const own = createDocumentReader()
+    const [asked, goes] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    const late = w.program({ reader: { ...own, read: async (...of) => (asked.resolve(), await goes.promise, own.read(...of)) } })
+    await w.bases.change(AREA, EDDIE, base, { put: [text('limits', 'We refund 80 euros.')] })
+    const round = late.round(AREA, new AbortController().signal)
+    await asked.promise
+    w.later(61_000)
+    await w.read()
+    expect(await w.bases.get(AREA, EDDIE, base)).toMatchObject({ state: 'ready', documents: 1, latest: 1 })
+    goes.resolve()
+    await round
+    expect(await w.bases.get(AREA, EDDIE, base)).toMatchObject({ state: 'ready', documents: 1, latest: 1 })
+    const on = await w.sql`select d.name, d.editions::text as editions from search_documents d join knowledge_bases b on b.area_id = d.area_id and b.shelf_id = d.shelf_id where b.area_id = ${AREA} and b.id = ${base}`
+    expect([...on]).toEqual([{ name: 'limits', editions: '{[1,)}' }])
   })
 
   test('nothing is read or answers anew while the area is stopped', async () => {

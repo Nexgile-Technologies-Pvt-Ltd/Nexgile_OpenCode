@@ -34,6 +34,8 @@ describe('Vault', () => {
     const vault = vaultOf(`${service.url}/`, { token: { env: 'VAULT_TOKEN' } }, { namespace: 'team-a' })
     expect(await vault.read('secret/data/finance/ledger#key')).toBe('vault-value-1')
     expect(await vault.read('kv/finance/ledger#key')).toBe('vault-value-1')
+    // a sign-in that needs several parts gets them together
+    for (const path of ['secret/data/finance/ledger', 'kv/finance/ledger']) expect(JSON.parse(await vault.read(`${path}#*`))).toEqual({ key: 'vault-value-1', port: 443 })
   })
 
   test('says what is wrong, and never what the service wrote', async () => {
@@ -42,6 +44,7 @@ describe('Vault', () => {
     expect(await codeOf(vault.read('secret/data/finance/nothing#key'))).toStartWith('not_there: There is no "secret/data/finance/nothing" in Vault')
     expect(await codeOf(vault.read('secret/data/finance/ledger#other'))).toBe('not_there: "secret/data/finance/ledger" in Vault has no field "other".')
     expect(await codeOf(vault.read('secret/data/finance/ledger#constructor'))).toStartWith('not_there: ')
+    expect(await codeOf(vault.read('secret/data/finance/nothing#*'))).toStartWith('not_there: ')
     expect(await codeOf(vault.read('secret/data/finance/ledger#port'))).toStartWith('not_usable: ')
     expect(await codeOf(vault.read('closed/x#key'))).toBe('not_allowed: Vault does not let the Runtime read "closed/x".')
     expect(await codeOf(vaultOf(service.url, { token: { env: 'NOT_SET' } }).read('kv/finance/ledger#key'))).toBe('not_allowed: The Runtime has no access to the key service. The variable NOT_SET is empty or not set.')

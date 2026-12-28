@@ -29,7 +29,7 @@ interface Look {
   missing: string
 }
 
-export async function judgeRun(pkg: AgentPackage, test: PackageTest, files: GivenFiles, room: Pick<Room, 'evidence' | 'reveal'>, runId: string, facts: RunFacts, judge: Judge | undefined, signal: AbortSignal): Promise<Judged | null> {
+export async function judgeRun(pkg: AgentPackage, test: PackageTest, files: GivenFiles, room: Pick<Room, 'evidence' | 'reveal'>, runId: string, facts: Pick<RunFacts, 'shown' | 'output'>, judge: Pick<Judge, 'rate'> | undefined, signal: AbortSignal): Promise<Judged | null> {
   const wanted = judgementsOf(test, pkg)
   if (wanted.length === 0) return null
   const evidence = await room.evidence(runId)
@@ -58,11 +58,11 @@ class RunToJudge {
     private readonly files: GivenFiles,
     private readonly room: Pick<Room, 'reveal'>,
     private readonly runId: string,
-    private readonly facts: RunFacts,
+    private readonly facts: Pick<RunFacts, 'shown' | 'output'>,
     private readonly evidence: Evidence,
   ) {}
 
-  async judge(judgement: Judgement, judge: Judge | undefined, signal: AbortSignal): Promise<One> {
+  async judge(judgement: Judgement, judge: Pick<Judge, 'rate'> | undefined, signal: AbortSignal): Promise<One> {
     const { check, isNamed, known } = judgement
     const file = judgement.judge === null ? null : Object.hasOwn(this.pkg.judges, judgement.judge) ? this.pkg.judges[judgement.judge]! : undefined
     if (file === undefined) throw new CannotTest('bad_test', `The package has no judge "${judgement.judge}".`)

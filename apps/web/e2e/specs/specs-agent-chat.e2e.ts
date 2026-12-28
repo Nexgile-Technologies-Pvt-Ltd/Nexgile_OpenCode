@@ -171,7 +171,7 @@ function allowNetworkChanges(team: SpecsTeam, ownerGuard: ConsoleGuard): void {
 }
 
 /** KB-1: the screenshot fixture, and the description its uploader typed. */
-const SCREEN = readFileSync(join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures/checkout-screen.png'))
+const SCREEN = readFileSync(join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures/checkout-screen.png'))
 const SCREEN_DESCRIPTION = 'The checkout screen: the card number field, and the green Pay now button under the total.'
 const SCREEN_QUESTION = 'What does the checkout screen show?'
 
@@ -812,9 +812,9 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
         return { content: 'Going with the authenticator app, valid for ten minutes.' }
       }
       if (!JSON.stringify(body?.messages ?? []).includes(DESIGN_QUESTION)) return undefined
-      // the chat's own Specs tool; the app's own question tools are not offered to a session nobody watches
+      // the chat's own Specs tool; the app's own question tools are not offered to a session nobody watches (`ask_helpers` asks helpers of the agent, not a person)
       toolName ??= offeredToolName(body, /^mcp__specs-chat-[0-9a-f]+__ask_questions$/)
-      appAsks ??= offeredToolName(body, /^mcp__session__ask_/)
+      appAsks ??= offeredToolName(body, /^mcp__session__ask_(?!helpers$)/)
       // the turn ends with the call: a request after its result must not reach the answer
       if (lastMessageRole(body) === 'tool') {
         afterTool++

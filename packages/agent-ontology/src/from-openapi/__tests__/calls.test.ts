@@ -166,10 +166,10 @@ describe('what is sent and what comes back', () => {
     const content = (...types: string[]) => ({ requestBody: { content: Object.fromEntries(types.map((type) => [type, { schema: group({ file: { type: 'string', format: 'binary' } }) }])) }, ...id })
     const drafts = await draftsOf(fileOf({ '/form': { post: content('application/x-www-form-urlencoded') }, '/file': { post: content('multipart/form-data') }, '/raw': { put: content('application/octet-stream') }, '/xml': { post: content('application/xml') }, '/both': { post: content('multipart/form-data', 'application/json') } }))
     expect(drafts.leftOut.map(({ place, code, text: says }) => [place, code, says])).toEqual([
-      ['POST /form', 'body_not_json', 'It takes a form (application/x-www-form-urlencoded). Only JSON can be sent.'],
-      ['POST /file', 'body_not_json', 'It takes a file or a form with parts (multipart/form-data). Only JSON can be sent.'],
-      ['PUT /raw', 'body_not_json', 'It takes a file or a form with parts (application/octet-stream). Only JSON can be sent.'],
-      ['POST /xml', 'body_not_json', 'It takes something else than JSON (application/xml). Only JSON can be sent.'],
+      ['POST /form', 'body_not_json', 'It takes a form (application/x-www-form-urlencoded). A draft can only send JSON.'],
+      ['POST /file', 'body_not_json', 'It takes a file or a form with parts (multipart/form-data). A draft can only send JSON.'],
+      ['PUT /raw', 'body_not_json', 'It takes a file or a form with parts (application/octet-stream). A draft can only send JSON.'],
+      ['POST /xml', 'body_not_json', 'It takes something else than JSON (application/xml). A draft can only send JSON.'],
     ])
     // Where JSON is one of several ways, it is taken. The file inside it is named.
     expect(pointsOf(drafts, 'create-both', 'file')).toMatchObject([{ risk: 'middle' }])
@@ -178,7 +178,7 @@ describe('what is sent and what comes back', () => {
   test('an answer that is no JSON cannot be read, but an action may answer with anything', async () => {
     const pdf = { responses: { 200: { content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } } } } }
     const drafts = await draftsOf(fileOf({ '/a': { get: pdf, post: pdf } }))
-    expect(drafts.leftOut).toMatchObject([{ place: 'GET /a', code: 'answer_not_json', text: 'It answers with application/pdf. Only JSON can be read.' }])
+    expect(drafts.leftOut).toMatchObject([{ place: 'GET /a', code: 'answer_not_json', text: 'It answers with application/pdf. A draft can only read JSON.' }])
     expect(action(drafts, 'POST /a')).not.toHaveProperty('output')
   })
 

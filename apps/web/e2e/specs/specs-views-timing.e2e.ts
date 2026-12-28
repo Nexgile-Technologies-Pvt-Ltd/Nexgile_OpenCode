@@ -21,13 +21,18 @@
  * Chromium, on the Vite development server, the middle pass kept 91.7 and 91.3 % (its retry) on ef15b71d1 and 94.0 and
  * 94.8 % on 816ec961a, `alone` each time (no other test running, the CPUs under 8 % busy): the 95 % is the `@perf`
  * test's, on the built app, as the other runtime budgets are.
+ *
+ * WRK-4 (#1891), the list By phase with 2,000 items in 12 phases: from the press on Work to its first row in under 700 ms, and a phase
+ * folded or opened in under 100 ms.
  */
+import { randomUUID } from 'node:crypto'
 import { cpus } from 'node:os'
 import type { Browser, Page } from '@playwright/test'
+import type { WorkItemQueryPage } from '@nexgile/platform-client'
 import { alone } from '../support/alone.ts'
 import { onDevelopmentServer } from '../support/perf.ts'
 import { steady } from '../support/waits.ts'
-import { expect, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 import { seedLarge } from './support/work-items.ts'
 
 test.use({ video: 'off' })
@@ -105,4 +110,76 @@ test('@perf roadmap timing: 5,000 dated items at month zoom scrolled for 5 s, th
   for (const s of passes) expect(s.bars).toBeLessThan(1_000)
   for (const s of passes) expect(s.frames).toBeGreaterThan(100)
   expect(median.within).toBeGreaterThanOrEqual(0.95)
+})
+
+test('WRK-4: 2,000 items in 12 phases open By phase in under 700 ms, and a phase folds and opens in under 100 ms (the middle of five)', async ({ browser, browserName, page, specsTeam }) => {
+  test.setTimeout(600_000)
+  const team = await specsTeam(browser, [])
+  await seedLarge(team, 'BIG', 2_000)
+  await setNewScreens(team, true)
+  const client = clientOf(team)
+  const project = await client.call('specs.projects.getByKey', { params: { orgId: team.orgId, key: 'BIG' } })
+  const params = { orgId: team.orgId, projectId: project.id }
+  // The seed makes fewer phases: twelve, each with its share of the items
+  const phases = (await client.call('specs.phases.list', { params })).items.map((p) => p.id)
+  while (phases.length < 12) phases.push((await client.call('specs.phases.create', { params, body: { name: `Phase number ${phases.length + 1}` } })).id)
+  const items: { key: string; version: number }[] = []
+  let cursor: string | null = null
+  do {
+    const found: WorkItemQueryPage = await client.call('specs.workItems.list', { params, query: { limit: 200, ...(cursor ? { cursor } : {}) } })
+    items.push(...found.items.map(({ key, version }) => ({ key, version })))
+    cursor = found.nextCursor
+  } while (cursor)
+  expect(items).toHaveLength(2_000)
+  for (const [n, phase] of phases.slice(0, 12).entries()) {
+    await client.call('specs.workItems.bulk', { params, body: { items: items.filter((_, i) => i % 12 === n), set: { phase } } }, { idempotencyKey: randomUUID() })
+  }
+
+  const home = specsPaths.project(team.orgSlug, 'BIG')
+  const link = `a[href$="${home}/items"]`
+  const timed = await alone(async () => {
+    const [first, folding]: [number[], number[]] = [[], []]
+    for (let i = 0; i < 5; i++) {
+      await openShown(page, team, home, page.locator(link).first())
+      // From the press on Work to the first row drawn, as in specs-views.e2e.ts for the table
+      first.push(
+        await page.evaluate(
+          (at) =>
+            new Promise<number>((resolve) => {
+              const t0 = performance.now()
+              const check = () => (document.querySelector('[data-work-list] [data-work-item-row]') ? resolve(performance.now() - t0) : requestAnimationFrame(check))
+              ;(document.querySelector(at) as HTMLElement).click()
+              check()
+            }),
+          link,
+        ),
+      )
+      await steady(() => page.locator('[data-work-item-row]').count(), 300, { what: 'the rows drawn' })
+      // From the press on a heading to the frame that shows it folded, and opened again: its rows were read
+      folding.push(
+        ...(await page.evaluate(async () => {
+          const list = document.querySelector('[data-work-list]')!
+          const id = list.querySelector<HTMLElement>('[data-list-group]:has([aria-expanded=true])')!.dataset.listGroup!
+          const heading = () => list.querySelector<HTMLElement>(`[data-list-fold="${id}"]`)!
+          const press = async () => {
+            const was = heading().getAttribute('aria-expanded')
+            const t0 = performance.now()
+            heading().click()
+            while (heading().getAttribute('aria-expanded') === was) await new Promise((resolve) => requestAnimationFrame(resolve))
+            await new Promise((resolve) => requestAnimationFrame(resolve))
+            return performance.now() - t0
+          }
+          return [await press(), await press()]
+        })),
+      )
+    }
+    return { first, folding, rows: await page.locator('[data-work-item-row]').count() }
+  })
+  const { first, folding, rows } = timed.value
+  const middle = (all: number[]) => [...all].sort((a, b) => a - b)[Math.floor(all.length / 2)]!
+  console.log(`[timing] By phase, 2,000 items in 12 phases, ${browserName}: first rows after ${first.map(Math.round).join(', ')} ms, folding ${folding.map(Math.round).join(', ')} ms, ${rows} rows drawn (waited ${Math.round(timed.waitedMs / 1000)} s for the machine, CPUs ${Math.round((timed.busy ?? 0) * 100)} % busy then)`)
+  expect(middle(first)).toBeLessThan(700)
+  expect(middle(folding)).toBeLessThan(100)
+  // Only what is near the window is drawn
+  expect(rows).toBeLessThan(200)
 })

@@ -24,7 +24,7 @@ FAILED late-sofa: The sofa came late, and the money goes back
     judge: Refund letter is complete: 2 of 3, and it is good from 3 on. It names the sum and says that nothing is to do. Not true: "It says by when the money comes back."
 ```
 
-A judge has no part in a real case. It judges tests, and it changes nothing in a business system.
+A judge has no part in a real case: it judges tests, and a [sample of the real work](quality.md) after it is over. It changes nothing in a business system.
 
 ## Which one to take
 

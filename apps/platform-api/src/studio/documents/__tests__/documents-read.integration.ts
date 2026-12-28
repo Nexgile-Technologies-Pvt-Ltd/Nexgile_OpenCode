@@ -9,11 +9,11 @@ import { partsOfDocument } from '@nexgile/agent-spec/documents'
 import { STUDIO_DOCUMENT_LIMITS as L, STUDIO_DOCUMENT_TYPES, StudioReadDocument } from '@nexgile/platform-client'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
 import { BASE, type Person } from '../../../../test/helpers/two-orgs.ts'
-import { pdfFile } from '../../../knowledge/__tests__/pdf-file.ts'
+import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
 import { assistantWorld, type AssistantWorld } from '../../assistant/__tests__/assistant-world.ts'
 
 setDefaultTimeout(60_000)
-const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, '../../../knowledge/__tests__/fixtures', name)))
+const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../../packages/file-readers/src/__tests__/fixtures', name)))
 
 let world: AssistantWorld
 let editor: Person

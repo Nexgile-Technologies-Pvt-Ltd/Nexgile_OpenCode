@@ -2927,8 +2927,10 @@ async function aCloudRun(ctx: TwoOrgContext): Promise<{ id: string; key: string;
   await ctx.world.t.admin`insert into work_item_run_steps (org_id, run_id, round, step, state, summary) values (${ctx.orgA.id}, ${id}, 1, 'build', 'done', ${did}), (${ctx.orgA.id}, ${id}, 2, 'build', 'running', null)`
   const saw = `a-secret-sentence-${n}`
   await ctx.world.t.admin`insert into work_item_run_tries (org_id, run_id, round, time, state, kind, lines, tried_at) values (${ctx.orgA.id}, ${id}, 1, 1, 'tried', 'web', ${[{ line: 1, text: 'It works', result: 'holds', sentence: saw }]}::jsonb, ${now})`
+  const found = `a-secret-finding-${n}`
+  await ctx.world.t.admin`insert into work_item_run_steps (org_id, run_id, round, step, state, left_over) values (${ctx.orgA.id}, ${id}, 2, 'check', 'failed', ${{ at: now.toISOString(), lines: [{ weight: 'stops', text: found }] }}::jsonb)`
   await ctx.world.t.admin`insert into work_item_run_changes (org_id, run_id, round, text, asked_by, created_at) values (${ctx.orgA.id}, ${id}, 2, ${asked}, ${ctx.members.A.owner.userId}, ${now})`
-  return { id, key: i.key, workspaceId: ws.id, repoId: ws.repoId, ids: [...i.ids, id, ws.id, ws.name, ws.fullName, threadId, asked, did, saw] }
+  return { id, key: i.key, workspaceId: ws.id, repoId: ws.repoId, ids: [...i.ids, id, ws.id, ws.name, ws.fullName, threadId, asked, did, saw, found] }
 }
 
 /** A fixture of a route that names A's cloud run (or its item) in its path. */
@@ -5154,6 +5156,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // SHL-2: the list behind a number of the home
   'specs.projects.stage': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, stage: 'requirements' } })),
   // SHL-3: what waits for the person. Nothing waits in the fixture's project, so its owner has nothing to put off
+  'specs.projects.agentsAtWork': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.projects.opened': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.projects.waits': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.projects.wait': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, kind: 'comment', id: p.documentIds[0] as string } })),
   'specs.projects.putOff': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, kind: 'comment', id: p.documentIds[0] as string }, body: { putOff: true, timeZone: 'Asia/Kolkata' } })),
@@ -5429,6 +5433,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.offers.take': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadIds: [c.threadId], accept: true } })),
   'specs.offers.takeBack': suggestionFixture((s, ctx, documentId) => ({ params: { orgId: A(ctx), documentId }, body: { suggestionIds: [s] } })),
   // RVW-5: a finding of A's document; B's owner sees no walk, starts none and writes nothing under the finding
+  'specs.commentChecks.ask': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadIds: [c.threadId] } })),
   'specs.reviewWalk.get': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId } })),
   'specs.reviewWalk.start': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { write: 'none' } })),
   'specs.reviewWalk.answer': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadId: c.threadId, own: { text: 'B was here', change: 'insert' } } })),

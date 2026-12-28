@@ -71,6 +71,7 @@ import { uncoverText } from '../../editor/document-frame'
 import type { SpecDocumentContext } from '../../editor/registries'
 import { HeldTexts } from '../../restricted/HeldTexts'
 import { AgentChangesBox } from './AgentChangesBox'
+import { AgentChangesCard } from './AgentChangesCard'
 import { AnswerMarkdown } from './AnswerMarkdown'
 import { AnswerCost, AnswerProgress, useAnswerProgressWords, type ChatProgress } from './AnswerProgress'
 import { AnswerWaiting } from './AnswerWaiting'
@@ -103,6 +104,7 @@ import { skillOfSent, skillsSourceFor, skillTitles, useSkills, type ChatSkill, t
 import { SpecStarters } from './SpecStarters'
 import { cardsInOrder, createdTogether } from './structure'
 import { canShareChat } from './share'
+import { writtenOf } from './written-documents'
 import { ShareChatDialog, type ShareSource } from './ShareChatDialog'
 import { modelsSourceFor, useModels, type ModelsClient, type ModelsState } from './chat-models'
 import { ModelPicker } from './ModelPicker'
@@ -1684,7 +1686,9 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   const copy = confirming ? confirmCopy(confirming.proposal, t) : null
   const answerKey = lastAnswerKey(state.messages)
   const box =
-    changes && state.chatId !== null ? (
+    changes && state.chatId !== null && newScreens ? (
+      <AgentChangesCard key={state.chatId} client={changes.client} orgId={changes.orgId} projectId={changes.projectId} chatId={state.chatId} place={place} answerKey={answerKey} written={writtenOf(state.messages, state.steps)} {...(changes.onFollow ? { onFollow: changes.onFollow } : {})} />
+    ) : changes && state.chatId !== null ? (
       <AgentChangesBox key={state.chatId} client={changes.client} orgId={changes.orgId} projectId={changes.projectId} chatId={state.chatId} place={place} answerKey={answerKey} {...(changes.onFollow ? { onFollow: changes.onFollow } : {})} />
     ) : null
   // TRC-9: Create on a card whose sources were left out makes nothing, and what waited goes: the agent writes again without them

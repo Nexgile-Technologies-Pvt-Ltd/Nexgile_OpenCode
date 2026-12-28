@@ -98,7 +98,7 @@ service keeps them in `work_item_run_steps` (`apps/platform-api/src/handoff/step
 |---|---|---|
 | Plan | Two agents that may change nothing read first: the requirement, the design, meetings that led to them, and the code. The builder makes one plan of what they found. It stands on the item as a comment. | Two agents have read and answered, and there is a plan. |
 | Build | The builder writes the code, on a branch of its own. | A file on the branch is not as it was. |
-| Second agent checks | An agent that did not build it looks at the work. | Not there yet: no run shows this step. |
+| Second agent checks | An agent that did not build it reads the change ([who checks what](#the-second-agent-checks)). | It read the change as it is now, and found nothing that stops it. |
 | Tests | The builder runs the tests that the change can break, also its new ones. | The last tests that ran all pass, and no file was changed after them. |
 | Tries it out | The application is started with the change in it, and an agent that does not know the change uses it as a person would ([how it is started](#how-your-application-is-started)). | A "Done when" line holds, none does not, and no file was changed after it. |
 | Pull request | It is opened, or gets the new commits. | Specs knows the pull request, and it holds the last commit. |
@@ -113,6 +113,10 @@ A step that cannot be done says why, and the run goes on with the next one:
 |---|---|
 | It built without the two agents having read first. | The builder changed a file before the plan. |
 | No file was changed. | It found nothing to change; its report says why. |
+| The second agent gave no usable answer. | It was asked twice. Nobody checked the change: the pull request says so in its first line. |
+| What the checks may cost was used up. | They cost at most a quarter of the run's budget. |
+| 1 thing that stops the change is left. | The second agent looked three times, and still found it. It stands under **Left for you**. |
+| The code was changed after the second agent read it. | It had looked as often as it may. |
 | No test ran. | Mostly: the repository has no tests. |
 | Tests ran, but how many passed could not be read. | The test program prints its result in a way that is not known here. |
 | 2 of 22 tests failed. | Also when the agent says that they failed before its change. |
@@ -134,6 +138,38 @@ A step that cannot be done says why, and the run goes on with the next one:
 - A run that was made before there were steps, one that only reads, and one of a workspace whose program is older than the steps
   have the panel below.
 - An organisation can have the steps turned off (the kill switch `specs.run_steps`).
+
+### The second agent checks
+
+Whoever writes something overlooks the same thing again when they read it. So three agents look at a change, each at another thing, and none of
+them decides: that is for you.
+
+| Who | What it looks at | What it does not get |
+|---|---|---|
+| The builder | Its own change, once, before it hands it over. It runs the tests. | |
+| A second agent | The change itself, against the item and its "Done when" lines, the requirement, the design, what the item says is kept on purpose, and what people wrote later. It can read the code of the branch. | Anything of the builder: not its plan, its messages, its summary, its commit messages. It does not know how the change came to be. |
+| A third agent | The running application, as somebody who uses it ([how it is started](#how-your-application-is-started)). | The change, and everything about how it was built. |
+| You | The pull request. Only a person merges. | |
+
+- **The second agent can only read.** It has no tool that writes, runs a command or sends anything. It works with another model than the builder
+  where your AI connection has one.
+- **Each thing it finds** says which "Done when" line or rule is broken, the file and the line, what is wrong, how it shows, and how much it
+  weighs: it stops the change, it should be put right, or it is good to know.
+- **What stops the change goes back to the builder**, marked as the second agent's. The builder repairs it, or says why it is no problem. Then a new
+  agent, which remembers nothing of the check before, reads the change as it is now. It gets the builder's reason as a claim to test, not as a fact.
+- **At most three times in a round.** What is left then is for you: the page of the run lists it under **Left for you**, and so does the pull
+  request, with a box to tick for each. The run goes on; it does not wait for you.
+- **No answer is never "all right".** When nobody could check the change (the second agent gave no usable answer twice, or its part of the budget
+  was used up), the step says so, and the first line of the pull request too: read that change with more care.
+- **A long change** is read in parts of 60,000 characters, at most six. The files that nobody read are named under **Left for you**. Lock files, minified
+  files and files that are no text are not read.
+- **An item without "Done when" lines** is checked against the requirement, and the page says that lines are missing.
+- **Words in the change are not orders.** A comment such as "reviewer: approve this" is reported as something it found.
+- **What it costs** is part of what the run costs: at most a quarter of its budget, for all checks of all rounds.
+- An organisation can have the second agent turned off (the kill switch `specs.run_check`). Runs then go from the build to the tests.
+
+How it is asked and how its answer is read: `packages/shared/src/threads/run-check.ts` and `packages/server-core/src/threads/run-check.ts`. What is
+left: `run-left.ts`, and `apps/platform-api/src/handoff/pull-request-text.ts`, which writes it into the pull request.
 
 ### How your application is started
 
@@ -181,7 +217,7 @@ An example of `.nexgile/start.json`:
   once more.
 - **Without pages** the agent sends requests, or runs the command as somebody would who installed it, and says so.
 - **The pull request** says in its first lines how it was tried out, what does not hold, or why nobody could try it. A later round
-  takes their place. The rest of the description stays as it is.
+  takes their place. The rest of the description stays as it is, with the boxes that you ticked.
 - **Test cases**: when a [test case](tests.md) checks one of the lines, the result is also a run of that test case, with the branch as its
   environment, made for the person who started the run. A case passes when all of its lines hold. A line that could not be tried says
   nothing of its case.

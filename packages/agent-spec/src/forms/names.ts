@@ -18,6 +18,8 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['workflows', /steps\.\*\.rule$/, ['rules']],
   ['workflows', /steps\.\*\.action$/, ['actions']],
   ['workflows', /steps\.\*\.workflow$/, ['workflows']],
+  // which of the two, the field "language" beside it says
+  ['workflows', /steps\.\*\.script$/, ['python', 'javascript']],
   ['workflows', /steps\.\*\.connection$/, ['connections']],
   ['workflows', /^triggers\.\*\.connection$/, ['connections']],
   ['links', /^(?:from|to)\.object$/, ['objects']],

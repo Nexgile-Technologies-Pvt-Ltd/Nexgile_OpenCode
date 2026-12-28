@@ -17,7 +17,7 @@ import { contentOf, lengthOf, refusedFile } from './files.ts'
 import { namesIn, personOf } from './people.ts'
 
 const CODES: Record<BaseRefusal, HttpErrorCode> = {
-  not_there: 'not_found', not_allowed: 'forbidden', exists: 'conflict', too_many: 'too_many', in_use: 'conflict', bad_file: 'bad_request', file_too_large: 'too_large', twice: 'bad_request',
+  not_there: 'not_found', not_allowed: 'forbidden', exists: 'conflict', too_many: 'too_many', too_many_files: 'too_many', in_use: 'conflict', bad_file: 'bad_request', file_too_large: 'too_large', twice: 'bad_request',
   not_waiting: 'conflict', is_gone: 'conflict', no_difference: 'conflict', bad_day: 'bad_request',
 }
 /** What the desk refuses, as an answer of this program. `reason` says to programs what it was. */
@@ -25,7 +25,7 @@ async function asked<T>(work: Promise<T>): Promise<T> {
   try {
     return await work
   } catch (error) {
-    if (error instanceof BaseRefused) throw new HttpError(CODES[error.code], error.message, { reason: error.code })
+    if (error instanceof BaseRefused) throw new HttpError(CODES[error.code], error.message, { reason: error.code, ...(error.code === 'too_many_files' && { headers: { 'retry-after': '10' } }) })
     throw error
   }
 }
@@ -325,8 +325,9 @@ export const knowledgeBaseRoutes = [
       name: DocumentName,
       /** What its file is called: rules.pdf. Left out: like the document. */
       file: z.string().min(1).max(1000).optional(),
+      /** Left out: what the head of a Markdown file says, else as it is now, and for a new document the name of its file. */
       title: Title.optional(),
-      /** Where a person finds the original. */
+      /** Where a person finds the original. Left out: as it is now. */
       address: Address.optional(),
       /** When it was changed where it comes from. */
       changed_on: ChangedOn.optional(),
@@ -435,7 +436,7 @@ export const knowledgeBaseRoutes = [
       const { runtime, area, query, request } = ctx
       const [, asker, base] = at(ctx)
       await asked(runtime.bases.mayChange(area, asker, base))
-      const begun = await runtime.files.begin({ areaId: area, by: giverOf(asker), ...query, size: query.size ?? lengthOf(request) })
+      const begun = await runtime.files.begin({ areaId: area, by: giverOf(asker), ...query, size: query.size ?? lengthOf(request), forBase: true })
       if (begun.kind === 'refused') throw refusedFile(begun)
       return afterBytes(ctx, asker, begun.file.id, 0)
     },
@@ -473,7 +474,7 @@ export const knowledgeBaseRoutes = [
         put: z
           .array(
             z
-              .strictObject({ name: DocumentName, title: Title.optional(), address: Address.optional(), changedOn: ChangedOn.optional(), readers: z.union([z.literal('all'), Readers], { error: 'is not "all", and no list of readers such as role:hr' }).optional(), /** In Markdown. */ text: z.string().min(1, 'is empty').optional(), /** The number of a file that the caller has handed in. */ file: Id.optional() })
+              .strictObject({ name: DocumentName, /** Left out: what the head of a Markdown file says, else as it is now, and for a new document the name of its file. */ title: Title.optional(), /** Where a person finds the original. Left out: as it is now. Null: there is none. */ address: Address.nullable().optional(), changedOn: ChangedOn.optional(), readers: z.union([z.literal('all'), Readers], { error: 'is not "all", and no list of readers such as role:hr' }).optional(), /** In Markdown. */ text: z.string().min(1, 'is empty').optional(), /** The number of a file that the caller has handed in. */ file: Id.optional() })
               .refine(({ text, file }) => (text === undefined) !== (file === undefined), 'needs "text" or "file", and not both'),
           )
           .default([]),

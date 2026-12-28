@@ -260,7 +260,7 @@ describe('ordering faults', () => {
       [{ fault: 'error_500', retry_after: 5 }, 'retry_after goes with the fault limit_429 only'],
       [{ fault: 'twice', as: 'text' }, 'as goes with the fault wrong_shape only'],
       [{ fault: 'wrong_shape', as: 'xml' }, 'as is one of json, text, broken_json'],
-      [{ fault: 'late', system: 'sap' }, 'system is one of ledgerly, servicely'],
+      [{ fault: 'late', system: 'sap' }, 'system is one of ledgerly, servicely, yardly'],
       [{ fault: 'late', method: 'POST /refunds' }, 'method is a method of HTTP such as POST'],
       [{ fault: 'late', path: '' }, 'path is a part of a path such as /refunds, at most 200 characters'],
       [{ fault: 'late', pattern: 'refunds' }, 'pattern is a whole path such as /invoices/{id}, at most 500 characters'],
@@ -349,7 +349,7 @@ describe('for the program that starts the systems', () => {
 describe('the true state', () => {
   it('shows what is in the systems, also what no answer said', async () => {
     const start = (await dev('GET', '/_dev/state')).body
-    expect(Object.keys(start)).toEqual(['ledgerly', 'servicely', 'calls', 'waiting'])
+    expect(Object.keys(start)).toEqual(['ledgerly', 'servicely', 'yardly', 'calls', 'waiting'])
     expect([start.ledgerly.customers.length, start.ledgerly.invoices.length, start.ledgerly.refunds.length, start.ledgerly.suppliers.length]).toEqual([6, 12, 2, 4])
     expect(start.calls).toEqual({ total: 0, worked: 0 })
 
@@ -375,7 +375,7 @@ describe('the true state', () => {
     const { body } = await dev('GET', '/_dev')
     expect(body.systems.ledgerly).toMatchObject({ url: business.urls.ledgerly, description: `${business.urls.ledgerly}/openapi.json`, signIn: { 'X-Api-Key': DEV_LEDGERLY.apiKeys, basic: DEV_LEDGERLY.basic } })
     expect(body.faults).toEqual(FAULTS)
-    expect(Object.keys(body.commands)).toEqual(['POST /_dev/faults', 'GET /_dev/faults', 'DELETE /_dev/faults', 'GET /_dev/state', 'GET /_dev/calls', 'POST /_dev/settle', 'POST /_dev/expire_tokens', 'POST /_dev/accounts', 'POST /_dev/reset', 'POST /_dev/worlds', 'GET /_dev/worlds', 'DELETE /_dev/worlds/<id>'])
+    expect(Object.keys(body.commands)).toEqual(['POST /_dev/faults', 'GET /_dev/faults', 'DELETE /_dev/faults', 'GET /_dev/state', 'GET /_dev/calls', 'POST /_dev/settle', 'POST /_dev/expire_tokens', 'POST /_dev/accounts', 'GET /_dev/yardly/keys', 'POST /_dev/reset', 'POST /_dev/worlds', 'GET /_dev/worlds', 'DELETE /_dev/worlds/<id>'])
     expect((await dev('GET', '/_dev/nothing')).status).toBe(404)
     expect([(await dev('POST', '/_dev/state')).status, (await dev('GET', '/_dev/reset')).status, (await dev('GET', '/_dev/settle')).status]).toEqual([405, 405, 405])
     expect((await dev('GET', '/sap/orders')).body.error).toContain('no system answers at /sap/orders')
@@ -923,6 +923,8 @@ describe('the program', () => {
     expect(parseArgs(['--port', '0', '--json', '--host', '::1'], { NEXGILE_DEV_BUSINESS_PORT: '4999' })).toEqual({ port: 0, hostname: '::1', json: true })
     expect(() => parseArgs(['--port', '70000'], {})).toThrow('--port 70000 is not a port number')
     expect(() => parseArgs(['--port'], {})).toThrow('is not a port number')
+    expect(parseArgs(['--tls-port', '4157'], {})).toEqual({ port: FAKE_BUSINESS_PORT, tlsPort: 4157, hostname: '127.0.0.1', json: false })
+    expect(() => parseArgs(['--tls-port', 'x'], {})).toThrow('--tls-port NaN is not a port number')
     expect(() => parseArgs(['--host', '0.0.0.0'], {})).toThrow('--host 0.0.0.0 is not this machine: the made-up systems listen on 127.0.0.1 or ::1 only')
     expect(() => parseArgs(['--verbose'], {})).toThrow('unknown option --verbose')
     expect(business.url).toBe(`http://127.0.0.1:${business.port}`)

@@ -29,12 +29,13 @@ curl -X POST "$RUNTIME/api/v1/areas/finance/knowledge-bases" -H "Authorization: 
 One file, which gets the name that stands behind `name`:
 
 ```sh
-curl -X PUT "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/documents?name=refund-rules&fileName=refund-rules.docx&wait=20" \
+curl -X PUT "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/documents?name=refund-rules&file=refund-rules.docx&wait=20" \
   -H "Authorization: Bearer $KEY" -H 'Content-Type: application/octet-stream' --data-binary @refund-rules.docx
 ```
 
 - It takes PDF, Word (`.docx`), web pages, Markdown, tables (CSV) and text, up to 50 MB for a file.
 - **The name says which document it is.** The next file under this name is a new version of the same document, and never a second one. The same content once more changes nothing.
+- **Its title and its address stay** until somebody says others (`title`, `address`: where a person finds the original). A Markdown file can say its title itself, in a head between two lines of `---` at its beginning (`title: Late orders`). The head is no text of the document. A new document without a title is called like its file.
 - It is read in the background, about 60 thousandths of a second for a text and longer for a large PDF. `wait` holds the answer back until it is done, for up to 30 seconds.
 - Many documents at once are one **change**: up to 200 come and go together and answer in one step. Nobody finds half of a change. The texts stand in its body as Markdown, or the files are handed in first and the change names their numbers:
 
@@ -45,6 +46,7 @@ curl -X PUT "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/document
   ```
 
 - A file that nobody can read holds up nothing: it is listed under `…/unreadable` with the reason in plain words (a password, an empty file, only pictures, damaged, too large, a virus), and all the others come. It leaves the list when it comes again, or when a change takes it out.
+- One person or key can have 2,000 files on their way into bases at one moment, which is ten changes of 200. Whoever sends more gets 429 with `retry-after` and sends the same again.
 - A long file can come in parts: `POST …/files` begins it, `PATCH …/files/<number>` goes on where the last bytes ended.
 
 All routes stand in the [description of the interface](runtime-openapi.json) under `knowledge_bases.`.
@@ -148,7 +150,7 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | Documents of a change | 200 |
 | A file | 50 MB |
 | Texts in the body of a change | 8 MB |
-| Files that somebody has handed in and not used yet | 200, or 2 GB |
+| Files of one person or key on their way into bases | 2,000, or 4 GB |
 | Answers of a search | 50 parts |
 | Days that an old version is kept | 3,650 |
 
@@ -156,7 +158,7 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 
 | What you see | Why, and what helps |
 | --- | --- |
-| `state: reads` for a long time | Documents are being read. `waiting` says how many. A large PDF takes minutes, and what was there before answers meanwhile |
+| `state: reads` for a long time | Documents are being read. `waiting` says how many. A large PDF takes minutes, and what was there before answers meanwhile. While somebody has stopped the area, nothing is read; it goes on by itself afterwards |
 | `state: waits` | A new version waits for the owner |
 | `state: unreadable` | `GET …/unreadable` names the documents and why |
 | An agent says "One document was found that may not be used" | It wants to decide, and the version is not approved, or its last day is over |

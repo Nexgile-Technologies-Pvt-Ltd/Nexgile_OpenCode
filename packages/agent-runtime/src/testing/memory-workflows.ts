@@ -1,10 +1,13 @@
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { agentRequests } from '../agent-step/index.ts'
+import type { RemoteBoxes } from '../box/index.ts'
+import { CodeDesk } from '../code/index.ts'
 import type { ActionGateway, ContentChecks, Json, JsonObject, ModelClient, Stops } from '../contracts/index.ts'
 import {
   cancelRun, CannotRun, type EventWaits, eventSignal, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, lookAtEvent, PROGRAM, registerInterpreter, type RunResult, type RunStart,
 } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
+import type { Store } from '../store/index.ts'
 import { ManualClock, turn } from './manual-clock.ts'
 import { MemoryEngine, type RunEnd } from './memory-engine.ts'
 import { MemoryGateway } from './memory-gateway.ts'
@@ -23,6 +26,8 @@ export interface MemoryWorkflowsOptions {
   models?: ModelClient
   functions?: Functions['call']
   hashKeys?: HashKeys
+  /** What runs the scripts of the package. Left out: there is no box here. `isAllowed`: whether an administrator has turned it on; yes when nothing is said. */
+  boxes?: Pick<RemoteBoxes, 'run' | 'state'> & { isAllowed?: () => boolean }
   content?: Partial<ContentChecks>
   stops?: Stops
   tries?: InterpreterServices['tries']
@@ -104,6 +109,12 @@ export class MemoryWorkflows {
       },
       engine: { signal: input => this.engine.signal(input) },
       clock: this.clock,
+    }
+    const { boxes } = options
+    if (boxes) {
+      const { clock, record, content, stops } = this.services
+      const store = { inArea: async () => ({ isOn: boxes.isAllowed?.() ?? true }) } as unknown as Store
+      this.services.code = new CodeDesk({ store, clock, record, content, stops, boxes, isHere: () => true })
     }
     registerInterpreter(this.engine, this.services)
   }

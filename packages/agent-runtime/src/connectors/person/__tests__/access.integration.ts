@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { DEV_SERVICELY, startFakeBusiness, type FakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
+import { yardlyKeys } from '../../../../../../infra/dev/fake-business/yardly-sign-ins.ts'
 import type { Clock, JsonObject, RunScope } from '../../../contracts/index.ts'
 import type { Fetch } from '../../../http/index.ts'
 import { isKeyAway } from '../../../keys/index.ts'
@@ -133,6 +134,44 @@ test('what comes back from another service than the one that was asked is not us
   // another service by name is another one to agree to
   await putDesk({ issuer: 'https://login.example.com', tells_issuer: true })
   expect(await stateOf('sam')).toBe('over')
+})
+
+test('where the line needs a certificate too, the connection shows it at the service and at the system, and the person stays the person', async () => {
+  const { ca, server, client } = yardlyKeys()
+  const met: string[] = []
+  // stands in front of the desk and lets nobody through without a certificate of its authority
+  const front = Bun.serve({
+    port: 0, hostname: '127.0.0.1', tls: { cert: server.certificate, key: server.key, ca, requestCert: true, rejectUnauthorized: true },
+    async fetch(request) {
+      const { pathname, search } = new URL(request.url)
+      met.push(`${request.method} ${pathname}`)
+      const headers = new Headers(request.headers)
+      headers.delete('host')
+      const answer = await fetch(`${new URL(desk.urls.servicely).origin}${pathname}${search}`, { method: request.method, headers, body: request.method === 'GET' ? null : await request.arrayBuffer() })
+      return new Response(await answer.arrayBuffer(), { status: answer.status, headers: { 'content-type': answer.headers.get('content-type') ?? '' } })
+    },
+  })
+  try {
+    const url = `https://127.0.0.1:${front.port}${new URL(desk.urls.servicely).pathname.replace(/\/$/, '')}`
+    const settings = { url, ca, client_certificate: true, sign_in: { person: signIn({ token_url: `${url}${oauth.tokenPath}` }) } }
+    await put('desk', settings)
+    secret = JSON.stringify({ secret: oauth.clientSecret, certificate: client.certificate, certificate_key: client.key })
+    expect(await agree('sam', 'rita.requester')).toBe('connected')
+    expect(await incidentsOf('sam')).toBe(6)
+    // renewed over the same line
+    w.clock.at += 40 * MINUTE
+    expect(await incidentsOf('sam')).toBe(6)
+    expect(asked).toEqual(['authorization_code', 'refresh_token'])
+    expect(met.filter((one) => one.startsWith('POST'))).toHaveLength(2)
+    expect(met.filter((one) => one.startsWith('GET'))).toHaveLength(2)
+    // nobody gets in without it
+    secret = oauth.clientSecret
+    expect(await agree('ben', 'olivia.owner').catch(String)).not.toBe('connected')
+    expect(await incidentsOf('sam')).toBe('not_sent bad_secret')
+    expect(met).toHaveLength(4)
+  } finally {
+    await front.stop(true)
+  }
 })
 
 test('a connection that signs in as itself sees what its own account may see, whoever the work is for, and the two never mix', async () => {

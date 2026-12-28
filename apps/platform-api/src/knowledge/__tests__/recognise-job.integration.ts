@@ -38,12 +38,12 @@ import { createRecogniseHandler, queueWaiting, registerRecogniseJobs, type Recog
 import type { PageResult } from '../recognise/pages.ts'
 import { createReconvertHandler } from '../reconvert.ts'
 import { knowledgeFilePassages, knowledgeFileText } from '../text.ts'
-import { pdfFile } from './pdf-file.ts'
+import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
 
 setDefaultTimeout(120_000)
 
 const PDF = 'application/pdf'
-const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', name)))
+const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures', name)))
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 /** An AWS access key shape, joined at run time so no scanner sees one in the source (as secret-check.test.ts does). */
 const AWS_KEY = ['AKIA', 'Z7QW3RTY', 'UIOP4ASD'].join('')

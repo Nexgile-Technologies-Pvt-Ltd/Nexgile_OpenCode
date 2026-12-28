@@ -187,7 +187,7 @@ describe('a place for tests that does something else', () => {
   })
 
   test('makes other systems: what it made is taken away again', async () => {
-    expect(await problem(open([connection('ledgerly', 'ledgerly'), connection('stock', 'nothing')]))).toEqual(['no_such_system', `${business.url}/_dev/worlds makes no system "nothing", which the connection "stock" names. It makes ledgerly, servicely.`])
+    expect(await problem(open([connection('ledgerly', 'ledgerly'), connection('stock', 'nothing')]))).toEqual(['no_such_system', `${business.url}/_dev/worlds makes no system "nothing", which the connection "stock" names. It makes ledgerly, servicely, yardly.`])
     expect(await worldsOpen()).toBe(0)
     expect((await problem(open([connection('ledgerly', 'ledgerly')], { ledgerly: { invoices: [{ id: 'inv-1', customerId: 'nobody' }] } })))[0]).toBe('refused_by_systems')
   })

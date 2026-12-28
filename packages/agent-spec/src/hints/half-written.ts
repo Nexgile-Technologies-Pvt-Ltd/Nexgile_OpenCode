@@ -80,6 +80,11 @@ function stepOf(value: Fields, name: string): Step {
     case 'data':
       step.results = Object.fromEntries(Object.entries(fieldsOf(value.results)).map(([name, result]) => [name, resultOf(result)]))
       break
+    case 'script':
+      Object.assign(step, { language: value.language === 'javascript' ? 'javascript' : 'python', script: textOf(value.script), output: dataOf(output) ?? objectOf(null) })
+      if (isFields(value.input)) step.input = objectOf(value.input)
+      else delete step.input
+      break
     case 'code':
       step.output = dataOf(output) ?? objectOf(null)
       break

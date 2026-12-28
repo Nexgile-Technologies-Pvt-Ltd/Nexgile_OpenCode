@@ -167,6 +167,9 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   checked({ place: 'to_system', verdict: 'refuse', marks: [{ kind: 'topic', count: 1, paths: [''], by: 'Legal advice' }] }),
   ...LEVELS.map((level) => checked({ place: 'input', harms: harms('note', level) })),
   checked({ harms: harms('ask'), raisesApproval: true }),
+  checked({ place: 'to_system', verdict: 'refuse', checks: [{ check: 'Export control', says: 'refuse', reason: 'We send nothing to Atlantis' }, { check: 'Second', says: 'note', reason: null }] }),
+  checked({ place: 'to_system', verdict: 'ask', checks: [{ check: 'Export control', says: 'ask', reason: '101 pieces' }, { check: 'Second', says: 'ask', reason: null, isAway: true }] }),
+  checked({ place: 'to_system', verdict: 'ask', checks: [{ check: 'Export control', says: 'ask', reason: null, isAway: true }], gaps: [{ kind: 'outside_check_failed', by: 'Export control', count: 1 }] }),
   checked({ place: 'input', verdict: 'ask', harms: [...harms('ask').slice(3), ...harms('note', 'low').slice(0, 1)] }),
   checked({ place: 'to_system', verdict: 'refuse', found: found('hide', ['card']), harms: [...harms('refuse').slice(1, 3), ...harms('ask', 'medium').slice(3)] }),
   checked({ gaps: CONTENT_GAPS.map((kind) => ({ kind, count: 1, paths: ['/a'] })) }),
@@ -176,6 +179,11 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   // since the second version it is told who said what is wrong, and the words of a problem are personal
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { ...problem, by: 'gateway' }, allowedBy: [] },
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'closed', message: 'The account of Ada Example is closed.', by: 'system' }, allowedBy: ['small-refund'] },
+  // a check with a name said no: a server of the company, one without a reason for people, two at once, and one that nobody has named
+  { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'content', message: 'The check "Export control" refuses this input.', details: { found: [], by: 'Export control', reason: 'We send nothing to Atlantis' }, by: 'gateway' }, allowedBy: [] },
+  { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'content', message: 'The check "Export control" refuses this input.', details: { found: [{ kind: 'iban', count: 2 }], by: 'Export control' }, by: 'gateway' }, allowedBy: [] },
+  { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'not_allowed', message: 'The company does not allow this.', details: { principal: 'agent:payer', decidedBy: ['pay'], errors: [], checks: [{ check: 'Who may see prices', reason: 'Only for the board' }, { check: 'Second', reason: null }] }, by: 'gateway' }, allowedBy: [] },
+  { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'content', message: 'The input holds something that must not leave.', details: { found: [{ kind: 'iban', count: 2 }], by: null }, by: 'gateway' }, allowedBy: [] },
   { type: 'action.failed', v: 2, requestKey: 'pay', attemptId: null, problem: { code: 'no_answer', message: 'Ada Example cannot be reached.', by: null }, saw: null, allowedBy: [] },
   { type: 'action.unknown', v: 2, requestKey: 'pay', attemptId: 'attempt-1', problem: { code: 'timeout', message: 'No answer for 60 seconds.', by: null }, allowedBy: [] },
   { type: 'step.finished', v: 2, step: 'read-letter', result: 'failed', output: null, problem: { code: 'made_up', message: 'Ada Example asked twice.', by: null }, observationIds: [] },

@@ -1198,8 +1198,8 @@ describe('Get started on a new project with two notes', () => {
     expect(startSkill).toMatchObject({ skillSource: GET_STARTED_SOURCE, title: 'Get started', category: 'general', rules: [] })
     expect(startSkill.description).toContain('continue Get started')
     expect(WORKFLOW_SKILL_SOURCES[GET_STARTED_SOURCE]).toBe('get_started')
-    // besides tools, the text names values in code: the workflow, a step and a document type
-    const values = ['get_started', 'work_items', 'system_design']
+    // besides tools, the text names values in code: the workflow, a step, a document type and the templates of a spec
+    const values = ['get_started', 'work_items', 'system_design', 'data_migration', 'ai_feature']
     const named = [...new Set([...startSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))].filter((t) => !values.includes(t))
     expect(named.length).toBeGreaterThan(10)
     expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])

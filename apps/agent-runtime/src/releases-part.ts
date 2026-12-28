@@ -1,5 +1,6 @@
 /** The installed releases in the program: whose keys are trusted, what became of their tests, and the folders whose releases are installed by themselves. */
 import { pause } from '@nexgile/agent-runtime/clock'
+import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { dollarsFor, lacksInRole, reportValuesOf } from '@nexgile/agent-runtime/models'
 import { ReleaseFolder, type ReleasesOptions, StoredReleases } from '@nexgile/agent-runtime/releases'
@@ -13,7 +14,7 @@ import type { Settings } from './settings.ts'
 /** An exception ends with a day, tests get old after some days, and the time of a key is over one day: an hour later is soon enough. */
 const LOOK_MS = 3_600_000
 
-export function createReleases({ settings, areaSettings, store, clock, inTest, onChange, accounts }: { settings: Settings; areaSettings: AreaSettingsNow; store: Store; clock: Clock; inTest: ReleasesOptions['inTest'] } & Pick<ReleasesOptions, 'onChange' | 'accounts'>, closing: AbortSignal): StoredReleases {
+export function createReleases({ settings, areaSettings, store, clock, inTest, onChange, accounts, code }: { code: Pick<CodeDesk, 'whyOff'>; settings: Settings; areaSettings: AreaSettingsNow; store: Store; clock: Clock; inTest: ReleasesOptions['inTest'] } & Pick<ReleasesOptions, 'onChange' | 'accounts'>, closing: AbortSignal): StoredReleases {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   return new StoredReleases({
     store,
@@ -30,6 +31,10 @@ export function createReleases({ settings, areaSettings, store, clock, inTest, o
     isForTests: (area) => areas.get(area)?.forTests ?? false,
     features: (area) => areas.get(area)?.features ?? [],
     ...(accounts && { accounts }),
+    ...(!inTest && { whyNoCode: async (area) => {
+      const off = await code.whyOff(area)
+      return off && `${off.message}${off.code === 'not_allowed' ? ' One of them can do it on the page "Sealed box".' : ''}`
+    } }),
     ...(onChange && { onChange }),
     ...(inTest && { inTest }),
   })

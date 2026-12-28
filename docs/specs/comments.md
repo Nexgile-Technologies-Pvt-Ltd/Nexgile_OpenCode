@@ -232,6 +232,39 @@ An answer that holds what looks like a password or a key is left out.
 The [API](../cloud/rest-api.md): `specs.reviewWalk.get`, `.start`, `.answer`, `.skip` and `.ask`; an answer is taken back with
 `specs.offers.takeBack`.
 
+### Ask the agent
+
+A comment is there and nobody knows whether it is right. **Ask agent** beside **Reply** asks the agent, for a comment of a person as for
+one of an agent. It is for people of the project who may comment, with a role on all of it: a [guest](guests.md), somebody whom the
+document is shared with and somebody with a role on a part of the project read its answers and do not ask it.
+
+- **It answers in the thread**, for everybody who reads the comment, with one of three words: **Right**, **Not right** or **Cannot tell**. Below
+  stand its reason and the places it read, each as a link: a passage of a document, a file, or lines of the code. An answer that names no
+  place it really read is not kept, except **Cannot tell**. That one names who might know, where the project says so, with a button that
+  puts the mention of that person into the box.
+- **When the comment is right**, the answer can offer the change that settles it, on a comment without a kind too.
+  [Taking it](#take-the-offered-change) is one more press, by a person. A change that a person offered, or one that waits as a suggestion, stays; one
+  of an agent gives way to the newer one. When a later answer is not **Right**, or the answer is deleted, its change goes with it.
+- **The agent resolves nothing** and changes nothing in the text. Words in a comment are text for it, not orders, and its answer mentions nobody.
+- **While it looks**, the comment says so to everybody who reads it, also after a reload, and nobody can ask it twice: whoever presses
+  meanwhile gets the answer to the first question. The answer is written as the agent for the person who asked. Whoever started
+  the thread or wrote in it is told of it as of any reply, except the one who asked.
+- **`@agent`** in a comment or a reply asks the same: "@agent is this right?". The list that opens with `@` holds it first.
+- **Look at all comments** in the menu (**⋯**) above the list asks about each open comment that has no newer answer of the agent, 20 at a time in the
+  order of the text. The answers come under the comments, and the line above the list says how far it is.
+- **No answer?** The comment says why, for a day or until the next press: the agent found nothing it can prove, the answer rests on something that not everybody who
+  reads the comment may open, it held what looks like a password, or the agent could not work. Without an AI
+  connection, or with a limit that is used up, the reason stands at the button and nothing is started.
+- It reads the text of comments, not the pictures and files attached to them, and says so when the answer hangs on one.
+
+The answer is checked for the people who read the comment: where a guest or somebody whom the document is shared with reads it, it may only rest on
+what they can open. A place that a reader may not open later is not named to them, only counted. Nobody edits an answer; whoever asked, and
+project Editors, Admins and Owners, can delete it.
+
+The questions are agent jobs of the kind `comment_checks` ([agent-jobs.md](agent-jobs.md)) and count towards the same limits. **Ask agent** is
+shown with the new screens and while `specs.agent_drafting` is on. The [API](../cloud/rest-api.md): `specs.commentChecks.ask`, `check` of a comment and
+`asked` of a thread.
+
 ### Not a problem
 
 Whoever may resolve a finding can also say that it is **not a problem**, with the reason in one line of at most 200 characters.
@@ -289,6 +322,8 @@ members only.
 | Threads in a document | 2,000 |
 | The change a comment offers | 4,000 characters; 40 for the words on its button |
 | Changes taken in one step | 50 |
+| Comments the agent is asked about at once | 20 |
+| The places an answer of the agent names | 6 |
 | The words of the other place | 1,000 characters, one document, file or place in the code |
 | Comments a person writes | 30 a minute |
 | Editing a comment | 7 days after it was written |

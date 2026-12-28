@@ -1,12 +1,53 @@
 # Work item views
 
-How a spec project's [work items](work-items.md) are seen and planned: a table, a board and a roadmap of one project,
-"My work" across every project you can see, saved views, phases, editing many items at once and moving cards. For
+How a spec project's [work items](work-items.md) are seen and planned: a list by phase, a table, a board and a roadmap of one
+project, "My work" across every project you can see, saved views, phases, editing many items at once and moving cards. For
 support and for the web app's help link. The service and its API are the "Work item views" section of
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#work-item-views) (SPC-11).
 
-**Status.** In place: the service and its routes, saved views, the table (and its CSV export), the board, the roadmap,
-phases, "My work", live updates and keyboard use of all three views.
+**Status.** In place: the service and its routes, saved views, the list [By phase](#by-phase) (on the
+[new screens](screen-pieces.md#the-switch)), the table (and its CSV export), the board, the roadmap, phases, "My work", live
+updates and keyboard use of every view.
+
+## By phase
+
+With the [new screens](screen-pieces.md#the-switch) a project's **Work** opens as a list with a heading for each phase (WRK-4). It is the
+first of the built-in views, so its address is the page's own (`/o/<org>/specs/<KEY>/items`); a link that only filters
+(`?status=ready`) opens in the same way.
+
+- **The headings.** The **current phase** stands first and is open: the one whose dates are today's and that has something left to
+  do, or else the first with something left. The others follow in the project's order, and items without a phase come at the end. A
+  heading says the last day and what is done: "Saved baskets to 16 January, 2 of 5 done". Canceled items do not count there. When the
+  last day is over it says "was due on". A phase is there also when it has no items.
+- **Finished phases** are folded into one grey line, "Foundation, finished on 12 December, 8 items", and several of them into one
+  line together; **Show** opens them. A phase is finished when it has items that are done and none that is still open, and the day is that of
+  its last change to Done.
+- **Folding.** Press a heading to fold or open its phase. Your browser remembers it for the project; a saved view keeps what was
+  folded when it was saved.
+- **Filters.** The heading says how many items they leave out: "3 hidden by the filter", also when that is all of them. What is found
+  in a finished phase is shown.
+- **A row** is the item's key and title, its status, priority and person. These are text until you press them: then the choice opens
+  in the same place. What is empty says so only while you are at the row. A turning circle says that an agent works on the item, and a
+  chip stands there only when somebody has to look: **Blocked** (point at it for the reason), **Overdue**, or **Waits for** another item.
+- **Options** (above the list) groups the items by phase, person, status, requirement, priority, type or label, sorts them, and chooses the
+  fields of each row; what you choose belongs to the view that you save. **Table** next to it shows the same items as the
+  [table](#the-table), and **List** goes back.
+- **Moving an item.** Drag its row onto another heading or onto any row below it, choose **Move to phase** in the row's menu, or press
+  Alt with the up or down arrow. The page says where it went, with **Undo**. If the change cannot be saved the item goes back
+  and the page says why. With another grouping the same moves change the person, the status or the requirement. On a phone a finger scrolls, so
+  there you use the menu.
+- **New item** stands under each phase. Enter saves what you wrote and starts the next one, so a list of titles is written without
+  the mouse; each item gets the phase (or the person, the requirement) that it stands under. One that could not be saved stays there with **Try again**. When
+  the filters do not show the new item, the page names it with a link.
+- **Several items.** The box at the start of a row, Shift for a range, or **Choose all items of this group** in the menu of a heading;
+  then the bar above the list [changes them all](#changing-many-items-at-once).
+- **Keys.** The list is one stop for Tab. The arrows go from line to line and through the parts of a row; on a heading the right arrow
+  opens and the left one folds, and from an item the left arrow goes to its heading. Enter opens the item, or the field; Space chooses.
+- A project **without phases** opens as a plain list and offers to make them.
+
+The three dots at the top hold what belongs to the view (**Save this view**, **Delete view**, **Export CSV**), **Change the phases**, the check
+against the code, epics, requests between projects and urgent fixes. **Board** and **Roadmap** stand in the menu of the views. Views that
+were saved before open as they were: a table stays a table, with the same items in the same order.
 
 ## One query for every view
 
@@ -19,7 +60,7 @@ a link opens the same items for anyone who may see them:
 | `assignee` | `me`, `none` (unassigned) or people | `assignee=me,none` |
 | `label` | any of the labels (case does not matter; repeat the filter for several, as a label name may hold a comma) | `label=ui&label=api` |
 | `phase` | the phases, `none`, or a phase relative to today: `current`, `previous`, `next`, `past` (all past), `upcoming` (all upcoming); see [Phases](#phases) | `phase=current` |
-| `specId`, `parent` | items of these specs, or under these items (`none`: top-level items) | `parent=NEX-12` |
+| `specId`, `parent` | items of these specs (`none`: of no spec), or under these items (`none`: top-level items) | `parent=NEX-12` |
 | `hasPullRequest` | with or without a linked pull request | `hasPullRequest=true` |
 | `linked` | with a Context link of any of these kinds: `document`, `knowledge_file`, `feedback_item`, `theme` (WI-3) | `linked=document,theme` |
 | `linkedTo` | with a Context link to any of these: a document, knowledge file, feedback item or theme by id, or a spec's id (a link to any of its documents) | `linkedTo=0193…` |
@@ -43,7 +84,8 @@ column that does not exist, too many values) is refused with the name of the par
 
 ## The table
 
-A project's **Work items** tab (`/o/<org>/specs/<KEY>/items`) is a table of its items; **Board** and **Roadmap** next
+A project's **Work items** tab (`/o/<org>/specs/<KEY>/items`) is a table of its items (with the new screens it opens
+[By phase](#by-phase), and the table is one press away); **Board** and **Roadmap** next
 to the heading open the same items as a [board](#the-board) (`/items/board`) and a [roadmap](#the-roadmap)
 (`/items/roadmap`), with the same filters. The address holds the view and
 its filters (`?view=…&status=ready,in_progress&assignee=me&group=priority&sort=-due_date`), so a copied link, a reload or
@@ -105,16 +147,16 @@ order. Everyone who can see the project can export it, Viewers too.
 ## Groups
 
 The board's columns and the table's group rows count the items the filters keep by status, priority or type (always
-in the same order, empty groups too; by status, one group per status of the project's own when it has them, WI-4), or by assignee, phase or label (by name, with "Unassigned", "No phase" or "No
-label" last). An item with two labels counts in both label groups and once in the total. At most 1,000 people, phases or
+in the same order, empty groups too; by status, one group per status of the project's own when it has them, WI-4), or by assignee, phase, label or spec (by name, with "Unassigned", "No phase", "No
+label" or no spec last). An item with two labels counts in both label groups and once in the total. At most 1,000 people, phases or
 labels are counted (the ones with most items); the answer says when more had items.
 
 ## Saved views
 
-A view keeps its filters, sort and columns, and its layout: the table's columns and widths, the field it groups by, the
-board's swimlanes and folded columns, and the roadmap's zoom.
+A view keeps its filters, sort and columns, and its layout: the table's columns and widths, the field it groups by, whether it is
+a list or a table, the board's swimlanes and folded columns, and the roadmap's zoom.
 
-The **View** list has the built-in views (All items, My items and Blocked in the table, Board, Roadmap), your views and the project's
+The **View** list has the built-in views ([By phase](#by-phase), All items, My items and Blocked in the table, Board, Roadmap), your views and the project's
 shared views (with the name of the person who made each). **Save view as…** saves what the table shows under a name,
 for you or (tick **Share with every member**) for everyone. A board view opens on the board and a roadmap view
 on the roadmap, whichever page you pick it from. When you change the filters, sort, groups or
@@ -140,7 +182,7 @@ Limits: 100 personal views per person in a project (and in "My work"), 50 shared
 
 A project's phases (Discovery, Build, Launch, …) group items on the table, board and roadmap. Each has a name (unique
 in the project, whatever the case), a place among the others and, if you want, start and target dates. Editors, Admins
-and Owners add, rename, reorder and delete phases with **Phases…** on the roadmap; each change is saved at once and
+and Owners add, rename, reorder and delete phases with **Phases…** on the roadmap, or **Change the phases** By phase; each change is saved at once and
 everyone's roadmap follows. Deleting a phase moves its items to "No phase"; each of them shows the
 change in its history. A project has at most 200 phases.
 

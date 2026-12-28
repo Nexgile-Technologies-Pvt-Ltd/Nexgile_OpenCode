@@ -92,6 +92,12 @@ export class KnowledgeTreeStore {
     for (const key of keys) if (!this.data.levels.has(key)) void this.readNew(key)
   }
 
+  /** A folder was deleted here: nobody asks for what was in it. */
+  forget(folderId: string): void {
+    const gone = levelKey('', folderId)
+    for (const [who, keys] of this.needs) this.needs.set(who, keys.filter((key) => key !== gone))
+  }
+
   private async read(key: string, atLeast: number, from: string | null = null): Promise<ReadLevel> {
     const [of, folderId] = key.split('/') as [string, string]
     const items: KnowledgeTreeItem[] = []

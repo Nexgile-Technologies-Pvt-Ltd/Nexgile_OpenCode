@@ -55,7 +55,8 @@ import {
   type ReviewKey,
 } from './review-model'
 import { useReviewStore, type ReviewStore } from './review-state'
-import { useMarksInDocument, withMarks, type Decision, type MarksOf } from './SuggestionsPanel'
+import { useMarksInDocument, withMarks, type MarksOf } from './marks-in-document'
+import type { Decision } from './SuggestionsPanel'
 
 /** What Next document knows before it is pressed: the next document under the filter, and how many there are. */
 export interface NextDocumentState {

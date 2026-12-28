@@ -80,19 +80,27 @@ type PanelTab = 'agent' | 'page'
 const WorkingPanelIcon = () => <RingAround><PanelRightOpen className="size-4.5" /></RingAround>
 const AgentAtWork = () => <WorkingAgentIcon className="size-4.5" />
 
+const TREE_WORDS = {
+  requirements: { name: 'specs.frame.tree', open: 'specs.frame.openTree', close: 'specs.frame.closeTree', width: 'specs.frame.treeWidth' },
+  files: { name: 'specs.project.tabs.knowledge', open: 'specs.frame.openFiles', close: 'specs.frame.closeFiles', width: 'specs.frame.filesWidth' },
+} as const
+
 export interface DocumentFrameProps {
   /** What the document is called: the name of the part in the middle. */
   label: string
   tree: ReactNode
+  /** What the tree lists, for the words of its buttons. */
+  treeOf?: keyof typeof TREE_WORDS
   /** A table, a plan or a source text uses all of the room; a text has lines that can be read. */
   isWide?: boolean
-  /** Nothing is open yet: a phone, which shows one part at a time, begins with the tree (KNW-1). */
+  /** Nothing is open yet, so people come for the tree (KNW-1): where the page is small it stays and the panel folds, and a phone begins with it. */
   isTreeFirst?: boolean
   children: ReactNode
 }
 
-export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false, children }: DocumentFrameProps) {
+export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = false, isTreeFirst = false, children }: DocumentFrameProps) {
   const { t } = useTranslation()
+  const treeWords = TREE_WORDS[treeOf]
   const id = useId()
   const userId = useSession().session?.user.id ?? null
   const choice = useFrameChoice(userId)
@@ -117,7 +125,8 @@ export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false
 
   const hasAgent = drawer.project !== null
   const isAgentOpen = hasAgent && drawer.open && !drawer.folded
-  const fit = fitFrame(page, { ...choice, panel: { ...choice.panel, isOpen: choice.panel.isOpen || isAgentOpen || isPageAsked } }, over)
+  const keeps: FramePart = isTreeFirst ? 'tree' : 'panel'
+  const fit = fitFrame(page, { ...choice, panel: { ...choice.panel, isOpen: choice.panel.isOpen || isAgentOpen || isPageAsked } }, over, keeps)
   const { isPhone } = fit
   useBeforePaint(() => {
     if (isTreeFirst && isPhone) setOver('tree')
@@ -128,8 +137,8 @@ export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false
   // Hidden from the start it is not read; hidden later it stays as it is
   const isTreeRead = useRef(false)
   isTreeRead.current ||= isTreeShown
-  const now = useRef({ fit, over, isAgentOpen, userId })
-  now.current = { fit, over, isAgentOpen, userId }
+  const now = useRef({ fit, over, isAgentOpen, userId, keeps })
+  now.current = { fit, over, isAgentOpen, userId, keeps }
 
   // ── opening and folding ─────────────────────────────────────────────────────
   /** Where the focus goes once the part is drawn. */
@@ -143,7 +152,7 @@ export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false
     const { fit: at, userId: who } = now.current
     if (at.tree.place === 'beside' || at.tree.place === 'over') return
     focusNext.current = 'tree'
-    if (canStand(at.tree.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'tree')) chooseFrame(who, 'tree', { isOpen: true })
+    if (canStand(at.tree.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'tree', now.current.keeps)) chooseFrame(who, 'tree', { isOpen: true })
     else setOver('tree')
   }, [])
   const foldTree = (giveFocus = true) => {
@@ -153,11 +162,11 @@ export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false
   }
   const standPanel = useCallback(() => {
     const { fit: at, userId: who } = now.current
-    if (at.panel.place === 'beside' || canStand(at.panel.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'panel')) return chooseFrame(who, 'panel', { isOpen: true })
+    if (at.panel.place === 'beside' || canStand(at.panel.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'panel', now.current.keeps)) return chooseFrame(who, 'panel', { isOpen: true })
     setOver('panel')
   }, [])
   const showPage = useCallback((by: RevealedBy = 'person') => {
-    const stands = canStand(now.current.fit.panel.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'panel')
+    const stands = canStand(now.current.fit.panel.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'panel', now.current.keeps)
     const isChoice = by === 'person' || (by === 'mark' && stands)
     setPageAsked(!isChoice)
     if (!isChoice) {
@@ -175,7 +184,7 @@ export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false
     if (which === 'page') return showPage()
     setPageAsked(false)
     showAgentDrawer()
-    if (!isPanelShown && !canStand(fit.panel.place, page, 'panel')) setOver('panel')
+    if (!isPanelShown && !canStand(fit.panel.place, page, 'panel', keeps)) setOver('panel')
   }
   const foldPanel = () => {
     focusNext.current = 'panelToggle'
@@ -192,7 +201,7 @@ export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false
     if (asked.current === drawer.focusRequest) return
     asked.current = drawer.focusRequest
     setPageAsked(false)
-    if (!canStand(now.current.fit.panel.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'panel')) setOver('panel')
+    if (!canStand(now.current.fit.panel.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'panel', now.current.keeps)) setOver('panel')
   }, [drawer.focusRequest])
   // Closed by its own keys, or because a link in it was followed: over the text nothing takes its place
   const wasAgentOpen = useRef(isAgentOpen)
@@ -219,8 +228,8 @@ export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false
   )
   // There is room again: what lay over the text stands beside it, or is as the person chose
   useEffect(() => {
-    if (over !== null && canStand('over', page, over)) setOver(null)
-  }, [over, page])
+    if (over !== null && canStand('over', page, over, keeps)) setOver(null)
+  }, [over, page, keeps])
 
   // ── the focus ───────────────────────────────────────────────────────────────
   useBeforePaint(() => {
@@ -345,7 +354,7 @@ export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false
     <DocumentAlertsContext.Provider value={alerts}>
       <div ref={frame} className="document-frame" data-document-frame="" data-phone={isPhone ? '' : undefined} style={{ '--tree-w': `${fit.tree.width}px`, '--panel-w': `${fit.panel.width}px` } as CSSProperties}>
         <nav
-          aria-label={t('specs.frame.tree')}
+          aria-label={t(treeWords.name)}
           aria-labelledby={TREE_TITLE_ID}
           className="frame-tree"
           hidden={!isTreeShown}
@@ -359,17 +368,17 @@ export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false
         >
           <header className="frame-head">
             <div ref={slotRefs.tree} className="frame-tree-head" />
-            <FrameButton icon={isPhone ? X : PanelLeftClose} words={t('specs.frame.closeTree')} onClick={() => foldTree()} data={{ 'data-frame-close-tree': '' }} />
+            <FrameButton icon={isPhone ? X : PanelLeftClose} words={t(treeWords.close)} onClick={() => foldTree()} data={{ 'data-frame-close-tree': '' }} />
           </header>
           {/* Its keys work with the tree folded too */}
           {org && <div className="frame-search"><SpecsSearchBar embedded shortcutBadge onSummon={() => !isTreeShown && flushSync(openTree)} /></div>}
           <div ref={treeBody} className="frame-tree-body" onScroll={(event) => { treeTop = event.currentTarget.scrollTop }}>{isTreeRead.current && tree}</div>
-          {!isPhone && <Edge part="tree" at={fit.tree} label={t('specs.frame.treeWidth')} onWidth={(width) => chooseFrame(userId, 'tree', { width })} first={TREE_WIDTH.initial} />}
+          {!isPhone && <Edge part="tree" at={fit.tree} label={t(treeWords.width)} onWidth={(width) => chooseFrame(userId, 'tree', { width })} first={TREE_WIDTH.initial} />}
         </nav>
 
         <div className="frame-text" {...inertIf(isTextBehind)} data-frame-part="text">
           <div className="frame-bar">
-            {!isTreeShown && <FrameButton icon={PanelLeftOpen} words={t('specs.frame.openTree')} onClick={openTree} data={{ 'data-frame-open-tree': '' }} />}
+            {!isTreeShown && <FrameButton icon={PanelLeftOpen} words={t(treeWords.open)} onClick={openTree} data={{ 'data-frame-open-tree': '' }} />}
             <div ref={slotRefs.bar} className="frame-bar-slot" />
             {isPhone && <FrameButton icon={works ? WorkingPanelIcon : PanelRightOpen} words={works ? t('specs.agent.chat.helpers.worksHint', { hint: t('specs.frame.openPanel') }) : t('specs.frame.openPanel')} onClick={(from) => openPanel(tab, from)} data={{ 'data-frame-open': tab, 'data-agent-drawer-toggle': '' }} />}
           </div>
@@ -441,9 +450,9 @@ export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false
 const inertIf = (is: boolean): object => (is ? { inert: '' } : {})
 
 /** Whether the page has room for the part beside the text. */
-function canStand(place: PartPlace, page: number, part: FramePart): boolean {
+function canStand(place: PartPlace, page: number, part: FramePart, keeps: FramePart): boolean {
   if (place === 'beside') return true
-  const all = fitFrame(page, { tree: { isOpen: true, width: 0 }, panel: { isOpen: true, width: 0 } }, null)
+  const all = fitFrame(page, { tree: { isOpen: true, width: 0 }, panel: { isOpen: true, width: 0 } }, null, keeps)
   return all[part].place === 'beside'
 }
 

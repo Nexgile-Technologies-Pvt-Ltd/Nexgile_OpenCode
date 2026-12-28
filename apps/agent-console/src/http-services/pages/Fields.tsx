@@ -1,0 +1,202 @@
+/** Fields that the Runtime has described, with their words: those that are needed at once, and the others behind "More". */
+import { type ReactNode, useId, useState } from 'react'
+import { useTexts } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
+import { FIELD } from '../../ui/field.ts'
+import { visible } from '../../ui/outside.ts'
+import { Choices, Field } from '../../ui/PageField.tsx'
+import { chosenOf, type Draft, type FormField, isShown, type Pair, YES } from '../form.ts'
+import { choiceWords, fieldWords } from '../words.ts'
+
+export interface FieldsProps {
+  fields: readonly FormField[]
+  /** Of the fields around them: `aws`, or nothing. */
+  place: string
+  draft: Draft
+  change(place: string, next: Partial<Pick<Draft, 'values' | 'pairs'>>): void
+  /** What is wrong, by the place of the field. */
+  wrong: ReadonlyMap<string, ReactNode>
+  /** Behind the needed ones, in the same rows. */
+  beside?: ReactNode
+}
+const placeIn = (place: string, name: string): string => (place === '' ? name : `${place}.${name}`)
+
+/** Two in a row, where there is room. */
+export const FormGrid = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-[minmax(0,1fr)] items-end gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">{children}</div>
+/** One that needs the whole row. */
+export const WHOLE_ROW = 'min-w-0 sm:col-span-2'
+
+export function Fields({ fields, place, draft, change, wrong, beside }: FieldsProps) {
+  const { t } = useTexts()
+  const [needed, more] = [fields.filter(({ isRequired }) => isRequired), fields.filter(({ isRequired }) => !isRequired)]
+  const isFilled = more.some(({ name }) => [draft.values, draft.pairs].some((all) => Object.hasOwn(all, placeIn(place, name))))
+  const isWrong = more.some(({ name }) => [...wrong.keys()].some((one) => one === placeIn(place, name) || one.startsWith(`${placeIn(place, name)}.`)))
+  // what somebody has filled in once does not fold away while they write
+  const [isOpen, setOpen] = useState(isFilled)
+  const shared = { place, draft, change, wrong }
+  const list = (some: readonly FormField[]) => some.map((field) => <OneField key={placeIn(place, field.name)} field={field} {...shared} />)
+  return (
+    <div className="space-y-4">
+      {(needed.length > 0 || beside) && (
+        <FormGrid>
+          {list(needed)}
+          {beside}
+        </FormGrid>
+      )}
+      {more.length > 0 && (
+        <details open={isOpen || isWrong} onToggle={(event) => setOpen(event.currentTarget.open)}>
+          <summary className="flex min-h-9 items-center gap-1 text-label font-medium underline underline-offset-2 pointer-coarse:min-h-11">{t(place === '' ? 'connect.more.place' : 'connect.more')}</summary>
+          <div className="pt-3">
+            <FormGrid>{list(more)}</FormGrid>
+          </div>
+        </details>
+      )}
+    </div>
+  )
+}
+
+/** An address is longer than half a row. */
+const isWide = ({ type, name }: FormField): boolean => type === 'group' || type === 'words' || type === 'long_text' || name === 'url'
+
+function OneField({ field, place, draft, change, wrong }: Omit<FieldsProps, 'fields' | 'beside'> & { field: FormField }) {
+  const { t } = useTexts()
+  const here = placeIn(place, field.name)
+  const { label, hint } = fieldWords(here)
+  // a field that is newer than these words has the name that the settings file has for it
+  const name = label ? t(label) : visible(field.name)
+  const set = (value: string): void => change(here, { values: { ...draft.values, [here]: value } })
+  const shared = { field: here, label: name, hint: hint ? t(hint) : undefined, error: wrong.get(here) ?? null }
+  const value = draft.values[here] ?? ''
+  const choiceName = (one: string): string => {
+    const words = choiceWords(here, one)
+    return words ? t(words) : visible(one)
+  }
+  const own = (() => {
+    if (field.type === 'yes') return <Tick {...shared} isOn={isShown(draft, here)} set={(isOn) => set(isOn ? YES : '')} />
+    if (field.type === 'group') {
+      const isOn = field.isRequired || isShown(draft, here)
+      return (
+        <>
+          <Tick {...shared} isOn={isOn} set={(is) => set(is ? YES : '')} />
+          {isOn && (
+            <div className="mt-3 border-s-2 border-subtle ps-4">
+              <Fields fields={(field.fields ?? []) as readonly FormField[]} place={here} draft={draft} change={change} wrong={wrong} />
+            </div>
+          )}
+        </>
+      )
+    }
+    if (field.type === 'words') return <Pairs {...shared} pairs={draft.pairs[here] ?? []} set={(pairs) => change(here, { pairs: { ...draft.pairs, [here]: pairs } })} />
+    return (
+      <Field {...shared}>
+        {(given) =>
+          field.type === 'choice' ? (
+            <select {...given} value={chosenOf(field, value === '' ? undefined : value)} onChange={(event) => set(event.target.value)}>
+              {!field.isRequired && <option value="">{field.usual === undefined ? t('connect.notAtAll') : t('connect.asUsual', { what: choiceName(String(field.usual)) })}</option>}
+              {(field.choices ?? []).map((one) => (
+                <option key={one} value={one}>
+                  {choiceName(one)}
+                </option>
+              ))}
+            </select>
+          ) : field.type === 'long_text' ? (
+            <LongText given={given} value={value} set={set} longest={field.longest} hasFile={field.name === 'ca'} />
+          ) : (
+            <input {...given} value={value} maxLength={field.type === 'number' ? 9 : field.longest} inputMode={field.type === 'number' ? 'numeric' : undefined} placeholder={field.usual === undefined ? undefined : t('connect.asUsual', { what: String(field.usual) })} spellCheck={false} autoComplete="off" autoCapitalize="none" onChange={(event) => set(event.target.value)} />
+          )
+        }
+      </Field>
+    )
+  })()
+  return <div className={isWide(field) ? WHOLE_ROW : 'min-w-0'}>{own}</div>
+}
+
+interface Shared {
+  field: string
+  label: string
+  hint: string | undefined
+  error: ReactNode
+}
+
+/** A box to tick, with its words behind it. */
+export function Tick({ field, label, hint, error, isOn, set }: Shared & { isOn: boolean; set(isOn: boolean): void }) {
+  const id = useId()
+  return (
+    <div data-field={field}>
+      <label className="flex min-h-8 items-start gap-2 text-label font-medium pointer-coarse:min-h-11 pointer-coarse:items-center">
+        <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={isOn} aria-invalid={error !== null} aria-describedby={[hint && `${id}-hint`, error !== null && `${id}-error`].filter(Boolean).join(' ') || undefined} onChange={(event) => set(event.target.checked)} />
+        <span className="min-w-0 break-words">{label}</span>
+      </label>
+      {hint && (
+        <p id={`${id}-hint`} className="ps-6 text-label text-secondary">
+          {hint}
+        </p>
+      )}
+      {error !== null && (
+        <p id={`${id}-error`} className="mt-1 text-label font-medium text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function Pairs({ pairs, set, ...shared }: Shared & { pairs: readonly Pair[]; set(pairs: Pair[]): void }) {
+  const { t } = useTexts()
+  const rows = pairs.length === 0 ? [{ name: '', value: '' }] : pairs
+  const put = (at: number, next: Partial<Pair>): void => set(rows.map((row, index) => (index === at ? { ...row, ...next } : row)))
+  return (
+    <Choices {...shared}>
+      <ul className="space-y-2">
+        {rows.map((row, index) => {
+          const number = String(index + 1)
+          return (
+            <li key={index} className="flex flex-wrap items-center gap-2">
+              <input aria-label={t('connect.pair.name', { number })} aria-invalid={shared.error !== null} placeholder={t('connect.pair.name.short')} value={row.name} maxLength={200} spellCheck={false} autoComplete="off" autoCapitalize="none" onChange={(event) => put(index, { name: event.target.value })} className={`${FIELD} flex-1 basis-32`} />
+              <input aria-label={t('connect.pair.value', { number })} placeholder={t('connect.pair.value.short')} value={row.value} maxLength={2000} spellCheck={false} autoComplete="off" autoCapitalize="none" onChange={(event) => put(index, { value: event.target.value })} className={`${FIELD} flex-[2] basis-40`} />
+              {pairs.length > 0 && (
+                <Button aria-label={t('connect.pair.remove.of', { number })} onClick={() => set(rows.filter((_, at) => at !== index))}>
+                  {t('connect.pair.remove')}
+                </Button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      <Button className="mt-2" disabled={rows.length >= 50} onClick={() => set([...rows, { name: '', value: '' }])}>
+        {t('connect.pair.add')}
+      </Button>
+    </Choices>
+  )
+}
+
+/** More than one certificate with its key, and less than what the Runtime refuses to read. */
+const LARGEST_FILE = 200_000
+
+/** Several lines, typed or out of a file. The file is read here and goes nowhere by itself. */
+export function LongText({ given, value, set, longest = LARGEST_FILE, hasFile }: { given: { id: string; className: string }; value: string; set(value: string): void; longest?: number | undefined; hasFile: boolean }) {
+  const { t } = useTexts()
+  const [problem, setProblem] = useState(false)
+  const read = async (file: File | undefined): Promise<void> => {
+    if (!file) return
+    const text = file.size > longest ? null : await file.text().catch(() => null)
+    // what is no text has these signs, such as a file for a program
+    const isText = text !== null && !/[\0\uFFFD]/.test(text)
+    setProblem(!isText)
+    if (isText) set(text)
+  }
+  return (
+    <>
+      <textarea {...given} value={value} rows={Math.min(8, Math.max(2, value.split('\n').length))} maxLength={longest} spellCheck={false} autoComplete="off" autoCapitalize="none" dir="ltr" onChange={(event) => set(event.target.value)} className={`${given.className} font-mono text-mono-ui`} />
+      {hasFile && (
+        <label className="mt-1 block text-label text-secondary">
+          <span className="me-2">{t('connect.file')}</span>
+          <input type="file" className="max-w-full pointer-coarse:min-h-11" onChange={(event) => void read(event.target.files?.[0])} />
+        </label>
+      )}
+      <div role="alert" className="text-label font-medium text-destructive empty:hidden">
+        {problem && t('connect.file.noText')}
+      </div>
+    </>
+  )
+}

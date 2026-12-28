@@ -9,7 +9,7 @@
  */
 import { KNOWLEDGE_READING_PLACES_MAX, type KnowledgeReadingNote, type KnowledgeReadingNoteCode } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { HIDDEN_SECRET_LINE } from '@nexgile/shared/artifacts/secret-patterns'
-import { PICTURE_WORDS, UNREAD_PICTURES } from './convert/pictures.ts'
+import { PICTURE_WORDS, UNREAD_PICTURES } from '@nexgile/file-readers/pictures'
 import { isKnowledgeImageType } from './limits.ts'
 import { hiddenNote, type HiddenLines } from './hidden-lines.ts'
 import { HARD_TO_READ_BELOW } from './recognise/pages.ts'

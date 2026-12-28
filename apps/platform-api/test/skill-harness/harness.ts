@@ -2865,6 +2865,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             status: item.status,
             source: 'web_form',
             createdAt: new Date(item.createdAt).toISOString(),
+            alarm: null,
             theme: theme ? { key: theme.key, title: theme.title, status: theme.status } : null,
             duplicateOf: null,
             quotes: item.quote && item.theme ? [{ theme: item.theme, text: item.quote }] : [],

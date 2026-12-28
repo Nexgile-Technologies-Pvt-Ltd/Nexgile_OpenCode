@@ -9,6 +9,7 @@ import {
   type ContentAnswer,
   type ContentChecks,
   type ContentAllowed,
+  type ContentAbout,
   type ContentShape,
   type DurableContext,
   type Json,
@@ -25,6 +26,7 @@ import type { ContentNote } from '../content-checks/note.ts'
 import { type InputFile, placeOf } from './input-files.ts'
 import type { ShownFile } from './pictures.ts'
 import { RECORD_OPTIONS } from './steps.ts'
+import type { HearsWaits } from './tool-step.ts'
 
 export interface CheckedRequest {
   request: ModelRequest
@@ -68,6 +70,7 @@ export async function checkForModel(
   request: ModelRequest,
   allowed: readonly ContentAllowed[],
   signal: AbortSignal,
+  about?: ContentAbout,
 ): Promise<CheckedRequest> {
   const texts = request.messages.map(({ text }) => withoutDigits(text))
   const { value, ...note } = await checks.check(
@@ -87,6 +90,7 @@ export async function checkForModel(
       ...(request.labels && { modelLabels: request.labels }),
       // what the package says to its model, such as "answer kindly to threats", hurts nobody
       notForHarm: ['instructions', 'tools'],
+      about,
     },
     signal,
   )
@@ -138,9 +142,12 @@ function withNewBorders(before: string, checked: string): string {
   )
 }
 
+/** What a step says when it fails can reach a model later. The words of a server of the company never do: they stand beside it in the record. */
+export const withReason = ({ reason, forPeople }: NonNullable<ContentNote['refusedBy']>): string => (forPeople ? '. Its reason stands in the record of this run.' : `: ${reason}`)
+
 /** Why the request may not go to the model, for the person who looks at the run. */
 export function whyHeld(note: ContentNote): string {
-  if (note.refusedBy) return `The check "${note.refusedBy.name}" does not let this step go to a model: ${note.refusedBy.reason}`
+  if (note.refusedBy) return `The check "${note.refusedBy.name}" does not let this step go to a model${withReason(note.refusedBy)}`
   const what = counted(note, note.verdict === 'refuse' ? 'refuse' : 'ask')
   if (what !== '') return `The rules of the area do not let this go to a model: ${what}.`
   const failed = note.gaps.find((gap) => gap.kind === 'outside_check_failed' || gap.kind === 'own_check_failed')
@@ -150,7 +157,7 @@ export function whyHeld(note: ContentNote): string {
 
 /** Why the text of a file does not get into the step. */
 export function whyFileHeld(file: InputFile, note: ContentNote): string {
-  if (note.refusedBy) return `The check "${note.refusedBy.name}" does not let the file ${placeOf(file)} in: ${note.refusedBy.reason}`
+  if (note.refusedBy) return `The check "${note.refusedBy.name}" does not let the file ${placeOf(file)} in${withReason(note.refusedBy)}`
   const what = counted(note, 'refuse')
   return `The rules of the area do not let the file ${placeOf(file)} in${what === '' ? '' : `: ${what}`}.`
 }
@@ -158,7 +165,7 @@ export function whyFileHeld(file: InputFile, note: ContentNote): string {
 /** Why an answer of the agent does not get out, for its model, which may write it again, and for the person who looks at the run. Null: it does. */
 export function whyAnswerHeld(note: ContentNote): string | null {
   if (note.verdict === 'pass') return null
-  if (note.refusedBy) return `The answer does not get out: ${note.refusedBy.reason}`
+  if (note.refusedBy) return note.refusedBy.forPeople ? `The check "${note.refusedBy.name}" does not let this answer out.` : `The answer does not get out: ${note.refusedBy.reason}`
   const what = [counted(note, 'refuse'), counted(note, 'ask')].filter((part) => part !== '').join(', ')
   if (what !== '') return `The answer holds what the area does not let out: ${what}.`
   return 'The answer could not be checked, and the area lets nothing out without that.'
@@ -173,15 +180,23 @@ export function whyInputHeld(note: ContentNote): string {
 
 export function kindsWith(note: ContentNote, rule: 'ask' | 'refuse'): ContentAllowed[] {
   const kinds = note.found.filter((finding) => finding.rule === rule).map(({ kind, by }): ContentAllowed => (kind === 'own' ? `own:${by!}` : kind))
-  return [...kinds, ...(note.harms ?? []).filter((finding) => finding.rule === rule).map(({ harm }): ContentAllowed => `harm:${harm}`)]
+  return [
+    ...kinds,
+    ...(note.harms ?? []).filter((finding) => finding.rule === rule).map(({ harm }): ContentAllowed => `harm:${harm}`),
+    ...(note.checks ?? []).filter(({ says }) => says === rule).map(({ check }): ContentAllowed => `check:${check}`),
+  ]
 }
 
 /** "2 card numbers, 1 × "Customer number", 1 sentence with threats (high)", never the values themselves. */
 export function counted(note: ContentNote, rule: 'ask' | 'refuse'): string {
   const values = note.found.filter((finding) => finding.rule === rule).map(({ kind, by, count }) => (kind === 'own' ? `${count} × "${by}"` : `${count} ${WORDS[kind][count === 1 ? 0 : 1]}`))
   const harms = (note.harms ?? []).filter((finding) => finding.rule === rule).map(({ harm, level, count }) => `${count} ${count === 1 ? 'sentence' : 'sentences'} with ${HARM_WORDS[harm]} (${level})`)
-  return [...values, ...harms].join(', ')
+  const checks = (note.checks ?? []).filter(({ says }) => says === rule).map(({ check, isAway }) => (isAway ? `something that the check "${check}" could not look at` : `something about which the check "${check}" asks`))
+  return [...values, ...harms, ...checks].join(', ')
 }
+
+/** ` "Export control" says: It goes to Norway.`, for the person who decides. */
+export const reasonsOf = (note: Pick<ContentNote, 'checks'>): string => (note.checks ?? []).flatMap(({ check, says, reason }) => (says === 'ask' && reason !== null ? [` "${check}" says: ${reason}`] : [])).join('')
 
 /**
  * Asks a person whether the kinds of `note` may go to the model in this step. Only a clear yes in time is a yes. The person
@@ -189,7 +204,7 @@ export function counted(note: ContentNote, rule: 'ask' | 'refuse'): string {
  */
 export async function askPerson(
   { ctx, questions }: { ctx: DurableContext; questions: Questions },
-  { scope, key, agentId, note, until }: { scope: RunScope; key: string; agentId: string; note: ContentNote; until?: Date | null },
+  { scope, key, agentId, note, until, onWait }: { scope: RunScope; key: string; agentId: string; note: ContentNote; until?: Date | null; onWait?: HearsWaits },
 ): Promise<boolean> {
   const what = counted(note, 'ask')
   const requestKey = `${key}/content`
@@ -203,7 +218,7 @@ export async function askPerson(
         title: `May the agent "${agentId}" give its model ${what}?`,
         text:
           `The step "${key}" is about to send texts to a model, and the area wants a person to decide about ${what} in them. ` +
-          'With a yes, all of this goes to the model until the step ends. With a no, the step ends.',
+          'With a yes, all of this goes to the model until the step ends. With a no, the step ends.' + reasonsOf(note),
         form: {
           type: 'object',
           properties: { letThrough: { type: 'boolean' } },
@@ -221,7 +236,9 @@ export async function askPerson(
     },
     RECORD_OPTIONS,
   )
+  await onWait?.('question', asked as string, 'open')
   const signal = await ctx.waitFor(questionSignal(asked as string), until ? { until } : {})
+  await onWait?.('question', asked as string, 'over')
   if (signal.kind !== 'signal') return false
   const { state, answer } = signal.value as unknown as Pick<Question, 'state' | 'answer'>
   return state === 'answered' && (answer as { letThrough?: unknown } | null)?.letThrough === true

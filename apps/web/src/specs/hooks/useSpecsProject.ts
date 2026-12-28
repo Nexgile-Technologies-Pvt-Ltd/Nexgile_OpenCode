@@ -8,6 +8,7 @@
  * - `useProjectSpecs(orgId, projectId)`: the project's specs, every page (500 at most);
  * - `useProjectEvents(orgId, projectId, onChange)`: `subscribeProjectEvents`, calling `onChange` (at most every
  *   250 ms) after an event and after the stream reconnected (events may have been missed while it was down);
+ * - `useAgentsAtWorkEvents(orgId, projectId, onChange)`: when something changes that agents do in the project (SHL-4), over the same stream;
  * - `useProjectAccess(orgId, projectId, check)`: `check` runs when the server refused that stream, which is how an open
  *   page learns within seconds that the person's access to the project is over (docs/specs/guests.md, "Ending an access").
  *
@@ -191,6 +192,17 @@ export function useProjectAccess(orgId: string, projectId: string | null, check:
   useEffect(() => {
     if (!projectId || typeof (globalThis as { EventSource?: unknown }).EventSource !== 'function') return
     const stream = subscribe(orgId, projectId, () => {}, { onRefused: () => latest.current() })
+    return () => stream.close()
+  }, [orgId, projectId, subscribe])
+}
+
+/** Calls `onChange` at each change of what agents do in the project; `projectId` null hears nothing. After a drop of the stream `useProjectEvents` calls. */
+export function useAgentsAtWorkEvents(orgId: string, projectId: string | null, onChange: () => void, subscribe: SubscribeEvents = subscribeProjectEvents): void {
+  const latest = useRef(onChange)
+  latest.current = onChange
+  useEffect(() => {
+    if (!projectId || typeof (globalThis as { EventSource?: unknown }).EventSource !== 'function') return
+    const stream = subscribe(orgId, projectId, () => {}, { onAgentsAtWork: () => latest.current() })
     return () => stream.close()
   }, [orgId, projectId, subscribe])
 }

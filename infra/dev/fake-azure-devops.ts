@@ -57,7 +57,7 @@ const REPOSITORIES: ReadonlyArray<readonly [string, string, { defaultBranch?: st
   ['Rückgaben & Zahlung', 'empty', { defaultBranch: null }],
 ]
 
-const PRICE_LIST = join(import.meta.dir, '../../apps/platform-api/src/knowledge/__tests__/fixtures/word-draft.docx')
+const PRICE_LIST = join(import.meta.dir, '../../packages/file-readers/src/__tests__/fixtures/word-draft.docx')
 /** The backlog of a made-up shop (process Agile). `under` is the place of its parent in this list. */
 const BACKLOG: ReadonlyArray<Pick<AddWorkItem, 'title' | 'type' | 'state' | 'text' | 'tags' | 'area' | 'priority'> & { under?: number; criteria?: string; points?: number }> = [
   { title: 'Checkout', type: 'Epic', state: 'Active', text: '<div>Everything between the cart and the confirmation of the order.</div>', area: 'Checkout' },

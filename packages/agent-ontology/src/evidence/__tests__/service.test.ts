@@ -301,7 +301,7 @@ test('a description in version 2.0 says the same as one in 3.1', () => {
 })
 
 test('a text that is no description, or one without any operation, is no change', () => {
-  for (const [file, why] of [['', 'This file is empty.'], ['<html>Sign in</html>', 'This file does not describe'], [fileOf({}), 'names no operation'], ['{"swagger":"1.2","paths":{}}', 'version 1.2'], ['{"swagger":"2.0","paths":{}}', 'names no operation'],
+  for (const [file, why] of [['', 'This file is empty.'], ['<html>Sign in</html>', 'It is a web page'], [fileOf({}), 'names no operation'], ['{"swagger":"1.2","paths":{}}', 'version 1.2'], ['{"swagger":"2.0","paths":{}}', 'names no operation'],
     ['curl https://ledger.test/api/invoices', 'examples of calls'], ['{"info":{"schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},"item":[{"request":"https://ledger.test/api/invoices"}]}', 'examples of calls']] as const) expect((DescribedService.read(file) as { why: string }).why).toContain(why)
   const file = fileOf({ '/invoices/{id}': { $ref: './invoices.yaml' }, '/other': { get: answers(group({ id: text })) } })
   expect(service(file).evidence(get[0] as ServiceNeed)).toEqual({ ok: false, why: 'The description of "GET /invoices/{id}" stands in another file, which is not read.' })

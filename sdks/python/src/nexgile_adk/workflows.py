@@ -42,6 +42,7 @@ from nexgile_adk.part import (
     written,
 )  # fmt: skip
 from nexgile_adk.resources import Connection
+from nexgile_adk.scripts import Script
 from nexgile_adk.start import Trigger
 
 __all__ = [
@@ -463,6 +464,33 @@ class Steps:
         for name, result in (results or {}).items():
             step.result(name, result)
         return step
+
+    def script(
+        self,
+        id: str,
+        script: Script,
+        input: Input | None = None,
+        *,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        retry: Retry | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """A script of the package runs in a sealed box: ``late = w.script("late", days_late, {"due": order.output.due, "came": order.output.came})``.
+
+        It has no network and no secret. ``retry`` asks for a box again when there was none: a mistake of the script comes again each time.
+        """
+        self._used.id(script)
+        says = script.shapes
+        return Step(
+            self,
+            self._add(
+                id, "script", title, description, after, when, language=says["language"], script=script.id, input=says["input"], with_=input, output=says["output"],
+                limits=says.get("limits"), retry=None if retry is None else retry.value, on_failure=on_failure,
+            ),
+        )  # fmt: skip
 
     def code(
         self,

@@ -90,7 +90,7 @@ export function isMoneyName(name: string): boolean {
   const last = words.at(-1) ?? ''
   return MONEY_WORDS.has(last) || (MONEY_UNITS.has(last) && words.some((word) => MONEY_WORDS.has(word)))
 }
-const CURRENCY_NAMES = ['currency', 'currencyCode', 'currency_code']
+const CURRENCY_NAMES = ['currency', 'currencycode', 'currency_code']
 
 const put = (target: Fields, name: string, value: Value) => { if (name !== '__proto__') target[name] = value }
 const safeWhole = (value: unknown): number | undefined => (typeof value === 'number' && Number.isSafeInteger(value) ? value : undefined)
@@ -376,7 +376,11 @@ class Walk {
     }
     const pattern = textOf(field(schema, 'pattern'))
     const base = pattern !== null && pattern.length <= LONGEST_PATTERN && cleanText(pattern, LONGEST_PATTERN) === pattern && !speaksToModel(pattern) ? this.saying(given, `It has to fit the pattern ${pattern}`) : given
-    if ((format === 'decimal' || (pattern !== null && fitsOnlyDecimals(pattern))) && !isFinerThanAmounts(schema)) return { type: 'string', ...base, format: 'decimal' }
+    if ((format === 'decimal' || (pattern !== null && fitsOnlyDecimals(pattern))) && !isFinerThanAmounts(schema)) {
+      const [minimum, maximum] = [decimalOf(field(schema, 'minimum')), decimalOf(field(schema, 'maximum'))]
+      const inOrder = minimum === undefined || maximum === undefined || Number(minimum) <= Number(maximum)
+      return { type: 'string', ...base, format: 'decimal', ...(minimum !== undefined && inOrder ? { minimum } : {}), ...(maximum !== undefined && inOrder ? { maximum } : {}) }
+    }
     const known = format === 'date' || format === 'date-time' || format === 'email' || format === 'uri' ? format : undefined
     const result: TextData = { type: 'string', ...base, ...(known === undefined ? {} : { format: known }) }
     const [least, most] = [safeWhole(field(schema, 'minLength')), safeWhole(field(schema, 'maxLength'))]
@@ -444,7 +448,7 @@ class Walk {
 
   /** An amount beside a field "currency" is money in this currency. That is a guess from the names. */
   private currencies(properties: Record<string, DataSchema>, at: Place): void {
-    const currency = CURRENCY_NAMES.find((name) => Object.hasOwn(properties, name) && properties[name]!.type === 'string')
+    const currency = CURRENCY_NAMES.flatMap((name) => Object.keys(properties).find((one) => one.toLowerCase() === name) ?? []).find((name) => properties[name]!.type === 'string')
     if (currency === undefined) return
     for (const [name, schema] of Object.entries(properties)) {
       if (!isMoneyName(name)) continue

@@ -1,7 +1,7 @@
 /** The service of the sealed boxes for the browser tests: the real one over HTTP, whose boxes are made up. */
 import { BoxKeeper, serveBoxes } from '@nexgile/agent-runtime/box'
 import { callOf, MadeUpMaker, until } from '@nexgile/agent-runtime/box/testing'
-import type { BoxTrial, BoxWay } from '@nexgile/agent-runtime/contracts'
+import type { BoxCall, BoxEnd, BoxState, BoxTrial, BoxWay } from '@nexgile/agent-runtime/contracts'
 import { freePort } from './free-port.ts'
 
 const KEY = 'made-up-key-of-a-test-0123456789abcdef'
@@ -25,6 +25,16 @@ export interface BoxesOptions {
   isAway?: boolean
   /** So many programs are in it, and stay there until the next call of `madeUpBoxes`. */
   programs?: number
+}
+
+const settingsFor = (port: number) => ({ settings: `boxes: { address: 'http://127.0.0.1:${port}', key: { env: BOXES_KEY } }\n`, env: { BOXES_KEY: KEY } })
+
+/** The service without a box behind it: `answer` says what becomes of each program. */
+export async function answeringBoxes(answer: (call: BoxCall) => BoxEnd): Promise<{ settings: string; env: Record<string, string>; stop(): Promise<void> }> {
+  const port = await freePort()
+  const state: BoxState = { way: 'gvisor', why: null, limits: LIMITS, atWork: 0, most: 10, waiting: 0, startMs: 1, trials: [], triedAt: null }
+  const { stop } = serveBoxes({ keeper: { state, run: async (call) => answer(call), stop: async () => {} }, key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
+  return { ...settingsFor(port), stop }
 }
 
 export async function madeUpBoxes(): Promise<{ settings: string; env: Record<string, string>; are(options: BoxesOptions): Promise<void>; stop(): Promise<void> }> {
@@ -55,5 +65,5 @@ export async function madeUpBoxes(): Promise<{ settings: string; env: Record<str
     }
   }
   await are({})
-  return { settings: `boxes: { address: 'http://127.0.0.1:${port}', key: { env: BOXES_KEY } }\n`, env: { BOXES_KEY: KEY }, are, stop: () => end() }
+  return { ...settingsFor(port), are, stop: () => end() }
 }

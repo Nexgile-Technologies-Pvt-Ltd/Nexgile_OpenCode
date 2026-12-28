@@ -197,7 +197,7 @@ describe('a run', () => {
 })
 
 describe('the steps of a run, as the API answers them', () => {
-  const step = (o: Partial<StepRow> = {}): StepRow => ({ round: 1, step: 'build', state: 'running', reason: null, startedAt: '2026-12-03T10:00:00.123+00:00', endedAt: null, activeSince: '2026-12-03T10:01:00+00:00', seconds: 60, summary: null, numbers: { files: 2 }, costUsd: 0.5, posted: false, ...o })
+  const step = (o: Partial<StepRow> = {}): StepRow => ({ round: 1, step: 'build', state: 'running', reason: null, startedAt: '2026-12-03T10:00:00.123+00:00', endedAt: null, activeSince: '2026-12-03T10:01:00+00:00', seconds: 60, summary: null, numbers: { files: 2 }, costUsd: 0.5, posted: false, left: null, toldKey: null, ...o })
   const only = (o: Partial<RunRow>, v: Partial<RunView> = {}) => runJson(run({ steps: [step()], ...o }), view(v)).steps[0]!
 
   test('the schema holds; times are ISO in UTC; costs only for who may see them; nothing while the steps are off', () => {

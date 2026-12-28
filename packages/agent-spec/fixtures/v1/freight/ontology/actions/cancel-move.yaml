@@ -1,0 +1,33 @@
+id: cancel-move
+title: Put a delivery back on its old day
+object: delivery
+connection: yard
+call:
+  method: POST
+  path: /services/planning
+  soap:
+    version: "1.2"
+    action: http://freight.example/CancelMove
+    # the program writes the key into the empty element, so the system knows a repeat
+    header: |
+      <a:MessageID xmlns:a="http://www.w3.org/2005/08/addressing"/>
+    body: |
+      <f:CancelMove xmlns:f="http://freight.example/2009">
+        <f:Number>${input.number}</f:Number>
+      </f:CancelMove>
+input:
+  type: object
+  properties:
+    number: { type: string, title: Number of the delivery, minLength: 1, maxLength: 40 }
+  required: [number]
+effect: final            # the old day may be full by now
+undo: null
+key: ["${run.caseId}", "${input.number}"]
+key_sent_as: { field: MessageID }
+check: { read: delivery, with: { number: "${input.number}" }, expect: "${output.State} == 'planned'" }
+limit: { count_of: actions, max: 40, per: day, for: area }
+approval: { when: never, reason: "It only takes back what this package has done." }
+state: approved
+source: { kind: service, ref: planning-service.wsdl }
+owner: role:dispatch-lead
+valid: { from: 2026-01-01, until: null }

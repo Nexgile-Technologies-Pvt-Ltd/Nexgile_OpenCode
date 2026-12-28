@@ -4,7 +4,7 @@
  * same parts in the same order.
  */
 import { chooseParts, Finder, searchWords, startOf, tellingWords, wordsOf } from '@nexgile/agent-spec/documents'
-import type { AreaTx, FoundDocumentRow, NewSearchPart, PartKey, Reader, WordHit } from '../store/index.ts'
+import type { AreaTx, FoundDocumentRow, NewSearchPart, PartKey, Reader } from '../store/index.ts'
 import { partsWithWords, readParts, readSearchDocuments } from '../store/index.ts'
 import { codesOf } from './codes.ts'
 
@@ -48,16 +48,18 @@ export async function findByWords(tx: AreaTx, { shelf, edition, question, most, 
   const codes = codesOf(question).map((code) => [...new Set(wordsOf(code).map(short))])
   // a part with all words together, or with a code, must not be missed because each of its words alone is in very many parts
   const together = [...(words.length > 1 ? [words.map(anyForm)] : []), ...codes.filter((code) => code.length > 1).map((code) => code.map(exactly))].map((all) => all.join(' & '))
-  const hits = await partsWithWords(tx, { shelf, edition, reader, asked: [...words.map(anyForm), ...together], most: MOST_HITS + 1 })
+  const found = await partsWithWords(tx, { shelf, edition, reader, asked: [...words.map(anyForm), ...together], most: MOST_HITS + 1 })
+  const hits = found.map(({ asked, ...part }): Hit => ({ ...part, has: asked <= words.length ? [asked - 1] : 'all' }))
 
   const counts = words.map(() => 0)
-  for (const { asked } of hits) if (asked <= words.length) counts[asked - 1]!++
+  for (const { asked } of found) if (asked <= words.length) counts[asked - 1]!++
   const often = counts.flatMap((count, i) => (count > MOST_HITS ? [i] : []))
   // the rarest of those that are everywhere, by twos: what has two of them says more than what has one
   if (often.length > 1) {
     const some = often.slice(0, 4)
-    const pairs = some.flatMap((a, i) => some.slice(i + 1).map((b) => `${anyForm(words[a]!)} & ${anyForm(words[b]!)}`))
-    hits.push(...(await partsWithWords(tx, { shelf, edition, reader, asked: pairs, most: MOST_READ })).map((hit) => ({ ...hit, asked: words.length + 1 })))
+    const pairs = some.flatMap((a, i) => some.slice(i + 1).map((b) => [a, b]))
+    const asked = pairs.map((pair) => pair.map((one) => anyForm(words[one]!)).join(' & '))
+    hits.push(...(await partsWithWords(tx, { shelf, edition, reader, asked, most: MOST_READ })).map(({ asked: at, ...part }): Hit => ({ ...part, has: pairs[at - 1]! })))
   }
   const candidates = candidatesOf(hits, counts, size.parts)
   if (candidates.length === 0) return { parts: [], more: false }
@@ -87,15 +89,25 @@ export function firstOfEach(documents: readonly FoundDocumentRow[]): FoundDocume
   return documents.filter(({ digest }) => !seen.has(digest) && seen.add(digest))
 }
 
+/** A part that PostgreSQL has found, and which words of the question it has for sure. `all`: all of them, or a code. */
+type Hit = PartKey & { has: readonly number[] | 'all' }
+
 /** Those with rare words first, and with many of them: a rough count, for choosing which ones are read at all. */
-function candidatesOf(hits: readonly WordHit[], counts: readonly number[], total: number): PartKey[] {
+function candidatesOf(hits: readonly Hit[], counts: readonly number[], total: number): PartKey[] {
   const weights = counts.map((count) => Math.log(1 + (Math.max(total, count) - count + 0.5) / (count + 0.5)))
-  const found = new Map<string, PartKey & { score: number }>()
-  for (const { asked, document, number } of hits) {
+  const all = weights.reduce((sum, one) => sum + one, 1)
+  const found = new Map<string, PartKey & { score: number; seen: Set<number> }>()
+  for (const { has, document, number } of hits) {
     const key = `${document}#${number}`
-    const known = found.get(key) ?? { document, number, score: 0 }
+    const known = found.get(key) ?? { document, number, score: 0, seen: new Set() }
     // all words together, or a code: above whatever has only some of them
-    known.score += weights[asked - 1] ?? weights.reduce((sum, one) => sum + one, 1)
+    if (has === 'all') known.score += all
+    // each word counts once, however often it was asked for: three words that are everywhere are still less than one that is rare
+    else
+      for (const one of has) {
+        if (!known.seen.has(one)) known.score += weights[one]!
+        known.seen.add(one)
+      }
     found.set(key, known)
   }
   return [...found.values()].sort((a, b) => b.score - a.score || (a.document < b.document ? -1 : a.document > b.document ? 1 : a.number - b.number))

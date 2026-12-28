@@ -1,5 +1,5 @@
 /**
- * The other source of `draft-map` (ONT-3): the OpenAPI file of a service becomes objects, reads and actions, each with what is guessed,
+ * The other source of `draft-map` (ONT-3): the OpenAPI file of a service, or its WSDL file (CNX-13), becomes objects, reads and actions, each with what is guessed,
  * asked and warned. The file is only read, nothing is loaded from the network, and no service is called.
  *
  *     draft-map --openapi ledgerly.json                                                    which operations there are
@@ -14,7 +14,7 @@ import { count, number, readMap, sayReport, WrongCall, writeWhole } from './draf
 import type { Output } from './main.ts'
 
 export const OPENAPI_USAGE = `Or, for a service instead of a database: draft-map --openapi <file> [--operations <pattern>]... [--connection <name>] [--out <file>]
-  --openapi <file>       What the service can do: OpenAPI 2.0, 3.0 or 3.1 as JSON or YAML, a Postman collection, or a text with cURL commands
+  --openapi <file>       What the service can do: OpenAPI 2.0, 3.0 or 3.1 as JSON or YAML, WSDL 1.1, a Postman collection, or a text with cURL commands
   --operations <pattern> 'POST /refunds', 'GET *', '* /invoices*', or '*' for all. Can stand several times. Without it, they are only listed
   --connection <name>    The name of the connection to this service, as in connections.yaml
   --name <name>          What the drafts call this description. Without it, the name of the file`

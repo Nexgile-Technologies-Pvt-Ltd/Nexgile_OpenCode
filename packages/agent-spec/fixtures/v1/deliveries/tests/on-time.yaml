@@ -1,0 +1,13 @@
+id: on-time
+title: A delivery on the day is fine
+workflow: late-delivery
+start:
+  shop:
+    deliveries:
+      - { deliveryId: DEL-2, supplier: Miller, due: 2027-01-11, came: 2027-01-11, value: "80.00" }
+input: { deliveryId: DEL-2 }
+expect:
+  result: fine
+  output:
+    - ${output.days} == 0
+    - ${output.claim} == 0

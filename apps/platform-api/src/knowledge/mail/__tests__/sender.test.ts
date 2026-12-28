@@ -1,6 +1,6 @@
 /** SRC-13 (#916): who sent an email, as far as it is proven: what our mail service checked, and forged headers. */
 import { describe, expect, test } from 'bun:test'
-import type { MadeMessage } from '../../__tests__/message-file.ts'
+import type { MadeMessage } from '@nexgile/file-readers/testing/message-file'
 import { addressesOf, headerFields, resultsOf, senderOf } from '../sender.ts'
 import { goodResults, mailFile, resultsField, signature } from './mail-file.ts'
 

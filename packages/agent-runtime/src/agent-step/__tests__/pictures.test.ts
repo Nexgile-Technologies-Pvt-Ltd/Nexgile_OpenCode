@@ -89,7 +89,7 @@ describe('a model that can see', () => {
     const request = naming('f1')
     await play(model, { pictures }, { ...request, agent: { ...request.agent, modelLabels: ['eu'] } })
     for (const asked of model.asked) expect(asked).toMatchObject({ areaId: 'finance', runId: 'run-1', role: 'main', labels: ['eu'] })
-    expect(pictures.asked[0]![2]).toEqual({ allowed: [], modelLabels: ['eu'] })
+    expect(pictures.asked[0]![2]).toEqual({ allowed: [], modelLabels: ['eu'], about: { run: 'run-1', workflow: request.workflowId, agent: request.agent.id } })
   })
 
   test('gets at most so many of all files together, in the order of the files', async () => {

@@ -1,0 +1,13 @@
+id: delivery
+title: Delivery
+key: [deliveryId]
+fields:
+  deliveryId: { type: string }
+  supplier: { type: string }
+  due: { type: string, format: date }
+  came: { type: string, format: date }
+  value: { type: string, format: decimal, currency: EUR }
+state: approved
+source: { kind: service, ref: shop, place: "GET /deliveries/{deliveryId}" }
+owner: role:purchasing-lead
+valid: { from: 2026-12-01, until: null }

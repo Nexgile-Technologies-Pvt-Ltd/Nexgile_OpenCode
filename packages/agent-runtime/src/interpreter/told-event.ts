@@ -11,10 +11,10 @@ import { placeOf } from './problems.ts'
 export type ToldEvent = { value: Json; note: ContentNote } | { problem: string }
 
 /** The value of the signal. A list, because what a system sends is an object: so no sender can write one that looks as if it was checked. */
-export async function lookAtEvent(content: Pick<ContentChecks, 'check'>, { areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, takes: DataSchema, brings: Json): Promise<Json> {
+export async function lookAtEvent(content: Pick<ContentChecks, 'check'>, { areaId, caseId, runId }: Pick<RunScope, 'areaId' | 'caseId'> & { runId?: string }, takes: DataSchema, brings: Json): Promise<Json> {
   const brought = fitData(takes, brings)
   if (!brought.ok) return [{ problem: placeOf(brought.problems[0]!) }]
-  const { value, ...note } = await content.check({ areaId, caseId, place: 'from_outside', value: brought.value as Json })
+  const { value, ...note } = await content.check({ areaId, caseId, place: 'from_outside', value: brought.value as Json, ...(runId !== undefined && { about: { run: runId } }) })
   return [{ value, note }] as unknown as Json
 }
 

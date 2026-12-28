@@ -27,6 +27,7 @@ const ROUTES = [
   'specs.projects.home',
   'specs.projects.stage',
   'specs.projects.waits',
+  'specs.projects.opened',
   'specs.projects.wait',
   'specs.projects.putOff',
   'specs.projects.menuCounts',

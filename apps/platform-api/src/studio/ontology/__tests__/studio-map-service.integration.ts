@@ -73,6 +73,19 @@ describe('the file of a service at an address', () => {
     expect(rows[0]!.actor_id).toBe(m.c.members.A.editor.userId)
   })
 
+  test('a WSDL file behind "?wsdl", its drafts in the map, and the page for people without it', async () => {
+    const read = await ok(StudioServiceFile, look(id, `${HOST}/planning.svc?wsdl`))
+    expect(read.name).toBe('planning.svc')
+    const list = serviceIn(read.text)
+    expect(list.ok && [list.service.form, list.operations.map(({ place, cannot }) => [place, cannot])]).toEqual(['wsdl', [['POST /services/planning#MoveDelivery', null], ['POST /services/planning#CancelMove', null]]])
+    expect(await refused(`${HOST}/planning.svc`)).toEqual({ reason: 'web_page' })
+    const project = await m.project([])
+    const entries = await draftsOf(read.text, { ref: 'planning', connection: 'yard', choose: ['POST /services/planning#MoveDelivery'] })
+    expect(await put(project, entries)).toMatchObject({ added: 1, notReadable: 0 })
+    expect(await known(project, 'planning')).toMatchObject([{ kind: 'action', id: 'move-delivery', place: 'POST /services/planning#MoveDelivery', connection: 'yard' }])
+    expect(await compare(project, entries)).toMatchObject([{ becomes: 'unchanged' }])
+  })
+
   test.each<[string, StudioServiceFileRefusal]>([
     ['ledgerly.json', 'no_address'], ['not an address', 'no_address'], ['https://', 'no_address'],
     ['http://files.ledgerly.test/ledgerly.json', 'not_https'], ['file:///etc/passwd', 'not_https'], ['ftp://files.ledgerly.test/a', 'not_https'], [`${HOST}/to-http.json`, 'not_https'],

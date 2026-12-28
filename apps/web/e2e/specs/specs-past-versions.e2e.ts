@@ -27,7 +27,7 @@ import { editorSpec, openDocument, type EditorSpec } from './support/spec-editor
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
-const SIGNED = join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures/signatures.docx')
+const SIGNED = join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures/signatures.docx')
 /** A file is read within this on the local stack. */
 const STORED_MS = 60_000
 const LINK = 'https://wiki.example.test/refunds?version=3'

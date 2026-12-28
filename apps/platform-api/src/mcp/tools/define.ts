@@ -43,6 +43,7 @@ import type { McpStore } from '../store.ts'
 import { programTurnKeyOf, type ProgramTurnRef } from '../program-turn.ts'
 import type { StudioTurnRef } from '../studio-turn.ts'
 import { testTurnKeyOf, type TestTurnRef } from '../test-turn.ts'
+import { withWholeCharacters } from '../whole-characters.ts'
 import { tryOut } from './trial.ts'
 
 /** A call that takes longer answers the tool error `timeout` (step 7). */
@@ -336,7 +337,8 @@ export async function runTool(
     return finish('forbidden', toolError('forbidden', refusal))
   }
   // #1112: a line break that the model wrote as two signs is read as one, before a person is shown the text or it is written
-  const parsed = def.input.safeParse(def.access === 'write' ? withRealLineBreaks(args ?? {}) : (args ?? {}))
+  const given = withWholeCharacters(args ?? {})
+  const parsed = def.input.safeParse(def.access === 'write' ? withRealLineBreaks(given) : given)
   if (!parsed.success) {
     const issues = issuesOf(parsed.error)
     return finish('invalid_input', toolError('invalid_input', `The arguments are not valid: ${issues.join('; ')}`, { issues }))

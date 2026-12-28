@@ -3,6 +3,7 @@
  * content checks are the real ones, with their values in memory.
  */
 import { describe, expect, test } from 'bun:test'
+import { MadeUpBoxes } from '../../box/testing/index.ts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, MemoryHiddenValues } from '../../content-checks/index.ts'
 import type { ContentPlace, Json, JsonObject } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions } from '../../testing/index.ts'
@@ -358,5 +359,32 @@ describe('the values of signs', () => {
     const { content, asKept } = area()
     const { hide } = await knownValues(content, CASE, await asKept('Card 4111 1111 1111 1111'))
     expect([hide(4111111111111111), hide(4111)] as Json[]).toEqual(['[card 1 kfzqt]', 4111])
+  })
+})
+
+describe('a script', () => {
+  test('works with the value, and what it gives holds the sign again', async () => {
+    const { content, asKept } = area()
+    const steps = `- { id: made, title: M, kind: script, language: python, script: it, input: { type: object, properties: { who: { type: string } } }, with: { who: "\${input.invoiceId}" }, output: { type: object, properties: { country: { type: string }, line: { type: string }, new: { type: string } } } }`
+    const pkg = packageWith(workflowFile('flow', steps, 'output: { made: "${steps.made.output}" }'), ['scripts/it.py', 'def run(input): return {}\n'])
+    // it prints the value, gives it on, and has found one that nobody knew
+    const boxes = new MadeUpBoxes(({ who }) => ({ kind: 'ended', code: 0, signal: null, output: `It got ${who as string}.`, errors: '', times: { waitedMs: 0, startMs: 0, tookMs: 0 }, files: [{ name: 'result.json', bytes: new TextEncoder().encode(JSON.stringify({ result: { country: (who as string).slice(0, 2), line: `Pay to ${who as string}.`, new: `Or to ${FRENCH}.`, more: GERMAN } })) }] }))
+    const workflows = new MemoryWorkflows(pkg, { content, boxes })
+    const run = await workflows.run('flow', await asKept({ invoiceId: GERMAN }))
+    expect(boxes.seen).toHaveLength(1)
+    expect(new TextDecoder().decode(boxes.seen[0]!.files[0]!.bytes)).toBe(JSON.stringify({ who: GERMAN }))
+    expect(run.output).toEqual({ made: { country: 'DE', line: 'Pay to [iban 1 kfzqt].', new: 'Or to [iban 2 kfzqt].' } })
+    for (const secret of [GERMAN, FRENCH]) expect(left(workflows)).not.toContain(secret)
+  })
+
+  test('that fails with the value in its words says nothing of it', async () => {
+    const { content, asKept } = area()
+    const steps = '- { id: made, title: M, kind: script, language: python, script: it, input: { type: object, properties: { who: { type: string } } }, with: { who: "${input.invoiceId}" }, output: { type: integer } }'
+    for (const [errors, files] of [[`ValueError: ${GERMAN}`, []], ['', [{ name: 'result.json', bytes: new TextEncoder().encode(JSON.stringify({ result: { [GERMAN]: 1 } })) }]], ['', [{ name: 'result.json', bytes: new TextEncoder().encode(JSON.stringify({ refused: { path: [GERMAN], why: 'type', kind: GERMAN } })) }]]] as const) {
+      const boxes = new MadeUpBoxes(() => ({ kind: 'ended', code: errors === '' ? 0 : 1, signal: null, output: '', errors, files: [...files], times: { waitedMs: 0, startMs: 0, tookMs: 0 } }))
+      const workflows = new MemoryWorkflows(packageWith(workflowFile('flow', steps), ['scripts/it.py', 'def run(input): return 1\n']), { content, boxes })
+      expect((await workflows.run('flow', await asKept({ invoiceId: GERMAN }))).result).toBe('failed')
+      expect(left(workflows)).not.toContain(GERMAN)
+    }
   })
 })

@@ -33,9 +33,14 @@ export function textOfSecret(bytes: Uint8Array, place: string): string {
   }
 }
 
-/** One field of a secret that holds several values. */
+/** Written in place of a field: all of them together, for a sign-in that needs a key and a certificate. */
+const EVERY_FIELD = '*'
+
+/** One field of a secret that holds several values, or each of them, as JSON. */
 export function fieldOf(values: unknown, field: string, place: string): string {
-  const value = typeof values === 'object' && values !== null && !Array.isArray(values) && Object.hasOwn(values, field) ? (values as Record<string, unknown>)[field] : undefined
+  const fields = typeof values === 'object' && values !== null && !Array.isArray(values) ? (values as Record<string, unknown>) : {}
+  const value = Object.hasOwn(fields, field) ? fields[field] : undefined
+  if (field === EVERY_FIELD && value === undefined && Object.keys(fields).length > 0) return JSON.stringify(fields)
   if (value === undefined || value === null) throw new SecretUnreadable('not_there', `${place} has no field "${field}".`)
   // a number may have lost digits on its way
   if (typeof value !== 'string') throw new SecretUnreadable('not_usable', `The field "${field}" of ${place} is no text.`)

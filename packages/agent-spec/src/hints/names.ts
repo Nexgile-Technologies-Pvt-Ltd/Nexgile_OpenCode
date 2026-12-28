@@ -133,6 +133,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
         return listAt(file, path.slice(0, -3)).filter((step) => step !== own && isFields(step)).flatMap((step) => named(step as Fields))
       }
       if (last === 'connection') return connections(here, 'worker')
+      if (last === 'script') return things(here, beside('language') === 'javascript' ? 'javascript' : 'python')
       // While the kind of the step is not whole, the name of the field says enough
       const kind = beside('kind')
       return typeof last === 'string' && last !== 'object' && PART_OF[last] && (last === kind || !isKind(kind)) ? things(here, PART_OF[last]) : null

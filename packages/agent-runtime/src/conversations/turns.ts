@@ -13,8 +13,9 @@ import { openIn, stateOfAct, statesNow, withStates } from './acts.ts'
 import { beginWriting, StoredAnswerReader } from './answer-reader.ts'
 import type { LiveTalks } from './live-talks.ts'
 import { STOPPED } from './sentences.ts'
-import { eventsBetween, shownOf } from './shown.ts'
+import { eventsBetween, pieceBetween, shownOf } from './shown.ts'
 import { stateOf } from './states.ts'
+import { fitTo, hasSteps, NO_STEPS } from './steps.ts'
 import { type SaidText, TalkTexts } from './texts.ts'
 import { fitHistory, MOST_OF_A_MESSAGE, type PastTurn, roomFor } from './window.ts'
 
@@ -222,7 +223,8 @@ export class StoredChatTurns implements ChatTurns {
     const { areaId, runId } = scope
     const writing = answer && (await beginWriting(this.options, scope))
     const isOpen = writing !== null && typeof writing === 'object'
-    const answered = isOpen ? await this.texts.closeAnswer({ areaId, runId }, writing.caseKey, answer!) : null
+    const steps = isOpen ? fitTo(writing.shown.steps ?? NO_STEPS, pieceBetween(writing.shown.text, answer!.text)?.from ?? answer!.text.length) : NO_STEPS
+    const answered = isOpen ? await this.texts.closeAnswer({ areaId, runId }, writing.caseKey, { ...answer!, ...(hasSteps(steps) && { steps }) }) : null
     const rest = isOpen ? await eventsBetween(writing.shown, answer!, this.texts, { areaId, runId }, writing.caseKey) : []
     const kept = await store.inArea(areaId, (tx) => answerTurn(tx, { runId, answered, rest, tokens, at: clock.now() }), 'conversations.answer')
     return { conversation, turn, answered: kept && kept.length > 0 ? sha256(kept) : null }

@@ -7,7 +7,7 @@
  * - A cell with a formula, a cell that an array formula fills, and a cell hidden under a merged one are left as they are.
  */
 import { columnIndex, columnLetter, xmlAttribute } from '@nexgile/shared/artifact-types/sheet'
-import { areaOf, type Area } from '../../knowledge/convert/xlsx-workbook.ts'
+import { areaOf, type Area } from '@nexgile/file-readers/xlsx-workbook'
 
 export interface CellText {
   /** 1 is the first row. */

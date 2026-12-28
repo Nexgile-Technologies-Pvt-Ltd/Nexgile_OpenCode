@@ -1,6 +1,6 @@
 /**
- * Drafts of objects, reads and actions from the OpenAPI file of a service, a Postman collection or cURL commands (ONT-3, CNX-12,
- * docs/agents/drafts-from-openapi.md).
+ * Drafts of objects, reads and actions from the OpenAPI file of a service, the WSDL file of a SOAP service, a Postman collection or cURL
+ * commands (ONT-3, CNX-12, CNX-13, docs/agents/drafts-from-openapi.md).
  *
  *   const list = operationsIn(text)                                        // for a person who chooses; `serviceIn` also says what to look at
  *   const drafts = await draftFromOpenApi({ text, ref: 'ledgerly', connection: 'ledgerly', readAt })

@@ -14,7 +14,7 @@ import type { ViewFilters } from './query-url'
 import { isStatusId } from '../../items/statuses'
 
 export interface Section {
-  /** `''` when the table is not grouped; else the group's value, or `NONE` for no assignee, phase or label. */
+  /** `''` when the table is not grouped; else the group's value, or `NONE` for no assignee, phase, label or spec. */
   id: string
   value: string | null
   /** A person's, phase's or label's name, where the group has one. */
@@ -67,6 +67,8 @@ export function groupFilter(groupBy: WorkItemGroupField, section: Pick<Section, 
       return { phase: [v ?? 'none'] }
     case 'label':
       return v ? { label: [v] } : { labeled: false }
+    case 'spec':
+      return { specId: [v ?? 'none'] }
   }
 }
 
@@ -103,6 +105,8 @@ export function memberOf(item: WorkItemListItem, groupBy: WorkItemGroupField | n
       const names = (item.labels ?? []).map((l) => l.name.toLowerCase())
       return v === null ? names.length === 0 : names.includes(v.toLowerCase())
     }
+    case 'spec':
+      return (item.specId ?? null) === v
   }
 }
 

@@ -339,6 +339,45 @@ describe('what happens with personal data in texts', () => {
   })
 })
 
+describe('the servers of the company that check', () => {
+  const SECRET = { ...ENV, CHECK_SECRET: 'hidden-word-of-more-than-24-bytes', SHORT: 'hidden-word', OPA_TOKEN: 'hidden-word' }
+  const HTTP = 'kind: http, url: https://checks.example.com/nexgile, secret: { env: CHECK_SECRET }'
+  const OPA = 'kind: opa, url: https://opa.example.com, path: nexgile/agents/decision'
+  const withChecks = (checks: string, area = '') => `${area ? SOUND.replace(/^( {4})timeZone: /m, `$1checks: ${area}\n$1timeZone: `) : SOUND}checks: ${checks}\n`
+
+  test('are read with their usual values, and nobody is asked without them', () => {
+    expect(read(SOUND)).toMatchObject({ checks: [], areas: [{ checks: {} }, {}] })
+    const { checks, areas } = read(withChecks(`{ export-control: { ${HTTP}, name: Export control }, prices: { ${OPA}, token: { env: OPA_TOKEN }, seconds: 0.5 } }`, '{ export-control: , prices: { away: ask } }'), SECRET)
+    expect(checks).toEqual([
+      { kind: 'http', id: 'export-control', name: 'Export control', timeoutMs: 3_000, target: { url: 'https://checks.example.com/nexgile', headers: {}, tls: {} }, key: Buffer.from(SECRET.CHECK_SECRET) },
+      { kind: 'opa', id: 'prices', name: 'prices', timeoutMs: 500, target: { url: 'https://opa.example.com', headers: { authorization: 'Bearer hidden-word' }, tls: {} }, path: 'nexgile/agents/decision' },
+    ])
+    expect(areas[0]!.checks).toEqual({ 'export-control': { places: ['to_system'], away: 'stop' }, prices: { places: ['to_system'], away: 'ask' } })
+    expect(areas[0]!.written).toContain('checks')
+  })
+
+  test.each([
+    ['another kind', '{ a: { kind: hidden-word, url: https://x.example.com } }', '', 'checks.a.kind', 'has to be http for a server of your own, or opa'],
+    ['no address', `{ a: { kind: http, secret: { env: CHECK_SECRET } } }`, '', 'checks.a.url', 'is missing'],
+    ['an address without encryption', `{ a: { ${HTTP.replace('https:', 'http:')} } }`, '', 'checks.a.url', 'has to begin with https://'],
+    ['a password in the address', `{ a: { ${HTTP.replace('https://', 'https://me:hidden-word@')} } }`, '', 'checks.a.url', 'has no name, password'],
+    ['no secret', '{ a: { kind: http, url: https://x.example.com } }', '', 'checks.a.secret', 'is missing'],
+    ['a secret in the file', '{ a: { kind: http, url: https://x.example.com, secret: hidden-word } }', '', 'checks.a.secret', 'does not stand in this file'],
+    ['a short secret', '{ a: { kind: http, url: https://x.example.com, secret: { env: SHORT } } }', '', 'checks.a.secret', 'has fewer than 24 bytes'],
+    ['a wrong path', `{ a: { ${OPA.replace('nexgile/agents/decision', '/v1/data/x')} } }`, '', 'checks.a.path', 'is not the path of a rule'],
+    ['no time at all', `{ a: { ${OPA}, seconds: 0 } }`, '', 'checks.a.seconds', 'has to be'],
+    ['a field of the other kind', `{ a: { ${OPA}, secret: { env: CHECK_SECRET } } }`, '', 'checks.a.secret', 'is not a setting'],
+    ['an id with a dot', `{ a.b: { ${OPA} } }`, '', 'checks.a.b', 'is not the id of a check'],
+    ['two with one name', `{ a: { ${OPA}, name: b }, b: { ${OPA} } }`, '', 'checks', 'has two servers with the same name'],
+    ['a server that is not there', `{ a: { ${OPA} } }`, '{ b: }', 'areas.finance.checks.b', 'is no server of "checks"'],
+    ['places for an OPA server', `{ a: { ${OPA} } }`, '{ a: { places: [input] } }', 'areas.finance.checks.a.places', 'an OPA server is asked about every read and every action'],
+    ['no place', `{ a: { ${HTTP} } }`, '{ a: { places: [] } }', 'areas.finance.checks.a.places', 'names no place'],
+    ['another word for away', `{ a: { ${HTTP} } }`, '{ a: { away: hidden-word } }', 'areas.finance.checks.a.away', 'Invalid option'],
+  ])('refuses %s', (_, checks, area, field, says) => {
+    expect(problems(withChecks(checks, area), SECRET)).toMatchObject([{ field, message: expect.stringContaining(says) }])
+  })
+})
+
 describe('the mail server', () => {
   const SMTP = "  smtp: { url: { env: SMTP_URL }, from: 'Agents <agents@example.com>' }"
   const smtp = (url: string, change: (text: string) => string = (text) => text) => ({ text: change(but('  folder: ./mail', SMTP)), env: { ...ENV, SMTP_URL: url } })
@@ -454,10 +493,10 @@ models:
   test('are read with their defaults, and may be left out', () => {
     const settings = read(SOUND + MODELS)
     expect(settings.folder).toBe(folder)
-    expect(settings.network).toEqual({ proxy: 'http://proxy.example.com:3128', noProxy: ['.internal.example.com'], certificates: [] })
+    expect(settings.network).toEqual({ proxy: 'http://proxy.example.com:3128', noProxy: ['.internal.example.com'], insideHosts: [], certificates: [] })
     expect(settings.models.connections.claude).toMatchObject({ kind: 'anthropic', address: 'https://api.anthropic.com', key: { env: 'CLAUDE_KEY' } })
     expect(settings.models.areas.finance!.main).toMatchObject({ connection: 'claude', model: 'made-up', thinking: 'off' })
-    expect(read(SOUND)).toMatchObject({ network: { noProxy: [], certificates: [] }, models: { connections: {}, areas: {} } })
+    expect(read(SOUND)).toMatchObject({ network: { noProxy: [], insideHosts: [], certificates: [] }, models: { connections: {}, areas: {} } })
     expect(read(`${SOUND}models:\nnetwork:\n`).models).toEqual({ exchangeRates: {}, connections: {}, areas: {} })
   })
 
@@ -769,7 +808,7 @@ describe('the key services of the company', () => {
     expect(problems(services('  vault: { address: https://vault.example.com, access: { token: hidden-word } }\n  gcp: {}', '{ vault: secret/../hidden-word#key }')).map(({ field, message }) => `${field} ${message}`)).toEqual([
       'secrets.vault.access use { token: … }, { roleId: …, secretId: … } or { kubernetesRole: … }',
       'secrets.gcp is not a setting',
-      'areas.finance.connections.ledger.secret.vault use a path and a field, such as secret/data/finance/ledger#key',
+      'areas.finance.connections.ledger.secret.vault use a path and a field, such as secret/data/finance/ledger#key, or secret/data/finance/ledger#* for all its fields together',
     ])
   })
 })

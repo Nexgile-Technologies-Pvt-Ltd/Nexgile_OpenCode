@@ -44,6 +44,8 @@ export interface ActionRequest {
    * said no before that, or nobody answered, they are asked anew. Leave it out for an agent: it gets the same no however often it asks.
    */
   retries?: number
+  /** Which try of its step this is, from the second one on. The record says then how each of them has failed, and not the first one alone. */
+  nth?: number
 }
 
 export type ActionResult =

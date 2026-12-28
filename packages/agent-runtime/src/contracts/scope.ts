@@ -29,6 +29,9 @@ export interface ToolRef {
   id: string
 }
 
+/** What an agent has used, as a person reads it. The others run inside of the agent, and nothing of them leaves the Runtime. */
+export type UsedTool = ToolRef | { kind: 'rule' | 'helper' | 'skill' | 'memory'; id: string }
+
 /** Something that went wrong, for a program (`code`) and for a person (`message`, without a secret and without personal data). */
 export interface Problem {
   code: string

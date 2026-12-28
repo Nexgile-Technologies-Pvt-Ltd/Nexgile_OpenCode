@@ -105,7 +105,7 @@ import {
   withAppCheck,
   withUnansweredLines,
 } from '@nexgile/shared/threads/verify'
-import { RUN_CHECK_BUDGET_SHARE, withCheckNotes } from '@nexgile/shared/threads/run-check'
+import { RUN_CHECK_BUDGET_SHARE } from '@nexgile/shared/threads/run-check'
 import { THREAD_VERIFY_ROUNDS, THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, type ThreadPr } from '@nexgile/shared/threads/types'
 import {
   isPrAddress,
@@ -2918,7 +2918,7 @@ export class ThreadRunner {
       this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} has pull request #${found.number}`)
     }
     if (saved?.runSteps && isNew) {
-      const noting = this.runSteps.lookedForPullRequest(threadId, false).then(() => this.noteCheckInPr(threadId)).finally(() => { this.telling.delete(noting) })
+      const noting = this.runSteps.lookedForPullRequest(threadId, false).finally(() => { this.telling.delete(noting) })
       this.telling.add(noting)
     }
     // Saved as merged here, it would never be read as open and then merged: the watcher says it and resolves the thread
@@ -4221,25 +4221,6 @@ export class ThreadRunner {
     return request => ask.call(this.host.sessions, sessionId, { ...request, maxTokens: LONG_SIDE_REQUEST_MAX_TOKENS, purpose: 'run-check' })
   }
 
-  /** CWK-3: the thread's pull request says what the check left for the person, or in its first line that nobody checked it. */
-  private async noteCheckInPr(threadId: string): Promise<void> {
-    const notes = await this.runSteps.notesForPullRequest(threadId)
-    const at = this.threadWithSteps(threadId)
-    const { pr } = at?.thread ?? {}
-    const cwd = at && this.prPlace(at.project, at.thread)
-    if (!notes || !at || !pr || !cwd || (pr.state !== 'open' && pr.state !== 'draft')) return
-    const address = { number: pr.number, url: pr.url, repo: pr.repo ?? '' }
-    try {
-      const body = await this.github.prBody(cwd, address)
-      const next = withCheckNotes(body, notes)
-      if (next === body) return
-      await this.github.prEditBody(cwd, address, next)
-      this.host.log?.info(`[threads] ${at.project.config.slug}: ${requestName(pr.url, pr.number)} says what the check of thread ${threadId} left`)
-    } catch (error) {
-      this.host.log?.warn(`[threads] ${at.project.config.slug}: could not write what the check left into ${requestName(pr.url, pr.number)}: ${error instanceof Error ? error.message : String(error)}`)
-    }
-  }
-
   /**
    * A message from the app to a thread: its waiting notes first (THR-06), then `text`. A message
    * from someone else (`sender`) comes first, so the notice the chat shows is its own first line.
@@ -4467,10 +4448,9 @@ export class ThreadRunner {
     // CWK-2: its steps end with what is true of them now, the pull request once it was looked for.
     if (thread?.runSteps) {
       void this.runSteps.settle(threadId, report.outcome)
-      if (report.outcome === 'finished' || report.outcome === 'failed') {
+      if (report.outcome === 'finished') {
         const noting = Promise.resolve(looked).catch(() => undefined)
-          .then(() => (report.outcome === 'finished' ? this.runSteps.lookedForPullRequest(threadId, true) : undefined))
-          .then(() => this.noteCheckInPr(threadId))
+          .then(() => this.runSteps.lookedForPullRequest(threadId, true))
           .finally(() => { this.telling.delete(noting) })
         this.telling.add(noting)
       }

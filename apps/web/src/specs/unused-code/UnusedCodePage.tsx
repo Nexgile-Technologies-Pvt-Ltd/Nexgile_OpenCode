@@ -23,7 +23,7 @@ import { OfRepository } from '../config-tables/OfRepository'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { designPath, unusedCodePath } from '../paths'
+import { designTextPath, unusedCodePath } from '../paths'
 import { CodeList, NamedElsewhere } from './CodeList'
 import { ImportListDialog } from './ImportListDialog'
 import { useLook, type LookSnapshot } from './look-store'
@@ -61,7 +61,7 @@ function UnusedView({ org, project, client }: ViewProps) {
   const go = (next: Partial<UnusedSearch>) => navigateShell(unusedCodePath(org.slug, project.key, { ...search, ...next }))
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={t('specs.unusedCode.title')}>
-      <ShellLink href={designPath(org.slug, project.key)} className="self-start text-label-sm hover:text-accent">{t('specs.codeUses.back')}</ShellLink>
+      <ShellLink href={designTextPath(org.slug, project.key)} className="self-start text-label-sm hover:text-accent">{t('specs.codeUses.back')}</ShellLink>
       {on ? (
         <OfRepository org={org} project={project} client={client} repository={search.repository} onChoose={(repository) => go({ repository, view: null })}>
           {(repository) => <OfCode org={org} project={project} client={client} repository={repository} view={search.view} onView={(view) => go({ repository: search.repository, view })} />}

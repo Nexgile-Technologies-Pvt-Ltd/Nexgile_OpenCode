@@ -12,6 +12,32 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 - **The organisation's files**: **Settings → Knowledge** (`/o/<organisation>/settings/knowledge`). Every member sees
   them, and every project's search finds them. Organisation Owners and Admins add and delete them.
 
+## The page on the new screens
+
+With the [new screens](screen-pieces.md#the-switch) (`specs.new_screens`, KNW-1) a project's **Knowledge** tab is a tree of the files beside
+the one that is open. The rest of this guide holds there too; only the places of the buttons are others.
+
+- **The tree** has the group **Ours** with the folders, the files and the notes of the project, and the group **Connected** with the places
+  that files are copied from, those that the organisation shares among them. A project with up to 10 folders and 80 rows opens with its
+  folders open. What you open and close is kept in your browser.
+- **One sign on a row** says that somebody has to do something, and what: **Holds a secret**, **Could not be read**, **Personal data to decide
+  about** or **May be out of date**. A file on its way is pale and says **Being read**. Everything else about a file is said on its page.
+- **What a row can do** stands in its menu (**…**, or a press with the right button). Drag a row to move it: onto a folder to put it in, between two rows to put it there. With the
+  keyboard: Alt with the up and down arrows moves it among its neighbours, Alt with the right arrow into the folder above it, Alt with the left
+  arrow out of its folder. **Move…** in the menu does it without either. The order that you make is everybody's.
+- **＋** above the tree adds files, a note, a folder, or connects a system. Files can be dropped anywhere on the page: they go into the folder
+  that is open, or onto the folder that they are dropped on. What was added, what is still being read and what was left out stands in one box above the
+  middle, until every file was read or you close it.
+- **The filter** above the tree finds files by their name, and lists those that wait for the same thing or that nobody owns. With a sentence, press
+  Enter: the middle shows the passages that say something about it.
+- **The middle** shows the file: its name, its state in words, one fact, and then its text, its pages or its recording. A note is written
+  there. For a folder it lists what is in it, for a connected place its state and its settings, and with nothing open what needs somebody,
+  the places, and the address that takes emails.
+- **About this file**, beside it (on a small page in the menu **…**), has everything that is said about the file: its folder, label, owner, language,
+  how much it counts, when it holds, who can read it, its versions, similar files and what is based on it.
+- **On a phone** the tree comes first, and a file is a page of its own. On a page of 860 to 1180 pixels the start page keeps the tree
+  and folds the side panel; an open file keeps the panel and folds the tree.
+
 ## Adding files
 
 - **Choose files** (or drop files on the upload area) adds up to 20 files at a time. They can be PDF, Word (`.docx`),

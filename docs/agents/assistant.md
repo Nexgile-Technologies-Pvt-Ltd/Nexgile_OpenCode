@@ -9,7 +9,7 @@ its tools are described in [the tools of the MCP server](../specs/mcp.md).
 ## What happens when somebody writes
 
 1. The message and an empty answer are stored, and a session of the agent starts in the cloud workspace of the organisation. It is a
-   session without files, web or terminal: it has seven tools and nothing else.
+   session without files, web or terminal: it has its own tools and nothing else.
 2. The model reads the project, the guide to the files and the [business map](business-map.md) with `read_package`, `read_package_format`
    and `read_business_map`. When something is missing that only the person knows, it asks with a card (`ask_questions`).
 3. It proposes files with `propose_package_change`. The service lays them over the project, runs [the check](checks.md) on the whole
@@ -44,6 +44,25 @@ how its rules fit to the others.
 
 A rule that the project has already, with the same words from the same place, is shown as such. One that a person took out of the business map
 stays out.
+
+## When a step needs a system that is not there
+
+"Tell the customer by mail" needs a system that sends mails. When neither the business map nor a connection of the project can do that, the
+assistant does not make one up. It looks in the [ready connections](ready-connections.md) and shows what fits on a card under its answer.
+
+1. `read_ready_connections` finds by the task, in English or German, or by the name of a system. The answer says of each hit whether it only
+   reads, what takes it back, and whether the project has a connection to its system. In full, it is the file that it would be in this
+   project, with a list of what a person still has to decide.
+2. `propose_systems` puts the card there: for each sentence, in the person's words, up to five things that could do it, from the ready
+   connections or from the business map. The service refuses a name that neither of the two has, so nobody can choose something that does not
+   exist. When nothing fits, the card says so.
+3. **Use it** in the chat sends the choice as the next message, and the assistant hands in the connection, the action and the step as a
+   draft. The page [Take in a service](drafts-from-openapi.md) shows the newest card too: there, **Use it** opens the form of the ready
+   connection, without the assistant.
+4. The last line of each card is a service of your own: its file or a command is taken in on that page.
+
+The card says what this project has. Whether an account is connected is known in the Console of the Runtime, where an administrator connects
+it. The assistant says "propose" and never "connected". The two tools and the card are there while `studio.gaps.cnx` is on.
 
 ## When tests did not pass
 

@@ -4,7 +4,7 @@
  */
 import type { ApprovalDecision, Json, JsonObject } from '../contracts/index.ts'
 import {
-  addNotices, endApproval, endQuestion, listDecisions, listPeopleFor, moveApproval, moveQuestion, outsideIdOf,
+  addNotices, endApproval, endQuestion, findConversationOfRun, listDecisions, listPeopleFor, moveApproval, moveQuestion, outsideIdOf,
   type ApprovalRow, type AreaTx, type DecisionRow, type InboxKind, type Kept, type NoticeKind, type PersonInArea, type QuestionRow,
 } from '../store/index.ts'
 import { OPERATOR_ROLE, type PeopleDeps, scopeOf } from './deps.ts'
@@ -54,13 +54,20 @@ export const needsInside = ({ effect, peopleNeeded }: { effect: ApprovalRow['eff
 export const insideNeeded = (row: { effect: ApprovalRow['effect'] | null; peopleNeeded: number; saidYes: readonly string[]; isOutsideOpen: boolean }): number =>
   Math.max(row.peopleNeeded - row.saidYes.length - (row.isOutsideOpen ? 1 : 0), needsInside(row) && row.saidYes.every((person) => outsideIdOf(person) !== null) ? 1 : 0)
 
+/** For so long somebody who talks with an agent is taken to be there. */
+const LEFT_THE_TALK_MS = 10 * 60_000
+
 /** The people hear that it waits. With fewer than are needed, waiting for the deadline changes nothing: the operators hear it at once. */
 export async function askFirst(tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
   // whoever tries the draft looks at it, and no operator has to look for somebody
   if (row.role === TESTER_ROLE) return
   const on = { about: kind, id: row.id }
   const people = 'peopleNeeded' in row ? await canDecide(tx, row, [row.role]) : await answerers(tx, row, row.role === null ? [] : [row.role])
-  await addNotices(tx, on, 'asked', people.map(p => p.id), now)
+  // it stands before the eyes of whoever talks with the agent. The email comes when they have gone away
+  const talker = (await findConversationOfRun(tx, row.runId))?.personId
+  const [there, others] = [people.filter(({ id }) => id === talker), people.filter(({ id }) => id !== talker)]
+  await addNotices(tx, on, 'asked', others.map(p => p.id), now)
+  await addNotices(tx, on, 'asked', there.map(p => p.id), new Date(now.getTime() + LEFT_THE_TALK_MS))
   if (people.length < (await stillNeeded(tx, row))) await tellOperators(tx, on, 'nobody', now)
 }
 

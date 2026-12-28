@@ -1,8 +1,8 @@
 /**
  * CAG-2: `nexgile-work-item`, the skill that takes a coding agent through one Specs work item (read the item and what
- * it links, claim it, plan in `.nexgile/work/<KEY>/`, build, review its own diff in rounds against the acceptance
- * criteria, verify, link the pull request, set In review). The folder `nexgile-work-item/` next to this file is the
- * source; `nexgile-work-item.generated.ts` holds its files as strings
+ * it links, claim it, plan in `.nexgile/work/<KEY>/`, build, read its own diff once and have it checked by an agent
+ * that did not build it (CWK-3), verify, link the pull request, set In review). The folder `nexgile-work-item/` next to
+ * this file is the source; `nexgile-work-item.generated.ts` holds its files as strings
  * (`bun packages/spec-model/scripts/work-item-skill.ts`), because this package reads no file system.
  *
  * - platform-api publishes it into each new organisation's Skills Library, approved, for everyone

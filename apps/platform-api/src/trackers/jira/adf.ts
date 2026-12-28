@@ -10,7 +10,7 @@
  *   and else its name says that something was there.
  * - A node nobody told us of is read for what is in it. Nothing in a ticket's text can stop the reading of the ticket.
  */
-import { convertHtml } from '../../knowledge/convert/html.ts'
+import { convertHtml } from '@nexgile/file-readers/html'
 
 /** A document nested deeper than this is not one a person wrote; the rest of it is left out. */
 const MAX_DEPTH = 60

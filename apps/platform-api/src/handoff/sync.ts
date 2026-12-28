@@ -46,7 +46,7 @@ import { addComment, addLink, updateWorkItem } from '../specs/work-items/service
 import { configuredHandoffEnv, finishRun, IN_TX, observeFinished, RESYNC_EVERY_MS, RESYNC_JOB, roomFreed, runText, type FinishInput, type HandoffEnv } from './service.ts'
 import { noPullRequestCame, pullRequestCame, type RunStepsInput } from './steps.ts'
 import { activeRunOfItem, isFinal, isUuid, itemIdsOf, itemKeyOf, readRun, roundStartedAt, runActor, type RunRow } from './store.ts'
-import { applyRunTry, applyStepsReport, tryEnded, type RunTryInput } from './tries.ts'
+import { applyRunTry, applyStepsReport, roundReported, type RunTryInput } from './tries.ts'
 
 /** A thread's change as the event (or a re-read) gives it. */
 export interface ThreadChangeInput {
@@ -320,7 +320,7 @@ export async function applyThreadChange(env: HandoffEnv, tx: OrgTx, workspaceId:
     current = ended
   }
   await applyToItems(env, tx, current, sync)
-  if (pr) await tryEnded(tx, current)
+  if (pr) await roundReported(tx, current)
   return { result: 'applied', run: current, ended }
 }
 

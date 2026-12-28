@@ -110,6 +110,20 @@ export function formatDay(day: string, options: Pick<FormatOptions, 'locale'> = 
   return formatDate(`${day}T00:00:00Z`, { ...options, timeZone: 'UTC' })
 }
 
+/**
+ * "16 January" for words around it, with its year when that is not the year of `today` (`YYYY-MM-DD`): of a day without a time, or
+ * of a moment in the person's time zone.
+ */
+export function formatLongDay(at: string, today: string, options: FormatOptions = {}): string {
+  const isDay = /^\d{4}-\d{2}-\d{2}$/.test(at)
+  const day = toDate(isDay ? `${at}T00:00:00Z` : at)
+  if (!day) return ''
+  const locale = options.locale ?? activeLanguage()
+  const zone = isDay ? 'UTC' : options.timeZone
+  const isThisYear = dateTimeFormat('en', zoned({ year: 'numeric' }, zone)).format(day) === today.slice(0, 4)
+  return dateTimeFormat(locale, zoned({ day: 'numeric', month: 'long', ...(isThisYear ? {} : { year: 'numeric' }) }, zone)).format(day)
+}
+
 /** "1 Dec 2026, 14:05" in the person's language and time zone; empty for a time that does not parse. */
 export function formatDateTime(d: Date | number | string, options: FormatOptions = {}): string {
   const at = toDate(d)
@@ -232,6 +246,13 @@ export function lowerCase(text: string, locale?: string): string {
   } catch {
     return text.toLocaleLowerCase()
   }
+}
+
+let graphemes: Intl.Segmenter | null | undefined
+/** The letters of a text as a person counts them: one with its accents is one, so is a flag. A browser without that has the signs. */
+export function lettersOf(text: string): string[] {
+  graphemes ??= typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
+  return graphemes ? [...graphemes.segment(text)].map(({ segment }) => segment) : [...text]
 }
 
 /** A sentence made of parts, with its first letter in upper case as the person's language writes it ("i" is "İ" in Turkish). */

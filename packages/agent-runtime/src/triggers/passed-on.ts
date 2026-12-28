@@ -40,7 +40,7 @@ export const isEmpty = (passOn: PassedOn): boolean => Object.keys(passOn).length
  */
 export async function hiddenHeader(content: Pick<ContentChecks, 'check'>, at: { areaId: string; caseId: string }, passOn: PassedOn): Promise<WrongHeader | null> {
   for (const [name, value] of Object.entries(passOn)) {
-    const answer = await content.check({ ...at, place: 'input', value })
+    const answer = await content.check({ ...at, place: 'input', value, onlyHere: true })
     if (answer.verdict === 'refuse' || answer.value !== value) return { name, message: `The header "${name}" holds something that the rules of this area hide or refuse, so it goes to no system.` }
   }
   return null

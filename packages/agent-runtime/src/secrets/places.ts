@@ -83,14 +83,14 @@ export type AzureSettings = NonNullable<SecretServicesSettings['azure']>
 
 export type OuterSource = 'file' | 'environment' | 'vault' | 'aws' | 'azure'
 
-/** `path#field`: the field of a secret that holds several values. */
+/** `path#field`: the field of a secret that holds several values. `path#*`: all of them, as JSON. */
 export function splitReference(reference: string): { path: string; field: string | null } {
   const hash = reference.indexOf('#')
   return hash === -1 ? { path: reference, field: null } : { path: reference.slice(0, hash), field: reference.slice(hash + 1) }
 }
 
 const FORMS = {
-  vault: { form: /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*#[^\s#]{1,200}$/, example: 'a path and a field, such as secret/data/finance/ledger#key' },
+  vault: { form: /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*#[^\s#]{1,200}$/, example: 'a path and a field, such as secret/data/finance/ledger#key, or secret/data/finance/ledger#* for all its fields together' },
   aws: { form: /^[A-Za-z0-9/_+=.@-]{1,512}(#[^\s#]{1,200})?$/, example: 'the name of a secret, such as finance/ledger, or finance/ledger#key for a field of its JSON' },
   azure: { form: /^[A-Za-z0-9-]{1,127}$/, example: 'the name of a secret, such as finance-ledger' },
 }

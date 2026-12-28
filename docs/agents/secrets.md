@@ -31,7 +31,7 @@ areas:
 | --- | --- | --- |
 | `{ file: /run/secrets/ledger }` | A file. A path without `/` in front begins beside the settings | at each call |
 | `{ env: LEDGER_KEY }` | A variable of the environment. It changes with a restart | at each call |
-| `{ vault: secret/data/finance/ledger#key }` | HashiCorp Vault or OpenBao: the path and the field. With version 2 of the engine, `data/` stands behind the name of the engine | once a minute |
+| `{ vault: secret/data/finance/ledger#key }` | HashiCorp Vault or OpenBao: the path and the field. With version 2 of the engine, `data/` stands behind the name of the engine. `#*` gives all fields together, for a [sign-in with several parts](sign-ins.md#the-secret) such as a key and its certificate | once a minute |
 | `{ aws: finance/ledger }` | AWS Secrets Manager. `finance/ledger#key` is one field of a secret with JSON | once a minute |
 | `{ azure: finance-ledger }` | Azure Key Vault | once a minute |
 | `stored` | The Runtime's database, encrypted with a key of `encryptionKeys`. An administrator of the area [gives the value to the Runtime](#give-a-secret-to-the-runtime) | at each call |
@@ -39,7 +39,7 @@ areas:
 - A changed secret works without a restart and without a new release.
 - A line break at the end of a value is a common mistake with files. It is cut, and the operators of the area are told.
 - A stored secret opens only under its name and in its area. Somebody who copies its bytes to another row of the database gets nothing. When a key of `encryptionKeys` is changed, [`keys renew`](change-secrets.md#the-encryption-key) encrypts it anew.
-- When a [connection that a page saved](mcp.md#a-connection-that-a-page-saves) leads elsewhere or is taken away, its stored secret is deleted.
+- When a connection that a page saved ([over HTTP](sign-ins.md#connect-a-service-on-a-page) or [to an MCP server](mcp.md#a-connection-that-a-page-saves)) leads elsewhere or is taken away, its stored secret is deleted.
 - Only the settings say where a secret lies and to which address it goes. The database repeats both, so that people can see it. Somebody who changes a row there does not change what the Runtime does, and the log says which row it is (`connection_is_not_as_set`).
 
 The secrets that [your own functions](workers.md#secrets-for-a-function) get lie in the same places, except `stored`, and so do their rows in the database.

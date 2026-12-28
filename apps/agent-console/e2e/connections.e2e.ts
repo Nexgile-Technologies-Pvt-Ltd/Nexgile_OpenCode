@@ -8,7 +8,7 @@ const voice = (page: Page) => page.getByRole('status')
 const main = (page: Page) => page.getByRole('main')
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const german = (page: Page) => page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
-const cards = (page: Page) => main(page).getByRole('list').first().getByRole('button')
+const cards = (page: Page) => main(page).getByRole('list', { name: 'Ready connections' }).getByRole('button')
 const row = (page: Page, name: string) => main(page).getByRole('row').filter({ has: page.getByRole('rowheader', { name }) })
 const account = (page: Page, name: string) => main(page).getByRole('region', { name, exact: true })
 /** On light and dark, on a wide screen and on two phones: nothing is cut off, and axe finds nothing. */

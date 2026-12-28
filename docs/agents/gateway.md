@@ -15,6 +15,8 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 4. State | The action, its object, the read of its check or a rule that the agent decides with is not approved, is outdated, or does not hold today (in the time zone of the area). A last day of the run's own release does not count when the active one has [the same with a later day](map-watch.md#a-run-that-is-open-longer-than-an-entry-holds) | `not_approved`, `outdated` |
 | 5. Input | It does not fit the schema, has a field too many, or a [check of the content](content-checks.md) refuses it. A read is also refused when a text in its input holds the character 0 or half of a character: the Runtime keeps what it asked beside [what it saw](observations.md), and its database takes no such text. The system is not asked | `bad_input`, `content` |
 | 6. [Policy](policies.md) | No policy allows it, or one of them has an error. For an agent that works for a person both are asked, so it can never do more than that person | `not_allowed` |
+| 6. Your company | The [Open Policy Agent](company-checks.md#an-open-policy-agent) of the area says no. It is asked about the same as the policies, after them | `not_allowed` |
+| 6. Your company | It does not answer, and the area wants that nothing goes on without it | `unavailable` |
 | 6. Person | For a connection with the [account of the person](person-access.md): they have taken back their access. When they have not connected it, the result is `needs_access`, and nothing is refused | `no_access` |
 | 6. Writer | In this case, another agent changes this object, or the agent that asked a helper has not handed the right over to it ([teams](teams.md#one-writer)) | `not_the_writer` |
 | 6. Questions of the system | A person did not want to answer what the system [asked back](mcp.md#a-server-that-asks-back), or nobody did in time. While the question is open, the result is `needs_access` | `not_answered` |
@@ -136,7 +138,7 @@ A limit counts a sum in one currency, or the number of actions, for each hour, d
 
 [Approvals](approvals.md) are bound to one action with one input, one release, one case, the amount and what was seen. With another input the approval is refused, and the request without it asks for a new one. Two steps of a run that ask for exactly the same thing wait for one answer: a yes is for both, and it happens once. The amounts are taken first and the approval is used after it, so a limit that is used up does not use up a yes. A stop in the last moment does not use it up either: the approval is given back before the key is. Whoever said yes hears when nothing was done with it, and [why](approvals.md#emails).
 
-Who started the run, and for whom it happens, cannot approve it. When a check of the content wants a person and the package names nobody, the operators are asked, for 24 hours and at most 48. The same holds for every change of a run in which something looked like an order hidden in a text.
+Who started the run, and for whom it happens, cannot approve it, unless the action allows it with `own`. This holds in a [conversation](conversations.md#approvals-and-questions) too: whoever talks with the agent is the one for whom it happens. When a check of the content wants a person and the package names nobody, the operators are asked, for 24 hours and at most 48. The same holds for every change of a run in which something looked like an order hidden in a text.
 
 ## Hidden values
 
@@ -237,6 +239,8 @@ const ledger = new PostgresLedger({ store, now: clock.now, onChange: attemptEven
 const gateway = new Gateway({ packages, facts: new StoredFacts(store), stops, policy, content, observations, approvals, ledger, record, connectors, clock, log }, { closing })
 const result = await gateway.act(request, signal)
 ```
+
+The tests of the gateway run twice: as the step of a workflow, and in `gateway/__tests__/in-a-conversation.integration.ts` once more as the answer to somebody who talks with the agent. A new test file in that folder is named there too. What only a step of a workflow does takes its run from `newRun('sam', 'workflow')`.
 
 - `gateway.undo({ areaId, attemptId, person })` takes an action back, and `gateway.lookAtUndo({ areaId, attemptId })` says what that would do.
 - `closing` is aborted when the program ends. Calls that are out get their answer, and nothing new begins.

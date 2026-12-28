@@ -18,7 +18,7 @@
  *    Data Center gives them with the pages.
  * 5. `out`: what belongs to the source, `OUT_BATCH` at a time.
  *
- * **Reading.** A page is copied as an HTML file with its title and its body in storage format, which `convert/confluence.ts`
+ * **Reading.** A page is copied as an HTML file with its title and its body in storage format, which `file-readers/confluence.ts`
  * reads. A link to another page names it by space and title; its address is looked up and written into the copy, so that
  * an "include" macro leads to the page whose text it does not copy. An attached file is copied as it is.
  *
@@ -26,8 +26,8 @@
  *
  * Titles, addresses and labels are the customer's: none is in a log line, an audit row or an error.
  */
-import { storageDocument } from '../convert/confluence-storage.ts'
-import type { LinkedPage } from '../convert/confluence-pages.ts'
+import { storageDocument } from './confluence-storage.ts'
+import type { LinkedPage } from './confluence-pages.ts'
 import { listOf, momentOf, namedFile, recordOf, textOf, type ConnectionReader, type Json } from './calls.ts'
 import { ConnectorError, type CallOptions, type ListOptions, type SourceFile, type SourceItem, type SourcePage, type SourceReader, type WentAway } from './connector.ts'
 import { ConfluenceReaders } from './confluence-readers.ts'

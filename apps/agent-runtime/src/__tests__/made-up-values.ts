@@ -7,6 +7,7 @@
 import { boolean, list, optional, text } from '@nexgile/adk'
 import { defineFunction, FunctionFailure, type WorkerFunction } from '@nexgile/adk/worker'
 import { randomFrom, type Random } from '@nexgile/agent-runtime/testing'
+import type { BoxCall, BoxEnd } from '@nexgile/agent-runtime/contracts'
 import type { MadeUpMicrosoft } from './made-up-microsoft.ts'
 
 export const WORKFLOWS = 24
@@ -87,7 +88,7 @@ class Maker {
     const id = `s${++this.count}`
     const gives = (field = 'text') => seen.push(`\${steps.${id}.output.${field}}`)
     const text = this.text(seen)
-    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'data', 'data', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'find', 'find', 'decide', 'decide', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
+    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'find', 'find', 'decide', 'decide', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
     const step: Step = { id, title: id }
     switch (random.pick(kinds)) {
       case 'read':
@@ -107,6 +108,10 @@ class Maker {
         break
       case 'code':
         Object.assign(step, { kind: 'code', connection: 'far', function: 'things', version: '1', with: { text }, output: GIVES })
+        gives()
+        break
+      case 'script':
+        Object.assign(step, { kind: 'script', language: random.pick(['python', 'javascript']), script: 'hands-on', input: { type: 'object', properties: { text: { type: 'string', maxLength: LONGEST } } }, with: { text }, output: GIVES, on_failure: random.pick(['continue', 'stop']) })
         gives()
         break
       case 'data': {
@@ -305,6 +310,17 @@ export class MadeUpValues {
     return { text: this.mark(whose), yes: this.random.below(2) === 0, list: Array.from({ length: this.random.below(3) }, () => ({ text: this.mark(whose) })) }
   }
 
+  /** A script prints what it got and hands it on. One in five ends with an error that says it. */
+  script({ files }: BoxCall): BoxEnd {
+    const { text = '' } = JSON.parse(new TextDecoder().decode(files[0]!.bytes)) as { text?: string }
+    const fails = this.random.below(5) === 0
+    const result = { text, yes: this.random.below(2) === 0, list: [{ text }] }
+    return {
+      kind: 'ended', code: fails ? 1 : 0, signal: null, output: `It got ${text}.`, errors: fails ? `ValueError: ${text}` : '', times: { waitedMs: 0, startMs: 0, tookMs: 1 },
+      files: fails ? [] : [{ name: 'result.json', bytes: new TextEncoder().encode(JSON.stringify({ result })) }],
+    }
+  }
+
   /** What the action worker offers. */
   functions(): WorkerFunction[] {
     const any = text({ maxLength: LONGEST })
@@ -346,6 +362,8 @@ export class MadeUpValues {
       'tests/comes-back.yaml': 'id: comes-back\ntitle: Somebody looks\nworkflow: flow-0\ninput: { case: A-1, text: a }\nmust: true\nexpect: { result: over }\n',
       'models.yaml': 'models:\n  main: { description: Hands on. }\n',
       'connections.yaml': 'connections:\n  mine: { kind: http, title: Mine, access: person }\n  ours: { kind: http, title: Ours, access: itself }\n  far: { kind: worker, title: Far, access: itself }\n  books: { kind: sharepoint, title: Books, access: person }\n',
+      'scripts/hands-on.py': 'def run(input):\n    return input\n',
+      'scripts/hands-on.js': 'export const run = (input) => input\n',
       'policies/all.cedar': 'permit (principal is Person, action, resource);\npermit (principal is Workflow, action, resource);\npermit (principal is Agent, action, resource);\n',
       'ontology/objects/thing.yaml': `id: thing\ntitle: Thing\ndescription: Something.\nkey: [text]\nfields: { text: { type: string } }\n${HEAD}`,
       'ontology/rules/hands-on.yaml': `id: hands-on\ntitle: Hands it on\ninput: { type: object, properties: { text: ${TEXT} }, required: [text] }\noutput: { type: object, properties: { text: ${TEXT} }, required: [text] }\nexpressions: { text: "\${input.text}" }\n${HEAD}`,

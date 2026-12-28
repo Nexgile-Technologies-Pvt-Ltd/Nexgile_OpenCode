@@ -45,10 +45,10 @@ const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const notFound = (page: Page) => page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })
 const idsOf = (links: Locator, name: string) => links.evaluateAll((all, attribute) => all.map((e) => e.getAttribute(attribute)), name)
 
-/** The eight places, with the letter after G and the address below the project's. */
+/** The eight places, with the letter after G and the address below the project's. `heading`: what the page says where that is no copy of the menu (MAP-2: which map it is). */
 const EIGHT = [
   { id: 'specs', letter: 'r', path: '/requirements', name: 'specs.menu.place.requirements' },
-  { id: 'design', letter: 'd', path: '/design', name: 'specs.menu.place.designs' },
+  { id: 'design', letter: 'd', path: '/design', name: 'specs.menu.place.designs', heading: 'specs.designMap.whole' },
   { id: 'items', letter: 'w', path: '/items', name: 'specs.menu.place.work' },
   { id: 'tests', letter: 't', path: '/tests', name: 'specs.project.tabs.tests' },
   { id: 'feedback', letter: 'f', path: '/feedback', name: 'specs.project.tabs.feedback' },
@@ -132,7 +132,7 @@ test('the eight places in their groups, by mouse and by G and the letter; every 
   expect(await idsOf(menu(page).locator('[data-place]'), 'data-place')).toEqual(['home', ...EIGHT.map(({ id }) => id), 'tools', 'settings', 'getStarted'])
 
   for (const by of ['mouse', 'keys'] as const) {
-    for (const { id, letter, path, name } of EIGHT) {
+    for (const { id, letter, path, name, ...own } of EIGHT) {
       if (by === 'mouse') await place(page, id).click()
       else {
         await page.keyboard.press('g')
@@ -141,7 +141,7 @@ test('the eight places in their groups, by mouse and by G and the letter; every 
       await expect(page).toHaveURL(at(`${base}${path}`))
       await expect(place(page, id)).toHaveAttribute('aria-current', 'page')
       await expect(active(page)).toHaveCount(1)
-      await expect(heading(page)).toHaveText(en(name))
+      await expect(heading(page)).toHaveText(en('heading' in own ? own.heading : name))
       await expect(page.locator('[data-specs-skeleton]')).toHaveCount(0)
     }
     await page.keyboard.press('g')
@@ -169,7 +169,8 @@ test('the eight places in their groups, by mouse and by G and the letter; every 
     else await goToProjectTab(page, id)
     await expect(active(page)).toHaveAttribute('data-place', id)
     await expect(page.locator('[data-specs-skeleton]')).toHaveCount(0)
-    await expect(heading(page), id).toHaveText(await active(page).locator('.project-menu-name').innerText(), { timeout: 5_000 })
+    const own = EIGHT.find((p) => p.id === id)
+    await expect(heading(page), id).toHaveText(own && 'heading' in own ? en(own.heading) : await active(page).locator('.project-menu-name').innerText(), { timeout: 5_000 })
   }
 
   await setNewScreens(team, false)
@@ -296,7 +297,7 @@ test('what is switched off is not in the menu, and its address says so; back on,
   await setFlag('specs.tests', '--deny-org', team.orgSlug)
   try {
     await expect.poll(async () => {
-      await openShown(page, team, `${url}/tests`, page.locator('[data-case-row], [data-tests-problem], [data-tests-empty]').first())
+      await openShown(page, team, `${url}/tests`, page.locator('[data-case-row], [data-tests-problem], [data-place-empty]').first())
       return page.locator('[data-tests-problem]').count()
     }, { timeout: 60_000 }).toBe(1)
     await expect(page.locator('[data-tests-problem]')).toContainText(en('specs.tests.errors.disabled'))
@@ -353,7 +354,7 @@ test('All tools: found by the new and the old name; three pins and no fourth; th
   const strange = '<b>drft</b> & "co"'
   await find(own).fill(strange)
   await expect(own.locator('[data-tool]')).toHaveCount(0)
-  await expect(own.locator('[data-tools-found="0"]')).toHaveText(en('specs.menu.tools.none').replace('{{query}}', strange))
+  await expect(own.locator('[data-nothing-found] [role="status"]')).toHaveText(en('specs.help.nothing.words').replace('{{words}}', strange))
   await expect(own.locator('[data-tools-search]')).toHaveAttribute('href', /\/specs\/search\?q=/)
   await expectNoSeriousViolations(own)
   await find(own).fill('')
@@ -467,7 +468,7 @@ test('the numbers: 0, 5 and 120 with their words; one that changes; an answer th
   await expect(page).toHaveURL(at(`${url}/design`))
   await expect(place(page, 'design')).toHaveAttribute('aria-current', 'page')
   // said at once, before anything of the page is there
-  await expect(heading(page)).toHaveText(en('specs.menu.place.designs'), { timeout: 1_500 })
+  await expect(heading(page)).toHaveText(new RegExp(`^(${en('specs.menu.place.designs')}|${en('specs.designMap.whole')})$`), { timeout: 1_500 })
   expect(await page.evaluate(() => history.length)).toBe(steps + 1)
   // on the way elsewhere before the page is there: the last one counts
   await place(page, 'skills').click()

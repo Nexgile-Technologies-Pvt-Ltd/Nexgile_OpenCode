@@ -527,6 +527,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                     orgSlug: org.slug,
                     projectKey: project.key,
                     allowed: project.allowed,
+                    specTitle: ready.title,
                     agentLabel: t('specs.agent.drawer.specDocument', { spec: ready.title, document: contract.name }),
                     approvedAt: ready.workflow.approvals.design?.approvedAt ?? null,
                     approvedBy,
@@ -559,6 +560,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                   allowed={project.allowed}
                   specId={ready.id}
                   document={{ id: doc.value.id, kind: doc.value.kind, lock: doc.value.lock, title: doc.value.title }}
+                  specTitle={ready.title}
                   agentLabel={t('specs.agent.drawer.specDocument', { spec: ready.title, document: doc.value.title })}
                   approvedAt={kind ? ready.workflow.approvals[kind]?.approvedAt ?? null : null}
                   approvedBy={approvedBy}

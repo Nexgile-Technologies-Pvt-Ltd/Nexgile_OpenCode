@@ -1,12 +1,12 @@
 /**
- * Reads the CSV files of an upload as tables (OLD-8). The bytes may be in any encoding that `convert/encoding.ts` knows, and the
- * separator is found by `convert/csv.ts`; a list, which has none, is a table of one column. A row that is shorter than the first one is filled with empty cells, as spreadsheets write
+ * Reads the CSV files of an upload as tables (OLD-8). The bytes may be in any encoding that `file-readers/encoding.ts` knows, and the
+ * separator is found by `file-readers/csv.ts`; a list, which has none, is a table of one column. A row that is shorter than the first one is filled with empty cells, as spreadsheets write
  * them; one that is longer is damaged, and the file is refused with the number of the row: a cell in the wrong column would be
  * treated by the wrong rule.
  */
 import { TEST_DATA_LIMITS, type TestDataFailure } from '@nexgile/platform-client/schemas/specs-test-data'
-import { csvRows } from '../../knowledge/convert/csv.ts'
-import { decodeText } from '../../knowledge/convert/encoding.ts'
+import { csvRows } from '@nexgile/file-readers/csv'
+import { decodeText } from '@nexgile/file-readers/encoding'
 import { headingsOf, isHeadings, type TableRows } from './columns.ts'
 
 export class UploadFault extends Error {

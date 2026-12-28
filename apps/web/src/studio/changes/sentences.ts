@@ -44,7 +44,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('prompt.prompt prompt.digest', PLAIN),
   ...all('number.also number.day number.object number.unit object.questions.also object.questions.connection object.questions.time_zone object_field.also object_field.examples', PLAIN),
   ...all('link.from.object link.to.object manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column', PLAIN),
-  ...all('read.connection read.object step.action step.agent step.connection step.event step.function step.read step.result step.rule step.title', PLAIN),
+  ...all('read.connection read.object step.action step.agent step.connection step.event step.function step.read step.result step.rule step.script step.title', PLAIN),
   ...all('step.version step.workflow test.action test.agent test.expect.judge test.expect.result test.rule test.title test.workflow trigger.time_zone trigger.title', PLAIN),
   ...all('workflow.time_zone workflow.title', PLAIN),
   // the sentence says it all
@@ -52,10 +52,10 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // texts for people and for models
   ...all('agent.description agent.instructions agent.role connection.description data.description entry.description form_field.help manifest.description', TEXT),
   ...all('agent.memory.what agent.sign_of_life.question', TEXT),
-  ...all('model.description policy policy.statement row.note document.body fact.words skill.body skill.description step.description step.message step.question test.description', TEXT),
+  ...all('call.xml model.description policy policy.statement row.note document.body fact.words script skill.body skill.description step.description step.message step.question test.description', TEXT),
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
   ...all('mail.subject mail.text mail.page', TEXT),
-  ...all('call.body mail.fields test.start', DATA),
+  ...all('call.answer call.body call.soap mail.fields test.start', DATA),
   // numbers, times and money
   ...all('agent.budget.money agent.chat.budget.money workflow.budget.money', { as: v.money }),
   ...all('agent.budget.tokens agent.chat.budget.tokens agent.max_answer_tokens workflow.budget.tokens', { as: v.count('tokens') }),
@@ -167,6 +167,11 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['form_field.kind', { as: v.formField }],
   ['form_field.options', { as: v.choices }],
   ['step', { as: v.step }],
+  ['step.input', { as: v.fieldNames }],
+  ['step.language', { as: v.scriptLanguage }],
+  ['step.limits', { as: v.scriptLimits }],
+  ['step.limits.memory_mb', { as: v.megabytes }],
+  ['step.limits.seconds', { as: v.seconds }],
   ['step.after', { as: v.after }],
   ['step.kind', { as: v.step }],
   ['step.otherwise', { as: v.otherwiseTitle }],

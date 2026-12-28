@@ -13,8 +13,8 @@ import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../
 import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../secrets/stored.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import {
-  type AdminTx, type AreaTx, type CallPart, type EncryptedChannelText, getStudioLink, type KeyUse, listAreas, putAccount, putAreaAccount, putCaseKeys, putChannelText, putEncryptedCall, putEncryptedSessions, putFileKey, putHiddenValues, putOutsideLink, putSettingSeal, putStoredSecret, renewStudioKey, type Store,
-  takeAccounts, takeAreaAccounts, takeCaseKeys, takeChannelTexts, takeEncryptedCalls, takeEncryptedSessions, takeFileKeys, takeHiddenValues, takeOutsideLinks, takeSealedSettings, takeStoredSecrets,
+  type AdminTx, type AreaTx, type CallPart, type EncryptedChannelText, type EncryptedWebhookSecret, getStudioLink, type KeyUse, listAreas, putAccount, putAreaAccount, putCaseKeys, putChannelText, putEncryptedCall, putEncryptedSessions, putFileKey, putHiddenValues, putOutsideLink, putSettingSeal, putStoredSecret, putWebhookSecretKey, renewStudioKey, type Store,
+  takeAccounts, takeAreaAccounts, takeCaseKeys, takeChannelTexts, takeEncryptedCalls, takeEncryptedSessions, takeFileKeys, takeHiddenValues, takeOutsideLinks, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
 } from '../store/index.ts'
 
 export interface RenewOptions {
@@ -97,6 +97,10 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
     await inArea(areaId, 'secret', (tx, after: string | null) => takeStoredSecrets(tx, { ...from, after: after ?? '' }), {
       cursor: ({ name }) => name, id: ({ name }) => name, put: each(putStoredSecret),
       anew: (row) => ({ ...row, ...anew(['secret', areaId, row.name], row) }),
+    })
+    await inArea(areaId, 'secret', (tx, after: Pick<EncryptedWebhookSecret, 'webhookId' | 'number'> | null) => takeWebhookSecrets(tx, { ...from, after }), {
+      cursor: ({ webhookId, number }) => ({ webhookId, number }), id: ({ webhookId }) => `webhook ${webhookId}`, put: each(putWebhookSecretKey),
+      anew: (row) => ({ ...row, ...anew(['webhook', areaId, row.webhookId, String(row.number)], row) }),
     })
     await inArea(areaId, 'account', (tx, after: { connection: string; personId: string } | null) => takeAccounts(tx, { ...from, after }), {
       cursor: ({ connection, personId }) => ({ connection, personId }), id: ({ connection, personId }) => `${personId} at ${connection}`, put: each(putAccount),

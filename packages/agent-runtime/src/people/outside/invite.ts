@@ -3,7 +3,7 @@
  * the transaction of its caller, which holds the row of the question or of the approval.
  */
 import { randomBytes } from 'node:crypto'
-import { noteEvent, saysSomething, type ContentNote } from '../../content-checks/note.ts'
+import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../../content-checks/note.ts'
 import type { ApprovalRequest, AskedMail, AskedOutside, Json, JsonObject, NotAsked, QuestionRequest, RunScope } from '../../contracts/index.ts'
 import { signsIn } from '../../content-checks/signs.ts'
 import { type SealedSecret, sealSecret } from '../../secrets/stored.ts'
@@ -47,13 +47,13 @@ function withoutSigns<T extends Json>(value: T): T {
  * The words of an email and of the page leave the company, so they go through the checks of the area before anything of them is kept. When a
  * rule refuses them or wants a person to look first, nobody outside is asked, and the people of the area get the email that only says that something waits.
  */
-export async function lookedAt<R extends With>(deps: Pick<PeopleDeps, 'content' | 'outside'>, { areaId, caseId }: RunScope, request: R): Promise<Looked<R>> {
+export async function lookedAt<R extends With>(deps: Pick<PeopleDeps, 'content' | 'outside'>, { areaId, caseId, runId }: RunScope, request: R): Promise<Looked<R>> {
   const { mail, outside, ...rest } = request
   if (!mail && !outside) return { request, note: null }
   const without = { request: rest as unknown as R, note: null }
   if (!deps.outside?.isOn(areaId)) return without
   const words = { mail: mail ? { subject: mail.subject, text: mail.text } : null, people: (outside?.people ?? []).map(({ subject, text, page, fields }) => ({ subject, text, page, fields: fields ?? null })) }
-  const { value, ...note } = await deps.content.check({ areaId, caseId, place: 'to_system', value: words as unknown as JsonObject })
+  const { value, ...note } = await deps.content.check({ areaId, caseId, place: 'to_system', value: words as unknown as JsonObject, about: { run: runId } })
   // nobody can be asked whether it may leave: whoever decides that is in the area, and gets the question itself
   if (note.verdict !== 'pass') return { ...without, note }
   const checked = withoutSigns(value) as unknown as { mail: Pick<AskedMail, 'subject' | 'text'> | null; people: Array<Pick<AskedOutside['people'][number], 'subject' | 'text' | 'page'> & { fields: AskedOutside['people'][number]['fields'] | null }> }
@@ -70,7 +70,7 @@ export async function lookedAt<R extends With>(deps: Pick<PeopleDeps, 'content' 
 /** Writes down what the check has found in the words that leave, or in what somebody outside has written. */
 export async function noteLooked(deps: Pick<PeopleDeps, 'record'>, tx: AreaTx, row: Waiting, note: ContentNote | null, place: 'to_system' | 'input' = 'to_system'): Promise<void> {
   if (note === null || !saysSomething(note)) return
-  const { eventKey, event } = noteEvent(row.requestKey, place, note)
+  const { eventKey, event } = noteEvent(row.requestKey, place, place === 'input' ? ofAnswer(note) : note)
   await deps.record.appendIn(tx, { scope: scopeOf(tx, row), eventKey: `${eventKey}:${place === 'input' ? 'outside' : 'mail'}`, actor: { kind: 'system' }, event })
 }
 

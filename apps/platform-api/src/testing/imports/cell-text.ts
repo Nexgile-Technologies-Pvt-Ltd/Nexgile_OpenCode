@@ -3,7 +3,7 @@
  * page draws of it stays (`**bold**`, `*italic*`, links, lists, lines), and the rest of the markup goes. A cell without markup
  * stays as it is, so that `<user name>` is not lost. Then the steps that one cell holds. Pure.
  */
-import { childrenOf, isElement, isText, parseHtml, type HtmlElement, type HtmlNode } from '../../knowledge/convert/html-dom.ts'
+import { childrenOf, isElement, isText, parseHtml, type HtmlElement, type HtmlNode } from '@nexgile/file-readers/html-dom'
 
 const MARKUP = /<\/?(?:p|br|div|span|b|strong|i|em|u|s|ul|ol|li|table|thead|tbody|tr|td|th|a|font|h[1-6]|pre|code|img|hr|sub|sup|blockquote)(?:\s[^<>]*)?\/?>/i
 const BLOCKS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'pre', 'blockquote'])

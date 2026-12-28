@@ -2,17 +2,20 @@
  * Writing a comment (SPC-05 step 5): `CommentComposer` is the text box of a new thread, a reply or an edit, with
  * `MentionPicker`, the list that opens when `@` is typed: the project's members (KB-3: the organisation's members on
  * one of the organisation's own knowledge notes) whose name has a word starting with what follows the `@`. Arrow keys move in it, Enter or Tab picks (the box shows `@Name`, the body gets `@[Name](user:<id>)`), Escape closes
- * it. Ctrl+Enter (Cmd+Enter on macOS) sends. Personal data in the text is said under it before it is sent (DSI-6). The draft is kept per thread in `sessionStorage` until it is sent.
+ * it. RVW-6: where the agent can be asked, `@agent` is the first of them. Ctrl+Enter (Cmd+Enter on macOS) sends. Personal data in the text is said under it before it is sent (DSI-6). The draft is kept per thread in `sessionStorage` until it is sent.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Sparkles } from 'lucide-react'
 import { emptyAtOnce } from '@nexgile/ui/after-sending'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { COMMENT_LIMITS } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
-import { charactersLeft, commentSince, insertMention, mentionCandidates, mentionTyped, NO_COMMENT, shownComment, writtenComment, type DraftStore, type MentionCandidate, type ShownComment } from './model'
+import { asksAgent } from './ask-agent'
+import { COMMENT_BUTTON } from './buttons'
+import { AGENT, appendMention, charactersLeft, commentSince, insertMention, isAgentTyped, mentionCandidates, mentionTyped, NO_COMMENT, shownComment, writtenComment, type DraftStore, type MentionCandidate, type ShownComment } from './model'
 
 export interface MentionPickerProps {
   id: string
@@ -45,7 +48,15 @@ export function MentionPicker({ id, candidates, active, onPick }: MentionPickerP
           }}
           data-mention-option={p.userId}
         >
-          {p.name}
+          {p === AGENT ? (
+            <span className="flex flex-wrap items-baseline gap-x-1.5">
+              <Sparkles aria-hidden="true" className="size-3.5 shrink-0 self-center text-accent" />
+              {p.name}
+              <span className="font-normal text-foreground/70">{t('specs.comments.askAgent.mentionHint')}</span>
+            </span>
+          ) : (
+            p.name
+          )}
         </li>
       ))}
     </ul>
@@ -71,10 +82,19 @@ export interface CommentComposerProps {
   autoFocus?: boolean
   /** The box puts its own sending here when it sends, for Retry: what stands in it then goes, and it is emptied after. */
   sendAgain?: SendAgain
+  /** The box puts its own mentioning here, for a button beside it that names somebody. */
+  mentionHere?: MentionHere
+  /** RVW-6: `@agent` asks the agent. */
+  hasAgent?: boolean
+  /** Stands behind the send button. */
+  beside?: ReactNode
 }
 
 /** Sends again from the box that sent last; null when none did, or it is gone. */
 export type SendAgain = MutableRefObject<(() => void) | null>
+
+/** Writes a mention of a person at the end of the box, and puts the caret behind it. */
+export type MentionHere = MutableRefObject<((person: MentionCandidate) => void) | null>
 
 export function CommentComposer(props: CommentComposerProps) {
   const { t } = useTranslation()
@@ -90,8 +110,11 @@ export function CommentComposer(props: CommentComposerProps) {
   /** As it is sent, kept and counted. */
   const body = useMemo(() => writtenComment(shown), [shown])
   const query = useMemo(() => mentionTyped(shown, caret), [shown, caret])
-  const candidates = useMemo(() => (query ? mentionCandidates(props.people, query.query) : []), [props.people, query])
-  const open = query !== null && closed !== query.start
+  const hasAgent = props.hasAgent === true
+  const candidates = useMemo(() => (query ? [...(hasAgent && isAgentTyped(query.query) ? [AGENT] : []), ...mentionCandidates(props.people, query.query)] : []), [hasAgent, props.people, query])
+  // behind "@agent" the comment goes on
+  const isPastAgent = hasAgent && candidates.length === 0 && query !== null && asksAgent(`@${query.query}`)
+  const open = query !== null && closed !== query.start && !isPastAgent
   const { onMention } = props
   const asked = open ? query.query : null
   useEffect(() => {
@@ -136,6 +159,19 @@ export function CommentComposer(props: CommentComposerProps) {
     },
     [caret, query, shown, update],
   )
+
+  const { mentionHere } = props
+  useEffect(() => {
+    if (!mentionHere) return
+    mentionHere.current = (person) => {
+      const next = appendMention(newest.current, person)
+      update(next, next.text.length)
+      caretTo.current = next.text.length
+    }
+    return () => {
+      mentionHere.current = null
+    }
+  }, [mentionHere, update])
 
   const { sendAgain } = props
   const latest = useRef<() => void>(() => undefined)
@@ -208,15 +244,16 @@ export function CommentComposer(props: CommentComposerProps) {
         <span className={`text-label-sm ${left < 0 ? 'text-destructive' : 'text-foreground/65'}`} aria-live="polite" data-comment-left={left}>
           {left < 0 ? t('specs.comments.composer.over', { count: -left }) : left < 200 ? t('specs.comments.composer.left', { count: left }) : ''}
         </span>
-        <span className="flex gap-1.5">
+        <span className="flex flex-wrap gap-1.5">
           {props.onCancel && (
-            <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onCancel} disabled={props.busy} data-comment-cancel="">
+            <SecondaryButton className={COMMENT_BUTTON} onClick={props.onCancel} disabled={props.busy} data-comment-cancel="">
               {t('specs.comments.composer.cancel')}
             </SecondaryButton>
           )}
-          <PrimaryButton className="h-7 px-2 text-label-sm" onClick={() => void send()} disabled={props.busy || text.trim() === '' || left < 0} data-comment-send="">
+          <PrimaryButton className={COMMENT_BUTTON} onClick={() => void send()} disabled={props.busy || text.trim() === '' || left < 0} data-comment-send="">
             {props.sendLabel}
           </PrimaryButton>
+          {props.beside}
         </span>
       </div>
     </div>

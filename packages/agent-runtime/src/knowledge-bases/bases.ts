@@ -5,6 +5,7 @@
  * For whoever may not see a base it is not there, and the answer is the same as for a name that nobody has given.
  */
 import type { Clock } from '../contracts/index.ts'
+import { formOf } from '../documents/index.ts'
 import { type FileProblem, type Files, whyRefused } from '../files/index.ts'
 import { dayAfter, dayOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
@@ -12,8 +13,9 @@ import type { DocumentSearch, FoundPart, WithoutMeaning } from '../search/index.
 import type { SearchWay } from '@nexgile/agent-spec/schema'
 import {
   addBase, addChange, type AreaTx, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, deleteBase, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument, getChange, getFile, getVersion, letAnswer, listBaseDocuments,
-  listBases, listChanges, listUnreadable, listVersions, type MadeBy, makeVersionLike, type NewItem, readDocumentParts, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval,
+  lastOf, listBases, listChanges, listUnreadable, listVersions, type MadeBy, makeVersionLike, type NewItem, readDocumentParts, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval,
 } from '../store/index.ts'
+import { splitHead } from './head.ts'
 import { actorOf, ofVersion } from './keeper.ts'
 import { tellBaseOwners } from './owners.ts'
 import { type Asker, type BaseRights, mayMake, readerOf, rightsOf } from './rights.ts'
@@ -33,7 +35,8 @@ export const BASE_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
  * - `not_there`: there is no such base, document, version or change, or it is not for this one
  * - `not_allowed`: they see the base, and may not do this
  * - `exists`: another base has this id
- * - `too_many`: there are as many bases, or as many files, as there may be
+ * - `too_many`: there are as many bases as there may be
+ * - `too_many_files`: so many files of the same one are on their way that this one has to wait
  * - `in_use`: agents search in the base, so it cannot go
  * - `bad_file`: a file of the change is not there, or it was refused. `file_too_large` says that of its size
  * - `twice`: a change names one document two times
@@ -42,7 +45,7 @@ export const BASE_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
  * - `no_difference`: the newest version has exactly these documents
  * - `bad_day`: the last day of an approval is over already
  */
-export type BaseRefusal = 'not_there' | 'not_allowed' | 'exists' | 'too_many' | 'in_use' | 'bad_file' | 'file_too_large' | 'twice' | 'not_waiting' | 'is_gone' | 'no_difference' | 'bad_day'
+export type BaseRefusal = 'not_there' | 'not_allowed' | 'exists' | 'too_many' | 'too_many_files' | 'in_use' | 'bad_file' | 'file_too_large' | 'twice' | 'not_waiting' | 'is_gone' | 'no_difference' | 'bad_day'
 
 export class BaseRefused extends Error {
   override readonly name = 'BaseRefused'
@@ -73,9 +76,10 @@ export interface BaseView extends BaseNow {
 export interface GivenDocument {
   /** It names the document: the next text under it is a new version of the same one. */
   key: string
+  /** Left out: what the head of a Markdown file says. Else as it is now, and for a new document the name of its file. */
   title?: string
-  /** Where a person finds the original. */
-  address?: string
+  /** Where a person finds the original. Left out: as it is now. Null: there is none. */
+  address?: string | null
   /** When it was changed where it comes from. */
   changedOn?: Date
   /** `all`: whoever may search in the base. Left out: as they are now. */
@@ -192,15 +196,21 @@ export class KnowledgeBases {
     // nothing of the change is written before all of its files are here
     const own: string[] = []
     try {
-      const items: NewItem[] = []
+      const comes: Array<GivenDocument & { file: string }> = []
       for (const document of put) {
         const file = document.file ?? (await this.keep(areaId, by, document))
         if (document.file === undefined) own.push(file)
-        items.push({ what: 'put', name: document.key, title: document.title ?? (document.file === undefined ? document.key : null), address: document.address ?? null, changedOn: document.changedOn ?? null, source: null, readers: document.readers ?? null, file })
+        comes.push({ ...document, file })
       }
       const change = await store.inArea(areaId, async (tx) => {
         const { base } = await this.base(tx, asker, id, 'change', { holds: true })
         for (const { key, file } of put) if (file !== undefined) await this.isUsable(tx, by, key, file)
+        const last = await lastOf(tx, base, comes.map(({ key }) => key))
+        const items = comes.map(({ key, text, title, address = last.get(key)?.address ?? null, changedOn = null, readers = null, file }): NewItem => {
+          // a file says itself what it is called, once it is read
+          const called = title ?? (text === undefined ? null : splitHead(new TextEncoder().encode(text)).title ?? last.get(key)?.title ?? key)
+          return { what: 'put', name: key, title: called, address, changedOn, source: null, readers, file }
+        })
         const number = await addChange(tx, base.id, madeBy(asker), [...items, ...remove.map((name): NewItem => ({ what: 'remove', name }))], clock.now())
         if (number === null) throw new BaseRefused('bad_file', 'One of these files belongs to something else by now, or its time is over. Send it again.')
         return (await getChange(tx, base.id, number))!
@@ -228,7 +238,7 @@ export class KnowledgeBases {
   private async take(areaId: string, asker: Asker, { name, size, type, digest, bytes }: { name: string; size: number; type?: string; digest?: string; bytes: AsyncIterable<Uint8Array> }): Promise<string> {
     const { files } = this.parts
     const by = giverOf(asker)
-    const begun = await files.begin({ areaId, by, name, size, ...(type !== undefined && { type }), ...(digest !== undefined && { digest }) })
+    const begun = await files.begin({ areaId, by, name, size, forBase: true, ...(type !== undefined && { type }), ...(digest !== undefined && { digest }) })
     if (begun.kind === 'refused') throw ofFile(begun)
     try {
       const received = await files.receive({ areaId, id: begun.file.id, by, from: 0, bytes })
@@ -246,7 +256,7 @@ export class KnowledgeBases {
     const { files } = this.parts
     const bytes = new TextEncoder().encode(text)
     if (bytes.length === 0) throw new BaseRefused('bad_file', `There is no text in the document "${key}".`)
-    const begun = await files.begin({ areaId, by, name: 'text.md', type: 'text/markdown', size: bytes.length })
+    const begun = await files.begin({ areaId, by, name: formOf(key) === 'markdown' ? key : `${key}.md`, type: 'text/markdown', size: bytes.length, forBase: true })
     if (begun.kind === 'refused') throw ofFile(begun)
     const received = await files.receive({ areaId, id: begun.file.id, by, from: 0, bytes: once(bytes) })
     if (received.kind === 'refused') {
@@ -521,7 +531,7 @@ const namesOf = (users: readonly BaseUser[]): string => {
   return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 const TOO_LARGE: ReadonlySet<FileProblem> = new Set(['file_too_large', 'more_than_said'])
-const ofFile = ({ reason, message }: { reason: FileProblem; message: string }): BaseRefused => new BaseRefused(TOO_LARGE.has(reason) ? 'file_too_large' : reason === 'too_many_files' ? 'too_many' : 'bad_file', message)
+const ofFile = ({ reason, message }: { reason: FileProblem; message: string }): BaseRefused => new BaseRefused(TOO_LARGE.has(reason) ? 'file_too_large' : reason === 'too_many_files' ? 'too_many_files' : 'bad_file', message)
 async function* once(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
   yield bytes
 }

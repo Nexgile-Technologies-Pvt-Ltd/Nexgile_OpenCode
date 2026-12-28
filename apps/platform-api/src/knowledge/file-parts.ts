@@ -9,14 +9,16 @@
 import { KNOWLEDGE_READING_PLACES_MAX, type KnowledgeReadingNote, type KnowledgeReadingNoteCode } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { credentialsInText } from '@nexgile/shared/artifacts/secret-patterns'
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, type PersonalDataFinding } from '@nexgile/shared/personal-data'
-import { PICTURES_MAX, pictureNote, pictureWords, withoutPicture, type Converted, type FilePicture } from './convert/pictures.ts'
+import { contentCharacters } from '@nexgile/file-readers/characters'
+import type { ReadPart as OwnPart } from '@nexgile/file-readers/parts'
+import { PICTURES_MAX, pictureNote, pictureWords, withoutPicture, type FilePicture } from '@nexgile/file-readers/pictures'
 import { EXTRACT_FAILURES, type ExtractFailure } from './converter-process.ts'
 import type { ExtractResult } from './extractor.ts'
 import { FILE_PAGES_MAX, type FilePages } from './file-pages.ts'
 import { parseHiddenLines, shifted, type HiddenLines } from './hidden-lines.ts'
 import { isPlainText, withConverted } from './personal-data/file.ts'
 import { parseFindings } from './personal-data/policy.ts'
-import { contentCharacters, KNOWLEDGE_CONVERTER_VERSION, parseConverterVersion, parsePictures, parseReadingReport, readingReport } from './reading-report.ts'
+import { KNOWLEDGE_CONVERTER_VERSION, parseConverterVersion, parsePictures, parseReadingReport, readingReport } from './reading-report.ts'
 
 /** The size of a part of a long text or Word file (of its XML), where it can be cut there. */
 export const PART_CHARS = 1_000_000
@@ -32,21 +34,12 @@ export const hasParts = (contentType: string): boolean => LONG_TYPES.has(content
 /** The types with a larger limit of their own (KNOWLEDGE_LARGE_FILE_MAX_BYTES). */
 export const isLargeFileType = (contentType: string): boolean => contentType === PDF || contentType === DOCX
 
-/** What a converter reads in one part. */
-export interface ReadPart {
-  markdown: string
+/** What a converter reads in one part, with a note of any code. */
+export interface ReadPart extends Omit<OwnPart, 'notes'> {
   notes: KnowledgeReadingNote[]
-  /** The pictures in this part, numbered from 1, at their places in its text. */
-  pictures: FilePicture[]
-  /** Letters and digits of the file's own text. */
-  characters: number
-  /** A page of a PDF that is a picture of text (DRD-5). */
-  scanned?: boolean
-  /** The text with what `markdown` leaves out, for the personal data finder only (`Converted.whole`). */
-  whole?: string
 }
 
-/** A file that a converter has open: how many parts it has, and each of them from number `from` on; null for one that cannot be read. */
+/** A file that a converter has open (`OpenFile` of the package). */
 export interface OpenFile {
   total: number
   parts(from: number): AsyncIterable<ReadPart | null>
@@ -73,7 +66,7 @@ export interface PartsStart {
 export const partLeftOut = (part: number, left: ExtractFailure): FilePart => ({ part, markdown: '', notes: [], pictures: [], characters: 0, personalData: [], left })
 
 /** A converted file, or the pieces of one, as its parts. */
-export function filed(contentType: string, reads: ReadonlyArray<Partial<Converted> & { markdown: string }>): OpenFile {
+export function filed(contentType: string, reads: ReadonlyArray<Partial<Omit<ReadPart, 'characters'>> & { markdown: string }>): OpenFile {
   return {
     total: reads.length,
     async *parts(from) {

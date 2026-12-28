@@ -202,6 +202,9 @@ interface PhaseRow {
   startDate: string | null
   targetDate: string | null
   itemCount: number
+  doneCount: number
+  openCount: number
+  finishedAt: Date | null
   createdAt: Date
   updatedAt: Date
 }
@@ -215,6 +218,9 @@ export function phaseJson(p: PhaseRow): WorkItemPhase {
     startDate: p.startDate,
     targetDate: p.targetDate,
     itemCount: p.itemCount,
+    doneCount: p.doneCount,
+    openCount: p.openCount,
+    finishedAt: p.finishedAt?.toISOString() ?? null,
     createdAt: p.createdAt.toISOString(),
     updatedAt: p.updatedAt.toISOString(),
   }
@@ -222,12 +228,21 @@ export function phaseJson(p: PhaseRow): WorkItemPhase {
 
 const PHASE_COLUMNS = (tx: OrgTx) => tx.fragment`
   ph.id, ph.project_id as "projectId", ph.name, ph.position, ph.start_date::text as "startDate", ph.target_date::text as "targetDate",
-  (select count(*)::int from work_items w where w.org_id = ph.org_id and w.phase_id = ph.id) as "itemCount",
+  n.items as "itemCount", n.done as "doneCount", n.open as "openCount",
+  case when n.open = 0 and n.done > 0 then (
+    select max(coalesce((select max(e.at) from work_item_events e where e.org_id = w.org_id and e.item_id = w.id and e.field = 'status'), w.created_at))
+    from work_items w where w.org_id = ph.org_id and w.phase_id = ph.id and w.status = 'done') end as "finishedAt",
   ph.created_at as "createdAt", ph.updated_at as "updatedAt"`
+
+/** What is in each phase: all its items, those that are done, and those that are still to do. */
+const PHASE_COUNTS = (tx: OrgTx) => tx.fragment`
+  left join lateral (
+    select count(*)::int as items, (count(*) filter (where w.status = 'done'))::int as done, (count(*) filter (where w.status not in ('done', 'canceled')))::int as open
+    from work_items w where w.org_id = ph.org_id and w.phase_id = ph.id) n on true`
 
 export async function listPhases(tx: OrgTx, projectId: string): Promise<PhaseRow[]> {
   return tx.named('specs.phases.list')<PhaseRow>`
-    select ${PHASE_COLUMNS(tx)} from spec_project_phases ph where ph.org_id = ${tx.orgId} and ph.project_id = ${projectId}
+    select ${PHASE_COLUMNS(tx)} from spec_project_phases ph ${PHASE_COUNTS(tx)} where ph.org_id = ${tx.orgId} and ph.project_id = ${projectId}
     order by ph.position, ph.created_at, ph.id limit ${VIEW_LIMITS.phasesPerProject}`
 }
 
@@ -238,7 +253,7 @@ export async function phaseProject(tx: OrgTx, phaseId: string): Promise<string |
 }
 
 async function readPhase(tx: OrgTx, phaseId: string): Promise<PhaseRow | null> {
-  const rows = await tx.named('specs.phases.read')<PhaseRow>`select ${PHASE_COLUMNS(tx)} from spec_project_phases ph where ph.id = ${phaseId} and ph.org_id = ${tx.orgId}`
+  const rows = await tx.named('specs.phases.read')<PhaseRow>`select ${PHASE_COLUMNS(tx)} from spec_project_phases ph ${PHASE_COUNTS(tx)} where ph.id = ${phaseId} and ph.org_id = ${tx.orgId}`
   return rows[0] ?? null
 }
 

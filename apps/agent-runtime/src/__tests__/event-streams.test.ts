@@ -1,13 +1,15 @@
 /** Answers that stay open (#1984), with a server and connections of their own. What the program sends in them is tested in conversations-live.integration.ts. */
-import { connect } from 'node:net'
+import { connect, type Socket } from 'node:net'
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { StoreError } from '@nexgile/agent-runtime/store'
-import type { PersonCaller } from '../http/caller.ts'
-import { EventStreams, type EventStreamTimes, type StreamOut } from '../http/event-streams.ts'
+import type { KeyCaller, PersonCaller } from '../http/caller.ts'
+import { HttpError } from '../http/errors.ts'
+import { EventStreams, type EventStreamTimes, type StreamOut, wantsStream } from '../http/event-streams.ts'
 import { until } from './test-runs.ts'
 
 const personOf = (id: string, signInId = id): PersonCaller => ({ kind: 'person', id, name: id, email: null, signInId, signedInAt: new Date(), areas: new Map() })
+const keyOf = (id: string): KeyCaller => ({ kind: 'access_key', id, name: id, area: 'finance', role: 'operator', worker: null, agent: null, madeBy: 'ada' })
 const servers: Array<ReturnType<typeof Bun.serve>> = []
 afterEach(async () => {
   for (const server of servers.splice(0)) await server.stop(true)
@@ -21,10 +23,17 @@ function setUp(times: Partial<EventStreamTimes> = {}, sessions: () => string[] |
   const streams = new EventStreams({ store, clock: { now: () => new Date(), waitUntil: () => Promise.resolve() }, log: { info: () => {}, warn: (event: string) => void warnings.push(event), error: () => {} } }, times)
   const server = Bun.serve({
     port: 0, hostname: '127.0.0.1', idleTimeout: 120,
-    fetch: async (request) => (await streams.answer(request, personOf(new URL(request.url).pathname), async (out) => {
-      const index = outs.push(out) - 1
-      return { close: () => void closed.push(index) }
-    }))!,
+    async fetch(request) {
+      const { pathname } = new URL(request.url)
+      try {
+        return (await streams.answer(request, pathname.startsWith('/key') ? keyOf(pathname) : personOf(pathname), async (out) => {
+          const index = outs.push(out) - 1
+          return { close: () => void closed.push(index) }
+        }))!
+      } catch (error) {
+        return new Response((error as Error).message, { status: error instanceof HttpError ? 429 : 500 })
+      }
+    },
   })
   servers.push(server)
   return { streams, server, outs, closed, warnings }
@@ -101,4 +110,76 @@ describe('from time to time', () => {
     await mia!.body!.cancel()
     await until('nobody is there', async () => streams.count === 0)
   })
+})
+
+describe('a program that follows', () => {
+  test('and reads slowly is waited for: it gets all of it, and little of that lies in the memory', async () => {
+    const { streams, server, outs, warnings } = setUp()
+    const response = await fetch(new URL('/key', server.url))
+    const reader = response.body!.getReader()
+    const events = Array.from({ length: 4_000 }, (_, n) => ({ id: n + 1, type: 'text', data: { n, text: 'x'.repeat(10_000) } }))
+    let isWritten = false
+    const before = process.memoryUsage().rss
+    const work = outs[0]!.write(events).then(() => (isWritten = true))
+    await Bun.sleep(500)
+    // 40 MB would lie there now
+    expect([isWritten, streams.count, warnings]).toEqual([false, 1, []])
+    expect(process.memoryUsage().rss - before).toBeLessThan(30 * 1_048_576)
+    const decoder = new TextDecoder()
+    let [text, ids] = ['', 0]
+    const take = async () => {
+      const { value } = await reader.read()
+      const parts = (text + decoder.decode(value, { stream: true })).split('\n\n')
+      text = parts.pop()!
+      for (const part of parts) if (part.startsWith('id: ')) expect(part.startsWith(`id: ${++ids}\n`)).toBe(true)
+    }
+    while (ids < 4_000) await take()
+    await work
+    expect([ids, warnings]).toEqual([4_000, []])
+    await reader.cancel()
+    // whoever has gone holds nobody up
+    await until('it is noticed', async () => streams.count === 0)
+    await outs[0]!.write(events)
+  }, 30_000)
+
+  test('has its place in each sign of life, and never one before what it has got', async () => {
+    const { server, outs } = setUp({ signEveryMs: 20, longestMs: 300 }, () => ['/key'])
+    const response = await fetch(new URL('/key', server.url))
+    outs[0]!.at('a.7')
+    await Bun.sleep(50)
+    await outs[0]!.write([{ id: 'a.9', type: 'text', data: {} }])
+    const parts = (await response.text()).split('\n\n')
+    expect(parts.slice(0, 3)).toEqual(['retry: 1000', 'event: alive\ndata: {}', 'id: a.7\nevent: alive\ndata: {}'])
+    const at = parts.indexOf('id: a.9\nevent: text\ndata: {}')
+    expect(new Set(parts.slice(at + 1).filter(Boolean))).toEqual(new Set(['id: a.9\nevent: alive\ndata: {}']))
+  })
+
+  test('with a key that holds no more hears nothing more, whoever else has the same id', async () => {
+    const { streams, server } = setUp({ signEveryMs: 20, lookEveryMs: 40 }, () => ['/key-1', '/mia'])
+    const [one, two, mia] = await Promise.all(['/key-1', '/key-2', '/mia'].map((path) => fetch(new URL(path, server.url))))
+    await two!.text()
+    expect(streams.count).toBe(2)
+    await Promise.all([one!.body!.cancel(), mia!.body!.cancel()])
+  })
+
+  test('has 500 of them at most, and takes none away from people', async () => {
+    const { server, streams } = setUp()
+    const sockets: Socket[] = []
+    // `fetch` opens 256 at most
+    const answers = await Promise.all(Array.from({ length: 501 }, () => new Promise<string>((done) => {
+      const socket = connect(server.port!, '127.0.0.1', () => socket.write('GET /key HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n'))
+      sockets.push(socket)
+      socket.once('data', (bytes) => done(String(bytes)))
+    })))
+    const refused = answers.filter((answer) => !answer.startsWith('HTTP/1.1 200'))
+    expect([refused.length, refused[0]!.startsWith('HTTP/1.1 429'), refused[0]!.includes('Follow all its runs with one')]).toEqual([1, true, true])
+    expect((await fetch(new URL('/mia', server.url))).status).toBe(200)
+    expect(streams.count).toBe(501)
+    for (const socket of sockets) socket.destroy()
+  })
+})
+
+test('an answer stays open for whoever asks for it by its type, in any letters and beside others', () => {
+  const wants = (accept?: string) => wantsStream(new Request('http://127.0.0.1/', accept === undefined ? {} : { headers: { accept } }))
+  expect([undefined, '', '*/*', 'application/json', 'text/event-stream', 'Text/Event-Stream; q=1', 'application/json, text/event-stream'].map(wants)).toEqual([false, false, false, false, true, true, true])
 })

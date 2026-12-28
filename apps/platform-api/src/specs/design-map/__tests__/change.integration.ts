@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { DesignMap, DesignMapChanged, SuggestionList, type DesignMapBox, type DesignMapChangeInput } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { connectionsWorld, type ConnectionsWorld, type Project } from '../../connections/__tests__/world.ts'
-import { SHOP, type ShopDocument } from './shop.ts'
+import { SHOP, type ShopDocument } from './shop-documents.ts'
 
 setDefaultTimeout(60_000)
 
@@ -162,6 +162,8 @@ describe('the forms of the map', () => {
     const arrow = await done(p, { what: 'arrow', from: boxes['Web shop']!, to: boxes['Payment gateway']!, word: 'shows the state' }, P.commenter)
     const before = await mapOf(p)
     expect(named(before, 'Mail service')).toBeUndefined()
+    // the same box once more, also of an editor: it is not on the map, and is not written twice
+    for (const who of [P.commenter, undefined]) expect(await refusal(p, { what: 'box', name: 'mail-service', kind: 'service' }, who)).toEqual([409, 'waiting'])
     expect(named(before, 'Basket merge')!.line).toBe('Joins two baskets at sign-in')
     expect((await waiting(ids['whole-system']!)).map((s) => s.id)).toEqual([box.suggestionId!])
     for (const one of [box, line, arrow]) await accept(one.suggestionId!)

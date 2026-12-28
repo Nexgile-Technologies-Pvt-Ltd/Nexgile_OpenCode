@@ -2,7 +2,7 @@
  * The pictures of the files of a case, for a model that can see (FIL-2). The agent step keeps only which page it is: the picture is made for each
  * call of a model, by the rules that the area has at that moment, and nothing of it is written down but that it was shown.
  */
-import type { ContentAllowed, ModelMessage, ModelPicture, ModelRequest, RunScope } from '../contracts/index.ts'
+import type { ContentAbout, ContentAllowed, ModelMessage, ModelPicture, ModelRequest, RunScope } from '../contracts/index.ts'
 import { type InputFile, type PicturesOfFile, placeOf } from './input-files.ts'
 
 /** Of all files of one step together. No vendor takes fewer in one request. */
@@ -28,7 +28,7 @@ export interface CasePictures {
    * - Restart: they are made again.
    * - Cancel: rejects with the reason of `signal`.
    */
-  forModel(scope: Pick<RunScope, 'areaId' | 'caseId'>, pages: readonly ModelPicture[], checkedFor: { allowed: readonly ContentAllowed[]; modelLabels?: readonly string[] }, signal: AbortSignal): Promise<{ pictures: ModelPicture[]; shown: ShownFile[] }>
+  forModel(scope: Pick<RunScope, 'areaId' | 'caseId'>, pages: readonly ModelPicture[], checkedFor: { allowed: readonly ContentAllowed[]; about?: ContentAbout; modelLabels?: readonly string[] }, signal: AbortSignal): Promise<{ pictures: ModelPicture[]; shown: ShownFile[] }>
 }
 
 /** The pages of a file as the step keeps them. `number`: which one of the files of the step it is. */

@@ -5,6 +5,7 @@
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
 import { agentRequests } from '@nexgile/agent-runtime/agent-step'
+import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import { type LiveTalks, StoredChatTurns } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
@@ -37,6 +38,8 @@ export interface InterpreterBase {
   /** For the functions of the customer, and for the rules that decide. */
   facts: WorkerFunctionsDeps['facts'] & RulesInUseParts['facts']
   workers: WorkerFunctionsDeps['exchange']
+  /** Runs the scripts of a package, where an area has allowed it. */
+  code: CodeDesk
   hashKeys: HashKeys
   /** The windows in which people read an answer while it is written, and stop it. */
   live: Pick<LiveTalks, 'onStop'>

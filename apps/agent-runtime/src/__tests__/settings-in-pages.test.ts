@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse, stringify } from 'yaml'
+import { httpSettingsProblem } from '@nexgile/agent-runtime/connectors/http'
 import { openConnectionFile } from '../connection-file.ts'
 import { parseSettings, SettingsError } from '../settings.ts'
 import { DEVELOPMENT, ENV, SOUND } from './sound-settings.ts'
@@ -92,10 +93,14 @@ describe('docs/agents', () => {
   })
 
   const connections = groups.filter(({ value }) => 'settings' in value && ('secret' in value || 'password' in value))
-  test('has the file of a connection for each kind of system', () => expect(connections.map(({ value }) => value.kind ?? 'sql').sort()).toEqual(['app', 'http', 'mcp', 'servicenow', 'sharepoint', 'sql']))
+  test('has the file of a connection for each kind of system', () => expect([...new Set(connections.map(({ value }) => value.kind ?? 'sql'))].sort()).toEqual(['app', 'http', 'mcp', 'servicenow', 'sharepoint', 'sql']))
   test.each(connections.map(({ at, value }) => [at, value] as const))('%s: "check-map" and "try-read" take this file', (_, value) => {
     const path = join(folder, 'connection.yaml')
     writeFileSync(path, stringify(filled(value)))
     expect(openConnectionFile(path, env).kind).toBe((value.kind ?? 'sql') as never)
   })
+
+  const signIns = groups.filter(({ at, value }) => at.startsWith('sign-ins.md') && 'sign_in' in value)
+  test('shows each way to sign in over HTTP that needs more than a word', () => expect(signIns.map(({ value }) => Object.keys(value.sign_in as Group)[0]!)).toEqual(['signed_token', 'oauth', 'aws', 'signed_body', 'soap_header']))
+  test.each(signIns.map(({ at, value }) => [at, value] as const))('%s: a connection takes this way to sign in', (_, value) => expect(httpSettingsProblem({ url: 'https://yardly.example.com', ...value })).toBeNull())
 })

@@ -74,12 +74,14 @@ export function repeatsItself(text: string): boolean {
   return recent.length > 2_000 && recent.split(recent.slice(-80)).length > 10
 }
 
+const NOTHING_USABLE = 'got no answer that it could use'
+
 /**
  * Asks the model, lets it look with the read-only tools, and returns what `accept` makes of its
  * verdict, or why it reached none ("reached no verdict", "timed out after 180 s", …).
  */
 export async function lookThenAnswer<T>({
-  ask, system, question, tools, accept, timeoutMs = CHECK_TIMEOUT_MS, signal, mustAnswer, mayAsk,
+  ask, system, question, tools, accept, timeoutMs = CHECK_TIMEOUT_MS, signal, mustAnswer, mayAsk, unusableMax = Infinity,
 }: {
   ask: ThreadCheckAsk
   system: string
@@ -94,6 +96,8 @@ export async function lookThenAnswer<T>({
   mustAnswer?: () => boolean
   /** False: no further request is made. */
   mayAsk?: () => boolean
+  /** So many replies in a row that are neither a look nor a verdict end the check: whoever answers so will not judge anything. */
+  unusableMax?: number
 }): Promise<{ ok: true; value: T } | { ok: false; why: string }> {
   const started = Date.now()
   const controller = new AbortController()
@@ -153,6 +157,7 @@ export async function lookThenAnswer<T>({
   const transcript: string[] = []
   let spent = 0
   let lastTurns = 0
+  let unusable = 0
   try {
     for (let turn = 1; lastTurns < 2 && (mayAsk?.() ?? true); turn++) {
       // After a last turn without a verdict there is one more
@@ -171,6 +176,7 @@ export async function lookThenAnswer<T>({
       if (reply.verdict && (last || reply.calls.length === 0)) {
         const value = accept(reply.verdict)
         if (value !== undefined) return { ok: true, value }
+        if (++unusable >= unusableMax) return { ok: false, why: NOTHING_USABLE }
         transcript.push(`<turn n="${turn}">Your verdict was not in the form asked for; answer again.</turn>`)
         continue
       }
@@ -179,9 +185,11 @@ export async function lookThenAnswer<T>({
         continue
       }
       if (reply.calls.length === 0) {
+        if (++unusable >= unusableMax) return { ok: false, why: NOTHING_USABLE }
         transcript.push(`<turn n="${turn}">Your reply was not one JSON object; nothing was run.</turn>`)
         continue
       }
+      unusable = 0
       if (reply.notes) transcript.push(`<turn n="${turn}" notes>\n${reply.notes.replace(/</g, '\\u003c')}\n</turn>`)
       for (const call of reply.calls) {
         const room = Math.max(0, VERIFIER_RUN_MAX_CHARS - spent)

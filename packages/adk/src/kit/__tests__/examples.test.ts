@@ -64,7 +64,7 @@ function compiled(): Map<string, string[][]> {
   return byName
 }
 
-const FILES = ['agent.ts', 'build.ts', 'data.ts', 'entry.ts', 'expr.ts', 'judges.ts', 'map.ts', 'package.ts', 'tests.ts', 'workflow.ts']
+const FILES = ['agent.ts', 'build.ts', 'data.ts', 'entry.ts', 'expr.ts', 'judges.ts', 'map.ts', 'package.ts', 'scripts.ts', 'tests.ts', 'workflow.ts']
 
 describe('the examples of the functions', () => {
   const inCode = compiled()
@@ -75,10 +75,10 @@ describe('the examples of the functions', () => {
 
   const RESULTS = [...new Set([...bodyOf(source('workflow.ts'), 'ResultBuilder').matchAll(/^  ([a-z]+)[<(]/gm)].map((match) => match[1]!))]
 
-  test('the kit exports its functions, and the builder of a workflow has its fourteen kinds of step', () => {
+  test('the kit exports its functions, and the builder of a workflow has its fifteen kinds of step', () => {
     expect(exported.length).toBeGreaterThanOrEqual(39)
     for (const name of ['action', 'agent', 'agentPackage', 'build', 'money', 'not', 'testCase', 'text', 'workflow', 'DescriptionError']) expect(exported).toContain(name)
-    expect([...new Set(builder)].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'code', 'data', 'each', 'end', 'parallel', 'read', 'repeat', 'rule', 'wait', 'workflow'])
+    expect([...new Set(builder)].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'code', 'data', 'each', 'end', 'parallel', 'read', 'repeat', 'rule', 'script', 'wait', 'workflow'])
   })
 
   for (const name of exported) {
@@ -124,7 +124,7 @@ describe('the examples of the functions', () => {
   })
 
   test('the examples build: the package that the comment of agentPackage() shows, and one with every example in it', () => {
-    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 23, 'workflows/steps.yaml']] as const) {
+    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 25, 'workflows/steps.yaml']] as const) {
       const built = kit.build(description)
       if (!built.ok) throw new Error(JSON.stringify(built.problems))
       expect(built.files.size).toBe(files)

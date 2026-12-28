@@ -1,6 +1,6 @@
 /** Cases, runs and their steps (RTM-3, RTM-7). A change names the states it may come from: when it returns false, somebody else was first. */
 import type { Decimal } from '../contracts/json.ts'
-import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { runsThatFit } from './run-filter.ts'
 import { fromColumns, toColumns, type Kept, readPassedOn } from './values.ts'
 
@@ -254,14 +254,13 @@ export interface RunFilter {
 
 /** The newest runs first, without their inputs and outputs. */
 export async function listRuns(tx: AreaTx, filter: RunFilter = {}): Promise<RunSummary[]> {
-  const sql = sqlOf(tx)
-  const ids = filter.ids ? JSON.stringify(filter.ids) : null
+  const [sql, part] = [sqlOf(tx), partOf(tx)]
   const rows = await sql<RawRun>`
     select r.id, r.case_id, c.key as case_key, r.subject, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, c.is_try, r.error::text as error,
       trim_scale(r.cost_usd + r.cost_rest)::text as cost_usd, r.created_at, r.started_at, r.deadline_at, r.ended_at
     from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
     where r.area_id = ${tx.area}
-      and (${ids}::text is null or r.id = any(array(select jsonb_array_elements_text(${ids ?? '[]'}::text::jsonb))))
+      ${filter.ids === undefined ? part`` : part`and r.id = any(array(select jsonb_array_elements_text(${JSON.stringify(filter.ids)}::text::jsonb)))`}
       ${runsThatFit(tx, filter)}
     order by r.created_at desc, r.id desc limit ${pageSize(filter.limit)}`
   return rows.map(toSummary)
@@ -526,6 +525,19 @@ export async function listSteps(tx: AreaTx, runId: string): Promise<StepRow[]> {
     select key, attempt, step, kind, state, input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, error::text as error, trim_scale(cost_usd + cost_rest)::text as cost_usd, started_at, ended_at
     from run_steps where area_id = ${tx.area} and run_id = ${runId} order by started_at, key, attempt`
   return rows.map((row) => toStep(runId, row))
+}
+
+/** The runs that the steps `workflow` of a run have started, by the keys of the steps. */
+export async function listStartsOfRuns(tx: AreaTx, runId: string): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ key: string }>`select distinct key from run_steps where area_id = ${tx.area} and run_id = ${runId} and kind = 'workflow' and state <> 'skipped' order by key`
+  return rows.map(({ key }) => key)
+}
+
+/** What a step was given, the last time that it began. Undefined: it has not begun, or it was given nothing. */
+export async function inputOfStep(tx: AreaTx, runId: string, key: string): Promise<Kept | undefined> {
+  const row = one(await sqlOf(tx)<Pick<RawStep, 'input' | 'input_digest' | 'input_size'>>`
+    select input::text as input, input_digest, input_size from run_steps where area_id = ${tx.area} and run_id = ${runId} and key = ${key} order by attempt desc limit 1`)
+  return row ? fromColumns(`runs/${runId}`, row.input, row.input_digest, row.input_size) : undefined
 }
 
 /** One attempt of a step. Asked for by its whole key: a run can have 100,000 steps, and asks this at the end of each. */

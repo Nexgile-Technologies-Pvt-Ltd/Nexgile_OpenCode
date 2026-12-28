@@ -20,6 +20,8 @@ export type { JudgeCheckSpec, Judged, JudgeEntry, JudgeScaleSpec, JudgeSpec } fr
 export { action, link, number, object, read, rule } from './map.ts'
 export type { ActionCall, ActionEntry, ActionSpec, Answer, AskedColumn, Cell, ColumnRight, CountLimit, EffectKind, FormulaWords, LinkSpec, NeededApproval, NoApproval, NoLimit, NumberSpec, ObjectEntry, ObjectSpec, PersonExpr, QuestionsSpec, Range, ReadCall, ReadEntry, ReadSpec, RoleRows, RuleEntry, RuleSpec, Sent, SumLimit } from './map.ts'
 export { agentPackage } from './package.ts'
+export { script } from './scripts.ts'
+export type { ScriptEntry, ScriptSpec } from './scripts.ts'
 export type { CodePlace } from './place.ts'
 export { testCase } from './tests.ts'
 export type { FixedInput, GivenFile, TestSpec } from './tests.ts'

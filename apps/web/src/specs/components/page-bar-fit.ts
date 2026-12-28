@@ -12,6 +12,8 @@ export interface BarWidths {
   room: number
   gap: number
   title: number
+  /** The (i) that explains the word of the page; it stands beside the name and never leaves. */
+  word?: number
   state: number
   fact: number
   people: number
@@ -50,12 +52,12 @@ export function fitBar(widths: BarWidths, hasMenu: boolean): BarFit {
 
 const isWhole = (fit: BarFit, { actions }: BarWidths) => fit.title === 'whole' && fit.state === 'whole' && fit.fact === 'whole' && fit.people && fit.actions === actions.length
 
-function fitWith({ room, gap, title, state, fact, people, actions, menu }: BarWidths, hasMenu: boolean): BarFit {
+function fitWith({ room, gap, title, word = 0, state, fact, people, actions, menu }: BarWidths, hasMenu: boolean): BarFit {
   const beside = (width: number) => (width > 0 ? width + gap : 0)
   const stateRoom = Math.min(state, STATE_MAX)
   /** What stands beside the name when these parts are in the line. */
   const others = (withPeople: boolean, buttons: number) =>
-    beside(stateRoom) + (withPeople ? beside(people) : 0) + actions.slice(0, buttons).reduce((sum, width) => sum + beside(width), 0) + (hasMenu ? beside(menu) : 0)
+    beside(word) + beside(stateRoom) + (withPeople ? beside(people) : 0) + actions.slice(0, buttons).reduce((sum, width) => sum + beside(width), 0) + (hasMenu ? beside(menu) : 0)
   const titleRoom = Math.min(title, Math.max(TITLE_MIN, room * TITLE_SHARE))
   const factRoom = beside(Math.min(fact, FACT_MIN))
 

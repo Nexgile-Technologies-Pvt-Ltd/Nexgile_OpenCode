@@ -1,7 +1,7 @@
 // DRD-8: what a person confirmed about the pictures of a file, put into its text and its report.
 import { describe, expect, test } from 'bun:test'
 import type { KnowledgeReadingNote } from '@nexgile/platform-client'
-import { pictureWords, type FilePicture } from '../convert/pictures.ts'
+import { pictureWords, type FilePicture } from '@nexgile/file-readers/pictures'
 import { parseExtractAnswer } from '../extractor.ts'
 import { describedWords, withDescriptions } from '../pictures/text.ts'
 

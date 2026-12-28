@@ -10,19 +10,19 @@ import { join } from 'node:path'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { read as readWorkbook, utils } from 'xlsx'
 import { PERSONAL_DATA_KINDS, type PersonalDataKind } from '@nexgile/shared/personal-data'
-import { encodeText, encodeUtf16 } from '../../__tests__/encode-text.ts'
-import { excelFile, formula } from '../../__tests__/excel-file.ts'
-import { change, p, run, table, wordFile } from '../../__tests__/word-file.ts'
-import { decodeText } from '../../convert/encoding.ts'
+import { encodeText, encodeUtf16 } from '@nexgile/file-readers/testing/encode-text'
+import { excelFile, formula } from '@nexgile/file-readers/testing/excel-file'
+import { change, p, run, table, wordFile } from '@nexgile/file-readers/testing/word-file'
+import { decodeText } from '@nexgile/file-readers/encoding'
 import { HideError, hideInFile, scanFile, withConverted } from '../file.ts'
 import { decodeEntities, encodeEntities, readMarkup } from '../markup.ts'
 import { cellAt } from '../workbook.ts'
-import { ZipParts, ZipWriter } from '../zip.ts'
+import { ZipParts, ZipWriter } from '@nexgile/file-readers/zip-parts'
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, '../../__tests__/fixtures', name)))
+const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../../packages/file-readers/src/__tests__/fixtures', name)))
 const all = { kinds: PERSONAL_DATA_KINDS, leaveOut: [] }
 const utf8 = (text: string) => new TextEncoder().encode(text)
 const text = (bytes: Uint8Array) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)

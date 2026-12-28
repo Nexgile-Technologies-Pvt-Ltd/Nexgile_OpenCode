@@ -18,7 +18,10 @@
  * SHL-2: with the new screens, five numbers above everything: written, agreed, done, tested and said (`home/StagesRow.tsx`).
  *
  * SHL-3: with the new screens, **Waits for you** in the place of Needs attention, right below the numbers: one list, one button on
- * each line (`home/WaitsForYou.tsx`), with what the person opened last beside it.
+ * each line (`home/WaitsForYou.tsx`).
+ *
+ * SHL-4: beside it, with the new screens, **Agents at work** (`home/AgentsAtWork.tsx`) and **Go on where you were** (`home/GoOn.tsx`). What
+ * agents do is read again by itself when the project's stream says that it changed, and the rest of the page is not.
  *
  * GRN-1.3: below it, **Start with the agent** with its **Get started** button, while the project has no spec and no
  * product text of its own, for people who may suggest (`agent/chat/GetStarted.tsx`): it starts the guided workflow in
@@ -63,8 +66,12 @@ import { ChecklistBlock, ShowChecklistButton, useChecklistState } from '../home/
 import type { ChecklistState } from '../home/checklist'
 import { askFromHome, fillFromHome, PROMPT_WORDS, type HomeAgent, type HomePlace } from '../home/home-model'
 import { LeftBehindBlock, LeftBehindPanel, useLeftBehind } from '../handover/LeftBehind'
+import { AgentsAtWorkView } from '../home/AgentsAtWork'
 import { ContinueView, HomeAsk, NeedsAttentionView, RuleCountsView, SourceCountsView, useProjectHome } from '../home/ProjectHomeBlocks'
+import { GoOnView } from '../home/GoOn'
+import { useOpened } from '../home/opened'
 import { readRecent } from '../home/recent'
+import { useAgentsAtWork, useClock } from '../home/use-agents-at-work'
 import { sayWhoWasFaster, usePutOffs } from '../home/use-waits'
 import { WaitsForYou } from '../home/WaitsForYou'
 import { FAILED_STAGES } from '../home/stages'
@@ -112,6 +119,11 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const showsWaits = waits !== undefined && (waits !== null || home.status !== 'ready')
   const userId = session?.user.id ?? null
   const recents = useMemo(() => (userId ? readRecent({ userId, orgId: org.orgId, projectId: project.id }) : []), [userId, org.orgId, project.id])
+  // SHL-4: what agents do now, and what the last things are that the person opened
+  const homeWork = newScreens && home.status === 'ready' && home.home.agentsAtWork ? { work: home.home.agentsAtWork, asked: home.asked } : null
+  const atWork = useAgentsAtWork({ client, orgId: org.orgId, projectId: project.id }, homeWork)
+  const { opened, refresh: refreshOpened } = useOpened(client, org.orgId, project.id, recents, newScreens)
+  const clock = useClock(newScreens)
   const place = useMemo<HomePlace>(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
   // ACC-4: how the person left the checklist, in this browser; the focus follows Hide and Show
   const checklistScope = useMemo(() => (userId ? { userId, orgId: org.orgId, projectId: project.id } : null), [userId, org.orgId, project.id])
@@ -158,6 +170,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     void store.refresh()
     void activityList.refresh()
     void refreshHome()
+    void refreshOpened()
     left.refresh()
     void refreshGetStarted()
   }
@@ -195,7 +208,10 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
               onOpen={wait => void sayWhoWasFaster({ client, orgId: org.orgId, projectId: project.id }, wait, t, locale)}
               onWalk={mayAsk ? (shown, from) => void fillFromHome(agent(), t('specs.project.waits.walk.prompt', { count: shown }), from) : null}
             />
-            {continued}
+            <div className="flex min-w-0 flex-col gap-4">
+              {!part && home.status !== 'error' && (homeWork || home.status === 'loading') && <AgentsAtWorkView {...atWork} place={place} now={clock} locale={locale} />}
+              <GoOnView recents={recents} opened={opened} now={clock} locale={locale} />
+            </div>
           </div>
         </div>
       )}

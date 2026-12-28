@@ -97,8 +97,10 @@ export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onRevea
   const request = useSpecSidePanelRequest()
   const seen = useRef(request?.seq ?? 0)
   const aside = useRef<HTMLElement>(null)
-  const isAskedOnLoad = useRef(chosen !== null)
   const frame = useDocumentFrame()
+  // `openBehind`: what stands beside the text stays there
+  const isBehind = (id: string | null, search: string) => frame !== null && panels.find(panel => panel.id === id)?.openBehind?.(search) === true
+  const isAskedOnLoad = useRef(chosen !== null && !isBehind(chosen, window.location.search))
   useEffect(() => {
     if (isAskedOnLoad.current) onReveal?.('address')
     isAskedOnLoad.current = false
@@ -131,14 +133,15 @@ export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onRevea
   const search = useShellSearch()
   const searched = useRef(search)
   const asked = panels.find(panel => panel.openOnLoad?.(search))?.id ?? null
+  const isAskedBehind = isBehind(asked, search)
   useEffect(() => {
     if (search === searched.current) return
     searched.current = search
     if (asked) {
-      onReveal?.()
+      if (!isAskedBehind) onReveal?.()
       setChosen(asked)
     }
-  }, [search, asked, onReveal])
+  }, [search, asked, isAskedBehind, onReveal])
   if (panels.length === 0) return null
   const active = panels.find(panel => panel.id === chosen) ?? panels[0]!
   const Body = active.component as (props: { ctx: SpecDocumentContext }) => ReactNode

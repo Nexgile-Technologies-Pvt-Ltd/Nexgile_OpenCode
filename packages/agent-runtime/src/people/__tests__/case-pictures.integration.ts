@@ -58,7 +58,7 @@ const LETTER = ['Invoice', 'IBAN', 'DE89370400440532013000', 'Total', '64O?', 'E
 interface Asked {
   may?: ShownToModels
   policy?: Json
-  shower?: PageShower
+  shower?: Pick<PageShower, 'show'>
   modelLabels?: string[]
 }
 const CHECKED: ShownToModels = { read: true, unread: false }
@@ -120,7 +120,7 @@ describe('which pages go', () => {
   test('not one, where the area shows none, and nobody opens the file', async () => {
     const id = await handIn(sheet)
     expect(await readBy(id, reads(...LETTER), { read: false, unread: false })).not.toHaveProperty('pictures')
-    const shower: PageShower = { show: () => Promise.reject(new Error('nobody draws here')) }
+    const shower: Pick<PageShower, 'show'> = { show: () => Promise.reject(new Error('nobody draws here')) }
     expect(await casePictures({ may: { read: false, unread: false }, shower }).forModel(owner, named(id, 1), { allowed: [] }, signal)).toEqual(NOTHING)
   })
 
@@ -163,7 +163,7 @@ describe('which pages go', () => {
     const [first, second] = [await handIn(sheet), await handIn(sheet)]
     for (const id of [first, second]) await readBy(id, reads('Total'), CHECKED)
     let count = 0
-    const shower: PageShower = { show: async () => (count++ === 0 ? { ok: false, why: 'too_much' } : { ok: true, bytes: new Uint8Array([1]), width: 1, height: 1 }) }
+    const shower: Pick<PageShower, 'show'> = { show: async () => (count++ === 0 ? { ok: false, why: 'too_much' } : { ok: true, bytes: new Uint8Array([1]), width: 1, height: 1 }) }
     const { pictures, shown } = await casePictures({ shower }).forModel(owner, [...named(first, 1), ...named(second, 1)], { allowed: [] }, signal)
     expect(pictures).toHaveLength(1)
     expect(shown.map(({ file }) => file)).toEqual(pictures.map(({ file }) => file))
@@ -171,6 +171,14 @@ describe('which pages go', () => {
 })
 
 describe('whose they are', () => {
+  test('one whose file is lost is left out, and the step goes on', async () => {
+    const [id, other] = [await handIn(sheet), await handIn(sheet, 'other.webp')]
+    for (const one of [id, other]) await readBy(one, reads('Total'), CHECKED)
+    expect(await t.store.objects.deleteUnder(`${owner.areaId}/files/${id}/`)).toBeGreaterThan(0)
+    const { pictures, shown } = await casePictures().forModel(owner, [...named(id, 1), ...named(other, 1)], { allowed: [] }, signal)
+    expect([pictures.map(({ file }) => file), shown.map(({ file }) => file)]).toEqual([[other], [other]])
+  }, 30_000)
+
   test('a file of another case, of another area, or that nobody knows gives nothing', async () => {
     const id = await handIn(sheet)
     await readBy(id, reads('Total'), CHECKED)
@@ -194,7 +202,7 @@ describe('whose they are', () => {
 })
 
 describe('a picture that was made', () => {
-  function counting(): PageShower & { count: number } {
+  function counting(): Pick<PageShower, 'show'> & { count: number } {
     const shower = createPageShower()
     const counted = { count: 0, show: (...asked: Parameters<PageShower['show']>) => (counted.count++, shower.show(...asked)) }
     return counted

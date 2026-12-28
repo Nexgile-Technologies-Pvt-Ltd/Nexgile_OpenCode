@@ -5,7 +5,7 @@
  */
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
-import type { Action, Limit } from '@nexgile/agent-spec/schema'
+import { isScriptLanguage, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, numberFormat } from '../../format'
 import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
@@ -314,7 +314,7 @@ export const row: Phrase = (value, say) => {
 export const step: Phrase = (value, say) => {
   const one = fieldsOf(value)
   if (typeof one.kind !== 'string') return any(value, say)
-  const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, code: one.function, workflow: one.workflow, end: one.result }[one.kind]
+  const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, workflow: one.workflow, end: one.result }[one.kind]
   return wordOf('step', one.kind, say, { name: one.kind === 'ask' ? who(one.to ?? MISSING, say) : raw(name) })
 }
 /** How many steps, also inside others. */
@@ -342,6 +342,14 @@ export const retry: Phrase = (value, say) => {
   const { attempts, wait, errors } = fieldsOf(value)
   return say.t('studio.changes.value.retry', { attempts: count('times')(attempts, say), wait: duration(wait, say), errors: word('errors')(errors ?? 'before_effect', say) })
 }
+export const seconds: Phrase = (value, say) => (typeof value === 'number' ? duration(`${value}s`, say) : raw(value))
+export const megabytes: Phrase = (value) => (typeof value === 'number' ? numberFormat(activeLanguage(), { style: 'unit', unit: 'megabyte' }).format(value) : raw(value))
+/** Of a script: what is not written is the usual one. */
+export const scriptLimits: Phrase = (value, say) => {
+  const limits = { ...USUAL_SCRIPT_LIMITS, ...fieldsOf(value) }
+  return say.t('studio.canvas.scriptLimits', { time: seconds(limits.seconds, say), memory: megabytes(limits.memory_mb, say) })
+}
+export const scriptLanguage: Phrase = (value, say) => (isScriptLanguage(value) ? say.t(`studio.form.choice.language_${value}`) : raw(value))
 export const otherwiseTitle: Phrase = (value, say) => {
   const { title } = fieldsOf(value)
   return has(title) ? raw(title) : say.t('studio.changes.value.none')

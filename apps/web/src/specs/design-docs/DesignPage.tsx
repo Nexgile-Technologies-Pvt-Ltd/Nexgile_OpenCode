@@ -1,5 +1,6 @@
 /**
- * The project's system design documents, `/o/:orgSlug/specs/:projectKey/design` (SPC-09 step 9): grouped by scope
+ * The project's system design documents, `/o/:orgSlug/specs/:projectKey/design` (SPC-09 step 9), on the new screens behind the map of
+ * the system (MAP-2, `design-map/MapPage.tsx`): grouped by scope
  * (overview, service, module, then each of the project's own categories that has documents, and those whose category
  * was deleted: DOC-3), each with its export path, its code link counts (found, missing, not checked) and when its
  * links were last checked; **Show links** lists a document's links as the Links tab does (an unsafe address is text).
@@ -32,6 +33,8 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { FileCode2, FileSearch, FileText, Palette, Plus, Table2 } from 'lucide-react'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { DatabasePanel } from '../database/DatabaseComparison'
+import { PlaceEmpty } from '../help/PlaceEmpty'
+import { useAskAgent } from '../help/useAskAgent'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -41,6 +44,7 @@ import { DocumentFileButton } from '../doc-files'
 import { useDriftOffer } from '../automations/drift-offer'
 import { DriftOfferLine } from '../automations/DriftOffer'
 import { CombinedDownloadButton } from '../repo/CombinedDownload'
+import { MapPage } from '../design-map/MapPage'
 import { specsProblem } from '../specs-errors'
 import { UploadedCodePanel } from '../uploads/UploadedCode'
 import { useVariantChoice } from '../variants/VariantChoice'
@@ -271,7 +275,16 @@ function DesignRow({ orgSlug, projectKey, orgId, doc, client }: { orgSlug: strin
   )
 }
 
-function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+/** MAP-2: on the new screens the page begins with the map of the system, and what stood here is its view Text. */
+function DesignView(props: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const newScreens = useNewScreens()
+  const documents = <DesignContents {...props} />
+  if (newScreens) return <MapPage {...props} documents={<div className="flex min-w-0 flex-col gap-4">{documents}</div>} />
+  return <ProjectFrame orgSlug={props.org.slug} project={props.project} current="design" title={t('specs.designDocs.page.title')}>{documents}</ProjectFrame>
+}
+
+function DesignContents({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [creating, setCreating] = useState(false)
@@ -307,17 +320,27 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   useEffect(() => {
     void load(false)
   }, [load])
-  // the new screens name the page as their menu does
   const newScreens = useNewScreens()
+  const ask = useAskAgent(org.orgId, project)
+  const isBare = newScreens && state.status === 'ready' && state.items.length === 0
   const driftSource = useMemo(() => (documentsOnly ? null : { client, orgId: org.orgId, projectId: project.id }), [client, documentsOnly, org.orgId, project.id])
   const drift = useDriftOffer(driftSource)
   useEffect(() => () => drift.store?.leave('page'), [drift.store])
   useProjectEventsOf(org.orgId, project.id, () => true, () => void load(true))
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="design" {...(newScreens ? {} : { title: t('specs.designDocs.page.title') })}>
+    <>
       {hasDocuments && drift.store && <DriftOfferLine state={drift.state} store={drift.store} orgSlug={org.slug} projectKey={project.key} />}
-      <section aria-labelledby="design-documents-title" className={`${SPECS_PANEL} min-w-0`}>
+      {isBare ? (
+        <PlaceEmpty
+          place="design"
+          ways={[
+            mayCreate && ask && { label: t('specs.help.empty.designs.draft'), onPress: () => ask('design') },
+            mayCreate && ask && { label: t('specs.help.empty.designs.fromCode'), onPress: () => ask('designFromCode') },
+            mayCreate && { label: t('specs.help.empty.designs.write'), onPress: () => setCreating(true), data: { 'data-new-design-doc': '' } },
+          ]}
+        />
+      ) : <section aria-labelledby="design-documents-title" className={`${SPECS_PANEL} min-w-0`}>
         <header className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 sm:items-center sm:px-5 sm:py-4">
           <div className="flex min-w-0 items-start gap-3">
             <SpecsIcon><Palette className="size-5" /></SpecsIcon>
@@ -353,7 +376,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
               <DesignLists orgSlug={org.slug} projectKey={project.key} orgId={org.orgId} items={state.items} client={client} />
             ))}
         </div>
-      </section>
+      </section>}
       {!documentsOnly && (
         <>
           <MissingHereNote
@@ -412,7 +435,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
           }}
         />
       )}
-    </ProjectFrame>
+    </>
   )
 }
 

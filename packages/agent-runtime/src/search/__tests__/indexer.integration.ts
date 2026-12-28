@@ -6,7 +6,7 @@ import { SQL } from 'bun'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { systemClock } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
-import { listTroubles } from '../../store/index.ts'
+import { listTroubles, takeSearchWork } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { madeUpModels, madeUpVectorModel, type MadeUpVectorsOptions, ManualClock } from '../../testing/index.ts'
 import { DocumentSearch, SearchIndexer, type SearchIndexerParts, type ShelvedDocument, VectorProblem } from '../index.ts'
@@ -332,6 +332,26 @@ describe('a model', () => {
     expect(await counts()).toMatchObject({ vectors: 2 })
   })
 })
+
+test('a few documents of an old shelf do not wait behind a hundred thousand of a newer one, and the next one is found at once', async () => {
+  const shelf = async (kind: string, name: string, day: string) => (await owner`insert into search_shelves (area_id, id, kind, owner, made_at) values ('finance', gen_random_uuid(), ${kind}, ${name}, ${day}) returning id::text as id`)[0].id as string
+  const fill = async (id: string, name: string, many: number, day: string) => {
+    await owner`insert into search_documents (area_id, id, shelf_id, name, title, digest, parts, words, editions, about)
+      select 'finance', gen_random_uuid(), ${id}::uuid, ${name}::text || i, ${name}::text || i, ${name}::text || i, 1, 3, '{[1,)}', '{}' from generate_series(1, ${many}::int) i`
+    await owner`insert into search_models (area_id, shelf_id, model, uses, made_at) values ('finance', ${id}::uuid, 'm', '{}', ${day})`
+    await owner`insert into search_work (area_id, document_id, shelf_id, model, since) select area_id, id, shelf_id, 'm', ${day}::timestamptz from search_documents where shelf_id = ${id}::uuid`
+  }
+  await owner`alter table search_work set (autovacuum_enabled = false)`
+  await fill(await shelf('base', 'archive', '2026-06-02'), 'archive-', 100_000, '2026-06-02')
+  await fill(await shelf('base', 'refund-rules', '2026-06-01'), 'rule-', 3, '2026-06-03')
+  const at = new Date('2026-06-04')
+  const take = async () => (await t.store.inArea('finance', (tx) => takeSearchWork(tx, 'm', 'one', at, new Date('2026-06-05'))))?.title.replace(/\d+$/, '')
+  expect([await take(), await take(), await take(), await take()]).toEqual(['rule-', 'rule-', 'rule-', 'archive-'])
+  const begun = performance.now()
+  for (let i = 0; i < 50; i++) expect(await take()).toBe('archive-')
+  expect((performance.now() - begun) / 50).toBeLessThan(25)
+  await owner`alter table search_work reset (autovacuum_enabled)`
+}, 60_000)
 
 test('an area that somebody has stopped gets its shelf and no vectors until it goes on', async () => {
   releases.set('one', documents(6))

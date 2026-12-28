@@ -54,10 +54,18 @@ test('where a value comes from is said in words', () => {
 })
 
 describe('after a choice', () => {
-  const now = (form: 'expression' | 'template' | 'value', value?: string) => withValue({ value, takes: { form, into: null } }, '${b}')
+  const now = (form: 'expression' | 'template' | 'value' | 'xml', value?: string) => withValue({ value, takes: { form, into: null } }, form === 'xml' ? '${input.no}' : '${b}')
   test('an empty field has it', () => expect([now('expression'), now('template', ''), now('value')]).toEqual(['${b}', '${b}', '${b}']))
   test('another value alone is replaced', () => expect([now('expression', '${a}'), now('value', '${a}'), now('value', '500.00')]).toEqual(['${b}', '${b}', '${b}']))
   test('the words of a person stay', () => {
     expect([now('expression', '${a} >'), now('expression', '${a} > ${c}'), now('template', 'Dear '), now('template', '${a}')]).toEqual(['${a} > ${b}', '${a} > ${c} ${b}', 'Dear ${b}', '${a} ${b}'])
+  })
+  test('in XML it gets an element with its name, last inside of the one that is there', () => {
+    expect(now('xml')).toBe('<no>${input.no}</no>')
+    expect(now('xml', '<Order></Order>')).toBe('<Order><no>${input.no}</no></Order>')
+    expect(now('xml', '<f:Order xmlns:f="urn:f">\n  <f:Day>1</f:Day>\n</f:Order>\n')).toBe('<f:Order xmlns:f="urn:f">\n  <f:Day>1</f:Day>\n  <f:no>${input.no}</f:no>\n</f:Order>')
+    // the header of a message can have several elements beside each other, and none that is closed
+    expect(now('xml', '<a:MessageID xmlns:a="urn:a"/>')).toBe('<a:MessageID xmlns:a="urn:a"/>\n<no>${input.no}</no>')
+    expect(withValue({ value: '<A/>', takes: { form: 'xml', into: null } }, '${input}')).toBe('<A/>\n<input>${input}</input>')
   })
 })

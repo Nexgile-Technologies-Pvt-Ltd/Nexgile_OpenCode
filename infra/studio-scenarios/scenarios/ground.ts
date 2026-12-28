@@ -9,7 +9,7 @@ import { at, project, ROOT, save, type TextFile } from '../studio.ts'
 import { ending, needsModel, outputOf, toolsOf, tryIt, valueOf, type Seen } from '../tries.ts'
 
 const row = (id: string, kind: Kind, priority: Priority, title: string, steps: string, expected: string, run: () => Promise<string>, needs?: Scenario['needs']): Scenario => ({ id, area: 'ground', kind, priority, title, steps, expected, run, ...(needs && { needs }) })
-const file = (name: string) => new Uint8Array(readFileSync(join(ROOT, 'apps/platform-api/src/knowledge/__tests__/fixtures', name)))
+const file = (name: string) => new Uint8Array(readFileSync(join(ROOT, 'packages/file-readers/src/__tests__/fixtures', name)))
 const PDF = 'application/pdf', WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', MD = 'text/markdown', TXT = 'text/plain', HTML = 'text/html'
 let shared: Promise<string> | undefined
 /** One project for all files: reading keeps nothing. */

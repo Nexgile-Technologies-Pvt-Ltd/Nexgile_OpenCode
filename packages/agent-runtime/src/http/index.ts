@@ -10,6 +10,8 @@ import { X509Certificate } from 'node:crypto'
 import tls from 'node:tls'
 import { z } from 'zod'
 
+export * from './inside.ts'
+
 export const networkSettings = z.strictObject({
   /** Without it, the variables HTTPS_PROXY, HTTP_PROXY and NO_PROXY of the environment hold. */
   proxy: z
@@ -20,6 +22,8 @@ export const networkSettings = z.strictObject({
   proxyLogin: z.union([z.strictObject({ env: z.string().min(1) }), z.strictObject({ file: z.string().min(1) })]).optional(),
   /** Hosts that are reached without the proxy: a name, or `.example.com` for all below it. */
   noProxy: z.array(z.string().regex(/^[^\s,]+$/, 'use the name of a host, or .example.com for all below it')).max(500).default([]),
+  /** Hosts of the own network that people may name on a page, or programs with a request, as an address to be called: as in `noProxy`, or with a port. */
+  insideHosts: z.array(z.string().regex(/^[^\s,/*]+$/, 'use the name of a host, erp.example.com:8443, or .example.com for all below it')).max(500).default([]),
   /** PEM files with certificate authorities that are trusted beside the usual ones. */
   certificates: z.array(z.string().min(1)).max(50).default([]),
 })

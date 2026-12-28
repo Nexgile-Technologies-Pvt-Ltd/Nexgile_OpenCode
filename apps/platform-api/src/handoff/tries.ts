@@ -5,33 +5,30 @@
  *
  * - `applyRunTry` keeps the last one of each round (`work_item_run_tries`), for a run of the workspace of the runner's own credential
  *   and the round it is in. The words are an agent's that read a web page: they are cut, masked for secret shapes, and never logged.
- * - What is made of it waits until the step "Tries it out" ended (`tryEnded`): a try whose findings went back to the building agent is followed by
+ * - What is made of it waits until the step "Tries it out" ended (`roundReported`): a try whose findings went back to the building agent is followed by
  *   another. The job `handoff.tried` then does two things, each once:
  *   - **the results are runs of test cases** (`recordTry`): a test case that checks one of the lines gets its result in a test run of the
  *     branch, made for the person who asked for the run, if they may write tests. A case passes when each of its lines that the run
  *     was asked for holds, and fails when one does not. A line that nobody could try says nothing of its case;
- *   - **the first lines of the pull request** say how it was tried out (`tellPullRequest`), or why it was not. They stand between two
- *     markers, so that a later round replaces them. Only a pull request of the run's own repository and branch is written to,
- *     and only while it is open.
+ *   - **the pull request** says in its first lines how it was tried out, or why it was not (`pull-request-text.ts`, which writes what the
+ *     checks of a second agent left as well: the job also runs for a round that has only that).
  */
 import type { OrgTx } from '@nexgile/db'
 import { CLOUD_RUN_TRY_LIMITS, type CloudRunTryLine } from '@nexgile/platform-client'
 import type { WorkItemThreadTriedData } from '@nexgile/platform-client/internal'
-import { tryOutLines, withTryOutLines } from '@nexgile/shared/threads/try-out'
 import { workItemSyncText } from '@nexgile/shared/threads/work-items'
 import type { z } from 'zod'
 import { ApiError } from '../http/errors.ts'
-import { RetryJobAt, type JobContext } from '../jobs/registry.ts'
-import { hostFailureOf } from '../specs/repo-sync/host-errors.ts'
-import { pullRequestAddressOf } from '../specs/repo-sync/host-pages.ts'
+import type { JobContext } from '../jobs/registry.ts'
 import type { AcceptanceLine } from '../specs/work-items/records.ts'
 import { mayOnTests } from '../testing/authz.ts'
 import { activeCasesOf } from '../testing/line-tests.ts'
 import { createTestRun, endTestRun, updateTestExecution } from '../testing/runs.ts'
 import { askedOf } from './asked.ts'
+import { endedTry, tellPullRequest, toTell } from './pull-request-text.ts'
 import { handoffEnv, IN_TX, type HandoffEnv } from './service.ts'
 import { applyRunSteps, type RunStepsInput, type RunStepsResult } from './steps.ts'
-import { isFinal, isUuid, itemKeyOf, readRun, runActor, tryOfRound, type RunRow, type StepRow, type TryRow } from './store.ts'
+import { isFinal, isUuid, itemKeyOf, readRun, runActor, tryOfRound, type RunRow } from './store.ts'
 
 export type RunTryInput = z.infer<typeof WorkItemThreadTriedData>
 export type RunTryResult = 'applied' | 'unknown_run' | 'wrong_workspace' | 'duplicate' | 'no_steps'
@@ -66,38 +63,29 @@ export async function applyRunTry(env: HandoffEnv, tx: OrgTx, workspaceId: strin
     on conflict (org_id, run_id, round) do update set time = excluded.time, state = excluded.state, kind = excluded.kind, why = excluded.why, lines = excluded.lines, extras = excluded.extras,
       phone = excluded.phone, refused = excluded.refused, recording_seconds = excluded.recording_seconds, tried_at = excluded.tried_at, updated_at = excluded.updated_at, recorded_at = null`
   const now = (await readRun(tx, run.id)) as RunRow
-  await tryEnded(tx, now)
+  await roundReported(tx, now)
   return { result: 'applied', run: now }
 }
 
 // ── what is made of it ──────────────────────────────────────────────────────
 
-/** The round's step "Tries it out", once nothing more comes of it: a try that went back to the building agent has it waiting. */
-const endedStep = (run: Pick<RunRow, 'steps'>, round: number): StepRow | undefined =>
-  run.steps.find((s) => s.round === round && s.step === 'try' && (s.state === 'done' || s.state === 'failed' || s.state === 'not_possible') && s.reason !== 'not_set_up')
-
-const isOutdated = (step: StepRow): boolean => step.reason === 'try_outdated'
-
-/** Which try the first lines of the run's pull request have to tell; null: nowhere to write them. */
-function tellKey(run: Pick<RunRow, 'prUrl'>, tried: TryRow, step: StepRow): string | null {
-  const address = run.prUrl ? pullRequestAddressOf(run.prUrl) : null
-  return address ? `${address.number}:${Date.parse(tried.at)}${isOutdated(step) ? ':outdated' : ''}`.slice(0, 100) : null
+/**
+ * Has what comes of the round made, when something is known that was not made yet: the results of its last try, and what its pull request has to
+ * say. Called when a try, the steps or the pull request came.
+ */
+export async function roundReported(tx: OrgTx, run: RunRow): Promise<void> {
+  const last = tryOfRound(run)
+  const tried = last && endedTry(run, run.round) ? last : undefined
+  const tell = toTell(run)
+  if ((!tried || tried.recorded) && !tell?.due) return
+  const key = [tried ? Date.parse(tried.at) : 'none', tell?.tried?.key ?? 'none', ...(tell?.left ? [tell.left.key] : [])].join(':')
+  await IN_TX.enqueue({ kind: TRIED_JOB, payload: { runId: run.id, round: run.round }, dedupeKey: `handoff-tried:${run.id}:${run.round}:${key}`, maxAttempts: 5 }, tx)
 }
 
-/** Has what comes of the round's last try made, when it is known and was not made yet. Called when the try, the steps or the pull request came. */
-export async function tryEnded(tx: OrgTx, run: RunRow): Promise<void> {
-  const tried = tryOfRound(run)
-  const step = tried && endedStep(run, run.round)
-  if (!tried || !step) return
-  const key = tellKey(run, tried, step)
-  if (tried.recorded && (key === null || key === tried.toldKey)) return
-  await IN_TX.enqueue({ kind: TRIED_JOB, payload: { runId: run.id, round: run.round }, dedupeKey: `handoff-tried:${run.id}:${run.round}:${Date.parse(tried.at)}:${key ?? 'none'}`, maxAttempts: 5 }, tx)
-}
-
-/** `applyRunSteps`, and what comes of the round's try once its step ended. */
+/** `applyRunSteps`, and what comes of the round once its try ended, or its checks left something. */
 export async function applyStepsReport(env: HandoffEnv, tx: OrgTx, workspaceId: string, input: RunStepsInput): Promise<{ result: RunStepsResult; run: RunRow | null }> {
   const applied = await applyRunSteps(env, tx, workspaceId, input)
-  if (applied.result === 'applied' && applied.run) await tryEnded(tx, applied.run)
+  if (applied.result === 'applied' && applied.run) await roundReported(tx, applied.run)
   return applied
 }
 
@@ -108,7 +96,7 @@ export async function triedJob(payload: Record<string, unknown>, ctx: JobContext
   const orgId = ctx.orgId
   if (!orgId || !isUuid(runId) || !Number.isInteger(round)) return
   await recordTry(env, orgId, runId, round)
-  await tellPullRequest(env, orgId, runId, round)
+  await tellPullRequest(env, orgId, runId, ctx.attempt > 1)
 }
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
@@ -164,7 +152,7 @@ export async function recordTry(env: HandoffEnv, orgId: string, runId: string, r
       async (tx) => {
         const run = await readRun(tx, runId, { lock: true })
         const tried = run?.tries.find((t) => t.round === round)
-        if (!run || !tried || tried.recorded || !endedStep(run, round)) return 0
+        if (!run || !tried || tried.recorded || !endedTry(run, round)) return 0
         await once(tx)
         const actor = runActor(run)
         if (!actor || tried.state !== 'tried' || !env.flagEnabled('specs.tests', { orgId, userId: actor.userId }) || !(await mayOnTests(tx, actor.userId, run.projectId, 'tests.write'))) return 0
@@ -203,42 +191,4 @@ export async function recordTry(env: HandoffEnv, orgId: string, runId: string, r
     env.logger.info('Cloud run: what was tried out is no test run', { event: 'handoff.try_refused', run_id: runId, org_id: orgId, round, code: err.code })
     return 0
   }
-}
-
-/** Writes how it was tried out into the first lines of the run's pull request, once for each try. Answers whether it did. */
-export async function tellPullRequest(env: HandoffEnv, orgId: string, runId: string, round: number): Promise<boolean> {
-  const { pullRequests } = env
-  const run = await env.db.withOrg(orgId, (tx) => readRun(tx, runId), { name: 'handoff.tries.read' })
-  // a later round tells its own
-  const tried = run?.tries.at(-1)
-  const step = run && tried?.round === round ? endedStep(run, round) : undefined
-  const key = run && tried && step ? tellKey(run, tried, step) : null
-  if (!pullRequests || !run || !tried || !step || key === null || key === tried.toldKey) return false
-  const repository = await env.db.withOrg(orgId, (tx) => pullRequests.repository(tx, run.repositoryId), { name: 'handoff.tries.repository' })
-  const address = pullRequestAddressOf(run.prUrl!)!
-  const log = (why: string) => env.logger.info('Cloud run: its pull request does not say how it was tried out', { event: 'handoff.try_not_told', run_id: run.id, org_id: orgId, round, why })
-  let told = false
-  try {
-    // the address is what the workspace said: it has to be one of this repository, and of the run's own branch
-    const now = repository?.isAt(address.base) ? await pullRequests.read(orgId, repository, address.number) : null
-    if (!now) log('not_found')
-    else if (now.state !== 'open') log(now.state)
-    else if (!run.branch || now.branch !== run.branch) log('another_branch')
-    else {
-      const lines = (names: number) => withTryOutLines(now.body, tryOutLines({ ...tried, why: tried.why ?? undefined }, isOutdated(step), names))
-      const whole = lines(6)
-      // where little text is taken, what the pull request says of itself goes before the names of the lines
-      const body = whole.length > repository!.maxBodyChars ? lines(0) : whole
-      if (body !== now.body) await pullRequests.write(orgId, repository!, address.number, body)
-      told = true
-    }
-  } catch (err) {
-    const failure = hostFailureOf(err)
-    if (failure?.kind === 'rate_limited') throw new RetryJobAt(new Date(failure.retryAt), 'the Git host takes no calls now')
-    if (!failure || (failure.kind === 'unavailable' && failure.retry)) throw err
-    log(failure.kind)
-  }
-  // also when it cannot be written: the host would refuse it again
-  await env.db.withOrg(orgId, (tx) => tx.named('handoff.tries.told')`update work_item_run_tries set told_key = ${key} where org_id = ${tx.orgId} and run_id = ${run.id} and round = ${round} and tried_at = ${new Date(tried.at)}`, { name: 'handoff.tries.told' })
-  return told
 }

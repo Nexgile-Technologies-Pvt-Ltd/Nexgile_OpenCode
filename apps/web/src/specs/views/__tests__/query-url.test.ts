@@ -44,6 +44,28 @@ describe('the address of a view', () => {
     expect(bad.state.zoom).toBeUndefined()
   })
 
+  test('WRK-4: By phase has its group and its look by itself; only what differs from them is in the address', () => {
+    const phase = builtInState('phase')
+    expect(phase).toEqual({ view: 'phase', filters: {}, sort: [], group: 'phase', look: 'list' })
+    expect(viewSearch(phase)).toBe('?view=phase')
+    expect(readViewSearch('?view=phase')).toEqual({ state: phase, refused: [] })
+    const others: [ViewState, string][] = [
+      [{ ...phase, filters: { status: ['ready'] } }, '?view=phase&status=ready'],
+      [{ ...phase, group: 'assignee' }, '?view=phase&group=assignee'],
+      [{ ...phase, group: 'spec' }, '?view=phase&group=spec'],
+      [{ ...phase, group: null }, '?view=phase&group=none'],
+      [{ view: 'phase', filters: {}, sort: [], group: 'phase' }, '?view=phase&look=table'],
+      [{ view: 'mine', filters: { assignee: ['me'] }, sort: [], group: null, look: 'list' }, '?view=mine&assignee=me&look=list'],
+    ]
+    for (const [state, search] of others) {
+      expect(viewSearch(state)).toBe(search)
+      expect(readViewSearch(search)).toEqual({ state, refused: [] })
+    }
+    // Of other views these are nothing of their own
+    expect(readViewSearch('?view=mine&group=none&look=table').state).toEqual({ view: 'mine', filters: {}, sort: [], group: null })
+    expect(readViewSearch('?view=phase&look=cards')).toEqual({ state: phase, refused: ['look'] })
+  })
+
   test('the built-in views', () => {
     expect(builtInState('all').filters).toEqual({})
     expect(builtInState('board')).toEqual({ view: 'board', filters: {}, sort: [], group: null })

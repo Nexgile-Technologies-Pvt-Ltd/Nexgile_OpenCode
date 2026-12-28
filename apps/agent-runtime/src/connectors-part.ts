@@ -115,9 +115,24 @@ export function checkSwitches({ connections, features }: { connections: readonly
     if (place) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', ...place], message: 'is a new part of MCP servers, which is off in this area. Write "features: [mcp]" beside "connections" to switch it on', input: undefined })
     if (features.includes('connections')) continue
     if (kind === 'app') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a ready connection, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
+    const newWay = kind === 'http' ? newInHttp(settings) : null
+    if (newWay) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', ...newWay], message: 'is a new part of connections over HTTP, which is off in this area. Write "features: [connections]" beside "connections" to switch it on', input: undefined })
     if (kind !== 'sql' || BEFORE_THE_SWITCH.includes(settings.system as string)) continue
     ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', 'system'], message: 'is one of the new databases, which are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
   }
+}
+
+/** Where the settings of a system over HTTP say something that a Runtime without the switch does not do, or null (docs/agents/sign-ins.md). */
+function newInHttp(settings: JsonObject): string[] | null {
+  const field = ['client_certificate', 'ca'].find((name) => settings[name] !== undefined)
+  if (field !== undefined) return [field]
+  const signIn = settings.sign_in
+  if (typeof signIn !== 'object' || signIn === null || Array.isArray(signIn)) return null
+  const way = ['signed_token', 'aws', 'signed_body', 'soap_header'].find((name) => name in signIn)
+  if (way !== undefined) return ['sign_in', way]
+  const oauth = signIn.oauth as JsonObject | undefined
+  if (oauth?.signed !== undefined) return ['sign_in', 'oauth', 'signed']
+  return oauth?.client_in === 'certificate' ? ['sign_in', 'oauth', 'client_in'] : null
 }
 
 /** Where the settings of an MCP server say something that a Runtime without the switch does not do, or null. */

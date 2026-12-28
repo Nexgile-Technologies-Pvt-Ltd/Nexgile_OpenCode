@@ -14,7 +14,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
-const scan = (name: string) => join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures/scans', name)
+const scan = (name: string) => join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures/scans', name)
 const VIEWER = 'viewer@acme.test'
 const EDITOR = 'editor@acme.test'
 /** A file is read, or a corrected page stored, within this on the local stack. */

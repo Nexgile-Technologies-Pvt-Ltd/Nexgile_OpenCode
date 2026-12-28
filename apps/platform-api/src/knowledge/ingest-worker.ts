@@ -2,7 +2,7 @@
  * The converter of knowledge files (SAG-02 step 5), run as its own process: `bun ingest-worker.ts <content type>
  * [<characters the text may have>]` with the file's bytes on stdin; it prints one JSON object on stdout,
  * `{ markdown, report, converterVersion, pictures, filePages }` (the file's text as Markdown, its reading report and
- * `KNOWLEDGE_CONVERTER_VERSION`, reading-report.ts; the pictures in it, convert/pictures.ts; the pages of a PDF with
+ * `KNOWLEDGE_CONVERTER_VERSION`, reading-report.ts; the pictures in it, file-readers/pictures.ts; the pages of a PDF with
  * scans, file-pages.ts), and exits 0, or exits 2 with a short reason on stderr (never any of
  * the file's text).
  *
@@ -23,21 +23,21 @@
  * KNOWLEDGE_EXTRACT_TIMEOUT_MS, past KNOWLEDGE_EXTRACT_MAX_CHARS of output or above KNOWLEDGE_EXTRACT_MAX_RSS_MB,
  * and removes TMPDIR afterwards.
  *
- * The bytes of a text type are decoded by `convert/encoding.ts`; plain text and Markdown are then read as they are, a
- * CSV file by `convert/csv.ts`, a transcript of a meeting by `convert/transcript.ts` (DRD-14), and a web page or a Confluence
- * page by `convert/html.ts`, which drops scripts and styles and loads nothing. A PDF is read by `convert/pdf.ts`, a Word file by `convert/docx.ts`, a PowerPoint file by
- * `convert/pptx.ts`, a drawing by `convert/vsdx.ts` or `convert/drawio.ts`, and an Excel file by `convert/xlsx.ts`; it
+ * The bytes of a text type are decoded by `file-readers/encoding.ts`; plain text and Markdown are then read as they are, a
+ * CSV file by `file-readers/csv.ts`, a transcript of a meeting by `file-readers/transcript.ts` (DRD-14), and a web page or a Confluence
+ * page by `file-readers/html.ts`, which drops scripts and styles and loads nothing. A PDF is read by `file-readers/pdf.ts`, a Word file by `file-readers/docx.ts`, a PowerPoint file by
+ * `file-readers/pptx.ts`, a drawing by `file-readers/vsdx.ts` or `file-readers/drawio.ts`, and an Excel file by `file-readers/xlsx.ts`; it
  * and `csv.ts` cut their text to the number of characters. An old Office file becomes one of these first
- * (`convert/old-office.ts`), and a saved email is read by `convert/message.ts`. The Markdown is data for search and prompts, never rendered as
+ * (`file-readers/old-office.ts`), and a saved email is read by `file-readers/message.ts`. The Markdown is data for search and prompts, never rendered as
  * HTML.
  */
 import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { coveredExamples, findPersonalData, scanPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
-import { packFiles } from './attached-files.ts'
-import { isMessageType, isOldOfficeType, isTranscriptType } from './convert/file-types.ts'
-import type { Converted } from './convert/pictures.ts'
-import { cutText } from './convert/text-parts.ts'
-import { FileLocked } from './convert/locked.ts'
+import { KNOWLEDGE_ATTACHMENTS, packFiles } from './attached-files.ts'
+import { isMessageType, isOldOfficeType, isTranscriptType } from '@nexgile/file-readers/file-types'
+import type { Converted } from '@nexgile/file-readers/pictures'
+import { cutText } from '@nexgile/file-readers/text-parts'
+import { FileLocked } from '@nexgile/file-readers/locked'
 import { CANNOT_HIDE_EXIT, CONVERT_ERROR_EXIT, LOCKED_EXITS, NO_PICTURE_EXIT } from './converter-exits.ts'
 import type { ExtractResult, HideRequest } from './extractor.ts'
 import { answered, filed, PART_CHARS, readWhole, resultOf, type OpenFile } from './file-parts.ts'
@@ -67,8 +67,8 @@ const finderOf = (contentType: string, own: PersonalDataFinding[] | null) => (te
 /** The file open to be read part by part; one that is not cut has one part. `isMine`: its bytes are used for nothing else. */
 async function open(bytes: Uint8Array, contentType: string, maxChars: number, password: string | null = null, own: { isMine?: boolean } = {}): Promise<OpenFile> {
   const size = Math.min(PART_CHARS, maxChars)
-  if (contentType === 'application/pdf') return (await import('./convert/pdf.ts')).openPdf(bytes, password, own)
-  if (contentType === DOCX) return (await import('./convert/docx.ts')).openDocx(bytes, size)
+  if (contentType === 'application/pdf') return (await import('@nexgile/file-readers/pdf')).openPdf(bytes, password, own)
+  if (contentType === DOCX) return (await import('@nexgile/file-readers/docx')).openDocx(bytes, size)
   const converted = await read(bytes, contentType, maxChars)
   if (!isPlainText(contentType) || contentType === 'text/csv') return filed(contentType, [converted])
   // what is said of the file as a whole belongs to its first part
@@ -76,12 +76,12 @@ async function open(bytes: Uint8Array, contentType: string, maxChars: number, pa
 }
 
 /** The text of a file that is not cut, and the notes and pictures its own reader found. */
-async function read(bytes: Uint8Array, contentType: string, maxChars: number): Promise<Partial<Converted> & { markdown: string }> {
-  if (contentType === PPTX) return (await import('./convert/pptx.ts')).convertPptx(bytes)
-  if (contentType === XLSX) return (await import('./convert/xlsx.ts')).convertXlsx(bytes, { maxChars })
-  if (contentType === VSDX) return (await import('./convert/vsdx.ts')).convertVsdx(bytes)
-  if (contentType === DRAWIO) return (await import('./convert/drawio.ts')).convertDrawio((await import('./convert/encoding.ts')).decodeText(bytes, { isPage: false }).text)
-  if (isMessageType(contentType)) return (await import('./convert/message.ts')).convertMessage(bytes, contentType)
+async function read(bytes: Uint8Array, contentType: string, maxChars: number): Promise<Partial<Omit<Converted, 'notes'>> & { markdown: string; notes?: KnowledgeReadingNote[] }> {
+  if (contentType === PPTX) return (await import('@nexgile/file-readers/pptx')).convertPptx(bytes)
+  if (contentType === XLSX) return (await import('@nexgile/file-readers/xlsx')).convertXlsx(bytes, { maxChars })
+  if (contentType === VSDX) return (await import('@nexgile/file-readers/vsdx')).convertVsdx(bytes)
+  if (contentType === DRAWIO) return (await import('@nexgile/file-readers/drawio')).convertDrawio((await import('@nexgile/file-readers/encoding')).decodeText(bytes, { isPage: false }).text)
+  if (isMessageType(contentType)) return (await import('@nexgile/file-readers/message')).convertMessage(bytes, contentType, KNOWLEDGE_ATTACHMENTS)
   if ((contentType.startsWith('text/') || isTranscriptType(contentType)) && isKnowledgeContentType(contentType)) return readText(bytes, contentType, maxChars)
   throw new Error('unsupported content type')
 }
@@ -109,8 +109,8 @@ async function textOf(bytes: Uint8Array, contentType: string, maxChars: number):
 /** The file as a type the converter reads itself: an Office file with a password without it (DRD-13), an old one as one of today's (DRD-11). */
 async function readable(file: Uint8Array, contentType: string, password: string | null): Promise<{ bytes: Uint8Array; contentType: string }> {
   if (isPlainText(contentType) || isMessageType(contentType) || isTranscriptType(contentType)) return { bytes: file, contentType }
-  const bytes = (await import('./convert/office-lock.ts')).openOffice(file, password)
-  return isOldOfficeType(contentType) ? (await import('./convert/old-office.ts')).modernFile(bytes, contentType) : { bytes, contentType }
+  const bytes = (await import('@nexgile/file-readers/office-lock')).openOffice(file, password)
+  return isOldOfficeType(contentType) ? (await import('@nexgile/file-readers/old-office')).modernFile(bytes, contentType) : { bytes, contentType }
 }
 
 /** A few values of each kind, partly covered, from the file's text. */
@@ -121,11 +121,11 @@ async function examplesOf(bytes: Uint8Array, contentType: string, maxChars: numb
 
 /** A web page, a CSV file, a transcript, or text as it is. The note says when the encoding is a guess. */
 async function readText(bytes: Uint8Array, contentType: string, maxChars: number): Promise<{ markdown: string; notes: KnowledgeReadingNote[] }> {
-  const { text, guessed } = (await import('./convert/encoding.ts')).decodeText(bytes, { isPage: contentType === 'text/html' })
+  const { text, guessed } = (await import('@nexgile/file-readers/encoding')).decodeText(bytes, { isPage: contentType === 'text/html' })
   const encoding: KnowledgeReadingNote[] = guessed ? [{ code: 'encoding_guessed', count: 1, places: [guessed] }] : []
-  if (contentType === 'text/html') return withNotes(encoding, (await import('./convert/html.ts')).convertHtml(text))
-  if (contentType === 'text/csv') return withNotes(encoding, (await import('./convert/csv.ts')).convertCsv(text, { maxChars }))
-  if (isTranscriptType(contentType)) return { markdown: (await import('./convert/transcript.ts')).convertTranscript(text, contentType), notes: encoding }
+  if (contentType === 'text/html') return withNotes(encoding, (await import('@nexgile/file-readers/html')).convertHtml(text))
+  if (contentType === 'text/csv') return withNotes(encoding, (await import('@nexgile/file-readers/csv')).convertCsv(text, { maxChars }))
+  if (isTranscriptType(contentType)) return { markdown: (await import('@nexgile/file-readers/transcript')).convertTranscript(text, contentType), notes: encoding }
   return { markdown: text, notes: encoding }
 }
 
@@ -164,12 +164,12 @@ async function main(): Promise<void> {
     }
     if (process.argv[3] === 'attachments') {
       if (!isMessageType(given)) throw new Error('no message')
-      await Bun.write(Bun.stdout, packFiles(await (await import('./convert/message.ts')).attachedFiles(file, given)))
+      await Bun.write(Bun.stdout, packFiles(await (await import('@nexgile/file-readers/message')).attachedFiles(file, given, KNOWLEDGE_ATTACHMENTS)))
       return
     }
     const { bytes, contentType } = await readable(file, given, password)
     if (process.argv[3] === 'picture') {
-      const picture = await (await import('./convert/picture-bytes.ts')).pictureIn(bytes, contentType, process.argv[4] ?? '')
+      const picture = await (await import('@nexgile/file-readers/picture-bytes')).pictureIn(bytes, contentType, process.argv[4] ?? '')
       if (picture) await Bun.write(Bun.stdout, picture)
       else process.exitCode = NO_PICTURE_EXIT
       return

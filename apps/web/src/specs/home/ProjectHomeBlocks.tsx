@@ -51,11 +51,13 @@ import {
 import { DELIVERY_KEYS, todayOf } from '../demands/model'
 import { dayWords } from '../urgent/model'
 import { RECENT_SHOWN, type RecentEntry } from './recent'
+import { nextQuestion } from './use-agents-at-work'
 
 export type HomeSnapshot =
   | { status: 'loading' }
   | { status: 'error'; error: unknown }
-  | { status: 'ready'; home: ProjectHome; error: unknown | null }
+  /** `asked`: the place of its question among those of this tab (`use-agents-at-work.ts`). */
+  | { status: 'ready'; home: ProjectHome; error: unknown | null; asked: number }
 
 /** The route's answer for the person, read again with `refresh` (a failed refresh keeps the last answer and says so). */
 export function useProjectHome(orgId: string, projectId: string, client: SpecsClient): { snapshot: HomeSnapshot; refresh(): Promise<void> } {
@@ -63,9 +65,10 @@ export function useProjectHome(orgId: string, projectId: string, client: SpecsCl
   const generation = useRef(0)
   const refresh = useCallback(async () => {
     const gen = ++generation.current
+    const asked = nextQuestion()
     try {
       const home = await client.call('specs.projects.home', { params: { orgId, projectId } })
-      if (gen === generation.current) setSnapshot({ status: 'ready', home, error: null })
+      if (gen === generation.current) setSnapshot({ status: 'ready', home, error: null, asked })
     } catch (error) {
       if (gen !== generation.current) return
       setSnapshot(before => (before.status === 'ready' ? { ...before, error } : { status: 'error', error }))

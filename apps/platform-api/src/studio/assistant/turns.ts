@@ -149,10 +149,10 @@ async function promptsOf(env: AssistantEnv, turn: AssistantTurn): Promise<Pick<S
         title: project.title, description: project.description, version: project.version,
         files: (await filesOf(tx, project.id, project.version)).map(({ path }) => path),
         draft: draft && { summary: draft.summary, files: draft.files.map(([path]) => path) },
-        documents, found: found && { rules: found.rules.length, objects: found.finds.length - found.rules.length },
+        documents, found: found && { rules: found.rules.length, objects: found.finds.length - found.rules.length }, hasSystems: env.hasSystems(turn.orgId, turn.userId),
       }
       // an answer that failed before it said something is not a part of the conversation
-      const messages = (await listMessages(tx, turn.chatId)).filter(({ id, role, text, questions }) => id !== turn.messageId && (role !== 'assistant' || text !== '' || questions !== null)) satisfies PromptMessage[]
+      const messages = (await listMessages(tx, turn.chatId)).filter(({ id, role, text, questions, proposals }) => id !== turn.messageId && (role !== 'assistant' || text !== '' || questions !== null || proposals !== null)) satisfies PromptMessage[]
       const last = messages.at(-1)
       if (!last) return null
       return { prompt: assistantPrompt(about, messages), followUp: nextMessage(about, messages), promptWithoutTools: `${WITHOUT_TOOLS}${last.text}`.slice(0, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS) }

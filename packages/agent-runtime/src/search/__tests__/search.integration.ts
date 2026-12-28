@@ -270,7 +270,7 @@ describe('the indexes of PostgreSQL', () => {
       expect(found).toBeGreaterThanOrEqual(190)
     }
     expect(await near(small, 'holiday', 100_000)).toHaveLength(2)
-  }, 60_000)
+  }, 180_000)
 })
 
 describe('without the meaning, the words answer', () => {

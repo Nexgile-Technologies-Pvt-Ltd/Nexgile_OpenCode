@@ -3,8 +3,9 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import { startIn } from '@nexgile/agent-connectors/calls'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type FileBeside, type FileRefused, MOST_AS_BASE64, MOST_OF_A_FILE, MOST_WITH_A_START, USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
+import { CALLED_FOR } from '@nexgile/agent-runtime/programs'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
-import { listConnections, sha256 } from '@nexgile/agent-runtime/store'
+import { type AreaTx, listConnections, listRunWebhooks, sha256 } from '@nexgile/agent-runtime/store'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
 import { MAX_BODY } from '../http/body.ts'
@@ -57,6 +58,14 @@ const Started = z.object({
   isNew: z.boolean(),
   /** The run is written down, and begins by itself when this budget of the area has something free. */
   waitsFor: BudgetStop.optional(),
+  /** Of a request with a `webhook`: whether this run calls that address. False: the case had its run already, and another start began it. Follow the run by its events. */
+  callsWebhook: z.boolean().optional(),
+})
+/** Which address is called for one run. An administrator allows its host (docs/agents/programs.md). */
+const Webhook = z.strictObject({
+  address: z.string().min(1).max(2000),
+  /** Without it, all of them. */
+  events: z.array(z.enum(CALLED_FOR)).min(1).max(CALLED_FOR.length).optional(),
 })
 
 /** Which starts a caller may use. Null: every one. The others are open to a person by a role that the start itself names (`open_to`), never to an access key. */
@@ -85,22 +94,39 @@ interface StartFields {
   trigger?: string
   inMyName?: boolean
   trial?: boolean
+  webhook?: z.output<typeof Webhook>
 }
 
-async function startRun({ runtime, request, caller, area, params }: StartContext, { input, package: name, trigger, inMyName, trial }: StartFields, filesBeside?: readonly FileBeside[]): Promise<Response> {
+async function startRun({ runtime, request, caller, area, params }: StartContext, { input, package: name, trigger, inMyName, trial, webhook }: StartFields, filesBeside?: readonly FileBeside[]): Promise<Response> {
   if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
   if (inMyName && caller.kind !== 'person') throw new HttpError('bad_request', 'An access key has no rights of a person. Leave out "inMyName".')
   const openTo = openFor(caller, area)
   if (openTo && trial) throw new HttpError('forbidden', `A trial needs the role ${MAY_START.join(' or ')} in this area.`)
   const at = trial && (await runtime.recording?.tape.timeOf(area, { workflow: params.workflow, input: input as JsonObject }))
   if (at) runtime.recording?.clock?.goOnTo(at)
+  const called = webhook && (await calledFor(runtime, area, webhook))
   const result = await runtime.starts.start({
     areaId: area, workflow: params.workflow, package: name, trigger, input, idempotencyKey: idempotencyKey(request), headers: request.headers,
     by: { kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id }, inTheirName: inMyName || openTo !== null, isTrial: trial,
-    ...(openTo && { openTo }), seesOnlyOwn: !seesAllRuns(caller, area), ...(filesBeside && filesBeside.length > 0 && { filesBeside }),
+    ...(openTo && { openTo }), seesOnlyOwn: !seesAllRuns(caller, area), ...(filesBeside && filesBeside.length > 0 && { filesBeside }), ...(called && { alsoWrite: called.write }),
   })
   if (result.kind === 'refused') throw refusedStart(result.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchWorkflow(params.workflow) : result)
-  return Response.json(Started.parse(result), { status: result.isNew ? 201 : 200 })
+  const { runId, isNew, waitsFor } = result
+  return Response.json(Started.parse({ runId, isNew, waitsFor, ...(called && { callsWebhook: isNew || (await called.isOf(runId)) }) }), { status: isNew ? 201 : 200 })
+}
+
+/** The address that a start names, looked at before anything begins. */
+async function calledFor(runtime: Runtime, area: string, { address, events }: z.output<typeof Webhook>): Promise<{ write(tx: AreaTx, runId: string): Promise<void>; isOf(runId: string): Promise<boolean> }> {
+  const wrong = (field: string, message: string) => new HttpError('bad_request', `The request is wrong: ${field}: ${message}`, { fields: [{ field, message }] })
+  if (!hasFeature(runtime.settings, area, 'programs')) throw wrong('webhook', 'belongs to the part "programs", which this area has switched off')
+  const taken = await runtime.programs.webhooks.forRun(area, { address, events })
+  if (taken.kind === 'refused') throw wrong(taken.field ?? 'webhook', taken.message)
+  return {
+    async write(tx, runId) {
+      if (!(await taken.add(tx, runId))) throw wrong('webhook.address', 'is at a host that an administrator has just taken away')
+    },
+    isOf: async (runId) => (await runtime.store.inArea(area, (tx) => listRunWebhooks(tx, [runId]), 'starts.webhook')).some((one) => one.address === taken.address),
+  }
 }
 
 /** Of the body of an event with a file in it, as base64, and its other fields. */
@@ -297,6 +323,8 @@ export const startRoutes = [
       inMyName: z.boolean().optional(),
       /** Only in development: a case that has a run begins anew, and every kind of start will do. */
       trial: z.boolean().optional(),
+      /** The run calls this address when it waits for a person and when it is over. */
+      webhook: Webhook.optional(),
     }),
     anyText: 'the input goes into the run as it came, as that of an event does, and the key of its case is one that can be saved',
     answer: { own: '201: the run is new. 200: the case had this run already.', json: { 200: Started, 201: Started } },

@@ -88,7 +88,9 @@ export function routesText(api: OpenApi): string {
         // A query is text in the address, whatever it means
         return some.length === 0 ? null : typeOf({ type: 'object', properties: Object.fromEntries(some.map((one) => [one.name, one.schema])), required: some.filter((one) => one.required).map((one) => one.name) }, 2)
       }
-      const answers = Object.entries(responses).filter(([status]) => /^2/.test(status)).map(([status, answer]) => (answer.content ? typeOf(answer.content['application/json'].schema, 2) : status === '204' ? 'null' : 'unknown'))
+      const all = Object.entries(responses).filter(([status]) => /^2/.test(status))
+      // beside JSON it is what an answer that stays open says when nothing comes any more, and a page of the Console asks for JSON
+      const answers = all.filter(([status]) => status !== '204' || !all.some(([, { content }]) => content?.['application/json'])).map(([status, answer]) => (answer.content ? typeOf(answer.content['application/json'].schema, 2) : status === '204' ? 'null' : 'unknown'))
       const json = requestBody?.content['application/json']?.schema
       const file = requestBody && !json ? Object.keys(requestBody.content)[0]! : null
       types.push(

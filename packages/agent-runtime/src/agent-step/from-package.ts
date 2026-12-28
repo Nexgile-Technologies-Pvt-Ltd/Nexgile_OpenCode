@@ -179,7 +179,7 @@ function helperOf(agent: Agent, name: string, handsOver: readonly string[], requ
   const writes = agent.mode === 'act' && agent.tools.some((ref) => toolOf(ref).kind === 'action')
   const does = writes ? 'It can change something in a business system.' : 'It changes nothing.'
   return {
-    agentId: agent.id, name, writes, handsOver,
+    agentId: agent.id, name, title: agent.title, writes, handsOver,
     description: sentences(agent.title, agent.description, 'This is a helper: another agent, which knows only what you give it.', does),
     input: jsonSchemaOf(agent.input!), takes: agent.input!,
     requestFor: request,

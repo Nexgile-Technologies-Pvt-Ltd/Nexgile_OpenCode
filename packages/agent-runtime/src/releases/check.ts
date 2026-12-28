@@ -73,6 +73,9 @@ export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: re
   })
 }
 
+/** Whether it brings code that runs in a sealed box. The area has to allow that before such a release is installed. */
+export const bringsCode = ({ python, javascript }: AgentPackage): boolean => Object.keys(python).length + Object.keys(javascript).length > 0
+
 /**
  * The parts of the Runtime that a package uses and that an area can have switched off, by their names in the settings (`areas.<id>.features`).
  * Such a release can be installed, and is not activated before they are on. A new part adds its line here.
@@ -80,9 +83,11 @@ export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: re
 const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = {
   // its reads compare what the question means, and not only its words, or search in a knowledge base of the area
   knowledge: ({ reads, connections }) => Object.values(reads).some(isByMeaning) || Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge'),
-  connections: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app'),
+  // a ready connection, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
+  connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => ['xml', 'soap', 'answer'].some((field) => field in call)),
   // without it nobody has said which connection has a label, or how far an agent may go
   models: ({ agents }) => Object.values(agents).some((agent) => agent.model_labels !== undefined || agent.temperature !== undefined || agent.top_p !== undefined),
+  sealed_box: bringsCode,
 }
 export const featuresOf = (pkg: AgentPackage): string[] => Object.entries(NEEDS_FEATURE).flatMap(([name, needs]) => (needs(pkg) ? [name] : []))
 

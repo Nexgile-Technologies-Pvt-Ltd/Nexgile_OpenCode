@@ -381,7 +381,7 @@ test('switched off, of another project or organisation, deleted in another tab, 
   await expect(settings(page).getByText(en('specs.uploads.delete.done', { name: 'Shop' }))).toBeVisible()
   await second.locator('[data-upload-delete]').click()
   await second.getByRole('dialog').or(second.getByRole('alertdialog')).getByRole('button', { name: en('specs.uploads.delete.confirm') }).click()
-  await expect(second).toHaveURL(new RegExp(`${designPage(team, 'UPS')}$`))
+  await expect(second).toHaveURL(new RegExp(`${designPage(team, 'UPS')}\\?view=text$`))
   await second.close()
   await openShown(page, team, pathname, missing(page))
 })

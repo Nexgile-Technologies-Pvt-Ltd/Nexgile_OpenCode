@@ -15,7 +15,11 @@
  * Nothing here decides without the person: the box asks first (`ConfirmDialog`), naming the documents and suggestions.
  */
 import type { AgentChatChangedDocument, AgentChatChanges, AgentChatDocumentDecision, DecideAgentChatChangesResult, PlatformClient } from '@nexgile/platform-client'
+import { formatNumber } from '../../../format'
 import { codeOf, statusOf } from '../../../shell/errors'
+import type { Translate } from '../../editor/nodes/SpecTaskItemView'
+import { openCounts, type OpenReview } from '../../suggestions/open-review'
+import type { DecidedPart } from '../../suggestions/undo-stack'
 import type { ChatPlace } from './answer'
 import { documentPath } from './answer-changes'
 
@@ -58,9 +62,10 @@ export interface ChangesStore {
   reload(): Promise<void>
   /**
    * Decides the chat's pending suggestions in every listed document the person may decide in, or in one; never
-   * throws. "Every" is the documents the confirmation counted, not ones the chat changed since.
+   * throws. "Every" is the documents the confirmation counted, not ones the chat changed since. The answer is what the
+   * server decided; null when it decided nothing.
    */
-  decide(decision: ChangesDecision, documentId: string | null): Promise<void>
+  decide(decision: ChangesDecision, documentId: string | null): Promise<DecideAgentChatChangesResult | null>
   dismissOutcome(): void
 }
 
@@ -131,6 +136,41 @@ function documentLines(d: AgentChatDocumentDecision, title: string, decision: Ch
   return out
 }
 
+/** "3 suggestions", "1 document": the numbers a sentence names, in the page's language. */
+export function counted(t: Translate, locale: string, values: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...values }
+  if (typeof values.suggestions === 'number') out.suggestions = t('specs.agent.chat.changes.suggestionCount', { count: values.suggestions, n: formatNumber(values.suggestions, { locale }) })
+  if (typeof values.documents === 'number') out.documents = t('specs.agent.chat.changes.documentCount', { count: values.documents, n: formatNumber(values.documents, { locale }) })
+  if (typeof values.count === 'number') out.n = formatNumber(values.count, { locale })
+  return out
+}
+
+export function say(line: ChangesLine, t: Translate, locale: string): string {
+  return t(line.key, counted(t, locale, line.values))
+}
+
+export const outcomeWords = (outcome: ChangesOutcome, t: Translate, locale: string): string[] => [outcome.summary, ...outcome.lines].map((line) => say(line, t, locale))
+
+/** LIV-5: what a decision did in each document, for Undo. */
+export function decidedParts(result: DecideAgentChatChangesResult, documents: readonly AgentChatChangedDocument[], of: { name(d: AgentChatChangedDocument): string; href(d: AgentChatChangedDocument): string | null }): DecidedPart[] {
+  return result.documents.flatMap(({ documentId, decided }) => {
+    const d = documents.find((x) => x.documentId === documentId)
+    return d && decided.length > 0 ? [{ documentId, name: of.name(d), href: of.href(d), id: decided[0]!, count: decided.length }] : []
+  })
+}
+
+/** LIV-5: the same changes with what waits in the open document as its text says it, which is ahead of the server's answer. */
+export function withOpenDocument(changes: AgentChatChanges, open: OpenReview | null): AgentChatChanges {
+  if (!open) return changes
+  return {
+    ...changes,
+    documents: changes.documents.map((d) => {
+      const counts = openCounts(open, d.documentId, changes.chatId)
+      return counts ? { ...d, ...counts, suggestions: { ...d.suggestions, pending: counts.adds + counts.takes } } : d
+    }),
+  }
+}
+
 /** The chat is gone (deleted meanwhile, in another tab), or was never this person's: 404. */
 export function chatGone(error: unknown): boolean {
   return statusOf(error) === 404 || codeOf(error) === 'not_found'
@@ -171,22 +211,24 @@ export function createChangesStore(client: ChangesClient, target: ChangesTarget)
     }
   }
 
-  async function decide(decision: ChangesDecision, documentId: string | null): Promise<void> {
-    if (state.deciding) return
+  async function decide(decision: ChangesDecision, documentId: string | null): Promise<DecideAgentChatChangesResult | null> {
+    if (state.deciding) return null
     const changes = state.changes
     const documents = changes?.documents ?? []
     // the documents the dialog counted: an approved one or one with nothing pending is not asked again
     const documentIds = documentId ? [documentId] : changes ? documents.filter((d) => decidable(changes, d)).map((d) => d.documentId) : []
-    if (documentIds.length === 0) return
+    if (documentIds.length === 0) return null
+    let result: DecideAgentChatChangesResult | null = null
     set({ deciding: { decision, documentId }, outcome: null })
     try {
-      const result = await client.call('specs.agentChats.decideChanges', { params, body: { decision, documentIds } })
+      result = await client.call('specs.agentChats.decideChanges', { params, body: { decision, documentIds } })
       set({ deciding: null, outcome: outcomeOf(result, documents) })
     } catch (error) {
       const key = chatGone(error) ? 'specs.agent.chat.changes.outcome.chatGone' : 'specs.agent.chat.changes.outcome.requestFailed'
       set({ deciding: null, outcome: { decision, summary: { key, values: {} }, lines: [] } })
     }
     await reload()
+    return result
   }
 
   return {

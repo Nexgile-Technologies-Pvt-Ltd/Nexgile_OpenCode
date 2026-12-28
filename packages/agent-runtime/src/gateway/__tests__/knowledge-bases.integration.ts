@@ -70,8 +70,8 @@ function use(connection: Partial<Connection>, by: Read['use'] = 'decide'): void 
   w.restart()
 }
 /** A run that begins now. */
-async function run(startedBy?: string): Promise<RunScope> {
-  const made = await w.newRun(startedBy)
+async function run(of?: 'workflow'): Promise<RunScope> {
+  const made = await w.newRun('sam', of)
   await w.people.sql`update runs set created_at = ${w.people.clock.now()}, started_at = ${w.people.clock.now()} where id = ${made.runId}`
   return made
 }
@@ -265,13 +265,13 @@ describe('A decision', () => {
     await make({ needsApproval: true })
     await put({ key: 'limits', text: 'A lantern comes back within 30 days.' })
     await bases.approve('finance', CORA, base, 1, { until: '2030-12-31', note: null })
-    scope = await run()
+    scope = await run('workflow')
     const first = receiptOf(await decide())
     // a newer version does not disturb the work that has begun
     await put({ key: 'limits', text: 'A lantern comes back within 14 days.' })
     await bases.approve('finance', CORA, base, 2, { until: '2030-12-31', note: null })
     expect(codeOf(await book(scope, first))).toBe('done')
-    const next = await run()
+    const next = await run('workflow')
     const second = receiptOf(await decide('lantern', { in: next }))
     await bases.withdraw('finance', CORA, base, 'Wrong')
     const writes = w.finance.writes.length
@@ -283,8 +283,8 @@ describe('A decision', () => {
 })
 
 describe('A draft that somebody tries', () => {
-  const tried = async () => {
-    const made = await run()
+  const tried = async (of?: 'workflow') => {
+    const made = await run(of)
     await w.people.sql`update cases set is_try = true where id = ${made.caseId}`
     return made
   }
@@ -306,7 +306,7 @@ describe('A draft that somebody tries', () => {
     use({ access: 'itself', test_documents: ['example'] })
     await make()
     await put({ key: 'limits', text: 'A lantern comes back within 30 days.' })
-    scope = await tried()
+    scope = await tried('workflow')
     for (const result of [await ask(), await decide()]) {
       expect(textsOf(result)[0]).toContain('5 days')
       expect(JSON.stringify(result)).not.toContain('30 days')

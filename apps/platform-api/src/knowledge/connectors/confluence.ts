@@ -7,7 +7,7 @@
 import type { Db } from '@nexgile/db'
 import { systemOf } from '../../specs/publishing/store.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
-import { linkedPages, withPageAddresses } from '../convert/confluence-pages.ts'
+import { linkedPages, withPageAddresses } from './confluence-pages.ts'
 import { confluenceLabelCounts, countingOf } from '../labels/found.ts'
 import { openSourceConnection } from './connection-reader.ts'
 import { ConfluenceReader, type ConfluenceKind } from './confluence-reader.ts'

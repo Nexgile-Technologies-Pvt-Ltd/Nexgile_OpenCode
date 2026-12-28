@@ -20,11 +20,11 @@ import { TreeFilterFields, TreeHead, type TreeAdd } from '../contents/TreeHead'
 import { openRow, TreeRows, type TreeDrop } from '../contents/TreeRows'
 import { InFrame } from '../editor/DocumentFrame'
 import { knowledgeProblem } from './model'
+import { openAtStart, useOpenRows } from './open-rows'
 import { connectedSources } from './sources-model'
 import { knowledgeLook, NEEDS } from './tree-look'
-import { arrowMove, canMove, dropMove, flatRows, folderAt, fileKey, folderKey, folderOf, knowledgeRows, OURS, type KnowledgeRow, type MovePlan, type MoveRefusal, type OpenRow, type TreeSource } from './tree-model'
+import { arrowMove, canMove, dropMove, flatRows, folderAt, fileKey, folderKey, folderOf, knowledgeRows, levelKey, OURS, type KnowledgeRow, type MovePlan, type MoveRefusal, type OpenRow, type TreeSource } from './tree-model'
 import type { KnowledgeTreeData, KnowledgeTreeStore } from './tree-store'
-import { useOpenRows } from './use-knowledge-tree'
 import type { FoundFiles, KnowledgeOnly } from './use-found-files'
 
 export interface KnowledgeFilter {
@@ -89,7 +89,9 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
   const isList = isFlat || isFiltered
 
   // ── the rows ────────────────────────────────────────────────────────────────
-  const { isOpen, toggle } = useOpenRows(place.projectId, open)
+  const top = data.levels.get(levelKey(OURS, null))
+  const atStart = data.state === 'ready' && top ? openAtStart(data.folders, top.nextCursor === null ? top.items.filter((item) => item.fileId !== null).length : Infinity) : null
+  const { isOpen, toggle } = useOpenRows(place.projectId, open, atStart)
   const sources = useMemo((): TreeSource[] => {
     if (!data.sources) return []
     return [...connectedSources(data.sources.sources).map((source) => ({ source, isShared: false }) as const), ...data.sources.shared.map((source) => ({ source, isShared: true }) as const)]

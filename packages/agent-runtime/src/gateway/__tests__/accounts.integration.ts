@@ -100,7 +100,7 @@ describe('an agent without the right to a connection', () => {
 
   test('is also a workflow whose step calls the system itself', async () => {
     await take({ kind: 'workflow', package: 'refunds', id: 'refund' })
-    expect(await w.gateway.act(book(scope, { agentId: null }))).toMatchObject({ kind: 'refused', code: 'no_access' })
+    expect(await w.gateway.act(book(await w.newRun('sam', 'workflow'), { agentId: null }))).toMatchObject({ kind: 'refused', code: 'no_access' })
     expect(w.finance.writes).toEqual([])
   })
 
@@ -148,7 +148,7 @@ describe('in an area for tests', () => {
     await connect('ledgerly-reports')
     w.finance.next = ['loses_answer', 'books']
     expect(codeOf(await w.gateway.act(book(scope)))).toBe('done')
-    expect(codeOf(await w.gateway.act(book(scope, { agentId: null })))).toBe('done')
+    expect(codeOf(await w.gateway.act(book(await w.newRun('sam', 'workflow'), { agentId: null })))).toBe('done')
     expect(called().writes).toEqual(['ledgerly', 'ledgerly'])
     expect(new Set(called().reads)).toEqual(new Set(['ledgerly-reports']))
   })
@@ -189,6 +189,7 @@ describe('the account', () => {
   })
 
   test('reads with it, and what an agent has seen can be read again by the workflow that acts on it', async () => {
+    scope = await w.newRun('sam', 'workflow')
     await give(AGENT, { ledgerly: 'ledgerly-of-agent' })
     w.finance.invoices.set('inv-seen', { invoiceId: 'inv-seen', amount: '20.00' })
     const seen = await w.gateway.act(invoice({ input: { invoiceId: 'inv-seen' } }))

@@ -5,7 +5,7 @@ import type { Clock, RunScope } from '../contracts/index.ts'
 import { readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import { addTalkEvents, holdTurnOfRun, isAway, listTalkEvents, type NewTalkEvent, type Store, takeWriting } from '../store/index.ts'
 import { eventsBetween, shownOf } from './shown.ts'
-import { TalkTexts } from './texts.ts'
+import { type KeptAnswer, TalkTexts } from './texts.ts'
 
 export interface AnswerReaderOptions {
   store: Store
@@ -20,7 +20,7 @@ const TRIES_MS = [500, 1_000, 2_000, 4_000, 8_000, 16_000]
 export interface Writing {
   writer: string
   caseKey: Uint8Array
-  shown: ChatAnswer
+  shown: KeptAnswer
 }
 
 /** Makes this one the only one that writes the answer. Null: nobody wants it any more, or nobody can read it. `answered`: it is there. */
@@ -89,13 +89,14 @@ export class StoredAnswerReader implements AnswerReader {
   async tell({ type, key: call, ...about }: LiveEvent): Promise<void> {
     const { store, clock } = this.options
     const { areaId, runId } = this.scope
-    const key = `${type}${'state' in about && type === 'approval' ? ` ${about.id} ${about.state}` : ''} ${call}`
+    const key = `${type}${'state' in about && (type === 'approval' || type === 'question') ? ` ${about.id} ${about.state}` : ''} ${call}`
     if (this.told.has(key) || this.enough.aborted) return
-    const event = { type, key, facts: { call, ...about } } as NewTalkEvent
     const done = await this.whenThere(() => store.inArea(areaId, async (tx) => {
       const held = await holdTurnOfRun(tx, runId)
       if (!held || held.isNotWanted) return 'not_wanted'
-      if (!held.isAnswered) await addTalkEvents(tx, held, [event], clock.now())
+      // whoever goes on after a person has decided says how far the conversation has come in between
+      const goesOn = 'state' in about && about.state === 'over' ? { after: held.last } : {}
+      if (!held.isAnswered) await addTalkEvents(tx, held, [{ type, key, facts: { call, ...about, ...goesOn } } as NewTalkEvent], clock.now())
       return 'told'
     }, 'conversations.tell'))
     if (done === 'not_wanted') this.stop()

@@ -517,6 +517,7 @@ describe('the list of findings with their changes', () => {
         onOpen: () => {},
         onReply: () => {},
         onNotAProblem: async () => null,
+        onAsk: () => {},
       }),
     )
   }

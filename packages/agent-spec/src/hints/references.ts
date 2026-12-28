@@ -120,6 +120,7 @@ export function around(here: Here, path: ProblemPath): Around | null {
 }
 
 function kindsFor(place: Place): Around['kinds'] {
+  if (place.form === 'xml') return null
   if (place.form === 'value') return place.kinds ?? null
   if (place.result.length === 0 || place.result.includes('boolean')) return null
   // A text can hold an amount, but nobody knows whether this one does

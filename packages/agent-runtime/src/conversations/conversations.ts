@@ -20,18 +20,20 @@ import { addAreaEvent, CaseIsOpen, cleanUp, deletePersonalData, readCaseKey } fr
 import { sizeOfPrivate } from '../record/private-part.ts'
 import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
-  addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, countTurns, emptyConversation, endConversation, findBegun, foldTurn, forgetHiddenValues, getConversation, getTurn,
-  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isNothingLeft, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTurnApprovals, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
+  addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, countTurns, emptyConversation, endConversation, findBegun, findTurnTool, foldTurn, forgetHiddenValues, getConversation, getTurn,
+  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isNothingLeft, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
   renameConversation, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, type TalkEventRow, type TurnRow,
 } from '../store/index.ts'
 import { checkedStart } from '../triggers/checked-start.ts'
 import { headersOfStart, hiddenHeader, isEmpty, type PassedOn } from '../triggers/passed-on.ts'
 import { runStart } from '../triggers/starts.ts'
 import { digestOf, type Handed, handedIn, placesOf, saidFiles } from './handed.ts'
+import { approvalPart, askedOfTurns, questionPart } from './asked.ts'
 import { Eyes, wordsOf } from './eyes.ts'
 import { problemOfAnswer, STOPPED } from './sentences.ts'
 import { shownOf } from './shown.ts'
 import { mayTryAgain, stateOf } from './states.ts'
+import { NO_STEPS, toolParts } from './steps.ts'
 import { type SaidFile, type SaidText, TalkTexts } from './texts.ts'
 import { deleteOldMessages, deleteOldSummaries } from './old-messages.ts'
 import { Summaries, TOO_LONG } from './summaries.ts'
@@ -39,7 +41,7 @@ import { refused } from './talking.ts'
 import { titleOf } from './title.ts'
 import {
   type AnswerState, type BeginRequest, type ConversationsOptions, type ConversationView, LONGEST_TITLE, type MessagePart, type MessagesPage, type MessagesView, type MessageTaken, type MessageView, MOST_CHARACTERS, type SendRequest,
-  type SummaryView, type TalkAgentView, type Talker, type TalkRefused, type TalkRequest, type TextReader, type WholeConversation, type WholeSummaryView,
+  type SummaryView, type TalkAgentView, type Talker, type TalkRefused, type TalkRequest, type TextReader, type UsedInTalk, type WholeConversation, type WholeSummaryView,
 } from './types.ts'
 
 const DAY_MS = 86_400_000
@@ -268,7 +270,7 @@ export class Conversations {
 
   /** The names of files are words of the person too. What stands in a file is checked when the agent reads it. `by`: it is a message, and not the name that somebody gives to a conversation. */
   private async check(areaId: string, caseId: string, said: string, { files = [], by, passOn = {} }: { files?: readonly SaidFile[]; by?: { person: string; agent: string }; passOn?: PassedOn } = {}): Promise<Checked | { refusal: TalkRefused; found: boolean }> {
-    const { value, ...note } = await this.options.content.check({ areaId, caseId, place: 'input', value: files.length === 0 ? said : { text: said, files: files.map(({ name }) => name) } })
+    const { value, ...note } = await this.options.content.check({ areaId, caseId, place: 'input', value: files.length === 0 ? said : { text: said, files: files.map(({ name }) => name) }, ...(by && { about: { agent: by.agent } }) })
     const hides = note.found.length > 0
     const harms = (note.harms ?? []).filter(({ rule }) => rule === 'refuse')
     if (harms.length > 0) {
@@ -372,7 +374,7 @@ export class Conversations {
       const { row, events, key } = await store.inArea(areaId, async (tx) => ({ row: await getTurn(tx, conversationId, { number: turn }), events: await listTalkEvents(tx, conversationId, { turn, limit: null }), key: await readCaseKey(keys, tx, { areaId, caseId }) }), 'conversations.shown')
       if (!row) continue
       const shown = row.answered === null && key ? await shownOf(this.texts, place, key, row.shown, events) : null
-      const closed = shown && shown.text !== '' ? await this.texts.closeShown(place, key!, shown) : null
+      const closed = shown && (shown.text !== '' || shown.steps) ? await this.texts.closeShown(place, key!, shown) : null
       await store.inArea(areaId, async (tx) => {
         const held = await holdTurnOfRun(tx, runId)
         // the person let it be tried again a moment ago
@@ -466,6 +468,19 @@ export class Conversations {
     return message?.role === 'agent' ? { message, isForAll: !found.turn.isInTheirName } : null
   }
 
+  /** What an answer of this person's conversation has read or done under this number. The caller asks what they may see of it. Null: there is none. */
+  async tool(areaId: string, personId: string, id: string, tool: string): Promise<UsedInTalk | null> {
+    const { store, keys } = this.options
+    const { row, used, key } = await store.inArea(areaId, async (tx) => {
+      const found = await getConversation(tx, id)
+      const own = found && isOf(found, personId) ? found : null
+      return { row: own, used: own && (await findTurnTool(tx, id, tool)), key: own && (await readCaseKey(keys, tx, { areaId, caseId: own.caseId })) }
+    }, 'conversations.tool')
+    if (!row || !used) return null
+    const eyes = this.eyesOf(row, key, areaId)
+    return { ...used, read: (text) => eyes.read(text) }
+  }
+
   /** All of it, for a file that the person takes along. */
   async whole(areaId: string, personId: string, id: string): Promise<WholeConversation | null> {
     const conversation = await this.get(areaId, personId, id)
@@ -500,14 +515,14 @@ export class Conversations {
   private async read(areaId: string, row: ConversationRow, page: MessagesPage, isOwn: boolean): Promise<MessagesView> {
     const { store, keys, releases } = this.options
     const { caseId } = row
-    const { key, turns, tools, approvals, events, came, summary, there } = await store.inArea(areaId, async (tx) => {
+    const { key, turns, tools, asked, events, came, summary, there } = await store.inArea(areaId, async (tx) => {
       // first how far the events are: what comes while this reads, the window hears once more
       const [standing] = await standingsOfTalks(tx, [row.id])
       const found = await listTurns(tx, row.id, page)
       const runIds = found.map(({ runId }) => runId)
       const pieces: TalkEventRow[] = []
       for (const { number, answered } of found) if (answered === null) pieces.push(...(await listTalkEvents(tx, row.id, { turn: number, upTo: standing?.events ?? 0, limit: null })))
-      return { key: await readCaseKey(keys, tx, { areaId, caseId }), turns: found, tools: await listTurnTools(tx, runIds), approvals: await listTurnApprovals(tx, runIds), events: standing?.events ?? 0, came: pieces, summary: await this.summaries.newest(tx, row.id), there: await countTurns(tx, row.id) }
+      return { key: await readCaseKey(keys, tx, { areaId, caseId }), turns: found, tools: await listTurnTools(tx, runIds), asked: await askedOfTurns(tx, runIds, isOwn ? row.personId : null), events: standing?.events ?? 0, came: pieces, summary: await this.summaries.newest(tx, row.id), there: await countTurns(tx, row.id) }
     }, 'conversations.messages')
     const eyes = this.eyesOf(row, key, areaId)
     const timeZone = turns.some((turn) => turn.waitsForBudget) ? (await this.options.budgets?.ready(areaId))?.timeZone : undefined
@@ -520,15 +535,24 @@ export class Conversations {
       const partsOf = async ({ text, files = [] }: SaidText): Promise<MessagePart[]> => [...(text === '' && files.length > 0 ? [] : [await textOf(text)]), ...(await Promise.all(files.map(async (file): Promise<MessagePart> => ({ kind: 'file', ...file, name: await shown(file.name) }))))]
       messages.push({ number: turn.number * 2 - 1, turn: turn.number, role: 'person', at: turn.saidAt, isReadable: said !== null, parts: said ? await partsOf(said) : [] })
       const state = stateOf(turn)
+      const written = answer && (turn.answered || answer.text !== '') ? { text: isOwn ? await eyes.read(answer.text) : answer.text, sources: answer.sources } : null
+      const steps = answer?.steps ?? NO_STEPS
+      const did = [
+        ...toolParts(steps, tools.filter(({ runId }) => runId === turn.runId), ({ kind, id }) => (kind === 'read' ? pkg?.reads[id] : kind === 'action' ? pkg?.actions[id] : undefined)?.title ?? id, turn.endedAt !== null || state === 'stopped' || state === 'answered')
+          .map((part) => ({ kind: 'tool' as const, ...part })),
+        ...asked.approvals.filter(({ runId }) => runId === turn.runId).map((one) => ({ kind: 'approval' as const, ...approvalPart(one, asked, pkg) })),
+        ...asked.questions.filter(({ runId }) => runId === turn.runId).map((one) => ({ kind: 'question' as const, ...questionPart(one, asked) })),
+      ].sort((a, b) => a.at.getTime() - b.at.getTime())
       messages.push({
         number: turn.number * 2, turn: turn.number, role: 'agent', at: turn.answeredAt ?? turn.endedAt ?? turn.saidAt, isReadable: turn.answered === null || answer !== null, state,
         problem: state === 'failed' ? problemOfAnswer(turn.errorCode) : null, canTryAgain: isOwn && mayTryAgain(turn, row),
         waitsFor: turn.waitsForBudget && timeZone !== undefined ? toldOf(turn.waitsForBudget as unknown as BudgetStop, { timeZone, does: 'waits', isTheirs: isOwn }) : null,
         release: { version: turn.releaseVersion, digest: turn.releaseDigest }, isNewer: turn.isNewer, tokens: turn.tokens, costUsd: turn.costUsd, runId: turn.runId,
+        // what the person reads can be shorter or longer than what is kept: a sign stands for a name
+        later: await Promise.all(steps.later.map(async ({ from, after }) => ({ from: isOwn ? (await eyes.read(answer!.text.slice(0, from))).length : from, after }))),
         parts: [
-          ...tools.filter(({ runId }) => runId === turn.runId).map(({ id, tool, state: toolState, at }): MessagePart => ({ kind: 'tool', id, tool, title: (tool.kind === 'read' ? pkg?.reads[tool.id] : pkg?.actions[tool.id])?.title ?? tool.id, state: toolState, at })),
-          ...approvals.filter(({ runId }) => runId === turn.runId).map(({ id, action, role, state: approvalState, at, until }): MessagePart => ({ kind: 'approval', id, action, title: action === null ? null : (pkg?.actions[action]?.title ?? action), role, state: approvalState, at, until })),
-          ...(answer && (turn.answered || answer.text !== '') ? [{ kind: 'text' as const, text: isOwn ? await eyes.read(answer.text) : answer.text }, ...(await Promise.all(answer.sources.map(async (source): Promise<MessagePart> => ({ kind: 'source', ...source, title: isOwn ? await eyes.read(source.title) : source.title }))))] : []),
+          ...did,
+          ...(written ? [{ kind: 'text' as const, text: written.text }, ...(await Promise.all(written.sources.map(async (source): Promise<MessagePart> => ({ kind: 'source', ...source, title: isOwn ? await eyes.read(source.title) : source.title }))))] : []),
         ],
       })
     }

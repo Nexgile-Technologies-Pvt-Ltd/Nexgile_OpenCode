@@ -1536,6 +1536,144 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 
 <!-- end -->
 
+## Scripts
+
+A [script](scripts.md) is read before the release, and never run by the check. It runs in a sealed box, and finds there only what
+[the guide of the box](sealed-box.md) lists. A mistake in the program itself, such as a wrong sum, shows only when somebody tries the step.
+
+<!-- codes: scripts -->
+
+### SCRIPT_UNREADABLE
+
+A script is not written as its language wants it. Every run would fail at this step, before the first line of the script.
+
+`scripts/days-late.py`, where `-` is wrong and `+` is right:
+
+```diff
+ came = date.fromisoformat(input["came"])
+-days = max((came - due.days, 0)
++days = max((came - due).days, 0)
+ # Half a percent of the value for each day, as the contract says it.
+```
+
+- **The check says:** This is no Python: The bracket "(" is not closed.
+- **Repair:** Correct it in line 8 of scripts/days-late.py.
+
+### SCRIPT_WITHOUT_RUN
+
+A script has no function "run" that takes the input and gives a result. The step would have nothing to call, or no result for the steps after it.
+
+`scripts/days-late.py`, where `-` is wrong and `+` is right:
+
+```diff
+-def days_late(input):
++def run(input):
+     due = date.fromisoformat(input["due"])
+```
+
+- **The check says:** The script has no function "run". The step calls it with the input and takes what it gives back.
+- **Repair:** Write "def run(input):" into scripts/days-late.py, with "return {"days": days}" at its end.
+
+### SCRIPT_WRONG_RESULT
+
+A result that stands in a script does not fit the output of its step. The step would fail each time that the script takes this way.
+
+`scripts/days-late.py`, where `-` is wrong and `+` is right:
+
+```diff
+ claim = Decimal(input["value"]) * days * Decimal("0.005")
+-return {"days": days}
++return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
+```
+
+- **The check says:** The field "claim" is missing in this result, and the output of the step "days-late" of workflows/late-delivery.yaml needs it.
+- **Repair:** Add "claim" to the result in line 11 of scripts/days-late.py, or take it out of "required" in the step "days-late" of workflows/late-delivery.yaml.
+
+### SCRIPT_RESULT_LEFT_OUT
+
+**A warning.** A script gives a field that the output of its step does not name. The field is left out, and no later step ever sees it.
+
+`scripts/days-late.py`, where `-` is wrong and `+` is right:
+
+```diff
+ claim = Decimal(input["value"]) * days * Decimal("0.005")
+-return {"days": days, "reason": "late", "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
++return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
+```
+
+- **The check says:** The output of the step "days-late" of workflows/late-delivery.yaml has no field "reason", so no later step sees it.
+- **Repair:** Add the field to "output" of the step "days-late" of workflows/late-delivery.yaml, or take it out in line 11 of scripts/days-late.py.
+
+### SCRIPT_UNKNOWN_FIELD
+
+A script takes a field from its input that the step does not give it. The field is never there, so the script fails or works with nothing.
+
+`scripts/days-late.py`, where `-` is wrong and `+` is right:
+
+```diff
+ def run(input):
+-    due = date.fromisoformat(input["due_date"])
++    due = date.fromisoformat(input["due"])
+     came = date.fromisoformat(input["came"])
+```
+
+- **The check says:** The input of the step "days-late" of workflows/late-delivery.yaml has no field "due_date".
+- **Repair:** Add the field to "input" of the step "days-late" of workflows/late-delivery.yaml, or take it out in line 6 of scripts/days-late.py.
+
+### SCRIPT_NOT_IN_BOX
+
+A script takes a package or a file that is not in the sealed box. Nothing can be installed in a box, so every run would fail at this step.
+
+`scripts/days-late.py`, where `-` is wrong and `+` is right:
+
+```diff
+ from decimal import Decimal, ROUND_HALF_UP
+-import workalendar
+```
+
+- **The check says:** There is no "workalendar" in the sealed box.
+- **Repair:** Take it out in line 3 of scripts/days-late.py, and use what Python and the packages of the box bring, such as pandas. Or let a worker of your own do it, with a step of the kind "code".
+
+### SCRIPT_NEEDS_NETWORK
+
+**A warning.** A script takes something that speaks over the network. A sealed box has no network. The script fails as soon as it uses it.
+
+`scripts/supplier-record.js`, where `-` is wrong and `+` is right:
+
+```diff
+-import { get } from 'node:https'
+-
+ const DAY = 24 * 60 * 60 * 1000
+```
+
+- **The check says:** The script takes "node:https", and that needs a network. A sealed box has none.
+- **Repair:** Take it out in line 1 of scripts/supplier-record.js, and let a read of a connection get the data before this step. Or let a worker of your own do it, with a step of the kind "code".
+
+### SCRIPT_UNUSED
+
+**A warning.** No step uses a script. A second person has to read every script before a release, and this one for nothing.
+
+`scripts/old.py`, where `-` is wrong and `+` is right:
+
+```diff
+-from datetime import date
+-from decimal import Decimal, ROUND_HALF_UP
+-
+-
+-def run(input):
+-    due = date.fromisoformat(input["due"])
+-    came = date.fromisoformat(input["came"])
+-    days = max((came - due).days, 0)
+-    # Half a percent of the value for each day, as the contract says it.
+-    claim = Decimal(input["value"]) * days * Decimal("0.005")
+-    return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
+```
+
+- **The check says:** No step uses the script "old".
+- **Repair:** Take the file scripts/old.py away, or name it in a step of the kind "script".
+
+<!-- end -->
+
 ## Emails, and answers from outside
 
 An email [in your own words](outside-answers.md#an-email-in-your-own-words) can hold days, whole numbers, choices and the number of a thing. An amount,

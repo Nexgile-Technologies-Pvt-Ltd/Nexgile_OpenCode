@@ -28,7 +28,7 @@ const VIEWER = 'viewer@acme.test'
 const REPOSITORY = join(import.meta.dirname, '../../../..')
 const HAS_MODELS = existsSync(join(REPOSITORY, 'infra/.data/models/parakeet-tdt-0.6b-v3'))
 const MEETING = readFileSync(join(REPOSITORY, 'apps/platform-api/src/knowledge/recordings/__tests__/fixtures/meeting.mp3'))
-const TEAMS = readFileSync(join(REPOSITORY, 'apps/platform-api/src/knowledge/__tests__/fixtures/teams.vtt'))
+const TEAMS = readFileSync(join(REPOSITORY, 'packages/file-readers/src/__tests__/fixtures/teams.vtt'))
 /** Half a minute is written down within this: the models start first. */
 const WRITTEN_MS = 180_000
 const FLAG = 'specs.knowledge_recordings'

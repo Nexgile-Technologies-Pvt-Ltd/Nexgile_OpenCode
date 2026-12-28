@@ -524,8 +524,8 @@ export const SPEC_AGENT_CHAT_OPEN_TOOL = 'open_repository';
 /** RPO-10: the tools that open and compare the code of the project's releases. They change nothing either. */
 export const SPEC_AGENT_CHAT_RELEASE_TOOLS = ['open_code_release', 'compare_code_releases'] as const;
 
-/** STU-3: the tool with which Studio's assistant puts files into its draft. Its other tools read, and no answer of Specs has any of them. */
-export const STUDIO_ASSISTANT_PROPOSE_TOOL = 'propose_package_change';
+/** The tools with which Studio's assistant puts files into its draft (STU-3) and systems on a card (CNX-12). Its other tools read, and no answer of Specs has any of them. */
+export const STUDIO_ASSISTANT_PROPOSE_TOOLS = ['propose_package_change', 'propose_systems'] as const;
 
 /**
  * The MCP tools a chat's session may call, as `permissions.json` `allowedMcpPatterns` of its source (scoped by the
@@ -540,5 +540,5 @@ export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = [
   `(?<=__)${SPEC_AGENT_CHAT_REPORT_TOOL}$`,
   `(?<=__)${SPEC_AGENT_CHAT_OPEN_TOOL}$`,
   ...SPEC_AGENT_CHAT_RELEASE_TOOLS.map((name) => `(?<=__)${name}$`),
-  `(?<=__)${STUDIO_ASSISTANT_PROPOSE_TOOL}$`,
+  ...STUDIO_ASSISTANT_PROPOSE_TOOLS.map((name) => `(?<=__)${name}$`),
 ];

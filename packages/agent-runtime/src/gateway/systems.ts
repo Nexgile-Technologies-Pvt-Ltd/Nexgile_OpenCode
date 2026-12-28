@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskedBack, type ContentAnswer, type FoundDocument, type FoundWrite, type Json, type JsonObject, NotNow, type RunScope, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskedBack, type ContentAbout, type ContentAnswer, type FoundDocument, type FoundWrite, type Json, type JsonObject, NotNow, type RunScope, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome } from '../contracts/index.ts'
 import { NoRoom } from '../engine/large.ts'
 import { type Evidence, untilItAnswers } from '../ledger/index.ts'
 import { SETTINGS_AWAY } from '../connectors/failure.ts'
@@ -41,6 +41,8 @@ export interface Asking {
   onlyForTests: boolean
   /** `RunFacts.passOn` */
   passOn?: ToolCall['passOn'] | null
+  /** For the checks of what the system gives back. */
+  about?: ContentAbout
   signal: AbortSignal
   note(answer: ContentAnswer): Promise<void>
   /** Only of the call itself, and of no check beside it. */
@@ -242,8 +244,8 @@ export class Systems {
     return typeof shown?.value === 'string' ? shown.value : 'The words of the system are left out.'
   }
 
-  private async shown({ scope, signal, note }: Asking, value: Json): Promise<{ value: Json } | null> {
-    const answer = await this.parts.content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value }, signal)
+  private async shown({ scope, about, signal, note }: Asking, value: Json): Promise<{ value: Json } | null> {
+    const answer = await this.parts.content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value, about }, signal)
     await note(answer)
     return answer.verdict === 'refuse' ? null : { value: answer.value }
   }

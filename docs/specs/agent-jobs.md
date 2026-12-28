@@ -403,6 +403,10 @@ name the items and themes it was given; anything else in its answer is dropped a
   ([comments.md](comments.md#go-through-them-one-question-at-a-time)). It reads the document, up to 50 of its open findings with what
   people wrote under them, and with the Specs tools what it needs of the project. It writes a question with two or three answers for each
   finding, and changes nothing: an answer becomes a suggestion when a person takes it. These routes answer its counts only.
+- Nor is `comment_checks` (RVW-6): **Ask agent** on a comment, `@agent` and **Look at all comments** start it
+  ([comments.md](comments.md#ask-the-agent)). It reads the document, up to 20 of its open comments with their replies, and with the Specs tools and the
+  repositories what it needs of the project. It answers in each thread whether the comment is right, and changes nothing in the text. More
+  than one can run on a document at once. These routes answer its counts only.
 - `compare_features` (RPO-16) is started on the page of a comparison ([compare-systems.md](compare-systems.md#the-table)). It reads the rules of
   features in two or three projects and nothing else, and has no tools and no repository. It is a job of one project whose
   documents the person may edit, the first of them that has a working AI connection.

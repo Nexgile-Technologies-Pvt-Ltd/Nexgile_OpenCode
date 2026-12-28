@@ -65,3 +65,7 @@ Each route of Studio says in `packages/platform-client/src/schemas/studio*.ts` w
 start with it. `apps/platform-api/src/studio/programs/__tests__/every-route.integration.ts` asks every route with every right, so it needs nothing new, but a
 route for people only has to be added to the list there and to the table above. A route that a program reaches takes `idempotency: 'supported'` when it makes
 something, and its handler takes the person from `actorOf(ctx)`, never from the principal, so that the record names the token.
+
+A route that a program reaches also has one sentence in `STUDIO_ROUTE_WORDS` (`apps/platform-api/src/studio/programs/words.ts`), which the OpenAPI file
+shows beside an example made from its schemas. `bun test apps/platform-api/src/http` names a route without one. Then write the file again:
+`cd apps/platform-api && bun scripts/openapi.ts`.

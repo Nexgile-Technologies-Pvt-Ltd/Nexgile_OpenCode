@@ -54,6 +54,10 @@ export function placeOf(key: string): StepPlace {
   return { id: parts[at - 1]!, places: parts.slice(at).map(Number), callerKey: at > 1 ? stepOfKey(parts.slice(0, at - 1).join('/')) : null, again: Number(AGAIN.exec(stepKey)?.[1] ?? 0) }
 }
 
+/** Who asks for a person when it is no rule and no action of the package. */
+const OWN_CHECKS = ['company-check', 'content-check', 'documents-check', 'taken-back-check'] as const
+const isOwnCheck = (id: string): id is (typeof OWN_CHECKS)[number] => (OWN_CHECKS as readonly string[]).includes(id)
+
 export class Words {
   private readonly people: Intl.ListFormat
   constructor(
@@ -86,7 +90,7 @@ export class Words {
   role = (role: string): string => role.startsWith('person:') ? this.person(role.slice('person:'.length)) : this.quoted(role.replace(/^role:/, '').replaceAll('-', ' '))
 
   /** What a rule or a policy is called. */
-  rule = (id: string): string => this.quoted(nameIn(this.names.rules, id.replace(/^rule:/, ''))?.title ?? id)
+  rule = (id: string): string => isOwnCheck(id) ? this.t(`runs.asker.${id}`) : this.quoted(nameIn(this.names.rules, id.replace(/^rule:/, ''))?.title ?? id)
 
   stepTitle(stepKey: string): string {
     const { id } = placeOf(stepKey)
@@ -112,11 +116,20 @@ export class Words {
     return known ? this.t(known) : `(${problem.code})`
   }
 
-  /** What the program said beside the reason, and its numbers. */
+  /** What the program said beside the reason, and its numbers. Of a check that has a name, its own words are enough. */
   problemFacts(problem: Problem | null): Fact[] {
     if (!problem) return []
-    const said = problem.message === '' ? null : this.fact('runs.fact.details', problem.message)
-    return [said, this.fact('runs.fact.details', problem.details ?? null)].filter((fact) => fact !== null)
+    const said = this.companyFact(whoSaidNo(problem))
+    const { checks: _, by, reason, found, ...others } = (problem.details ?? {}) as Record<string, Json | undefined>
+    const isFound = Array.isArray(found) && found.length > 0
+    if (said) return [said, this.fact('runs.fact.details', { ...(isFound && { found }), ...others } as Json)].filter((fact) => fact !== null)
+    return [problem.message === '' ? null : this.fact('runs.fact.details', problem.message), this.fact('runs.fact.details', problem.details ?? null)].filter((fact) => fact !== null)
+  }
+
+  /** What servers of the company said, in their words. One without a reason has said nothing that a person can read. */
+  companyFact(checks: ReadonlyArray<{ check: string; reason: string | null }>): Fact | null {
+    const values = checks.flatMap(({ check, reason }) => (reason === null ? [] : [{ name: check, value: reason }]))
+    return values.length === 0 ? null : { label: this.t('runs.fact.companyChecks'), values }
   }
 
   /** Null when there is nothing to say. */
@@ -156,6 +169,13 @@ export class Words {
   decisionFacts(decisions: readonly ApprovalDecision[]): Fact[] {
     return decisions.flatMap(({ person, reason, wanted }) => this.facts(this.fact('runs.fact.reasonOf', reason, { who: this.person(person) }), this.fact('runs.fact.wanted', wanted, { who: this.person(person) })))
   }
+}
+
+/** The checks with a name that said no: those of a company, and those that the people who run this program have added. */
+function whoSaidNo({ code, details }: Problem): Array<{ check: string; reason: string | null }> {
+  const { checks, by, reason } = (details ?? {}) as { checks?: Array<{ check: string; reason: string | null }>; by?: string | null; reason?: string }
+  if (code === 'not_allowed') return checks ?? []
+  return code === 'content' && by ? [{ check: by, reason: reason ?? null }] : []
 }
 
 /** The text for a known reason. */

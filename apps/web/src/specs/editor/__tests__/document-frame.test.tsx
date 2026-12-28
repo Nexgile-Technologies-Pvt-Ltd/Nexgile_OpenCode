@@ -53,6 +53,20 @@ describe('what folds by itself', () => {
     expect(places(fitFrame(PHONE_UNDER_PX - 1, FIRST_CHOICE, null))).toEqual(['away', 'away'])
   })
 
+  test('where people come for the tree, the panel goes first', () => {
+    const at = (page: number, over: 'tree' | 'panel' | null = null) => places(fitFrame(page, FIRST_CHOICE, over, 'tree'))
+    expect(at(TREE_FOLDS_UNDER_PX)).toEqual(['beside', 'beside'])
+    expect(at(TREE_FOLDS_UNDER_PX - 1)).toEqual(['beside', 'edge'])
+    expect(at(TREE_FOLDS_UNDER_PX - 1, 'panel')).toEqual(['beside', 'over'])
+    expect(at(PANEL_FOLDS_UNDER_PX)).toEqual(['beside', 'edge'])
+    expect(at(PANEL_FOLDS_UNDER_PX - 1)).toEqual(['away', 'edge'])
+    expect(at(PHONE_UNDER_PX - 1, 'tree')).toEqual(['over', 'away'])
+    for (const page of [860, 1000, 1179]) {
+      const fit = fitFrame(page, choice({ width: 400 }), null, 'tree')
+      expect(page - fit.tree.width - PANEL_EDGE_PX).toBeGreaterThanOrEqual(Math.min(TEXT_MIN_PX, page - TREE_WIDTH.min - PANEL_EDGE_PX))
+    }
+  })
+
   test('a part that the person folded stays folded, and leaves its edge', () => {
     expect(places(fitFrame(1440, choice({ isOpen: false }, { isOpen: false }), null))).toEqual(['away', 'edge'])
   })
@@ -132,6 +146,14 @@ describe('the frame', () => {
     expect(html).toMatch(/role="region" aria-label="Saved basket"/)
     expect(html).toMatch(new RegExp(`<aside aria-label="${en('specs.frame.panel')}"`))
     expect(html).toContain('tree of the shop')
+  })
+
+  test('names the tree by what it lists', () => {
+    const files = render(<DocumentFrame label="Prices" tree={<p>files</p>} treeOf="files"><p>the text</p></DocumentFrame>)
+    expect(files).toContain(`<nav aria-label="${en('specs.project.tabs.knowledge')}"`)
+    expect(files).toContain(`aria-label="${en('specs.frame.closeFiles')}"`)
+    expect(files).toContain(`aria-label="${en('specs.frame.filesWidth')}"`)
+    expect(files).not.toContain(en('specs.frame.closeTree'))
   })
 
   test('each edge is a separator with its limits', () => {

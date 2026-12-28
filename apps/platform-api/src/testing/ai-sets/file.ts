@@ -12,7 +12,7 @@
  */
 import { AI_TEST_LIMITS, type AiRowProblem, type AiTestFileFault, type AiTestGroupCounts } from '@nexgile/platform-client'
 import { csvCell } from '@nexgile/shared/audit/csv'
-import { foldTitle } from '../../knowledge/convert/table-file.ts'
+import { foldTitle } from '@nexgile/file-readers/table-file'
 import type { CleanText } from '../imports/cases.ts'
 import { readImportFile, TestImportRefused, type ImportTable } from '../imports/table.ts'
 

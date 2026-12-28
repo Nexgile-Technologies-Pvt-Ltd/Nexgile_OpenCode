@@ -4,6 +4,7 @@ import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema
 import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, CasePictures, RulesInUse } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { SourceAnswers } from '../knowledge/index.ts'
+import type { CodeDesk } from '../code/index.ts'
 import type { HarmDesk } from '../content-checks/harm/desk.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import type {
@@ -245,6 +246,8 @@ export interface InterpreterServices {
   /** Whether a rule of the business map may decide now, in a step of its own and as a tool of an agent. */
   rules: RulesInUse
   functions: Functions
+  /** The sealed boxes, for the scripts of a package. Left out: there are none here, and a script is refused. */
+  code?: CodeDesk
   /** Left out: no area has one. */
   hashKeys?: HashKeys
   questions: Questions

@@ -12,6 +12,7 @@ import type {
   SPECS_ATTACHMENT_ROUTES,
   SPECS_CHECKS_ROUTES,
   SPECS_COLLAB_ROUTES,
+  SPECS_COMMENT_CHECK_ROUTES,
   SPECS_COMMENTS_ROUTES,
   SPECS_CONTRACT_ROUTES,
   SPECS_DESIGN_DOCS_ROUTES,
@@ -114,6 +115,7 @@ import { agentJobHandlers } from './agent-jobs/handlers.ts'
 import { statusProposalHandlers } from './agent-jobs/status-proposal-handlers.ts'
 import { checksHandlers } from './checks/handlers.ts'
 import { collabHandlers } from './collab/handlers.ts'
+import { commentCheckHandlers } from './comment-checks/routes.ts'
 import { commentHandlers } from './comments.ts'
 import { contractHandlers } from './contracts/routes.ts'
 import { designDocHandlers } from './design-docs/routes.ts'
@@ -226,6 +228,7 @@ export function specsHandlers(
     typeof SPECS_OPEN_POINT_ROUTES &
     typeof SPECS_CHANGE_REQUEST_ROUTES &
     typeof SPECS_COMMENTS_ROUTES &
+    typeof SPECS_COMMENT_CHECK_ROUTES &
     typeof SPECS_PROJECT_DOCS_ROUTES &
     typeof SPECS_DESIGN_DOCS_ROUTES &
     typeof SPECS_SKILLS_ROUTES &
@@ -334,6 +337,7 @@ export function specsHandlers(
     ...expertInterviewHandlers(deps),
     ...changeRequestHandlers(deps),
     ...commentHandlers(deps),
+    ...commentCheckHandlers(deps),
     ...projectDocHandlers(deps),
     ...designDocHandlers(deps),
     ...skillHandlers(deps),

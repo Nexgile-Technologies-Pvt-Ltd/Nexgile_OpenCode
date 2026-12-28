@@ -1,6 +1,6 @@
 /** Made-up Office files, emails and PDFs with a Microsoft sensitivity label inside (SRC-15), as Office, Outlook and Acrobat write it. */
 import { strToU8, unzipSync, zipSync } from 'fflate'
-import { p, wordFile } from '../../__tests__/word-file.ts'
+import { p, wordFile } from '@nexgile/file-readers/testing/word-file'
 
 export const TENANT = '0f1d2c3b-4a59-4687-8a9b-acbdcedf0a1b'
 /** A label's id, made up from one number. */

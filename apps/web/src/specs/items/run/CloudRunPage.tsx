@@ -1,6 +1,6 @@
 /**
  * The page of one cloud run, `/o/:orgSlug/specs/:projectKey/items/:itemKey/runs/:runId` (CWK-2): what was asked, what started it, what
- * each step did with its time and its numbers, and what a person does now: **Ask for a change**, **Read pull request 219**. Each round has steps of
+ * each step did with its time and its numbers, what the second agent's checks left (`RunLeft`), and what a person does now: **Ask for a change**, **Read pull request 219**. Each round has steps of
  * its own; the one that a person asked for last stands open, with their words.
  *
  * It stays as new as the run (`run-live.ts`). A run without steps, made before they existed, is the panel as it always was.
@@ -31,6 +31,7 @@ import { AskForChange } from './AskForChange'
 import { DoneWhen } from './DoneWhen'
 import { useCloudRun } from './run-live'
 import { barWords, dollars, effortWords, hasSteps, nowWords, pullRequestNumber, pullRequestStateOf, STAGE_CHIPS, stageOf, startedWords, stepNow, stepsOf } from './run-model'
+import { hasLeft, RunLeftCard } from './RunLeft'
 import { RunNotes, RunWays } from './RunNotes'
 import { RunStepList } from './RunSteps'
 import '../item-screen.css'
@@ -188,6 +189,7 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, isStoppin
         </section>
         <div className="run-side">
           <DoneWhen run={run} />
+          {hasLeft(run) && <RunLeftCard left={run.left!} />}
           <About org={org} project={project} run={run} />
         </div>
       </div>

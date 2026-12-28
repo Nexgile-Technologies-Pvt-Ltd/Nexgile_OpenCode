@@ -28,7 +28,7 @@ import { openProject, type StudioActor, type StudioEnv } from '../projects/servi
 import { takeDocuments } from './documents.ts'
 import { bringUpToDate, noteOutdated } from './draft.ts'
 import {
-  answersSince, chatJson, countMessages, endAnswer, findChat, findMessage, insertAnswer, insertChat, insertMessage, keepFinalCost, lastAnswer, listChats, lockChat, markChatDeleted, messageJson, touchChat,
+  answersSince, chatJson, countMessages, endAnswer, findChat, findMessage, insertAnswer, insertChat, insertMessage, keepFinalCost, lastAnswer, lastProposals, listChats, lockChat, markChatDeleted, messageJson, touchChat,
   type ChatRow, type MessageRow,
 } from './store.ts'
 
@@ -54,6 +54,8 @@ export interface AssistantEnv extends StudioEnv {
   logger: Logger
   config: Pick<SpecsAgentConfig, 'chatMaxCostUsd' | 'chatWorkflowMaxCostUsd' | 'chatWorkflowTimeoutMs' | 'chatTurnsPerPersonPerDay' | 'orgDailyCostUsd'>
   usage?: UsageRecorder
+  /** Whether the assistant may propose ready connections (`studio.gaps.cnx`). */
+  hasSystems: (orgId: string, userId: string) => boolean
   /** Hands a stored answer to the runner, after the commit. */
   startTurn: (turn: AssistantTurn) => void
   /** Tells the runner to stop an answer that has ended. Never throws. */
@@ -83,7 +85,7 @@ export async function assistantReadiness(tx: OrgTx, canFix: boolean): Promise<Ag
 
 export async function overview(tx: OrgTx, userId: string, projectId: string, canFix: boolean) {
   await openProject(tx, projectId)
-  return { readiness: await assistantReadiness(tx, canFix), chats: (await listChats(tx, projectId, userId)).map(chatJson) }
+  return { readiness: await assistantReadiness(tx, canFix), chats: (await listChats(tx, projectId, userId)).map(chatJson), proposed: await lastProposals(tx, projectId, userId) }
 }
 
 // ── writing to it ────────────────────────────────────────────────────────────

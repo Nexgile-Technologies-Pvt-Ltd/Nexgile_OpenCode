@@ -19,7 +19,7 @@ export interface SeenRun {
 }
 
 /** An agent that begins anew after an error writes under a key of its own: `assess/attempt-2`. */
-const withoutAttempt = (key: string): string => key.replace(/\/attempt-\d+(?=\/|$)/, '')
+export const withoutAttempt = (key: string): string => key.replace(/\/attempt-\d+(?=\/|$)/, '')
 
 /** `runs`: the one of the test comes first. */
 export function evidenceOf(runs: readonly SeenRun[]): Evidence {

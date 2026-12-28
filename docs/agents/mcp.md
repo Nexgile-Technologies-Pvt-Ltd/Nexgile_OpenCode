@@ -80,13 +80,13 @@ areas:
     mcpServers:
       offered: [github, linear]                 # without it, the whole list
       others: false                             # without it, any address on the internet
-      hosts: [tools.internal.example.com]       # also with "others: false"
+      hosts: [tools.internal.example.com]       # also with "others: false". Those of "connectionHosts" count too
 ```
 
 - **A name of the file stays with the file.** When the file names a connection that a page has saved, the one of the file holds, and the other one is there again when the file no longer names it.
 - **Another way needs a second administrator:** another address, another sign-in or more rights of it, and `test: true`. Also when the first one takes the connection away and makes another with the same name. What is allowed (`allow`) and passed on needs one.
 - **A secret was given for one server.** When the connection leads elsewhere or signs in in another way, the stored secret is deleted first. Somebody gives one for the new server.
-- A page saves no place of a secret (`env`, `file`, a key service) and no other kind than `mcp`.
+- A page saves no place of a secret (`env`, `file`, a key service). The other kind that a page saves is [a service over HTTP](sign-ins.md#connect-a-service-on-a-page).
 
 ## Well-known servers
 

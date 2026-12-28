@@ -1,11 +1,18 @@
 /** From what a system answered over HTTP to what is known about the call. */
-import { Turns } from '../../clock/index.ts'
+import { answerOf, type DataSchema, type HttpAnswer } from '@nexgile/agent-spec/schema'
+import { readingXml, readXml, valueOfXml, type XmlElement } from '@nexgile/agent-spec/xml'
+import { inTurns, Turns } from '../../clock/index.ts'
 import { type Json, SYSTEM_AWAY, TOO_MANY_CALLS } from '../../contracts/index.ts'
 import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
 import { retryAfterOf } from '../../models/failures.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
 import { CallFailure, proxyRefused, VERSION_CHANGED } from '../failure.ts'
-import { readJson, readLargeJson, textOf } from '../json.ts'
+import { bytesOf, readJson, readLargeJson, textOf } from '../json.ts'
+import { charactersIn } from './characters.ts'
+import { rootPartOf } from './parts.ts'
+import type { Operation } from './request.ts'
+import { rowsOf } from './rows.ts'
+import { bodyOf, failureOfFault, faultIn, type Fault } from './soap.ts'
 
 const MOST_BYTES = 10_000_000
 /** Of a failure, only its first words are for a person. */
@@ -17,9 +24,17 @@ export async function failureIn(response: Response, system: string, now: Date, s
   const { status, headers } = response
   if (status >= 200 && status < 300) return null
   // the person would look for a right in the system, while the company's proxy does not know the address
-  const words = (await wordsOf(response, system, secrets)) || (/html/i.test(headers.get('content-type') ?? '') ? ' The answer is a page: a proxy or a firewall on the way may have sent it.' : '')
+  const { text } = await firstWords(response, system)
+  const root = xmlIn(text)
+  const fault = root && faultOf(root)
+  const words = (fault ? quoted(fault.words, secrets) : root ? quoted(saidInXml(root), secrets) : saidBy(readJson(text), secrets)) || (isPage(headers) ? ' The answer is a page: a proxy or a firewall on the way may have sent it.' : '')
+  // SOAP sends each of its errors with 500, also when only our message was wrong. The other numbers come from what stands in front of it
+  if (fault && (status === 500 || status === 400)) return failureOfFault(fault, words, system)
   return failureOf(status, { system, headers, now, words, said: `(HTTP ${status})` })
 }
+
+const isPage = (headers: Headers): boolean => /html/i.test(headers.get('content-type') ?? '')
+const A_PAGE = ', but a page. Often this is a page to sign in'
 
 /** What a status means. `words`: what the system says about it, as `saidBy` gives it. `said`: how a person hears of the status. */
 export function failureOf(status: number, { system, headers, now, words, said: http }: { system: string; headers: Headers; now: Date; words: string; said: string }): CallFailure {
@@ -51,14 +66,112 @@ export function failureOf(status: number, { system, headers, now, words, said: h
 export interface Answer {
   /** Undefined: there was nothing in it. */
   value: Json | undefined
+  /** The package names a limit, and the system has more. */
+  more?: boolean
   notes: string[]
+}
+
+/** What an answer says, in the form that the package names for it. An error of SOAP is a failure of the call, whatever the status says. */
+export async function answerIn(response: Response, operation: Operation, schema: DataSchema | null, system: string, secrets: readonly string[]): Promise<Answer> {
+  const kind = answerOf({ ...(operation.xml !== undefined && { xml: operation.xml }), ...(operation.soap && { soap: operation.soap }), ...(operation.answer && { answer: operation.answer }) })
+  if (kind.kind === 'json') return valueIn(response, system)
+  if (kind.kind === 'xml') return xmlValueIn(response, { schema, system, secrets, namespaces: kind.namespaces, isSoap: operation.soap !== undefined })
+  if (isPage(response.headers)) throw new CallFailure('unusable', 'bad_answer', `${system} gave no ${kind.kind === 'text' ? 'text' : 'table'}${A_PAGE}.`)
+  return kind.kind === 'text' ? plainTextIn(response, kind, system) : tableIn(response, kind, schema, system)
+}
+
+const charsetOf = (type: string | null): string | undefined => /;\s*charset\s*=\s*"?([^\s";]+)/i.exec(type ?? '')?.[1]
+
+interface XmlOptions {
+  schema: DataSchema | null
+  system: string
+  secrets: readonly string[]
+  namespaces: Readonly<Record<string, string>> | undefined
+  isSoap: boolean
+}
+
+async function xmlValueIn({ headers, body }: Response, { schema, system, secrets, namespaces, isSoap }: XmlOptions): Promise<Answer> {
+  const all = await bytesOf(body, { maxBytes: MOST_BYTES, system, onLarge: { bytes: LARGE_BYTES, tell: roomForLarge } })
+  const part = rootPartOf(all, headers.get('content-type'))
+  const { text, notes } = charactersIn(part.bytes, { said: charsetOf(part.type), system })
+  if (part.others > 0) notes.push(part.others === 1 ? 'A file came with the answer. It is not read.' : `${part.others} files came with the answer. They are not read.`)
+  if (text.trim() === '') return { value: undefined, notes }
+  const turns = new Turns()
+  const read = await inTurns(readingXml(text), turns)
+  if (!read.ok) {
+    const why = {
+      // it could name a file or an address, and a small one can become a thousand million signs
+      doctype: 'brings a document type. Such an answer can fetch files and fill the memory, so it is not read',
+      not_xml: `is no XML${isPage(headers) ? A_PAGE : `: something is wrong in line ${read.line}`}`,
+      too_large: 'has too many elements, or too many of them inside of each other',
+    }[read.why]
+    throw new CallFailure('unusable', 'bad_answer', `${system} gave an answer that ${read.why === 'doctype' && isPage(headers) ? `is no XML${A_PAGE}` : why}.`)
+  }
+  await turns.rest()
+  let root: XmlElement | null = read.root
+  if (isSoap) {
+    const inside = bodyOf(root)
+    if (inside === undefined) throw new CallFailure('unusable', 'bad_answer', `${system} gave an answer that is no message of SOAP${isPage(headers) ? A_PAGE : ''}.`)
+    root = inside
+  } else if (isPage(headers) && root.name.toLowerCase() === 'html') throw new CallFailure('unusable', 'bad_answer', `${system} gave an answer that is no XML${A_PAGE}.`)
+  if (root === null) return { value: undefined, notes }
+  const fault = isSoap ? faultIn(root, saidInXml) : null
+  if (fault) throw failureOfFault(fault, quoted(fault.words, secrets), system)
+  const value = valueOfXml(root, schema, namespaces ? { namespaces } : {})
+  await turns.rest()
+  return { value, notes }
+}
+
+/** As many signs as the package wants. The rest is not fetched. */
+async function plainTextIn({ headers, body }: Response, { limit }: Extract<HttpAnswer, { kind: 'text' }>, system: string): Promise<Answer> {
+  // no character set needs more than four bytes for one sign
+  const enough = 4 * (limit + 2)
+  const bytes = await bytesOf(body, { maxBytes: MOST_BYTES, system, isEnough: (bytes) => bytes >= enough })
+  const { text, notes } = charactersIn(bytes, { said: charsetOf(headers.get('content-type')), system, isPart: bytes.length >= enough })
+  if (text.length <= limit) return { value: text, more: false, notes }
+  // half of a sign would be another one
+  const end = /[\ud800-\udbff]/.test(text.charAt(limit - 1)) ? limit - 1 : limit
+  return { value: text.slice(0, end), more: true, notes: [...notes, `The text is longer than the ${limit} characters that the package takes. The rest was left out.`] }
+}
+
+async function tableIn({ headers, body }: Response, answer: Extract<HttpAnswer, { kind: 'csv' }>, schema: DataSchema | null, system: string): Promise<Answer> {
+  const turns = new Turns()
+  const read = async (bytes: Uint8Array, isPart: boolean) => {
+    const { text, notes } = charactersIn(bytes, { said: charsetOf(headers.get('content-type')), system, isPart })
+    await turns.rest()
+    const { rows, more } = await inTurns(rowsOf(text, answer, schema, system), turns)
+    return { value: rows, more, notes: more ? [...notes, `The table has more than the ${answer.limit} rows that the package takes. The rest was left out.`] : notes }
+  }
+  // the titles, the rows, and one that says that there are more. A line break within a value makes it more lines
+  let wanted = answer.limit + 2
+  let found: Answer | null = null
+  let lines = 0
+  const bytes = await bytesOf(body, {
+    maxBytes: MOST_BYTES, system, onLarge: { bytes: LARGE_BYTES, tell: roomForLarge },
+    isEnough: (_, chunk) => {
+      for (const byte of chunk) if (byte === 0x0a) lines++
+      return lines > wanted
+    },
+    look: async (bytes) => {
+      wanted = lines * 2
+      try {
+        const part = await read(bytes, true)
+        if (part.more) found = part
+      } catch (error) {
+        // the end of a part can be the middle of a value. What is wrong with the whole table is said about the whole one
+        if (!(error instanceof CallFailure)) throw error
+      }
+      return found !== null
+    },
+  })
+  return found ?? read(bytes, false)
 }
 
 /** The JSON of an answer. A text that is no JSON, such as a page to sign in, is no answer. */
 export async function valueIn(response: Response, system: string): Promise<Answer> {
   const { headers, body } = response
   const type = headers.get('content-type') ?? ''
-  const charset = /;\s*charset\s*=\s*"?([^\s";]+)/i.exec(type)?.[1]
+  const charset = charsetOf(type)
   let text = ''
   for await (const part of textOf(body, { maxBytes: MOST_BYTES, system, charset })) {
     text += part
@@ -66,26 +179,37 @@ export async function valueIn(response: Response, system: string): Promise<Answe
   }
   if (text.trim() === '') return { value: undefined, notes: [] }
   const value = await readLargeJson(text, new Turns())
-  if (value === undefined) throw new CallFailure('unusable', 'bad_answer', `${system} gave an answer that is no JSON${/html/i.test(type) ? ', but a page. Often this is a page to sign in' : ''}.`)
+  if (value === undefined) throw new CallFailure('unusable', 'bad_answer', `${system} gave an answer that is no JSON${isPage(headers) ? A_PAGE : ''}.`)
   return { value, notes: text.includes('\uFFFD') ? ['Some signs in the answer could not be read and stand as "\uFFFD".'] : [] }
 }
 
-/** What the system says about its refusal, for a person. The gateway looks at it as at everything that comes from outside. */
-async function wordsOf(response: Response, system: string, secrets: readonly string[]): Promise<string> {
-  let text = ''
+/** The begin of an answer that says no, or nothing when it cannot be read: what is known stands in the first line of the answer already. */
+async function firstWords({ headers, body }: Response, system: string): Promise<{ text: string }> {
   try {
-    for await (const part of textOf(response.body, { maxBytes: MOST_FAILURE_BYTES, system })) text += part
+    const { bytes, type } = rootPartOf(await bytesOf(body, { maxBytes: MOST_FAILURE_BYTES, system }), headers.get('content-type'))
+    if (/xml/i.test(type ?? '')) return charactersIn(bytes, { said: charsetOf(type), system })
+    return { text: new TextDecoder().decode(bytes) }
   } catch {
-    // what is known stands in the first line of the answer already
-    return ''
+    return { text: '' }
   }
-  return saidBy(readJson(text), secrets)
+}
+
+function xmlIn(text: string): XmlElement | null {
+  const read = /^\s*</.test(text) ? readXml(text) : null
+  return read?.ok && read.root.name.toLowerCase() !== 'html' ? read.root : null
+}
+
+function faultOf(root: XmlElement): Fault | null {
+  const inside = bodyOf(root)
+  return inside ? faultIn(inside, saidInXml) : null
 }
 
 /** The words of an answer that says no, as a sentence behind our own; nothing when it has none. */
-export function saidBy(value: Json | undefined, secrets: readonly string[]): string {
+export const saidBy = (value: Json | undefined, secrets: readonly string[]): string => quoted(saidIn(value), secrets)
+
+function quoted(words: string, secrets: readonly string[]): string {
   // before anything is cut: half of a secret is found by nobody any more
-  const said = withoutSecrets(saidIn(value), secrets).replaceAll(/[\s\p{Cc}]+/gu, ' ').trim()
+  const said = withoutSecrets(words, secrets).replaceAll(/[\s\p{Cc}]+/gu, ' ').trim()
   return said === '' ? '' : ` It says: "${said.length > MOST_WORDS ? `${said.slice(0, MOST_WORDS).toWellFormed()}…` : said}"`
 }
 
@@ -94,12 +218,30 @@ function saidIn(value: Json | undefined, depth = 0): string {
   if (typeof value === 'string') return depth === 0 ? '' : value
   if (typeof value !== 'object' || value === null || depth > 3) return ''
   if (Array.isArray(value)) return saidIn(value[0], depth + 1)
-  const { message, detail } = value
+  // systems on .NET write "Message", and an answer in XML has the names of its elements
+  const nameIn = (name: string) => (Object.hasOwn(value, name) ? name : Object.keys(value).find((one) => one.toLowerCase() === name))
+  const [message, detail] = ['message', 'detail'].map((name) => value[nameIn(name) ?? ''])
   // ServiceNow writes "Operation Failed" into the first one, and the reason into the second
   if (typeof message === 'string' && typeof detail === 'string' && message.trim() !== '' && detail.trim() !== '') return detail.includes(message) ? detail : `${message}: ${detail}`
   for (const name of ['message', 'detail', 'error_description', 'value', 'error', 'errors', 'title']) {
-    const said = Object.hasOwn(value, name) ? saidIn(value[name], depth + 1) : ''
+    const own = nameIn(name)
+    const said = own === undefined ? '' : saidIn(value[own], depth + 1)
     if (said !== '') return said
   }
   return ''
+}
+
+/** The names in XML, small and without the signs between the words. An error code alone tells a person nothing. */
+const IN_XML = ['errormessage', 'errortext', 'message', 'messagetext', 'detail', 'faultstring', 'description', 'errordescription', 'reason', 'text', 'error', 'title']
+
+/** The same for an answer in XML: the first element with one of these names and a text in it, the names in this order. */
+function saidInXml(root: XmlElement): string {
+  const found = new Map<string, string>()
+  const look = (element: XmlElement, depth: number): void => {
+    const name = element.name.toLowerCase().replaceAll(/[^a-z]/g, '')
+    if (IN_XML.includes(name) && element.text.trim() !== '' && !found.has(name)) found.set(name, element.text.trim())
+    if (depth < 6) for (const child of element.children.slice(0, 50)) look(child, depth + 1)
+  }
+  look(root, 0)
+  return IN_XML.map((name) => found.get(name)).find((words) => words !== undefined) ?? ''
 }

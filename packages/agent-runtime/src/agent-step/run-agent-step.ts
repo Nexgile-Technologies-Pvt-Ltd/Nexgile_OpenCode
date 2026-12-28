@@ -20,6 +20,7 @@ import type { Validator } from '@earendil-works/pi-schema'
 import { fitData } from '@nexgile/agent-spec/schema'
 import {
   type Actor,
+  type ContentAbout,
   type ContentAllowed,
   type ContentRequest,
   type HarmFinding,
@@ -33,6 +34,7 @@ import {
   type Refusal,
   type RunEvent,
   type ToolRef,
+  type UsedTool,
 } from '../contracts/index.ts'
 import { type Decided, repeats } from '../knowledge/compare.ts'
 import { isPassedOnInside } from '../observations/passed-on.ts'
@@ -57,7 +59,7 @@ import { SameQuestions } from './same-questions.ts'
 import { signOf, Sources } from './sources.ts'
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
-import { callTool, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
+import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, StepTool } from './types.ts'
 
 /** How often the model may repair an answer that does not fit the output schema. */
@@ -284,7 +286,7 @@ class AgentStep {
           const seen = mayBeSeen ? picturesOf(file, index + 1, kept.pictures!) : []
           // a model that sees such a page can read an order in it that no program has read
           const marks = seen.length > 0 && kept!.pictures!.unread.length > 0 ? [{ kind: 'unseen_text' as const, by: PICTURES }] : undefined
-          const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text }, ...(marks && { marks }), ...this.forModels }, signal)
+          const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text }, ...(marks && { marks }), about: this.about, ...this.forModels }, signal)
           if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(`${key}/file-${index + 1}`, 'from_outside', note) })
           return note.verdict === 'refuse' ? { refused: whyFileHeld(file, note) } : { ...(value as JsonObject), ...(seen.length > 0 && { pictures: seen as unknown as Json }) }
         },
@@ -312,7 +314,7 @@ class AgentStep {
     // how far the agent may go from the usual words is said for its answers
     const { temperature: _temperature, topP: _topP, ...asked } = this.modelRequest()
     return hearOlder(chat.older, {
-      ctx, content, record, scope, actor: this.actor, step: key, forModels: this.forModels,
+      ctx, content, record, scope, actor: this.actor, step: key, forChecks: { about: this.about, ...this.forModels },
       ask: (callKey, instructions, messages) => this.askForSummary(callKey, { ...asked, role: model, instructions, messages, tools: [], maxOutputTokens: SUMMARY_TOKENS }, use),
       write: (name, events) => this.write(name, events),
     })
@@ -469,7 +471,7 @@ class AgentStep {
       request,
       check: (request, signal) => this.check(request, signal),
       ask: async (callKey, note) => {
-        const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agentId: agent.id, note, until })
+        const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agentId: agent.id, note, until, ...(reader && { onWait: (_kind, id, state) => reader.tell({ type: 'question', key: callKey, id, state }) }) })
         if (isAllowed) this.allowed.push(...kindsWith(note, 'ask'))
         return isAllowed
       },
@@ -510,12 +512,12 @@ class AgentStep {
   /** The request by the rules of the area, with the pictures that it names. They are made for each call, because a rule can change while a step waits. */
   private async check(request: ModelRequest, signal: AbortSignal): Promise<CheckedRequest> {
     const { content, models, pictures } = this.services
-    const checked = await checkForModel(content, this.request.scope, request, this.allowed, signal)
+    const checked = await checkForModel(content, this.request.scope, request, this.allowed, signal, this.about)
     const named = allPictures(checked.request)
     if (named.length === 0 || checked.note.verdict !== 'pass') return checked
     const pictureTokens = pictures ? await models.takesPictures?.(request) : null
     if (pictureTokens == null) return { ...checked, request: withPictures(checked.request, []) }
-    const given = await pictures!.forModel(this.request.scope, named, { allowed: this.allowed, ...this.forModels }, signal)
+    const given = await pictures!.forModel(this.request.scope, named, { allowed: this.allowed, about: this.about, ...this.forModels }, signal)
     return { ...checked, request: withPictures(checked.request, given.pictures), shown: given.shown, pictureTokens }
   }
 
@@ -565,8 +567,24 @@ class AgentStep {
     this.tools.set(tool.name, { ...tool, check: compileSchema(tool.input) })
   }
 
-  private gatewayTool({ ref, name, description, input, documents, title }: StepTool): Omit<Offered, 'check'> {
+  /** Whoever reads the answer hears that a tool works, when it waits for a person, and how it ended. */
+  private async told(key: string, tool: UsedTool, title: string, work: (onWait?: HearsWaits) => Promise<ToolOutcome>): Promise<ToolOutcome> {
     const { reader } = this.request
+    if (!reader) return work()
+    const which = { key, tool, title }
+    await reader.tell({ type: 'tool.began', ...which })
+    // nothing begins any more when the person has stopped the answer. What has begun comes to its end
+    if (reader.enough.aborted) {
+      this.ending ??= NOT_WANTED
+      return { kind: 'told', text: 'The person who asked has stopped the answer. Nothing happened.', isError: true, receipt: null, ms: 0 }
+    }
+    const outcome = await work((kind, id, state) => reader.tell(kind === 'approval' ? { type: kind, ...which, id, state } : { type: kind, key, id, state }))
+    const ended = outcome.kind === 'unknown' ? { state: 'unknown' as const, id: outcome.attemptId } : { state: outcome.isError ? ('not_done' as const) : ('done' as const), id: outcome.receipt }
+    await reader.tell({ type: 'tool.ended', ...which, ...ended, ms: outcome.ms })
+    return outcome
+  }
+
+  private gatewayTool({ ref, name, description, input, documents, title }: StepTool): Omit<Offered, 'check'> {
     return {
       ref,
       name,
@@ -574,25 +592,13 @@ class AgentStep {
       input,
       ...(documents && { documents }),
       ...(title !== undefined && { title }),
-      call: async (requestKey, given, observationIds) => {
-        const which = { key: requestKey, tool: ref, title: title ?? ref.id }
-        await reader?.tell({ type: 'tool.began', ...which })
-        // nothing begins any more when the person has stopped the answer. What has begun comes to its end
-        if (reader?.enough.aborted) {
-          this.ending ??= NOT_WANTED
-          return { kind: 'told', text: 'The person who asked has stopped the answer. Nothing happened.', isError: true, receipt: null, ms: 0 }
-        }
-        const outcome = await this.callGateway(ref, requestKey, given, observationIds, {
-          keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null),
-          ...(reader && { onApproval: (id, state) => reader.tell({ type: 'approval', ...which, id, state }) }),
-        })
-        await reader?.tell({ type: 'tool.ended', ...which, ...(outcome.kind === 'unknown' ? { state: 'unknown', id: outcome.attemptId } : { state: outcome.isError ? 'not_done' : 'done', id: outcome.receipt }) })
-        return outcome
-      },
+      call: (requestKey, given, observationIds) => this.told(requestKey, ref, title ?? ref.id, (onWait) => this.callGateway(ref, requestKey, given, observationIds, {
+        keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null), ...(onWait && { onWait }),
+      })),
     }
   }
 
-  private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], more: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'onApproval'>): Promise<ToolOutcome> {
+  private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], more: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'onWait'>): Promise<ToolOutcome> {
     const { ctx, gateway, stops } = this.services
     const { agent, scope, workflowId, forPerson, until, calledBy, about, seenBy } = this.request
     return callTool({ ctx, gateway, stops, workflowId, until, ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }) } })
@@ -607,7 +613,7 @@ class AgentStep {
       name,
       description,
       input,
-      call: (key, given) => askRule({ ctx, questions, record, rules, scope, actor: this.actor, time, until, step, key, rule, input: given, sameQuestions: this.sameQuestions }),
+      call: (key, given) => this.told(key, { kind: 'rule', id: rule.id }, rule.title, (onWait) => askRule({ ctx, questions, record, rules, scope, actor: this.actor, time, until, step, key, rule, input: given, sameQuestions: this.sameQuestions, ...(onWait && { onWait }) })),
     }
   }
 
@@ -624,7 +630,7 @@ class AgentStep {
     const use = does === 'recall' ? recall : remember
     return {
       ref: null, name, ...memoryTools(of)[does],
-      call: (key, input, observationIds) => use({ ctx, memory, record, scope, actor: this.actor, step, key, package: packageName, agent: agent.id, of, input, observationIds }),
+      call: (key, input, observationIds) => this.told(key, { kind: 'memory', id: does }, name, () => use({ ctx, memory, record, scope, actor: this.actor, step, key, package: packageName, agent: agent.id, of, input, observationIds })),
     }
   }
 
@@ -646,7 +652,7 @@ class AgentStep {
         required: ['name'],
         additionalProperties: false,
       },
-      call: async (_key, input) => readSkill(skills, input.name),
+      call: (key, input) => this.told(key, { kind: 'skill', id: String(input.name) }, String(input.name), async () => readSkill(skills, input.name)),
     }
   }
 
@@ -758,9 +764,16 @@ class AgentStep {
     const answers: Array<HelperAnswer | undefined> = []
     const ask = async (index: number): Promise<HelperAnswer> => {
       const { tool, input, key } = batch[index]!
-      const answer = await askHelper(asking, { helper: tool.helper!, key, input, observationIds })
+      const helper = tool.helper!
+      let answer: HelperAnswer | undefined
+      const outcome = await this.told(key, { kind: 'helper', id: helper.agentId }, helper.title ?? helper.name, async () => {
+        answer = await askHelper(asking, { helper, key, input, observationIds })
+        return answer.outcome
+      })
+      // the person has stopped the answer before the helper was asked
+      answer ??= { outcome, result: null, decided: null }
       answers[index] = answer
-      outcomes[index] = answer.outcome
+      outcomes[index] = outcome
       return answer
     }
     const all = [...batch.keys()]
@@ -900,12 +913,12 @@ class AgentStep {
   private async recordCall(callKey: string, role: string, answer: ModelAnswer | null, note: ContentNote, shown: readonly ShownFile[] = []): Promise<void> {
     const { key, agent } = this.request
     const events: RunEvent[] = []
-    const { verdict, found, harms, marks, gaps, raisesApproval } = note
-    const noted = JSON.stringify([verdict, found, harms ?? [], marks, gaps, raisesApproval])
+    const { verdict, found, harms, checks, marks, gaps, raisesApproval } = note
+    const noted = JSON.stringify([verdict, found, harms ?? [], checks ?? [], marks, gaps, raisesApproval])
     if (saysSomething(note) && noted !== this.noted) {
       this.noted = noted
       const place = 'to_model'
-      events.push({ type: 'content.checked', v: 1, step: key, requestKey: null, place, verdict, found, ...(harms && { harms }), marks, gaps, raisesApproval })
+      events.push({ type: 'content.checked', v: 1, step: key, requestKey: null, place, verdict, found, ...(harms && { harms }), ...(checks && { checks }), marks, gaps, raisesApproval })
     }
     for (const one of shown) {
       if (this.notedShown.get(one.file) === JSON.stringify(one)) continue
@@ -994,6 +1007,12 @@ class AgentStep {
     this.repair = message
   }
 
+  /** For a server of the company. */
+  private get about(): ContentAbout {
+    const { scope, workflowId, agent } = this.request
+    return { run: scope.runId, workflow: workflowId, agent: agent.id }
+  }
+
   /**
    * What the area has written itself, its words, patterns and topics, is looked for in the answer too: it leaves the agent, and mostly for a
    * person. The kinds with a shape are not: the model has only read their signs. In a conversation they are, because the person may read the
@@ -1008,7 +1027,7 @@ class AgentStep {
     const checked = await ctx.step(
       name,
       async (_attempt, signal): Promise<Json> => {
-        const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'to_system', value: output, ...(isForPerson ? { forPerson: true } : { onlyOwn: true }), ...this.forModels }, signal)
+        const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'to_system', value: output, ...(isForPerson ? { forPerson: true } : { onlyOwn: true }), about: this.about, ...this.forModels }, signal)
         if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(name, 'to_system', note) })
         const why = whyAnswerHeld(note)
         return { output: why === null ? value : null, why }

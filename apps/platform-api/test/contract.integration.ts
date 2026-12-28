@@ -769,6 +769,17 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const s = await specsScene()
     return s.c.call('specs.projects.waits', { params: { orgId: s.orgId, projectId: s.projectId }, query: {} })
   },
+  // SHL-4: no agent is at work in a new project
+  'specs.projects.agentsAtWork': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.projects.agentsAtWork', { params: { orgId: s.orgId, projectId: s.projectId }, query: {} })
+  },
+  'specs.projects.opened': async () => {
+    const s = await specsScene()
+    const out = await s.c.call('specs.projects.opened', { params: { orgId: s.orgId, projectId: s.projectId }, query: { documents: s.projectId } })
+    expect(out).toEqual({ documents: [], workItems: [] })
+    return out
+  },
   'specs.projects.wait': async () => {
     const s = await specsScene()
     const out = await s.c.call('specs.projects.wait', { params: { orgId: s.orgId, projectId: s.projectId, kind: 'comment', id: s.projectId } })

@@ -444,6 +444,7 @@ export function ExecutionPanel({
   people,
   flash,
   readings = 0,
+  withTestData = true,
   onClose,
   onRecorded,
   onChanged,
@@ -459,6 +460,8 @@ export function ExecutionPanel({
   flash?: ReactNode
   /** How often the page read the run: somebody recorded, or the agent went on. The execution is read again with it. */
   readings?: number
+  /** Whether the rows of the case stand beside its steps: not for a guest, who sees no test data. */
+  withTestData?: boolean
   onClose(): void
   onRecorded(recorded: Recorded): void
   onChanged(): void
@@ -653,7 +656,7 @@ export function ExecutionPanel({
           ) : null
         }
         evidence={<ItemAttachmentsView {...evidence.view} canWrite={answer.mayRecord} accept={EVIDENCE_ACCEPT} max={ATTACHMENT_LIMITS.perTestExecution} headingKey="specs.tests.execution.evidence" failureKey={evidenceFailureKey} preview />}
-        testData={e.caseDeleted ? null : <CaseTestData orgId={orgId} projectId={projectId} caseId={e.caseId} at={{ orgSlug, projectKey }} place="run" client={client} />}
+        testData={e.caseDeleted || !withTestData ? null : <CaseTestData orgId={orgId} projectId={projectId} caseId={e.caseId} at={{ orgSlug, projectKey }} place="run" client={client} />}
         onClose={onClose}
         onPass={() => void send({ result: 'pass' })}
         onOpenForm={openForm}

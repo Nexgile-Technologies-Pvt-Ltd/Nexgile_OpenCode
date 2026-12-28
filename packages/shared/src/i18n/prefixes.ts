@@ -244,6 +244,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   approvals: 'specs',
   comments: 'specs',
   designDocs: 'specs',
+  // MAP-2: the map of the system on the Designs page
+  designMap: 'specs',
   editor: 'specs',
   members: 'specs',
   productDocs: 'specs',
@@ -361,6 +363,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   pastVersions: 'specs',
   // Specs product: DSI epic (personal data in what is stored, DSI-6).
   personalData: 'specs',
+  // HLP-3: what a place says while it is empty, the ten words, and what the agent is asked first
+  help: 'specs',
   pieces: 'specs', // the cards, chips, empty pages and tips that every screen shares (UIK-3)
   // Specs product: JSY-1 (tickets copied from the organisation's Jira).
   trackers: 'specs',
@@ -542,6 +546,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.contracts.read.in.*': 'apps/web/src/specs/contracts/ContractReading.tsx',
   // SCP-1: the column names of the CSV of a list, by the column.
   'specs.demands.export.columns.*': 'apps/platform-api/src/specs/demands/export.ts',
+  // CNX-13: what the file of a service is, by its form.
+  'studio.map.service.file.*': 'apps/web/src/studio/ontology/service/FromWhere.tsx',
   // STU-7: a sentence for each key and kind of a change of an agent package, and the words of the format in it.
   'studio.changes.say.*': 'apps/web/src/studio/changes/sentences.ts',
   'studio.changes.unknown.*': 'apps/web/src/studio/changes/sentences.ts',
@@ -592,6 +598,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.code.newFile.about.*': 'apps/web/src/studio/code/NewFile.tsx',
   'studio.code.newFile.kinds.*': 'apps/web/src/studio/code/NewFile.tsx',
   'studio.ready.about.*': 'apps/web/src/studio/ready/ReadyDialog.tsx',
+  'studio.proposals.is.*': 'apps/web/src/studio/ready/Proposals.tsx',
   'studio.ready.group.*': 'apps/web/src/studio/ready/ReadyDialog.tsx',
   'studio.reshape.days.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.reshape.merge.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',

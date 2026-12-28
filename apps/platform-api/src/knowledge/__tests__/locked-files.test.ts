@@ -10,13 +10,13 @@ import { createCipheriv, createHash, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { knowledgeTypeOfName } from '@nexgile/platform-client/schemas/specs-knowledge'
-import { openOffice } from '../convert/office-lock.ts'
-import { FileLocked } from '../convert/locked.ts'
+import { openOffice } from '@nexgile/file-readers/office-lock'
+import { FileLocked } from '@nexgile/file-readers/locked'
 import { createExtractService } from '../extract-service.ts'
 import { ExtractError, processExtractor, serviceExtractor } from '../extractor.ts'
 import { PASSWORD_FRAME_BYTES, splitPassword, withPassword } from '../password-frame.ts'
 
-const FIXTURES = join(import.meta.dir, 'fixtures')
+const FIXTURES = join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures')
 const PASSWORD = 'maple-42'
 const bytesOf = (name: string) => new Uint8Array(readFileSync(join(FIXTURES, name)))
 const extractor = processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 })

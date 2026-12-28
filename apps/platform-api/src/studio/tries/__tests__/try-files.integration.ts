@@ -10,7 +10,7 @@ import { TRY_LIMITS } from '@nexgile/agent-spec/studio-link'
 import { ORG_ROLES, STUDIO_TRIES_ROUTES, STUDIO_TRY_FILE_LIMITS as L, STUDIO_TRY_FILE_ROUTES, StudioKeptFile, StudioRuntimeMade, StudioTryLook, type StudioTryFile } from '@nexgile/platform-client'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
-import { pdfFile } from '../../../knowledge/__tests__/pdf-file.ts'
+import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
 import { MadeUpRuntime, madeUpResult, REAL_AREA, TEST_AREA } from '../../runtimes/__tests__/made-up-runtime.ts'
 
 setDefaultTimeout(120_000)

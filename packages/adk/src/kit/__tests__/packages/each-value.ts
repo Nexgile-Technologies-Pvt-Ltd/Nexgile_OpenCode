@@ -39,6 +39,12 @@ export const partPart = link('part-part', { from: { object: part, fields: ['part
 
 export const hasPart = read('has-part', { connection: 'stock', call: { method: 'HEAD', path: '/parts/{partId}' }, input: PART_ID, output: {}, state: 'approved', ...OWNED, source: [FOUND, { kind: 'code', ref: 'stock' }] })
 
+/** Each form of an answer over HTTP, and each fixed value of a table in a text, that the package of the freight company does not write. */
+export const partInJson = read('part-in-json', { connection: 'stock', call: { method: 'GET', path: '/parts/{partId}', answer: { kind: 'json' } }, input: PART_ID, output: { partId: 'text' }, state: 'approved', ...OWNED, source: FOUND })
+export const [partsWithCommas, partsWithLines] = ([',', '|'] as const).map((separator, index) =>
+  read(`parts-${index}`, { connection: 'stock', call: { method: 'GET', path: '/parts.csv', answer: { kind: 'csv', separator, decimalSign: '.', limit: 10 } }, input: {}, output: list({ partId: 'text' }), state: 'approved', ...OWNED, source: FOUND }),
+)
+
 export const findParts = read('find-parts', {
   connection: 'warehouse',
   // every comparison that a read of a table knows
@@ -109,6 +115,7 @@ const COMMON = {
 } as const
 
 export const putPart = action('put-part', { ...COMMON, call: { method: 'PUT', path: '/parts/{partId}' }, approval: { when: 'always', by: LEAD, people: 1, deadline: '1d', standIn: role('store-head') }, source: [FOUND, { kind: 'person', ref: 'The lead of the store' }] })
+export const boxPart = action('box-part', { ...COMMON, call: ({ input }) => ({ method: 'PATCH', path: '/boxes', xml: `<Box>${input.partId}</Box>`, answer: { kind: 'xml', namespaces: { stock: 'urn:stock' } } }), approval: { when: 'never', reason: 'It can be put back.' }, source: FOUND })
 export const dropPart = action('drop-part', { ...COMMON, call: { method: 'DELETE', path: '/parts/{partId}' }, approval: { when: 'never', reason: 'It can be put back.' }, source: FOUND })
 export const notePart = action('note-part', { ...COMMON, connection: 'desk', call: ({ input }) => ({ table: 'incident', change: 'create', values: { part: input.partId } }), approval: { when: 'never', reason: 'It is only a note.' }, source: FOUND })
 
@@ -190,5 +197,5 @@ export default agentPackage({
   owner: LEAD,
   connections: { stock: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, waits, judged],
+  contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, partInJson, partsWithCommas!, partsWithLines!, boxPart, waits, judged],
 })

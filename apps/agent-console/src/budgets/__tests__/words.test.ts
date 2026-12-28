@@ -73,7 +73,9 @@ test('the card says what happens to whoever comes, and who can end it', () => {
   // one that only warns holds nobody back, and one with something free neither, unless a run waits that needs more than that
   expect(stoppedParts(budget({ all: part(full), atEnd: 'warn' }))).toEqual([])
   expect(stoppedParts(budget({ all: part({ used: '19' }) }))).toEqual([])
-  expect(stoppedParts(budget({ all: part({ used: '19', waiting: 1 }) }))).toHaveLength(1)
+  expect(stoppedParts(budget({ all: part({ used: '18', held: '1', waiting: 1 }) }))).toHaveLength(1)
+  // somebody has just given more: the runs begin now, and nothing is set aside that could hold them back
+  expect(stoppedParts(budget({ all: part({ used: '20', limit: '25', waiting: 14 }) }))).toEqual([])
   const people = ofPeople([person('Ada', { ...full, waiting: 1 }), person('Mia', { used: '1' }), person('Otto', { ...full, waiting: 3 })])
   expect(stoppedParts(people).map(({ subject }) => subject!.name)).toEqual(['Otto', 'Ada'])
   expect(waitingIn(people)).toBe(4)

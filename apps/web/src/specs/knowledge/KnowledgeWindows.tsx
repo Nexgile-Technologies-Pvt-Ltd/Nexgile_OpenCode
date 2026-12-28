@@ -1,7 +1,6 @@
 /** KNW-1: which window of the Knowledge page is open, and what each one sends. */
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeFile, KnowledgeFolder, KnowledgeTreeItem } from '@nexgile/platform-client'
-import { navigateShell } from '../../shell/router'
 import { knowledgeFilePath, knowledgeFolderPath } from '../paths'
 import { DeleteKnowledgeDialog, FileNameDialog, KnowledgeFolderDialog, MoveKnowledgeDialog, NoteDialog } from './KnowledgeDialogs'
 import type { KnowledgeWhere } from './KnowledgeMiddle'
@@ -27,12 +26,14 @@ export interface KnowledgeWindowsProps {
   onFile(file: KnowledgeFile): void
   /** The files and folders are others now. */
   onChanged(): void
+  /** A folder or a note was made; its page is at `path`. */
+  onMade(path: string): void
   onFileGone(file: { id: string; name: string }): void
   onFolderGone(folderId: string): void
   onClose(): void
 }
 
-export function KnowledgeWindows({ window: open, where, folders, store, onSay, onFile, onChanged, onFileGone, onFolderGone, onClose }: KnowledgeWindowsProps) {
+export function KnowledgeWindows({ window: open, where, folders, store, onSay, onFile, onChanged, onMade, onFileGone, onFolderGone, onClose }: KnowledgeWindowsProps) {
   const { t } = useTranslation()
   const { client, orgId, orgSlug, projectId, projectKey } = where
   const params = { orgId, projectId }
@@ -48,7 +49,7 @@ export function KnowledgeWindows({ window: open, where, folders, store, onSay, o
             onSay(t('specs.knowledge.folders.announce.created', { name: folder.name }))
             onChanged()
             // what goes in it is added on its page
-            navigateShell(knowledgeFolderPath(orgSlug, projectKey, folder.id))
+            onMade(knowledgeFolderPath(orgSlug, projectKey, folder.id))
           }}
         />
       )
@@ -62,7 +63,7 @@ export function KnowledgeWindows({ window: open, where, folders, store, onSay, o
             const { file } = await client.call('specs.knowledge.project.createNote', { params, body: { name, markdown: `# ${name}\n`, ...(open.folderId ? { folderId: open.folderId } : {}) } })
             onSay(t('specs.knowledge.announce.noteSaved', { name: file.name }))
             onChanged()
-            navigateShell(knowledgeFilePath(orgSlug, projectKey, file.id))
+            onMade(knowledgeFilePath(orgSlug, projectKey, file.id))
           }}
         />
       )

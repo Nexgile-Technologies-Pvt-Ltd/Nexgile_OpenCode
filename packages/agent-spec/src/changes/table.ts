@@ -4,6 +4,7 @@
  */
 import { compareDecimals } from '../schema/data.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
+import { USUAL_SCRIPT_LIMITS } from '../schema/workflows.ts'
 import {
   bringsIn, count, duration, flip, forAction, forOthers, gives, guards, ifMatters, largest, least, less, letsThrough, level, money, more, neutral, onTheWay, rank, smallest, unclear, whenDone, yes,
   type Compare, type RiskRule,
@@ -174,6 +175,9 @@ const http = {
   query,
   headers: query,
   body: value(unclear, optional),
+  xml: value(unclear, optional),
+  soap: value(unclear, { ...optional, covers: ['version', 'action', 'header', 'body'] }),
+  answer: value(unclear, { ...optional, covers: ['kind', 'namespaces'] }),
   is_error: { as: 'expression', risk: unclear, optional: true },
 } satisfies Shape['fields']
 const TOOL: Shape = { name: 'call', fields: { tool: value(unclear), digest: value(unclear) } }
@@ -192,7 +196,7 @@ const READ_CALL: Shape = {
     of: callForm,
     risk: unclear,
     shapes: {
-      http: { name: 'call', fields: http },
+      http: { name: 'call', fields: { ...http, answer: value(unclear, { ...optional, covers: ['kind', 'namespaces', 'separator', 'columns', 'decimal_sign', 'limit'] }) } },
       tool: TOOL,
       table: {
         name: 'call',
@@ -567,6 +571,10 @@ const retry: Field = {
   optional: true,
 }
 const working = { with: with_, retry, timeout: time(more(duration), optional), on_failure } satisfies Shape['fields']
+/** Only for a box that could not be had: a script that failed would fail again. */
+const scriptRetry: Field = { as: 'group', shape: { name: 'step.retry', fields: { attempts: value(), wait: time() } }, optional: true }
+/** A box has no way out, so more time or more memory gives a script no more rights. */
+const SCRIPT_LIMITS: Shape = { name: 'step.limits', fields: { seconds: value(neutral, absent(USUAL_SCRIPT_LIMITS.seconds)), memory_mb: value(neutral, absent(USUAL_SCRIPT_LIMITS.memory_mb)) } }
 const inner: Field = { as: 'steps' }
 
 const branch = (fields: Shape['fields']): Shape => ({ name: 'branch', what: 'branch', fields: { id, title: value(), steps: inner, ...fields } })
@@ -621,6 +629,7 @@ export const STEP: Shape = {
         on_failure,
       }),
       data: step({ results: { as: 'values', one: forAction, expressions: 'text', covers: ['value', 'schema', 'each', 'fields', 'only'] }, on_failure }),
+      script: step({ language: value(unclear), script: value(unclear), input: { as: 'data', in: 'input', optional: true }, with: with_, output: { as: 'data', in: 'output' }, limits: { as: 'group', shape: SCRIPT_LIMITS, optional: true }, retry: scriptRetry, on_failure }),
       code: step({ connection: value(unclear), function: value(unclear), version: value(unclear), output: { as: 'data', in: 'output' }, ...working }),
       workflow: step({ workflow: value(unclear), with: with_, on_failure }),
       end: step({ result: value(), state: value(neutral, absent('done')), message: optionalText }),
@@ -821,5 +830,6 @@ export function changeKeys(): Map<string, ReadonlySet<ChangeKind>> {
   add('data.required', 'added', 'removed')
   add('policy', 'added', 'removed', 'renamed', 'changed')
   add('policy.statement', 'added', 'removed', 'changed')
+  add('script', 'added', 'removed', 'renamed', 'changed')
   return keys
 }

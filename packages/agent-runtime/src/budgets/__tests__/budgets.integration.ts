@@ -186,6 +186,22 @@ describe('a budget of money for a day', () => {
     expect(given()).toEqual([first!, second!, third!])
   })
 
+  test('gives back what is set aside for a run that a stop holds, and sets it aside again when somebody lifts the stop', async () => {
+    await area.activate(spending({ money: '1.00' }))
+    area.budgets = { all: aDay('1.00') }
+    const [first, second] = await startMany(2)
+    await settle()
+    expect([given(), await usedOf('all')]).toEqual([[first!], { used: 0, held: 1, waiting: 1 }])
+    await spend(first!, '0.40')
+    expect(await area.inArea((tx) => moveRun(tx, first!, { from: ['queued'], to: 'paused', at: area.clock.now() }))).toBe(true)
+    // what is left is less than the second one may use, and nothing else is at work: it begins alone
+    await settle()
+    expect([given(), await usedOf('all')]).toEqual([[first!, second!], { used: 0.4, held: 1, waiting: 0 }])
+    await area.end(second!)
+    expect(await area.inArea((tx) => moveRun(tx, first!, { from: ['paused'], to: 'running', at: area.clock.now() }))).toBe(true)
+    expect(await usedOf('all')).toEqual({ used: 0.4, held: 0.6, waiting: 0 })
+  })
+
   test('a run that failed and goes on again has its budget set aside once more', async () => {
     await area.activate(spending())
     area.budgets = { all: aDay('5.00') }
@@ -335,6 +351,12 @@ describe('what a budget is for', () => {
     await area.end(judged[0]!)
     await settle()
     expect(given()).toEqual([judged[0]!, plain, judged[1]!])
+    // only what this agent may use has to fit, and not that of the whole run
+    area.budgets = { judge: { ...area.budgets.judge!, tokens: 11_000 } }
+    const third = await area.started(order(4), { workflow: 'judged' })
+    await settle()
+    expect(given()).toEqual([judged[0]!, plain, judged[1]!, third])
+    expect(await usedOf('judge')).toEqual({ used: 1000, held: 10_000, waiting: 0 })
   })
 
   test('each person and each access key, by whom the run was asked for', async () => {

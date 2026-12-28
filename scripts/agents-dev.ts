@@ -5,7 +5,7 @@
  *
  *   PostgreSQL        a cluster of its own in infra/.data/agents-pg, on 127.0.0.1:5443
  *   the Runtime       apps/agent-runtime on 4150, with settings that this command writes (infra/.data/agents-runtime.yaml)
- *   made-up systems   infra/dev/fake-business.ts on 4151: business systems that answer late, twice or not at all on request
+ *   made-up systems   infra/dev/fake-business.ts on 4151, and over TLS on 4157: business systems that answer late, twice or not at all on request
  *   scripted model    infra/dev/fake-llm.ts on 4152: OpenAI-compatible, no key
  *   sign-in           the development sign-in on 4153: a page that lists the test people, no password
  *   outside services  infra/dev/fake-apps.ts on 4154: made-up chat platforms, sign-ins for apps, mail, calendars, files and an agent of another company
@@ -97,6 +97,7 @@ const stocklyReader = (postgresPort: number) => stocklyUrl(clusterUrl(postgresPo
 export const AGENTS_PORTS = {
   runtime: 'NEXGILE_DEV_AGENT_RUNTIME_PORT',
   business: 'NEXGILE_DEV_BUSINESS_PORT',
+  businessTls: 'NEXGILE_DEV_BUSINESS_TLS_PORT',
   model: 'NEXGILE_DEV_AGENTS_LLM_PORT',
   signIn: 'NEXGILE_DEV_AGENTS_SIGN_IN_PORT',
   apps: 'NEXGILE_DEV_APPS_PORT',
@@ -108,7 +109,7 @@ export const AGENTS_PORTS = {
 export type PortName = keyof typeof AGENTS_PORTS
 export type AgentsPorts = Record<PortName, number>
 
-const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', model: 'the scripted model', signIn: 'the development sign-in', apps: 'the made-up outside services', boxes: 'the service of the sealed boxes', mcp: 'the made-up MCP servers', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
+const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', businessTls: 'the made-up business systems over TLS', model: 'the scripted model', signIn: 'the development sign-in', apps: 'the made-up outside services', boxes: 'the service of the sealed boxes', mcp: 'the made-up MCP servers', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
 
 /** Names another folder for the cluster, for a machine where the user `postgres` cannot reach the repository. */
 export const PG_DIR_VARIABLE = 'NEXGILE_DEV_AGENTS_PG_DIR'
@@ -306,7 +307,9 @@ areas:
     forTests: true${features.length === 0 ? '' : `
     features: [${features.join(', ')}]`}${features.includes('mcp') ? `
     # an administrator may add the made-up MCP servers of this machine on the page Connections
-    mcpServers: { hosts: [127.0.0.1] }` : ''}
+    mcpServers: { hosts: [127.0.0.1] }` : ''}${features.includes('connections') ? `
+    # and may connect the made-up systems of this machine there
+    connectionHosts: [127.0.0.1, localhost]` : ''}
     # The made-up systems that agents:dev starts. Only this area reaches them
     connections:
       ledgerly:
@@ -442,6 +445,8 @@ interface Part {
   name: 'runtime' | 'business' | 'apps' | 'mcp' | 'model' | 'signin' | 'boxes' | 'console'
   label: string
   port: PortName
+  /** Another one that it opens. */
+  secondPort?: PortName
   /** Shown beside the part once it is up. */
   where: string
   health: string
@@ -460,10 +465,11 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       name: 'business',
       label: 'made-up systems',
       port: 'business',
-      where: `${local(ports.business, '/_dev')}   (Ledgerly at /ledgerly, Servicely at /servicely; faults: POST /_dev/faults; the true state: GET /_dev/state)`,
+      secondPort: 'businessTls',
+      where: `${local(ports.business, '/_dev')}   (Ledgerly at /ledgerly, Servicely at /servicely, Yardly at /yardly; faults: POST /_dev/faults; the true state: GET /_dev/state)`,
       health: local(ports.business, '/healthz'),
       isOurs: body => body.includes('"fake-business"'),
-      cmd: [BUN, '--no-env-file', 'infra/dev/fake-business.ts', '--port', String(ports.business)],
+      cmd: [BUN, '--no-env-file', 'infra/dev/fake-business.ts', '--port', String(ports.business), '--tls-port', String(ports.businessTls)],
       cwd: repoRoot,
       env: {},
     },
@@ -828,7 +834,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   const childEnv = { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }) }
   const lines: string[] = []
   for (const part of parts(repoRoot, dataDir, ports, database, docker !== null)) {
-    if (!(await portFree(ports[part.port]))) return giveUp(portTaken(part.port, ports))
+    for (const port of [part.port, part.secondPort]) if (port && !(await portFree(ports[port]))) return giveUp(portTaken(port, ports))
     const more: Record<string, string> = {}
     if (part.name === 'runtime') {
       // The Runtime's settings name the client of the sign-in that has just started, as that one says it

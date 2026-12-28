@@ -1,6 +1,6 @@
 import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } from './boxes.ts'
 import type { ApprovalDecision } from './approvals.ts'
-import type { ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
+import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelName, ModelUsage } from './model.ts'
@@ -335,7 +335,10 @@ interface ModelCalled2 extends Omit<ModelCalled1, 'v'> {
   passedOver: Array<{ connection: string; model: string; reason: string; since: Time | null }>
 }
 
-/** An agent or a step asked the gateway. Each one is followed by exactly one of done, refused, failed or unknown. */
+/**
+ * An agent or a step asked the gateway. Each one is followed by one of done, refused, failed or unknown. Only when the step may try again
+ * (`retry` of the package), a `failed` stands there for each try that went wrong before.
+ */
 interface ActionAsked {
   type: 'action.asked'
   v: 1
@@ -616,6 +619,8 @@ interface ContentChecked {
   found: ContentFinding[]
   /** What can hurt people, by subject, with its worst level. Never a word of it. */
   harms?: HarmFinding[]
+  /** What servers of the company said, with their reasons. */
+  checks?: CheckFinding[]
   marks: ContentMark[]
   gaps: ContentGap[]
   /** From here on, an action of the run that changes something waits for a person. */

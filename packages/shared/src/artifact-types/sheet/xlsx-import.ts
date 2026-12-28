@@ -5,14 +5,14 @@
  * no place for (charts, images, merged cells, fonts and fills, conditional formats, comments) is
  * dropped and named in `dropped`, so the person is told.
  *
- * Reads the workbook's XML parts directly (`xlsx-parts.ts`), so it runs in the app and on the server alike. Pure.
+ * Reads the workbook's XML parts directly (`xlsx-parts.ts` of `@nexgile/sheet-cells`), so it runs in the app and on the server alike. Pure.
  */
 
 import { strFromU8, unzipSync } from 'fflate'
-import { cellKey, parseCellKey, SHEET_MAX_COLS, SHEET_MAX_ROWS } from './refs.ts'
+import { cellFormats, cellKey, parseCellKey, SHEET_MAX_COLS, SHEET_MAX_ROWS, sharedStrings, storedCells, xmlAttribute as attr } from '@nexgile/sheet-cells'
 import type { SheetCell, SheetContent, SheetTab } from './sheet.ts'
 import { currencyOfFormatCode, DEFAULT_CURRENCY } from '../../utils/currency.ts'
-import { cellFormats, sharedStrings, sheetFormatOf, storedCells, xmlAttribute as attr } from './xlsx-parts.ts'
+import { sheetFormatOf } from './xlsx-formats.ts'
 
 export { sheetFormatOf }
 

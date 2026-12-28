@@ -129,23 +129,26 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
     columns: [
       'id', 'project_id', 'document_id', 'org_id', 'anchor', 'status', 'orphaned_at', 'resolved_at', 'created_at', 'updated_at', 'created_by',
       'resolved_by', 'agent_rating', 'rated_at', 'rated_skill_ids', 'rated_by', 'members_only', 'kind', 'kind_set_at', 'offer', 'other',
-      'not_a_problem', 'settled_by',
+      'not_a_problem', 'settled_by', 'asked_by', 'asked_at', 'offer_by',
     ],
     // RVW-1: of the place a finding contradicts only which it is: its words are in a text that the reader may not be able to open
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_comment_threads')<Row>`
         select t.id, t.project_id, t.document_id, t.org_id, t.anchor, t.status, t.orphaned_at, t.resolved_at, t.created_at, t.updated_at, t.created_by,
           t.resolved_by, t.agent_rating, t.rated_at, to_json(t.rated_skill_ids) as rated_skill_ids, t.rated_by, t.members_only, t.kind, t.kind_set_at, t.offer,
-          t.other - '{quote,range,offer}'::text[] as other, t.not_a_problem, t.settled_by
+          t.other - '{quote,range,offer}'::text[] as other, t.not_a_problem, t.settled_by,
+          t.asked_by, t.asked_at, t.offer_by
         from spec_comment_threads t
         where t.org_id = ${tx.orgId} and ${ofReadableDocument(tx, tx.fragment`t.document_id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
   spec_comments: {
-    columns: ['id', 'org_id', 'thread_id', 'author_user_id', 'source', 'source_ref', 'body', 'mentions', 'edited_at', 'deleted_at', 'created_at'],
+    columns: ['id', 'org_id', 'thread_id', 'author_user_id', 'source', 'source_ref', 'body', 'mentions', 'edited_at', 'deleted_at', 'created_at', 'verdict', 'read_places', 'might_know'],
+    // RVW-6: of the places that an answer of the agent rests on only which they are, as above
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_comments')<Row>`
         select t.id, t.org_id, t.thread_id, t.author_user_id, t.source, t.source_ref, t.body, to_json(t.mentions) as mentions, t.edited_at, t.deleted_at,
-          t.created_at
+          t.created_at, t.verdict, (select jsonb_agg(p - '{quote,range,offer}'::text[] order by i) from jsonb_array_elements(t.read_places) with ordinality as x(p, i)) as read_places,
+          t.might_know
         from spec_comments t
         where t.org_id = ${tx.orgId} and exists (select 1 from spec_comment_threads h where h.org_id = t.org_id and h.id = t.thread_id and ${ofReadableDocument(tx, tx.fragment`h.document_id`)})
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)

@@ -29,9 +29,12 @@ import { myConnectionRoutes } from './my-connections.ts'
 import { outsideRoutes } from './outside.ts'
 import { pageRoutes } from './pages.ts'
 import { peopleRoutes } from './people.ts'
+import { programRoutes } from './programs.ts'
+import { qualityRoutes } from './quality.ts'
 import { recoveryRoutes } from './recovery.ts'
 import { releaseRoutes } from './releases.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
+import { runPictureRoutes } from './run-picture.ts'
 import { runRoutes } from './runs.ts'
 import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
@@ -59,6 +62,7 @@ export const ROUTES: readonly Route[] = [
   ...identityRoutes,
   ...agentRoutes,
   ...budgetRoutes,
+  ...qualityRoutes,
   ...releaseRoutes,
   ...runTroubleRoutes,
   ...troubleRoutes,
@@ -79,10 +83,12 @@ export const ROUTES: readonly Route[] = [
   ...conversationRoutes,
   ...runRoutes,
   ...findRunRoutes,
+  ...runPictureRoutes,
   ...actionRoutes,
   ...decisionRoutes,
   ...inboxRoutes,
   ...outsideRoutes,
+  ...programRoutes,
   ...telemetryRoutes,
   ...workerRoutes,
   ...doorRoutes,

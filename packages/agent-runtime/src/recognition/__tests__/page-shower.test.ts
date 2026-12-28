@@ -24,6 +24,12 @@ describe('a page is drawn', () => {
     }
   }, 60_000)
 
+  test('and somebody who asks how many pages there are gets their number, and nothing for what cannot be opened', async () => {
+    const pdf = pdfFile([{ lines: ['one'] }, { lines: ['two'] }, { lines: ['three'] }])
+    const counts = [shower.count(pdf, 'pdf'), shower.count(await madeUpPicture('two-pages.tif').bytes(), 'picture'), shower.count(await madeUpPicture('photo.heic').bytes(), 'picture'), shower.count(pdf.subarray(0, 40), 'pdf'), shower.count(new Uint8Array(), 'pdf')]
+    expect(await Promise.all(counts)).toEqual([3, 2, 1, null, null])
+  }, 60_000)
+
   test('and not from what is damaged, has no such page or takes too much', async () => {
     const photo = await madeUpPicture('photo.heic').bytes()
     const pdf = pdfFile([{ lines: ['one page'] }])

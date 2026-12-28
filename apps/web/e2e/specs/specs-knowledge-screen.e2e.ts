@@ -22,7 +22,7 @@ test('five files are added, read, opened, moved in three ways, and found by a se
   await test.step('a page with no file says how the first one gets here', async () => {
     await expect(barTitle(page)).toHaveText('Knowledge')
     await expect(barTitle(page)).toBeFocused()
-    await expect(homeOf(page)).toContainText('No files yet')
+    await expect(homeOf(page)).toContainText('Give the agent something to read')
     await expect(page.locator('[data-knowledge-tree-empty]')).toHaveText('No files yet.')
     await expectNoSeriousViolations(page)
     const chooser = page.waitForEvent('filechooser')

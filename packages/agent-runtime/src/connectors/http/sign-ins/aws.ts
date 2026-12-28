@@ -1,0 +1,107 @@
+/** The signature of AWS on each request of a connection, with an access key, with the identity of the machine, or with a role that one of the two may take. */
+import { childrenOf, readXml, type XmlElement } from '@nexgile/agent-spec/xml'
+import { encodedQuery, signedForAws, type AwsCredentials } from '../../../http/aws.ts'
+import type { Fetch } from '../../../http/index.ts'
+import { awsMachine } from '../../../secrets/index.ts'
+import { SecretUnreadable } from '../../../secrets/unreadable.ts'
+import { CallFailure, clockWords, networkFailure } from '../../failure.ts'
+import { textOf } from '../../json.ts'
+import type { HttpRequest } from '../request.ts'
+import { digestOf, Kept } from '../tokens.ts'
+import type { Parts } from './secret.ts'
+import type { AwsSignInSettings } from './settings.ts'
+
+/** So long holds what comes with a role; AWS allows no more when a role takes another one. */
+const ROLE_SECONDS = 3_600
+const BEFORE_END_MS = 5 * 60_000
+const ASK_WITHIN_MS = 15_000
+const MOST_BYTES = 200_000
+/** By this name the owner of the role finds the Runtime in the record of AWS. */
+const SESSION = 'nexgile-agents'
+
+interface Role extends AwsCredentials {
+  renewAt: number
+}
+
+export class AwsIdentities {
+  private readonly roles: Kept<Role>
+  private readonly machines = new Map<string, () => Promise<AwsCredentials>>()
+
+  constructor(
+    private readonly fetch: Fetch,
+    private readonly now: () => Date,
+  ) {
+    this.roles = new Kept(now)
+  }
+
+  /** Who signs now. */
+  async of(settings: AwsSignInSettings, parts: Parts, system: string): Promise<AwsCredentials> {
+    const own = settings.access === 'machine' ? await this.machine(settings.region, system) : keysOf(parts, system)
+    const { role } = settings
+    if (role === undefined) return own
+    const who = settings.access === 'machine' ? 'machine' : own
+    return this.roles.of(digestOf(settings, who), () => this.take(role, settings, own, system))
+  }
+
+  private async machine(region: string, system: string): Promise<AwsCredentials> {
+    let ask = this.machines.get(region)
+    if (!ask) this.machines.set(region, (ask = awsMachine(region, this.fetch, 'access: machine')))
+    try {
+      return await ask()
+    } catch (error) {
+      if (!(error instanceof SecretUnreadable)) throw error
+      throw new CallFailure('not_sent', 'sign_in_not_possible', `The connection to ${system} signs in as the machine of the Runtime: ${error.message}`, true)
+    }
+  }
+
+  /** https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html (read on 28 December 2026) */
+  private async take(role: string, { region, external_id: externalId, sts_url: address = stsOf(region) }: AwsSignInSettings, own: AwsCredentials, system: string): Promise<Role> {
+    const service = `the service that gives the role of AWS for ${system}`
+    const failed = (message: string, mayPass = false) => new CallFailure('not_sent', 'sign_in_not_possible', message, mayPass)
+    const { host, pathname } = new URL(address)
+    const body = new URLSearchParams({ Action: 'AssumeRole', Version: '2011-06-15', RoleArn: role, RoleSessionName: SESSION, DurationSeconds: String(ROLE_SECONDS), ...(externalId !== undefined && { ExternalId: externalId }) }).toString()
+    const at = this.now()
+    const { host: _, ...headers } = signedForAws({ method: 'POST', host, path: pathname, headers: { 'content-type': 'application/x-www-form-urlencoded; charset=utf-8' }, body }, own, { service: 'sts', region, now: at })
+    let status: number
+    let clock: string
+    let text = ''
+    try {
+      const response = await this.fetch(address, { method: 'POST', headers: { ...headers, accept: 'application/xml' }, body, redirect: 'manual', signal: AbortSignal.timeout(ASK_WITHIN_MS) })
+      ;({ status } = response)
+      clock = clockWords(response.headers, at)
+      for await (const part of textOf(response.body, { maxBytes: MOST_BYTES, system: service })) text += part
+    } catch (error) {
+      const failure = error instanceof CallFailure ? error : networkFailure(error, service)
+      throw failure.kind === 'not_sent' ? failure : failed(failure.message, failure.mayPass)
+    }
+    const read = readXml(text)
+    const said = (...names: string[]) => names.reduce<XmlElement | undefined>((element, name) => element && childrenOf(element, name)[0], read.ok ? read.root : undefined)?.text.trim() ?? ''
+    if (status !== 200) {
+      const code = /^\w{1,60}$/.exec(said('Error', 'Code'))?.[0]
+      throw failed(`${service} does not give "${role}" (HTTP ${status}${code === undefined ? '' : `, ${code}`}). The role has to trust the account that signs in, and "external_id" has to be the one of its owner.${clock}`, status >= 500 || status === 429)
+    }
+    const given = (name: string) => said('AssumeRoleResult', 'Credentials', name)
+    const [accessKeyId, secretAccessKey, sessionToken, end] = [given('AccessKeyId'), given('SecretAccessKey'), given('SessionToken'), Date.parse(given('Expiration'))]
+    if (accessKeyId === '' || secretAccessKey === '' || sessionToken === '') throw failed(`${service} gave an answer without a key that can be used.`)
+    return { accessKeyId, secretAccessKey, sessionToken, renewAt: (Number.isNaN(end) ? at.getTime() + ROLE_SECONDS * 1000 : end) - BEFORE_END_MS }
+  }
+}
+
+/** China has a cloud of its own. */
+const stsOf = (region: string): string => `https://sts.${region}.amazonaws.com${region.startsWith('cn-') ? '.cn' : ''}/`
+
+function keysOf({ access_key_id: accessKeyId, secret_access_key: secretAccessKey, session_token: sessionToken }: Parts, system: string): AwsCredentials {
+  if (!/^\w{16,128}$/.test(accessKeyId!)) throw new CallFailure('not_sent', 'bad_secret', `"access_key_id" in the secret of the connection to ${system} is not the name of an access key.`)
+  return { accessKeyId: accessKeyId!, secretAccessKey: secretAccessKey!.trim(), ...(sessionToken !== undefined && { sessionToken: sessionToken.trim() }) }
+}
+
+/** The request as it leaves. What stands behind "?" is written in the way that AWS signs it, so that both read the same. */
+export function signedByAws(request: HttpRequest, who: AwsCredentials, { service, region }: Pick<AwsSignInSettings, 'service' | 'region'>, now: Date): HttpRequest {
+  const url = new URL(request.url)
+  const query = [...url.searchParams]
+  const type = request.headers.get('content-type')
+  const { host: _, ...signed } = signedForAws({ method: request.method, host: url.host, path: url.pathname, query, ...(type !== null && { headers: { 'content-type': type } }), body: request.body ?? '' }, who, { service, region, now })
+  const headers = new Headers(request.headers)
+  for (const [name, value] of Object.entries(signed)) headers.set(name, value)
+  return { ...request, url: `${url.origin}${url.pathname}${query.length === 0 ? '' : `?${encodedQuery(query)}`}`, headers }
+}

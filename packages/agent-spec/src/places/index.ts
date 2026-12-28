@@ -35,6 +35,7 @@ import { checkAddress } from './address.ts'
 import { checkHttpCall } from './http.ts'
 import { checkMeanings } from './meanings.ts'
 import { checkDatabaseRead } from './reads.ts'
+import { checkXml } from './xml.ts'
 
 export { checkHttpCall, sentAs } from './http.ts'
 export { checkRowsOfRoles } from './meanings.ts'
@@ -63,6 +64,8 @@ export type Place = PlaceBase &
     /** `into`: the shape of the one who receives it. */
     /** `kinds`: what each field can be alone, where no schema says it. */
     | { form: 'value'; value: Json; into?: DataSchema; kinds?: ReadonlyArray<ExprType['kind']> }
+    /** A text in XML: an element that is one reference takes every value, and is left out without one. */
+    | { form: 'xml'; text: string }
   )
 
 const CONDITION = ['boolean'] as const
@@ -249,6 +252,10 @@ class WorkflowPlaces {
       }
       case 'data':
         this.outputs.set(step.id, surely(this.results(step, path, around)))
+        return
+      case 'script':
+        input(step.with, step.input)
+        this.outputs.set(step.id, fieldOfData(step.output, true))
         return
       case 'code':
         input(step.with, undefined)
@@ -496,6 +503,8 @@ function placesOfHttp(call: Extract<Action['call'] | Read['call'], { method: str
     // a field that is only one reference is left out while there is no value, as in what is sent
     ...(call.query === undefined ? [] : [{ form: 'value' as const, path: ['call', 'query'], value: call.query, types, kinds: IN_ADDRESS }]),
     ...(call.body === undefined ? [] : [{ form: 'value' as const, path: ['call', 'body'], value: call.body, types }]),
+    ...(call.xml === undefined ? [] : [{ form: 'xml' as const, path: ['call', 'xml'], text: call.xml, types }]),
+    ...(['header', 'body'] as const).flatMap((name) => (call.soap?.[name] === undefined ? [] : [{ form: 'xml' as const, path: ['call', 'soap', name], text: call.soap[name], types }])),
     // it is decided with the answer alone: who calls the system does not know the shape of the input any more
     ...(call.is_error === undefined ? [] : [{ form: 'expression' as const, path: ['call', 'is_error'], text: call.is_error, types: { hasNoRun: true, ...asOutput(output ? fieldOfData(output, true) : surely(UNKNOWN)) }, result: CONDITION }]),
   ]
@@ -711,6 +720,10 @@ export function checkPlace(place: Place): PlaceCheck {
       const { errors, warnings, references, value } = checkValue(place.value, place.types, place.into)
       const below = (problems: typeof errors) => problems.map((problem) => ({ ...problem, path: [...place.path, ...problem.path] }))
       return { errors: below(errors), warnings: below(warnings), references, checked: value ? { form: 'value', checked: value } : null }
+    }
+    case 'xml': {
+      const { errors, warnings, references } = checkXml(place.text, place.types)
+      return { errors: at(errors), warnings: at(warnings), references, checked: null }
     }
   }
 }

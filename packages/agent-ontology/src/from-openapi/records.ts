@@ -4,8 +4,9 @@
  */
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
 import { field, fieldsOf, type Fields, type Value } from './file.ts'
-import { answerOf, partsOf, routeOf, type ApiOperation, type Shapes } from './operations.ts'
+import { answerOf, jsonOf, partsOf, routeOf, type ApiOperation, type Shapes } from './operations.ts'
 import type { Note } from './shapes.ts'
+import { readsByName } from './signs.ts'
 import { singular, titleOf, wordsOf } from './words.ts'
 
 export interface ApiRecord {
@@ -41,6 +42,19 @@ export function thingOf(name: string): string {
   return words.length === 0 ? last : titleOf([...words.slice(0, -1), singular(words.at(-1)!)].join(' '))
 }
 
+/** What a read of SOAP gives: the name of its type, and "Delivery" of "GetDeliveryById" when the type only says that it is the answer. */
+function thingOfRead({ name }: ApiOperation, type: string | null): string {
+  const short = (type ?? '').replace(/(?<=\p{Ll})Type$/u, '')
+  return short === '' || readsByName(short) ? thingInName(name ?? '') : thingOf(short)
+}
+/** "Delivery" of "GetDeliveryById" and of "MoveDelivery": what stands behind the word for what is done. */
+export function thingInName(name: string): string {
+  const [first = '', ...rest] = wordsOf(name)
+  const by = rest.findIndex((word) => word === 'by' || word === 'for' || word === 'from' || word === 'with')
+  const words = by > 0 ? rest.slice(0, by) : rest
+  return words.length === 0 ? titleOf(first) : titleOf([...words.slice(0, -1), singular(words.at(-1)!)].join(' '))
+}
+
 interface Found {
   value: Value
   /** The name of its schema, or none. */
@@ -57,7 +71,7 @@ function recordIn(shapes: Shapes, answer: Value | undefined): Found | null {
   const properties = fieldsOf(field(whole.schema, 'properties'))
   if (!properties) return null
   const names = Object.keys(properties)
-  if (names.some((name) => KEY_NAMES.includes(name))) return { value: answer!, name: whole.name, many: false }
+  if (names.some((name) => KEY_NAMES.includes(name.toLowerCase()))) return { value: answer!, name: whole.name, many: false }
   // `{ "refund": …, "errors": … }`: what stands around the record says how the call went, and not what it gave.
   const inside = names.filter((name) => !AROUND.test(name)).map((name) => ({ name, flat: shapes.flat(properties[name]) })).filter(({ flat }) => flat !== null)
   const lists = inside.filter(({ flat }) => field(flat!.schema, 'items') !== undefined).map(({ name, flat }) => ({ name, items: field(flat!.schema, 'items')!, inner: shapes.flat(field(flat!.schema, 'items')) })).filter(({ inner }) => inner && field(inner.schema, 'properties') !== undefined)
@@ -68,36 +82,51 @@ function recordIn(shapes: Shapes, answer: Value | undefined): Found | null {
   return { value: answer!, name: whole.name, many: false }
 }
 
+/** What a read needs to find one: the last part of its address, or the only thing that a call with SOAP has to say. */
+export function findsBy(shapes: Shapes, { path, raw, soap }: ApiOperation): string | null {
+  if (!soap) return /\{([^{}]*)\}[^/{}]*$/.exec(path)?.[1] ?? null
+  const content = jsonOf(field(field(raw, 'requestBody'), 'content'))
+  let schema = content && shapes.of(content.schema, 'input', true).schema
+  for (let depth = 0; depth < 3 && schema?.type === 'object'; depth++) {
+    const inside = Object.entries(schema.properties)
+    if (inside.length === 1 && inside[0]![1].type === 'object') { schema = inside[0]![1]; continue }
+    const needed = inside.length === 1 ? inside : inside.filter(([name]) => (schema as ObjectData).required?.includes(name))
+    return needed.length === 1 && isKeyField(needed[0]![1]) ? needed[0]![0] : null
+  }
+  return null
+}
+
 const isKeyField = (schema: DataSchema | undefined): boolean => schema !== undefined && (schema.type === 'integer' || (schema.type === 'string' && schema.format !== 'decimal'))
 
 /** What makes one record different from all others. The parameter with which a read finds one says the most. */
-function keyOf(schema: ObjectData, operation: ApiOperation, many: boolean): ApiRecord['key'] {
+function keyOf(schema: ObjectData, operation: ApiOperation, by: string | null, many: boolean): ApiRecord['key'] {
   const has = (name: string) => Object.hasOwn(schema.properties, name) && isKeyField(schema.properties[name])
   // `/stock/{productId}` with a list as its answer: many of them have this product, so it is the key of something else
-  const parameter = many ? undefined : /\{([^{}]*)\}[^/{}]*$/.exec(operation.path)?.[1]
-  if (parameter !== undefined) {
+  const parameter = many ? null : by
+  if (parameter !== null) {
     const reason = `\`${operation.place}\` finds one by it.`
     if (has(parameter)) return { fields: [parameter], reason }
     const words = wordsOf(parameter)
-    const fitting = Object.keys(schema.properties).find((name) => has(name) && KEY_NAMES.includes(name) && words.at(-1) === wordsOf(name).at(-1)) ?? Object.keys(schema.properties).find((name) => has(name) && wordsOf(name).join(' ') === words.join(' '))
+    const fitting = Object.keys(schema.properties).find((name) => has(name) && KEY_NAMES.includes(name.toLowerCase()) && words.at(-1) === wordsOf(name).at(-1)) ?? Object.keys(schema.properties).find((name) => has(name) && wordsOf(name).join(' ') === words.join(' '))
     if (fitting !== undefined) return { fields: [fitting], reason }
   }
-  const usual = KEY_NAMES.find(has)
+  const usual = KEY_NAMES.flatMap((name) => Object.keys(schema.properties).find((one) => one.toLowerCase() === name) ?? []).find(has)
   return usual === undefined ? null : { fields: [usual], reason: 'Its name says so.' }
 }
 
 /** The records of all reads, one for each schema, with the route from which each is described best. */
 export function recordsOf(shapes: Shapes, operations: readonly ApiOperation[]): Records {
   const result: Records = { records: [], ofRoute: new Map(), ofSchema: new Map() }
-  const reads = operations.filter(({ method, deprecated }) => method === 'GET' && !deprecated)
+  const reads = operations.filter(({ method, becomes, soap, deprecated }) => (method === 'GET' || (soap && becomes === 'read')) && !deprecated)
   const found = reads.flatMap((operation, index) => {
     const { json } = answerOf(shapes.root, operation.raw)
     const record = json && recordIn(shapes, json.schema)
-    return record ? [{ operation, index, record, one: !record.many && operation.path.endsWith('}') }] : []
+    const by = findsBy(shapes, operation)
+    return record ? [{ operation, index, record, by, one: !record.many && (operation.soap ? by !== null : operation.path.endsWith('}')) }] : []
   })
   // One record by its key first, on the shortest way to it. The rest in the order of the file.
   found.sort((a, b) => Number(b.one) - Number(a.one) || (a.one ? partsOf(a.operation.path).length - partsOf(b.operation.path).length : 0) || a.index - b.index)
-  for (const { operation, record, one } of found) {
+  for (const { operation, record, one, by } of found) {
     const route = routeOf(operation.path)
     const known = (record.name === null ? undefined : result.ofSchema.get(record.name)) ?? result.ofRoute.get(route)
     if (known) {
@@ -107,11 +136,11 @@ export function recordsOf(shapes: Shapes, operations: readonly ApiOperation[]): 
     }
     const shape = shapes.of(record.value, 'output')
     if (shape.schema?.type !== 'object' || Object.keys(shape.schema.properties).length === 0) continue
-    const key = keyOf(shape.schema, operation, record.many)
+    const key = keyOf(shape.schema, operation, by, record.many)
     // `/status` answers with fields too, but nobody works with "a status" as with a record.
     if (!operation.path.endsWith('}') && key === null) continue
     const thing = partsOf(operation.path).filter((part) => !part.includes('{')).at(-1) ?? 'record'
-    const made: ApiRecord = { title: record.name !== null && wordsOf(record.name).length > 0 ? thingOf(record.name) : titleOf(singular(thing)), from: operation, schema: shape.schema, notes: shape.notes, key }
+    const made: ApiRecord = { title: operation.soap ? thingOfRead(operation, record.name) : record.name !== null && wordsOf(record.name).length > 0 ? thingOf(record.name) : titleOf(singular(thing)), from: operation, schema: shape.schema, notes: shape.notes, key }
     result.records.push(made)
     if (record.name !== null) result.ofSchema.set(record.name, made)
     result.ofRoute.set(route, made)

@@ -159,6 +159,37 @@ few places directly in the menu.
 Three tools had no tab. They are in All tools too: Code and documents (the drift checks of the settings), What the old system
 does (the long recovery runs), and Old and new compared (parity).
 
+## The ten words
+
+Ten words come back on every page of a project. The pages explain them where you need them: the small (i) beside the name of a
+page, and beside the heading of a dialog, opens a card with what the word means, when to make a new one, and when not. "See a
+good example" in the card leads to [Good examples](good-examples.md). Beside the name of a page the (i) comes when you point at that
+line or reach it with the Tab key; on a phone or a tablet it is always there.
+
+| Word | What it is |
+| --- | --- |
+| **Requirement page** | What one part of the product does, in words everybody understands |
+| **Criterion** | One sentence that is true when the product does what it should |
+| **Design** | How a part of the system works inside: its parts, its data, and how they talk |
+| **Work item** | A piece of work for a few days, with lines that say when it is done |
+| **Phase** | A time with a goal, and the work items that lead there |
+| **Test** | Steps that show whether one thing works, and what should happen |
+| **Feedback theme** | One problem that several people have, each in their own words |
+| **Knowledge** | Files and notes that people and the agent read for this project |
+| **Automation** | Work that the agent does by itself, at a set time or when something happens |
+| **Skill** | Instructions that tell the agent how your team does one kind of work |
+
+- **The card opens by itself** where the first one is made: on a page that is still empty, in the dialog for a new criterion, and
+  in the dialog of the phases while there is none. Somebody who may only read finds it behind the (i).
+- **It stays closed** once you closed it, in every project. That is kept in this browser, for you alone. On another computer it
+  shows once more.
+- **An empty page says what it is for**, with the way that is best for most people first. Who may not make anything there reads
+  who can.
+- **A search or a filter that finds nothing** is something else than an empty page. It says what was looked for, and one button shows
+  everything again.
+
+All of this is on the new screens.
+
 ## Get started, in six steps
 
 With the new screens on, **Get started** at the lower end of the project's menu shows how far you are, for example "2 of 6", and
@@ -254,7 +285,7 @@ activity it shows these things.
 - **Rules of the features.** How many rules of the project's feature documents were read in the code, concluded by the
   agent, and confirmed by a person ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)). It is there once
   somebody or the agent said so of a rule.
-- **Continue where you left off.** The last five documents and work items you opened in this project, newest first.
+- **Continue where you left off** (with the new screens: [Go on where you were](#go-on-where-you-were)). The last five documents and work items you opened in this project, newest first.
   This list is kept in your browser only, never on the server: another browser or computer starts with an empty one,
   and so does this one after you sign out. A thing whose page answers that it no longer exists leaves the list.
 
@@ -319,6 +350,29 @@ Of the same weight, the one that waits longest is first.
   after the other and asks what you want to do. It decides nothing by itself, and you can stop after any of them: the others stay in the list.
 - When one kind of these cannot be read, the list says which one, and shows the others.
 - You only see what you may see and may do. If you stand in for somebody who is away, what waits for them is in your list, with their name.
+
+### Agents at work
+
+On the right, with the new screens on, stands what agents do in this project now, and what ended in the last day (SHL-4): building a work item in the cloud,
+runs of automations, runs that recover the specs from the code, jobs on a document that somebody asked for, and answers of the agent in your own chats. A line says
+what it works on, at which step it is, since when, and what it waits for; press it to open the run.
+
+- What waits for a person is first, then what runs, then what waits by itself (for a place, for another item, for the next day), then what ended. You
+  see five, and a button such as **7 more** opens the rest in its place.
+- What ended says its result: the pull request, the recording, the suggestions, or in one sentence why it stopped, with **Try again** if you may start it.
+- The box follows by itself, without a reload.
+- **Your chats are yours.** An answer of the agent in a chat is in the box of the person who asked and in nobody else's, not even as a number.
+  Somebody with access to a part of the project, and a guest, have no such box: runs belong to the whole project.
+- When nothing runs and the project has automations that are on, the box is one line: when the next one starts. Without automations there is no box.
+
+### Go on where you were
+
+Below it stand the last four documents and work items that you opened in this project, each with why it matters now (SHL-4). The first reason that holds is
+shown: it waits for your approval, somebody wrote to you in it, there are suggestions that you may decide, the work item is blocked and by what, or an agent
+builds it. Without a reason the line says what it is and when you opened it.
+
+Which things you opened is kept in your browser only, as before: another browser or computer starts with an empty list, and so does this one after you sign
+out. The server is asked only what these things are now. What is gone, or what you may not see any more, is left out.
 
 ## Start with the agent
 

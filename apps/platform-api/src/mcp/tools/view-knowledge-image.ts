@@ -20,7 +20,7 @@
 import { isKnowledgeImageType, type KnowledgeFileContentType } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { KNOWLEDGE_IMAGE_NOT_SHOWN, SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { ExtractError } from '../../knowledge/extractor.ts'
-import { humanBytes, imageInfo, type ImageInfo } from '../../knowledge/image-info.ts'
+import { humanBytes, imageInfo, type ImageInfo } from '@nexgile/file-readers/image-info'
 import { OriginalAway, readOriginal } from '../../knowledge/originals.ts'
 import { ANSWER_MS, pictureReader, pictureSource } from '../../knowledge/pictures/bytes.ts'
 import { describePicturesAllowed, pictureFile } from '../../knowledge/pictures/store.ts'

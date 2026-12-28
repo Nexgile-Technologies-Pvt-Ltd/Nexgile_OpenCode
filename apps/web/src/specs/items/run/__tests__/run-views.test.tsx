@@ -237,3 +237,40 @@ describe('Done when, as an agent found it in the running application', () => {
     expect(html).not.toMatch(/<img|<b>/)
   })
 })
+
+describe('what the second agent left (CWK-3)', () => {
+  const left = (over: Partial<NonNullable<CloudRun['left']>> = {}) => finishedRun({ left: { at: before(5), lines: [], ...over } })
+  const card = (html: string) => /<section[^>]*data-run-left-for-you="">.*?<\/section>/s.exec(html)?.[0]
+
+  test('each line with how much it weighs, what it is about, what is wrong and where; a list with a heading', () => {
+    const html = card(page(left({
+      lines: [
+        { weight: 'stops', criterion: 2, place: 'src/basket.ts:41', text: 'The basket is emptied too early.' },
+        { weight: 'should', rule: 'Names of days', text: 'A week is not named.' },
+        { weight: 'note', text: 'The text of the note beside a lamp that is no longer sold.' },
+      ],
+      more: 3,
+    })))!
+    expect(html).toContain('aria-labelledby="run-left"')
+    expect(html).toContain('<h2 id="run-left"')
+    expect([...html.matchAll(/data-run-left-line="(\w+)"/g)].map((m) => m[1])).toEqual(['stops', 'should', 'note'])
+    const said = text(html)
+    for (const part of ['Left for you', 'Put right before you merge', '"Done when" line 2', 'The basket is emptied too early.', 'src/basket.ts:41', 'Should be put right', 'Names of days', 'To know', 'beside a lamp', '3 more had no room here.']) expect(said).toContain(part)
+  })
+  test('nobody checked it: why, for each reason, and to read it with more care', () => {
+    for (const [notChecked, words] of [['budget', 'the budget was used up before'], ['no_answer', 'the checker gave no answer'], ['unreadable', 'nothing that can be read as text'], ['ended', 'the run ended before the check']] as const) {
+      const said = text(card(page(left({ notChecked })))!)
+      expect(said).toContain('No second agent checked this change')
+      expect(said).toContain(words)
+      expect(said).toContain('with more care')
+    }
+  })
+  test('no card when nothing is left, while the round is worked on, and for an API that does not know it', () => {
+    for (const run of [left(), finishedRun(), cloudRun(), { ...finishedRun(), left: undefined as never }]) expect(card(page(run))).toBeUndefined()
+  })
+  test('words of an agent are text: nothing in them is drawn or can be pressed', () => {
+    const html = card(page(left({ lines: [{ weight: 'note', rule: '<b>x</b>', place: '<i>', text: '<img src=x onerror=alert(1)> [here](https://evil.test) @olivia' }] })))!
+    expect(html).not.toMatch(/<img|<b>|<i>|<a /)
+    expect(text(html)).toContain('[here](https://evil.test) @olivia')
+  })
+})

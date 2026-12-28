@@ -153,6 +153,16 @@ description: Write here what this number means in your company.
 object: ${first('objects', 'write-an-object')}
 formula: count()
 ${entry(owner, day)}`,
+  // no YAML, so nothing stands in quotes here
+  python: () => `def run(input):
+    # Write here what the script works out. "input" has the fields of the step.
+    return {}
+`,
+  javascript: () => `export function run(input) {
+  // Write here what the script works out. "input" has the fields of the step.
+  return {}
+}
+`,
   policies: ({ first }) => `// Write here in one sentence who may do what, and why.
 permit (
   principal == Agent::"${first('agents', 'write-an-agent')}",

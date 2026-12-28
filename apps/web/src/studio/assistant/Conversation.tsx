@@ -1,7 +1,8 @@
 /** The messages of a chat with the assistant: what the person wrote, the answers with their questions, and what became of the drafts. */
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { CircleCheck, Trash2, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { Check, CircleCheck, Trash2, TriangleAlert, type LucideIcon } from 'lucide-react'
+import type { PackageFiles } from '@nexgile/agent-spec/files'
 import type { StudioAssistantNote, StudioChatMessage } from '@nexgile/platform-client'
 import { activeLanguage, formatList } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -12,6 +13,7 @@ import { AnswerWaiting } from '../../specs/agent/chat/AnswerWaiting'
 import { cardStanding, type CardAnswers } from '../../specs/agent/chat/questions'
 import { QuestionsCard } from '../../specs/agent/chat/QuestionsCard'
 import { LINK } from '../changes/parts'
+import { Proposals, SMALL_BUTTON } from '../ready/Proposals'
 import { GivenDocuments, ReadingLine } from './Documents'
 import { FAILED } from './words'
 
@@ -23,6 +25,8 @@ export interface ConversationProps {
   versionPath(version: number): string
   onAnswer(answers: CardAnswers): void
   onGoOn(): void
+  /** What the project is now, for the systems that the assistant proposes. Null: this part of Studio is off. */
+  proposals: { files: PackageFiles; ownHref: string; onUse(text: string): void } | null
 }
 
 const NOTES: Readonly<Record<StudioAssistantNote['kind'], { icon: LucideIcon; look: string }>> = {
@@ -50,7 +54,7 @@ function Note({ note, versionPath }: { note: StudioAssistantNote } & Pick<Conver
   )
 }
 
-function Answer({ message, isLast, messages, isSending, onAnswer, onGoOn }: { message: StudioChatMessage; isLast: boolean } & Omit<ConversationProps, 'versionPath'>) {
+function Answer({ message, isLast, messages, isSending, onAnswer, onGoOn, proposals }: { message: StudioChatMessage; isLast: boolean } & Omit<ConversationProps, 'versionPath'>) {
   const { t } = useTranslation()
   const { id, status, text, error, questions, reading, createdAt } = message
   const failed = status === 'failed' ? FAILED[error ?? 'turn_failed'] : null
@@ -65,6 +69,17 @@ function Answer({ message, isLast, messages, isSending, onAnswer, onGoOn }: { me
           <Notice>{t(failed.key)}</Notice>
           {failed.goOn && isLast && <SecondaryButton onClick={onGoOn} disabled={isSending} data-assistant-go-on="">{t('studio.assistant.goOn')}</SecondaryButton>}
         </div>
+      )}
+      {proposals && message.proposals && status === 'done' && (
+        <Proposals
+          needs={message.proposals} files={proposals.files} className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised px-3 py-2"
+          own={<ShellLink href={proposals.ownHref} className={SMALL_BUTTON} data-proposal-own="">{t('studio.proposals.own.go')}</ShellLink>}
+          use={({ need, title, look }) => {
+            const words = t('studio.proposals.message', { title, sentence: need.sentence })
+            if (messages.some((one) => one.role === 'person' && one.text === words)) return <span className="inline-flex shrink-0 items-center gap-1.5 text-secondary" data-proposal-chosen=""><Check aria-hidden="true" className="size-4" />{t('studio.proposals.chosen')}</span>
+            return <button type="button" onClick={() => proposals.onUse(words)} disabled={isSending || messages.at(-1)?.status === 'streaming'} aria-label={t('studio.proposals.useNamed', { title })} className={look} data-proposal-use="">{t('studio.proposals.use')}</button>
+          }}
+        />
       )}
       {questions && questions.length > 0 && status !== 'streaming' && (
         // A line about a draft that stands between the card and the answer to it closes nothing
@@ -106,5 +121,6 @@ export function liveWords(t: TFunction, messages: readonly StudioChatMessage[], 
   if (last.status === 'failed') return t(FAILED[last.error ?? 'turn_failed'].key)
   if (last.status === 'canceled') return t('studio.assistant.stopped')
   if (last.questions?.length) return t('studio.assistant.live.asks', { count: last.questions.length })
+  if (last.proposals?.length) return t('studio.proposals.live')
   return hasDraft ? t('studio.assistant.live.draft') : t('studio.assistant.live.answered')
 }

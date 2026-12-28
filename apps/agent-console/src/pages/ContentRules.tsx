@@ -3,6 +3,7 @@ import { useTexts } from '../state/console.tsx'
 import { HarmfulContent } from './HarmfulContent.tsx'
 import type { ConsolePageProps } from './index.ts'
 import type { Content, Kind, Place } from './kinds.ts'
+import { OwnChecks } from './OwnChecks.tsx'
 import { keysOf, PersonalData, StaysReadable } from './PersonalData.tsx'
 
 type Mark = keyof Content['marks']
@@ -34,6 +35,7 @@ export function ContentRules({ area, me, content, refresh }: Props) {
       <PersonalData {...content} />
       {(readable.length > 0 || all.some((place) => NEEDS_READABLE.some((kind) => places[place][kind] !== 'let_through'))) && <StaysReadable readable={readable} />}
       <HarmfulContent area={area} me={me} harm={content.harm} words={content.harmWords} refresh={refresh} />
+      <OwnChecks area={area} me={me} servers={content.checks} refresh={refresh} />
       <h3 className="mt-4 mb-2 font-medium">{t('content.others')}</h3>
       <dl className="divide-y divide-subtle rounded-lg border bg-paper">
         <div className="px-4 py-3">

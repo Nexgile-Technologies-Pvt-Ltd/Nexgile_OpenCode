@@ -78,12 +78,12 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'comment',
-    // RVW-5: and the question that an agent wrote about a finding
+    // RVW-5: and the question that an agent wrote about a finding. RVW-6: and the words that an answer of the agent rests on
     tables: ['spec_comment_threads', 'spec_comments', 'spec_review_questions'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.comments')<ScanRow>`
       select t.id::text as id, t.id::text as object, t.project_id as "projectId", t.document_id as "documentId",
-        jsonb_build_array(t.anchor, t.offer, t.other, (select jsonb_agg(c.body) from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id),
+        jsonb_build_array(t.anchor, t.offer, t.other, (select jsonb_agg(jsonb_build_array(c.body, c.read_places)) from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id),
           (select jsonb_build_array(q.question, q.why, q.answers, q.anchor, q.other_anchor) from spec_review_questions q where q.org_id = t.org_id and q.thread_id = t.id)) as text
       from spec_comment_threads t where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
   },
@@ -124,7 +124,7 @@ export const SCANS: readonly Scan[] = [
       select c.id::text as id, c.id::text as object, null::uuid as "projectId", null::uuid as "documentId", jsonb_build_array(c.title, c.found::text,
         (select jsonb_agg(jsonb_build_array(d.name, d.content)) from studio_chat_documents d where d.org_id = c.org_id and d.chat_id = c.id),
         (select jsonb_agg(r.answer) from studio_chat_readings r where r.org_id = c.org_id and r.chat_id = c.id),
-        (select jsonb_agg(jsonb_build_array(m.text, m.questions, m.answers)) from studio_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id),
+        (select jsonb_agg(jsonb_build_array(m.text, m.questions, m.answers, m.proposals)) from studio_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id),
         (select jsonb_build_array(d.summary, d.files, d.tests_because) from studio_drafts d where d.org_id = c.org_id and d.chat_id = c.id)) as text
       from studio_chats c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
   },
@@ -148,7 +148,7 @@ export const SCANS: readonly Scan[] = [
         jsonb_build_array((select jsonb_agg(jsonb_build_array(e.old, e.new)) from work_item_events e where e.org_id = w.org_id and e.item_id = w.id),
           (select jsonb_agg(p.evidence) from work_item_status_proposals p where p.org_id = w.org_id and p.work_item_id = w.id),
           (select jsonb_agg(jsonb_build_array(r.task_title, r.task_prompt, r.story_title,
-            (select jsonb_agg(t.summary) from work_item_run_steps t where t.org_id = r.org_id and t.run_id = r.id),
+            (select jsonb_agg(jsonb_build_array(t.summary, t.left_over)) from work_item_run_steps t where t.org_id = r.org_id and t.run_id = r.id),
             (select jsonb_agg(jsonb_build_array(y.why, y.lines, y.extras)) from work_item_run_tries y where y.org_id = r.org_id and y.run_id = r.id),
             (select jsonb_agg(h.text) from work_item_run_changes h where h.org_id = r.org_id and h.run_id = r.id))) from work_item_runs r where r.org_id = w.org_id and r.work_item_id = w.id)) as old
       from work_items w where w.org_id = ${tx.orgId} and w.id > ${after}::uuid order by w.id limit ${limit}`,

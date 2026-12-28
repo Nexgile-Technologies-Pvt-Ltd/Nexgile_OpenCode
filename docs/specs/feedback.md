@@ -575,8 +575,9 @@ the charts, who is on duty and who is woken at night.
 
 - **The same alarm** within seven days is the same item: "38 times, last 2 minutes ago", with a small line of the last hour. The title takes
   the newest numbers. What makes two alarms the same is the mark that the tool itself gives them, or their name, service and environment,
-  without the numbers and times in them. `HTTP 503` and `HTTP 504`, or `shard 3` and `shard 4`, are two.
-- **Over**: when the tool says so, the item says "Over since 10:12". It becomes **Done** by itself only while nobody worked on it: it is still New,
+  without the numbers and times in them. `HTTP 503` and `HTTP 504`, or `Probe 7` and `Probe 8`, are two. An open page reads the numbers
+  again each minute.
+- **Over**: when the tool says so, the item says "Over" and since when. It becomes **Done** by itself only while nobody worked on it: it is still New,
   and in no theme, quoted nowhere and linked to nothing. Otherwise a person closes it.
 - **Back again** within seven days, the same item opens again, also when somebody had set it to Done. Later than that it is a new item that
   names the old one. An item that you set to Declined or Duplicate stays so, and counts on.
@@ -584,6 +585,9 @@ the charts, who is on duty and who is woken at night.
   touch the alarm's service: the repository or the title has its name, or it changed files in a folder of that name or where the
   [design](design-docs.md) says that the service's code lies. This says when, not why. It needs a connected repository, or work items
   that are linked to their pull requests, and comes some seconds after the alarm.
+- **On its page** stand whether it goes on, how often it came, the last hour in parts of five minutes (point at one to read its number), the
+  service, the part of the design with that name, the environment and the severity, what the tool says now when its words changed, and a link
+  into the tool when anybody may see where it leads.
 - **Themes**: the agent puts it to the theme of the same part of the product, and reads all of this when it
   [looks at the theme](#what-a-theme-is). An alarm is nobody: it does not count under "people behind it".
 - **Many at once**: from the 51st different alarm of a project within an hour on, they stand together in one item **Many alarms at once**

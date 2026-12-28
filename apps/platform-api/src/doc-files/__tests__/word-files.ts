@@ -1,7 +1,7 @@
 /** Reads a Word file for the tests: its parts, its words, and what is changed or commented where. */
 import { unzipSync } from 'fflate'
-import { relationships } from '../../knowledge/convert/office-package.ts'
-import { attribute, children, descendants, parseXml, type XmlElement } from '../../knowledge/convert/xml.ts'
+import { relationships } from '@nexgile/file-readers/office-package'
+import { attribute, children, descendants, parseXml, type XmlElement } from '@nexgile/file-readers/xml'
 
 export interface WordFileComment {
   author: string

@@ -20,7 +20,8 @@
  * Pure and browser-safe. The functions change the record they are given (a draft of `updateThreads`).
  */
 import { z } from 'zod'
-import { runCheckSchema, stops, type RunCheck } from './run-findings.ts'
+import { runCheckSchema, runLeftSchema, stops, type RunCheck, type RunLeft } from './run-findings.ts'
+import { cutRunLeft } from './run-left.ts'
 import { countTry, judgeTryOut, startFileSchema, tryOutSchema, TRY_OUT_LIMITS, type TryOut } from './try-out.ts'
 
 export const RUN_STEPS = ['plan', 'build', 'check', 'tests', 'try', 'pull_request'] as const
@@ -89,6 +90,8 @@ export const threadRunStepsSchema = z.object({
   tests: runTestsSchema.optional().catch(undefined),
   /** The checks of this round (CWK-3). */
   check: runCheckSchema.optional().catch(undefined),
+  /** What they left for the person, once the thread has reported. */
+  left: runLeftSchema.optional().catch(undefined),
   /** What the checks of all rounds cost (USD). It is part of `spentUsd`. */
   checkSpentUsd: z.number().min(0).optional(),
   /** The Git host refused the last push. */
@@ -349,6 +352,8 @@ export interface WorkItemThreadSteps {
   steps: Array<{ step: RunStepName; state: RunStepState; reason?: RunStepReason; startedAt?: string; endedAt?: string; activeSince?: string; seconds: number; summary?: string; numbers?: RunStepNumbers; costUsd: number }>
   spentUsd: number
   plan?: string
+  /** What the checks of the round left for the person: once the thread has reported, and nothing goes on. */
+  left?: RunLeft
   at: string
 }
 
@@ -374,6 +379,7 @@ export function workItemThreadSteps(thread: { id: string; workItem?: { runId: st
     })),
     spentUsd: record.spentUsd,
     ...(record.plan && runStepOf(record, 'plan')?.state === 'done' ? { plan: record.plan } : {}),
+    ...(record.left && record.ended ? { left: record.left } : {}),
     at: now.toISOString(),
   }
 }
@@ -439,21 +445,22 @@ export function tryWithinBytes(tried: WorkItemThreadTry, maxBytes: number): Work
 
 /** What tells one report of the steps from the next, without what they cost: that alone is told less often. */
 export function workItemThreadStepsKey(told: WorkItemThreadSteps): string {
-  return JSON.stringify([told.round, told.steps.map(s => [s.step, s.state, s.reason ?? '', s.activeSince ?? '', s.seconds, s.summary ?? '', s.numbers ?? {}])])
+  return JSON.stringify([told.round, told.steps.map(s => [s.step, s.state, s.reason ?? '', s.activeSince ?? '', s.seconds, s.summary ?? '', s.numbers ?? {}]), told.left ?? null])
 }
 
-/** `told` with its plan cut so that it takes at most `maxBytes` as JSON. Without one that has no room. */
+/** `told` with what the checks left, and then its plan, cut so that it takes at most `maxBytes` as JSON. Without a plan that has no room. */
 export function withinBytes(told: WorkItemThreadSteps, maxBytes: number): WorkItemThreadSteps {
-  const bytes = jsonBytes
-  if (!told.plan || bytes(told) <= maxBytes) return told
-  const { plan, ...rest } = told
+  if (jsonBytes(told) <= maxBytes) return told
+  const { plan, left, ...steps } = told
+  const rest = left ? { ...steps, left: cutRunLeft(left, cut => jsonBytes({ ...steps, left: cut }) <= maxBytes) } : steps
+  if (!plan) return rest
   const note = '\n\n[The plan is longer.]'
   const chars = [...plan]
   let low = 0
   let high = chars.length
   while (low < high) {
     const middle = Math.ceil((low + high) / 2)
-    if (bytes({ ...rest, plan: chars.slice(0, middle).join('') + note }) <= maxBytes) low = middle
+    if (jsonBytes({ ...rest, plan: chars.slice(0, middle).join('') + note }) <= maxBytes) low = middle
     else high = middle - 1
   }
   return low > 100 ? { ...rest, plan: chars.slice(0, low).join('') + note } : rest

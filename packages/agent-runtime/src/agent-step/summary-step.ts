@@ -26,8 +26,8 @@ export interface SummaryDeps {
   record: RunRecord
   scope: RunScope
   actor: Actor
-  /** What the models that look at the summary need, too. */
-  forModels: Pick<ContentRequest, 'modelLabels'>
+  /** What the models and the servers of the company that look at the summary need, too. */
+  forChecks: Pick<ContentRequest, 'modelLabels' | 'about'>
   /** The key of the agent step. */
   step: string
   /** Asks the model once, beside the work of the agent. `problem`: why there is no answer. Null: the step is over. */
@@ -85,11 +85,11 @@ async function summarize({ key, summary, messages, acts, keep }: OlderMessages, 
 }
 
 /** Looks at the summary by the rules of the area, as at everything that goes to a model, and keeps it. */
-async function keepChecked(key: string, summary: ChatSummary, upTo: number, keep: OlderMessages['keep'], { ctx, content, record, scope, actor, forModels }: SummaryDeps): Promise<Pick<StoredSummary, 'number' | 'digest' | 'holds'> | { refused: true }> {
+async function keepChecked(key: string, summary: ChatSummary, upTo: number, keep: OlderMessages['keep'], { ctx, content, record, scope, actor, forChecks }: SummaryDeps): Promise<Pick<StoredSummary, 'number' | 'digest' | 'holds'> | { refused: true }> {
   const kept = await ctx.step(
     `${key}/kept`,
     async (_attempt, signal): Promise<Json> => {
-      const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'to_model', value: summary as unknown as Json, ...forModels }, signal)
+      const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'to_model', value: summary as unknown as Json, ...forChecks }, signal)
       if (saysSomething(note)) await record.append({ scope, actor, ...noteOf(key, note) })
       if (note.verdict !== 'pass') return { refused: true }
       const holds = value as unknown as ChatSummary
@@ -102,8 +102,8 @@ async function keepChecked(key: string, summary: ChatSummary, upTo: number, keep
   return kept as unknown as Pick<StoredSummary, 'number' | 'digest' | 'holds'> | { refused: true }
 }
 
-const noteOf = (key: string, { verdict, found, harms, marks, gaps, raisesApproval }: ContentNote): { eventKey: string; event: RunEvent } => ({
-  eventKey: `content.checked:${key}`, event: { type: 'content.checked', v: 1, step: key, requestKey: null, place: 'to_model', verdict, found, ...(harms && { harms }), marks, gaps, raisesApproval },
+const noteOf = (key: string, { verdict, found, harms, checks, marks, gaps, raisesApproval }: ContentNote): { eventKey: string; event: RunEvent } => ({
+  eventKey: `content.checked:${key}`, event: { type: 'content.checked', v: 1, step: key, requestKey: null, place: 'to_model', verdict, found, ...(harms && { harms }), ...(checks && { checks }), marks, gaps, raisesApproval },
 })
 
 /** In their order, as many as fit into each call. */

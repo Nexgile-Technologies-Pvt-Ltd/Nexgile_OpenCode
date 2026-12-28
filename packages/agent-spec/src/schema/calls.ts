@@ -21,6 +21,7 @@ import { PACKAGE_LIMITS } from './limits.ts'
 import { PERSON_PARAMETER, readQuery } from './query.ts'
 import { FieldNameSchema, IdSchema, text } from './text.ts'
 import { DurationSchema, ExpressionSchema, JsonSchema, Sha256Schema, TemplateSchema } from './values.ts'
+import { ActionAnswerSchema, checkForms, ReadAnswerSchema, SoapSchema, XmlSchema } from './xml.ts'
 
 const name = text({ max: PACKAGE_LIMITS.value, lines: 'one' })
 const HEADER_PATTERN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$/
@@ -73,12 +74,14 @@ const headers = z
 const body = JsonSchema.describe('What is sent. Without this field, each input that is not in the path is sent as a JSON object.').optional()
 const is_error = ExpressionSchema.describe('True when an answer with a good code is an error all the same: "${output.error} != \'\'".').optional()
 
+const sent = { query, headers, body, xml: XmlSchema.optional(), soap: SoapSchema.optional() }
+
 export const HttpReadCallSchema = z
-  .strictObject({ method: z.enum(['GET', 'HEAD', 'POST']).describe('POST only for a search that changes nothing.'), path: PathSchema, query, headers, body, is_error })
-  .superRefine((value, ctx) => {
-    if (value.body !== undefined && value.method !== 'POST') ctx.addIssue({ code: 'custom', message: `A "${value.method}" sends no body. Use "query".`, path: ['body'] })
-  })
-export const HttpActionCallSchema = z.strictObject({ method: z.enum(['POST', 'PUT', 'PATCH', 'DELETE']).describe('The method of the request.'), path: PathSchema, query, headers, body, is_error })
+  .strictObject({ method: z.enum(['GET', 'HEAD', 'POST']).describe('POST only for a search that changes nothing.'), path: PathSchema, ...sent, answer: ReadAnswerSchema.optional(), is_error })
+  .superRefine(checkForms)
+export const HttpActionCallSchema = z
+  .strictObject({ method: z.enum(['POST', 'PUT', 'PATCH', 'DELETE']).describe('The method of the request.'), path: PathSchema, ...sent, answer: ActionAnswerSchema.optional(), is_error })
+  .superRefine(checkForms)
 
 export const ToolCallSchema = z.strictObject({
   tool: name.describe('The name of one tool of the MCP server.'),

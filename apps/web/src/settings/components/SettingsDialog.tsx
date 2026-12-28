@@ -18,6 +18,8 @@ export const ScrollDialogBodyContext = createContext(false)
 
 export interface SettingsDialogProps {
   title: ReactNode
+  /** A small button after the title, which is not part of the dialog's name. */
+  besideTitle?: ReactNode
   /** Read out with the title (`aria-describedby`). */
   description?: ReactNode
   children?: ReactNode
@@ -35,7 +37,7 @@ export interface SettingsDialogProps {
   scrollBody?: boolean
 }
 
-export function SettingsDialog({ title, description, children, actions, onClose, busy = false, onSubmit, name, wide = false, scrollBody }: SettingsDialogProps) {
+export function SettingsDialog({ title, besideTitle, description, children, actions, onClose, busy = false, onSubmit, name, wide = false, scrollBody }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   const scrollByDefault = useContext(ScrollDialogBodyContext)
@@ -89,10 +91,10 @@ export function SettingsDialog({ title, description, children, actions, onClose,
         className={scroll ? DIALOG_SCROLL_LAYOUT : 'flex flex-col gap-4 p-5'}
       >
         {scroll ? (
-          <DialogSections titleId={`${id}-title`} title={title} actions={actions}>{content}</DialogSections>
+          <DialogSections titleId={`${id}-title`} title={title} beside={besideTitle} actions={actions}>{content}</DialogSections>
         ) : (
           <>
-            <h2 id={`${id}-title`} className="text-label-lg font-semibold">{title}</h2>
+            {besideTitle ? <div className="flex min-w-0 items-center gap-1"><h2 id={`${id}-title`} className="min-w-0 text-label-lg font-semibold">{title}</h2>{besideTitle}</div> : <h2 id={`${id}-title`} className="text-label-lg font-semibold">{title}</h2>}
             {content}
             <div className="flex flex-wrap justify-end gap-2">{actions}</div>
           </>

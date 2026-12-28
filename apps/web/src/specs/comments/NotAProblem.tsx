@@ -9,6 +9,7 @@ import { COMMENT_LIMITS } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SPECS_FIELD } from '../components/specs-styles'
+import { COMMENT_BUTTON } from './buttons'
 
 export interface NotAProblemProps {
   /** What the finding is, for who hears the buttons of several one after the other: "Missing, 2 of 3". */
@@ -19,12 +20,10 @@ export interface NotAProblemProps {
   onReason(reason: string): Promise<string | null>
 }
 
-export const FINDING_BUTTON = 'h-7 px-2 text-label-sm pointer-coarse:h-11 pointer-coarse:px-3'
-
 export function NotAProblemButton({ name, isOpen, onOpen }: Pick<NotAProblemProps, 'name' | 'isOpen' | 'onOpen'>) {
   const { t } = useTranslation()
   return (
-    <SecondaryButton className={FINDING_BUTTON} aria-expanded={isOpen} aria-label={t('specs.comments.kinds.of', { action: t('specs.comments.kinds.notAProblem'), name })} onClick={() => onOpen(!isOpen)} data-finding-dismiss="">
+    <SecondaryButton className={COMMENT_BUTTON} aria-expanded={isOpen} aria-label={t('specs.comments.kinds.of', { action: t('specs.comments.kinds.notAProblem'), name })} onClick={() => onOpen(!isOpen)} data-finding-dismiss="">
       {t('specs.comments.kinds.notAProblem')}
     </SecondaryButton>
   )
@@ -98,10 +97,10 @@ export function NotAProblemForm({ name, onOpen, onReason }: Omit<NotAProblemProp
         </p>
       )}
       <div className="flex flex-wrap gap-1.5">
-        <PrimaryButton type="submit" className={FINDING_BUTTON} disabled={isSending} data-finding-reason-send="">
+        <PrimaryButton type="submit" className={COMMENT_BUTTON} disabled={isSending} data-finding-reason-send="">
           {t(isSending ? 'specs.comments.kinds.sending' : 'specs.comments.kinds.resolve')}
         </PrimaryButton>
-        <SecondaryButton className={FINDING_BUTTON} disabled={isSending} onClick={close}>
+        <SecondaryButton className={COMMENT_BUTTON} disabled={isSending} onClick={close}>
           {t('specs.comments.kinds.cancel')}
         </SecondaryButton>
       </div>

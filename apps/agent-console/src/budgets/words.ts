@@ -49,8 +49,8 @@ export function barOf({ used, held, limit }: Pick<Part, 'used' | 'held' | 'limit
 /** The part that says how the whole budget stands: of a budget for each of them, that of whoever has used the most of theirs. */
 export const highestOf = (budget: Pick<Budget, 'all' | 'each'>): Part | null => partsOf(budget).reduce<Part | null>((most, part) => (most === null || share(part) > share(most) ? part : most), null)
 
-/** The parts for which something is held back now, those for which the most runs wait first. */
-export const stoppedParts = (budget: Budget): Part[] => (budget.atEnd === 'warn' ? [] : partsOf(budget).filter(({ hasNothingFree, waiting }) => hasNothingFree || waiting > 0).toSorted((a, b) => b.waiting - a.waiting))
+/** The parts for which something is held back now, those for which the most runs wait first. When nothing is set aside, as after more was given, those that wait are about to begin. */
+export const stoppedParts = (budget: Budget): Part[] => (budget.atEnd === 'warn' ? [] : partsOf(budget).filter(({ hasNothingFree, waiting, held }) => hasNothingFree || (waiting > 0 && Number(held) > 0)).toSorted((a, b) => b.waiting - a.waiting))
 
 export const waitingIn = (budget: Budget): number => partsOf(budget).reduce((sum, { waiting }) => sum + waiting, 0)
 

@@ -21,7 +21,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { designPath, recoveryPath } from '../paths'
+import { designTextPath, recoveryPath } from '../paths'
 import { CheckDialog, PlanDialog } from './dialogs'
 import { areasOf, isCheckRun, isOver, openedRun, readRecoveryQuery, recoveryProblem, recoverySearch, usd, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, useRunName } from './parts'
@@ -101,7 +101,7 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={t(newScreens ? 'specs.menu.tool.recovery' : 'specs.recovery.title')}>
       <nav aria-label={t('specs.parity.backLabel')}>
-        <ShellLink href={designPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent">{t('specs.recovery.back')}</ShellLink>
+        <ShellLink href={designTextPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent">{t('specs.recovery.back')}</ShellLink>
       </nav>
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
         <p className="max-w-3xl min-w-0 flex-1 basis-72 text-label-sm text-muted-foreground">{t('specs.recovery.intro')}</p>

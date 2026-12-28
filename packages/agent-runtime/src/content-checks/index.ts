@@ -1,8 +1,11 @@
 /** Find personal data, secrets and hidden orders in texts (SHP-3). See `docs/agents/content-checks.md`. */
+export { awayWords, CheckAway } from './check-away.ts'
 export { createContentChecks, type ContentChecksOptions } from './checks.ts'
 export { forgottenValues, MemoryHiddenValues, type CaseRef, type HiddenValues, type ValueToHide } from './hidden-values.ts'
 export { MeaningsAway, processMeaningFinder, type MeaningFinder, type MeaningFinderOptions, type WhyAway } from './meaning/finder.ts'
 export { harmDesk, type HarmDesk } from './harm/desk.ts'
+export { heldHarms } from './harm/held.ts'
+export { asksPerson } from './note.ts'
 export { answerFor, languageOf, textsOf } from './harm/says.ts'
 export { DEFAULT_HARM_POLICY, HARM_ANSWERS, harmLevels, isInOrder, looksForHarm, TOLD_AT_FIRST, type HarmAnswer, type HarmLevels, type HarmPolicy } from './harm/rules.ts'
 export { hidesInNames, type HidesInName } from './names.ts'

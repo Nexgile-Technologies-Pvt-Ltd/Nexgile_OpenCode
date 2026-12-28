@@ -268,8 +268,8 @@ describe('who gets what', () => {
     await flag('specs.new_screens', false)
     const before = await homeOf(P.mia, p)
     await flag('specs.new_screens', true)
-    const { waits, stages, ...after } = await homeOf(P.mia, p)
-    expect([before.waits, waits?.total, stages === undefined]).toEqual([undefined, 14, false])
+    const { waits, stages, agentsAtWork, ...after } = await homeOf(P.mia, p)
+    expect([before.waits, waits?.total, stages === undefined, before.agentsAtWork, agentsAtWork === undefined]).toEqual([undefined, 14, false, undefined, false])
     expect(after).toEqual(before)
   })
 

@@ -21,6 +21,7 @@ import type { ModelTests } from '@nexgile/agent-runtime/models'
 import type { KnowledgeBases } from '@nexgile/agent-runtime/knowledge-bases'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
+import type { QualityDesk } from '@nexgile/agent-runtime/quality'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
@@ -37,7 +38,9 @@ import type { Outside } from './inbox-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { McpServers } from './mcp-servers.ts'
+import type { SavedConnections } from './saved-connections.ts'
 import type { Part } from './parts.ts'
+import type { Programs } from './programs-part.ts'
 import type { SearchInProgram } from './search-part.ts'
 import type { ReplayClock } from './recording/clock.ts'
 import type { Tape } from './recording/tape.ts'
@@ -65,6 +68,8 @@ export interface Runtime {
   readonly connectors: Connectors
   /** Where an administrator looks at an MCP server and saves a connection to it. */
   readonly mcpServers: McpServers
+  /** Connections that an administrator sets up on a page, with their secrets. */
+  readonly savedConnections: SavedConnections
   /** Where the owners of documents say which of them agents may decide with. */
   readonly pages: PageDesk
   /** What agents remember, for the people who look after it. */
@@ -123,12 +128,15 @@ export interface Runtime {
   /** Where agents of other kits come in: each of their calls goes through the gateway. */
   readonly door: DoorHandler
   readonly budgets: BudgetDesk
+  readonly quality: QualityDesk
   /** What people say to agents, and what these answer. */
   readonly conversations: Conversations
   /** Brings what is said there to the windows of people while it is written. */
   readonly live: LiveTalks
   /** The answers that stay open and tell a page what happens. */
   readonly streams: EventStreams
+  /** For other programs: what happens in the runs, and the addresses that are called for it. */
+  readonly programs: Programs
   /** Where people talk with agents in the chat program that they use anyway. */
   readonly channels: ChannelDesk
   /** The search by meaning in the documents that agents read. */

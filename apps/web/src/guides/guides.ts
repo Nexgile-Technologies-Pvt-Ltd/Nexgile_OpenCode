@@ -32,6 +32,7 @@ export const GUIDE_FILES = {
   'connect-git-relay': 'docs/cloud/git-relay.md',
   'api-logs': 'docs/specs/export-api-logs.md',
   'test-accounts': 'docs/specs/test-accounts-file.md',
+  'good-examples': 'docs/specs/good-examples.md',
 } as const
 export type GuideId = keyof typeof GUIDE_FILES
 export const GUIDES = Object.keys(GUIDE_FILES) as GuideId[]

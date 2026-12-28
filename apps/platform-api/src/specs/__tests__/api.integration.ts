@@ -543,6 +543,8 @@ const MATRIX: Record<string, RouteCase> = {
   // SHL-2: the list behind a number of the home
   'specs.projects.stage': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/stages/requirements`) },
   // SHL-3: what waits for the person, an entry of it, and "Not today"
+  'specs.projects.agentsAtWork': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/agents-at-work`) },
+  'specs.projects.opened': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/opened`) },
   'specs.projects.waits': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/waits`) },
   'specs.projects.wait': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/waits/comment/${Bun.randomUUIDv7()}`) },
   'specs.projects.putOff': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/waits/comment/${Bun.randomUUIDv7()}/put-off`, { putOff: false, timeZone: 'UTC' }) },
@@ -905,6 +907,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.ruleWhy.get': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/why`) },
   'specs.ruleWhy.ask': { action: 'document.suggest', ok: 409, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/why`) },
   // RUL-6: a second look at the code of a feature (no repository is connected here, which who may start one is told; the rest: second-look/__tests__/second-look.integration.ts)
+  // RVW-6: is this comment right? Nothing is asked about a comment that is not there (the rest: src/specs/comment-checks/__tests__)
+  'specs.commentChecks.ask': { action: 'document.comment', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/comment-threads/ask-agent`, { threadIds: [crypto.randomUUID()] }) },
   // RVW-5: without a walk there is nothing to answer, skip or ask about (src/specs/review-walk/__tests__)
   'specs.reviewWalk.get': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/review-walk`) },
   'specs.reviewWalk.start': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk`, { write: 'none' }) },

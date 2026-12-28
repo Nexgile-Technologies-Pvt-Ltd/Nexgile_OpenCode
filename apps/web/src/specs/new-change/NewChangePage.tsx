@@ -4,8 +4,8 @@
  * - **Draft it with me** sends the words, and the agent answers with one card (`ChangeCard`): the page it would make, or the one that is
  *   about it already. One press agrees; the page opens, and the chat goes on beside it with the first draft.
  * - Three quiet ways: write it alone, from code, from documents. The dialog with all its fields stays behind "More choices".
- * - The chat stands in the address (`?chat=`), so a reload and a second tab show the same; `?folder=` is where the person began. The words
- *   stay in this browser until the page is made.
+ * - The chat stands in the address (`?chat=`), so a reload and a second tab show the same; `?folder=` is where the person began, and
+ *   `?from=code` begins with the code. The words stay in this browser until the page is made.
  * - Where the agent cannot work, writing it alone is the main way, and one line says who can change that.
  */
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react'
@@ -35,6 +35,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_LINK, SPECS_LINK_ACTION } from '../components/specs-styles'
 import { pathNames } from '../contents/model'
 import { useContents } from '../contents/useContents'
+import { BesideWord } from '../help/PlaceEmpty'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { NewSpecInFolders } from '../pages/SpecsSection'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -127,7 +128,7 @@ function NewChange({ org, project, client }: OfProject) {
   const once = useOnce()
 
   const [isEditing, setIsEditing] = useState(false)
-  const [way, setWay] = useState<'code' | null>(null)
+  const [way, setWay] = useState<'code' | null>(search.get('from') === 'code' ? 'code' : null)
   const [hasDialog, setHasDialog] = useState(false)
   const [isMissing, setIsMissing] = useState(false)
   /** Draft it with me was pressed while files were read: it goes on by itself. */
@@ -281,15 +282,17 @@ function NewChange({ org, project, client }: OfProject) {
   const chatProblem = state.problem && !state.problem.silent ? state.problem : null
   const failedKey = view.at === 'failed' ? answerProblemKey(view.message) : null
   const write = { label: t('specs.newChange.ways.write'), onPress: () => writeIt() }
+  const mayReadCode = !noAgent && !project.guest
+  const isReadingCode = way === 'code' && mayReadCode
   const others = [
     ...(noAgent ? [] : [write]),
-    ...(noAgent || project.guest ? [] : [{ label: t('specs.newChange.ways.code'), onPress: () => setWay('code') }]),
+    ...(!mayReadCode ? [] : [{ label: t('specs.newChange.ways.code'), onPress: () => setWay('code') }]),
     ...(noAgent || !hasFiles ? [] : [{ label: t('specs.newChange.ways.documents'), onPress: files.choose }]),
   ] as unknown as OtherWays
 
   return (
     <EmptyWays
-      icon={FileText} heading={t('specs.newChange.heading')} sentence={sentence()} others={way === null && view.at !== 'made' ? others : undefined}
+      icon={FileText} heading={t('specs.newChange.heading')} sentence={sentence()} others={!isReadingCode && view.at !== 'made' ? others : undefined}
       after={view.at !== 'made' && <button type="button" className={`${SPECS_LINK_ACTION} min-h-9 text-label-sm text-secondary max-sm:min-h-11 pointer-coarse:min-h-11`} onClick={() => setHasDialog(true)} data-more-choices="">{t('specs.newChange.more')}</button>}
     >
       <div className="flex min-w-0 flex-col gap-3" data-new-change={view.at}>
@@ -344,7 +347,7 @@ function NewChange({ org, project, client }: OfProject) {
         <SpecsProblemNotice problem={problem} />
         {(failedKey || chatProblem) && <p className="text-label-sm text-secondary" data-change-kept="">{t('specs.newChange.kept')}</p>}
         {noAgent && view.at !== 'made' && <NoAgent org={org} isOff={isOff} readiness={readiness.readiness} />}
-        {way === 'code' && (
+        {isReadingCode && (
           <FromCode
             client={client} org={org} project={project} isLocked={isBusy}
             onClose={() => setWay(null)}
@@ -493,8 +496,8 @@ export default function NewChangePage({ projectKey, client = platform }: { proje
     <WithProject
       projectKey={projectKey} client={client}
       render={(org, project) => (
-        <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={t('specs.newChange.title')} agentWaits>
-          {projectAllows(project, 'spec.create') ? <NewChange key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <NotYours org={org} project={project} client={client} />}
+        <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={t('specs.newChange.title')} word="requirement-page" agentWaits>
+          {projectAllows(project, 'spec.create') ? <BesideWord mayMake><NewChange key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /></BesideWord> : <NotYours org={org} project={project} client={client} />}
         </ProjectFrame>
       )}
     />

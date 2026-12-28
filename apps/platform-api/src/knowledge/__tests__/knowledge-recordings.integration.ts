@@ -527,7 +527,7 @@ describe('naming the speakers', () => {
   })
 
   test('the transcript that Teams wrote is read at once, and a hit names the time and who spoke', async () => {
-    const bytes = new Uint8Array(await Bun.file(join(import.meta.dir, 'fixtures', 'teams.vtt')).arrayBuffer())
+    const bytes = new Uint8Array(await Bun.file(join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures', 'teams.vtt')).arrayBuffer())
     const u = await upload('Kick-off.vtt', { contentType: 'text/vtt', recordingAgreed: undefined }, bytes)
     expect(await convert(u.fileId)).toBe('ready')
     const { file: f } = await detail(u.fileId)

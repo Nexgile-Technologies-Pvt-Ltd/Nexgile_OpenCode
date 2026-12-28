@@ -248,6 +248,9 @@ an area names one, because it sends texts to another company. It gets the text a
 It can hide more, mark, or refuse; it cannot let through what a rule here holds back. When it cannot be reached, the area
 chooses between an approval, a note and a refusal.
 
+A server of your own company is one, too. You describe it in the settings and write no code for the Runtime:
+[company-checks.md](company-checks.md).
+
 ## On a bad day
 
 The [run with faults](gateway.md#when-things-go-wrong) gives each order that moves money an IBAN of its own, while calls get lost, Runtimes

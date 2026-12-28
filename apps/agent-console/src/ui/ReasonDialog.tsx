@@ -39,6 +39,8 @@ export interface ReasonDialogProps {
   isReady?(): boolean
   /** What will happen, and what else has to be chosen. */
   children?: ReactNode
+  /** False: the page says what is missing first, and the dialog stays closed. */
+  mayOpen?(): boolean
   /** The person opens it: for a dialog about something that can change while they write. */
   onOpen?(): void
   /** Rejects when it was not done. */
@@ -58,9 +60,10 @@ export interface ReasonDialogProps {
   goesAway?: boolean
 }
 
-export function ReasonDialog({ label, look, offBecause = null, confirmLook = look, onOpen, ...rest }: ReasonDialogProps) {
+export function ReasonDialog({ label, look, offBecause = null, confirmLook = look, mayOpen, onOpen, ...rest }: ReasonDialogProps) {
   const [isOpen, setOpen] = useState(false)
   const open = (): void => {
+    if (mayOpen?.() === false) return
     onOpen?.()
     setOpen(true)
   }
@@ -75,7 +78,7 @@ export function ReasonDialog({ label, look, offBecause = null, confirmLook = loo
 }
 
 /** The dialog alone, for what opens it in another way than with a button that has a name on it. */
-export function Asking({ look, title, confirm, leave, reasonLabel, isForm = false, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'offBecause' | 'confirmLook' | 'onOpen'> & { close(): void }) {
+export function Asking({ look, title, confirm, leave, reasonLabel, isForm = false, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'offBecause' | 'confirmLook' | 'mayOpen' | 'onOpen'> & { close(): void }) {
   const { voice, address, texts: { t } } = useConsole()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)

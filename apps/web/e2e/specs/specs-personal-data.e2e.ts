@@ -19,7 +19,7 @@ import { read as readWorkbook, utils } from 'xlsx'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
 
-const FIXTURES = join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures')
+const FIXTURES = join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures')
 const VIEWER = 'viewer@acme.test'
 /** A file is read within this on the local stack. */
 const READY_MS = 60_000

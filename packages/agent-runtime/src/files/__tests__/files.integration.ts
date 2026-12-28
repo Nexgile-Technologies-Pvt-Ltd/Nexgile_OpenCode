@@ -201,6 +201,9 @@ describe('who may do what with a file', () => {
     const { file } = many.find((one) => one.kind === 'begun') as { file: FileRow }
     expect(problemOf(await files.drop(area, file.id, by))).toBe('dropped')
     expect(problemOf(await files.begin({ areaId: area, by, name: 'a.pdf', size: 1 }))).toBe('begun')
+    // whoever has 200 of them for runs can still bring documents to a knowledge base
+    expect(problemOf(await files.begin({ areaId: area, by, name: 'a.pdf', size: 1 }))).toBe('too_many_files')
+    expect(problemOf(await files.begin({ areaId: area, by, name: 'a.pdf', size: 1, forBase: true }))).toBe('begun')
   })
 })
 

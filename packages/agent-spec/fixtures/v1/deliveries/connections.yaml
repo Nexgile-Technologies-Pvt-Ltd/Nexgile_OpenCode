@@ -1,0 +1,5 @@
+connections:
+  shop:
+    kind: http
+    title: The purchasing system, which has the deliveries
+    access: itself

@@ -10,6 +10,7 @@ import { EmptyState } from '../EmptyState'
 import { FileCode, Plus } from 'lucide-react'
 import type { Undecided } from '@nexgile/agent-spec/merge'
 import { STUDIO_PROJECT_LIMITS } from '@nexgile/platform-client'
+import { useEnoughRoom } from '@nexgile/agent-picture/page'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { statusOf } from '../../shell/errors'
@@ -18,7 +19,6 @@ import { platform } from '../../shell/platform'
 import { guardLeaving, navigateShell, useShellSearch } from '../../shell/router'
 import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
-import { useEnoughRoom } from '../canvas/use-enough-room'
 import { FOCUS, LINK } from '../changes/parts'
 import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
@@ -70,6 +70,7 @@ type Words = Pick<Found, 'at' | 'length'>
 export default function CodeView({ project, version, files, findings, mayEdit, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  const hasScripts = useGap('sbx', org.orgId)
   const userId = useKnownSession().session?.user.id ?? ''
   const id = useId()
   const first = useRef({ version, files })
@@ -429,7 +430,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
           }
         />
       )}
-      {asks === 'new' && <NewFileDialog files={code.files} like={path} onClose={() => setAsks(null)} onMake={makeFile} />}
+      {asks === 'new' && <NewFileDialog files={code.files} like={path} hasScripts={hasScripts} onClose={() => setAsks(null)} onMake={makeFile} />}
       {asks === 'drop' && path !== null && <DropFileDialog path={path} onClose={() => setAsks(null)} onDrop={dropFile} />}
       {secrets && !leave && (
         <SecretsDialog

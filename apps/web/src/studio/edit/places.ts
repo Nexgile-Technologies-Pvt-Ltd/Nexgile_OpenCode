@@ -2,8 +2,8 @@
 import type { TFunction } from 'i18next'
 import type { StepAt, Where } from '@nexgile/agent-spec/edit'
 import type { StepPath } from '@nexgile/agent-spec/schema'
+import { nameOfStep, type Picture, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
 import { laneWords, type Context } from '../canvas/facts'
-import { nameOfStep, type Picture, type PictureLane, type PictureStep } from '../canvas/picture'
 
 export interface StepPlace {
   /** Names the place as long as its neighbour is there, also after somebody else changed something else. */

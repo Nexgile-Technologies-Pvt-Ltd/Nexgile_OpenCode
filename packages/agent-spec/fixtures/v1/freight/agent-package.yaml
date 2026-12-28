@@ -1,0 +1,7 @@
+# The system of the freight company is older than JSON: it speaks SOAP, answers in XML, and gives its prices as a table in a text.
+format: nexgile.agents/v1
+name: freight
+version: "1.0.0"
+title: Move a delivery to another day
+description: A customer asks for another day. The delivery is moved when the day has room, and the driver reads the note of the customer.
+owner: role:dispatch-lead

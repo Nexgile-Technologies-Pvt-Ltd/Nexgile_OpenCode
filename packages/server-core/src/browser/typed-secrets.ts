@@ -17,7 +17,7 @@
  */
 
 import { browserProjectApprovalState, readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'
-import { ACCOUNT_FIELDS, fillName, parseSecretRef, type ParsedBrowserProjectFile, type SecretRef } from '@nexgile/shared/config/browser-project-file'
+import { ACCOUNT_FIELDS, fillName, parseSecretRef, type BrowserEnvironment, type ParsedBrowserProjectFile, type SecretRef } from '@nexgile/shared/config/browser-project-file'
 import { tryOutBrowsingOf } from './try-out-sessions'
 import type { SpecTestAccounts } from '@nexgile/shared/specs/test-execution-runner'
 import {
@@ -140,9 +140,49 @@ export function isNonSecretRef(ref: SecretRef): boolean {
  * as the usual note shows it). Null when the file names no account.
  */
 export function projectTestAccountsNote(project: TypedSecretsProject): string | null {
+  if (project.tryOut) return tryOutAccountsNote(project)
   const note = project.approved ? testAccountsNote(project.parsed) : notApprovedNote(project)
   const seeded = seededNames(project.parsed)
   return note && seeded.length > 0 ? `${note}\n${seededAccountsNote(seeded)}` : note
+}
+
+/** CWK-4: what an agent that tries a change out hears about the accounts at its first page: the application was started with their passwords. */
+function tryOutAccountsNote(project: TypedSecretsProject): string | null {
+  const names = accountNames(project.parsed, ref => project.approved || isNonSecretRef(ref))
+  const usable = names.usable.flatMap(entry => entry.names)
+  if (usable.length === 0 && names.later.length === 0) return null
+  const made = usable.filter(name => project.made?.has(name))
+  return [
+    ...(usable.length > 0
+      ? [`Test accounts of the application. To fill one of these, pass its NAME as the text of \`type\` or \`fill\`: the browser types the value, only on the application's own pages. ${usable.join(', ')}.`]
+      : ['No test account of the application can be typed.']),
+    ...(made.length > 0
+      ? [`${made.join(', ')}: made for this try, and the application was given it when it started. When it refuses the sign-in all the same, record what needs it with could_not_try and say so: that is not what the line is about.`]
+      : []),
+    ...(names.later.length > 0
+      ? [`${names.later.join(', ')}: nothing is typed, because nobody approved the file with the accounts as it is now. Record what needs one of them with could_not_try and say that the test account is not approved.`]
+      : []),
+  ].join('\n')
+}
+
+/** The fill names of the file by environment, a plain email or user name with its value: those that can be typed now, and the others. */
+function accountNames(parsed: ParsedBrowserProjectFile, usableNow: (ref: SecretRef) => boolean): { usable: Array<{ environment: BrowserEnvironment; names: string[] }>; later: string[] } {
+  const later: string[] = []
+  const usable = parsed.environments.map((environment) => {
+    const names: string[] = []
+    for (const [account, config] of Object.entries(environment.accounts)) {
+      for (const field of ACCOUNT_FIELDS) {
+        if (config[field] === undefined) continue
+        const name = fillName(environment.name, account, field)
+        const ref = parseSecretRef(config[field], field)
+        if (!ref.ok) continue
+        if (usableNow(ref.ref)) names.push(ref.ref.kind === 'literal' ? `${name} (${ref.ref.value})` : name)
+        else later.push(name)
+      }
+    }
+    return { environment, names }
+  }).filter(entry => entry.names.length > 0)
+  return { usable, later }
 }
 
 /** The fill names whose value the environment's seed command would give the account. */
@@ -159,22 +199,8 @@ const seededAccountsNote = (names: string[]): string =>
   `The environment's seed command would give the accounts these values, and a test run does not run it: ${names.join(', ')}. When the app refuses a sign-in with one of them, that is no fault of the app: try it once, record the case Blocked, not Fail, and say that a project admin has to give the account a secret value of its own (Test accounts in the project's settings).`
 
 function notApprovedNote(project: TypedSecretsProject): string | null {
-  const now: string[] = []
-  const later: string[] = []
-  for (const environment of project.parsed.environments) {
-    const usable: string[] = []
-    for (const [account, config] of Object.entries(environment.accounts)) {
-      for (const field of ACCOUNT_FIELDS) {
-        if (config[field] === undefined) continue
-        const name = fillName(environment.name, account, field)
-        const ref = parseSecretRef(config[field], field)
-        if (!ref.ok) continue
-        if (isNonSecretRef(ref.ref)) usable.push(ref.ref.kind === 'literal' ? `${name} (${ref.ref.value})` : name)
-        else later.push(name)
-      }
-    }
-    if (usable.length > 0) now.push(`- ${environment.name} (${environment.kind}${environment.url ? `, ${environment.url}` : ''}): ${usable.join(', ')}`)
-  }
+  const { usable, later } = accountNames(project.parsed, isNonSecretRef)
+  const now = usable.map(({ environment, names }) => `- ${environment.name} (${environment.kind}${environment.url ? `, ${environment.url}` : ''}): ${names.join(', ')}`)
   if (now.length === 0 && later.length === 0) return null
   return [
     'Test accounts of this project (.nexgile/browser.json). A project admin has not approved the file as it is now, so only the values that are not secret can be typed.',

@@ -12,6 +12,7 @@ import { ListSearch } from '../components/ListSearch'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_SELECT } from '../components/specs-styles'
+import { NothingFound } from '../help/NothingFound'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { contentsPath } from '../paths'
 import { phaseChoices, PHASE_FILTER_KEYS, TYPE_KEYS } from '../phase'
@@ -201,7 +202,9 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
           onMove={move}
         />
       )}
-      {filtered && rows.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.project.filter.noMatch')}</p>}
+      {filtered && rows.length === 0 && (newScreens
+        ? <NothingFound words={filter.text} filters={[...(filter.type === 'all' ? [] : [t('specs.project.filter.type')]), ...(filter.phase === 'all' ? [] : [t('specs.project.filter.phase')])]} onClear={() => change(NO_FILTER)} />
+        : <p className="text-label-sm text-foreground/70">{t('specs.project.filter.noMatch')}</p>)}
       {all.length === 0 && !noFolders && <p className="text-label-sm text-foreground/70">{t('specs.contents.nothing')}</p>}
       {!noFolders && mayCreate && specs.length === 0 && (
         <div><SecondaryButton className="gap-2" onClick={() => onNewSpec(null)}><Plus aria-hidden="true" className="size-4 shrink-0" />{t(newScreens ? 'specs.newChange.title' : 'specs.project.specs.newSpec')}</SecondaryButton></div>

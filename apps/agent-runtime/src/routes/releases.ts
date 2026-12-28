@@ -131,6 +131,7 @@ const CODES: Record<Reason, HttpErrorCode> = {
   test_report_missing: 'bad_request',
   package_invalid: 'bad_request',
   version_taken: 'conflict',
+  code_not_allowed: 'conflict',
   not_found: 'not_found',
   reason_unusable: 'bad_request',
   release_revoked: 'conflict',

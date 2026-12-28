@@ -7,6 +7,7 @@ import { expect } from 'bun:test'
 import type { Step } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../../contracts/index.ts'
 import { expected, type Fate, fateOf, INPUT, type MadeUp, madeUpWorkflow, outsideOf, placeOf, RUN } from '../../interpreter/__tests__/random-workflows.ts'
+import { MadeUpBoxes } from '../../box/testing/index.ts'
 import { verifyRecord } from '../../record/index.ts'
 import type { MemoryGateway } from '../../testing/index.ts'
 import { innerRunId } from '../index.ts'
@@ -53,6 +54,8 @@ export class MadeUpPlay {
     const names = new Map<string, { name: string; outside: ReturnType<typeof outsideOf> }>()
     if (!finance) w.outside.gateway = { act: (call, signal) => names.get(call.scope.runId)!.outside.gateway.act(call, signal) }
     w.outside.functions = (call, signal) => names.get(call.scope.runId)!.outside.functions(call, signal)
+    await w.services.code!.turn('finance', true, 'For the tests.', { kind: 'person', id: 'hugo' })
+    w.outside.boxes = new MadeUpBoxes((input, call) => names.get(input.run as string)!.outside.boxes.answer(input, call))
     const runs: Playing[] = []
     for (const seed of seeds) {
       const plain = madeUpWorkflow(seed, finance ? optionsOf(seed) : { most: 12 })
@@ -173,7 +176,7 @@ export class MadeUpPlay {
           repaired.add(RUN + key)
           break
         // The rounds of a loop share one action, and the others of them have failed for good
-        case 'action':
+        case 'action': case 'script':
           if (key.includes('/')) return false
           repaired.add(RUN + id)
           break

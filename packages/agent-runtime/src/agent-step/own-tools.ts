@@ -23,7 +23,7 @@ import {
 import { markAsData } from './data-text.ts'
 import type { SameQuestions } from './same-questions.ts'
 import { RECORD_OPTIONS } from './steps.ts'
-import type { ToolOutcome } from './tool-step.ts'
+import type { HearsWaits, ToolOutcome } from './tool-step.ts'
 
 /** A rule that the agent may ask for its decision. The model never decides: code does, or a person. */
 export interface StepRule {
@@ -89,6 +89,7 @@ export interface RuleCall {
   input: JsonObject
   /** The questions of a team: the same one is asked once. Null for an agent that works alone. */
   sameQuestions: SameQuestions | null
+  onWait?: HearsWaits
 }
 
 export async function askRule(call: RuleCall): Promise<ToolOutcome> {
@@ -173,7 +174,9 @@ async function answerOf(call: RuleCall, role: string): Promise<{ output: JsonObj
     RECORD_OPTIONS,
   )) as string | { problem: string }
   if (typeof begun !== 'string') return begun
+  await call.onWait?.('question', begun, 'open')
   const signal = await ctx.waitFor(questionSignal(begun), until ? { until } : {})
+  await call.onWait?.('question', begun, 'over')
   if (signal.kind === 'deadline') return { problem: 'The time of the run was over before a person decided.' }
   const { state, answer, answeredBy } = signal.value as unknown as Pick<Question, 'state' | 'answer' | 'answeredBy'>
   return state === 'answered' ? { output: answer as JsonObject, person: answeredBy } : { problem: 'Nobody decided in time.' }

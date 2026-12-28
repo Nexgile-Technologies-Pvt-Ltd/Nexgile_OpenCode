@@ -9,7 +9,13 @@ import { PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryB
 import { ShellLink } from './parts'
 
 /** What a button of a piece does: it leads to a page, or does something. A promise is waited for; its error is the page's to show. */
-export type PieceAction = { label: string; /** What a screen reader says of it, where many such buttons stand on one page: the label, then what it is for. */ says?: string | undefined } & ({ href: string; onPress?: never } | { href?: never; onPress: () => unknown })
+export type PieceAction = {
+  label: string
+  /** What a screen reader says of it, where many such buttons stand on one page: the label, then what it is for. */
+  says?: string | undefined
+  /** The `data-…` marks of the page's own button that this one stands for: tests and tours find both by them. */
+  data?: Readonly<Record<`data-${string}`, string>> | undefined
+} & ({ href: string; onPress?: never } | { href?: never; onPress: () => unknown })
 
 export interface PiecePresses {
   /** The action whose answer is awaited. */
@@ -43,7 +49,7 @@ const LOOK = {
 export function PieceButton({ action, presses, main = false, size = 'small', isLocked = false }: { action: PieceAction; presses: PiecePresses; main?: boolean; size?: keyof typeof LOOK; isLocked?: boolean }) {
   const { t } = useTranslation()
   const look = `${SIZE} ${LOOK[size]}`
-  const marks = { 'data-piece-action': main ? 'main' : 'quiet', 'aria-label': action.says }
+  const marks = { 'data-piece-action': main ? 'main' : 'quiet', 'aria-label': action.says, ...action.data }
   if (action.href !== undefined) return <ShellLink href={action.href} className={`${main ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS} ${look}`} {...marks}>{action.label}</ShellLink>
   const Button = main ? PrimaryButton : SecondaryButton
   const isWaiting = presses.waiting === action.label

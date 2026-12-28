@@ -99,7 +99,7 @@ bun run apps/agent-runtime/src/main.ts record find --text "Ada Example" --text a
 1 case in 2 areas, out of 48,210 runs.
 ```
 
-It opens every run of every area with `encryptionKeys` and reads what came in, what was read, asked, answered and done, the name of the case and of its files, and [what the signs of hidden values stand for](content-checks.md#signs). `--area` takes some areas alone. It needs about a millisecond for each run, and changes nothing.
+It opens every run of every area with `encryptionKeys` and reads what came in, what was read, asked, answered and done, what [judges and people wrote about the run](quality.md#what-it-keeps), the name of the case and of its files, and [what the signs of hidden values stand for](content-checks.md#signs). `--area` takes some areas alone. It needs about a millisecond for each run, and changes nothing.
 
 - **Spelling:** capitals, accents, spaces and dashes do not count, `ß` is `ss`, and a first and a last name can stand in two fields. Another spelling is another text: give `Mueller` beside `Müller`, and `0170…` beside `+49 170…`.
 - **Look at each case before you go on.** Two people can have the same name. A case that has only text 1 may be about somebody else. Better one case too many here than one that you never hear of.
@@ -114,7 +114,7 @@ It opens every run of every area with `encryptionKeys` and reads what came in, w
 bun run apps/agent-runtime/src/main.ts record export --area finance --case 0193… --with-personal-data --files ./0193-files --out 0193.jsonl
 ```
 
-The file has all runs of the case, and for each sign the value behind it. The papers that people sent lie in the new folder. A password or a key is named and not given out. The copy also names your employees and says how your rules work: go through it before you send something on. In Kubernetes, write into `/tmp` of one pod and fetch the file with `kubectl exec <pod> -- cat /tmp/0193.jsonl > 0193.jsonl`.
+The file has all runs of the case, for each sign the value behind it, and what judges and people wrote about a run (`opinion`). The papers that people sent lie in the new folder. A password or a key is named and not given out. The copy also names your employees and says how your rules work: go through it before you send something on. In Kubernetes, write into `/tmp` of one pod and fetch the file with `kubectl exec <pod> -- cat /tmp/0193.jsonl > 0193.jsonl`.
 
 **3. Delete them**, as the next section says, and give step 1 once more: it finds nothing.
 

@@ -7,7 +7,7 @@
  */
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
-import { activateRelease, addRunView, addSummary, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listPeopleFor, listTurns, markRecoveryTold, putAreaAccess, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
+import { activateRelease, addObservation, addRunView, addSummary, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listPeopleFor, listTurns, markRecoveryTold, putAreaAccess, putConnection, putPersonAccess, type Role, type WebhookRow } from '@nexgile/agent-runtime/store'
 import { hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
@@ -24,6 +24,7 @@ import { installedRelease, newRelease } from './installed-release.ts'
 import { ordersIn } from './orders.ts'
 import { seenThere } from './made-up-channels.ts'
 import { failedTestRun } from './test-runs.ts'
+import { HOOK, hookIn, sentCall } from './webhook-things.ts'
 import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
 
 export interface RouteFixture {
@@ -58,6 +59,8 @@ async function ofPage(program: Program, deed: string, body?: unknown) {
   const invited = await inviteOutside(program)
   return { path: `${invited.path}${deed}`, body, headers: (await openedBy(program, invited)).headers }
 }
+/** Where the part is off, nobody outside is asked, and any id will do. */
+const invitationIn = async (program: Program): Promise<string> => (hasFeature(program.runtime.settings, 'finance', 'flows') ? (await inviteOutside(program)).id : 'nobody')
 async function fileOfPage(program: Program) {
   const { path, headers } = await ofPage(program, '/files')
   const id = path.split('/').at(-2)!
@@ -67,6 +70,11 @@ async function fileOfPage(program: Program) {
 }
 
 const at = (path: string) => async () => ({ path })
+const WHY = 'The ERP books it.'
+const ofHook = (deed: string, body: (hook: WebhookRow) => object) => async (program: Program) => {
+  const hook = await hookIn(program)
+  return { path: `/api/v1/areas/finance/webhooks/${hook.id}${deed}`, body: body(hook) }
+}
 const lastDay = ({ runtime }: Program) => new Date(runtime.clock.now().getTime() + 30 * 86_400_000).toISOString().slice(0, 10)
 const EVERY_ROLE: readonly Role[] = ['builder', 'approver', 'operator', 'auditor', 'administrator']
 /** An approval that waits for `approver`: these can do so, and those two read everything. */
@@ -210,6 +218,15 @@ async function withSummary(program: Program, conversationId: string): Promise<st
   })
   return conversationId
 }
+/** Its agent has read something for the first answer. The answer of the system is not kept any more. */
+async function withRead(program: Program, conversationId: string): Promise<string> {
+  const [at, id] = [program.runtime.clock.now(), `obs-${crypto.randomUUID()}`]
+  await program.runtime.store.inArea('finance', async (tx) => {
+    const [first] = await listTurns(tx, conversationId, {})
+    await addObservation(tx, { id, runId: first!.runId, tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'INV-1' }, forPerson: null, at, version: null, digest: 'd', kept: { digest: 'k', size: 1, keyId: null, until: at } })
+  })
+  return `${conversationId}/tools/${id}`
+}
 const ownSummary = (body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => ({ path: `/api/v1/areas/finance/conversations/${await withSummary(program, await conversationOf(program, caller?.id))}/summary`, ...(body === undefined ? {} : { body }) })
 
 /** What an agent remembers about somebody, by its id. */
@@ -289,6 +306,13 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     request: async (program) => (await activeRefund(program), { path: '/api/v1/areas/finance/agents/refund/letter-reader' }),
   },
   'costs.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/costs?from=2026-12-01&to=2026-12-31') },
+  'quality.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality') },
+  'quality.days': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/days?package=refunds&agent=reader') },
+  'quality.runs': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/runs?low=true') },
+  'quality.choices': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/choices') },
+  'quality.run': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/quality` }) },
+  'quality.mark': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/mark`, body: { good: false, why: 'Not polite' } }) },
+  'quality.unmark': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/mark` }) },
   'budgets.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/budgets') },
   'budgets.give': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, limit, until } = await newBudget(program); return { path: `/api/v1/areas/finance/budgets/${id}/more`, body: { amount: '5', reason: 'The end of the month', limit, until } } } },
   'studio.releases': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/studio/releases') },
@@ -371,6 +395,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'conversations.rename': { who: 'own', status: 204, request: ownTalk('', { title: 'An invoice' }) },
   'conversations.delete': { who: 'own', status: 204, request: ownTalk() },
   'conversations.end': { who: 'own', status: 204, request: ownTalk('/end') },
+  'conversations.tool': { who: 'own', status: 200, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/conversations/${await withRead(program, await conversationOf(program, caller?.id))}` }) },
   'conversations.messages': { who: 'own', status: 200, request: ownTalk('/messages?limit=5') },
   'conversations.send': { who: 'own', onlyFor: ['operator'], status: 201, request: ownTalk('/messages', { text: 'And INV-2?' }) },
   // as a list it ends by itself; how it stays open is tested in conversations-live.integration.ts
@@ -459,6 +484,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'runs.get': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}` }) },
   'runs.agents': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/agents` }) },
   'runs.events': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/events?after=1` }) },
+  'runs.picture': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/picture` }) },
+  'runs.step_input': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/step-input?step=invoice` }) },
   'runs.check': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/check` }) },
   'telemetry.content': { who: ['operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/telemetry/content') },
   // no collector is set up there
@@ -551,6 +578,17 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'outside_rules.allow_kinds': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/outside/kinds', body: { kinds: ['amount'], seen: null, reason: 'They know the price.' } }) },
   'outside_people.renew': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/people/${await invitedIn(program)}/renew`, body: { link: 1 } }) },
   'outside_people.take_back': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/people/${await invitedIn(program)}/take-back`, body: { link: 1 } }) },
+  'events.follow': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/events?of=all') },
+  'webhooks.list': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/webhooks') },
+  'webhooks.add': { who: ['administrator'], keys: false, status: 201, request: async () => ({ path: '/api/v1/areas/finance/webhooks', body: { address: `https://${crypto.randomUUID()}.test/agents`, ...HOOK, secret: null, reason: WHY } }) },
+  'webhooks.allow_host': { who: ['administrator'], keys: false, status: 201, request: async () => ({ path: '/api/v1/areas/finance/webhooks/hosts', body: { host: `${crypto.randomUUID()}.test`, secret: null, reason: WHY } }) },
+  'webhooks.change': { who: ['administrator'], keys: false, status: 200, request: ofHook('', ({ version }) => ({ ...HOOK, withOutput: true, seen: version, reason: WHY })) },
+  'webhooks.switch': { who: ['administrator'], keys: false, status: 200, request: ofHook('/switch', ({ version, offAt }) => ({ on: offAt !== null, seen: version, reason: WHY })) },
+  'webhooks.renew_secret': { who: ['administrator'], keys: false, status: 200, request: ofHook('/secret', ({ version }) => ({ secret: null, seen: version, reason: WHY })) },
+  'webhooks.remove': { who: ['administrator'], keys: false, status: 200, request: ofHook('/remove', () => ({ reason: WHY })) },
+  'webhooks.test': { who: ['administrator', 'operator'], keys: false, status: 200, request: ofHook('/test', () => ({})) },
+  'webhook_calls.list': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/webhook-calls') },
+  'webhook_calls.send_again': { who: ['administrator', 'operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/webhook-calls/${await sentCall(program)}/again`, body: {} }) },
   // others may hand in a file too when a start is open to a role of theirs, and whoever is asked something that names a file sees it: files.integration.ts, given-file.integration.ts
   'files.begin': { who: 'any_role', status: 201, onlyFor: ['operator', 'builder'], saysNo: true, request: async () => ({ path: '/api/v1/areas/finance/files?name=letter.txt', body: BYTES }) },
   'files.go_on': { who: 'any_role', status: 200, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller, null)).id}?from=0`, body: BYTES }) },

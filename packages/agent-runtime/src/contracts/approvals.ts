@@ -1,3 +1,4 @@
+import type { CheckFinding } from './content.ts'
 import type { SeenBy } from './gateway.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { LimitUse } from './ledger.ts'
@@ -76,6 +77,8 @@ export interface ApprovalRequest {
    * the package does not ask for one. `askedBy` is `documents-check` then.
    */
   hasOpenDocuments?: boolean
+  /** The servers of the company that want a person to look, or that did not answer (SAF-7). `askedBy` is `company-check` then, unless the package asks too. */
+  checks?: Array<Pick<CheckFinding, 'check' | 'reason' | 'isAway'>>
   /**
    * The same was done before, and a person has taken it back. So a person says whether it is done once more, also when the package does not
    * ask for one. `askedBy` is `taken-back-check` then. `attemptId`: what took it back.

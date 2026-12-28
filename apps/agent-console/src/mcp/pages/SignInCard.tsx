@@ -6,6 +6,7 @@ import { Icon } from '../../ui/Icon.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
+import { Segments } from '../../ui/Segments.tsx'
 import { type Given, isOAuth, type Looked, problemWords, type Service, type Servers, usesOwnClient, type Way, WAYS } from '../words.ts'
 
 export interface SignInCardProps {
@@ -64,26 +65,11 @@ export function SignInCard({ area, servers, all, way, header, service, looked, s
   )
 }
 
-const SEGMENT = 'relative -ms-px -mt-px inline-flex min-h-9 items-center border px-2.5 text-label first:rounded-s-lg last:rounded-e-lg has-[:checked]:bg-accent-tint has-[:checked]:font-semibold has-[:checked]:text-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-focus-ring pointer-coarse:min-h-11 cursor-pointer hover:bg-fill-hover'
-
-/** One beside the other, as many as there is room for. What the service does not offer is not there. */
+/** What the service does not offer is not there. */
 function Ways({ all: { way }, service, onChoose }: { all: Given; service: Service | null; onChoose(way: Way): void }) {
   const { t } = useTexts()
-  const name = useId()
   const ways = WAYS.filter((one) => one === way || !isOAuth(one) || service === null || service[one] !== null)
-  return (
-    <fieldset data-field="signIn" className="min-w-0">
-      <legend className="sr-only">{t('mcp.signIn')}</legend>
-      <div className="flex max-w-full flex-wrap ps-px pt-px">
-        {ways.map((one) => (
-          <label key={one} className={SEGMENT}>
-            <input type="radio" name={name} checked={way === one} onChange={() => onChoose(one)} className="absolute inset-0 cursor-pointer opacity-0" />
-            {t(one === 'none' ? 'mcp.way.nothing' : `mcp.way.${one}`)}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  )
+  return <Segments label={t('mcp.signIn')} field="signIn" options={ways.map((one) => ({ id: one, name: t(one === 'none' ? 'mcp.way.nothing' : `mcp.way.${one}`) }))} chosen={way} onChoose={onChoose} />
 }
 
 /** Who signs in, how the service knows this program, and that it has worked. */

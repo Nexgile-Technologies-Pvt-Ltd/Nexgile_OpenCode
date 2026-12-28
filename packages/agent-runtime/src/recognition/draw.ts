@@ -1,6 +1,6 @@
 /** A page as a picture: one of a PDF is drawn at 300 dots an inch, and a photo is its own only page. This runs only in the processes of `child.ts` and `show-child.ts`. */
 import { PDFiumLibrary } from '@hyzyla/pdfium'
-import { type Grey, greyOf, showDots, type Shown, type ShowOptions, showPicture } from '@nexgile/text-recognition'
+import { type Grey, greyOf, pagesOfPicture, showDots, type Shown, type ShowOptions, showPicture } from '@nexgile/text-recognition'
 
 /** Of what a page can come. */
 export type PageForm = 'pdf' | 'picture'
@@ -15,6 +15,11 @@ export async function drawPage(form: PageForm, bytes: Uint8Array, page: number):
   if (form === 'picture') return greyOf(bytes, page)
   const { data, width, height } = await drawn(bytes, page, 'Gray', (square) => Math.min(DOTS_AN_INCH, Math.sqrt(MOST_DOTS / square)))
   return { data, width, height }
+}
+
+/** How many pages a file has. Throws for one that cannot be opened. */
+export async function pagesOf(form: PageForm, bytes: Uint8Array): Promise<number> {
+  return form === 'picture' ? pagesOfPicture(bytes) : (await (await PDFiumLibrary.init()).loadDocument(bytes)).getPageCount()
 }
 
 /** The same page in its colours, for somebody who looks at it. */

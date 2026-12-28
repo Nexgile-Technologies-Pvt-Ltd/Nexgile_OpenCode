@@ -34,9 +34,10 @@ import {
 import { countTry, judgeTryOut, START_FILE, trySummary, TRY_OUT_LIMITS, type TryOut } from '@nexgile/shared/threads/try-out'
 import { countNewTests, isDocumentPath, isTestCommand, readTestOutput } from '@nexgile/shared/threads/test-output'
 import {
-  afterRunCheck, checkNotes, checksLeft, checkSentBackMessage, checkSummary, findingLine, goesBack, isBuildersNote, stops, withClaims, RUN_CHECK_ROUNDS,
-  type CheckNotes, type FindingAnswer, type RunCheck, type RunCheckResult, type RunClaim,
+  afterRunCheck, checksLeft, checkSentBackMessage, checkSummary, findingLine, goesBack, isBuildersNote, stops, withClaims, RUN_CHECK_ROUNDS,
+  type FindingAnswer, type RunCheck, type RunCheckResult, type RunClaim,
 } from '@nexgile/shared/threads/run-check'
+import { runLeft } from '@nexgile/shared/threads/run-left'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { cutText } from '@nexgile/shared/threads'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
@@ -701,17 +702,6 @@ export class RunStepsKeeper {
     return goesBack(check) ? { sentBack: checkSentBackMessage(check), said: '' } : { said: `${checkedWords(check)} ${nextWords(next)}` }
   }
 
-  /** What the thread's pull request says of the check; undefined while its steps go on, and for a run without one. */
-  async notesForPullRequest(threadId: string): Promise<CheckNotes | undefined> {
-    return this.queue(threadId, async () => {
-      const thread = this.host.thread(threadId)
-      const row = thread?.runSteps?.ended ? runStepOf(thread.runSteps, 'check') : undefined
-      if (!thread?.runSteps || !row || !thread.pr || row.reason === 'nothing_changed') return undefined
-      const facts = await this.facts(thread)
-      return checkNotes(thread.runSteps.check ?? { rounds: 0, findings: [], found: [] }, { changedSince: facts.changedSinceCheck === true })
-    })
-  }
-
   // ─── Trying it out (CWK-4) ────────────────────────────────────────────────
 
   /**
@@ -785,7 +775,8 @@ export class RunStepsKeeper {
       const thread = this.host.thread(threadId)
       if (!thread?.runSteps) return
       if (outcome === 'blocked') return this.host.change(threadId, record => restRunSteps(record, at))
-      const facts = outcome === 'finished' ? await this.facts(thread) : undefined
+      const seen = outcome === 'finished' ? await this.facts(thread) : await this.facts(thread).catch(() => undefined)
+      const facts = outcome === 'finished' ? seen : undefined
       this.host.change(threadId, record => {
         if (record.ended) return false
         for (const row of record.steps) {
@@ -805,6 +796,9 @@ export class RunStepsKeeper {
         if (facts && request?.state === 'waits') beginRunStep(record, 'pull_request', at)
         if (!facts && request?.state === 'running') endRunStep(record, 'pull_request', { state: outcome === 'failed' ? 'failed' : 'stopped' }, at)
         record.ended = true
+        const check = runStepOf(record, 'check')
+        // Nothing to say of a change that is none: what an earlier report of the round left is over with it
+        if (check) record.left = check.reason === 'nothing_changed' ? { at, lines: [] } : runLeft(record.check, { at, changedSince: seen?.changedSinceCheck === true })
         return true
       })
     }).then(() => undefined)

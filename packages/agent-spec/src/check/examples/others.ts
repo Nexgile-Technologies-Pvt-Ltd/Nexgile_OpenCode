@@ -15,6 +15,8 @@ const LIMIT_OF_NOTE = 'limit: { count_of: actions, max: 100, per: day, for: area
 const employees = (...tools: string[]) => swap('policies/finance.cedar', 'permit (principal == Agent::"payments"', `permit (principal in Role::"employee", action in [${tools.map((id) => `Action::"${id}"`).join(', ')}], resource);\npermit (principal == Agent::"payments"`)
 const TALKS = `chat:\n  open_to: [role:employee]\n  time_zone: Europe/Berlin\n  keep: 30d\n  max_turns: 50\n  budget: { money: { amount: "5.00", currency: USD } }\n`
 const READER = 'agents/letter-reader.yaml'
+const DAYS_LATE = 'scripts/days-late.py'
+const RECORD = 'scripts/supplier-record.js'
 const LETTERS = 'agents/letters.yaml'
 const FIND_LETTERS = 'ontology/reads/find-letters.yaml'
 const POLITE = `id: polite
@@ -706,5 +708,54 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'LINK_NOT_JOINED', name: 'the-customer-may-only-be-shown', base: 'sales', at: { file: 'ontology/links/order-customer.yaml', path: 'from.fields[0]' },
     changes: [swap(ORDER, 'column: cust_id, agents_may: [show, join]', 'column: cust_id, agents_may: [show]')],
+  },
+  {
+    code: 'SCRIPT_UNREADABLE', name: 'a-bracket-is-not-closed', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, 'max((came - due).days, 0)', 'max((came - due.days, 0)')],
+  },
+  {
+    code: 'SCRIPT_UNREADABLE', name: 'a-line-is-indented-differently', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, '    days = max(', '   days = max(')],
+  },
+  {
+    code: 'SCRIPT_UNREADABLE', name: 'a-word-too-much', base: 'deliveries', at: { file: RECORD },
+    changes: [swap(RECORD, 'const late = input', 'const late be input')],
+  },
+  {
+    code: 'SCRIPT_WITHOUT_RUN', name: 'the-function-has-another-name', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, 'def run(input):', 'def days_late(input):')],
+  },
+  {
+    code: 'SCRIPT_WITHOUT_RUN', name: 'the-result-is-printed', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, 'return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}', 'print(days, claim.quantize(Decimal("0.01"), ROUND_HALF_UP))')],
+  },
+  {
+    code: 'SCRIPT_WRONG_RESULT', name: 'a-field-is-forgotten', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, 'return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}', 'return {"days": days}')],
+  },
+  {
+    code: 'SCRIPT_WRONG_RESULT', name: 'an-amount-is-a-number', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, '    # Half a percent', '    if days == 0:\n        return {"days": 0, "claim": 0.0}\n    # Half a percent')],
+    repair: [swap(DAYS_LATE, '"claim": 0.0}', '"claim": "0.00"}')],
+  },
+  {
+    code: 'SCRIPT_RESULT_LEFT_OUT', name: 'nobody-sees-the-reason', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, 'return {"days": days,', 'return {"days": days, "reason": "late",')],
+  },
+  {
+    code: 'SCRIPT_UNKNOWN_FIELD', name: 'the-day-has-another-name', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, 'input["due"]', 'input["due_date"]')],
+  },
+  {
+    code: 'SCRIPT_NOT_IN_BOX', name: 'a-package-that-nobody-installs', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, 'from decimal import Decimal, ROUND_HALF_UP\n', 'from decimal import Decimal, ROUND_HALF_UP\nimport workalendar\n')],
+  },
+  {
+    code: 'SCRIPT_NEEDS_NETWORK', name: 'it-wants-to-ask-a-web-page', base: 'deliveries', at: { file: RECORD },
+    changes: [swap(RECORD, 'const DAY =', "import { get } from 'node:https'\n\nconst DAY =")],
+  },
+  {
+    code: 'SCRIPT_UNUSED', name: 'an-old-script', base: 'deliveries', at: { file: 'scripts/old.py' },
+    changes: [copy(DAYS_LATE, 'scripts/old.py')],
   },
 ]

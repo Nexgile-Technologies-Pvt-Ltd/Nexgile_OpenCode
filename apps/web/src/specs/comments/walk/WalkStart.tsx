@@ -4,7 +4,7 @@
  */
 import { useTranslation } from 'react-i18next'
 import { PrimaryButton } from '../../../pages/page-parts'
-import { FINDING_BUTTON } from '../NotAProblem'
+import { COMMENT_BUTTON } from '../buttons'
 
 export interface WalkStartProps {
   /** Questions that wait for the person. */
@@ -23,7 +23,7 @@ export function WalkStart({ left, isUnderWay, isBusy, problem, isInList = false,
   return (
     <div className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border border-border bg-background p-2.5 ${isInList ? 'sticky bottom-0 z-local shadow-elev-2' : ''}`} data-walk-start="">
       <p className="min-w-0 flex-1 basis-40 text-label-sm">{t(isUnderWay ? 'specs.comments.walk.start.left' : 'specs.comments.walk.start.row', { count: left })}</p>
-      <PrimaryButton className={`shrink-0 ${FINDING_BUTTON}`} disabled={isBusy} aria-busy={isBusy || undefined} onClick={onStart} data-walk-begin="">
+      <PrimaryButton className={`shrink-0 ${COMMENT_BUTTON}`} disabled={isBusy} aria-busy={isBusy || undefined} onClick={onStart} data-walk-begin="">
         {t(isUnderWay ? 'specs.comments.walk.start.goOn' : 'specs.comments.walk.start.start')}
       </PrimaryButton>
       {problem && (

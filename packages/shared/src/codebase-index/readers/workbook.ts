@@ -6,9 +6,8 @@
  *
  * Only the newer format (`.xlsx`): a `.xls` is no zip package and answers null. Browser-safe and free of Node imports.
  */
-import { parseCellKey, parseRangeKey } from '../../artifact-types/sheet/refs.ts'
-import { serialToDate } from '../../artifact-types/sheet/formula.ts'
-import { cellFormats, sharedStrings, sheetFormatOf, storedCells, xmlAttribute } from '../../artifact-types/sheet/xlsx-parts.ts'
+import { cellFormats, parseCellKey, parseRangeKey, serialToDate, sharedStrings, storedCells, xmlAttribute } from '@nexgile/sheet-cells'
+import { sheetFormatOf } from '../../artifact-types/sheet/xlsx-formats.ts'
 import type { TableRow } from './drools.ts'
 import { partsOf } from './packed.ts'
 

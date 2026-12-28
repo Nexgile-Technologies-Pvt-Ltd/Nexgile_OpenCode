@@ -127,6 +127,11 @@ export const everyStep: Step[] = [
     },
     on_failure: 'continue',
   },
+  {
+    kind: 'script', id: 'days-late', title: 'Work out the days late', language: 'python', script: 'days-late',
+    input: { type: 'object', properties: { due: { type: 'string', format: 'date' } }, required: ['due'] }, with: { due: '${steps.invoice.output.due}' },
+    output: { type: 'object', properties: { days: { type: 'integer' } }, required: ['days'] }, limits: { seconds: 5, memory_mb: 128 }, retry: { attempts: 3, wait: '10s' }, on_failure: 'stop',
+  },
   { kind: 'code', id: 'tax', title: 'Compute the tax', connection: 'my-worker', function: 'computeTax', version: '1.2', with: { amount: '${steps.invoice.output.amount}' }, output: { type: 'string', format: 'decimal' }, retry: { attempts: 2, wait: '1s' }, timeout: '10s', on_failure: 'stop' },
   { kind: 'workflow', id: 'tell', title: 'Tell the customer', workflow: 'tell-customer', with: { text: 'Done' }, on_failure: 'continue' },
   { kind: 'end', id: 'done', title: 'Done', result: 'booked' },

@@ -13,7 +13,7 @@
  */
 import { z } from 'zod'
 import { AI_CONNECTION_ERROR_CODES } from '../schemas/ai-settings.ts'
-import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, CLOUD_RUN_STEPS, CloudRunStepNumbers } from '../schemas/cloud-run-steps.ts'
+import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, CLOUD_RUN_STEPS, CloudRunLeft, CloudRunStepNumbers } from '../schemas/cloud-run-steps.ts'
 import { CLOUD_RUN_TRY_LIMITS, CloudRunTry } from '../schemas/cloud-run-try.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
 
@@ -208,7 +208,8 @@ export const WorkItemThreadChangedData = z.strictObject({
  * most one event every 2 seconds per thread. What an agent says of a step is not taken over by itself: the runner counts files and
  * tests, and platform-api checks again what it can (`handoff/steps.ts`). `costUsd` is what each step of this round cost, and
  * `spentUsd` what the thread spent in all its rounds. `plan` is the agent's plan (Markdown), sent once and cut so that the event
- * keeps to `RUNNER_EVENT_DATA_MAX_BYTES`. Texts are masked by the runner and by platform-api. Never the task or messages.
+ * keeps to `RUNNER_EVENT_DATA_MAX_BYTES`. `left`, once the thread has reported: what the checks of a second agent left for the person
+ * (CWK-3), cut the same way. Texts are masked by the runner and by platform-api. Never the task or messages.
  */
 export const WorkItemThreadStepsData = z.strictObject({
   runId: z.string().min(1).max(200),
@@ -233,6 +234,7 @@ export const WorkItemThreadStepsData = z.strictObject({
     .max(CLOUD_RUN_STEPS.length),
   spentUsd: z.number().min(0).finite(),
   plan: z.string().min(1).max(CLOUD_RUN_STEP_LIMITS.planChars).optional(),
+  left: CloudRunLeft.extend({ at: iso }).optional(),
   at: iso,
 })
 

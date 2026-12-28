@@ -10,7 +10,7 @@
 import { describe, expect, test } from 'bun:test'
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_PROGRAM_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_STUDIO_ONLY_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS } from '@nexgile/shared/specs/agent-chat-runner'
-import { allowedToolsOf, allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../client-tools.ts'
+import { allowedToolsOf, allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS, SPECS_STUDIO_TOOLS } from '../client-tools.ts'
 import { writeToolsCalled } from '../route.ts'
 
 const READ_WRITE = ['specs:read', 'specs:write']
@@ -97,6 +97,8 @@ describe('the list itself', () => {
     for (const t of [...SPECS_AGENT_READ_TOOLS, ...SPECS_AGENT_WRITE_TOOLS]) expect(allowedByRunner(t), t).toBe(true)
     for (const t of ['ask_questions_all', 'xask_questions']) expect(allowedByRunner(t)).toBe(false)
     for (const t of DECIDES) expect(allowedByRunner(t)).toBe(false)
+    // Studio's assistant runs with the same patterns: a tool of its that they miss is refused in the runner, and the platform never hears of it
+    for (const t of SPECS_STUDIO_TOOLS) expect(allowedByRunner(t), t).toBe(true)
   })
 
   test('a client not on the list may call every tool but the chat\'s own tools, its file tool and its skill tools (its scopes decide)', () => {

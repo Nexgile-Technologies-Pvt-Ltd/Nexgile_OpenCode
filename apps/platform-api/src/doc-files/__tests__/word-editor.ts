@@ -6,7 +6,7 @@
  * saved is `fixtures/returned/libreoffice.docx`.
  */
 import { strToU8, unzipSync, zipSync } from 'fflate'
-import { child, children, descendants, isElement, parseXml, writeXml, type XmlDocument, type XmlElement, type XmlNode } from '../../knowledge/convert/xml.ts'
+import { child, children, descendants, isElement, parseXml, writeXml, type XmlDocument, type XmlElement, type XmlNode } from '@nexgile/file-readers/xml'
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml'

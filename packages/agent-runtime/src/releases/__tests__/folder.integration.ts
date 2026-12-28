@@ -7,7 +7,7 @@ import { SQL } from 'bun'
 import { getActiveRelease, listAreaEvents, listReleases, listTroubles, noteTrouble, StoreError, type AreaTx } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
-import { COPYING_MS, LOOK_EVERY_MS } from '../folder.ts'
+import { ALLOWED_MEANWHILE_MS, COPYING_MS, LOOK_EVERY_MS } from '../folder.ts'
 import { LARGEST_RELEASE, ReleaseFolder, StoredReleases } from '../index.ts'
 import { type TestKey, testKey, testRelease } from '../testing/index.ts'
 
@@ -186,4 +186,20 @@ test('a folder or a database that is away is said once, and the files are instal
   over.abort()
   await running
   expect(await versions()).toEqual(['1.0.0'])
+})
+
+test('a release with scripts is installed as soon as code may run in the area, and is refused once until then (SBX-2)', async () => {
+  let why: string | null = 'No code may run here.'
+  const into = new StoredReleases({ store: t.store, clock, keys: [key.trust], models: () => ({ main: 'made-up' }), isForTests: () => false, whyNoCode: async () => why })
+  await writeFile(at(NAME), await testRelease(key, { add: { 'scripts/count.py': 'def run(input):\n    return 1\n' } }))
+  const one = watching(into)
+  await looks(one, 3 * ALLOWED_MEANWHILE_MS)
+  expect(await versions()).toEqual([])
+  expect(lines).toEqual([`release_refused ${NAME} code_not_allowed`])
+  expect(await events()).toEqual([`release.refused ${NAME} code_not_allowed`])
+  expect(await troubles()).toEqual([{ code: 'release.refused', file: NAME, times: 1 }])
+  why = null
+  await looks(one, ALLOWED_MEANWHILE_MS)
+  expect(await versions()).toEqual(['1.0.0'])
+  expect(lines.at(-1)).toStartWith(`release_installed ${NAME}`)
 })

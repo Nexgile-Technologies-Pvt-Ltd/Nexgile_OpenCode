@@ -14,6 +14,7 @@ import type { StreamEvent } from '../http/event-streams.ts'
 import { BudgetStop, Cursor, cursorOf, Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
+import { ToolView, toolView } from '../conversations/tool-view.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import { assertPerson, personOf } from './people.ts'
 import { idempotencyKey } from './starts.ts'
@@ -97,6 +98,26 @@ const Source = z.object({
   kind: z.literal('source'), number: z.int(), title: z.string(), tool: z.string(), receipt: z.string(),
   document: z.object({ page: z.string(), address: z.string(), version: z.string(), changedAt: z.string().nullable() }).nullable(),
 })
+/** `read`, `action`: of the package. The others run inside of the agent: a rule, another agent that helps, a piece of know-how, and its memory. */
+const Tool = z.object({ kind: z.enum(['read', 'action', 'rule', 'helper', 'skill', 'memory']), id: z.string() })
+const WHY_NOT = ['closed', 'not_here', 'not_asked', 'not_yet'] as const
+/** What the inbox shows the caller of it. Null: nothing. */
+const Sees = z.enum(['shown', 'not_yet', 'no_right'])
+/** Whom an answer waits for, or has waited for. */
+const ASKED = {
+  id: Id,
+  /** The call for which somebody was asked. */
+  call: z.string(),
+  /** The role that is asked. Null: people are asked by name, and `to` has the names. */
+  role: z.string().nullable(),
+  to: z.array(z.string()),
+  /** The role that stands in, once it is asked too. */
+  standIn: z.string().nullable(),
+  at: Time,
+  /** Until then somebody has to answer, or the stand-in is asked, or it is over. */
+  until: Time,
+  endedAt: Time.nullable(),
+}
 const Part = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), text: z.string() }),
   /** What the person has sent with the message. `files.content` gives it. `type`: what a look into it has found. */
@@ -106,10 +127,56 @@ const Part = z.discriminatedUnion('kind', [
    * page of a source of documents, in the version that was read, and when that was written, if the source says it.
    */
   Source,
-  /** What the agent has read (`read`), and what it has changed or tried to change: the others are the states of an action. */
-  z.object({ kind: z.literal('tool'), id: z.string(), tool: z.object({ kind: z.enum(['read', 'action']), id: z.string() }), title: z.string(), state: z.string(), at: Time }),
-  /** What a person was asked to approve. `role`: who is asked. */
-  z.object({ kind: z.literal('approval'), id: z.string(), action: z.string().nullable(), title: z.string().nullable(), role: z.string(), state: z.enum(['open', 'given', 'refused', 'over', 'withdrawn', 'used']), at: Time, until: Time }),
+  /** What the agent has used for the answer: what it has read, and what it has changed or tried to change. */
+  z.object({
+    kind: z.literal('tool'),
+    /** `conversations.tool` gives what was read or done. Null while it works, and when nothing of it was kept. */
+    id: z.string().nullable(),
+    /** The same as `call` of an approval or a question for which this waits. Null for a read in an answer of before. */
+    call: z.string().nullable(),
+    tool: Tool,
+    title: z.string(),
+    /**
+     * - `works`: it has not ended. Perhaps it waits for a person
+     * - `read`: something was read, or a rule, a helper or a piece of know-how has answered
+     * - `not_done`: it was refused or has failed, and nothing happened
+     * - `claimed`, `sent`: an action is on its way
+     * - `done`, `failed`: how an action ended
+     * - `unknown`: nobody knows yet whether the action happened. Nobody should do it once more
+     */
+    state: z.enum(['works', 'read', 'not_done', 'claimed', 'sent', 'done', 'failed', 'unknown']),
+    /** When it began. */
+    at: Time,
+    /** How long it worked, without the time for which it waited for a person. Null while it works, or when nobody has written it down. */
+    ms: z.int().nullable(),
+  }),
+  /** What a person was asked to approve. `approvals.get` gives the values, and `approvals.decide` takes the answer. */
+  z.object({
+    kind: z.literal('approval'),
+    ...ASKED,
+    action: z.string().nullable(),
+    title: z.string().nullable(),
+    effect: z.enum(['reversible', 'compensated', 'final']),
+    /** Null also when the caller may not see it. */
+    amount: z.object({ value: z.string(), currency: z.string() }).nullable(),
+    /** `used`: it was approved, and the action has begun. */
+    state: z.enum(['open', 'given', 'refused', 'over', 'withdrawn', 'used']),
+    peopleNeeded: z.int(),
+    decisions: z.array(z.object({ person: z.string(), isMine: z.boolean(), answer: z.enum(['yes', 'no']), at: Time })),
+    you: z.object({ may: z.boolean(), why: z.enum([...WHY_NOT, 'own', 'wanted', 'said_yes']).nullable(), sees: Sees.nullable() }).nullable(),
+  }),
+  /** What a person was asked. `questions.get` gives the text and the form, and `questions.answer` takes the answer. */
+  z.object({
+    kind: z.literal('question'),
+    ...ASKED,
+    /** Null when the caller may not see it. */
+    title: z.string().nullable(),
+    state: z.enum(['open', 'answered', 'over', 'withdrawn']),
+    /** The approval about which whoever has to approve it has asked back. */
+    about: z.string().nullable(),
+    answeredBy: z.string().nullable(),
+    you: z.object({ may: z.boolean(), why: z.enum(WHY_NOT).nullable(), sees: Sees.nullable() }).nullable(),
+  }),
 ])
 
 const said = {
@@ -148,6 +215,11 @@ const Message = z.discriminatedUnion('role', [
     costUsd: z.string(),
     /** The run that makes the answer. */
     run: Id,
+    /**
+     * The person went on talking while the answer waited for somebody. From the character `from` of its text on, it came after the message of the
+     * person with the `turn` `after`, and stands behind that one as a message of its own. Empty for all other answers.
+     */
+    later: z.array(z.object({ from: z.int(), after: z.int() })),
   }),
 ])
 /** The older messages of a long conversation, of which the agent hears a summary. */
@@ -201,7 +273,8 @@ const NUMBERED = {
   /** Which message of the person is answered. */
   turn: z.int(),
 }
-const CALL = { /** The same for all events of one call of a tool. */ call: z.string(), tool: z.object({ kind: z.enum(['read', 'action']), id: z.string() }), title: z.string() }
+const CALL = { /** The same for all events of one call of a tool. */ call: z.string(), tool: Tool, title: z.string() }
+const WAITS = { state: z.enum(['open', 'over']), after: z.int().optional() }
 /** What a page hears while an answer is made. */
 const TalkEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('turn.began'), ...NUMBERED }),
@@ -209,14 +282,23 @@ const TalkEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), ...NUMBERED, from: z.int(), text: z.string() }),
   z.object({ type: z.literal('source'), ...NUMBERED, source: Source.omit({ kind: true }) }),
   z.object({ type: z.literal('tool.began'), ...NUMBERED, ...CALL }),
-  /** `id`: the number with which the tool stands in the messages. */
-  z.object({ type: z.literal('tool.ended'), ...NUMBERED, ...CALL, state: z.enum(['done', 'not_done', 'unknown']), id: z.string().nullable() }),
-  /** `open`: a person has to approve it before it is done, and `id` is the number of the approval. `over`: it waits no longer. */
-  z.object({ type: z.literal('approval'), ...NUMBERED, ...CALL, id: z.string(), state: z.enum(['open', 'over']) }),
+  /** `id`: the number with which the tool stands in the messages. `ms`: how long it worked. */
+  z.object({ type: z.literal('tool.ended'), ...NUMBERED, ...CALL, state: z.enum(['done', 'not_done', 'unknown']), id: z.string().nullable(), ms: z.int().optional() }),
+  /**
+   * `open`: a person has to approve it before it is done, and `id` is the number of the approval. `over`: the answer goes on, behind the message of
+   * the person with the `turn` `after`, which is a later one when they went on talking.
+   */
+  z.object({ type: z.literal('approval'), ...NUMBERED, ...CALL, id: z.string(), ...WAITS }),
+  /** The same for an answer that waits until somebody has answered a question. */
+  z.object({ type: z.literal('question'), ...NUMBERED, call: z.string(), id: z.string(), ...WAITS }),
   z.object({ type: z.literal('turn.ended'), ...NUMBERED, state: z.enum(['answered', 'stopped']) }),
   z.object({ type: z.literal('turn.failed'), ...NUMBERED, problem: z.object({ code: z.string(), message: z.string() }), canTryAgain: z.boolean() }),
   /** How an answer stands now that is not there yet. It has no number, and comes again after a cut. */
-  z.object({ type: z.literal('state'), turn: z.int(), state: z.enum(['in_line', 'works', 'waits', 'held']) }),
+  z.object({
+    type: z.literal('state'), turn: z.int(), state: z.enum(['in_line', 'works', 'waits', 'held']),
+    /** What it waits for. It comes once more when somebody has said something about one of them: read the message again then. */
+    asks: z.array(z.object({ kind: z.enum(['approval', 'question']), id: z.string(), role: z.string().nullable(), said: z.int(), isStandInAsked: z.boolean() })),
+  }),
   /** What came before this number is not here any more: read the messages again. */
   z.object({ type: z.literal('again'), number: z.int() }),
 ])
@@ -414,6 +496,22 @@ export const conversationRoutes = [
     answer: null,
     async handle({ runtime, area, caller, params }) {
       if (!(await runtime.conversations.end(area, personOf(caller).id, params.conversation))) throw noSuchConversation(caller, area)
+    },
+  }),
+  route({
+    id: 'conversations.tool',
+    method: 'GET',
+    path: '/api/v1/areas/:area/conversations/:conversation/tools/:tool',
+    who: OWN,
+    ...FEATURE,
+    summary: 'What an agent has read or done for an answer: what it asked, the documents that it found, and what the system said, for whoever may see that.',
+    params: ConversationPath.extend({ /** `id` of a part of an answer. */ tool: z.string().min(1).max(200) }),
+    answer: ToolView,
+    async handle({ runtime, area, caller, params }) {
+      const found = await runtime.conversations.tool(area, personOf(caller).id, params.conversation, params.tool)
+      const view = found && (await toolView(runtime, area, caller, found))
+      if (!view) throw noSuchConversation(caller, area)
+      return view
     },
   }),
   route({

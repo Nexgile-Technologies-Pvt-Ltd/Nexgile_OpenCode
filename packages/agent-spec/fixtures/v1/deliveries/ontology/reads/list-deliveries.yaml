@@ -1,0 +1,23 @@
+id: list-deliveries
+title: Read what a supplier has delivered
+object: delivery
+connection: shop
+call: { method: GET, path: /deliveries, query: { supplier: "${input.supplier}" } }
+input:
+  type: object
+  properties:
+    supplier: { type: string, minLength: 1, maxLength: 80 }
+  required: [supplier]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      deliveryId: { type: string }
+      due: { type: string, format: date }
+      came: { type: string, format: date }
+    required: [deliveryId, due, came]
+state: approved
+source: { kind: service, ref: shop, place: "GET /deliveries" }
+owner: role:purchasing-lead
+valid: { from: 2026-12-01, until: null }

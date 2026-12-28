@@ -58,6 +58,9 @@ function git(folder: string, args: readonly string[]): Promise<string | null> {
   })
 }
 
+/** Replies in a row that are neither a look nor a verdict: a model is told once what is wrong with its answer, and then the other one is asked. */
+const UNUSABLE_MAX = 2
+
 const SPEC_DOCUMENTS = ['requirements.md', 'bugfix.md', 'design.md'] as const
 
 /**
@@ -103,6 +106,7 @@ async function checkPart(request: RunCheckRequest, part: CheckParts['parts'][num
       // Its answer has to fit too: from four fifths on it may look at nothing more
       mustAnswer: () => start !== undefined && spent >= start * 0.8,
       mayAsk: () => start === undefined || spent < start,
+      unusableMax: UNUSABLE_MAX,
     })
     if (signal?.aborted) return 'stopped'
     if (result.ok) return result.value

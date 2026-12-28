@@ -51,6 +51,8 @@ import {
 } from '../../store/index.ts'
 import { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, deleteValuesOfRuns, type ForgettingEngine, setRecordDays } from '../deletion.ts'
 import { TalkTexts } from '../../conversations/texts.ts'
+import { closeWords } from '../../quality/reasons.ts'
+import { markRun } from '../../quality/words.ts'
 import { exportCase } from '../case-copy.ts'
 import { exportRecords } from '../export.ts'
 import { findCases, type FoundCase } from '../find.ts'
@@ -141,6 +143,15 @@ async function talk(scope: RunScope, number: number, said: string, answered: str
   })
 }
 
+/** A judge and a person have written about a run that is over. */
+async function judged({ areaId, runId, caseId }: RunScope, reason: string, why: string): Promise<void> {
+  const { store } = w.t
+  await w.sql`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, is_low, chosen_at, ended_at) values (${areaId}, ${runId}, 'reader', 'refunds', '2026-12-01', '1.0.0', 'sample', '1', 'judged', 2, true, now(), now())`
+  const bytes = await store.inArea(areaId, async (tx) => closeWords(store.objects, { areaId, runId }, { agent: 'reader', judge: 'judge:polite' }, await readCaseKey(w.keys, tx, { areaId, caseId }), reason))
+  await w.sql`insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, reason, at) values (${areaId}, ${runId}, 'reader', 'judge:polite', 'Polite', 2, 1, 5, 4, ${bytes}, ${w.clock.now()})`
+  expect(await markRun({ store, keys: w.keys, clock: w.clock }, areaId, { runId, personId: 'sam', mark: { isGood: false, why } })).toBe(true)
+}
+
 /** A run that is over, with something in every table that holds what a run did. */
 async function fullRun(): Promise<RunScope> {
   const { store } = w.t
@@ -201,6 +212,7 @@ async function fullRun(): Promise<RunScope> {
   })
   await talk(scope, 1, `${ADA} asks`, `${ADA} was told`)
   await end(scope)
+  await judged(scope, `It does not greet ${ADA}`, `${ADA} called again`)
   return scope
 }
 
@@ -243,6 +255,9 @@ const TABLES: Record<string, string> = {
   budgets: 'x.run_id = $run',
   budget_calls: 'x.run_id = $run',
   budget_runs: 'x.run_id = $run',
+  quality_runs: 'x.run_id = $run',
+  quality_scores: 'x.run_id = $run',
+  run_marks: 'x.run_id = $run',
   source_answers: 'x.run_id = $run',
   try_worlds: 'x.case_id = $case',
   limit_reservations: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
@@ -383,6 +398,7 @@ describe('the personal data of a case', () => {
     expect(rows.worker_calls).toEqual([])
     expect(rows.agent_memory_entries).toEqual([])
     expect(rows.run_tags).toEqual([])
+    expect([rows.quality_runs, rows.quality_scores, rows.run_marks]).toEqual([[], [], []])
     expect([rows.conversations, rows.conversation_turns, rows.conversation_summaries]).toEqual([[], [], []])
     const files = await filesWith('Ada')
     expect(files.filter((file) => file.includes(scope.runId))).toEqual([])
@@ -421,7 +437,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'read_pages', 'worker_calls', 'agent_memory_entries', 'run_tags', 'conversations', 'conversation_turns', 'conversation_summaries'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'read_pages', 'worker_calls', 'agent_memory_entries', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'conversation_summaries'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>
@@ -483,11 +499,25 @@ describe('the personal data of a case', () => {
     expect(lines.map((line) => JSON.parse(line) as { kind: string }).filter(({ kind }) => kind === 'summary')).toEqual([
       expect.objectContaining({ conversation: `talk-${run.caseId}`, person: 'sam', number: 1, upTo: 1, by: 'agent', holds: { points: [expect.objectContaining({ text: 'In short: My neighbour Bo Lamont asks' })], kept: [expect.objectContaining({ values: ['INV-1'] })], acts: [] } }),
     ])
+
+    // and what a judge or a person has written about the run
+    await judged(run, 'It does not answer Di Lamont', 'Ed Lamont called again')
+    found.length = 0
+    await look('Di Lamont')
+    await look('Ed Lamont')
+    expect(found.map(({ caseId, places }) => [caseId, places])).toEqual([[run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]], [run.caseId, [{ ...row, what: 'mark', name: 'sam' }]]])
+    lines.length = 0
+    await exportCase(options, run, (line) => void lines.push(line))
+    expect(lines.map((line) => JSON.parse(line) as { kind: string }).filter(({ kind }) => kind === 'opinion')).toEqual([
+      { kind: 'opinion', areaId: 'finance', runId: run.runId, by: 'judge', agent: 'reader', judge: 'judge:polite', title: 'Polite', result: 2, most: 5, text: 'It does not answer Di Lamont', at: w.clock.now().toISOString() },
+      { kind: 'opinion', areaId: 'finance', runId: run.runId, by: 'person', personId: 'sam', isGood: false, text: 'Ed Lamont called again', at: w.clock.now().toISOString() },
+    ] as never)
+
     // whoever has no keys, or may not read everything, gets none of it
     for (const more of [{}, { keys: w.keys, leftOut: () => Promise.resolve(() => false) }]) {
       const others: string[] = []
       await exportRecords({ store: w.t.store, ...more }, { areaId: 'finance' }, (line) => void others.push(line))
-      expect(others.filter((line) => line.includes('"kind":"message"') || line.includes('"kind":"summary"') || line.includes('Lamont'))).toEqual([])
+      expect(others.filter((line) => /"kind":"(message|summary|opinion)"|Lamont/.test(line))).toEqual([])
     }
   })
 

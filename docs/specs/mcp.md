@@ -2566,6 +2566,23 @@ went wrong in them and at which step, and the rules for a release that do not ho
 many did not pass. It takes nothing. The answer has the `version` that the tests ran with (null when nobody ran them),
 whether that `isNewest`, how many open cases did not pass (`notPassed`), how many `locked` ones, and which are `shown`. Errors: `forbidden`.
 
+### `read_ready_connections`
+
+Read, only in such an answer, while `studio.gaps.cnx` is on. The catalogue of [ready connections](../agents/ready-connections.md): `find`
+gives what fits a task ("send a mail") or what a system of that name does, the best one first, at most 12, each with whether it only reads,
+what takes it back, and whether the project has a connection to its system. `entries` (such as `todoist/make-task`, at most 10) gives each in
+full, as the file that it would be in the project, with what a person still has to decide. The answer has the `total` and what was `shown`.
+Errors: `forbidden`, `invalid_input`, `feature_disabled`.
+
+### `propose_systems`
+
+Only in such an answer, while `studio.gaps.cnx` is on. It is a read tool, because it changes nothing of the project: the person sees a card
+under the answer. `needs` has one entry for each sentence of the person that needs a system which the project does not have (at most 8), with
+the `sentence` in their words and what `fits` (at most 5, the best one first): names of `read_ready_connections`, and reads and actions of the
+business map (`action/pay-invoice`). A name that neither of the two has is refused, and nothing is shown then. An empty list says that
+nobody knows a system for it. A second call replaces the card. The answer has the number of `needs` and of `fits`. Errors: `forbidden`,
+`invalid_input`, `feature_disabled`.
+
 ### `propose_package_change`
 
 Only in such an answer. It is a read tool, because it changes nothing of the project: `files` (each with its whole new
@@ -2886,6 +2903,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   last, or which goals the requirements of a document serve. `propose_goal_links` says so where it lists the goals.
 - **2026-12 (#1782):** `read_spec_document` answers `sharedRequirements`: which requirements were taken over from another project, in which
   version, and whether a newer one waits.
+- **2026-12 (#2020):** `read_ready_connections` and `propose_systems`, for the assistant of Studio: it looks in the catalogue of ready
+  connections, and shows the person what could do a sentence that needs a system which the project does not have.
 - **2026-12 (#1767):** `read_test_report`: which tests of a Studio project did not pass, and why, for the assistant. And
   `propose_package_change` takes `tests_because`, without which no test and no judge of the project changes.
 - **2026-12 (#1769):** `read_package_format` takes the part `lists`: how one expression filters, orders, cuts and adds up a list, and what a
