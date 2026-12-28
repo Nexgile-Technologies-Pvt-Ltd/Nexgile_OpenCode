@@ -13,7 +13,7 @@ import { DEVELOPMENT, ENV, SOUND } from './sound-settings.ts'
 type Group = Record<string, unknown>
 const isGroup = (value: unknown): value is Group => typeof value === 'object' && value !== null && !Array.isArray(value)
 const PAGES = join(import.meta.dir, '../../../../docs/agents')
-const SETTINGS = ['address', 'listen', 'database', 'objects', 'encryptionKeys', 'signIn', 'mail', 'studio', 'areas', 'network', 'models', 'releases', 'telemetry', 'record', 'secrets', 'development']
+const SETTINGS = ['address', 'listen', 'database', 'objects', 'encryptionKeys', 'signIn', 'mail', 'studio', 'areas', 'network', 'models', 'releases', 'telemetry', 'record', 'secrets', 'checks', 'development']
 
 /** Pages whose YAML is for something else: a package, and the build server of a company. */
 const OTHERS = ['package-format.md', 'build-server.md']
@@ -57,7 +57,7 @@ function filled(value: unknown): unknown {
     const isFile = name === 'file' || name === 'tokenFile'
     if (!isFile && name !== 'certificates') return [name, filled(one)]
     const path = join(folder, String(++files))
-    writeFileSync(path, !isFile ? '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n' : String(one).endsWith('.pub') ? releaseKey() : 'hidden-word')
+    writeFileSync(path, !isFile ? '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n' : String(one).endsWith('.pub') ? releaseKey() : 'hidden-word-of-the-made-up-company')
     return [name, isFile ? path : [path]]
   }))
 }
@@ -77,11 +77,13 @@ const areaOf = (area: unknown): unknown => merged({ name: 'An area', timeZone: '
 
 describe('docs/agents', () => {
   const settings = groups.filter(({ value }) => Object.keys(value).every((name) => SETTINGS.includes(name)))
+  /** An area names services that another block of the same page describes. */
+  const servicesOf = (at: string): Group => settings.filter((one) => 'checks' in one.value && one.at.split(':')[0] === at.split(':')[0]).reduce((all, { value }) => merged(all, { checks: value.checks }) as Group, {})
   test('has settings on many pages', () => expect(settings.length).toBeGreaterThan(20))
-  test.each(settings.map(({ at, value }) => [at, value] as const))('%s: the program takes these settings', (_, value) => {
+  test.each(settings.map(({ at, value }) => [at, value] as const))('%s: the program takes these settings', (at, value) => {
     // one of several kinds takes the place of the one in the sound settings
     const sound = Object.entries(parse(value.development ? DEVELOPMENT : SOUND) as Group).filter(([name]) => !(name in value && ['objects', 'mail', 'development'].includes(name)))
-    const whole = filled(merged(Object.fromEntries(sound), isGroup(value.areas) ? { ...value, areas: Object.fromEntries(Object.entries(value.areas).map(([id, area]) => [id, areaOf(area)])) } : value))
+    const whole = filled(merged(merged(Object.fromEntries(sound), servicesOf(at)), isGroup(value.areas) ? { ...value, areas: Object.fromEntries(Object.entries(value.areas).map(([id, area]) => [id, areaOf(area)])) } : value))
     let problems: unknown = []
     try {
       parseSettings(stringify(whole), { folder, env, file: join(folder, 'runtime.yaml') })
