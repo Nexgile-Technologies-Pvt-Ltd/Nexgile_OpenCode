@@ -51,7 +51,7 @@ Without `features`, nothing of this page is there, and everything is as it was. 
 
 ### The model on this machine
 
-It is the one that Specs uses, too ([ADR 0021](../adr/0021-search-by-meaning.md)): `granite-embedding-311m-multilingual-r2`, Apache-2.0, for German, English and many other languages. No text leaves the machine, and it needs no network.
+It is the one that Specs uses, too ([ADR 0021](../adr/0021-search-by-meaning.md)): `granite-embedding-311m-multilingual-r2`, Apache-2.0, for German, English and many other languages. No text leaves the machine, and it needs no network: a test asks it in a network of its own, in which there is nothing else (`src/search/__tests__/here.test.ts` of the Runtime).
 
 | | |
 | --- | --- |
