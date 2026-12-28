@@ -424,6 +424,7 @@ describe('what only the person sees (KNW-3)', () => {
     expect(drop(own('first'), NOTES_KEY)).toEqual({ item: { fileId: 'first' }, under: null })
     const first = arrowMove(rows, both, own('ideas'), 'ArrowUp')!
     expect(first.ok && [first.body, first.from, first.to]).toEqual([{ item: { fileId: 'ideas' }, under: null, after: null }, levelKey(MINE, null), levelKey(MINE, null)])
+    expect(arrowMove(rows, both, own('ideas'), 'ArrowDown')).toMatchObject({ ok: true, body: { after: { fileId: 'songs' } }, at: 2 })
     expect(arrowMove(rows, both, folderKey(MINE, 'drafts'), 'ArrowUp')).toMatchObject({ ok: false, reason: 'edge' })
     // out of a folder it stays with the person: the top of it is the end
     expect(arrowMove(rows, both, own('songs'), 'ArrowLeft')).toMatchObject({ ok: false, reason: 'edge' })

@@ -31,7 +31,7 @@ export function MyNotesPage({ where, mayHave, canPublish, isMade, level, onMore,
     { id: 'more', entries: [isMade && { id: 'deleted', label: t('specs.knowledge.pages.deleted.title'), icon: Undo2, href: knowledgeMineDeletedPath(orgSlug, projectKey) }] },
   ]
   const isEmpty = !isMade || (level?.state === 'ready' && level.items.length === 0)
-  const sentence = t(canPublish || !mayHave ? 'specs.knowledge.mine.intro' : 'specs.knowledge.mine.introReader')
+  const sentence = t(canPublish ? 'specs.knowledge.mine.intro' : 'specs.knowledge.mine.introReader')
   return (
     <>
       <InFrame part="bar">

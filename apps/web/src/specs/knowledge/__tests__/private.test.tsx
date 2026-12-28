@@ -104,6 +104,8 @@ describe('My notes', () => {
       expect(textOf(html)).toContain(en('specs.knowledge.mine.empty'))
       expect(textOf(html)).toContain(en('specs.knowledge.mine.intro'))
       expect(textOf(html)).toContain(en('specs.knowledge.tree.add.files'))
+      // the one big button says it, and the bar does not say it again
+      expect(textOf(html).split(en('specs.knowledge.tree.add.page'))).toHaveLength(2)
     }
   })
   test('who may only read here is told that they cannot publish', () => {
