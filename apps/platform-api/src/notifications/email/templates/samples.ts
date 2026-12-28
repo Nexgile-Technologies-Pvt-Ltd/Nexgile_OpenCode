@@ -214,6 +214,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'studio.agents.nobody': { personName: 'Kim Example', count: 4 },
   'studio.unit.no_administrator': { unitId: '0197a000-0000-7000-8000-000000000055', name: 'Finance', personName: 'Kim Example' },
   'studio.trial.ends': { trialId: '0197a000-0000-7000-8000-000000000056', endsAt: '2027-01-11T09:30:00.000Z' },
+  'studio.all_runtimes.weekly': { from: '2026-12-21', to: '2026-12-27', runtimes: 3, notReached: 1, runs: 128402, runsBefore: 114600, failed: 1797, costUsd: '4310.2', costBefore: '3990', without: 0, nobody: 2, behind: 1 },
   'studio.access.let_in': { projectId: TEST_CASE.projectId, name: 'Payroll', actorName: 'Ada Admin', may: 'look' },
   'studio.lock.asked': { projectId: TEST_CASE.projectId, name: 'Refunds', actorName: 'Eddie Editor', part: 'project' },
   'studio.lock.ended': { projectId: TEST_CASE.projectId, name: 'Refunds', actorName: 'Olivia Owner', part: 'file' },

@@ -22,7 +22,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_TAKEN_AS, StudioLinkOrder, studioLinkSignedText, takesOrder,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseTaken, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseTaken, type StudioLinkNews, type StudioLinkNow, type StudioLinkNowTold, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -46,6 +46,7 @@ import { goingOn, storeRoundProgress } from '../rounds/told.ts'
 import { endTry, saidTo, storeProgress } from '../tries/told.ts'
 import { NO_RULES, type RulesForRuntimes } from '../units/for-runtimes.ts'
 import { storeAgentDays, storeAgents } from './agents.ts'
+import { forgetNow, storeNow } from './now.ts'
 import { failLent, homeOf, keepLent, lentOrders, takeLent, type LentOrder } from './ours.ts'
 import { ANSWER_LABEL, failOpenOrders, LEASE_MS, ORDER_LABEL, STUDIO_LINK_CHANNEL, tellRuntime, tellWaiting, TRIES, type OrderKeepers } from './orders.ts'
 import { digestOfList, NO_RELEASES, type ReleaseList } from './releases.ts'
@@ -146,8 +147,9 @@ export class StudioLinkService {
         this.requireOn(found.orgId)
         await tx.named('studio.link.pair')`
           update studio_runtimes set code_hash = null, code_expires_at = null, public_key = ${body.publicKey}, paired_at = ${at}, taken_back_at = null, version = ${body.version},
-            link = null, last_seen_at = null, said = '{}', clock_behind_ms = 0, clock_wrong_at = null
+            link = null, last_seen_at = null, said = '{}', clock_behind_ms = 0, clock_wrong_at = null, keeps_back = null
           where org_id = ${found.orgId} and id = ${found.id}`
+        await forgetNow(tx, found.orgId, found.id)
         await failLent(tx, found.id, at)
         await this.deps.auditSink.record(
           { action: 'studio.runtime.paired', orgId: found.orgId, actor: { type: 'system', id: 'studio-link' }, target: { type: 'studio_runtime', id: found.id }, outcome: 'success', details: { version: body.version, again: found.again }, ip },
@@ -435,6 +437,22 @@ export class StudioLinkService {
     )
     if (leftOut > 0) this.deps.logger.warn('A Runtime told of more agents than Studio keeps', { event: 'studio.link.agents_left_out', org_id: me.orgId, runtime_id: me.runtimeId, lines: leftOut })
     return leftOut > 0 ? { leftOut } : {}
+  }
+
+  /** What waits in each area, what is left of its budget, and what the Runtime keeps back (OBS-5). */
+  async now(me: SignedIn, said: StudioLinkNow): Promise<StudioLinkNowTold> {
+    const now = this.deps.now()
+    return this.deps.db.withOrg(
+      me.orgId,
+      async (tx) => {
+        await this.requireKey(tx, me)
+        // whoever keeps back the cost does not take it out of a budget of a unit
+        const costCounts = said.keepsBack.includes('cost') && ((await this.deps.rules?.of(tx, me.runtimeId, now))?.budgets.length ?? 0) > 0
+        await storeNow(tx, me.runtimeId, said, costCounts, new Date(now))
+        return costCounts ? { costCounts } : {}
+      },
+      { name: 'studio.link.now' },
+    )
   }
 
   /** A test out of a real case, as a proposal for the project of its package. */

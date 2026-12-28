@@ -75,7 +75,7 @@ export const listAll = async (tx: OrgTx, by: UnitsActor): Promise<StudioUnitList
 async function detail(env: UnitsEnv, tx: OrgTx, unit: UnitRow): Promise<StudioUnitDetail> {
   return {
     unit: unitJson(unit), above: await namesOf(tx, unit.path.slice(0, -1)), people: await countPeopleIn(tx, unit.id), has: await whatIn(tx, unit.id, true),
-    costUsd: await costOf(tx, unit.id, `${new Date(env.now()).toISOString().slice(0, 8)}01`), createdAt: unit.createdAt.toISOString(),
+    ...(await costOf(tx, unit.id, `${new Date(env.now()).toISOString().slice(0, 8)}01`)), createdAt: unit.createdAt.toISOString(),
   }
 }
 export const viewUnit = async (env: UnitsEnv, tx: OrgTx, by: UnitsActor, id: string): Promise<StudioUnitDetail> => detail(env, tx, await openUnit(tx, by, id))

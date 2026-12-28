@@ -276,6 +276,7 @@ import { studioGitEnv } from './studio/git/routes.ts'
 import { registerStudioJobs } from './studio/projects/jobs.ts'
 import { closeTextChecks } from './studio/content-rules/text-checks.ts'
 import { closePackageReading } from './studio/reading/index.ts'
+import { registerAllRuntimesWeekly } from './studio/all-runtimes/weekly.ts'
 import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioRegistryLeavers } from './studio/registry/leavers.ts'
 import { registerStudioUnitLeavers } from './studio/units/alone.ts'
@@ -1148,6 +1149,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerStudioRuntimeJobs(registry)
     // LIB-1: the agents of other platforms are asked for their cards
     registerStudioRegistryJobs(registry, studioRegistryOn)
+    // OBS-5: the email of each Monday about all Runtimes, for those who want it
+    registerAllRuntimesWeekly(registry, () => ({
+      db, now: deps.now, notifier: deps.notifier, logger: deps.logger, places: deps.packagePlaces, enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.obs', { orgId }),
+    }))
     registerStudioExportPart((tx, c, value) => deps.keys.decryptForOrg(tx, c, value))
     // HST-1: the Runtimes for trials; before the rows of a deleted organisation go, its trial is taken away where it runs
     if (config.trials) {

@@ -57,6 +57,7 @@ import { STUDIO_NOTE_ROUTES } from './schemas/studio-notes.ts'
 import { STUDIO_ASSISTANT_ROUTES } from './schemas/studio-assistant.ts'
 import { STUDIO_DOCUMENT_ROUTES } from './schemas/studio-documents.ts'
 import { STUDIO_AGENT_ROUTES } from './schemas/studio-agents.ts'
+import { STUDIO_ALL_RUNTIMES_ROUTES } from './schemas/studio-all-runtimes.ts'
 import { STUDIO_REGISTRY_ROUTES } from './schemas/studio-registry.ts'
 import { STUDIO_PIPELINE_ROUTES } from './schemas/studio-pipeline.ts'
 import { STUDIO_PROGRESS_ROUTES } from './schemas/studio-progress.ts'
@@ -431,6 +432,7 @@ export const ROUTES = {
   ...STUDIO_SKILL_ROUTES,
   ...STUDIO_AGENT_ROUTES,
   ...STUDIO_REGISTRY_ROUTES,
+  ...STUDIO_ALL_RUNTIMES_ROUTES,
   ...STUDIO_PROGRESS_ROUTES,
   ...STUDIO_GIT_ROUTES,
   ...STUDIO_CASE_TEST_ROUTES,

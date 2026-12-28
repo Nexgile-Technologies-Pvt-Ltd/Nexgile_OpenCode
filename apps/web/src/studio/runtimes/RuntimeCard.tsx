@@ -1,10 +1,11 @@
 /** One connected Runtime: how it is, what runs in its areas, and what Owners and Admins can do with it (STU-12). */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Server } from 'lucide-react'
 import type { StudioRuntime } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
+import { useShellHash } from '../../shell/router'
 import type { StudioClient } from '../home-store'
 import { ShellLink } from '../../shell/ShellLink'
 import { studioTrialPath } from '../paths'
@@ -49,6 +50,12 @@ export interface RuntimeCardProps {
 
 export function RuntimeCard({ runtime, client, orgId, orgSlug, mayManage: roleManages, now, onAction, onPlaced }: RuntimeCardProps) {
   const { t } = useTranslation()
+  const isAsked = useShellHash() === `#${runtime.id}`
+  const heading = useRef<HTMLHeadingElement>(null)
+  // The address names this one: the page opens at it
+  useEffect(() => {
+    if (isAsked) heading.current?.focus()
+  }, [isAsked])
   const [showsNumbers, setShowsNumbers] = useState(false)
   const { id, name, state, version, codeExpiresAt, pairedAt, clockBehindMs, health, areas, takes } = runtime
   const clock = clockLine(t, clockBehindMs)
@@ -64,7 +71,7 @@ export function RuntimeCard({ runtime, client, orgId, orgSlug, mayManage: roleMa
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-tint text-accent"><Server aria-hidden="true" className="size-5" /></span>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-            <h2 dir="auto" className="min-w-0 text-label-lg font-semibold wrap-anywhere">{name}</h2>
+            <h2 ref={heading} tabIndex={-1} dir="auto" className="min-w-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent text-label-lg font-semibold wrap-anywhere">{name}</h2>
             <span className={`rounded-full border px-2 py-0.5 text-label-sm ${TONES[state]}`} data-runtime-state="">{t(STATES[state])}</span>
             {isTrial && <span className="rounded-full border border-info/50 bg-info-tint px-2 py-0.5 text-label-sm text-info" data-runtime-trial="">{t('studio.runtimes.trial')}</span>}
           </div>

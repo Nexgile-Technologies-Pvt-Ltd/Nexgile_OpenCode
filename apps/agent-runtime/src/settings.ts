@@ -27,7 +27,7 @@ import { type UsageRules, usageSchema, USUAL_USAGE } from '@nexgile/agent-runtim
 import { WELL_KNOWN_SERVERS } from '@nexgile/agent-connectors/servers'
 import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
 import { ContentSchema, OwnName } from '@nexgile/agent-spec/content-rules'
-import { STUDIO_LINK_TAKES, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_NUMBERS, STUDIO_LINK_TAKES, type StudioLinkNumber, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
 import { alertProblems } from './alert-problems.ts'
@@ -208,6 +208,8 @@ export interface StudioSettings {
   testDatabase: { url: string; ownerUrl: string } | null
   /** Whether versions of the organisation's rules come in from Studio by themselves (SAF-1). Null: an administrator decides it on the page. */
   contentRules: boolean | null
+  /** Numbers that never go to Studio (OBS-5). What it had of them before goes there. */
+  keepsBack: StudioLinkNumber[]
 }
 
 /** A service of the installation that is another program: the one that makes sealed boxes for code (`boxes serve`), and the one that opens files of old Office programs (`office serve`). */
@@ -709,6 +711,7 @@ function schemas({ folder, env }: SettingsSource) {
         orders: z.array(z.enum(STUDIO_LINK_TAKES, { error: `is no order of Studio. Possible are ${STUDIO_LINK_TAKES.join(', ')}` })).max(10).default(['releases']).transform((orders) => [...new Set(orders)]),
         testDatabase: z.strictObject({ url: databaseUrl, ownerUrl: databaseUrl }).nullish().transform((v) => v ?? null),
         contentRules: z.boolean().nullish().transform((v) => v ?? null),
+        keepsBack: z.array(z.enum(STUDIO_LINK_NUMBERS, { error: `is no number that Studio gets. Possible are ${STUDIO_LINK_NUMBERS.join(', ')}` })).max(20).nullish().transform((numbers) => [...new Set(numbers ?? [])]),
       })
       .nullish()
       .transform((v): StudioSettings | null => v ?? null),

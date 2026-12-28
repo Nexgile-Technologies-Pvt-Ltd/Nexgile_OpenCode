@@ -532,6 +532,7 @@ describe('bun run db:migrate', () => {
       'studio_rule_examples',
       'studio_runtime_agent_numbers',
       'studio_runtime_agents',
+      'studio_runtime_areas',
       'studio_runtime_nonces',
       'studio_runtime_numbers',
       'studio_runtime_orders',

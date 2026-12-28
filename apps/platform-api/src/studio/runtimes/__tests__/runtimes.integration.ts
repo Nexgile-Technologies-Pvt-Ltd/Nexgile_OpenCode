@@ -132,7 +132,7 @@ describe('who may do what', () => {
     expect((await w.call(c.members.A.admin, 'POST', runtimes(), {})).status).toBe(400)
   })
 
-  test('an organisation has at most 50, also when two people make the last one at the same moment', async () => {
+  test('an organisation has at most as many as the limit says, also when two people make the last one at the same moment', async () => {
     const [{ have }] = (await w.t.admin`select count(*)::int as have from studio_runtimes where org_id = ${A}`) as [{ have: number }]
     await w.t.admin`insert into studio_runtimes (id, org_id, name) select gen_random_uuid(), ${A}, 'Filler ' || i from generate_series(1, ${L.runtimes - 1 - have}) i`
     const both = await Promise.all([c.members.A.owner, c.members.A.admin].map((who) => w.call(who, 'POST', runtimes(), { name: 'The last' })))
@@ -852,12 +852,12 @@ test('one Runtime that asks without end is told to wait; the others are not', as
 test('the routes are those of the messages, with their sizes', () => {
   const link = Object.values(STUDIO_LINK_ROUTES)
   expect(link.map((route) => `${route.method} ${route.path}`).sort()).toEqual([
-    'GET /api/v1/studio-link/content-rules/:digest', 'GET /api/v1/studio-link/orders/:orderId/files/:fileId', 'GET /api/v1/studio-link/orders/:orderId/package', 'GET /api/v1/studio-link/releases/:digest', 'POST /api/v1/studio-link/agents', 'POST /api/v1/studio-link/ask', 'POST /api/v1/studio-link/cases', 'POST /api/v1/studio-link/numbers', 'POST /api/v1/studio-link/orders/:orderId/answer', 'POST /api/v1/studio-link/orders/:orderId/progress', 'POST /api/v1/studio-link/pair',
+    'GET /api/v1/studio-link/content-rules/:digest', 'GET /api/v1/studio-link/orders/:orderId/files/:fileId', 'GET /api/v1/studio-link/orders/:orderId/package', 'GET /api/v1/studio-link/releases/:digest', 'POST /api/v1/studio-link/agents', 'POST /api/v1/studio-link/ask', 'POST /api/v1/studio-link/cases', 'POST /api/v1/studio-link/now', 'POST /api/v1/studio-link/numbers', 'POST /api/v1/studio-link/orders/:orderId/answer', 'POST /api/v1/studio-link/orders/:orderId/progress', 'POST /api/v1/studio-link/pair',
   ])
   expect(STUDIO_LINK_ROUTES['studioLink.ask'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.askBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.agents'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.agentsBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.answer'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.resultBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.progress'].maxBodyBytes).toBeGreaterThan(TRY_LIMITS.progressBytes)
   // nobody can approve, stop, activate or read anything in a Runtime: this is all there is
-  expect(Object.keys(ROUTES).filter((id) => id.startsWith('studioLink.')).sort()).toEqual(['studioLink.agents', 'studioLink.answer', 'studioLink.ask', 'studioLink.cases', 'studioLink.contentRules', 'studioLink.file', 'studioLink.numbers', 'studioLink.package', 'studioLink.pair', 'studioLink.progress', 'studioLink.release'])
+  expect(Object.keys(ROUTES).filter((id) => id.startsWith('studioLink.')).sort()).toEqual(['studioLink.agents', 'studioLink.answer', 'studioLink.ask', 'studioLink.cases', 'studioLink.contentRules', 'studioLink.file', 'studioLink.now', 'studioLink.numbers', 'studioLink.package', 'studioLink.pair', 'studioLink.progress', 'studioLink.release'])
 })

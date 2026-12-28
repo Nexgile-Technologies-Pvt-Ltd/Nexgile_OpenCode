@@ -23,6 +23,9 @@ export interface StudioDay {
   overdue: number
   /** With at most six digits after the point. */
   costUsd: string
+  /** Runs of the sample of this day that judges have scored, and the sum of their scores from 1 to 5. */
+  judged: number
+  scoreSum: string
   /** Of this row: which one was told. */
   version: number
 }
@@ -38,6 +41,23 @@ export async function addStudioCounts(tx: AreaTx, counts: readonly StudioCount[]
     group by 1, 2, 3 order by 2, 3
     on conflict (area_id, day, package) do update set started = studio_days.started + excluded.started, done = studio_days.done + excluded.done, failed = studio_days.failed + excluded.failed,
       canceled = studio_days.canceled + excluded.canceled, overdue = studio_days.overdue + excluded.overdue, cost_usd = studio_days.cost_usd + excluded.cost_usd, version = studio_days.version + 1`
+}
+
+/** Adds what the judges say of one run to its day, in the transaction that counts it for the area. An area that tells Studio nothing has no such days. */
+export async function addStudioScore(tx: AreaTx, of: { day: string; package: string; score: string }): Promise<void> {
+  await sqlOf(tx)`
+    insert into studio_days (area_id, day, package, judged, score_sum)
+    select ${tx.area}, ${of.day}::text::date, ${of.package}, 1, ${of.score}::numeric where exists (select 1 from receivers where name = 'studio')
+    on conflict (area_id, day, package) do update set judged = studio_days.judged + 1, score_sum = studio_days.score_sum + excluded.score_sum, version = studio_days.version + 1`
+}
+
+/** Runs for real work that wait for an answer or a yes of a person, each once, and since when the first of them does. It looks at what is open, and never at all runs. */
+export async function readWaitingForPeople(tx: AreaTx): Promise<{ runs: number; since: Date | null }> {
+  const [row] = await sqlOf(tx)<{ runs: number; since: Date | null }>`
+    select count(distinct w.run_id)::int as runs, min(w.created_at) as since from (
+      select run_id, created_at from approvals where area_id = ${tx.area} and state = 'open' union all select run_id, created_at from questions where area_id = ${tx.area} and state = 'open') w
+    where not (select r.is_test from runs r where r.area_id = ${tx.area} and r.id = w.run_id)`
+  return row!
 }
 
 export interface StudioAreaState {

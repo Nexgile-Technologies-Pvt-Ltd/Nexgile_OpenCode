@@ -1678,6 +1678,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.access.shut` (GET /api/v1/orgs/:orgId/studio/access/shut) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.access.updateSettings` (PATCH /api/v1/orgs/:orgId/studio/access) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.agents.list` (GET /api/v1/orgs/:orgId/studio/agents) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | #1770 |
+| `studio.allRuntimes.csv` (GET /api/v1/orgs/:orgId/studio/all-runtimes/csv) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | OBS-5 |
+| `studio.allRuntimes.get` (GET /api/v1/orgs/:orgId/studio/all-runtimes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | OBS-5 |
 | `studio.assistant.accept` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/draft/accept) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.addDocument` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/documents) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.chat` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
@@ -1949,6 +1951,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studioLink.cases` (POST /api/v1/studio-link/cases) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.contentRules` (GET /api/v1/studio-link/content-rules/:digest) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.file` (GET /api/v1/studio-link/orders/:orderId/files/:fileId) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.now` (POST /api/v1/studio-link/now) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.numbers` (POST /api/v1/studio-link/numbers) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.package` (GET /api/v1/studio-link/orders/:orderId/package) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.pair` (POST /api/v1/studio-link/pair) | IP address | 10 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
@@ -2233,6 +2236,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studioLink.answer` | request | 16 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.ask` | request | 1 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.cases` | request | 3 MiB | — | 413 `payload_too_large` | STU-12 |
+| A request body of `studioLink.now` | request | 128 KiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.numbers` | request | 1 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.pair` | request | 4 KiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.progress` | request | 9 MiB | — | 413 `payload_too_large` | STU-12 |
@@ -3246,7 +3250,7 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Tries in the test Runtime of ours | organisation | 40 | 24 hours | 422 `limit_reached` (`details.limit`: `studio_test_runtime_day`) | STU-10 |
 | How long a try in the test Runtime of ours may take | try | 1 hour | — | it is stopped | STU-10 |
 | Requests of the test Runtime of ours | Runtime | 6,000 | 1 minute | 429 `rate_limited` with `Retry-After`; the Runtime goes on after it | STU-10 |
-| Runtimes | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `studio_runtimes_per_org`) | STU-12 |
+| Runtimes | organisation | 200 | — | 422 `limit_reached` (`details.limit`: `studio_runtimes_per_org`) | STU-12 |
 | A code that pairs a Runtime | Runtime | 1 | 15 min | a new one takes its place; it works once | STU-12 |
 | Requests of one Runtime | Runtime | 600 | 1 minute | 429 `rate_limited` with `Retry-After`; the Runtime goes on after it | STU-12 |
 | How far the clock of a Runtime may be from ours | request | 5 min | — | 401 `unauthenticated` (`details.reason`: `clock`) with our time, which the Runtime goes by from then on | STU-12 |

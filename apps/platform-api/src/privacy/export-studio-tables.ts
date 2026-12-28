@@ -267,13 +267,24 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_runtime_numbers: {
-    columns: ['org_id', 'runtime_id', 'day', 'area', 'package', 'started', 'done', 'failed', 'canceled', 'overdue', 'cost_usd', 'told_at'],
+    columns: ['org_id', 'runtime_id', 'day', 'area', 'package', 'started', 'done', 'failed', 'canceled', 'overdue', 'cost_usd', 'judged', 'score_sum', 'kept_back', 'told_at'],
+    // a cost that is kept back can stand there for the budget of a unit, and nothing else says it (OBS-5)
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtime_numbers')<Row>`
-      select org_id, runtime_id, to_char(day, 'YYYY-MM-DD') as day, area, package, started, done, failed, canceled, overdue, trim_scale(cost_usd)::text as cost_usd, told_at
+      select org_id, runtime_id, to_char(day, 'YYYY-MM-DD') as day, area, package, started, done, failed, canceled, overdue, case when not 'cost' = any(kept_back) then trim_scale(cost_usd)::text end as cost_usd,
+        judged, trim_scale(score_sum)::text as score_sum, to_jsonb(kept_back) as kept_back, told_at
       from studio_runtime_numbers where org_id = ${tx.orgId}
         and (${id(after, 'runtime_id')}::uuid is null
           or (runtime_id, day, area, package) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'day')}::date, ${id(after, 'area')}::text, ${id(after, 'package')}::text))
       order by runtime_id, day, area, package limit ${limit}`,
+  },
+  // OBS-5: what waits in each area, and its budget
+  studio_runtime_areas: {
+    columns: ['org_id', 'runtime_id', 'area', 'waiting', 'waiting_since', 'budget_per', 'budget_from', 'budget_to', 'budget_used_usd', 'budget_most_usd', 'told_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtime_areas')<Row>`
+      select org_id, runtime_id, area, waiting, waiting_since, budget_per, to_char(budget_from, 'YYYY-MM-DD') as budget_from, to_char(budget_to, 'YYYY-MM-DD') as budget_to,
+        trim_scale(budget_used_usd)::text as budget_used_usd, trim_scale(budget_most_usd)::text as budget_most_usd, told_at
+      from studio_runtime_areas where org_id = ${tx.orgId}
+        and (${id(after, 'runtime_id')}::uuid is null or (runtime_id, area) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'area')}::text)) order by runtime_id, area limit ${limit}`,
   },
   // LIB-1: the same for each agent
   studio_runtime_agent_numbers: {

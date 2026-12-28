@@ -29,11 +29,11 @@ export const signJson = (row: { askedAt: Date | null; answers: boolean | null; t
 
 const NOTHING: StudioAgentUse = { runs: 0, failed: 0, costUsd: '0' }
 /** Money is counted in millionths, as the database keeps it. */
-const micro = (usd: string): bigint => {
+export const micro = (usd: string): bigint => {
   const [whole, part = ''] = usd.split('.')
   return BigInt(whole!) * 1_000_000n + BigInt(part.padEnd(6, '0').slice(0, 6))
 }
-const usd = (micros: bigint): string => {
+export const usd = (micros: bigint): string => {
   const part = (micros % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '')
   return `${micros / 1_000_000n}${part && `.${part}`}`
 }

@@ -4,8 +4,9 @@
  *
  *   ''                             the start page with the projects, of which `?search=` finds some, and `?unit=` those of a unit (ORG-3)
  *   start                          a new agent, begun with its procedure or a few words (docs/cloud/home.md)
- *   runtimes                       the connected Runtimes (STU-12)
+ *   runtimes                       the connected Runtimes (STU-12); `#<id>` opens the page at one of them
  *   runtimes/trial                 the Runtime that Nexgile runs for a first try (HST-1)
+ *   all-runtimes                   what works in all of them, what it costs and who answers (OBS-5); `days` and `search` in the query
  *   agents                         every agent of every project (#1770), of which `?search=`, `?does=` and `?stage=` find some, and the filters of `agents/register/filters.ts` (LIB-1)
  *   agents/:projectId/:agent       one of them: who answers for it, where it works, its versions, its tests and its cost (LIB-1)
  *   agents/outside/new             the form for an agent of another platform
@@ -38,7 +39,7 @@
 export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git', 'members'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -52,6 +53,7 @@ export function matchStudioRoute(rest: string): StudioRoute {
   if (rest === 'start' || rest === 'start/') return { page: 'start' }
   if (rest === 'runtimes' || rest === 'runtimes/') return { page: 'runtimes' }
   if (rest === 'runtimes/trial' || rest === 'runtimes/trial/') return { page: 'trial' }
+  if (rest === 'all-runtimes' || rest === 'all-runtimes/') return { page: 'allRuntimes' }
   if (rest === 'content-rules' || rest === 'content-rules/') return { page: 'contentRules' }
   if (rest === 'content-rules/try' || rest === 'content-rules/try/') return { page: 'contentRulesTry' }
   if (rest === 'programs' || rest === 'programs/') return { page: 'programs' }
@@ -121,6 +123,8 @@ export const studioContentRulesPath = (orgSlug: string, place: Place = {}): stri
 /** `place`: the version of the rules, the place of the text and the project whose rules count too. */
 export const studioRulesTryPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/content-rules/try${queryOf(place)}`
 /** `place`: what is searched there. */
+export const studioRuntimePath = (orgSlug: string, runtimeId: string): string => `${studioRuntimesPath(orgSlug)}#${runtimeId}`
+export const studioAllRuntimesPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/all-runtimes${queryOf(place)}`
 export const studioAgentsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/agents${queryOf(place)}`
 export const studioAgentPath = (orgSlug: string, projectId: string, agent: string): string => `${studioAgentsPath(orgSlug)}/${projectId}/${encodeURIComponent(agent)}`
 export const studioNewOutsideAgentPath = (orgSlug: string): string => `${studioAgentsPath(orgSlug)}/outside/new`

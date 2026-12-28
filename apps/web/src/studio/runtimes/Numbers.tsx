@@ -17,6 +17,10 @@ const COLUMNS = [
   ['canceled', 'studio.runtimes.numbers.canceled'], ['overdue', 'studio.runtimes.numbers.overdue'],
 ] as const satisfies readonly (readonly [keyof Counts, string])[]
 
+/** What the Runtime keeps back (OBS-5) is no 0. */
+const isKept = ({ keptBack = [] }: Counts, column: (typeof COLUMNS)[number][0]): boolean => keptBack.includes(column === 'failed' ? 'failed' : 'runs')
+const KeptBack = () => <span className="whitespace-nowrap text-secondary" data-kept-back="">{useTranslation().t('studio.runtimes.numbers.keptBack')}</span>
+
 function Table({ caption, first, rows }: { caption: string; first: string; rows: { key: string; name: ReactNode; counts: Counts }[] }) {
   const { t } = useTranslation()
   return (
@@ -35,8 +39,8 @@ function Table({ caption, first, rows }: { caption: string; first: string; rows:
           {rows.map(({ key, name, counts }) => (
             <tr key={key} className="border-b border-border last:border-b-0" data-numbers-row={key}>
               <th scope="row" className="py-1 pe-3 text-start font-normal">{name}</th>
-              {COLUMNS.map(([column]) => <td key={column} className="px-2 py-1 text-end">{formatNumber(counts[column])}</td>)}
-              <td className="py-1 ps-2 text-end">{dollars(counts.costUsd)}</td>
+              {COLUMNS.map(([column]) => <td key={column} className="px-2 py-1 text-end">{isKept(counts, column) ? <KeptBack /> : formatNumber(counts[column])}</td>)}
+              <td className="py-1 ps-2 text-end">{counts.keptBack?.includes('cost') ? <KeptBack /> : dollars(counts.costUsd)}</td>
             </tr>
           ))}
         </tbody>
@@ -57,6 +61,7 @@ export function NumbersView({ numbers }: { numbers: StudioRuntimeNumbers }) {
       {numbers.more && <p className="text-label-sm text-secondary">{t('studio.runtimes.numbers.more', { count: numbers.packages.length })}</p>}
       <Table caption={t('studio.runtimes.numbers.byDay')} first={t('studio.runtimes.numbers.day')} rows={numbers.days.map(({ day, ...counts }) => ({ key: day, name: <span className="whitespace-nowrap">{dayWords(day)}</span>, counts }))} />
       <p className="text-label-sm text-secondary">{t('studio.runtimes.numbers.note')}</p>
+      {[...numbers.packages, ...numbers.days].some(({ keptBack }) => keptBack?.length) && <p className="text-label-sm text-secondary" data-numbers-kept-back="">{t('studio.runtimes.numbers.keptBackNote')}</p>}
     </div>
   )
 }

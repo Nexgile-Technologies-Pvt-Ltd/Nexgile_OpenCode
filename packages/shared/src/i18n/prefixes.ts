@@ -587,6 +587,10 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.canvas.what.write.*': 'apps/web/src/studio/canvas/facts.ts',
   // FLW-9: what an email of an approval says, by its part.
   'studio.words.mail.*': 'apps/web/src/studio/words.ts',
+  'studio.allRuntimes.csv.*': 'apps/platform-api/src/studio/all-runtimes/csv.ts',
+  'studio.allRuntimes.per.*': 'apps/platform-api/src/studio/all-runtimes/csv.ts',
+  'studio.allRuntimes.why.*': 'apps/platform-api/src/studio/all-runtimes/csv.ts',
+  'studio.runtimes.state.*': 'apps/platform-api/src/studio/all-runtimes/csv.ts',
   'studio.registry.csv.*': 'apps/platform-api/src/studio/registry/csv.ts',
   'studio.registry.kind.*': 'apps/platform-api/src/studio/registry/csv.ts',
   'studio.registry.state.*': 'apps/platform-api/src/studio/registry/csv.ts',

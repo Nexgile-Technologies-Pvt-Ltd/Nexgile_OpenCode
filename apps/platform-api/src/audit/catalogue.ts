@@ -7436,6 +7436,13 @@ export const AUDIT_ACTIONS = {
     description: 'A person saved the list of agents as a file. `agents`: how many are in it.',
     sample: { agents: 214 },
   },
+  // OBS-5: how much the Runtimes did, by area. Never a name of one
+  'studio.all_runtimes.exported': {
+    targetType: 'studio_all_runtimes',
+    details: z.strictObject({ days: Count, lines: Count }),
+    description: 'A person saved the numbers of all Runtimes that they may see as a file. `days`: of how many days, `lines`: of how many areas.',
+    sample: { days: 7, lines: 14 },
+  },
   // STU-3: ids, counts and cost, and never a word of the chat or of a file
   'studio.assistant.answered': {
     targetType: 'studio_project',

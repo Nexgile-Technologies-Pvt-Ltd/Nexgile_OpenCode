@@ -4587,6 +4587,20 @@ function studioTrialFixture(request: { state?: 'ready' | 'sleeping'; body?: (tri
   }
 }
 
+/** OBS-5: a fixture of the page over all Runtimes: one of A, with an area that did something. */
+function studioAllRuntimesFixture(): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const id = Bun.randomUUIDv7()
+      const [name, area] = [`a-secret-studio-runtime-${++n}`, `a-secret-area-${n}`]
+      await ctx.world.t.admin`
+        insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, last_seen_at) values (${id}, ${A(ctx)}, ${name}, ${'A'.repeat(43)}, now(), '1.0.0', now())`
+      await ctx.world.t.admin`insert into studio_runtime_numbers (org_id, runtime_id, area, day, package, started, done, failed, canceled, overdue, cost_usd, told_at) values (${A(ctx)}, ${id}, ${area}, current_date, 'a-secret-package', 3, 3, 0, 0, 0, 1.5, now())`
+      return { input: { params: { orgId: A(ctx) } }, ids: [id, name, area] }
+    },
+  }
+}
+
 /** STU-10: a fixture of a route about a try of a project of A, which a Runtime of A works on. Its encrypted parts are not readable, for nobody. */
 function studioTryFixture(request: { ofProject?: true; isChat?: true; body?: unknown } = {}): IsolationFixture {
   return {
@@ -5077,6 +5091,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'studioLink.numbers': {
     exempt: 'signed with the key of one Runtime, and written for it alone (src/studio/runtimes/__tests__/runtimes.integration.ts)',
+  },
+  'studioLink.now': {
+    exempt: 'signed with the key of one Runtime, and written for it alone (src/studio/all-runtimes/__tests__/all-runtimes.integration.ts)',
   },
   'studioLink.agents': {
     exempt: 'signed with the key of one Runtime, and written for it alone (src/studio/runtimes/__tests__/runtimes.integration.ts)',
@@ -7398,6 +7415,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx) } }, ids: p.ids }
     },
   },
+  // OBS-5: all Runtimes with their areas
+  'studio.allRuntimes.get': studioAllRuntimesFixture(),
+  'studio.allRuntimes.csv': studioAllRuntimesFixture(),
   // LIB-1: who answers for them, their folders and tags, and those of other platforms
   'studio.registry.list': studioRegistryFixture(),
   'studio.registry.csv': studioRegistryFixture(),

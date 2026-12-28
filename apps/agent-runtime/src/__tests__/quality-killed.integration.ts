@@ -93,6 +93,8 @@ test(`${RUNS} runs are judged once each, while ${PROGRAMS} programs are killed $
   const [day, ...others] = await rows<Record<string, number>>(t.owner`select runs, chosen, judged, no_result, left_out, score_sum::float8 as sum from quality_days`)
   expect([day, others]).toEqual([{ runs: RUNS, chosen: RUNS, judged: RUNS, no_result: 0, left_out: 0, sum: expect.closeTo(RUNS * 5, 5) }, []])
   expect(await rows(t.owner`select judge, judged, score_sum::float8 as sum from quality_day_scores order by judge`)).toEqual(['judge:polite', 'judge:short', 'ready:tone@1'].map((judge) => ({ judge, judged: RUNS, sum: RUNS * 5 })))
+  // and Studio gets the same for this day: every run and every score once (OBS-5)
+  expect(await rows(t.owner`select started, done, judged, score_sum::float8 as sum from studio_days`)).toEqual([{ started: RUNS, done: RUNS, judged: RUNS, sum: expect.closeTo(RUNS * 5, 5) }])
   expect(await rows(t.owner`select count(*)::int as n from quality_scores`)).toEqual([{ n: RUNS * 3 }])
   expect((await spent()).held).toBe(0)
   expect(mostSpent).toBeLessThanOrEqual(MONEY + 1e-9)

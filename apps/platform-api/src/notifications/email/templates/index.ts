@@ -735,6 +735,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.agents.nobody': agentsOfNobodyEmail,
   'studio.unit.no_administrator': unitOfNobodyEmail,
   'studio.trial.ends': trialEndsEmail,
+  'studio.all_runtimes.weekly': allRuntimesEmail,
   'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
   'studio.lock.asked': (data, ctx) => studioLockEmail('asked', data, ctx),
   'studio.lock.ended': (data, ctx) => studioLockEmail('ended', data, ctx),
@@ -1569,6 +1570,27 @@ function trialEndsEmail(data: NotificationPayload<'studio.trial.ends'>, ctx: Ren
     paragraphs: [{ key: `${P}.studio.trial.ends.body`, params }, { key: `${P}.studio.trial.ends.keep` }],
     action: { label: { key: `${P}.studio.trial.ends.action` }, href: `${orgPath(ctx)}/studio/runtimes/trial` },
     reason: reason(ctx),
+  }
+}
+
+/** OBS-5: what the agents of all Runtimes did in a week. A number that no Runtime says is left out, and the last line says that some are missing. */
+function allRuntimesEmail(data: NotificationPayload<'studio.all_runtimes.weekly'>, ctx: RenderContext): EmailBody {
+  const key = (name: string) => `${P}.studio.all_runtimes.weekly.${name}`
+  const params = { from: plainDate(data.from), to: plainDate(data.to) }
+  const number = (n: number) => new Intl.NumberFormat('en').format(n)
+  const subject: Msg = { key: key('subject'), params }
+  const items: Msg[] = [
+    ...(data.runs === null ? [] : [{ key: key(data.runsBefore === null ? 'runs' : 'runsBefore'), params: { runs: number(data.runs), ...(data.runsBefore !== null && { before: number(data.runsBefore) }) } }]),
+    ...(data.failed === null ? [] : [{ key: key(data.runs ? 'failedOf' : 'failed'), params: { failed: number(data.failed), ...(data.runs && { percent: number(Math.round((data.failed / data.runs) * 1000) / 10) }) } }]),
+    ...(data.costUsd === null ? [] : [{ key: key(data.costBefore === null ? 'cost' : 'costBefore'), params: { cost: usd(Number(data.costUsd)), ...(data.costBefore !== null && { before: usd(Number(data.costBefore)) }) } }]),
+    { key: key(data.notReached > 0 ? 'runtimesNotReached' : 'runtimes'), params: { count: data.runtimes, notReached: number(data.notReached) } },
+    ...(data.nobody > 0 ? [{ key: key('nobody'), params: { count: data.nobody } }] : []),
+    ...(data.behind > 0 ? [{ key: key('behind'), params: { count: data.behind } }] : []),
+    ...(data.without > 0 ? [{ key: key('without'), params: { count: data.without } }] : []),
+  ]
+  return {
+    subject, heading: subject, paragraphs: [{ key: key('body'), params }], items,
+    action: { label: { key: key('action') }, href: `${orgPath(ctx)}/studio/all-runtimes` }, reason: reason(ctx),
   }
 }
 

@@ -1,0 +1,54 @@
+/** The routes of the page over all Runtimes (OBS-5, `STUDIO_ALL_RUNTIMES_ROUTES`; docs/agents/all-runtimes.md). Every member reads it, each with what they may see. */
+import type { OrgRole, STUDIO_ALL_RUNTIMES_ROUTES } from '@nexgile/platform-client'
+import type { OrgTx } from '@nexgile/db'
+import { orgScope } from '../../authz/authorize.ts'
+import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { runExportFileName } from '../../testing/run-csv.ts'
+import { actorOf } from '../projects/routes.ts'
+import { hiddenFor } from '../runtimes/routes.ts'
+import { allRuntimesCsv } from './csv.ts'
+import { readAllRuntimes, type Range } from './overview.ts'
+
+const READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
+const FILES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
+const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
+
+/** One answer reads files of agents for a part of a second only. A file for a spreadsheet and an email wait for the rest, but not for ever. */
+const ROUNDS = 40
+
+/** The page with every agent in it, as this person may see it. */
+export async function wholePage(tx: OrgTx, role: OrgRole, range: Range) {
+  const hidden = await hiddenFor(tx, role)
+  let page = await readAllRuntimes(tx, hidden, range)
+  for (let round = 1; page.reading > 0 && round < ROUNDS; round++) page = await readAllRuntimes(tx, hidden, range)
+  return page
+}
+
+export function studioAllRuntimesHandlers(deps: AppDeps): Handlers<typeof STUDIO_ALL_RUNTIMES_ROUTES> {
+  return {
+    'studio.allRuntimes.get': {
+      authz: VIEW, rateLimit: READS, audit: null,
+      async handle(ctx, { query }) {
+        const { tx, role } = orgScope(ctx)
+        return readAllRuntimes(tx, await hiddenFor(tx, role), { days: query.days, now: deps.now() })
+      },
+    },
+    'studio.allRuntimes.csv': {
+      authz: { ...VIEW, transaction: 'authz-only' }, rateLimit: FILES, audit: { none: 'studio.all_runtimes.exported is recorded with the number of lines in the file' },
+      async handle(ctx, { params, query }) {
+        const [by, { role }, now] = [actorOf(ctx), ctx.org!, deps.now()]
+        const page = await deps.db.withOrg(params.orgId, async (tx) => {
+          const read = await wholePage(tx, role, { days: query.days, now })
+          await deps.auditSink.record({
+            orgId: tx.orgId, actor: by.audit, action: 'studio.all_runtimes.exported', target: { type: 'studio_all_runtimes', id: tx.orgId }, outcome: 'success', ...by.meta, details: { days: query.days, lines: read.lines.length },
+          }, tx)
+          return read
+        }, { userId: by.userId, name: 'studio.all_runtimes.csv' })
+        ctx.responseHeaders.set('Cache-Control', 'private, no-store')
+        ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
+        return { body: allRuntimesCsv(page), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`runtimes ${page.from} ${page.to}`) }
+      },
+    },
+  }
+}

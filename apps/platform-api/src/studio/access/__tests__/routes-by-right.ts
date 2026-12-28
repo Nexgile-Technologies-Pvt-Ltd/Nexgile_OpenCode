@@ -39,4 +39,4 @@ export const OF_THE_ORGANISATION = idsOf(`
   contentRules.refuse contentRules.statement contentRules.sign contentRules.try contentRules.tryFile contentRules.tryInRuntime contentRules.examples contentRules.addExample contentRules.changeExample
   contentRules.deleteExample contentRules.runExamples contentRules.begin
   runtimes.list runtimes.create runtimes.get runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack runtimes.numbers signing.get signing.setKey signing.update
-  tours.list tours.keep trial.get trial.create trial.wake trial.end trial.enter`)
+  allRuntimes.get allRuntimes.csv tours.list tours.keep trial.get trial.create trial.wake trial.end trial.enter`)

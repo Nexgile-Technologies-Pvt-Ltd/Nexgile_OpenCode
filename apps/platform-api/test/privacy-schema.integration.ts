@@ -67,7 +67,7 @@ const FEW: Readonly<Record<string, string>> = {
   publish_targets: 'a project publishes to a few places',
   question_sets: 'a project asks some hundred times',
   tracker_projects: 'a project copies a few projects of trackers',
-  studio_runtimes: 'an organisation has 50 Runtimes at most',
+  studio_runtimes: 'an organisation has 200 Runtimes at most',
   studio_signing_keys: 'an organisation has a new key once in a while',
 }
 /** The same where the table with the reference has few rows, whatever it names. */

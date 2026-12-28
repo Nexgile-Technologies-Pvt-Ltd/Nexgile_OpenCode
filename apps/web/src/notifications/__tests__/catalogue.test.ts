@@ -39,29 +39,31 @@ describe('the catalogue and its words', () => {
     }
   })
 
-  test('invitation.received, setup.step_received and setup.step_ending (a step of the setup handed over), guest.invitation_received (SGN-2), guest.questions (SCP-6), org.deletion_scheduled (OPS-07) and feedback.live (FDB-3) are the email-only types; mandatory types are read from the catalogue', () => {
-    expect(NOTIFICATION_TYPES_PUBLIC.filter(isEmailOnly).map(info => info.type)).toEqual(['invitation.received', 'setup.step_received', 'setup.step_ending', 'guest.invitation_received', 'guest.questions', 'org.deletion_scheduled', 'feedback.live'])
+  test('invitation.received, setup.step_received and setup.step_ending (a step of the setup handed over), guest.invitation_received (SGN-2), guest.questions (SCP-6), org.deletion_scheduled (OPS-07), feedback.live (FDB-3) and studio.all_runtimes.weekly (OBS-5) are the email-only types; mandatory types are read from the catalogue', () => {
+    expect(NOTIFICATION_TYPES_PUBLIC.filter(isEmailOnly).map(info => info.type)).toEqual(['invitation.received', 'setup.step_received', 'setup.step_ending', 'guest.invitation_received', 'guest.questions', 'org.deletion_scheduled', 'feedback.live', 'studio.all_runtimes.weekly'])
     expect(notificationTypeInfo('api_token.expiring')?.mandatory).toBe(true)
     expect(notificationTypeInfo('nope')).toBeUndefined()
   })
 
   test('the notices of Studio are listed only where Studio is open (#1580)', () => {
     const ofStudio = (space: Parameters<typeof typesListedFor>[1]) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, space).map(({ type }) => type).filter(type => type.startsWith('studio.'))
-    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.trial.ends'])
+    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.trial.ends', 'studio.all_runtimes.weekly'])
     // so are the notes on the pictures (FLW-8)
-    expect(ofStudio({ studio: true, studioFlw: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.trial.ends'])
+    expect(ofStudio({ studio: true, studioFlw: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.trial.ends', 'studio.all_runtimes.weekly'])
     // who answers for an agent is a new part of Studio, with a switch of its own (LIB-1)
-    expect(ofStudio({ studio: true, studioLib: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.rules.waits', 'studio.rules.decided', 'studio.unit.no_administrator', 'studio.trial.ends'])
+    expect(ofStudio({ studio: true, studioLib: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.rules.waits', 'studio.rules.decided', 'studio.unit.no_administrator', 'studio.trial.ends', 'studio.all_runtimes.weekly'])
     // and the units of an organisation (ORG-3)
     expect(ofStudio({ studio: true, studioOrg: false })).not.toContain('studio.unit.no_administrator')
     // and a trial (HST-1)
     expect(ofStudio({ studio: true, studioHst: false })).toEqual(ofStudio({ studio: true }).filter(type => type !== 'studio.trial.ends'))
+    // and the numbers of all Runtimes on Mondays (OBS-5)
+    expect(ofStudio({ studio: true, studioObs: false })).toEqual(ofStudio({ studio: true }).filter(type => type !== 'studio.all_runtimes.weekly'))
     // and the content rules of an organisation (SAF-1)
     expect(ofStudio({ studio: true, studioSaf: false })).toEqual(ofStudio({ studio: true }).filter(type => !type.startsWith('studio.rules.')))
-    for (const space of [{ studio: false }, { studio: false, personal: true }]) expect(ofStudio(space)).toEqual([])
-    // whoever has a space of their own can have a trial too
-    expect(ofStudio({ studio: true, personal: true })).toEqual(['studio.trial.ends'])
-    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 11)
+    for (const space of [{ studio: false }, { studio: false, personal: true }, { studio: true, studioHst: false, studioObs: false, personal: true }]) expect(ofStudio(space)).toEqual([])
+    // whoever has a space of their own can have a trial too, and Runtimes; nobody else is there that the other notices speak of
+    expect(ofStudio({ studio: true, personal: true })).toEqual(['studio.trial.ends', 'studio.all_runtimes.weekly'])
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 12)
   })
 
   test('ADR 0014: a personal space is not listed the types it is never sent, and what it is listed reads right there', () => {

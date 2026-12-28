@@ -15,8 +15,10 @@ as before, and tells its numbers when the line is back.
 | its version, whether it is ready, which parts are not | the list of the organisation's [releases](studio-releases.md), and the file of each |
 | the kinds of what operators have to repair there, with a count | "try this draft once in the test area" |
 | the ids of its areas, and of the packages that are active in each | "run the tests of this draft in the test area" |
-| for each day, area and package: runs that started, how runs ended, what the models cost | "nobody waits for this try any more" |
+| for each day, area and package: runs that started, how runs ended, what the models cost, how many runs a judge scored and the sum of the scores | "nobody waits for this try any more" |
 | for each day, area and agent: in how many runs it worked, how many of them failed, what its models cost | |
+| for each area: how many runs wait for a person and since when, and what is left of its budget | |
+| which of these numbers its settings [keep back](all-runtimes.md#what-a-runtime-tells-and-what-it-keeps-back) | |
 | for each agent of a package that is active: when it worked last and [whether it answers](#whether-an-agent-answers) | |
 | which version of the [rules of the organisation](content-rules.md) holds there, whether it takes new ones, and which kinds of rules do not hold | the number of the newest version, and its signed file |
 | each step of a [try](try-a-draft.md) with its values, and the result of a try or of tests, because somebody in Studio asked for it | what this person says to the try: yes or no, an answer, "go on now" |
@@ -71,6 +73,8 @@ organisation; each of the two knows only its own half.
 agents that are active and the runs that are open, a clock that is wrong, what an operator has to look at, and the runs of the last 30 days
 with what their models cost. Owners and Admins connect, rename, take a key back and remove there. A Runtime that did not ask for 5 minutes is
 "not heard from".
+
+[All Runtimes](all-runtimes.md) has the numbers of all of them on one page, with who answers for what.
 
 ## A Runtime of a unit
 
@@ -147,6 +151,7 @@ areas:
 | --- | --- |
 | `studio.address` | The one address that the Runtime calls. It follows no redirect to another one. Without it the program calls no Studio |
 | `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `tests` it also runs [rounds of simulated users](simulated-users.md) with an agent of a draft, up to the limit of money that whoever starts one gives, and [puts together what went wrong and tries a change for it](improve.md), when an administrator of the area allows that. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do) and [cases for the scores of a step](scores.md#are-the-scores-right), which only ask a model of an area for tests, and [texts that somebody tries with the content rules](#a-text-that-somebody-tries). `tables`: [look at the tables of a database for tests](#the-tables-of-a-database). `fields`: [say which fields the company has in its systems](#the-fields-of-the-company). `rules`: hold [the rules and budgets of units](units.md#in-a-runtime) beside the own settings. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
+| `studio.keepsBack` | Which numbers do not go to Studio: `runs`, `failed`, `cost`, `waiting`, `quality`, `budget`, `agents`. Without it all of them go. [What each word means](all-runtimes.md#what-a-runtime-tells-and-what-it-keeps-back) |
 | `studio.contentRules` | Whether new versions of the [content rules of the organisation](content-rules.md) come in by themselves. Without it, an administrator of every area decides on the page "Overview" of the Console. Until then none comes in |
 | `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it. So a [try](try-a-draft.md#what-a-try-can-reach) reaches only the connections that have `test: true`. Give the area no connection to a system with real work all the same: its releases may use every one |
 | `studio.testDatabase` | A PostgreSQL server for the [tests of a draft](#the-tests-of-a-draft). `tests` needs it |
@@ -254,6 +259,7 @@ Agents work on in each of these cases. The log has a line for each, and what an 
 | `studio_away` with `not_studio` | Something else answered, such as a sign-in page of the network |
 | `studio_clock_wrong`, "The clock of this server is 10 minutes behind …" | The connection works all the same, because the Runtime signs with Studio's time. But the record, deadlines and schedules follow the [clock of the database](runtime.md#one-time-for-all-runtimes), which says about the same as that of the server: put both right. The page in Studio shows the same. The Runtime goes on at once when somebody does, however wrong the clock was |
 | `studio_numbers_left_out` | Studio keeps the numbers of 1,000 packages in areas for each day and Runtime, and of 5,000 agents, and there were more that day. The others are missing in Studio, and complete here |
+| `studio_cost_counts` | `studio.keepsBack` holds back the cost, but a [unit](units.md#in-a-runtime) of this Runtime has a budget, so the cost goes to Studio all the same: it counts for the budget. Who looks at the numbers sees "Kept back" |
 | `studio_rule_unknown` | A [unit](units.md#in-a-runtime) asks the content checks for something that this version does not know, with its name. The rest of the rules hold. Bring the Runtime up to date |
 | `studio_rules_not_read` | The rules of the units could not be read from the database. Those that were read before go on |
 | `studio_content_rules_not_taken` | Studio has a newer version of the [content rules](content-rules.md) that does not hold here. `why` says what is missing: nobody has decided (`undecided`), its file did not come (`away`, `not_found`), or it was [refused](content-rules.md#what-a-runtime-refuses). The version from before holds on |

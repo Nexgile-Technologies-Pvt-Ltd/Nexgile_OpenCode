@@ -7,7 +7,7 @@ import { createHash, createPublicKey, verify } from 'node:crypto'
 import type { GroupsProgress, ImproveProgress } from '@nexgile/agent-spec/improve'
 import { packPackage } from '@nexgile/agent-spec/release'
 import type { RoundProgress } from '@nexgile/agent-spec/simulate'
-import { type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkOrder, type StudioLinkReleases, type StudioLinkRules, takesOrder, type TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
+import { type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkReleases, type StudioLinkRules, takesOrder, type TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 
@@ -55,6 +55,12 @@ export class MadeUpStudio {
   /** The same of agents, and the last list of each area. */
   readonly agentDays = new Map<string, StudioLinkAgentDay>()
   readonly agents = new Map<string, StudioLinkAgent[]>()
+  /** What each Runtime told of its areas (OBS-5), the last word of each. */
+  readonly areasNow = new Map<string, StudioLinkNow>()
+  /** False: it is older than that message. */
+  knowsNow = true
+  /** A budget of a unit counts what the models cost in every Runtime. */
+  countsCost = false
   /** False: it is older than the message about agents. */
   knowsAgents = true
   /** Tests out of real cases, each time that one came. */
@@ -204,6 +210,10 @@ export class MadeUpStudio {
         else leftOut++
       }
       return leftOut > 0 ? Response.json({ leftOut }) : new Response(null, { status: 204 })
+    }
+    if (path === `${LINK}/now` && this.knowsNow) {
+      this.areasNow.set(id, JSON.parse(body) as StudioLinkNow)
+      return Response.json(this.countsCost ? { costCounts: true } : {})
     }
     if (path === `${LINK}/agents` && this.knowsAgents) {
       const { days, areas } = JSON.parse(body) as StudioLinkAgents

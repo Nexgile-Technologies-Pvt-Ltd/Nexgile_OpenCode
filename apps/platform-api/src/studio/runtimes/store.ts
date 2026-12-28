@@ -4,7 +4,7 @@
  */
 import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_LINK_LIMITS, type StudioLinkAsk, type StudioLinkDay, takesOrder } from '@nexgile/agent-spec/studio-link'
-import { STUDIO_RUNTIME_LIMITS as L, type StudioTestRuntime, type StudioRuntime, type StudioRuntimeNumbers, type StudioRuntimeState } from '@nexgile/platform-client'
+import { STUDIO_RUNTIME_LIMITS as L, type StudioKeptBack, type StudioTestRuntime, type StudioRuntime, type StudioRuntimeNumbers, type StudioRuntimeState } from '@nexgile/platform-client'
 import { textList } from '../lists.ts'
 import { unitColumns, unitJoin, unitOfThing, type InUnit, type UnitId } from '../units/store.ts'
 
@@ -165,8 +165,8 @@ export async function storeNumbers(tx: OrgTx, runtimeId: string, days: readonly 
   await tx.named('studio.runtimes.numbers_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-numbers:${runtimeId}`}, 0))`
   const written = await tx.named('studio.runtimes.numbers')`
     with told as (
-      select * from jsonb_to_recordset(${JSON.stringify(lines.map((line, nth) => ({ ...line, nth })))}::text::jsonb)
-        as n(nth int, day date, area text, package text, started int, done int, failed int, canceled int, overdue int, "costUsd" numeric)
+      select * from jsonb_to_recordset(${JSON.stringify(lines.map(({ quality, keptBack = [], ...line }, nth) => ({ ...line, nth, keptBack, judged: quality?.judged ?? null, scoreSum: quality?.sum ?? null })))}::text::jsonb)
+        as n(nth int, day date, area text, package text, started int, done int, failed int, canceled int, overdue int, "costUsd" numeric, judged int, "scoreSum" numeric, "keptBack" jsonb)
     ), had as (
       select day, area, package from studio_runtime_numbers where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and day in (select day from told)
     ), full_by as (
@@ -175,11 +175,12 @@ export async function storeNumbers(tx: OrgTx, runtimeId: string, days: readonly 
       select t.*, h.day is not null as again, coalesce(f.lines, 0) + row_number() over (partition by t.day, h.day is not null order by t.nth) as place
       from told t left join had h using (day, area, package) left join full_by f on f.day = t.day
     )
-    insert into studio_runtime_numbers (org_id, runtime_id, day, area, package, started, done, failed, canceled, overdue, cost_usd, told_at)
-    select ${tx.orgId}, ${runtimeId}, n.day, n.area, n.package, n.started, n.done, n.failed, n.canceled, n.overdue, n."costUsd", ${at}
+    insert into studio_runtime_numbers (org_id, runtime_id, day, area, package, started, done, failed, canceled, overdue, cost_usd, judged, score_sum, kept_back, told_at)
+    select ${tx.orgId}, ${runtimeId}, n.day, n.area, n.package, n.started, n.done, n.failed, n.canceled, n.overdue, n."costUsd", n.judged, n."scoreSum", array(select jsonb_array_elements_text(n."keptBack") order by 1), ${at}
     from placed n where n.again or n.place <= ${STUDIO_LINK_LIMITS.linesOfDay}
     on conflict (org_id, runtime_id, day, area, package) do update set
-      started = excluded.started, done = excluded.done, failed = excluded.failed, canceled = excluded.canceled, overdue = excluded.overdue, cost_usd = excluded.cost_usd, told_at = excluded.told_at
+      started = excluded.started, done = excluded.done, failed = excluded.failed, canceled = excluded.canceled, overdue = excluded.overdue, cost_usd = excluded.cost_usd,
+      judged = excluded.judged, score_sum = excluded.score_sum, kept_back = excluded.kept_back, told_at = excluded.told_at
     returning 1`
   return lines.length - written.length
 }
@@ -192,14 +193,25 @@ interface Counts {
   overdue: number
   costUsd: string
 }
+interface CountRow extends Counts {
+  noRuns: boolean
+  noFailed: boolean
+  noCost: boolean
+}
 
 const sums = (tx: OrgTx) => tx.fragment`
-  sum(started)::float8 as started, sum(done)::float8 as done, sum(failed)::float8 as failed, sum(canceled)::float8 as canceled, sum(overdue)::float8 as overdue, trim_scale(sum(cost_usd))::text as "costUsd"`
+  sum(started)::float8 as started, sum(done)::float8 as done, sum(failed)::float8 as failed, sum(canceled)::float8 as canceled, sum(overdue)::float8 as overdue, trim_scale(coalesce(sum(cost_usd) filter (where not ('cost' = any(kept_back))), 0))::text as "costUsd",
+  bool_or('runs' = any(kept_back)) as "noRuns", bool_or('failed' = any(kept_back)) as "noFailed", bool_or('cost' = any(kept_back)) as "noCost"`
+/** What the Runtime keeps back (OBS-5) is named, so that nobody reads a 0 there. */
+function countsJson<T extends CountRow>({ noRuns, noFailed, noCost, ...counts }: T): Omit<T, 'noRuns' | 'noFailed' | 'noCost'> & { keptBack?: StudioKeptBack[] } {
+  const keptBack: StudioKeptBack[] = [...(noRuns ? ['runs' as const] : []), ...(noFailed ? ['failed' as const] : []), ...(noCost ? ['cost' as const] : [])]
+  return { ...counts, ...(keptBack.length > 0 && { keptBack }) }
+}
 
 export async function readNumbers(tx: OrgTx, runtimeId: string, from: string, to: string, hidden: Hidden): Promise<StudioRuntimeNumbers> {
   const within = tx.fragment`from studio_runtime_numbers where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and day between ${from}::date and ${to}::date and package <> all(${textList(tx, [...hidden.packages])})`
-  const days = await tx.named('studio.runtimes.numbers_days')<Counts & { day: string }>`select to_char(day, 'YYYY-MM-DD') as day, ${sums(tx)} ${within} group by day order by day desc`
-  const packages = await tx.named('studio.runtimes.numbers_packages')<Counts & { area: string; package: string }>`
+  const days = await tx.named('studio.runtimes.numbers_days')<CountRow & { day: string }>`select to_char(day, 'YYYY-MM-DD') as day, ${sums(tx)} ${within} group by day order by day desc`
+  const packages = await tx.named('studio.runtimes.numbers_packages')<CountRow & { area: string; package: string }>`
     select area, package, ${sums(tx)} ${within} group by area, package order by sum(started) desc, area, package limit ${L.packages + 1}`
-  return { from, to, days, packages: packages.slice(0, L.packages), more: packages.length > L.packages }
+  return { from, to, days: days.map(countsJson), packages: packages.slice(0, L.packages).map(countsJson), more: packages.length > L.packages }
 }

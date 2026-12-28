@@ -18,7 +18,7 @@ import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
 import { openStore, type Store } from '@nexgile/agent-runtime/store'
 import { COMPANY_SECRET, companyServer } from '@nexgile/agent-runtime/testing'
-import { StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioRelease, StudioRuleTried, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
+import { StudioAllRuntimes, StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioRelease, StudioRuleTried, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
 import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
@@ -321,6 +321,12 @@ async function pass(ms: number): Promise<void> {
   w.clock.now += ms
   await setApart(0)
 }
+/** The numbers of runs stand under the day of their area. Whoever counts them does so in an hour in which this day does not end. */
+async function withinADay(): Promise<void> {
+  const [hour, minute] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(w.clock.now).split(':').map(Number)
+  const left = 24 * 60 - hour! * 60 - minute!
+  if (left <= 60) await pass((left + 1) * MINUTE)
+}
 /** A Runtime with its code, made by an admin in Studio. */
 async function makeRuntime(name: string) {
   const { runtime: { id }, pairing: { code } } = StudioRuntimeMade.parse((await admin('POST', '', { name })).body)
@@ -398,6 +404,7 @@ afterAll(async () => {
 }, 60_000)
 
 test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approvals and stops work, the numbers are complete, and no word of the work left', async () => {
+  await withinADay()
   const { id, code, shown } = await makeRuntime('Nordstern')
   model.refuses = 401
   const first = await startRuntime()
@@ -481,6 +488,17 @@ test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approva
   expect((await numbers()).days).toEqual([{ day, ...zero, started: 4, done: 2, failed: 1 }])
   await untilShown('the page says what is active', async () => (await shown()).areas[0]!.active.length === 1)
   expect((await shown()).areas[0]).toMatchObject({ open: 1, active: [{ package: 'refund', version: '1.0.0', digest: one.digest }] })
+  // the page over all Runtimes says the same, and that somebody has waited since the question was asked (OBS-5)
+  const overAll = async () => {
+    const { status, body } = await w.call(c.members.A.viewer, 'GET', `/api/v1/orgs/${c.orgA.id}/studio/all-runtimes?days=7`)
+    expect(status).toBe(200)
+    return StudioAllRuntimes.parse(body)
+  }
+  const inFinance = async () => (await overAll()).lines.find(({ runtime, area }) => runtime.id === id && area === 'finance')!
+  await untilShown('the page over all Runtimes says who waits', async () => (await inFinance()).waiting.value?.runs === 1)
+  expect(await inFinance()).toMatchObject({ runs: { value: 4 }, failed: { value: 1 }, costUsd: { value: '0' }, quality: { value: null, why: null }, budget: { value: null, why: null }, agents: { value: 1 } })
+  const [asked] = await t.owner`select created_at as at from questions where id = ${question}`
+  expect((await inFinance()).waiting.value!.since).toBe((asked.at as Date).toISOString())
   // the agent was asked whether it answers, and the key of its model is refused. It has worked in no run
   const agents = async () => await w.t.admin`select area, package, agent, last_used_at as used, answers, problem from studio_runtime_agents where runtime_id = ${id}`
   await until('the agent is asked', () => first.log.some(({ event }) => event === 'agent_does_not_answer'), 70_000)
@@ -547,6 +565,11 @@ test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approva
   expect((await numbers()).days).toEqual([{ day: next, ...zero, started: 4, done: 3, canceled: 2 }, { day, ...zero, started: 4, done: 2, failed: 1, costUsd }])
   expect((await numbers()).packages).toEqual([{ area: 'finance', package: 'refund', ...zero, started: 8, done: 5, failed: 1, canceled: 2, costUsd }])
   expect([...(await w.t.admin`select agent, runs, failed, trim_scale(cost_usd)::text as "costUsd" from studio_runtime_agent_numbers where runtime_id = ${id}`)] as unknown[]).toEqual([{ agent: 'helper', runs: 0, failed: 0, costUsd }])
+  // both days of its card together are its line on the page over all Runtimes, and nobody waits any more
+  await untilShown('nobody waits any more', async () => (await inFinance()).waiting.value?.runs === 0)
+  const [line, days] = [await inFinance(), (await numbers()).days]
+  const sum = (name: 'started' | 'failed' | 'costUsd') => days.reduce((all, one) => all + Number(one[name]), 0)
+  expect([line.runs.value, line.failed.value, Number(line.costUsd.value)]).toEqual([sum('started'), sum('failed'), sum('costUsd')])
   // what was taken back meanwhile starts nothing new
   await untilShown('the release is retired', async () => (await shown()).areas[0]!.active.length === 0)
   expect((await start('inv-1010', '2.00')).status).toBeGreaterThanOrEqual(400)
@@ -564,7 +587,7 @@ test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approva
   // ── what left the company
   expect([...new Set(company.asked.map(({ host, allowed }) => `${host} ${allowed}`))]).toEqual([`${HOST}:443 true`])
   const all = arrived.map(({ text }) => text).join('\n')
-  expect(new Set(arrived.map(({ path }) => path.replace(/[0-9a-f]{64}$/, '…')))).toEqual(new Set(['pair', 'ask', 'numbers', 'agents', 'releases/…'].map((name) => `/api/v1/studio-link/${name}`)))
+  expect(new Set(arrived.map(({ path }) => path.replace(/[0-9a-f]{64}$/, '…')))).toEqual(new Set(['pair', 'ask', 'now', 'numbers', 'agents', 'releases/…'].map((name) => `/api/v1/studio-link/${name}`)))
   const secrets = Object.entries(environment).filter(([name]) => /KEY|LOGIN|URL/.test(name)).flatMap(([, value]) => [value, encodeURIComponent(value), Buffer.from(value).toString('base64')])
   const words = ['Hans', 'Kundenname', 'Brief', 'inv-10', 'INV-', '4711081599', 'Begründung', 'Lena', 'Olga', 'Personenname', 'Ottilie', 'nordstern.test', 'Finanzbuchhaltung', 'Spielwiese', 'Refund a customer', 'Which refunds', 'Refund helper', 'Geprüft', 'Gestoppt', '700.00', '600.00', 'finance-lead', business.url, t.folder, operator.id, lead.id, small, large]
   for (const word of [...words, ...secrets]) expect([word, all.includes(word)]).toEqual([word, false])

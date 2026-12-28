@@ -75,6 +75,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   dueAppStarts: 'as areasWithStarts',
   getStudioLink: 'a Runtime is paired with Studio once, for all areas',
   addStudioLink: 'as getStudioLink',
+  keepBackFromStudio: 'the settings of the installation say which numbers no area tells Studio',
   deleteStudioLink: 'as getStudioLink',
   noteStudioAnswer: 'as getStudioLink',
   putStudioReleases: 'the releases of the organisation, which every area may install',
@@ -379,6 +380,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   settleBudgetCall: { call: (tx) => store.settleBudgetCall(tx, 'call', { usd: 0, tokens: 0 }), answer: undefined },
   addStudioCounts: { call: (tx) => store.addStudioCounts(tx, [{ at, package: 'refunds', started: 1, ended: 'failed', costUsd: '2' }]), answer: undefined },
   // studio-agents.ts
+  addStudioScore: { call: (tx) => store.addStudioScore(tx, { day: '2026-12-04', package: 'refunds', score: '1' }), answer: undefined },
+  readWaitingForPeople: { call: (tx) => store.readWaitingForPeople(tx), answer: { runs: 0, since: null } },
   addAgentCounts: { call: (tx, ids) => store.addAgentCounts(tx, { calls: [{ at, package: 'refunds', agent: 'reader', costUsd: '2' }], ends: [{ at, package: 'refunds', run: ids.runId, number: 100, failed: true }] }), answer: undefined },
   listAgentSigns: { call: (tx) => store.listAgentSigns(tx), answer: [] },
   // it is another agent of the same name, which was not asked yet
@@ -1719,7 +1722,7 @@ beforeAll(async () => {
   if (HAS_VECTOR) await owner`create extension vector`
   await t.store.asAdministrator((tx) => store.putPerson(tx, { id: PERSON, issuer: 'https://id.example.com', subject: 's-1', email: 'sam@example.com', name: 'Sam', directoryId: 'tenant/sales', at }))
   await t.store.asAdministrator((tx) => store.putPerson(tx, { id: GONE, issuer: 'https://id.example.com', subject: 's-2', email: 'lee@example.com', name: 'Lee', at }))
-  await t.store.asAdministrator((tx) => store.putReceivers(tx, ['record'], at))
+  await t.store.asAdministrator((tx) => store.putReceivers(tx, ['record', 'studio'], at))
   const releaseId = await addTestRelease(t.store, 'sales')
   const otherReleaseId = await addTestRelease(t.store, 'sales', '2.0.0')
   const runId = await addTestRun(t.store, 'sales', { releaseId })
@@ -1755,6 +1758,7 @@ beforeAll(async () => {
     await store.addEventCounts(tx, [COUNT])
     await store.addStudioCounts(tx, [{ at, package: 'refunds', started: 1, ended: 'done', costUsd: '1' }])
     await store.addAgentCounts(tx, { calls: [{ at, package: 'refunds', agent: 'reader', costUsd: '1' }], ends: [] })
+    await store.addStudioScore(tx, { day: '2026-12-04', package: 'refunds', score: '5' })
     await store.holdDueSign(tx, { ...ASKED, now: at })
     await store.putAgentSign(tx, ASKED, { at, answers: true, tookMs: 5, problem: null })
     await store.putNextSign(tx, ASKED, { at: new Date(0), costs: [[at.getTime(), 5]] })
@@ -2375,6 +2379,7 @@ describe('no query is made from a text', () => {
 const READS_MANY: Record<string, string> = {
   readAreaStanding: 'counts what is open, once for each look of the monitoring',
   readStudioArea: 'counts the open runs, once for each message to Studio',
+  readWaitingForPeople: 'counts what waits for people, every five minutes for Studio',
   countStoppedRuns: 'counts the open runs that a new stop meets',
   countOpenWork: 'an operator checks what came back from a backup',
   listRunsOfEngine: 'as countOpenWork, page by page',

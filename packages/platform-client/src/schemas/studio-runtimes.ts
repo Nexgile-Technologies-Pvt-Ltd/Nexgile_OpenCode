@@ -24,7 +24,7 @@ import { studioPeople, studioRead } from './studio-rights.ts'
 
 export const STUDIO_RUNTIME_LIMITS = {
   /** Runtimes of an organisation. */
-  runtimes: 50,
+  runtimes: 200,
   name: 100,
   /** A Runtime asks at least every half minute. After so long without a word the page says that nothing is heard of it. */
   silentMinutes: 5,
@@ -145,7 +145,13 @@ export type StudioPairingCode = z.infer<typeof StudioPairingCode>
 export const StudioRuntimeMade = z.strictObject({ runtime: StudioRuntime, pairing: StudioPairingCode })
 export type StudioRuntimeMade = z.infer<typeof StudioRuntimeMade>
 
-const Counts = { started: Count, done: Count, failed: Count, canceled: Count, overdue: Count, costUsd: UsDollars }
+/** Counts of a line that the settings of a Runtime can keep from Studio (OBS-5). `runs` stands for all but the failed ones. */
+export const STUDIO_KEPT_BACK = ['runs', 'failed', 'cost'] as const
+export type StudioKeptBack = (typeof STUDIO_KEPT_BACK)[number]
+const Counts = {
+  started: Count, done: Count, failed: Count, canceled: Count, overdue: Count, costUsd: UsDollars,
+  /** Left out: nothing is kept back. Such a count is 0 here, which says nothing. */ keptBack: z.array(z.enum(STUDIO_KEPT_BACK)).max(STUDIO_KEPT_BACK.length).optional(),
+}
 export const StudioRuntimeNumbers = z.strictObject({
   /** The first and the last day that were asked for. A day has the hours of its area's time zone. */
   from: z.iso.date(),

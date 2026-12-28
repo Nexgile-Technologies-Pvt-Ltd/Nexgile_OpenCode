@@ -1407,6 +1407,9 @@
   "studio_runtime_agents": {
     "optional": true
   },
+  "studio_runtime_areas": {
+    "optional": true
+  },
   "studio_runtime_nonces": {
     "optional": true
   },

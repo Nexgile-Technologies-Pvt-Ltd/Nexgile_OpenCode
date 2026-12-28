@@ -159,6 +159,8 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   // what the organisation has
   'studio.agents.list': { says: 'Every agent of every project that you see.' },
   'studio.progress.list': { says: 'How far each project is on its way to a Runtime.' },
+  'studio.allRuntimes.get': { says: 'All Runtimes and their areas: how much works, fails, waits and costs, and who answers for it.' },
+  'studio.allRuntimes.csv': { says: 'The same lines as a table for a spreadsheet.' },
   'studio.registry.list': { says: 'The library of all agents, also those of other platforms, with filters.' },
   'studio.registry.csv': { says: 'The same list as a table for a spreadsheet.' },
   'studio.registry.agent': { says: 'One agent: who answers for it, where it works, its versions, its tests and its cost.' },
