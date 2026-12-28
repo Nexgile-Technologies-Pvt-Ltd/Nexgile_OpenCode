@@ -104,12 +104,22 @@ All of them need a session and, except for the settings that everybody reads, th
 | `POST …/studio/access/shut/:projectId` | Owner, Admin | gives themselves a right, with a reason |
 | `…/studio/groups` and below | Owner, Admin | the groups and their people |
 
+The page draws 100 entries at first and 100 more with each press on **Show more**; the search looks through all of them.
+
 Limits: 1,000 people and groups for a project, 500 groups that an organisation makes, 5,000 people in a group ([limits](../cloud/limits.md)).
 
 Audit: `studio.access.set`, `.given`, `.changed`, `.taken_away`, `.let_in`, `.new_projects`, `studio.group.created`, `.changed`, `.deleted`, `.person_added`, `.person_removed`
 ([audit log](../cloud/audit-log.md)).
 
+## A new route, table or page that belongs to a project
+
+- **Route:** put it below `/studio/projects/:projectId` and give it an action of `apps/platform-api/src/authz/actions.ts`: `authorize()` then answers 404 or 403 by itself. Name it in
+  `every-route.integration.ts`, with its right. A route of the whole organisation that takes a project in its body asks `requireInProjects` (`apps/platform-api/src/studio/rights.ts`).
+- **Table:** its migration adds the policy `project_access`, as the loop in `packages/db/migrations/0445_studio_project_access.sql` does.
+- **Notification:** `reaches` and `managersOf` say who hears of a project.
+- **Page:** `mayInProject` hides what the person may not do there. The service refuses it too.
+
 ## Tests
 
-`apps/platform-api/src/studio/access/__tests__`: `every-route` asks each route of Studio about a private project and fails for a new route that has no case; `project-access`, `groups` and
-`places` have the rights, the groups and every other place. In the browser: `apps/web/e2e/studio/members.e2e.ts`.
+`apps/platform-api/src/studio/access/__tests__`: `every-route` asks each route of Studio about a private project and fails for a new route that has no case; `project-access`, `groups`,
+`places` and `agents-list` have the rights, the groups and every other place. In the browser: `apps/web/e2e/studio/members.e2e.ts`.

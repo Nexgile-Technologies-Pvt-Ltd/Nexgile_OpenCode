@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../src/notifications/catalogue.ts'
 import { defaultDevPayload, devNotifyTypes } from '../../src/notifications/dev-notify.ts'
+import { STUDIO_PROJECT } from '../../src/authz/studio-project.ts'
 import { devNotifyGrants, DevNotifyUsageError, parseDevNotifyArgs, runDevNotifyScript } from '../dev-notify.ts'
 
 const SCRIPT = resolve(import.meta.dir, '../dev-notify.ts')
@@ -78,7 +79,10 @@ describe('who a notification of the script reaches', () => {
     const grants = devNotifyGrants()
     const deaf = devNotifyTypes().filter((type) => {
       const resource = notificationTypeSpec(type).resource
-      return resource !== undefined && !grants.get(resource.of(defaultDevPayload(type, ctx) as never, '00000000-0000-4000-8000-000000000003').type)
+      if (!resource) return false
+      const { type: about } = resource.of(defaultDevPayload(type, ctx) as never, '00000000-0000-4000-8000-000000000003')
+      // whoever decides about a notice asks about a project of Studio itself (authorize.ts): it needs no resolver
+      return about !== STUDIO_PROJECT && !grants.get(about)
     })
     expect(deaf).toEqual([])
   })
