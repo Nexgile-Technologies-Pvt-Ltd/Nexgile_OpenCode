@@ -35,7 +35,9 @@ export class FlagsStore {
   private readonly values = new Map<FlagScope, Readonly<Partial<Record<FlagKey, boolean>>>>()
   private readonly watchers = new Map<FlagScope, { count: number; timer: unknown }>()
   private readonly loading = new Map<FlagScope, Promise<void>>()
-  /** The scopes whose first load failed: nothing is known of them. */
+  /** The scopes whose whole answer has arrived. Of the others `values` may hold the few that came with the session. */
+  private readonly answered = new Set<FlagScope>()
+  /** The scopes whose first load failed: nothing more is known of them. */
   private readonly unanswered = new Set<FlagScope>()
   private readonly listeners = new Set<() => void>()
   private version = 0
@@ -67,6 +69,7 @@ export class FlagsStore {
       this.loading.clear()
       changed = this.values.size > 0 || this.unanswered.size > 0
       this.values.clear()
+      this.answered.clear()
       this.unanswered.clear()
     }
     this.sessionId = id
@@ -98,9 +101,9 @@ export class FlagsStore {
     return this.values.get(scope)?.[key] === true
   }
 
-  /** Whether an answer for `scope` has arrived. */
+  /** Whether the whole answer for `scope` has arrived, not only what came with the session. */
   hasAnswer(scope: FlagScope): boolean {
-    return this.values.has(scope)
+    return this.answered.has(scope)
   }
 
   /**
@@ -109,8 +112,9 @@ export class FlagsStore {
    * itself what is wrong.
    */
   readOffByDefault(scope: FlagScope, key: FlagKey): 'wait' | 'on' | 'off' {
-    if (!this.values.has(scope)) return this.unanswered.has(scope) ? 'on' : 'wait'
-    return this.isSetOn(scope, key) ? 'on' : 'off'
+    const said = this.values.get(scope)?.[key]
+    if (said === undefined && !this.answered.has(scope)) return this.unanswered.has(scope) ? 'on' : 'wait'
+    return said === true ? 'on' : 'off'
   }
 
   /** Reads `scope` now (one request at a time per scope). */
@@ -125,11 +129,13 @@ export class FlagsStore {
         const before = this.values.get(scope)
         const next = { ...answer.flags } as Partial<Record<FlagKey, boolean>>
         this.values.set(scope, next)
-        if (!before || JSON.stringify(before) !== JSON.stringify(next)) this.changed()
+        const isFirst = !this.answered.has(scope)
+        this.answered.add(scope)
+        if (isFirst || JSON.stringify(before) !== JSON.stringify(next)) this.changed()
       } catch (error) {
         if (generation !== this.generation) return
         this.deps.warn?.(`[flags] ${scope === 'me' ? 'GET /api/v1/me/flags' : 'GET /api/v1/orgs/:orgId/flags'} failed; keeping the last answer`, error)
-        if (!this.values.has(scope) && !this.unanswered.has(scope)) {
+        if (!this.answered.has(scope) && !this.unanswered.has(scope)) {
           this.unanswered.add(scope)
           this.changed()
         }
