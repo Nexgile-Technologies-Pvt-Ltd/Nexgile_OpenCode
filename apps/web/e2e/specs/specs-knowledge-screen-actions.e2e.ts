@@ -153,7 +153,7 @@ test('a file: another name, its text, its versions, another place, deleted, and 
     await expectNoSeriousViolations(page)
     await page.keyboard.press('Escape')
     const loading = page.waitForEvent('download')
-    await page.locator('[data-knowledge-file-download]').click()
+    await barAction(page, 'Download')
     expect((await loading).suggestedFilename()).toBe('Long ladders.md')
   })
 
