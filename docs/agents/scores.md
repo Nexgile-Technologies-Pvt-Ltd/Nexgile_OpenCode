@@ -132,7 +132,7 @@ The agent answers `at_once` times side by side: that is a round. [Judges](judges
 
 ## What a person sees
 
-The story of the run shows each class with its score, the first eight entries of the list in its new order, and every answer with its score and what was said about it, also those that were not taken. It says why there was no other round. Everything else stands under **Everything**. A person who may not see the values of a case sees none of these texts. In Studio, [a try of the draft](try-a-draft.md) shows the same while it runs.
+The story of the run shows each class with its score, the first eight entries of the list in its new order, and every answer with its score and what was said about it, also those that were not taken. It says why there was no other round. Everything else stands under **Everything**. A list that is too large for the page, as one with 5,000 entries is, stands there too, and the story leads to it. A person who may not see the values of a case sees none of these texts. In Studio, [a try of the draft](try-a-draft.md) shows the same while it runs.
 
 After a try, the picture of the workflow in Studio shows what the newest one came to: how sure each class was, the first entries of a list, and the scores of the answers with the best one marked. The panel of the step shows the answers side by side with their texts, and leads to the try. Of a step inside a loop it is the first round. A step whose classes have other ids now than in the try shows nothing of it. This is behind the switch `studio.gaps.flw` too.
 
