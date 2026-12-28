@@ -1278,6 +1278,7 @@ describe('the time of the run', () => {
   test.each<[string, ActionResult]>([
     ['a person should allow an action', { kind: 'waiting', approvalId: 'ap-1' }],
     ['no action worker is there', { kind: 'needs_worker', waitId: 'w-1' }],
+    ['the connection has to be repaired', { kind: 'needs_worker', waitId: 'w-1', broken: 'ledger' }],
   ])('is over while %s: nothing happens, and the model is not asked again', async (_, answer) => {
     const gateway = new PlayedGateway({ 'book-refund': () => answer })
     const model = new PlayedModel([says('', calls(['book-refund', { number: 'R-1', amount: '900.00' }])), says(GOOD)])
@@ -1287,5 +1288,13 @@ describe('the time of the run', () => {
     expect(result.messages.at(-1)).toMatchObject({ role: 'tool', isError: true, text: expect.stringContaining('Nothing happened') })
     expect(gateway.requests).toHaveLength(1)
     expect(model.requests).toHaveLength(1)
+  })
+
+  test('is over while nobody can look what became of a call that has left: it does not say that nothing happened', async () => {
+    const gateway = new PlayedGateway({ 'book-refund': () => ({ kind: 'needs_worker', waitId: 'w-1', broken: 'ledger', attemptId: 'attempt-7' }) })
+    const model = new PlayedModel([says('', calls(['book-refund', { number: 'R-1', amount: '900.00' }])), says(GOOD)])
+    const result = await runAgentStep(inOneHour, services(model, gateway))
+    expect(result).toMatchObject({ kind: 'failed', code: 'action_unknown', attemptId: 'attempt-7' })
+    expect(JSON.stringify(result.messages)).not.toContain('Nothing happened')
   })
 })

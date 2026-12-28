@@ -514,6 +514,18 @@ export interface ApiRoutes {
           fields: Record<string, string>
           isMadeUp: boolean
         }
+        lastTest?: {
+          ok: boolean
+          code?: string
+          at: string
+          by: {
+            id: string
+            name: string | null
+          } | null
+          goodAt: string | null
+          refusedSince: string | null
+        } | null
+        waiting?: number
       }>
       unused: Array<{
         changedBy: {
@@ -650,6 +662,33 @@ export interface ApiRoutes {
       endsAt: string | null
       oldUntil: string | null
       mayGoOn: boolean
+      lastTest: {
+        ok: boolean
+        version: string | null
+        steps: Array<{
+          question: "reached" | "certificate" | "sign_in" | "can_read" | "no_write"
+          state: "yes" | "no" | "not_tested"
+          code?: string
+          message: string
+          ms?: number
+          count?: number
+        }>
+        warnings: Array<string>
+        code?: string
+        message?: string
+        old?: {
+          works: boolean
+          until: string | null
+        }
+        at: string
+        by: {
+          id: string
+          name: string | null
+        } | null
+        goodAt: string | null
+        refusedSince: string | null
+      } | null
+      waiting: number
       timeZone: string
     }
   }
@@ -1309,6 +1348,33 @@ export interface ApiRoutes {
       endsAt: string | null
       oldUntil: string | null
       mayGoOn: boolean
+      lastTest: {
+        ok: boolean
+        version: string | null
+        steps: Array<{
+          question: "reached" | "certificate" | "sign_in" | "can_read" | "no_write"
+          state: "yes" | "no" | "not_tested"
+          code?: string
+          message: string
+          ms?: number
+          count?: number
+        }>
+        warnings: Array<string>
+        code?: string
+        message?: string
+        old?: {
+          works: boolean
+          until: string | null
+        }
+        at: string
+        by: {
+          id: string
+          name: string | null
+        } | null
+        goodAt: string | null
+        refusedSince: string | null
+      } | null
+      waiting: number
       timeZone: string
     }
   }
@@ -8601,7 +8667,7 @@ export interface ApiRoutes {
         deadlineAt: string | null
         costUsd: string
         waitsFor: Array<{
-          about: "approval" | "question" | "event" | "time" | "worker" | "agent"
+          about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection"
           id: string
           role: string | null
           people: Array<string>
@@ -8659,7 +8725,7 @@ export interface ApiRoutes {
       deadlineAt: string | null
       costUsd: string
       waitsFor: Array<{
-        about: "approval" | "question" | "event" | "time" | "worker" | "agent"
+        about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection"
         id: string
         role: string | null
         people: Array<string>

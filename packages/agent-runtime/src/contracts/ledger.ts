@@ -133,6 +133,14 @@ export interface Ledger {
   open(areaId: string): Promise<Attempt[]>
 }
 
+/**
+ * Nobody can look now what became of an attempt, because something has to be repaired first. That proves nothing and is no answer: the attempt stays as
+ * it is, and whoever asked for it asks again later.
+ */
+export class CannotLookYet extends Error {
+  override readonly name: string = 'CannotLookYet'
+}
+
 /** A step of an attempt that the ledger does not allow. */
 export class LedgerRefused extends Error {
   override readonly name = 'LedgerRefused'

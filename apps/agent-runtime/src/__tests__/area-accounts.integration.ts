@@ -86,14 +86,14 @@ test('from a release that says what is missing, over the pages, to a run that wo
   // an administrator gives the workflow the access, and a run writes the task down with this account
   const day = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
   expect((await ask(olivia, 'PUT', `${AREA}/identities/workflow/orders/note`, { sponsor: oliviaId, until: day, connections: { 'to-dos': 'to-dos' } })).status).toBe(200)
-  const start = async (order: string, state: string) => {
+  const runOf = async (id: string) => (await ask(otto, 'GET', `${AREA}/runs/${id}`)).body
+  const start = async (order: string): Promise<string> => {
     const { status, body } = await ask(otto, 'POST', `${AREA}/workflows/note/runs`, { input: { order } })
     expect([status, body.error]).toEqual([201, undefined])
-    let run: any
-    await until(`the run is ${state}`, async () => (run = (await ask(otto, 'GET', `${AREA}/runs/${body.runId}`)).body).state === state, 15_000)
-    return run
+    return body.runId
   }
-  await start('Order the chairs', 'done')
+  const comesTo = (id: string, state: string) => until(`the run is ${state}`, async () => (await runOf(id)).state === state, 15_000)
+  await comesTo(await start('Order the chairs'), 'done')
   expect(written('Order the chairs')).toBe(1)
   await until('the use of it is noted', async () => (await readyOf(olivia)).usedAt !== null)
   expect(await usesOf(otto, 'to-dos')).toMatchObject([{ who: [{ id: 'note', hasAccess: true }] }])
@@ -104,10 +104,16 @@ test('from a release that says what is missing, over the pages, to a run that wo
   expect((await ask(olivia, 'DELETE', `${LIST}/to-dos/account`)).status).toBe(404)
   expect(await troubles(otto)).toMatchObject([{ about: { connection: 'to-dos' }, message: expect.stringContaining('An administrator has taken back the account of Todoist') }])
   expect(await missing()).toMatchObject([{ state: 'taken_back' }])
-  expect((await start('Nobody writes this down', 'failed')).error).toMatchObject({ code: 'no_secret', step: 'add' })
-  expect(written('Nobody writes this down')).toBe(0)
+  // whoever needs it waits, and the operators read the same thing once
+  const waits = await start('Order the desks')
+  await comesTo(waits, 'waiting')
+  expect((await runOf(waits)).waitsFor).toMatchObject([{ about: 'connection', name: 'to-dos' }])
+  const all = (await ask(otto, 'GET', `${AREA}/troubles`)).body.troubles.filter(({ about }: any) => about.connection === 'to-dos')
+  expect([written('Order the desks'), all.map(({ code }: any) => code)]).toEqual([0, ['connection.account']])
   await connect(olivia, await olivia.open(`${address}${pageOf()}`), 'nora')
   expect([await troubles(otto), await missing()]).toEqual([[], undefined])
+  await comesTo(waits, 'done')
+  expect(written('Order the desks')).toBe(1)
 
   // who did it, the newest first, with the name and not only the number
   const { changes, more } = await changesOf(otto, 'to-dos')

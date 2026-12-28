@@ -44,7 +44,7 @@ When it could not be made because the object store, the database or a key servic
 | `refused` | Nothing happened | An agent can try something else |
 | `waiting` | A person has to say yes | Ask again with the `approvalId` after the signal |
 | `needs_access` | The person for whom it happens has to [connect their account](person-access.md) first, or an operator has to say after [a restore](restore.md) whether it was done already. With `isAsked`, the system has asked [something back](mcp.md#a-server-that-asks-back) and has done nothing yet. They are asked with the question `questionId`. Nothing happened, and nothing counts against a limit | Ask again with the same request after the signal of the question |
-| `needs_worker` | The system is an [action worker](workers.md), and none is there that can take the call now. Nothing left, and nothing counts against a limit | Ask again with the same request after the signal `workerSignal(waitId)` |
+| `needs_worker` | The system is an [action worker](workers.md), and none is there that can take the call now. With `broken`, the system refuses the sign-in of this connection, and the run [waits until it is repaired](connections.md#runs-wait-until-it-is-repaired). Nothing left, and nothing counts against a limit. Or the call had left before, and nobody can look now what became of it | Ask again with the same request after the signal `workerSignal(waitId)` |
 | `failed` | Proven: nothing happened. Also when the system takes [no more calls for now](#when-a-system-takes-no-more-calls) | It can be asked again |
 | `unknown` | Nobody can say whether it happened | A person looks. It is never sent again by itself |
 

@@ -68,7 +68,7 @@ With `sign_in: { area: … }` everything that the area does over there happens w
 | What happens | Then |
 | --- | --- |
 | A token is near its end, or the system does not take it any more | It is renewed by itself. Several programs on one database renew it once |
-| The access is over: somebody ended it over there, or the service does not renew it | The steps fail with `sign_in_needed`, and the operators get the entry `connection.account` until an administrator connects it again |
+| The access is over: somebody ended it over there, or the service does not renew it | The runs that need it [wait](connections.md#runs-wait-until-it-is-repaired), and the operators get the entry `connection.account` until an administrator connects it again. Then the runs go on by themselves |
 | An administrator takes it back: `DELETE …/connections/<connection>/account` | The tokens are deleted here, and the next call is refused with `no_secret`. On its own page, the system usually lists the programs that may use the account. There you end it too |
 | The administrator who agreed leaves | Nothing: the account is the one of the area |
 | The system or the `client_id` in the settings is another one | Somebody agreed to something else, so the account has to be connected again |
