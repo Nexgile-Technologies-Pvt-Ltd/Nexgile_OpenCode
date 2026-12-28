@@ -1,5 +1,5 @@
 /**
- * The Skills page of a project, for tests that run on the screens of before and on the new ones (LRN-2, `NEXGILE_E2E_NEW_SCREENS=1`): what was a
+ * The Skills page of a project, for tests that run on the screens of before and on the new ones (LRN-2, `NEXGILE_E2E_NEW_SCREENS=0` for the first): what was a
  * button on the page is an entry of the menu of the page, or of the menu of the skill's line.
  */
 import type { Locator, Page } from '@playwright/test'
