@@ -25,7 +25,7 @@ function read(d: OldSystemData): { excel: string; pages: string; pdf: string } {
     return type === 'text' ? text! : (content ?? []).map((c) => texts(c)).join((content?.[0] as { type?: string } | undefined)?.type === 'paragraph' ? ' ' : '')
   }
   const excel = [...readExcel(writeExcel(workbookOf(d, t)))].map(([name, rows]) => `[${name}] ${rows.map((r) => Object.values(r).join(' | ')).join('\n')}`).join('\n')
-  return { excel: flat(excel), pages: flat(pages.join('\n')), pdf: flat(volumesOf(d, t).flatMap((v) => Object.values(v.documents).map((x) => texts(x.text!.json))).join('\n')) }
+  return { excel: flat(excel), pages: flat(pages.join('\n')), pdf: flat(volumesOf(d, t).flatMap((v) => Object.values(v.documents).map((x) => texts((x.text as { json: unknown }).json))).join('\n')) }
 }
 const inAll = (d: OldSystemData, ...words: string[]) => {
   for (const [form, text] of Object.entries(read(d))) for (const word of words) expect([form, text.includes(word) ? word : `${word} is not in ${text.slice(0, 3_000)}`]).toEqual([form, word])
@@ -55,7 +55,7 @@ describe('a rule', () => {
     const [head, row] = book.get('Rules')!
     const column = (title: string) => Object.entries(head!).find(([, text]) => text === title)![0]
     expect([row![column('Commit')], row![column('About')]]).toEqual(['aaaaaaaaaaaa', w.kind('mixed')])
-    expect(book.get('Evidence')!.slice(1).map((r) => [r.B, r.C, r.D, r.E, r.F ?? null])).toEqual([['acme/policies', 'cobol/RATE.cbl', 7, 9, 'a'.repeat(40)], ['acme/policies', 'cobol/RATE.cbl', 12, 12, 'a'.repeat(40)], ['acme/policies', 'cobol/OTHER.cbl', 1, 2, null]])
+    expect(book.get('Evidence')!.slice(1).map((r): unknown[] => [r.B, r.C, r.D, r.E, r.F ?? null])).toEqual([['acme/policies', 'cobol/RATE.cbl', 7, 9, 'a'.repeat(40)], ['acme/policies', 'cobol/RATE.cbl', 12, 12, 'a'.repeat(40)], ['acme/policies', 'cobol/OTHER.cbl', 1, 2, null]])
   })
 
   test('without a handbook that the reader may open, it says so; what is not known has no line at all', () => {
