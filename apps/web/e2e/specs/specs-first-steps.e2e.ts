@@ -437,6 +437,11 @@ test('six of six: "Your first change is built" with three ways on; then they are
   })
   await openSteps(page, team, `${base}/items`)
   await expect(next(page)).toHaveAttribute('data-first-step', 'build')
+  // in a low window the steps scroll by themselves, and the page beside them is not taller for it: "Go on" scrolled its first line away
+  await page.setViewportSize({ width: 1440, height: 480 })
+  expect(await drawer(page).locator('.first-steps-body').evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true)
+  expect(await page.locator('#main').evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0)
+  await page.setViewportSize({ width: 1440, height: 900 })
   done = PROJECT_FIRST_STEPS
   await expect(built(page)).toBeVisible({ timeout: 5_000 })
   await expect(built(page)).toContainText(en('specs.firstSteps.built'))

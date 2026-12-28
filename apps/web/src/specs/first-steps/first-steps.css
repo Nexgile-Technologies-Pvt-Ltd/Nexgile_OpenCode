@@ -76,6 +76,8 @@
 }
 
 .first-steps-body {
+  /* what only a screen reader reads is placed absolutely: without this it stood below the edge and made the page taller */
+  position: relative;
   display: flex;
   min-height: 0;
   flex: 1;
