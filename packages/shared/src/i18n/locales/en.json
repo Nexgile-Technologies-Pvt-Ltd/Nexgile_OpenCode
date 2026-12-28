@@ -27925,6 +27925,7 @@
   "specs.project.specs.emptyCreate": "Create the first spec of this project.",
   "specs.project.specs.emptyReadOnly": "Specs show here once someone creates one.",
   "specs.project.specs.emptyTitle": "No specs yet",
+  "specs.project.specs.fact": "Every change to the product, and what was agreed about it",
   "specs.project.specs.loading": "Loading specs…",
   "specs.project.specs.newSpec": "New spec",
   "specs.project.specs.shown_one": "{{count}} of {{total}} shown",

@@ -21,6 +21,7 @@ import { newRequestContext, platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
+import { openFilters } from './support/own-bar.ts'
 
 const VIEWER = 'viewer@cd.test'
 const EDITOR = 'editor@cd.test'
@@ -181,6 +182,7 @@ test('the Specs page with its filter and the Product page, as an Editor and a Vi
   expect(requirements.text).toContain('Members sign in with a link.')
 
   // the type filter: only the bug, and all of its documents
+  await openFilters(viewer)
   await viewer.locator('[data-filter="type"]').selectOption('bugfix')
   await expect(group).toContainText(en('specs.repo.combined.specsShown_one', { count: 1 }))
   const onlyBug = await saved(viewer, () => button(viewer, 'specs').click())

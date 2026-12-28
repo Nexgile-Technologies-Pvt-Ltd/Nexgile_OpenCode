@@ -68,7 +68,7 @@ Never copied: specs, work items, feedback, members, repository connections, comm
 document starts with one version, "Copied from NC"), and knowledge files. You are the copy's only member, as its owner;
 add people as for any project. The copy isn't kept in step with the project it came from.
 
-Select **Copy project**. The new project opens when everything was copied. If a part can't be copied (for example
+Select **Copy project** on the project's page of specs (with the new screens on, behind the three dots of **Requirements**). The new project opens when everything was copied. If a part can't be copied (for example
 because the copy would pass a limit), the copy stops there: the dialog says which part and why, the parts before it are
 in the new project, and **Open** takes you to it. You can copy 10 projects an hour.
 
