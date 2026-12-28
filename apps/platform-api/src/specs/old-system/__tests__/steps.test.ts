@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { OLD_SYSTEM_LIMITS, OLD_SYSTEM_STEPS, OldSystemStep, type CodeSortPause, type CodeSortState, type OldSpecPause, type OldSpecPlanState, type RecoveryPause, type RecoveryRunState } from '@nexgile/platform-client'
 import { stepsOf } from '../facts.ts'
-import { checkStep, compareStep, expertsStep, nextOf, publishStep, readStep, shownLanguages, sortStep, unavailable, writeStep, type CompareFacts, type LanguageCount, type ReadFacts, type SortFacts, type Steps, type WriteFacts } from '../steps.ts'
+import { checkStep, compareStep, expertsStep, nextOf, publishStep, readStep, shownLanguages, sortStep, unavailable, writeStep, type CheckFacts, type CompareFacts, type LanguageCount, type ReadFacts, type SortFacts, type Steps, type WriteFacts } from '../steps.ts'
 
 const ID = '01a2273d-97a2-7000-9e62-918f72541c90'
 const says = (s: { state: string; reason: string | null }) => (s.reason === null ? s.state : `${s.state}: ${s.reason}`)
@@ -163,10 +163,15 @@ describe('write', () => {
   })
 })
 
+type Rules = NonNullable<CheckFacts['rules']>
+const NO_LOOKS: CheckFacts['looks'] = { looked: 0, running: 0, same: 0, different: 0, onlyDocument: 0, onlyCode: 0 }
+const checkOf = (rules: Partial<Rules>, more: Partial<CheckFacts> = {}) =>
+  checkStep({ isOn: true, rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, ...rules }, run: null, isWriting: false, features: 1, looks: NO_LOOKS, ...more })
+
 describe('check, compare, experts, publish', () => {
-  const none = { looked: 0, running: 0, same: 0, different: 0, onlyDocument: 0, onlyCode: 0 }
-  const check = (features: number, more: Partial<typeof none> = {}, isOn = true) => checkStep({ isOn, features, looks: { ...none, ...more } })
-  test('check: a second look at every feature with rules', () => {
+  const none = NO_LOOKS
+  const check = (features: number, more: Partial<CheckFacts['looks']> = {}, isOn = true) => checkStep({ isOn, rules: null, run: null, isWriting: false, features, looks: { ...none, ...more } })
+  test('check without the rules beside their code: a second look at every feature with rules', () => {
     expect(says(check(0))).toBe('not_begun')
     expect(says(check(3))).toBe('not_begun')
     expect(says(check(3, {}, false))).toBe('not_begun: switched_off')
@@ -175,7 +180,42 @@ describe('check, compare, experts, publish', () => {
     expect(says(check(3, { looked: 2 }))).toBe('needs_you: features_left')
     const step = check(3, { looked: 3, same: 20, different: 2, onlyDocument: 1, onlyCode: 4 })
     expect(says(step)).toBe('done')
-    expect(step.numbers).toEqual({ features: 3, looked: 3, same: 20, different: 2, onlyDocument: 1, onlyCode: 4 })
+    expect(step.numbers).toEqual({ rules: null, runId: null, features: 3, looked: 3, same: 20, different: 2, onlyDocument: 1, onlyCode: 4 })
+  })
+
+  test('check: each rule beside its code (OLD-3)', () => {
+    const of = (rules: Partial<Rules>, more: Partial<CheckFacts> = {}) => says(checkOf(rules, more))
+    const read = { withCode: 10, agree: 9, again: 2, decided: 1 }
+    expect(of({ withCode: 10, left: 10 })).toBe('not_begun')
+    expect(of({ withCode: 10, agree: 6, left: 4 })).toBe('needs_you: rules_left')
+    expect(of({ withCode: 10, agree: 6, person: 1, left: 3 })).toBe('needs_you: rules_to_decide')
+    expect(of(read)).toBe('done')
+    // words that wait in a document and code that agents may not read hold nobody up
+    expect(of({ withCode: 10, agree: 8, toAccept: 3, hidden: 2 })).toBe('done')
+    // the run that writes checks, too
+    expect(of({}, { isWriting: true })).toBe('going')
+    expect(of(read, { isWriting: true })).toBe('going')
+    const by = (state: RecoveryRunState, pause: RecoveryPause | null = null): Partial<CheckFacts> => ({ run: { id: ID, state, pause } })
+    expect(of(read, by('running'))).toBe('going')
+    expect(of({ withCode: 10, left: 10 }, by('planned'))).toBe('not_begun: planned')
+    expect(of({ withCode: 10, agree: 6, left: 4 }, by('planned'))).toBe('needs_you: planned')
+    expect(of(read, by('paused', 'daily_limit'))).toBe('going: daily_limit')
+    for (const pause of ['person', 'budget', 'failures', 'agent_unavailable'] as const) expect(of({ withCode: 10, person: 1, left: 9 }, by('paused', pause))).toBe(`needs_you: ${pause}`)
+    expect(of({ withCode: 10, agree: 4, person: 2, left: 4 }, by('stopped'))).toBe('needs_you: stopped')
+    // nothing was left when it was stopped, or somebody checked the rest since
+    expect(of({ withCode: 10, agree: 8, person: 2 }, by('stopped'))).toBe('needs_you: rules_to_decide')
+    expect(of(read, by('stopped'))).toBe('done')
+    expect(of(read, by('done'))).toBe('done')
+    expect(checkOf(read, by('done')).numbers).toMatchObject({ runId: ID, rules: { ...read, person: 0, personIn: [] } })
+  })
+
+  test('check: rules without a line of code have the second look', () => {
+    expect(says(checkOf({}))).toBe('not_begun')
+    expect(says(checkOf({}, { isOn: false }))).toBe('not_begun: switched_off')
+    expect(says(checkOf({}, { features: 3, looks: { ...none, looked: 2 } }))).toBe('needs_you: features_left')
+    expect(says(checkOf({}, { features: 3, looks: { ...none, looked: 3 } }))).toBe('done')
+    // with lines of code nobody has to look twice
+    expect(says(checkOf({ withCode: 2, agree: 2 }, { features: 3, looks: { ...none, looked: 1 } }))).toBe('done')
   })
 
   test('compare: with the old handbook', () => {
@@ -210,13 +250,13 @@ describe('check, compare, experts, publish', () => {
 
 // ---- the step to go on with ----
 
-const ON = { sort: true, write: true, compare: true }
+const ON = { sort: true, write: true, check: true, compare: true }
 const HANDBOOK: NonNullable<CompareFacts['plan']> = { id: ID, name: 'Handbook', state: 'draft', pause: null, files: 1, compared: 0, differs: 0, onlyHandbook: 0 }
 const steps = (more: Partial<Steps> = {}): Steps => ({
   read: read(),
   sort: sort(aSort()),
   write: write(run('done'), { rules: 5, features: 1 }),
-  check: checkStep({ isOn: true, features: 1, looks: { looked: 0, running: 0, same: 0, different: 0, onlyDocument: 0, onlyCode: 0 } }),
+  check: checkOf({ withCode: 5, agree: 5 }),
   compare: compareStep({ isOn: true, plan: null }),
   experts: expertsStep({ isOn: true, asked: 0, confirmed: 0, waiting: 0, toRead: 0 }),
   publish: publishStep(),
@@ -281,10 +321,39 @@ describe('what is next', () => {
 
   test('a step that is switched off is passed over; one that cannot be read holds everything', () => {
     expect(next(nothingRead, { ...ON, sort: false })).toBe('write plan by itself')
-    expect(next(nothingRead, { sort: false, write: false, compare: false })).toBeNull()
+    expect(next(nothingRead, { sort: false, write: false, check: false, compare: false })).toBeNull()
     expect(next({ write: write(run('planned')) }, { ...ON, write: false })).toBeNull()
     for (const step of ['read', 'sort', 'write', 'compare'] as const) expect(next({ write: write(run('planned')), [step]: unavailable(step) })).toBeNull()
     for (const step of ['check', 'experts'] as const) expect(next({ write: write(run('planned')), [step]: unavailable(step) })).toBe('write start by itself')
+    const compare = compareStep({ isOn: true, plan: HANDBOOK })
+    expect(next({ check: unavailable('check'), compare })).toBeNull()
+    expect(next({ check: unavailable('check'), compare }, { ...ON, check: false })).toBe('compare start by itself')
+  })
+
+  test('the rules are checked before they are compared (OLD-3)', () => {
+    const compare = compareStep({ isOn: true, plan: HANDBOOK })
+    const checked = (rules: Partial<Rules>, more: Partial<CheckFacts> = {}, on = ON) => next({ check: checkOf(rules, more), compare }, on)
+    const by = (state: RecoveryRunState, pause: RecoveryPause | null = null): Partial<CheckFacts> => ({ run: { id: ID, state, pause } })
+    expect(checked({ withCode: 5, left: 5 })).toBe('check plan by itself')
+    expect(checked({ withCode: 5, agree: 3, left: 2 })).toBe('check plan by itself')
+    expect(checked({ withCode: 5, left: 5 }, {}, { ...ON, check: false })).toBe('compare start by itself')
+    expect(checked({ withCode: 5, left: 5 }, by('planned'))).toBe('check start by itself')
+    expect(checked({ withCode: 5, left: 5 }, by('running'))).toBeNull()
+    expect(checked({ withCode: 5, left: 5 }, { isWriting: true })).toBeNull()
+    expect(checked({ withCode: 5, left: 5 }, by('paused', 'daily_limit'))).toBeNull()
+    expect(checked({ withCode: 5, left: 5 }, by('paused', 'budget'))).toBe('check continue by itself')
+    expect(checked({ withCode: 5, left: 5 }, by('paused', 'person'))).toBe('check continue')
+    // a run that was stopped is over: a person begins another one
+    expect(checked({ withCode: 5, left: 5 }, by('stopped'))).toBe('check plan')
+    // the rules that wait for a person hold nobody up, and what is left is checked meanwhile
+    expect(checked({ withCode: 5, agree: 3, person: 1, left: 1 })).toBe('check plan by itself')
+    expect(checked({ withCode: 5, agree: 4, person: 1 })).toBe('compare start by itself')
+    expect(checked({ withCode: 5, agree: 5 }, by('done'))).toBe('compare start by itself')
+    // rules without a line of code cannot be checked so
+    expect(checked({})).toBe('compare start by itself')
+    // the documents of the run are created and accepted first
+    expect(next({ write: write(run('done', { toReview: 4 }), { rules: 5 }), check: checkOf({ withCode: 5, left: 5 }) })).toBeNull()
+    expect(next({ write: write(run('planned'), { rules: 5 }), check: checkOf({ withCode: 5, left: 5 }) })).toBe('write start by itself')
   })
 })
 

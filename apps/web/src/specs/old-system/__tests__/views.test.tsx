@@ -3,10 +3,11 @@ import { describe, expect, test } from 'bun:test'
 import type { OldSystem, OldSystemNext } from '@nexgile/platform-client'
 import { ALLOWED, project, render, textOf } from '../../__tests__/fixtures'
 import { FirstSystem } from '../OldSystemPage'
+import { CheckedRules, SecondLooks } from '../CheckStep'
 import { NextStep } from '../NextStep'
 import { DecideButtons, Looks, PieceKind } from '../Pieces'
 import { StepCards } from '../StepCards'
-import { AT, OLIVIA, piece, POLICY, step, steps, STEPS, system, uid } from './fixtures'
+import { AT, checked, OLIVIA, piece, POLICY, step, steps, STEPS, system, uid } from './fixtures'
 
 const nothing = () => {}
 
@@ -20,7 +21,7 @@ describe('the cards', () => {
       'Read : done . 2,140 programs and jobs',
       'Sort : done . 61% is business, the rest is technical',
       'Write : done . 8,420 rules in plain words',
-      'Check : done . 8,102 agree with the code, 318 do not',
+      'Check : done . 8,102 agree with the code, 318 written again',
       'Compare : done . 266 differ from the handbook',
       'Experts : going on . 148 of 400 asked rules are confirmed',
       'Publish : coming . coming pages, Excel, JSON',
@@ -65,6 +66,17 @@ describe('what is next', () => {
     expect(textOf(show({ next: next(), steps: begun, auto: { ...auto, error: 'budget' } }, { mayBudget: true }))).toEndWith('Go on by itself… The next step did not start by itself: there is not enough left of the amount. The steps cost $3.20 of $40.00.')
     for (const error of ['not_allowed', 'agent_unavailable'] as const) expect(textOf(show({ auto: { ...auto, error } }))).toContain('The next step did not start by itself, because')
   })
+  test('the check says what it is for, waits for its amount like the writing, and leads to the rules to decide', () => {
+    const left = steps(step('check', 'not_begun', checked({ agree: 0, again: 0, left: 8_420 })))
+    expect(textOf(show({ next: next({ step: 'check', action: 'plan', id: null, money: null }), steps: left }))).toBe('Question: Next: check the rules Another agent reads each rule beside its lines of code. What is wrong is written again. See the rules')
+    const planned = steps(step('check', 'not_begun', checked({ agree: 0, again: 0, left: 8_420 }), 'planned'))
+    const start = (mayBudget: boolean, budgetUsd: number | null) => textOf(show({ next: next({ step: 'check', money: { budgetUsd, spentUsd: 0, estimate: { lowUsd: 4, highUsd: 9, measured: false } } }), steps: planned }, { mayBudget }))
+    expect(start(false, 40)).toContain('It costs about $4.00 to $9.00.')
+    expect(start(false, 40)).toEndWith('Check the rules')
+    expect(start(false, null)).not.toEndWith('Check the rules')
+    expect(textOf(show({ steps: steps(step('check', 'needs_you', checked({ person: 2 }), 'rules_to_decide')) }))).toBe('Question: Check waits for you 2 rules wait for somebody to say what is right. Show it')
+    expect(textOf(show({ steps: steps(step('check', 'needs_you', checked({ person: 2 }), 'rules_to_decide')) }, { mayStart: false }))).toBe('Check waits for somebody who edits this project.')
+  })
   test('else it is what waits for a person, what goes on, or nothing', () => {
     expect(textOf(show({ steps: steps(step('sort', 'needs_you', { person: 2 }, 'pieces_to_decide')) }))).toBe('Question: Sort waits for you The agents do not agree about 2 pieces of code. Please decide. Show it')
     expect(textOf(show({ steps: steps(step('sort', 'needs_you', { person: 2 }, 'pieces_to_decide')) }, { mayStart: false }))).toBe('Sort waits for somebody who edits this project.')
@@ -77,6 +89,34 @@ describe('what is next', () => {
     expect(textOf(show({}))).toBe('Experts is going on. You can leave this page.')
     expect(textOf(show({ steps: steps(step('experts')) }))).toBe('Nothing waits to be started.')
     expect(textOf(show({ steps: steps(step('experts'), step('check', 'unavailable', null)) }))).toBe('What is next is not known now, because a step cannot be read.')
+  })
+})
+
+describe('the step Check', () => {
+  const rules = (over: Parameters<typeof checked>[0], shownRun: string | null = uid(71)) => render(<CheckedRules rules={checked(over).rules!} shownRun={shownRun} runHref={(id) => `/recovery?run=${id}`} />)
+  const facts = (html: string) => [...html.matchAll(/data-old-fact="(\w+)"/g)].map((m) => m[1])
+  test('has a number only for what there is', () => {
+    expect(facts(rules({}))).toEqual(['agree', 'again'])
+    expect(textOf(rules({}))).toStartWith('Agree with the code 8,102 of 8,420 Written again before they agreed 318')
+    expect(facts(rules({ toAccept: 1, person: 2, decided: 3, left: 4, hidden: 5 }))).toEqual(['agree', 'again', 'toAccept', 'person', 'decided', 'left', 'hidden'])
+    // nothing is checked yet: a row of zeros says nothing
+    expect(facts(rules({ agree: 0, again: 0, left: 8_420 }))).toEqual([])
+    expect(textOf(rules({ agree: 0, again: 0, left: 8_420 }))).toStartWith('An agent that did not write a rule reads it')
+  })
+  test('leads to the rules that wait in runs that it does not show itself', () => {
+    const personIn = [{ runId: uid(71), rules: 2 }, { runId: uid(72), rules: 1 }, { runId: uid(73), rules: 1_200 }]
+    const html = rules({ person: 1_203, personIn })
+    expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual([uid(72), uid(73)].map((id) => `/recovery?run=${id}`))
+    expect(textOf(html)).toEndWith('Decide about 1 rule of an earlier run Decide about 1,200 rules of an earlier run')
+    expect(rules({ person: 2, personIn: personIn.slice(0, 1) })).not.toContain('href')
+  })
+  test('has the second look below, with a heading only when the rules stand above it', () => {
+    const numbers = (over: object) => ({ ...(step('check').numbers as object), ...over }) as never
+    const under = render(<SecondLooks numbers={numbers({})} featuresHref="/features" under />)
+    expect(textOf(under)).toStartWith('What nobody wrote yet ')
+    expect(facts(under)).toEqual(['looked', 'same', 'different', 'onlyDocument', 'onlyCode'])
+    const alone = render(<SecondLooks numbers={numbers({ looked: 0 })} featuresHref="/features" under={false} />)
+    expect([alone.includes('<h3'), facts(alone), alone.includes('href="/features"')]).toEqual([false, [], true])
   })
 })
 

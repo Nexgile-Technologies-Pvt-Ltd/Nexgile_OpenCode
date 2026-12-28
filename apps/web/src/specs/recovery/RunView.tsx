@@ -2,6 +2,8 @@
  * RPO-7.3: one long recovery run: where it is, what it cost and will cost, how long it takes, the buttons of who edits the
  * project, its areas with what each proposed, and once it ended a report. The run is read again every few seconds while
  * the agent works, the areas only when one of them changed (`areasMark`).
+ *
+ * OLD-3: its rules beside their code (RulesChecked.tsx). A run of the kind `check` has nothing but these: no areas, no documents.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,8 +27,10 @@ import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
 import { CreateAreaDialog } from './CreateArea'
 import { AreaDialog, BudgetDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
-import { areasOf, isComparing, isOver, kept, leftOutWords, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
-import { Boxed, RunBadge, usePersonName, useSend } from './parts'
+import { areasOf, isCheckingRules, isCheckRun, isComparing, isOver, kept, leftOutWords, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
+import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
+import { rulesChecked } from './rules-model'
+import { RulesChecked } from './RulesChecked'
 
 /** How often a run is read again while the agent works, and otherwise. */
 export const WORKING_REFRESH_MS = 5_000
@@ -108,14 +112,32 @@ function Fact({ label, children, ...data }: { label: string; children: ReactNode
   )
 }
 
+/** OLD-3: the same of a run that only checks rules. */
+function useCheckText(userId: string) {
+  const { t } = useTranslation()
+  return (run: RecoveryRun): string => {
+    const { state, allowed, rules } = run
+    const n = (count = 0) => ({ count, number: formatNumber(count) })
+    if (state === 'planned') return [t('specs.recovery.check.now.planned', n(rules?.open)), t(run.budgetUsd !== null ? (allowed.includes('start') ? 'specs.recovery.check.now.start' : 'specs.recovery.now.notStarted') : allowed.includes('budget') ? 'specs.recovery.check.now.needsBudget' : 'specs.recovery.check.now.waitsForBudget')].join(' ')
+    if (state === 'paused') return t(run.pause === 'budget' ? 'specs.recovery.check.now.budget' : PAUSE_KEYS[run.pause ?? 'person'])
+    if (state === 'running') return [t('specs.recovery.now.checking', n(rules?.open)), ...(run.startedBy?.id === userId ? [t('specs.recovery.check.now.yours')] : [])].join(' ')
+    if (state === 'done') return [t('specs.recovery.check.now.done'), ...(rules && rules.person > 0 ? [t('specs.recovery.rules.person', n(rules.person))] : [])].join(' ')
+    if (state === 'stopped') return t(wasDiscarded(run) ? 'specs.recovery.check.now.discarded' : 'specs.recovery.check.now.stopped')
+    return t(REPOSITORY_ERROR_KEYS[run.error ?? 'internal'])
+  }
+}
+
 /** What the run is doing, or waits for, in a sentence or two; the person it works for is told what it is ready with. */
 export function useStateText(userId: string) {
   const { t } = useTranslation()
+  const checkText = useCheckText(userId)
   return (run: RecoveryRun): string => {
+    if (isCheckRun(run)) return checkText(run)
     const { state, areas, allowed } = run
     if (state === 'planning') return t('specs.recovery.now.planning')
     if (state === 'planned') return t(run.budgetUsd !== null ? (allowed.includes('start') ? 'specs.recovery.now.planned' : 'specs.recovery.now.plannedReader') : allowed.includes('budget') ? 'specs.recovery.now.needsBudget' : 'specs.recovery.now.waitsForBudget')
     if (state === 'paused') return [t(PAUSE_KEYS[run.pause ?? 'person']), ...(areas.running > 0 ? [t('specs.recovery.now.finishing', { count: areas.running, areas: formatNumber(areas.running) })] : [])].join(' ')
+    if (isCheckingRules(run)) return [t('specs.recovery.now.areasOver'), t('specs.recovery.now.checking', { count: run.rules!.open, number: formatNumber(run.rules!.open) })].join(' ')
     if (state === 'running') return isComparing(run) && !run.noMachine ? t('specs.recovery.now.comparing') : [areas.running > 0 ? t('specs.recovery.now.running', { count: areas.running, areas: formatNumber(areas.running) }) : t(run.noMachine ? 'specs.recovery.now.noMachine' : 'specs.recovery.now.next'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
     if (state === 'done') return t('specs.recovery.now.done')
     if (state === 'stopped') return t(wasDiscarded(run) ? 'specs.recovery.now.discarded' : 'specs.recovery.now.stopped')
@@ -128,6 +150,7 @@ export function RunFacts({ run, areas, onReview }: { run: RecoveryRun; areas: re
   const person = usePersonName()
   const { estimate, timeLeft, toReview } = run
   const over = isOver(run)
+  const isCheck = isCheckRun(run)
   const worked = run.startedAt !== null
   const took = run.startedAt && run.endedAt ? tookWords(run.startedAt, run.endedAt) : null
   const left = timeLeft && timeWords(timeLeft)
@@ -141,7 +164,7 @@ export function RunFacts({ run, areas, onReview }: { run: RecoveryRun; areas: re
       {estimate && !withoutPrice(run) && (
         <Fact label={t('specs.recovery.facts.estimate')} data-recovery-estimate={estimate.basis}>
           {t('specs.recovery.facts.range', { low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })}
-          <span className="block">{estimate.basis === 'measured' ? t('specs.recovery.facts.measured', { count: estimate.areas, areas: formatNumber(estimate.areas) }) : t('specs.recovery.facts.assumed')}</span>
+          <span className="block">{isCheck ? t(estimate.basis === 'measured' ? 'specs.recovery.check.measured' : 'specs.recovery.check.assumed') : estimate.basis === 'measured' ? t('specs.recovery.facts.measured', { count: estimate.areas, areas: formatNumber(estimate.areas) }) : t('specs.recovery.facts.assumed')}</span>
         </Fact>
       )}
       {left && timeLeft && (
@@ -152,7 +175,7 @@ export function RunFacts({ run, areas, onReview }: { run: RecoveryRun; areas: re
       )}
       {took && <Fact label={t('specs.recovery.facts.took')} data-recovery-took="">{t(took.key, { count: took.count, high: formatNumber(took.count) })}</Fact>}
       {worked && <Fact label={t(over ? 'specs.recovery.facts.workedFor' : 'specs.recovery.facts.worksFor')} data-recovery-works-for="">{person(run.startedBy)}</Fact>}
-      {worked && (
+      {worked && !isCheck && (
         <Fact label={t('specs.recovery.facts.documents')} data-recovery-documents-of={`${run.created}/${run.documents}`}>
           {t('specs.recovery.facts.proposed', { count: run.documents, documents: formatNumber(run.documents), created: formatNumber(run.created) })}
           {toReview.areas > 0 && <button type="button" className="block text-start underline underline-offset-2 hover:text-accent" onClick={onReview} data-recovery-review={toReview.areas}>{t('specs.recovery.facts.toReview', { count: toReview.areas, areas: formatNumber(toReview.areas) })}</button>}
@@ -243,6 +266,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, onQue
   const heading = useRef<HTMLHeadingElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const stateText = useStateText(userId)
+  const runName = useRunName()
   const state = run?.state
 
   const seen = useRef(seq)
@@ -293,6 +317,8 @@ export function RunView({ org, project, client, runId, userId, seq, query, onQue
     show(now)
   }
   const press = (route: 'specs.recovery.pause' | 'specs.recovery.continue') => void send(async () => show(await client.call(route, { params })))
+  const isCheck = isCheckRun(run)
+  const { rules } = run
   const total = areasOf(run)
   const ended = run.areas.done + run.areas.failed
   const progress = t('specs.recovery.progress', { count: total, done: formatNumber(ended), areas: formatNumber(total) })
@@ -304,7 +330,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, onQue
       <section aria-labelledby="recovery-run-title" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 px-4 py-4 sm:px-5`} data-recovery-run={run.id} data-recovery-run-state={run.state}>
         <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h2 ref={heading} id="recovery-run-title" tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">{t('specs.recovery.runOf', { date: formatDateTime(run.createdAt) })}</h2>
+            <h2 ref={heading} id="recovery-run-title" tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">{runName(run)}</h2>
             <RunBadge run={run} />
           </div>
           <div className="flex min-w-0 flex-wrap gap-2">
@@ -335,11 +361,14 @@ export function RunView({ org, project, client, runId, userId, seq, query, onQue
             }}
           />
         )}
-        {run.state !== 'planning' && <LeftOut repositories={run.repositories} unusedHref={unusedOn ? (repository) => unusedCodePath(org.slug, project.key, { repository }) : null} />}
+        {run.state !== 'planning' && !isCheck && <LeftOut repositories={run.repositories} unusedHref={unusedOn ? (repository) => unusedCodePath(org.slug, project.key, { repository }) : null} />}
       </section>
+      {rules && !wasDiscarded(run) && (
+        <RulesChecked client={client} params={params} run={{ state: run.state, rules }} place={{ orgSlug: org.slug, projectKey: project.key }} seq={seq} shown={query.rules} onShow={(shown) => onQuery({ rules: shown })} onDecided={readAgain} />
+      )}
       <Merges merges={run.merges} featuresHref={featuresPath(org.slug, project.key)} />
       <RunOwners state={owners} run={atWork} />
-      {run.state !== 'planning' && run.state !== 'failed' && (
+      {run.state !== 'planning' && run.state !== 'failed' && !isCheck && (
         <div ref={list} tabIndex={-1} className="min-w-0 outline-none">
           {areas ? (
             <AreaList run={run} areas={areas} owners={owned} peopleOf={peopleOf} query={query} userId={userId} mayCreate={projectAllows(project, 'document.edit')} chatHref={(chatId) => askPath(org.slug, project.key, chatId)} onQuery={onQuery} onAsk={onAsk} />

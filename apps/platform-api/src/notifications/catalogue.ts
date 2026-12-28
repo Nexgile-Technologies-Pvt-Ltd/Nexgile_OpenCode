@@ -132,15 +132,21 @@ export const ParityAskedPayload = z.strictObject({
 })
 
 /** RPO-7.3: a long recovery run, for the link `/o/:orgSlug/specs/:projectKey/recovery?run=…`. */
-const RecoveryRunRef = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), runId: Id })
+const RecoveryRunRef = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  runId: Id,
+  /** OLD-3: it checks rules that are there, and writes none. */
+  kind: z.literal('check').optional(),
+})
 const Many = z.number().int().min(0).max(1_000_000)
 const Money = z.number().min(0).max(1_000_000)
 /** `name`: of the area, when it is one (a folder of the code, or what a person called it). Never a document's or a question's words. */
 export const RecoveryAreasReadyPayload = RecoveryRunRef.extend({ areas: Many, documents: Many, questions: Many, name: Display.nullable() })
 export const RecoveryBudgetPayload = RecoveryRunRef.extend({ spentUsd: Money, budgetUsd: Money })
 export const RecoveryPausedPayload = RecoveryRunRef.extend({ reason: z.enum(RECOVERY_PAUSES) })
-/** `documents`: those that nobody created yet. */
-export const RecoveryEndedPayload = RecoveryRunRef.extend({ state: z.enum(['done', 'stopped']), done: Many, failed: Many, documents: Many })
+/** `documents`: those that nobody created yet. `rules` (OLD-3): how many say what the code does, and for how many a person decides. */
+export const RecoveryEndedPayload = RecoveryRunRef.extend({ state: z.enum(['done', 'stopped']), done: Many, failed: Many, documents: Many, rules: z.strictObject({ agree: Many, person: Many }).optional() })
 /** RPL-9: a later date of a system that was switched off, for the link `/o/:orgSlug/specs/:projectKey/parity?plan=…&view=closing`. `system`: the old one's name; never what is kept or deleted. */
 export const ClosingDuePayload = z.strictObject({
   projectId: Id,

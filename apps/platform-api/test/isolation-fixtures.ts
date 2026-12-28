@@ -47,7 +47,8 @@ import { insertItems as insertRecheckItems, readItems as readRecheckItems, write
 import { insertCells, insertComparison, readCells, readComparisons, writeCell, writeComparison } from '../src/specs/product-forks/store.ts'
 import { setForks } from '../src/specs/product-forks/service.ts'
 import { createRun as createRecoveryRun } from '../src/specs/recovery/service.ts'
-import { insertAreas as insertRecoveryAreas, writeRun as writeRecoveryRun } from '../src/specs/recovery/store.ts'
+import { insertAreas as insertRecoveryAreas, insertRun as insertRecoveryRun, writeRun as writeRecoveryRun } from '../src/specs/recovery/store.ts'
+import { insertVerdicts, verdictsByIds, writeVerdicts } from '../src/specs/rule-verdicts/store.ts'
 import { addDate as addClosingDate, addPoint as addClosingPoint, closeSystem, propose as proposeClosing, startClosing } from '../src/specs/parity/closing/service.ts'
 import { closingJson } from '../src/specs/parity/closing/reads.ts'
 import { proposeForRows } from '../src/specs/product-merges/agent.ts'
@@ -1644,7 +1645,7 @@ function recoveryFixture(make: (p: { projectId: string; runId: string; areaId: s
       const made = await ctx.world.t.db.withOrg(
         ctx.orgA.id,
         async (tx) => {
-          const run = await createRecoveryRun(ctx.world.t.db, tx, sctx, { userId: owner, source: 'person' }, { enabled: true, mayPlan: true, maySetBudget: true }, p.projectId, { budgetUsd: 7 })
+          const run = await createRecoveryRun(ctx.world.t.db, tx, sctx, { userId: owner, source: 'person' }, { enabled: true, mayCheck: true, mayPlan: true, maySetBudget: true }, p.projectId, { budgetUsd: 7 })
           const area = { repositoryId: p.connectionId!, repositoryName: 'a-secret/repository', files: 2, state: 'waiting' as const, reason: null, commitSha: 'a'.repeat(40) }
           const [areaId, otherId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
           await insertRecoveryAreas(tx, run, [
@@ -1658,6 +1659,38 @@ function recoveryFixture(make: (p: { projectId: string; runId: string; areaId: s
       )
       const input = make({ projectId: p.projectId, ...made }, ctx)
       return { input, ids: [...p.ids, ...Object.values(made), 'a-secret/repository', 'a-secret-folder/', 'A secret area', 'Another secret area'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** OLD-3: a rule of A's project that a run checked against the code, and that a person decides. */
+function ruleVerdictFixture(make: (p: { projectId: string; runId: string; verdictId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, { repository: true })
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const actor = { userId: owner, source: 'person' as const }
+      const words = { text: 'A secret rule beside its code', now: 'A secret rule, written again', says: 'A secret line of code', why: 'A secret reason why it is wrong' }
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const at = new Date(sctx.now())
+          const doc = await createProjectDoc(tx, sctx, actor, p.projectId, { kind: 'feature', name: `a-secret-checked-${p.key.toLowerCase()}`, title: 'A secret feature that was checked' })
+          const run = { id: Bun.randomUUIDv7(), projectId: p.projectId }
+          await insertRecoveryRun(tx, { ...run, kind: 'check', state: 'planned', filesPerArea: 60, withCovered: false, withTests: false, withUnused: false, repositoryIds: null, budgetUsd: 5, createdBy: owner, createdAt: at })
+          const id = Bun.randomUUIDv7()
+          const code = [{ repositoryId: p.connectionId!, repository: 'a-secret/checked', path: 'a-secret-checked.ts', from: 1, to: 2, commit: 'a'.repeat(40) }]
+          await insertVerdicts(tx, run, [{ id, recoveryDocumentId: null, documentId: doc.id, ruleId: null, position: 1, anchor: 'SECRET-R3', under: 'A secret feature that was checked', text: words.text, beforeKey: 'a'.repeat(64), code, codeKey: 'b'.repeat(64), state: 'check', reason: null }], at)
+          const [row] = await verdictsByIds(tx, [id])
+          const read = { needs: null, at: at.toISOString() }
+          await writeVerdicts(tx, [{ ...row!, state: 'person', reason: 'rounds', verdict: 'wrong', checkedAt: at, versions: [{ text: words.text, verdict: 'wrong', says: words.says, why: words.why, ...read }, { text: words.now, verdict: 'wrong', says: words.says, why: words.why, ...read }] }], at)
+          return { runId: run.id, verdictId: id }
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, ...made }, ctx)
+      return { input, ids: [...p.ids, ...Object.values(made), 'a-secret/checked', 'a-secret-checked.ts', 'SECRET-R3', ...Object.values(words)], mixed: underB(ctx, input) }
     },
   }
 }
@@ -4942,6 +4975,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.rechecks.stop': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId } })),
   'specs.rechecks.settle': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId, documentId: p.documentId } })),
   'specs.rechecks.takeLines': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId, documentId: p.documentId } })),
+  'specs.ruleVerdicts.list': ruleVerdictFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
+  'specs.ruleVerdicts.decide': ruleVerdictFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, verdictId: p.verdictId }, body: { version: 1 } })),
   'specs.recovery.list': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.recovery.create': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} })),
   'specs.recovery.get': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),

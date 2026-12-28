@@ -5,10 +5,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Layers, Plus } from 'lucide-react'
+import { Layers, ListChecks, Plus } from 'lucide-react'
 import type { RecoveryRunList, SpecProjectDetail } from '@nexgile/platform-client'
-import { formatDateTime, formatNumber } from '../../format'
+import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
@@ -21,13 +22,15 @@ import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designPath, recoveryPath } from '../paths'
-import { PlanDialog } from './dialogs'
-import { areasOf, isOver, openedRun, readRecoveryQuery, recoveryProblem, recoverySearch, usd, type RecoveryProblem, type RecoveryQuery } from './model'
-import { Boxed, RunBadge } from './parts'
+import { CheckDialog, PlanDialog } from './dialogs'
+import { areasOf, isCheckRun, isOver, openedRun, readRecoveryQuery, recoveryProblem, recoverySearch, usd, type RecoveryProblem, type RecoveryQuery } from './model'
+import { Boxed, RunBadge, useRunName } from './parts'
+import { rulesChecked } from './rules-model'
 import { RunView } from './RunView'
 
 export function Runs({ runs, hrefOf }: { runs: RecoveryRunList['items']; hrefOf(id: string): string }) {
   const { t } = useTranslation()
+  const runName = useRunName()
   if (runs.length === 0) return null
   return (
     <section aria-labelledby="recovery-runs-title" className={`${SPECS_PANEL} min-w-0`} data-recovery-runs={runs.length}>
@@ -35,9 +38,13 @@ export function Runs({ runs, hrefOf }: { runs: RecoveryRunList['items']; hrefOf(
       <ul className="flex min-w-0 flex-col divide-y divide-border border-t border-border">
         {runs.map((r) => (
           <li key={r.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-label-sm">
-            <ShellLink href={hrefOf(r.id)} className="inline-flex min-h-11 items-center font-medium underline underline-offset-2 hover:text-accent" data-recovery-run-link={r.id}>{t('specs.recovery.runOf', { date: formatDateTime(r.createdAt) })}</ShellLink>
+            <ShellLink href={hrefOf(r.id)} className="inline-flex min-h-11 items-center font-medium underline underline-offset-2 hover:text-accent" data-recovery-run-link={r.id}>{runName(r)}</ShellLink>
             <RunBadge run={r} />
-            <span className="text-foreground/70">{t('specs.recovery.runs.areas', { count: areasOf(r), done: formatNumber(r.areas.done), areas: formatNumber(areasOf(r)), cost: usd(r.spentUsd) })}</span>
+            <span className="text-foreground/70">
+              {isCheckRun(r)
+                ? t('specs.recovery.runs.rules', { count: r.rules?.all ?? 0, done: formatNumber(r.rules ? rulesChecked(r.rules) : 0), rules: formatNumber(r.rules?.all ?? 0), cost: usd(r.spentUsd) })
+                : t('specs.recovery.runs.areas', { count: areasOf(r), done: formatNumber(r.areas.done), areas: formatNumber(areasOf(r)), cost: usd(r.spentUsd) })}
+            </span>
           </li>
         ))}
       </ul>
@@ -53,7 +60,8 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const query = useMemo(() => readRecoveryQuery(search), [search])
   const [data, setData] = useState<RecoveryRunList | null>(null)
   const [problem, setProblem] = useState<RecoveryProblem | null>(null)
-  const [planning, setPlanning] = useState(false)
+  const [planning, setPlanning] = useState<'write' | 'check' | null>(null)
+  const checksOn = useFlag('specs.rule_verdicts', org.orgId)
   const [seq, setSeq] = useState(0)
   const round = useRef(0)
 
@@ -88,6 +96,7 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const goesOn = runs.some((r) => !isOver(r))
   const mayPlan = data !== null && data.enabled && data.mayPlan && !goesOn
   const others = runs.filter((r) => r.id !== shown)
+  const Dialog = planning === 'check' ? CheckDialog : PlanDialog
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={t(newScreens ? 'specs.menu.tool.recovery' : 'specs.recovery.title')}>
@@ -96,7 +105,12 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
       </nav>
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
         <p className="max-w-3xl min-w-0 flex-1 basis-72 text-label-sm text-muted-foreground">{t('specs.recovery.intro')}</p>
-        {mayPlan && runs.length > 0 && <SecondaryButton className="gap-2" onClick={() => setPlanning(true)} data-recovery-plan=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.plan.another')}</SecondaryButton>}
+        {mayPlan && (
+          <div className="flex min-w-0 flex-wrap gap-2">
+            {checksOn && <SecondaryButton className="gap-2" onClick={() => setPlanning('check')} data-recovery-check=""><ListChecks aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.check.button')}</SecondaryButton>}
+            {runs.length > 0 && <SecondaryButton className="gap-2" onClick={() => setPlanning('write')} data-recovery-plan=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.plan.another')}</SecondaryButton>}
+          </div>
+        )}
       </div>
       {!data && !problem && <SkeletonRows rows={4} label={t('specs.recovery.loading')} />}
       {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
@@ -104,20 +118,20 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
       {data && !shown && data.enabled && (
         <ProjectEmpty icon={Layers} data-recovery-none="">
           <p className="max-w-xl text-label-sm text-muted-foreground">{t(mayPlan ? 'specs.recovery.empty' : 'specs.recovery.emptyReader')}</p>
-          {mayPlan && <PrimaryButton className="gap-2" onClick={() => setPlanning(true)} data-recovery-plan=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.plan.first')}</PrimaryButton>}
+          {mayPlan && <PrimaryButton className="gap-2" onClick={() => setPlanning('write')} data-recovery-plan=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.plan.first')}</PrimaryButton>}
         </ProjectEmpty>
       )}
       {data && shown && session && <RunView key={shown} org={org} project={project} client={client} runId={shown} userId={session.user.id} seq={seq} query={query} onQuery={onQuery} onChanged={readAgain} />}
       {data && <Runs runs={others} hrefOf={(run) => `${path}${recoverySearch({ run })}`} />}
       {planning && data && (
-        <PlanDialog
+        <Dialog
           client={client}
           params={{ orgId: org.orgId, projectId: project.id }}
           may={data}
-          onClose={() => setPlanning(false)}
+          onClose={() => setPlanning(null)}
           onStale={readAgain}
           onPlanned={(run) => {
-            setPlanning(false)
+            setPlanning(null)
             navigateShell(`${path}${recoverySearch({ run: run.id })}`)
             readAgain()
           }}

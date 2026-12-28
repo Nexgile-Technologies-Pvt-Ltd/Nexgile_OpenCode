@@ -1798,6 +1798,12 @@ The base tables:
   `studio_project_locks`, a row for each time that somebody locked a project of Studio, a folder or a file of it, with the reason and the end, at
   most one open row for a path; and `studio_unlock_asks`, who asked to unlock, once for each lock, which goes with the end of the lock and
   with the membership. Expand only.
+- `0457_rule_verdicts.sql` (OLD-3, [../specs/rule-verdicts.md](../specs/rule-verdicts.md)) adds two tables on the tenant convention, with
+  `area_limit`, for the rules that agents read beside their code. `rule_verdicts`: a rule of a run, of a document that an area proposed or of
+  one of the project, with its words, the lines it rests on (their places and a digest of what they say, never the code), each text
+  that it had with what a reader said of it, and what is to happen with it. `rule_verdict_jobs`: the agent jobs, with the rules each reads.
+  `recovery_runs` gets `kind` (`write`, or `check` for a run that only checks), and `recovery_documents` gets `rules_from`, the proposal whose
+  rules were taken. Everything goes with the run, the document and the project; people are set to null. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

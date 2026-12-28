@@ -2,8 +2,8 @@
  * RPO-7.3: who hears what of a long recovery run (docs/specs/recovery-runs.md). A run goes on for days while nobody looks at it, so
  * the person it works for is told of what they have to do something about, and of nothing else:
  *
- * - `areas_ready`: areas have documents to look at or questions to answer; at most one an hour, for all that became ready
- *   since the last one;
+ * - `areas_ready`: areas have documents to look at, their rules checked (OLD-3), or questions to answer; at most one an hour, for
+ *   all that became ready since the last one;
  * - `budget_low`: most of the budget is spent; once for each budget;
  * - `paused`, with its reason. That the limit of a day is reached is said once for a run: it goes on by itself, day after day;
  * - `ended`: every area is done, or somebody else stopped it.
@@ -14,6 +14,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { RECOVERY_LIMITS, type RecoveryPause } from '@nexgile/platform-client'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
+import { countVerdicts } from '../rule-verdicts/store.ts'
 import { writeRun, type RunRow } from './store.ts'
 import { enqueueWork, sumDocuments } from './work-store.ts'
 
@@ -27,14 +28,19 @@ export interface RecoveryNoticeEnv {
 async function about(tx: OrgTx, run: RunRow) {
   const userId = run.startedBy ?? run.createdBy
   const [project] = await tx.named('specs.recovery.notice_project')<{ key: string }>`select key from spec_projects where org_id = ${tx.orgId} and id = ${run.projectId}`
-  return userId && project ? { recipients: [userId], payload: { projectId: run.projectId, projectKey: project.key, runId: run.id } } : null
+  return userId && project ? { recipients: [userId], payload: { projectId: run.projectId, projectKey: project.key, runId: run.id, ...(run.kind === 'check' ? { kind: run.kind } : {}) } } : null
 }
 
 /** Areas that became ready: at once, or (`next`) once an hour is over since the last notification. */
 export async function tellReady(tx: OrgTx, env: RecoveryNoticeEnv, run: RunRow, at: Date): Promise<{ run: RunRow; next: Date | null }> {
   const [row] = await tx.named('specs.recovery.areas_ready')<{ areas: number; documents: number; questions: number; name: string | null }>`
-    select count(*)::int as areas, coalesce(sum(documents), 0)::int as documents, coalesce(sum(questions), 0)::int as questions, min(name) as name from recovery_areas
-    where org_id = ${tx.orgId} and run_id = ${run.id} and state = 'done' and documents + questions > 0 and (${run.readyToldAt}::timestamptz is null or finished_at > ${run.readyToldAt}::timestamptz)`
+    select count(*)::int as areas, coalesce(sum(a.documents), 0)::int as documents, coalesce(sum(a.questions), 0)::int as questions, min(a.name) as name from recovery_areas a
+      cross join lateral (
+        select coalesce(bool_or(v.state in ('check', 'rewrite') or v.to_place is not null), false) as open, max(v.checked_at) as at
+        from recovery_documents d join rule_verdicts v on v.recovery_document_id = d.id where d.org_id = a.org_id and d.area_id = a.id
+      ) c
+    where a.org_id = ${tx.orgId} and a.run_id = ${run.id} and a.state = 'done' and a.documents + a.questions > 0 and not (c.open and ${run.state === 'running'})
+      and (${run.readyToldAt}::timestamptz is null or greatest(a.finished_at, c.at) > ${run.readyToldAt}::timestamptz)`
   const { areas, documents, questions, name } = row!
   if (areas === 0) return { run, next: null }
   if (run.readyToldAt && at.getTime() < run.readyToldAt.getTime() + READY_EVERY_MS) return { run, next: new Date(run.readyToldAt.getTime() + READY_EVERY_MS) }
@@ -78,5 +84,7 @@ export async function tellEnded(tx: OrgTx, env: RecoveryNoticeEnv, run: RunRow, 
   const to = await about(tx, run)
   if (!to || !env.notifier) return
   const { toReview } = await sumDocuments(tx, run.id, true)
-  await env.notifier.notify(tx, { type: 'specs.recovery_run.ended', orgId: tx.orgId, recipients: to.recipients, payload: { ...to.payload, state, ...counts, documents: toReview.documents }, actorId, dedupeKey: `recovery:${run.id}:ended` })
+  const rules = (await countVerdicts(tx, [run.id])).get(run.id)
+  const checked = rules ? { rules: { agree: rules.agree, person: rules.person } } : {}
+  await env.notifier.notify(tx, { type: 'specs.recovery_run.ended', orgId: tx.orgId, recipients: to.recipients, payload: { ...to.payload, state, ...counts, documents: toReview.documents, ...checked }, actorId, dedupeKey: `recovery:${run.id}:ended` })
 }

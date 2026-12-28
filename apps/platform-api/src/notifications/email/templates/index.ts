@@ -813,9 +813,9 @@ function parityAskedEmail(data: NotificationPayload<'specs.parity.asked'>, ctx: 
 }
 
 /** RPO-7.3: a long recovery run of the recipient. Never the name of a document or the words of a question. */
-function recoveryEmail(kind: 'budget_low' | `paused.${RecoveryPause}`, data: { projectKey: string; runId: string }, ctx: RenderContext, about: Record<string, string>): EmailBody {
+function recoveryEmail(kind: 'budget_low' | `paused.${RecoveryPause}`, data: { projectKey: string; runId: string; kind?: 'check' }, ctx: RenderContext, about: Record<string, string>): EmailBody {
   const params = { projectKey: data.projectKey, ...about }
-  const subject: Msg = { key: `${P}.specs.recovery_run.${kind}.subject`, params }
+  const subject: Msg = { key: data.kind === 'check' ? (kind === 'budget_low' ? `${P}.specs.recovery_run.budget_low.check.subject` : `${P}.specs.recovery_run.paused.check.subject`) : `${P}.specs.recovery_run.${kind}.subject`, params }
   return { ...recoveryBody(data, ctx, subject), paragraphs: [{ key: `${P}.specs.recovery_run.${kind}.body`, params }] }
 }
 
@@ -839,12 +839,17 @@ function recoveryReadyEmail(data: NotificationPayload<'specs.recovery_run.areas_
   }
 }
 
-/** Every area of the run is done, or somebody else stopped it. */
+/** Every area of the run is done and its rules are checked, or somebody else stopped it. */
 function recoveryEndedEmail(data: NotificationPayload<'specs.recovery_run.ended'>, ctx: RenderContext): EmailBody {
   const about = (part: string, count: number) => (count > 0 ? [{ key: `${P}.specs.recovery_run.ended.${part}`, params: { count } }] : [])
   return {
-    ...recoveryBody(data, ctx, { key: `${P}.specs.recovery_run.ended.${data.state}.subject`, params: { projectKey: data.projectKey } }),
-    paragraphs: [{ key: `${P}.specs.recovery_run.ended.areas`, params: { count: data.done } }, ...about('failed', data.failed), ...about('documents', data.documents)],
+    ...recoveryBody(data, ctx, { key: `${P}.specs.recovery_run.ended.${data.kind === 'check' ? 'check.' : ''}${data.state}.subject`, params: { projectKey: data.projectKey } }),
+    paragraphs: [
+      ...(data.kind === 'check' ? [] : [{ key: `${P}.specs.recovery_run.ended.areas`, params: { count: data.done } }]),
+      ...about('failed', data.failed),
+      ...about('documents', data.documents),
+      ...(data.rules ? [{ key: `${P}.specs.recovery_run.ended.rules`, params: { count: data.rules.agree } }, ...about('person', data.rules.person)] : []),
+    ],
   }
 }
 

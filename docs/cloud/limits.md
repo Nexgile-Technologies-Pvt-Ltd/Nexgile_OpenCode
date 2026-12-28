@@ -1174,6 +1174,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.ruleChecks.rules` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
 | `specs.ruleChecks.send` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
 | `specs.ruleIds.create` (POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-1 |
+| `specs.ruleVerdicts.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/rules/:verdictId/decision) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-3 |
+| `specs.ruleVerdicts.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-3 |
 | `specs.ruleWhy.ask` (POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-3 |
 | `specs.ruleWhy.get` (GET /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-3 |
 | `specs.ruleWhy.keep` (POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why/source) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-3 |
@@ -2221,6 +2223,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Pairs of features that could be the same, the most alike first | look | 200 | — | the others are left out | RPO-16 |
 | Rules that one comparison of systems takes | comparison | 300, 120,000 characters | — | 422 `limit_reached` (`details.limit`: `rules_per_feature_comparison`) | RPO-16 |
 | Comparisons of systems | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `feature_comparisons_per_org`) | RPO-16 |
+| Rules that one long run checks against the code | run | 20,000 | — | a run that checks rules takes the first ones; the next run takes the others | OLD-3 |
+| Times an agent writes a rule again that does not say what its code does | rule | 3 | — | a person decides, with every version | OLD-3 |
+| Rules of one agent job that checks them | job | 8, of 3 files | — | the next job takes the others | OLD-3 |
 | Old systems | project | 20 | — | 409 `conflict` (`details.reason`: `too_many_systems`) | OLD-1 |
 | Repositories of an old system | old system | 200 | — | 400 `validation_failed`; without a choice the first ones by name are taken | OLD-1 |
 | What the steps of an old system may cost that start by themselves | old system | the amount who allows it says, 1 to 10,000 US dollars | since somebody allowed it | no step starts by itself any more | OLD-1 |

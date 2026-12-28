@@ -157,7 +157,11 @@ function recoveryDetail(type: string, payload: Record<string, unknown>): Notific
   if (type === 'specs.recovery_run.budget_low') return typeof spentUsd === 'number' && typeof budgetUsd === 'number' ? { key: 'web.notifications.inbox.recoveryBudget', values: { spent: formatMoney(Math.round(spentUsd * 100), 'USD'), budget: formatMoney(Math.round(budgetUsd * 100), 'USD') } } : null
   if (typeof documents !== 'number') return null
   if (type === 'specs.recovery_run.areas_ready') return { key: 'web.notifications.inbox.recoveryReady', values: { count: documents, questions: typeof questions === 'number' ? questions : 0 } }
-  return type === 'specs.recovery_run.ended' && documents > 0 ? { key: 'web.notifications.inbox.recoveryEnded', values: { count: documents } } : null
+  if (type !== 'specs.recovery_run.ended') return null
+  if (documents > 0) return { key: 'web.notifications.inbox.recoveryEnded', values: { count: documents } }
+  // OLD-3: rules for which no agent found words that the code bears out
+  const person = (payload.rules as { person?: unknown } | undefined)?.person
+  return typeof person === 'number' && person > 0 ? { key: 'web.notifications.inbox.recoveryRules', values: { count: person } } : null
 }
 
 const DEPUTY_KEYS: Readonly<Record<string, string>> = {

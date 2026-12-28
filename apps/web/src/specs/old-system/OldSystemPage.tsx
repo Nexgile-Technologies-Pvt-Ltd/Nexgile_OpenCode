@@ -28,9 +28,10 @@ import { useSendOf } from '../hooks/use-send'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featuresPath, oldSystemPath, ownDocPath, projectSettingsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath } from '../paths'
 import { projectAllows } from '../permissions'
-import { readRecoveryQuery, recoverySearch, usd, type RecoveryQuery } from '../recovery/model'
+import { usd } from '../recovery/model'
 import { RunView } from '../recovery/RunView'
 import { NO_REVIEW_FILTERS, withReviewFilters } from '../suggestions/review-model'
+import { CheckStep, useRunQuery } from './CheckStep'
 import { CompareStep } from './CompareStep'
 import { AutoDialog, SystemDialog } from './dialogs'
 import { Fact, Facts } from './Facts'
@@ -42,25 +43,6 @@ import { StepCards } from './StepCards'
 import { useOldSystem } from './useOldSystem'
 
 type Dialog = 'new' | 'edit' | 'auto' | 'delete'
-
-function CheckStep({ numbers, featuresHref }: { numbers: OldSystemStepOf<'check'>['numbers']; featuresHref: string }) {
-  const { t } = useTranslation()
-  if (!numbers) return null
-  const { features, looked, same, different, onlyDocument, onlyCode } = numbers
-  return (
-    <div className="flex min-w-0 flex-col gap-4">
-      {looked > 0 && <Facts>
-        <Fact name="looked" label={t('specs.oldSystem.check.looked')}>{t('specs.oldSystem.of', { part: formatNumber(looked), all: formatNumber(features) })}</Fact>
-        <Fact name="same" label={t('specs.oldSystem.check.same')}>{formatNumber(same)}</Fact>
-        <Fact name="different" label={t('specs.oldSystem.check.different')}>{formatNumber(different)}</Fact>
-        <Fact name="onlyDocument" label={t('specs.oldSystem.check.onlyDocument')}>{formatNumber(onlyDocument)}</Fact>
-        <Fact name="onlyCode" label={t('specs.oldSystem.check.onlyCode')}>{formatNumber(onlyCode)}</Fact>
-      </Facts>}
-      <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.oldSystem.check.how')}</p>
-      <ShellLink href={featuresHref} className={`w-fit text-label-sm ${SPECS_LINK_WRAP}`} data-old-step-more="">{t('specs.oldSystem.check.more')}</ShellLink>
-    </div>
-  )
-}
 
 function ExpertsStep({ step: { numbers, reason }, mayEdit, at }: { step: OldSystemStepOf<'experts'>; mayEdit: boolean; at: { orgSlug: string; key: string } }) {
   const { t } = useTranslation()
@@ -92,9 +74,7 @@ const acceptPath = (orgSlug: string, key: string, doc: { kind: string; name: str
 function WriteStep({ org, project, client, numbers, seq, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; numbers: OldSystemStepOf<'write'>['numbers']; seq: number; onChanged(): void }) {
   const { t } = useTranslation()
   const { session } = useSession()
-  const search = useShellSearch()
-  const query = useMemo(() => readRecoveryQuery(search), [search])
-  const onQuery = useCallback((next: Partial<RecoveryQuery>) => navigateShell(`${window.location.pathname}${recoverySearch({ ...readRecoveryQuery(window.location.search), ...next, run: null }, window.location.search)}`, { replace: true }), [])
+  const { query, onQuery } = useRunQuery()
   if (!numbers) return null
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -174,15 +154,15 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
     if (next.action !== 'plan') {
       showStep(next.step)
       // a recovery run asks by itself, with its areas beside the question
-      if (next.step !== 'write') setStarting(next.id)
+      if (next.step !== 'write' && next.step !== 'check') setStarting(next.id)
       return
     }
     await send(async () => {
       const options = { idempotencyKey: createIdempotencyKey() }
       if (next.step === 'sort') await client.call('specs.codeSorts.create', { params, body: { repositoryIds: next.repositoryIds } }, options)
-      else await client.call('specs.recovery.create', { params, body: { repositoryIds: next.repositoryIds } }, options)
+      else await client.call('specs.recovery.create', { params, body: next.step === 'check' ? { kind: 'check' } : { repositoryIds: next.repositoryIds } }, options)
       readAgain()
-      showStep(next.step === 'sort' ? 'read' : 'write')
+      showStep(next.step === 'sort' ? 'read' : next.step)
     })
   }
 
@@ -319,7 +299,7 @@ function StepWork({ org, project, client, params, system, view, open, seq, filte
     case 'write':
       return <WriteStep org={org} project={project} client={client} numbers={stepOf(system, 'write').numbers} seq={seq} onChanged={onChanged} />
     case 'check':
-      return <CheckStep numbers={stepOf(system, 'check').numbers} featuresHref={featuresPath(org.slug, project.key)} />
+      return <CheckStep org={org} project={project} client={client} numbers={stepOf(system, 'check').numbers} seq={seq} onChanged={onChanged} />
     case 'compare':
       return <CompareStep client={client} params={params} project={project} orgSlug={org.slug} system={system} handbooks={view.handbooks} mayChange={mayChange} seq={seq} starting={starting} offered={system.next?.id ?? null} onStarting={onStarting} onSaved={onSaved} onChanged={onChanged} />
     case 'experts':

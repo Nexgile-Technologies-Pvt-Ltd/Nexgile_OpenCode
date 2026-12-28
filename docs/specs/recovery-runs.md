@@ -107,6 +107,13 @@ An answer may take 15 minutes. One that runs out of time after it proposed somet
 the area is left. One that reaches the longest answer its model may give (thinking counts too) is asked to go on from there,
 up to three times.
 
+### Its rules are checked
+
+When an area is over, agents that did not write its rules read each one beside its lines of code. One that does not say what the code
+does is written again in the proposal, before you create the document; you decide about those that three rounds did not settle. The
+run ends when all rules are checked, and the checks count in its budget: [rule-verdicts.md](rule-verdicts.md). That is so while the switch
+`specs.rule_verdicts` is on.
+
 ### When something fails
 
 An area is **tried three times**, each time after the areas that still wait. Then it has failed, with the reason, and the run goes on
@@ -148,9 +155,9 @@ a quarter of an hour after somebody raised it. That is apart from the daily limi
 
 | | |
 | --- | --- |
-| `budget` | the budget has no room for another area. Raise it, then have the run go on |
+| `budget` | the budget has no room for another area or for checking more rules. Raise it, then have the run go on |
 | `daily_limit` | the limit of the day is reached. It goes on the next day by itself |
-| `failures` | five tries failed one after another. Look at the reasons, then have it go on |
+| `failures` | five answers failed one after another, of areas or of agents that check rules. Look at the reasons, then have it go on |
 | `agent_unavailable` | the agent cannot work: no AI connection, or one whose key the provider refuses, the person it works for may no longer edit, the agent or its tools are turned off. What it worked on is stopped |
 
 Pausing starts nothing more at once, and lets what is being worked on end. Stopping ends that too, within 30 seconds; what was

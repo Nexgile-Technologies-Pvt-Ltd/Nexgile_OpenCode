@@ -17,6 +17,10 @@ const NEXT_KEYS = {
     plan: { title: 'specs.oldSystem.next.plan.title', text: 'specs.oldSystem.next.plan.text', button: 'specs.oldSystem.next.plan.button' },
     start: { title: 'specs.oldSystem.next.write.title', text: 'specs.oldSystem.next.write.text', button: 'specs.oldSystem.next.write.button' },
   },
+  check: {
+    plan: { title: 'specs.oldSystem.next.check.title', text: 'specs.oldSystem.next.check.text', button: 'specs.oldSystem.next.check.plan' },
+    start: { title: 'specs.oldSystem.next.check.title', text: 'specs.oldSystem.next.check.text', button: 'specs.oldSystem.next.check.button' },
+  },
   compare: {
     plan: { title: 'specs.oldSystem.next.compare.title', text: 'specs.oldSystem.next.compare.text', button: 'specs.oldSystem.next.compare.button' },
     start: { title: 'specs.oldSystem.next.compare.title', text: 'specs.oldSystem.next.compare.text', button: 'specs.oldSystem.next.compare.button' },
@@ -49,7 +53,7 @@ export function NextStep({ system, mayStart, mayBudget, acceptHref, onGo, onShow
     const keys = nextKeys(next)
     const { estimate = null, spentUsd = 0 } = next.money ?? {}
     // only who manages the project says what a recovery run may cost, and its own page asks for it
-    const waitsForAmount = next.step === 'write' && next.action === 'start' && !mayBudget && next.money !== null && next.money.budgetUsd === null
+    const waitsForAmount = (next.step === 'write' || next.step === 'check') && next.action === 'start' && !mayBudget && next.money !== null && next.money.budgetUsd === null
     const again = next.action !== 'plan' ? reasonWords(stepOf(system, next.step)) : null
     const text = [
       again && stepOf(system, next.step).state === 'needs_you' ? t(again.key, again.values) : t(keys.text),
@@ -71,7 +75,7 @@ export function NextStep({ system, mayStart, mayBudget, acceptHref, onGo, onShow
           kind="question"
           title={t(keys.title)}
           text={text}
-          main={waitsForAmount ? { label: t('specs.oldSystem.next.show'), onPress: () => onShow('write') } : { label: t(next.action === 'plan' || (next.action === 'start' && stepOf(system, next.step).state === 'not_begun') ? keys.button : 'specs.oldSystem.next.goOn'), onPress: () => onGo(next) }}
+          main={waitsForAmount ? { label: t('specs.oldSystem.next.show'), onPress: () => onShow(next.step) } : { label: t(next.action === 'plan' || (next.action === 'start' && stepOf(system, next.step).state === 'not_begun') ? keys.button : 'specs.oldSystem.next.goOn'), onPress: () => onGo(next) }}
           {...(mayBudget && !goesOn ? { quiet: { label: t('specs.oldSystem.auto.button'), onPress: onAuto } } : {})}
         />
         {autoLine}

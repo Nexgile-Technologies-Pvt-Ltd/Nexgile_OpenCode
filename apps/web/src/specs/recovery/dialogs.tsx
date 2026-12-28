@@ -14,7 +14,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { describedBy, Field } from '../parity/parts'
-import { amountOf, canJoin, recoveryProblem, usd, versionsSeen, wholeOf, type RecoveryProblem } from './model'
+import { amountOf, canJoin, isCheckRun, recoveryProblem, usd, versionsSeen, wholeOf, type RecoveryProblem } from './model'
 import { PlaceName, useSend } from './parts'
 
 export interface ProjectParams {
@@ -170,6 +170,46 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
   )
 }
 
+/** OLD-3: a run that reads the rules that are there beside their code. It is planned like any other: nothing is spent before somebody starts it. */
+export function CheckDialog({ client, params, may, onClose, onStale, onPlanned }: DialogProps & { params: ProjectParams; may: Pick<RecoveryRunList, 'maySetBudget'>; onPlanned(run: RecoveryRun): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { busy, problem, send } = useSend(onStale)
+  const [key] = useState(createIdempotencyKey)
+  const [budget, setBudget] = useState('')
+  const [touched, setTouched] = useState(false)
+  const amountFault = useAmountFault()
+  const fault = budget.trim() === '' ? null : amountFault(budget)
+  const shown = touched ? fault : null
+  return (
+    <SettingsDialog
+      name="recovery-check"
+      title={t('specs.recovery.check.title')}
+      description={
+        <>
+          <p>{t('specs.recovery.check.text')}</p>
+          <p>{t('specs.recovery.check.onlyNew')}</p>
+        </>
+      }
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => {
+        setTouched(true)
+        if (fault) return void document.getElementById(id)?.focus()
+        void send(async () => onPlanned(await client.call('specs.recovery.create', { params, body: { kind: 'check', ...(budget.trim() === '' ? {} : { budgetUsd: amountOf(budget)! }) } }, { idempotencyKey: key })))
+      }}
+      actions={<Buttons busy={busy} onClose={onClose} save={t('specs.recovery.check.save')} />}
+    >
+      {may.maySetBudget && (
+        <Field id={id} label={t('specs.recovery.budget.label')} hint={t('specs.recovery.plan.budgetHint')} fault={shown}>
+          <AmountInput id={id} value={budget} busy={busy} fault={shown} hint onChange={setBudget} />
+        </Field>
+      )}
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}
+
 // ---- the run ----
 
 export function BudgetDialog({ client, params, run, onClose, onStale, onSaved }: DialogProps & { params: RunParams; run: Pick<RecoveryRun, 'budgetUsd' | 'spentUsd' | 'estimate' | 'state'>; onSaved(run: RecoveryRun): void }) {
@@ -206,16 +246,22 @@ export type RunStep = 'start' | 'continue' | 'stop'
 const STEP_ROUTES = { start: 'specs.recovery.start', continue: 'specs.recovery.continue', stop: 'specs.recovery.stop' } as const
 
 /** Start, continue for another person, and stop: what it means, before it happens. */
-export function StepDialog({ client, params, step, run, onClose, onStale, onSaved }: DialogProps & { params: RunParams; step: RunStep; run: Pick<RecoveryRun, 'areas' | 'budgetUsd' | 'state'>; onSaved(run: RecoveryRun): void }) {
+export function StepDialog({ client, params, step, run, onClose, onStale, onSaved }: DialogProps & { params: RunParams; step: RunStep; run: Pick<RecoveryRun, 'kind' | 'areas' | 'rules' | 'budgetUsd' | 'state'>; onSaved(run: RecoveryRun): void }) {
   const { t } = useTranslation()
   const { busy, problem, send } = useSend(onStale)
+  // OLD-3: a run that only checks rules
+  const isCheck = isCheckRun(run)
+  const open = run.rules?.open ?? 0
+  const budget = usd(run.budgetUsd ?? 0)
   const words = {
-    start: { title: t('specs.recovery.start.title'), text: t('specs.recovery.start.text', { count: run.areas.waiting, areas: formatNumber(run.areas.waiting), budget: usd(run.budgetUsd ?? 0) }), save: t('specs.recovery.start.save') },
+    start: isCheck
+      ? { title: t('specs.recovery.check.start.title'), text: t('specs.recovery.check.start.text', { count: open, number: formatNumber(open), budget }), save: t('specs.recovery.start.save') }
+      : { title: t('specs.recovery.start.title'), text: t('specs.recovery.start.text', { count: run.areas.waiting, areas: formatNumber(run.areas.waiting), budget }), save: t('specs.recovery.start.save') },
     continue: { title: t('specs.recovery.continue.title'), text: t('specs.recovery.continue.text'), save: t('specs.recovery.continue.save') },
     stop:
       run.state === 'planned' || run.state === 'planning'
-        ? { title: t('specs.recovery.stop.titlePlanned'), text: t('specs.recovery.stop.textPlanned'), save: t('specs.recovery.stop.discard') }
-        : { title: t('specs.recovery.stop.title'), text: t('specs.recovery.stop.text'), save: t('specs.recovery.stop.save') },
+        ? { title: t('specs.recovery.stop.titlePlanned'), text: t(isCheck ? 'specs.recovery.check.stop.planned' : 'specs.recovery.stop.textPlanned'), save: t('specs.recovery.stop.discard') }
+        : { title: t('specs.recovery.stop.title'), text: t(isCheck ? 'specs.recovery.check.stop.text' : 'specs.recovery.stop.text'), save: t('specs.recovery.stop.save') },
   }[step]
   return (
     <SettingsDialog
@@ -224,7 +270,7 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
       description={
         <>
           <p>{words.text}</p>
-          {step !== 'stop' && <p>{t('specs.recovery.start.yours')}</p>}
+          {step !== 'stop' && <p>{t(isCheck ? 'specs.recovery.check.start.yours' : 'specs.recovery.start.yours')}</p>}
         </>
       }
       busy={busy}

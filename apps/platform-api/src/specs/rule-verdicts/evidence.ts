@@ -1,0 +1,97 @@
+/**
+ * OLD-3: the lines of code that the rules of a project rest on, and what was said last of a rule with these words and these lines.
+ * Read by the runs (collect.ts), by the documents and by the pages that count (marks.ts).
+ */
+import type { OrgTx } from '@nexgile/db'
+import { RULE_VERDICT_LIMITS } from '@nexgile/platform-client'
+import { codeSigns } from '@nexgile/spec-model/code-evidence'
+import { RULES, wordingKey } from '../rule-certainty.ts'
+import { storedLines } from '../rule-evidence/rows.ts'
+import { uuidArray } from '../work-items/rules.ts'
+import type { CodePlace } from './store.ts'
+
+const L = RULE_VERDICT_LIMITS
+
+/** Lines of code as the evidence of a rule has them. */
+export interface EvidenceLines extends CodePlace {
+  /** What they say; null while nobody could compare them with their file. */
+  text: string | null
+  isTest: boolean
+}
+
+/** What the lines of a rule say, whatever their order and wherever they stand in their file. */
+export function codeKey(lines: readonly Pick<EvidenceLines, 'repository' | 'path' | 'text' | 'from' | 'to'>[]): string {
+  const parts = lines.map((l) => JSON.stringify([l.repository.toLowerCase(), l.path, l.text === null ? `${l.from}-${l.to}` : codeSigns(storedLines(l.text))])).toSorted()
+  return new Bun.CryptoHasher('sha256').update([...new Set(parts)].join('\n')).digest('hex')
+}
+
+/** The lines that say what the code does: those of a test say only what somebody expects, so they count when there are no others. */
+export function decidingLines<T extends EvidenceLines>(lines: readonly T[]): T[] {
+  const code = lines.filter((l) => !l.isTest)
+  return (code.length > 0 ? code : [...lines]).slice(0, L.places)
+}
+
+export interface RuleWithCode {
+  id: string
+  documentId: string
+  title: string
+  anchor: string | null
+  heading: string | null
+  position: number
+  text: string
+  textKey: string
+  evidence: EvidenceLines[]
+}
+
+interface SourceRow {
+  id: string
+  documentId: string
+  anchor: string
+  /** The words that the lines were named for; null: of those that the rule had when it was read first. */
+  key: string | null
+}
+
+/**
+ * The rules in the text of the project's live features, or of some of them, with the lines of code that are named for the
+ * words they have. Lines that a push changed count as they are now; those that are gone, or turned out wrong, show nothing.
+ *
+ * Rules, sources and lines are put together here and not in one statement: PostgreSQL knows nothing yet of thousands of rows
+ * that were just written, takes them for a few, and then goes through all of them for each rule.
+ */
+export async function rulesWithCode(tx: OrgTx, projectId: string, documentIds: readonly string[] | null = null): Promise<RuleWithCode[]> {
+  const documents = await tx.named('specs.rule_verdicts.features')<{ id: string; title: string }>`
+    select id, title from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null
+      and (${documentIds === null} or id = any(${uuidArray([...(documentIds ?? [])])}::uuid[]))`
+  if (documents.length === 0) return []
+  const ids = uuidArray(documents.map((d) => d.id))
+  const titles = new Map(documents.map((d) => [d.id, d.title]))
+  const rules = await tx.named('specs.rule_verdicts.rules')<Omit<RuleWithCode, 'title' | 'evidence'>>`
+    select r.id, r.document_id as "documentId", r.anchor, r.heading, r.position, r.text, r.text_key as "textKey" from (${RULES(tx, tx.fragment`f.document_id = any(${ids}::uuid[])`)}) r
+    order by r.document_id, r.position, r.id`
+  const sources = await tx.named('specs.rule_verdicts.sources')<SourceRow>`
+    select id, document_id as "documentId", anchor, wording_key as key from requirement_sources
+    where org_id = ${tx.orgId} and document_id = any(${ids}::uuid[]) and kind = 'code' and removed_at is null and activated_at is not null and anchor_gone_at is null
+    order by created_at, id`
+  const lines = await tx.named('specs.rule_verdicts.lines')<EvidenceLines & { sourceId: string }>`
+    select source_id as "sourceId", repository_id as "repositoryId", repository, coalesce(now_path, path) as path, coalesce(now_line_from, line_from) as "from", coalesce(now_line_to, line_to) as "to",
+      coalesce(now_commit_sha, commit_sha) as commit, coalesce(now_lines, lines) as text, test_state is not null as "isTest"
+    from requirement_source_code
+    where org_id = ${tx.orgId} and source_id = any(${uuidArray(sources.map((s) => s.id))}::uuid[]) and state not in ('gone', 'wrong') and test_state is distinct from 'off'`
+  const linesOf = Map.groupBy(lines, (l) => l.sourceId)
+  const at = (documentId: string, anchor: string | null) => `${documentId} ${anchor}`
+  const sourcesOf = Map.groupBy(sources, (s) => at(s.documentId, s.anchor))
+  return rules.map((r) => ({
+    ...r,
+    title: titles.get(r.documentId)!,
+    textKey: r.textKey || wordingKey(r.text),
+    evidence: (r.anchor === null ? [] : (sourcesOf.get(at(r.documentId, r.anchor)) ?? [])).filter((s) => s.key === null || s.key === r.textKey).flatMap((s) => (linesOf.get(s.id) ?? []).map(({ sourceId: _, ...line }) => line)),
+  }))
+}
+
+/** What was said last of a rule with these words and this code; `isSame`: also its lines are the ones that were read. */
+export function lastVerdict<T extends { wordingKey: string; beforeKey: string; codeKey: string }>(known: readonly T[], rule: { textKey: string; key: string }): { row: T; isSame: boolean } | null {
+  const mine = known.filter((v) => v.wordingKey === rule.textKey || v.beforeKey === rule.textKey)
+  const same = mine.find((v) => v.codeKey === rule.key)
+  if (same) return { row: same, isSame: true }
+  return mine[0] ? { row: mine[0], isSame: false } : null
+}

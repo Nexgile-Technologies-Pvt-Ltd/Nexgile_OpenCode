@@ -93,6 +93,7 @@ import { linkCheckEnv, treeReadDeps } from './specs/design-docs/routes.ts'
 import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
 import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-rechecks/index.ts'
 import { registerCodeSortsJobs, startCodeSorts } from './specs/code-sorts/index.ts'
+import { startRuleVerdicts } from './specs/rule-verdicts/env.ts'
 import { registerOldSystemJobs, watchOldSystems } from './specs/old-system/index.ts'
 import { registerOldSpecsJobs, startOldSpecs } from './specs/old-specs/index.ts'
 import { registerProductForkJobs, startProductForks } from './specs/product-forks/index.ts'
@@ -727,6 +728,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // OLD-2: agents say which code is about the business
     const stopCodeSorts = startCodeSorts(deps)
     deps.lifecycle.onShutdown('specs.code_sorts', async () => stopCodeSorts())
+    const stopRuleVerdicts = startRuleVerdicts(deps)
+    deps.lifecycle.onShutdown('specs.rule_verdicts', async () => stopRuleVerdicts())
     // OLD-1: the steps of an old system that go on by themselves
     const stopOldSystems = watchOldSystems(deps)
     deps.lifecycle.onShutdown('specs.old_system', async () => stopOldSystems())
