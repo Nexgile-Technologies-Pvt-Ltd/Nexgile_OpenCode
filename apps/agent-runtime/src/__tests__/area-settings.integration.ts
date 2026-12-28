@@ -89,8 +89,8 @@ describe('one administrator', () => {
     expect((await list(program, ada)).observationDays).toMatchObject({ value: 30, change: { number: 3, backTo: 1, by, approvedBy: { id: w.max.id, name: 'Max' } } })
     // nothing is gone, and the record has each of them
     expect((await call(program, ada, 'GET', `${FINANCE}/changes`)).body.changes.map(({ number }: any) => number)).toEqual([3, 2, 1])
-    const events = await t.owner`select event->>'type' as type from area_events where area_id = 'finance' and event->>'type' like 'setting.%' order by seq`.catch(() => null)
-    if (events) expect(events.map(({ type }: any) => type)).toEqual(['setting.changed', 'setting.changed', 'setting.proposed', 'setting.changed'])
+    const events = (await t.owner`select type from area_events where area_id = 'finance' and type like 'setting.%' order by number`) as Array<{ type: string }>
+    expect(events.map(({ type }) => type)).toEqual(['setting.changed', 'setting.changed', 'setting.proposed', 'setting.changed'])
   })
 
   test('is refused with the reason and the field, and nothing changes', async () => {

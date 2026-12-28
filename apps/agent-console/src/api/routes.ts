@@ -2182,7 +2182,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** The settings of the area that a page can change: what holds, whether it comes from the settings file or from here, and the newest change of each. Never a secret. */
+  /** The settings of the area that a page can change: what holds, whether it comes from the settings file or from here, the newest change of each, and what waits for another administrator. Never a secret. */
   'settings.list': {
     params: {
       area: string
@@ -2190,6 +2190,7 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: {
+      timeZone: string
       settings: Array<{
         name: string
         value: unknown
@@ -2222,6 +2223,25 @@ export interface ApiRoutes {
           }>
         } | null
       }>
+      proposals: Array<{
+        id: string
+        name: string
+        value: unknown
+        digest: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        reason: string
+        backTo: number | null
+        differences: Array<{
+          path: Array<string>
+          before?: unknown
+          after?: unknown
+        }>
+        more: boolean
+      }>
       onlyInFile: Array<string>
     }
   }
@@ -2238,6 +2258,7 @@ export interface ApiRoutes {
     }
     body: undefined
     answer: {
+      timeZone: string
       changes: Array<{
         number: number
         name: string
@@ -2283,6 +2304,7 @@ export interface ApiRoutes {
       replaces: number | null
       backTo: number | null
       value: unknown
+      timeZone: string
       isNow: boolean
       differences: Array<{
         path: Array<string>

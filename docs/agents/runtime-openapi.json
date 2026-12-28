@@ -17981,7 +17981,7 @@
     "/api/v1/areas/{area}/settings": {
       "get": {
         "operationId": "settings.list",
-        "summary": "The settings of the area that a page can change: what holds, whether it comes from the settings file or from here, and the newest change of each. Never a secret.",
+        "summary": "The settings of the area that a page can change: what holds, whether it comes from the settings file or from here, the newest change of each, and what waits for another administrator. Never a secret.",
         "description": "Needs the role administrator or auditor in the area. Only where the area has \"settings\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -18001,6 +18001,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "timeZone": {
+                      "type": "string"
+                    },
                     "settings": {
                       "type": "array",
                       "items": {
@@ -18198,6 +18201,96 @@
                         "additionalProperties": false
                       }
                     },
+                    "proposals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "value": {},
+                          "digest": {
+                            "type": "string"
+                          },
+                          "by": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "backTo": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "differences": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "path": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "before": {},
+                                "after": {}
+                              },
+                              "required": [
+                                "path"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "more": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "value",
+                          "digest",
+                          "by",
+                          "at",
+                          "reason",
+                          "backTo",
+                          "differences",
+                          "more"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "onlyInFile": {
                       "type": "array",
                       "items": {
@@ -18206,7 +18299,9 @@
                     }
                   },
                   "required": [
+                    "timeZone",
                     "settings",
+                    "proposals",
                     "onlyInFile"
                   ],
                   "additionalProperties": false
@@ -18344,6 +18439,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "timeZone": {
+                      "type": "string"
+                    },
                     "changes": {
                       "type": "array",
                       "items": {
@@ -18442,6 +18540,7 @@
                     }
                   },
                   "required": [
+                    "timeZone",
                     "changes",
                     "next"
                   ],
@@ -18642,6 +18741,9 @@
                       ]
                     },
                     "value": {},
+                    "timeZone": {
+                      "type": "string"
+                    },
                     "isNow": {
                       "type": "boolean"
                     },
@@ -18679,6 +18781,7 @@
                     "replaces",
                     "backTo",
                     "value",
+                    "timeZone",
                     "isNow",
                     "differences",
                     "more"

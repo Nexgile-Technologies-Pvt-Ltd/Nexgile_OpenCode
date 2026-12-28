@@ -1,0 +1,73 @@
+/** How the pages name a setting of an area, and how they write its value. A setting that a page can change has a line here (docs/agents/area-settings.md). */
+import type { Answer } from '../api/client.ts'
+import type { TextKey, Texts } from '../i18n/index.ts'
+import { visible } from '../ui/outside.ts'
+
+export type Setting = Answer<'settings.list'>['settings'][number]
+export type Change = Answer<'settings.changes'>['changes'][number]
+export type Proposal = Answer<'settings.proposals'>['proposals'][number]
+export type Difference = Proposal['differences'][number]
+
+/** `{{key}}` is what stands behind the dot: `main` of `models.main`. */
+const NAMES: Readonly<Record<string, TextKey>> = {
+  confirmWithinDays: 'setting.confirmWithinDays',
+  content: 'setting.content',
+  doorRequestsPerMinute: 'setting.doorRequestsPerMinute',
+  models: 'setting.models',
+  observationDays: 'setting.observationDays',
+  pageOwners: 'setting.pageOwners',
+}
+export const isNamed = (name: string): boolean => Object.hasOwn(NAMES, name.split('.')[0]!)
+
+/** `Model “main”`. One of a newer Runtime stands there as the settings file writes it. */
+export function settingName({ t }: Pick<Texts, 't'>, name: string): string {
+  const [id, ...key] = name.split('.')
+  return isNamed(name) ? t(NAMES[id!]!, { key: visible(key.join('.')) }) : visible(name)
+}
+
+export const personName = ({ t }: Pick<Texts, 't'>, by: Change['by']): string => (by.name === null ? t('undo.somebody') : visible(by.name))
+
+const isPlain = (value: unknown): value is string | number | boolean => ['string', 'number', 'boolean'].includes(typeof value)
+const isPlainList = (value: unknown): value is Array<string | number | boolean> => Array.isArray(value) && value.every(isPlain)
+
+/** In one line, or null when only its JSON says it. */
+export function shortValue(texts: Texts, name: string, value: unknown): string | null {
+  const { t, language } = texts
+  if (value === null || value === undefined) return t('changes.value.nothing')
+  if (typeof value === 'number') return new Intl.NumberFormat(language).format(value)
+  if (isPlain(value)) return visible(String(value)) || '“”'
+  if (isPlainList(value)) return value.length === 0 ? t('changes.value.emptyList') : value.length <= 5 ? value.map((one) => visible(String(one))).join(', ') : t('changes.value.list', { count: value.length })
+  if (name.startsWith('models.')) {
+    const { model, connection } = value as { model?: unknown; connection?: unknown }
+    if (typeof model === 'string' && typeof connection === 'string') return t('changes.value.model', { model: visible(model), connection: visible(connection) })
+  }
+  return null
+}
+
+/** As the settings file could have it: over several lines, for whoever reads or changes it. */
+export const writtenValue = (value: unknown): string => JSON.stringify(value, null, 2)
+
+/** What went out of a list and what came into it. Null: it is no list of plain values, or only their order is another one. */
+export function listChanges({ before, after }: Pick<Difference, 'before' | 'after'>): { added: string[]; removed: string[] } | null {
+  if (!isPlainList(before) || !isPlainList(after)) return null
+  const [was, is] = [new Set(before), new Set(after)]
+  const changes = { added: [...is].filter((one) => !was.has(one)).map(String), removed: [...was].filter((one) => !is.has(one)).map(String) }
+  return changes.added.length + changes.removed.length === 0 ? null : changes
+}
+
+export type Read = { ok: true; value: unknown } | { ok: false; problem: string }
+
+/** What a person wrote. `isNumber`: the setting is a number, everything else is JSON. */
+export function readValue({ t }: Pick<Texts, 't'>, text: string, isNumber: boolean): Read {
+  const written = text.trim()
+  if (written === '') return { ok: false, problem: t('changes.value.missing') }
+  if (isNumber) return /^\d{1,9}$/.test(written) ? { ok: true, value: Number(written) } : { ok: false, problem: t('changes.value.noNumber') }
+  try {
+    const value: unknown = JSON.parse(written)
+    return value === null ? { ok: false, problem: t('changes.value.missing') } : { ok: true, value }
+  } catch (error) {
+    // Safari does not say where
+    const line = /line (\d+)/.exec(String(error))?.[1]
+    return { ok: false, problem: line === undefined ? t('changes.value.noJson') : t('changes.value.noJson.line', { line: Number(line) }) }
+  }
+}

@@ -66,7 +66,7 @@ From then on only the file shall count? Take `settings` out of `features` in it,
 
 | Route | What it does |
 | --- | --- |
-| `GET /api/v1/areas/{area}/settings` | Each setting: its value, whether it comes from the file, from here or both, what a page may do, and the newest change |
+| `GET /api/v1/areas/{area}/settings` | Each setting: its value, whether it comes from the file, from here or both, what a page may do, and the newest change. Also what waits for a second administrator |
 | `GET …/settings/changes` | All changes, the newest first, with `search`, `name`, `before` and `limit` |
 | `GET …/settings/changes/{number}` | One change with its value and its differences. `?beside=now` compares it with what holds now |
 | `PUT …/settings/{name}` | A new value: `{ "value": …, "replaces": 7, "reason": "…" }`. `replaces` is the number of the newest change, or null |

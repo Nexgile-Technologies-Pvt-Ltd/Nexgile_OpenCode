@@ -27,9 +27,11 @@ describe('the address of a route', () => {
     expect(addressOf('area.get', { area: 'finance' })).toBe('api/v1/areas/finance')
     expect(addressOf('area.get', { area: 'a/../b?c#d e' })).toBe('api/v1/areas/a%2F..%2Fb%3Fc%23d%20e')
     expect(addressOf('people.list', { area: 'finance' }, { after: 'a&b=c', limit: 5, more: undefined })).toBe('api/v1/areas/finance/people?after=a%26b%3Dc&limit=5')
+    expect(addressOf('settings.get_change', { area: 'finance', number: 12 })).toBe('api/v1/areas/finance/settings/changes/12')
   })
   test('a value that is missing, empty or a way through the folders is a mistake of the page', () => {
     for (const area of [undefined, '', '.', '..']) expect(() => addressOf('area.get', { area })).toThrow(TypeError)
+    for (const number of [Number.NaN, 1.5, Infinity]) expect(() => addressOf('settings.get_change', { area: 'finance', number })).toThrow(TypeError)
   })
 })
 

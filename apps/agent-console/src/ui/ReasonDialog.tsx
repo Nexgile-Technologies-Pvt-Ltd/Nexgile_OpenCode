@@ -22,6 +22,8 @@ export interface ReasonDialogProps {
   /** On the button that opens it. */
   label: string
   look?: Look
+  /** The button does nothing for now: the id of the text that says why. It stays, and so do the focus on it and a dialog that is open. */
+  offBecause?: string | null
   title: string
   /** On the button that does it. */
   confirm: string
@@ -52,7 +54,7 @@ export interface ReasonDialogProps {
   goesAway?: boolean
 }
 
-export function ReasonDialog({ label, look, confirmLook = look, onOpen, ...rest }: ReasonDialogProps) {
+export function ReasonDialog({ label, look, offBecause = null, confirmLook = look, onOpen, ...rest }: ReasonDialogProps) {
   const [isOpen, setOpen] = useState(false)
   const open = (): void => {
     onOpen?.()
@@ -60,7 +62,7 @@ export function ReasonDialog({ label, look, confirmLook = look, onOpen, ...rest 
   }
   return (
     <>
-      <Button look={look} aria-haspopup="dialog" onClick={open}>
+      <Button look={look} aria-haspopup="dialog" onClick={offBecause === null ? open : undefined} {...(offBecause !== null && { 'aria-disabled': true, 'aria-describedby': offBecause, className: 'cursor-default opacity-50' })}>
         {label}
       </Button>
       {isOpen && <Asking look={confirmLook} close={() => setOpen(false)} {...rest} />}
@@ -68,7 +70,7 @@ export function ReasonDialog({ label, look, confirmLook = look, onOpen, ...rest 
   )
 }
 
-function Asking({ look, title, confirm, reasonLabel, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'confirmLook' | 'onOpen'> & { close(): void }) {
+function Asking({ look, title, confirm, reasonLabel, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'offBecause' | 'confirmLook' | 'onOpen'> & { close(): void }) {
   const { voice, address, texts: { t } } = useConsole()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)

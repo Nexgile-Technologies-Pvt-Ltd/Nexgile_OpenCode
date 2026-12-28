@@ -4,7 +4,6 @@
  * nor a table ever has a name.
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type ScriptedModelServer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
@@ -12,6 +11,7 @@ import type { Program } from '../program.ts'
 import { addPerson, call as callProgram, type TestCaller } from './callers.ts'
 import { LETTER_FILES, writesBack } from './letter-out.ts'
 import { activate } from './orders.ts'
+import { killAll, killProcess, type OwnProcess, startProcess } from './own-process.ts'
 import { createInstallation, type LogLine, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
@@ -35,7 +35,6 @@ let lea: TestCaller
 const given: Array<{ number: string; body: JsonObject }> = []
 /** Everything that the model was sent. */
 const heard: string[] = []
-const children: Bun.Subprocess[] = []
 
 const HIDES = '{ name: hide, address: hide, birth_date: hide }'
 beforeAll(async () => {
@@ -78,33 +77,14 @@ network: { noProxy: [127.0.0.1] }
   await program.stop()
 })
 afterAll(async () => {
-  for (const child of children) child.kill('SIGKILL')
+  killAll()
   await t?.drop()
   await model?.stop()
   await office?.stop(true)
 })
 
-/** `nexgile-agents run`, as an administrator starts it. */
-async function start() {
-  const path = join(t.folder, 'runtime.yaml')
-  await writeFile(path, `${settings}releases:\n  keys:\n    - { name: Test, publicKey: { file: ./release-key.pem } }\n`)
-  const child = Bun.spawn([process.execPath, resolve(import.meta.dir, '../main.ts'), 'run', '--settings', path], { env: { ...process.env, ...t.env }, stdout: 'pipe', stderr: 'inherit' })
-  children.push(child)
-  const lines: LogLine[] = []
-  void (async () => {
-    let rest = ''
-    for await (const chunk of child.stdout) {
-      const parts = (rest + new TextDecoder().decode(chunk)).split('\n')
-      rest = parts.pop()!
-      lines.push(...parts.map((line) => JSON.parse(line) as LogLine))
-    }
-  })()
-  const listening = () => lines.find(({ event }) => event === 'listening')
-  await until('the program listens', () => child.exitCode !== null || listening() !== undefined, 30_000)
-  if (!listening()) throw new Error(`It ended: ${JSON.stringify(lines.slice(-3))}`)
-  return { child, lines, url: `http://127.0.0.1:${listening()!.port}` }
-}
-type Running = Awaited<ReturnType<typeof start>>
+const start = () => startProcess(t, settings)
+type Running = OwnProcess
 
 /** The answer, or null when the program was killed meanwhile. */
 const ask = async ({ url }: Running, who: TestCaller, method: string, path: string, body?: unknown) => callProgram({ url } as Program, who, method, `${AREA}${path}`, body).catch(() => null)
@@ -169,8 +149,7 @@ test('50 letters, and the program is killed at random moments: each goes out onc
       findersKilled += pids.length
       await Bun.sleep(random() * 600)
     }
-    program.child.kill('SIGKILL')
-    await program.child.exited
+    await killProcess(program)
     isOver = true
     await working
     lost.push(runs.size - done.size)
