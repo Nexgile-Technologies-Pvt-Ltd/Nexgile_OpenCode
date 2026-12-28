@@ -178,6 +178,31 @@ A file with a virus is refused, its bytes are deleted, and no agent and no perso
 
 **What this cannot do.** Such a program finds what it knows. A new virus, and one inside a file with a password, passes. The Runtime opens no file on the machine of a person: it gives it to be saved, as bytes, and shows none of it in a page of its own.
 
+## What an agent reads of a file
+
+In an area with `files` among its `features`, an agent gets the text of every file that Specs reads, and both products read a file with the same program (`packages/file-readers`), so its text is the same in both. In an area without it, an agent gets the text of PDF, Word, web pages, Markdown, CSV and text, as before.
+
+| File | What the agent gets |
+| --- | --- |
+| Excel (`.xlsx`, `.xlsm`) | Every sheet by its name, with the number of each row. Values as a person sees them: dates, amounts, percentages. The value of a formula with the formula beside it, joined cells in each of their places, comments, and the text of drawings |
+| PowerPoint (`.pptx`) | Every slide in its order, with its title, its tables, its comments and the notes of the speaker |
+| Word (`.docx`) | Headings with their numbers, tables, headers, footnotes, comments, and what somebody deleted or inserted and nobody accepted yet |
+| Emails (`.eml`, `.msg`) | Who wrote to whom, when and about what, the text, and the names of the attached files. The files themselves are not read yet |
+| PDF | Its pages with their numbers. Pages that are pictures are [recognised](#scans-and-photos) |
+| Web pages, Markdown, CSV, text, drawings of processes (`.vsdx`, `.drawio`), transcripts (`.vtt`, `.srt`) | Their text. Of a drawing, its boxes and arrows |
+| Old files (`.doc`, `.xls`, `.ppt`) and `.rtf`, `.odt`, `.ods`, `.odp` | The same as of the files of today, where LibreOffice is installed on the machine. The image of the Runtime does not have it, for the reasons of [ADR 0024](../adr/0024-old-office-files.md). There the agent hears that somebody has to save the file in a new format |
+
+- **What was not read is said.** Behind the text, the agent hears in sentences what is missing: `2 pictures have no text here`, `1 file attached to the message was not read: "receipt.pdf"`, `These cells are missing: "Orders" from row 40,000 on`. It also hears what a person would not see at once, such as a hidden sheet, and which words were left out because nobody sees them, such as white ones on white. So an agent does not take a part for the whole.
+- **A file that cannot be read has a reason:** it needs a password, it is damaged, it is not what its name says, or nothing here reads this kind. The agent hears the reason, and gets no text.
+- **A sheet that is protected against changes** is read as a whole: everybody who opens it can read it. Only a file that opens with a password is not read.
+- **Nothing in a file runs.** Macros are not started, links to other files and to the internet are not followed, and a cell that says `=1+1` as a text stays that text.
+- **It goes the same way as every text from outside:** through the [content checks](content-checks.md) of the area, with the same limits for length, and never into the log.
+- **How long it takes:** a tenth of a second to a second for most files. A file is read in a process of its own that has no secret, and that ends after 60 seconds or 1 GB of memory. The agent hears then that the file is too large.
+
+The record of the run has `file.read` once for each file that an agent has got: how many sheets, rows, slides or pages are in it, what was missing, or why there was no text. It has numbers there and no word of the file. In the Console, the tab Files of a run shows it as a line: `4 sheets, 212 rows, formulas read as values`. Files with something for a person to look at, such as one with a password, say **Look**.
+
+The same readers work for the documents of a [knowledge base](knowledge-bases.md), for files on [SharePoint](sharepoint.md), and for the [documents of a package](knowledge.md#documents-of-a-package) in Studio.
+
 ## Scans and photos
 
 Many papers come as a picture: a scan of a contract, a fax, a photo of a delivery note. In an area that has this part on, a program on your own machine recognises the text in them when an agent needs it. Nothing is sent to anybody for that.
@@ -188,7 +213,7 @@ Many papers come as a picture: a scan of a contract, a fax, a photo of a deliver
 - **What nobody can read is no text.** Handwriting, a photo without words, or one that is too dark or blurred: the agent hears that a person has to look, and gets none of the guessed words.
 - **What is recognised goes through the same [content checks](content-checks.md)** as every text from outside. An IBAN in a photo gets a sign in its place, and an order to the model that somebody wrote on a paper makes the next action wait for a person.
 
-The record of the run has `file.read` once for each such file: how many pages and words, how many of them are not sure, and how many pages nobody could read. The words lie in the database, encrypted with the key of the case, and go with [its personal data](record.md#delete-the-personal-data-of-one-case). The [search for a person](record.md) looks into them too, and the copy of a case has them as `file-text`.
+In the record of the run, [`file.read`](#what-an-agent-reads-of-a-file) says for such a file how many pages and words were recognised, how many words are not sure, and how many pages nobody could read. The words lie in the database, encrypted with the key of the case, and go with [its personal data](record.md#delete-the-personal-data-of-one-case). The [search for a person](record.md) looks into them too, and the copy of a case has them as `file-text`.
 
 ```yaml
 areas:

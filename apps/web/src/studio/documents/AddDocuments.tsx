@@ -9,12 +9,14 @@ import { formatNumber } from '../../format'
 import { PrimaryButton, TextField } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { nameProps } from '../../shell/display'
-import { DOCUMENT_ACCEPT } from '../assistant/attached'
+import { readingNoteKeys } from '../../specs/knowledge/ReadingNotes'
+import { acceptOf, DOCUMENT_ACCEPT } from '../assistant/attached'
 import { FOCUS, LINK, Reading, SaidHere } from '../changes/parts'
 import type { Editing } from '../edit/use-editing'
+import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { CARD, SUMMARY } from '../layout'
-import { ReadingStore, type GivenDocument } from './reading-store'
+import { EVERY_TYPE, ReadingStore, type GivenDocument } from './reading-store'
 import { addCommands, cameFrom } from './shelf'
 
 /** So much of a text is shown before it is saved. The rest is there afterwards. */
@@ -23,12 +25,13 @@ const SHOWN = 5_000
 const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files')
 
 /** How long it is, and what is not in it. */
-function readWords(t: TFunction, { pages, scanned, unseen, text }: StudioReadDocument): string[] {
+function readWords(t: TFunction, { pages, scanned, unseen, notes = [], text }: StudioReadDocument): string[] {
   const number = (count: number) => ({ count, number: formatNumber(count) })
   return [
     pages === null ? t('studio.documents.chars', number(text.length)) : t('studio.documents.pages', number(pages)),
     ...(scanned > 0 ? [t('studio.documents.scanned', number(scanned))] : []),
     ...(unseen > 0 ? [t('studio.documents.unseen', number(unseen))] : []),
+    ...notes.map(({ code, count }) => t(readingNoteKeys(code).said, { total: count })),
   ]
 }
 
@@ -36,7 +39,8 @@ function readWords(t: TFunction, { pages, scanned, unseen, text }: StudioReadDoc
 export function AddDocuments({ client, projectId, editing, room }: { client: StudioClient; projectId: string; editing: Editing; room: number }) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
-  const store = useMemo(() => new ReadingStore(client, { orgId, projectId }), [client, orgId, projectId])
+  const takesMore = useGap('fil', orgId)
+  const store = useMemo(() => new ReadingStore(client, { orgId, projectId }, takesMore ? { types: EVERY_TYPE } : {}), [client, orgId, projectId, takesMore])
   useEffect(() => () => store.leave(), [store])
   const given = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const [isOver, setOver] = useState(false)
@@ -87,9 +91,9 @@ export function AddDocuments({ client, projectId, editing, room }: { client: Stu
     >
       <div className="flex min-w-0 flex-wrap items-center gap-3">
         <PrimaryButton ref={button} onClick={() => picker.current?.click()} disabled={isLocked} className="gap-1.5" data-choose-documents=""><FilePlus2 aria-hidden="true" className="size-4 shrink-0" />{t('studio.documents.add.choose')}</PrimaryButton>
-        <p className="min-w-0 flex-1 basis-56 text-label-sm text-secondary">{t('studio.documents.add.hint')}</p>
+        <p className="min-w-0 flex-1 basis-56 text-label-sm text-secondary">{t(takesMore ? 'studio.documents.add.hintOffice' : 'studio.documents.add.hint')}</p>
         <input
-          ref={picker} type="file" multiple accept={DOCUMENT_ACCEPT} hidden tabIndex={-1} data-document-files=""
+          ref={picker} type="file" multiple accept={takesMore ? acceptOf(EVERY_TYPE) : DOCUMENT_ACCEPT} hidden tabIndex={-1} data-document-files=""
           onChange={({ target }) => {
             const files = [...(target.files ?? [])]
             // The same file can be chosen again

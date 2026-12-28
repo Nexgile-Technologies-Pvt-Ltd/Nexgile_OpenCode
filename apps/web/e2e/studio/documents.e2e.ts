@@ -3,6 +3,8 @@
  * agent is allowed to search, a new version takes the place of the old one, and each press can be taken back.
  */
 import type { Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -111,6 +113,32 @@ test('a new version of a file takes the place of the old one, and one press take
   await page.screenshot({ path: test.info().outputPath('document.png'), fullPage: true })
   await page.locator('[data-remove-document]').click()
   await expect(page.locator('[data-documents="0"]')).toBeVisible()
+})
+
+test('a workbook and slides become documents too, behind the switch (FIL-3)', async ({ page, org }) => {
+  const fixture = (name: string) => readFileSync(join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures', name))
+  const files = [file('fees.xlsx', fixture('excel-hidden.xlsx'), ''), file('slides.pptx', fixture('slides-notes.pptx'), '')]
+  const project = await makeProject(page.request, org, 'Office', example('refund'))
+  await page.goto(documentsPath(org, project))
+  await give(page, ...files)
+  await expect(page.getByText(en('studio.documents.errors.type'))).toHaveCount(2)
+  await setGaps(page.request, org, 'fil', true)
+  try {
+    await page.reload()
+    await expect(page.getByText(en('studio.documents.add.hintOffice'))).toBeVisible()
+    await give(page, ...files, file('locked.xlsx', fixture('locked/pricing.xlsx'), ''), file('film.mp4', 'x', 'video/mp4'))
+    await read(page, 2)
+    const given = page.locator('[data-given-document]')
+    await expect(given.filter({ hasText: 'fees.xlsx' })).toContainText(/hidden sheets \(\d+\)/)
+    await expect(given.filter({ hasText: 'locked.xlsx' })).toContainText(en('studio.documents.errors.needs_password'))
+    await expect(given.filter({ hasText: 'film.mp4' })).toContainText(en('studio.documents.errors.typeOffice'))
+    await expectNoSeriousViolations(page)
+    await page.locator('[data-save-documents]').click()
+    await expect(page.locator('[data-documents-added]')).toBeVisible()
+    await expect(documents(page)).toHaveCount(2)
+  } finally {
+    await setGaps(page.request, org, 'fil', false)
+  }
 })
 
 test('fits on a phone, and a person who may only look sees no way to change it', async ({ page, org, addMember }) => {

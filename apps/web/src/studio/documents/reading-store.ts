@@ -3,7 +3,8 @@
  * before anything is saved. Nothing is kept: whoever leaves the page chooses the files again.
  */
 import type { PlatformClient, StudioReadDocument } from '@nexgile/platform-client'
-import { documentProblem, documentTypeOf, pickProblem } from '../assistant/attached'
+import { STUDIO_DOCUMENT_TYPES, STUDIO_OFFICE_TYPES } from '@nexgile/platform-client'
+import { documentProblem, documentTypeOf, pickProblem, type DocumentTypes } from '../assistant/attached'
 import { retryAfterOf, statusOf } from '../../shell/errors'
 import { studioProblem, type StudioProblem } from '../studio-errors'
 
@@ -22,13 +23,17 @@ export interface GivenDocument {
   replaces: boolean | null
 }
 
+/** Where the flag is on, a project takes files of an office and emails too (FIL-3). */
+export const EVERY_TYPE: DocumentTypes = { ...STUDIO_DOCUMENT_TYPES, ...STUDIO_OFFICE_TYPES }
+
 /** So many are read at the same time. */
 const AT_ONCE = 3
 /** Too many files in a minute: the page waits by itself. When the service says a longer time, the person hears it. */
 const LONGEST_WAIT = 60
 
 /** The sentences for the assistant say what to do in a chat. These say it for a project. */
-const ofThisPage = (problem: StudioProblem): StudioProblem => {
+const ofThisPage = (problem: StudioProblem, types: DocumentTypes): StudioProblem => {
+  if (problem.key === 'studio.assistant.documents.errors.type' && types === EVERY_TYPE) return { ...problem, key: 'studio.documents.errors.typeOffice' }
   const [, what] = /^studio\.assistant\.documents\.errors\.(\w+)$/.exec(problem.key) ?? []
   // written as a template with its beginning, so that the build finds the texts (build/locale-split.ts)
   return what ? { ...problem, key: `studio.documents.errors.${what}` } : problem
@@ -49,10 +54,16 @@ export class ReadingStore {
   private atWork = 0
   private count = 0
 
+  private readonly types: DocumentTypes
+  private readonly wait: typeof pause
+
   constructor(
     private readonly client: Pick<PlatformClient, 'call'>, private readonly params: { orgId: string; projectId: string },
-    private readonly wait: (seconds: number, signal: AbortSignal) => Promise<void> = pause,
-  ) {}
+    { types = STUDIO_DOCUMENT_TYPES, wait = pause }: { types?: DocumentTypes; wait?: typeof pause } = {},
+  ) {
+    this.types = types
+    this.wait = wait
+  }
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -66,10 +77,10 @@ export class ReadingStore {
 
   add(files: readonly File[]): void {
     const added = files.map((file): GivenDocument => {
-      const problem = pickProblem(file)
+      const problem = pickProblem(file, this.types)
       const key = `d${++this.count}`
       if (!problem) this.queue(key, file)
-      return { key, name: file.name, state: problem ? 'failed' : 'reading', read: null, problem: problem && ofThisPage(problem), canRetry: false, title: '', replaces: null }
+      return { key, name: file.name, state: problem ? 'failed' : 'reading', read: null, problem: problem && ofThisPage(problem, this.types), canRetry: false, title: '', replaces: null }
     })
     this.set([...this.list, ...added])
     this.start()
@@ -111,7 +122,7 @@ export class ReadingStore {
     } catch (error) {
       if (stop.signal.aborted) return
       const ofFile = documentProblem(error)
-      this.change(key, { state: 'failed', problem: ofThisPage(ofFile ?? studioProblem(error)), canRetry: !ofFile })
+      this.change(key, { state: 'failed', problem: ofThisPage(ofFile ?? studioProblem(error), this.types), canRetry: !ofFile })
     } finally {
       this.running.delete(key)
     }
@@ -121,7 +132,7 @@ export class ReadingStore {
     const bytes = new Uint8Array(await file.arrayBuffer())
     for (;;) {
       try {
-        return await this.client.call('studio.documents.read', { params: this.params, query: { name: file.name.trim().slice(0, 200).toWellFormed() } }, { signal, rawBody: { contentType: documentTypeOf(file)!, bytes } })
+        return await this.client.call('studio.documents.read', { params: this.params, query: { name: file.name.trim().slice(0, 200).toWellFormed() } }, { signal, rawBody: { contentType: documentTypeOf(file, this.types)!, bytes } })
       } catch (error) {
         const seconds = statusOf(error) === 429 ? retryAfterOf(error) ?? LONGEST_WAIT : Infinity
         if (seconds > LONGEST_WAIT) throw error

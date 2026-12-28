@@ -1,16 +1,17 @@
 /** Files on the page of the documents: three at once, a wait when the service asks for one, another try, and nothing after the page is gone. */
 import { describe, expect, test } from 'bun:test'
-import { ReadingStore } from '../reading-store'
+import type { DocumentTypes } from '../../assistant/attached'
+import { EVERY_TYPE, ReadingStore } from '../reading-store'
 
 const IDS = { orgId: 'o', projectId: 'p' }
 const file = (name: string, text = 'A lamp.', type = '') => new File([text], name, { type })
 type Answer = (name: string, signal: AbortSignal) => Promise<unknown>
 const refused = (status: number, code: string, more: object = {}) => Object.assign(new Error(code), { status, code, ...more })
 const wasRead = (name: string, title: string | null = null) => ({ name, title, text: 'A lamp.', pages: null, scanned: 0, unseen: 0 })
-function begin(answer: Answer) {
+function begin(answer: Answer, types?: DocumentTypes) {
   const waits: number[] = []
   const calls: string[] = []
-  const store = new ReadingStore({ call: (async (_: string, { query }: { query: { name: string } }, { signal }: { signal: AbortSignal }) => { calls.push(query.name); return await answer(query.name, signal) }) as never }, IDS, async (seconds) => void waits.push(seconds))
+  const store = new ReadingStore({ call: (async (_: string, { query }: { query: { name: string } }, { signal }: { signal: AbortSignal }) => { calls.push(query.name); return await answer(query.name, signal) }) as never }, IDS, { wait: async (seconds) => void waits.push(seconds), ...(types && { types }) })
   const states = () => store.getSnapshot().map(({ name, state }) => `${name} ${state}`)
   const settled = async () => { for (let i = 0; i < 400 && store.getSnapshot().some(({ state }) => state === 'reading'); i++) await Bun.sleep(2) }
   return { store, waits, calls, states, settled }
@@ -69,4 +70,16 @@ describe('the files that a person gives', () => {
     await Bun.sleep(5)
     expect([stopped, states()]).toEqual([['a.md', 'b.md', 'c.md', 'd.md'], ['b.md reading', 'c.md reading', 'd.md reading']])
   })
+})
+
+test('files of an office and emails are read where the flag is on, and named with what is read where not (FIL-3)', async () => {
+  const files = ['Fees.XLSX', 'slides.pptx', 'old.doc', 'mail.eml', 'prices.csv'].map((name) => file(name))
+  const off = begin(async (name) => wasRead(name))
+  off.store.add(files)
+  expect([off.calls, new Set(off.store.getSnapshot().map(({ problem }) => problem?.key))]).toEqual([[], new Set(['studio.documents.errors.type'])])
+  const on = begin(async (name) => wasRead(name), EVERY_TYPE)
+  on.store.add([...files, file('film.mp4')])
+  await on.settled()
+  expect(on.calls.toSorted()).toEqual(['Fees.XLSX', 'mail.eml', 'old.doc', 'prices.csv', 'slides.pptx'])
+  expect(on.store.getSnapshot().find(({ name }) => name === 'film.mp4')).toMatchObject({ state: 'failed', problem: { key: 'studio.documents.errors.typeOffice' } })
 })
