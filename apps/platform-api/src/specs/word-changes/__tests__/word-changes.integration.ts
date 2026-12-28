@@ -1510,8 +1510,23 @@ describe('what follows: names, test cases and the list of terms', () => {
     expect(await termsOf(next)).toEqual([{ term: 'client', avoid: ['customer'], meaning: '', state: 'agreed' }, { term: 'contract', avoid: ['policy'], meaning: 'What both sign.', state: 'agreed' }])
     // somebody writes more about one of them: that one stays when the words go back
     await w.t.admin`update spec_terms set meaning = 'Said by hand.', revision = revision + 1 where org_id = ${A} and project_id = ${next.projectId} and term = 'client'`
-    await back(next, second)
+    // it says so, and has nothing left to try
+    expect(await back(next, second)).toMatchObject({ state: 'back', terms: 'kept', allowed: [] })
     expect(await termsOf(next)).toEqual([{ term: 'client', avoid: ['customer'], meaning: 'Said by hand.', state: 'agreed' }])
+
+    // somebody put the old word on the list again: the words go back, the list waits until that one is gone
+    const again = await scene()
+    await feature(again, ['The policy ends.'])
+    await addTerm(again, { term: 'policy', meaning: 'What the customer signs.' })
+    const was = await termsOf(again)
+    const third = await madeAll(again, exchange(PREMIUM, { keep: true }))
+    await put(again, third)
+    const { id: theirs } = await addTerm(again, { term: 'policy', meaning: 'Of the police.' })
+    expect(await back(again, third)).toMatchObject({ state: 'back', terms: 'kept', rules: { back: 1 }, allowed: ['back'] })
+    expect((await termsOf(again)).map((t) => [t.term, t.meaning])).toEqual([['contract', 'What the customer signs.'], ['policy', 'Of the police.']])
+    await w.t.admin`delete from spec_terms where id = ${theirs}`
+    expect(await back(again, third)).toMatchObject({ state: 'back', terms: 'back', rules: { back: 1 }, allowed: [] })
+    expect(await termsOf(again)).toEqual(was)
   })
 
   test('a term that two words of one change are about goes back as a whole; terms of the organisation and of another language are not touched', async () => {

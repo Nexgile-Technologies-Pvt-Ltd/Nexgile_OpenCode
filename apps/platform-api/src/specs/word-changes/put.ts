@@ -126,12 +126,12 @@ async function endWriting(env: WordChangesEnv, orgId: string, changeId: string):
       return null
     })
   if (back && change.terms === 'kept' && change.termsBefore) {
-    const done = await onList(async (tx) => {
+    const isBack = await onList(async (tx) => {
       if (!(await mayWrite(tx, change.projectId, userId)).edit) throw new ApiError('forbidden')
-      await bringTermsBack(tx, env.specs, { userId, source: 'person' }, change.projectId, change.termsBefore!)
-      return true
+      return bringTermsBack(tx, env.specs, { userId, source: 'person' }, change.projectId, change.termsBefore!)
     })
-    if (done) [terms, termsBefore] = ['back', null]
+    // refused, because the old word is on the list again: it can be tried once more. Changed by somebody since: it stays for good
+    if (isBack !== null) [terms, termsBefore] = [isBack ? 'back' : 'kept', null]
   } else if (!back && change.terms === 'waiting') {
     // the rules are the first that are written: after them it says what became of the list
     termsBefore = await onList(async (tx) => {
