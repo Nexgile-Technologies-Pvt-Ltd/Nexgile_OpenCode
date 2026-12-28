@@ -21,6 +21,7 @@ import { sideways } from '../support/sideways.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
 import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
+import { openPanel } from './support/side-panel.ts'
 import { seedDocument, writeFromOutside } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam, type SpecsTeamMember } from './support/specs-fixtures.ts'
 
@@ -230,8 +231,8 @@ test('a skill’s page: twelve months as bars and a table, where it was used, ra
   await used(skill, 7, { monthsAgo: 12 })
   await rated(skill, document, people[0]!, 1, 'down', 'It asked for a number that the page has.')
 
-  await openShown(page, team, pageOf(team, `/${skill.name}`), page.locator('[data-side-panel-tab="skill-use"]'))
-  await page.locator('[data-side-panel-tab="skill-use"]').click()
+  await openShown(page, team, pageOf(team, `/${skill.name}`), page.locator('[data-document-frame], [data-side-panel-tab]').first())
+  await openPanel(page, 'skill-use')
   await expect(use(page)).toHaveAttribute('data-skill-use', '0,0,0,0,0,0,0,32,0,0,0,64')
 
   await test.step('this month in words, another one under the pointer', async () => {
@@ -267,7 +268,14 @@ test('a skill’s page: twelve months as bars and a table, where it was used, ra
   })
   await test.step('its versions', async () => {
     await page.locator('[data-skill-versions]').click()
-    await expect(page.locator('[data-side-panel-tab="history"]')).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('[data-side-panel-tab="history"], [data-frame-tab="history"]')).toHaveAttribute('aria-selected', 'true')
+  })
+
+  await test.step('the comments of the agent that people rated, below the list, for who manages the project', async () => {
+    await open(page)
+    const row = page.locator('[data-skill-ratings] [data-skill-rating="review-requirements"]')
+    await expect(row.locator('[data-skill-rating-up]')).toHaveText('0')
+    await expect(row.locator('[data-skill-rating-down]')).toHaveText('1')
   })
 
   await test.step('renamed, deleted and added again: the use stays', async () => {
