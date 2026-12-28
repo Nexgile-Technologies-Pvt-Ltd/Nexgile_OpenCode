@@ -24,7 +24,7 @@ const FILE: DataSchema = { type: 'string', format: 'file' }
 const SCHEMA: DataSchema = {
   type: 'object',
   properties: {
-    note: { type: 'string' }, count: { type: 'number' }, letter: { ...FILE, types: ['application/pdf'], max_bytes: 2048 }, papers: { type: 'array', items: FILE }, sender: { type: 'object', properties: { photo: FILE } }, names: { type: 'array', items: { type: 'string' } },
+    note: { type: 'string' }, count: { type: 'integer' }, letter: { ...FILE, types: ['application/pdf'], max_bytes: 2048 }, papers: { type: 'array', items: FILE }, sender: { type: 'object', properties: { photo: FILE } }, names: { type: 'array', items: { type: 'string' } },
   },
 }
 
