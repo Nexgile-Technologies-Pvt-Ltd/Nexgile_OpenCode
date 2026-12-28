@@ -1,5 +1,5 @@
 /** What the pages of the ready connections say about them (CNX-3): how one stands, how a system with several stands, and what is in the catalogue. */
-import type { AppSummary } from '@nexgile/agent-connectors/catalogue'
+import type { AppSummary } from '@nexgile/agent-connectors/late'
 import { CatalogueSearch, type Found } from '@nexgile/agent-connectors/search'
 import type { Group } from '@nexgile/agent-connectors/schema'
 import type { Answer } from '../api/client.ts'

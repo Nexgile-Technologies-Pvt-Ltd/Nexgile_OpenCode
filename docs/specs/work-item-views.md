@@ -42,7 +42,7 @@ first of the built-in views, so its address is the page's own (`/o/<org>/specs/<
 - **Several items.** The box at the start of a row, Shift for a range, or **Choose all items of this group** in the menu of a heading;
   then the bar above the list [changes them all](#changing-many-items-at-once).
 - **Keys.** The list is one stop for Tab. The arrows go from line to line and through the parts of a row; on a heading the right arrow
-  opens and the left one folds, and from an item the left arrow goes to its heading. Enter opens the item, or the field; Space chooses.
+  opens and the left one folds, and from an item the left arrow goes to its heading. Enter opens the item (on its box too), or the field; Space chooses.
 - A project **without phases** opens as a plain list and offers to make them.
 
 The three dots at the top hold what belongs to the view (**Save this view**, **Delete view**, **Export CSV**), **Change the phases**, the check
@@ -265,7 +265,8 @@ The roadmap (`/o/<org>/specs/<KEY>/items/roadmap`) shows the items with dates as
   starts before the item it waits for is due.
 - **Unscheduled** beside the chart lists the items without dates that are still to do (Done and Canceled ones only when
   the status filter asks for them). Drag one onto the chart to give it dates (five days
-  from where you drop it, and the lane's phase in phase lanes), or use its **Schedule…** button.
+  from where you drop it, and the lane's phase in phase lanes), or use its **Schedule…** button. The first 50 are there at once, more
+  come as you scroll the list to its end.
 - Only the items whose dates fall in the time shown are read and only the bars in view are drawn, so a project with
   thousands of dated items stays smooth. The chart scrolls inside its own frame. At most 10,000 items are read, those that
   start first; when the period has more, a line under the chart says so.

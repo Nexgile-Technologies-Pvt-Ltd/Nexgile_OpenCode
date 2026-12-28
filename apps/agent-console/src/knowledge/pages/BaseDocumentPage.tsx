@@ -1,80 +1,136 @@
 /**
  * One document of a knowledge base as an agent reads it, in the version that answers or in an older one: `?name=…&version=3`. The record of a
- * run leads here, so an old run still shows what stood there then (docs/agents/knowledge-bases.md).
+ * run leads here, so an old run still shows what stood there then (docs/agents/knowledge-bases.md). With `&from=2` it shows what is different to that version.
  */
-import { useId } from 'react'
-import { addressOf, type Answer, ApiError } from '../../api/client.ts'
-import { LongText, OutsideBox } from '../../inbox/pages/Values.tsx'
-import { areaPath } from '../../state/address.ts'
-import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
-import { ButtonLink } from '../../ui/Button.tsx'
+import { useEffect, useId, useRef, useState } from 'react'
+import { addressOf, ApiError } from '../../api/client.ts'
+import { isNotInText, noticedTexts } from '../../files/holds.ts'
+import { OutsideBox } from '../../inbox/pages/Values.tsx'
+import type { AreaOfMe } from '../../pages/index.ts'
+import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'
+import { Button, ButtonLink } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { Page } from '../../ui/Page.tsx'
+import { KnownPart, Page } from '../../ui/Page.tsx'
+import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { dayIn } from '../../ui/time.ts'
+import { type AskedDocument, basePath, documentPath } from '../address.ts'
+import { desksOf } from '../adding.ts'
+import { type Kept, useKept } from '../kept.ts'
+import { type OneBase, type OneDocument, readerName } from '../words.ts'
+import { AboutDocument, ReadersOfDocument } from './DocumentDialogs.tsx'
+import { Differences, DocumentText } from './DocumentText.tsx'
+import { Refused } from './Refused.tsx'
 
-interface Name {
-  area: string
+type Texts = NonNullable<OneDocument['texts']>
+
+interface PageOfDocument extends AskedDocument {
+  area: AreaOfMe
+  me: string
   base: string
-  name: string
-  /** Null: the one that answers now. */
-  version: number | null
 }
-type OneDocument = Answer<'knowledge_bases.document'>
-
-/** What stands behind the "?" of the address. A version that is none counts as none. */
-export function documentOf(asked: URLSearchParams): Pick<Name, 'name' | 'version'> {
-  const version = Number(asked.get('version'))
-  return { name: asked.get('name') ?? '', version: Number.isSafeInteger(version) && version > 0 ? version : null }
+/** What the ways to change a document get. */
+export interface OfDocument {
+  area: AreaOfMe
+  me: string
+  base: OneBase
+  document: OneDocument
+  /** When the page heard last. */
+  at: number | null
+  refresh(): Promise<void>
 }
-const pathOf = ({ area, base, name, version }: Name): string => `${areaPath(area, 'knowledge-bases', base, 'document')}?${new URLSearchParams({ name, ...(version !== null && { version: String(version) }) })}`
 
-export function BaseDocumentPage(asked: Name) {
-  const { area, base, name, version } = asked
+export function BaseDocumentPage({ area, me, base: id, name, version, from }: PageOfDocument) {
   const { t } = useTexts()
-  const query = { name, ...(version !== null && { version }) }
-  const known = useAnswer('knowledge_bases.document', { params: { area, base }, query })
-  const { data } = known
-  // whoever may read the document sees the base too
-  const now = useAnswer('knowledge_bases.get', { params: { area, base } }).data?.inUse
-  const isNotThere = known.error instanceof ApiError && known.error.code === 'not_found'
+  const { address } = useConsole()
+  const params = { area: area.id, base: id }
+  const known = useAnswer('knowledge_bases.document', { params, query: { name, ...(version !== null && { version }) } })
+  const kept = useKept(known)
+  const { data } = kept
+  // whoever sees the document sees the base too
+  const ofBase = useAnswer('knowledge_bases.get', { params })
+  const base = ofBase.data
+  const isNotThere = kept.isGone && !kept.isKept
+  const isNewest = base !== undefined && data !== undefined && data.inVersion === base.latest
+  const refresh = async (): Promise<void> => void (await Promise.all([known.refresh(), ofBase.refresh()]))
+  // somebody has changed the document here, and where the owner has to approve it, the version of this address stays as it was
+  const [follows, setFollows] = useState(false)
+  useEffect(() => {
+    if (!follows || !base || !data) return
+    setFollows(false)
+    if (data.inVersion !== base.latest) address.go(documentPath(area.id, id, { name, version: base.latest === base.inUse ? null : base.latest }), { replace: true, isByPerson: true })
+  }, [follows])
   return (
-    <Page title={visible(data?.title ?? t('documents.one'))} {...(!isNotThere && { known })}>
+    <Page title={visible(data?.title ?? t('documents.one'))} above={<BackToBase area={area.id} id={id} title={base?.title ?? id} />} {...(!isNotThere && { known: kept.shown })}>
       {isNotThere && <Notice>{t('bases.document.notThere')}</Notice>}
       {!isNotThere && data && (
         <>
-          {now !== undefined && data.inVersion !== now && (
+          {base && data.inVersion !== base.inUse && (
             <div className="mb-4 max-w-3xl">
               <Notice>
-                <p>{t(data.inVersion < now ? 'bases.document.older' : 'bases.document.waits', { version: data.inVersion, now })}</p>
-                {now > 0 && (
-                  <Link to={pathOf({ ...asked, version: null })} className="font-medium underline underline-offset-2">
+                <p>{t(data.inVersion < base.inUse ? 'bases.document.older' : 'bases.document.waits', { version: data.inVersion, now: base.inUse })}</p>
+                {base.inUse > 0 && (
+                  <Link to={documentPath(area.id, id, { name })} className="font-medium underline underline-offset-2">
                     {t('bases.document.now')}
                   </Link>
                 )}
               </Notice>
             </div>
           )}
-          <Text document={data} of={asked} />
+          {base?.may.change && (isNewest || kept.isKept) && <Ways area={area} me={me} base={base} document={data} at={kept.at} refresh={refresh} kept={kept} onSaved={() => void refresh().then(() => setFollows(true))} />}
+          <About document={data} of={id} area={area.id} seesReaders={base?.may.change === true} />
+          {data.texts === null ? (
+            <Notice>{t('bases.document.notForYou')}</Notice>
+          ) : from !== null && from !== data.inVersion ? (
+            <Compared area={area.id} base={id} name={name} from={from} document={data} texts={data.texts} />
+          ) : (
+            <Text document={data} texts={data.texts} area={area.id} base={id} />
+          )}
         </>
       )}
     </Page>
   )
 }
 
-function Text({ document: { title, address, changedOn, inVersion, notes, texts, hasFile }, of: { area, base, name } }: { document: OneDocument; of: Name }) {
-  const { t, language } = useTexts()
-  const { address: here } = useConsole()
-  const id = useId()
+function BackToBase({ area, id, title }: { area: string; id: string; title: string }) {
   return (
-    <section aria-labelledby={id} className="mb-6 max-w-3xl">
-      <h2 id={id} className="mb-1 text-label-lg font-semibold">
-        {t('documents.text')}
-      </h2>
-      <p className="mb-2 text-label break-words text-secondary">
-        {t('bases.document.version', { version: inVersion, base: visible(base) })}
+    <Link to={basePath(area, id)} className="inline-flex min-h-8 max-w-full items-center gap-1 text-label underline-offset-2 hover:underline pointer-coarse:min-h-11">
+      <span aria-hidden>←</span> <span className="min-w-0 wrap-anywhere">{visible(title)}</span>
+    </Link>
+  )
+}
+
+const Notes = ({ notes }: { notes: readonly string[] }) =>
+  notes.length > 0 && (
+    <ul className="ms-4 list-disc break-words">
+      {notes.map((note) => (
+        <li key={note}>{note}</li>
+      ))}
+    </ul>
+  )
+
+function About({ document, of, area, seesReaders }: { document: OneDocument; of: string; area: string; seesReaders: boolean }) {
+  const texts = useTexts()
+  const { t, language } = texts
+  const { address: here } = useConsole()
+  const { name, title, address, changedOn, inVersion, version, notes, noticed, isInPart, fields, hasFile, readers, people } = document
+  // a document from before there were codes has only the sentences for the agent
+  const lacks = noticed === null ? notes.map(visible) : noticedTexts(texts, noticed.filter(isNotInText))
+  const others = noticed === null ? [] : noticedTexts(texts, noticed.filter((one) => !isNotInText(one)))
+  const known = Object.entries(fields)
+  return (
+    <div className="mb-6 max-w-3xl space-y-3 text-label">
+      <p className="text-secondary wrap-anywhere">
+        {t('bases.document.version', { version: inVersion, base: visible(of) })}
+        {version !== inVersion && ` · ${t('bases.document.sinceVersion', { version })}`}
         {changedOn !== null && ` · ${t('documents.changed', { day: dayIn(language, changedOn.slice(0, 10)) })}`}
+        {name !== title && (
+          <>
+            {' · '}
+            <bdi>{visible(name)}</bdi>
+          </>
+        )}
         {address !== null && /^https?:\/\//.test(address) && (
           <>
             {' · '}
@@ -84,35 +140,183 @@ function Text({ document: { title, address, changedOn, inVersion, notes, texts, 
           </>
         )}
       </p>
-      {notes.length > 0 && (
-        <div className="mb-3">
-          <Notice title={t('bases.document.notes')}>
-            <ul className="ms-4 list-disc break-words">
-              {notes.map((note) => (
-                <li key={note}>{visible(note)}</li>
-              ))}
-            </ul>
-          </Notice>
+      {isInPart && (
+        <Notice title={t(lacks.length > 0 ? 'bases.document.notes' : 'bases.document.inPart')}>
+          <Notes notes={lacks} />
+        </Notice>
+      )}
+      {others.length > 0 && (
+        <div>
+          <p className="font-medium">{t('bases.document.noticed')}</p>
+          <Notes notes={others} />
         </div>
       )}
-      <OutsideBox source={visible(title)} note={t('documents.outside')}>
-        {texts.length === 0 && <p className="text-secondary">{t('documents.empty')}</p>}
-        <ul className="space-y-3">
-          {texts.map(({ place, text }, index) => (
-            <li key={index}>
-              {place !== '' && <p className="font-medium break-words">{visible(place)}</p>}
-              <LongText text={text} label={place} />
-            </li>
+      {(known.length > 0 || (seesReaders && readers)) && (
+        <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
+          {seesReaders && readers && (
+            <>
+              <dt className="text-secondary">{t('bases.document.readers')}</dt>
+              <dd className="min-w-0 wrap-anywhere">{new Intl.ListFormat(language, { type: 'unit' }).format(readers.map((one) => readerName(texts, one, people)))}</dd>
+            </>
+          )}
+          {known.map(([field, values]) => (
+            <div key={field} className="contents">
+              <dt className="min-w-0 text-secondary wrap-anywhere">
+                <bdi>{visible(field)}</bdi>
+              </dt>
+              <dd className="min-w-0 wrap-anywhere">
+                <bdi>{values.map(visible).join(', ')}</bdi>
+              </dd>
+            </div>
           ))}
-        </ul>
-      </OutsideBox>
+        </dl>
+      )}
       {hasFile && (
-        <p className="mt-4">
-          <ButtonLink href={here.base + addressOf('knowledge_bases.document_file', { area, base }, { name, version: inVersion })} download>
+        <p>
+          <ButtonLink href={here.base + addressOf('knowledge_bases.document_file', { area, base: of }, { name, version: inVersion })} download>
             {t('bases.document.file')}
           </ButtonLink>
         </p>
       )}
+    </div>
+  )
+}
+
+function Text({ document: { name, title, type, inVersion, version }, texts, area, base }: { document: OneDocument; texts: Texts; area: string; base: string }) {
+  const { t } = useTexts()
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className="mb-6 max-w-3xl">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4">
+        <h2 id={id} className="text-label-lg font-semibold">
+          {t('documents.text')}
+        </h2>
+        {version > 1 && (
+          <Link to={documentPath(area, base, { name, version: inVersion, from: version - 1 })} className="text-label underline underline-offset-2">
+            {t('bases.document.compare', { version: version - 1 })}
+          </Link>
+        )}
+      </div>
+      <OutsideBox source={visible(title)} note={t('documents.outside')}>
+        <DocumentText texts={texts} type={type} />
+      </OutsideBox>
     </section>
+  )
+}
+
+/** Beside an older version. One in which the document was not there yet has no text of it. */
+function Compared({ area, base, name, from, document, texts }: { area: string; base: string; name: string; from: number; document: OneDocument; texts: Texts }) {
+  const { t } = useTexts()
+  const id = useId()
+  const older: Shown<OneDocument> = useAnswer('knowledge_bases.document', { params: { area, base }, query: { name, version: from } })
+  const isNew = older.error instanceof ApiError && (older.error.code === 'not_found' || older.error.reason === 'is_gone')
+  return (
+    <section aria-labelledby={id} className="mb-6 max-w-3xl">
+      <h2 id={id} className="mb-1 text-label-lg font-semibold">
+        {t('bases.document.compared', { from, to: document.inVersion })}
+      </h2>
+      <p className="mb-2 text-label">
+        <Link to={documentPath(area, base, { name, version: document.inVersion })} className="underline underline-offset-2">
+          {t('bases.document.whole')}
+        </Link>
+      </p>
+      {isNew ? (
+        <Notice>{t('bases.document.wasNotThere', { version: from })}</Notice>
+      ) : (
+        <KnownPart known={older} isSecond>
+          {older.data && (
+            <OutsideBox source={visible(document.title)} note={t('documents.outside')}>
+              <Differences before={older.data.texts ?? []} after={texts} />
+            </OutsideBox>
+          )}
+        </KnownPart>
+      )}
+    </section>
+  )
+}
+
+/** What somebody does with it who changes documents. */
+function Ways({ kept, onSaved, ...of }: OfDocument & { kept: Kept<OneDocument>; onSaved(): void }) {
+  const { area, me, base, document: { name, title }, at, refresh } = of
+  const { t } = useTexts()
+  const { client, connection, address } = useConsole()
+  const chooser = useRef<HTMLInputElement>(null)
+  const params = { area: area.id, base: base.id }
+  const toBase = (): void => address.go(basePath(area.id, base.id))
+  const waits = base.needsApproval && !base.may.approve
+  // when the answer to a change gets lost, the list of versions says whether the next one is that of this person
+  const versions = useAnswer('knowledge_bases.versions', { params, query: { limit: 5 } })
+  const seen = useRef(base.latest)
+  const sending = {
+    onOpen(): void {
+      seen.current = base.latest
+      kept.keep(true)
+    },
+    onClose: () => kept.keep(false),
+  }
+  const ofChange = {
+    ...sending,
+    at: versions.at,
+    refresh: () => Promise.all([refresh(), versions.refresh()]).then(() => {}),
+    isMine: () => versions.data?.versions.some(({ number, by, named }) => number === seen.current + 1 && by.id === me && named[0]?.name === name) ?? false,
+  }
+  return (
+    <div className="mb-4 flex flex-wrap gap-2">
+      <Button onClick={() => chooser.current?.click()}>{t('bases.document.replace')}</Button>
+      <input
+        ref={chooser}
+        type="file"
+        className="hidden"
+        tabIndex={-1}
+        data-chooser="replace"
+        onChange={({ currentTarget }) => {
+          const [file] = currentTarget.files ?? []
+          if (!file) return
+          desksOf({ client, connection }).of(area.id, base.id, me).add({ chosen: [{ name, file }], leftOut: 0, lost: 0 })
+          // the page of the base says how far it is, and why it was not taken
+          toBase()
+        }}
+      />
+      <AboutDocument {...of} {...ofChange} onSaved={onSaved} />
+      <ReadersOfDocument {...of} />
+      <ReasonDialog
+        label={t('bases.takeOut')}
+        confirmLook="danger"
+        title={t('bases.takeOut.one', { title: visible(title) })}
+        confirm={t('bases.takeOut.go')}
+        reasonLabel={null}
+        send={() => client('knowledge_bases.change', { params, query: { wait: 15 }, body: { remove: [name], seen: base.latest } }, { timeoutMs: 60_000 })}
+        failed={(failure) => <Refused failure={failure} />}
+        onOpen={sending.onOpen}
+        onClose={sending.onClose}
+        refresh={() => void ofChange.refresh()}
+        at={ofChange.at}
+        hasArrived={ofChange.isMine}
+        said={() => t('bases.takeOut.said', { count: 1 })}
+        onDone={toBase}
+      >
+        <p className="text-label">{t(waits ? 'bases.takeOut.waits' : 'bases.takeOut.more')}</p>
+      </ReasonDialog>
+      {base.may.set && (
+        <ReasonDialog
+          label={t('bases.erase')}
+          confirmLook="danger"
+          title={t('bases.erase.title', { title: visible(title) })}
+          confirm={t('bases.erase.go')}
+          reasonLabel={null}
+          send={() => client('knowledge_bases.erase', { params, query: { name } })}
+          failed={(failure) => <Refused failure={failure} />}
+          onOpen={sending.onOpen}
+          onClose={sending.onClose}
+          refresh={() => void refresh()}
+          at={at}
+          hasArrived={() => kept.isGone}
+          said={() => t('bases.erase.said')}
+          onDone={toBase}
+        >
+          <p className="text-label">{t('bases.erase.more')}</p>
+        </ReasonDialog>
+      )}
+    </div>
   )
 }

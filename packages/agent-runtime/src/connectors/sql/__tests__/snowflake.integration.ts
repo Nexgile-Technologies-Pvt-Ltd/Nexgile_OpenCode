@@ -1,6 +1,7 @@
 /** What the connector for databases does on a made-up Snowflake, which refuses what the real one refuses (infra/dev/fake-warehouses/snowflake.ts). */
-import { expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { FakeSnowflake } from '../../../../../../infra/dev/fake-warehouses/snowflake.ts'
+import type { JsonObject } from '../../../contracts/index.ts'
 import { createSqlConnector } from '../index.ts'
 import { systemTests, textsInJson } from './system-tests.ts'
 import { TEXTS } from './told-before.ts'
@@ -130,3 +131,95 @@ test('two keys of one user: the new one that Snowflake does not know yet, both, 
     await own.close()
   }
 }, 60_000)
+
+test('an answer whose list of parts is shorter than its number of rows is none', async () => {
+  const shop = await openSnowflakeShop(fake)
+  let isShort = false
+  const connector = createSqlConnector({
+    connectionOf: () => Promise.resolve(shop.connections.warehouse!),
+    fetch: async (input, init) => {
+      const response = await fetch(input, init)
+      const text = await response.text()
+      const cut = isShort ? text.replace(/"numRows":(\d+)/, (_, count) => `"numRows":${Number(count) + 1}`) : text
+      return new Response(cut, { status: response.status, headers: response.headers })
+    },
+  })
+  try {
+    expect(await connector.read(callOf(BY_ID, { id: 'r-1' }))).toMatchObject({ kind: 'done' })
+    isShort = true
+    expect(await connector.read(callOf(BY_ID, { id: 'r-1' }))).toMatchObject({ kind: 'not_known', code: 'connection_lost', message: expect.stringContaining('is missing') })
+  } finally {
+    connector.close()
+    await shop.close()
+  }
+}, 60_000)
+
+/** https://docs.snowflake.com/en/user-guide/oauth-ext-overview: a service of the company gives the token, and the scope of it names the role. */
+describe('a token of the sign-in service of the company', () => {
+  let own: Awaited<ReturnType<typeof startWarehouse.snowflake>>
+  let shop: Awaited<ReturnType<typeof openSnowflakeShop>>
+  beforeAll(async () => {
+    own = await startWarehouse.snowflake()
+    shop = await openSnowflakeShop(own)
+  }, 60_000)
+  afterAll(async () => {
+    await shop?.close()
+    await own?.close()
+  })
+  /** A client of its own for each test, and a connection with it. */
+  async function signsIn(name: string, { seconds = 3_600, secret = `Secret-of-${name}`, settings = {}, old }: { seconds?: number; secret?: string; settings?: JsonObject; old?: { value: string; used(): void } } = {}) {
+    await own.run(`create client ${name} secret 'Secret-of-${name}' user ${shop.reader} seconds ${seconds}`)
+    const { user: _, ...rest } = shop.connections.warehouse!.settings
+    const connection = { settings: { ...rest, sign_in: 'oauth', token_url: `${own.url}/_sign-in/oauth2/token`, client_id: name, scope: `session:role:${String(rest.role)}`, ...settings }, password: secret, ...(old && { old }) }
+    const connector = createSqlConnector({ connectionOf: () => Promise.resolve(connection) })
+    const tokens = () => own.calls.filter(({ path }) => path === '/_sign-in/oauth2/token').length
+    return { connector, tokens, read: (wakeMs = 1_000) => connector.read(callOf(BY_ID, { id: 'r-1' }, { timeoutMs: 5_000, wakeMs })) }
+  }
+
+  test('one token does for many questions, and the test of the connection is right', async () => {
+    const { connector, tokens, read } = await signsIn('many')
+    const before = tokens()
+    for (let at = 0; at < 3; at++) expect(await read()).toMatchObject({ kind: 'done' })
+    expect(tokens() - before).toBe(1)
+    expect(await connector.test({ areaId: 'sales', connection: 'warehouse' })).toMatchObject({ ok: true })
+    connector.close()
+  }, 60_000)
+
+  test('a token that is over is asked for again, and nobody hears of it', async () => {
+    const { connector, tokens, read } = await signsIn('short', { seconds: 1 })
+    const before = tokens()
+    expect(await read()).toMatchObject({ kind: 'done' })
+    await Bun.sleep(1_200)
+    expect(await read()).toMatchObject({ kind: 'done' })
+    expect(tokens() - before).toBeGreaterThanOrEqual(2)
+    connector.close()
+  }, 60_000)
+
+  test('it runs out while the warehouse wakes up, and the question still runs once', async () => {
+    const { connector, tokens, read } = await signsIn('sleeper', { seconds: 1 })
+    Object.assign(own.warehouse(String(shop.connections.warehouse!.settings.warehouse)), { state: 'SUSPENDED', wakesInMs: 3_500 })
+    const [before, asked] = [tokens(), own.questions().length]
+    expect(await read(20_000)).toMatchObject({ kind: 'done' })
+    expect([tokens() - before > 1, own.questions().slice(asked).filter(({ text }) => /^select .*"orders"/.test(text)).length]).toEqual([true, 1])
+    connector.close()
+  }, 60_000)
+
+  test('a wrong secret, a scope without a role and a service that is away are said in words, and no secret stands in them', async () => {
+    const said = async (one: Awaited<ReturnType<typeof signsIn>>) => {
+      const outcome = await one.read()
+      one.connector.close()
+      expect(JSON.stringify(outcome)).not.toContain('Secret-of')
+      return outcome.kind === 'done' ? 'done' : `${outcome.kind} ${outcome.code}`
+    }
+    expect(await said(await signsIn('wrong', { secret: 'Secret-of-somebody' }))).toBe('refused no_login')
+    expect(await said(await signsIn('no_role', { settings: { scope: 'everything' } }))).toBe('refused no_login')
+    expect(await said(await signsIn('away', { settings: { token_url: 'http://127.0.0.1:1/token' } }))).toMatch(/^not_sent /)
+  }, 60_000)
+
+  test('while the secret of the client is changed, the one before still opens', async () => {
+    let used = 0
+    const { connector, read } = await signsIn('change', { secret: 'Secret-of-tomorrow', old: { value: 'Secret-of-change', used: () => void used++ } })
+    expect([(await read()).kind, used]).toEqual(['done', 1])
+    connector.close()
+  }, 60_000)
+})

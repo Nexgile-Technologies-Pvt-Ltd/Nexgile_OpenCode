@@ -27,6 +27,7 @@ import { runDocumentAction } from './support/document-actions.ts'
 import { caretAtEndOf, seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
+import { expectBackAt, hasTool, openFilters, pressTool, tool, toolOrMenu } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -143,6 +144,7 @@ test('RUL-8: a rule with its limit on a test case, by keyboard; a run on the old
   await aRun(team, s, 'The new shop', 'new', [below])
   await openShown(editor, team, at(team, '/tests/runs'), editor.locator('[data-run-row]').first())
   await expect(editor.locator('[data-run-row]')).toHaveCount(2)
+  await openFilters(editor)
   await editor.locator('[data-runs-filter="system"]').selectOption('old')
   await expect(editor.locator('[data-run-row]')).toHaveCount(1)
   await expect(editor).toHaveURL(/[?&]system=old/)
@@ -200,7 +202,7 @@ test('RUL-8: a rule with its limit on a test case, by keyboard; a run on the old
   await expect(caseRule(viewer, 'REQ-SHP-001').locator('p[data-case-rule-limit="at 50 EUR"]')).toHaveText(T('tests.rules.testsSide', { side: T('tests.rules.side.at', { limit: '50 EUR' }) }))
   await expect(viewer.locator('[data-case-rules]').locator('button, input, select')).toHaveCount(0)
   await openShown(viewer, team, at(team, `/tests/runs/${runId}`), viewer.locator('[data-run-header] [data-run-system="old"]'))
-  await expect(viewer.locator('[data-run-script]')).toHaveCount(0)
+  expect(await hasTool(viewer, '[data-run-script]')).toBe(false)
 
   // tried again, the case passes: the same point says so, and stays for a person to answer
   await record(exact.key, 'pass')
@@ -228,8 +230,8 @@ test('RUL-8: a rule with its limit on a test case, by keyboard; a run on the old
   // it was the new system after all: its results say nothing of the rules
   await openRules(editor, team)
   await expect(ruleOf(editor, 'REQ-SHP-002').locator('[data-rule-seen="seen"]')).toBeVisible()
-  await openShown(editor, team, at(team, `/tests/runs/${runId}`), editor.locator('[data-run-action="edit"]'))
-  await editor.locator('[data-run-action="edit"]').click()
+  await openShown(editor, team, at(team, `/tests/runs/${runId}`), toolOrMenu(editor, '[data-run-action="edit"]'))
+  await pressTool(editor, '[data-run-action="edit"]')
   await dialog(editor, 'edit-test-run').locator('[data-run-system-input]').selectOption('new')
   await dialog(editor, 'edit-test-run').locator('[data-save-run]').click()
   await expect(editor.locator('[data-run-header] [data-run-system="new"]')).toBeVisible()
@@ -268,8 +270,8 @@ test('RUL-8: a script takes the cases as a table and brings the results back; wh
   team.people[EDITOR]!.consoleGuard.allow(/\/results$/)
   const cases = [await newCase(team, s, 'Below, "quoted", 49.99', [{ ref: 'REQ-SHP-001', limit: '50 EUR', side: 'below' }]), await newCase(team, s, 'At 50', [{ ref: 'REQ-SHP-001', limit: '50 EUR', side: 'at' }]), await newCase(team, s, 'Mail', [{ ref: 'REQ-SHP-002' }])]
   const { run } = await aRun(team, s, 'Night job', 'old', cases)
-  await openShown(editor, team, at(team, `/tests/runs/${run.id}`), editor.locator('[data-run-script]'))
-  await editor.locator('[data-run-script]').focus()
+  await openShown(editor, team, at(team, `/tests/runs/${run.id}`), toolOrMenu(editor, '[data-run-script]'))
+  await (await tool(editor, '[data-run-script]')).focus()
   await editor.keyboard.press('Enter')
   const script = dialog(editor, 'script-run')
   await expect(script).toBeVisible()
@@ -304,18 +306,18 @@ test('RUL-8: a script takes the cases as a table and brings the results back; wh
   await expect(editor.locator('[data-run-counts]').first()).toHaveAttribute('data-run-counts', '2/3')
   await editor.keyboard.press('Escape')
   await expect(script).toHaveCount(0)
-  await expect(editor.locator('[data-run-script]')).toBeFocused()
+  await expectBackAt(editor, '[data-run-script]')
   await openRules(editor, team)
   await expect(ruleOf(editor, 'REQ-SHP-001').locator('[data-rule-seen="differs"]')).toBeVisible({ timeout: 15_000 })
 
   const viewer = team.people[VIEWER]!.page
   await openShown(viewer, team, at(team, `/tests/runs/${run.id}`), viewer.locator('[data-run-header]'))
   await expect(viewer.locator('[data-execution-row]')).toHaveCount(3)
-  await expect(viewer.locator('[data-run-script]')).toHaveCount(0)
+  expect(await hasTool(viewer, '[data-run-script]')).toBe(false)
   await clientOf(team, team.people[EDITOR]!).call('specs.testRuns.end', { params: { orgId: team.orgId, runId: run.id } })
   await openShown(editor, team, at(team, `/tests/runs/${run.id}`), editor.locator('[data-run-header]'))
   await expect(editor.locator('[data-execution-row]')).toHaveCount(3)
-  await expect(editor.locator('[data-run-script]')).toHaveCount(0)
+  expect(await hasTool(editor, '[data-run-script]')).toBe(false)
 })
 
 test('RUL-8: Run with agent offers the environments of the project; a production one and a developer\'s computer cannot be chosen, and the address of production is refused before anything is sent', async ({ browser, specsTeam }) => {
@@ -339,8 +341,8 @@ test('RUL-8: Run with agent offers the environments of the project; a production
   editor.on('request', (r) => {
     if (r.method() === 'POST' && /\/agent-run$/.test(new URL(r.url()).pathname)) starts++
   })
-  await openShown(editor, team, at(team, `/tests/runs/${run.id}`), editor.locator('[data-run-agent="on"]'))
-  await editor.locator('[data-run-agent]').click()
+  await openShown(editor, team, at(team, `/tests/runs/${run.id}`), toolOrMenu(editor, '[data-run-agent="on"]'))
+  await pressTool(editor, '[data-run-agent="on"]')
   const d = dialog(editor, 'run-with-agent')
   const choice = d.locator('[data-agent-environment-choice]')
   await expect(choice.locator('option')).toHaveText([T('tests.agent.noEnvironment'), 'staging', T('tests.agent.productionEnvironment', { name: 'live' }), T('tests.agent.localEnvironment', { name: 'laptop' })])

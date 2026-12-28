@@ -202,13 +202,13 @@ export async function newestRunId(tx: OrgTx, projectId: string, repositoryIds: r
 const NOT_ACCEPTED = (tx: OrgTx) => tx.fragment`
   exists (select 1 from spec_suggestions s where s.org_id = d.org_id and s.document_id = d.document_id and s.status = 'pending' and s.source = 'agent' and s.source_ref->>'agentChatMessageId' = d.message_id::text)`
 
-/** The documents that people created of a run, and that still hold the agent's text as suggestions: how many, and the first. */
+/** The documents that people created of a run, and that still hold the agent's text as suggestions: how many, and the first in the order of the review bar. */
 export async function textsToAccept(tx: OrgTx, runId: string | null): Promise<Pick<OldSystemNumbers<'write'>, 'toAccept' | 'firstToAccept'>> {
   const [row] = await tx.named('specs.old_system.to_accept')<{ kind: 'feature' | 'system_design'; name: string; documents: number }>`
     select d.kind, own.name, count(*) over ()::int as documents
     from recovery_documents d join spec_documents own on own.org_id = d.org_id and own.id = d.document_id and own.deleted_at is null and own.retired_at is null
     where d.org_id = ${tx.orgId} and d.run_id = ${runId}::uuid and ${NOT_ACCEPTED(tx)}
-    order by d.created_at, d.id limit 1`
+    order by case d.kind when 'feature' then 0 else 1 end, own.name collate "C", own.id limit 1`
   return { toAccept: row?.documents ?? 0, firstToAccept: row ? { kind: row.kind, name: row.name } : null }
 }
 

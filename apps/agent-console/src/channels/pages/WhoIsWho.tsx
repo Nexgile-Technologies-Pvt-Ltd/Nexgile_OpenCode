@@ -92,7 +92,7 @@ export function WhoIsWho({ area, asked, go }: { area: AreaOfMe; asked: AskedLink
             </div>
             <ul className="divide-y divide-subtle">
               {data?.links.map((link) => (
-                <OneLink key={link.id} area={area.id} link={link} mayUndo={mayUndo} at={at} refresh={refresh} onUndone={onUndone} onLost={onLost} />
+                <OneLink key={link.id} area={area.id} timeZone={data.timeZone} link={link} mayUndo={mayUndo} at={at} refresh={refresh} onUndone={onUndone} onLost={onLost} />
               ))}
             </ul>
           </div>
@@ -109,6 +109,7 @@ export function WhoIsWho({ area, asked, go }: { area: AreaOfMe; asked: AskedLink
 
 interface OneLinkProps {
   area: string
+  timeZone: string
   link: Link
   mayUndo: boolean
   at: number | null
@@ -117,7 +118,7 @@ interface OneLinkProps {
   onLost(link: Link): void
 }
 
-function OneLink({ area, link, mayUndo, ...more }: OneLinkProps) {
+function OneLink({ area, timeZone, link, mayUndo, ...more }: OneLinkProps) {
   const { t, language } = useTexts()
   const { name, channelTitle, person, linkedAt } = link
   return (
@@ -137,7 +138,7 @@ function OneLink({ area, link, mayUndo, ...more }: OneLinkProps) {
       </div>
       {person && linkedAt !== null && (
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
-          <p className="min-w-0 text-label break-words text-secondary">{t('channels.who.since', { person: visible(person.name), at: momentIn(language, Date.parse(linkedAt)) })}</p>
+          <p className="min-w-0 text-label break-words text-secondary">{t('channels.who.since', { person: visible(person.name), at: momentIn(language, Date.parse(linkedAt), timeZone) })}</p>
           {mayUndo && <UndoLink area={area} link={link} {...more} />}
         </div>
       )}

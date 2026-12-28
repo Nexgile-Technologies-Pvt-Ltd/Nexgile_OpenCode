@@ -39,6 +39,8 @@
 import { createElement } from 'react'
 import { ClipboardCheck, Code, FlaskConical, GitCompareArrows, Hammer, MessageCircleQuestionMark, MessageSquareShare, MessagesSquare, PenLine, Ruler, ScanSearch, Sparkles, WandSparkles } from 'lucide-react'
 import { i18n } from '@nexgile/shared/i18n'
+import type { SpecDocKind } from '@nexgile/spec-model/types'
+import { flagsStore } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { sessionStore } from '../../shell/session'
 import { wordingOfSpace } from '../../shell/space-wording'
@@ -46,6 +48,7 @@ import { asksForAgentPanel } from '../paths'
 import { registerSpecDocumentAction, registerSpecDocumentBar, registerSpecSidePanel, showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { AgentJobPanel } from './AgentJobPanel'
 import { DocumentAgentBar } from './DocumentAgentBar'
+import { FIRST_DRAFT_REQUESTS } from './first-draft'
 import { AnalyzePanel, analyzeStoreFor, startAnalysis } from './AnalyzePanel'
 import { analyzeActionShown, analyzePanelVisible, ANALYZE_PANEL_ID } from './checks-model'
 import { agentActionsShown, agentTargetOf, AGENT_PANEL_ID, selectionQuote, selectionText, targetBody } from './model'
@@ -58,7 +61,7 @@ import { agentDrawerSnapshot, openAgentDrawer, resetAgentDrawer } from './chat/d
 import { refOfPassage } from './chat/references'
 import { resetChatStores } from './chat/store'
 import { draftTestCases } from '../tests/draft-for-document'
-import { draftActionShown, draftFeatureActionShown, openChatWithSkill, watchDrawerClose } from '../tests/draft-with-agent'
+import { draftActionShown, draftFeatureActionShown, openChatWithSkill, requestTitle, watchDrawerClose } from '../tests/draft-with-agent'
 import { askMeQuestionsShown, qaKindOf, QA_SKILLS } from './chat/ask-me-questions'
 import { REVIEW_ACTION_KEY, REVIEW_REQUEST_KEY, REVIEW_SKILLS, reviewKindOf, reviewWithAgentShown } from './chat/review-with-agent'
 import { LINK_CODE_ACTION_KEY, LINK_CODE_REQUEST_KEY, LINK_DESIGN_TO_CODE_SOURCE, linkToCodeShown } from './chat/link-to-code'
@@ -67,6 +70,9 @@ import { CHECK_DESIGN_ACTION_KEY, CHECK_DESIGN_REQUEST_KEY, checkDesignShown, RE
 import { COMPARE_OLD_SPECS_ACTION_KEY, COMPARE_OLD_SPECS_REQUEST_KEY, COMPARE_OLD_SPECS_SOURCE, compareOldSpecsShown } from './chat/compare-old-specs'
 
 const deps = { client: platform }
+
+/** On: the chat may write into documents; what it writes waits as a suggestion. */
+const CHAT_WRITES_FLAGS = ['specs.agent_chat', 'specs.agent_writes'] as const
 
 /**
  * ACC-2: runs `then` unless the project's agent is known to have no AI connection it can use (read again first): then
@@ -87,6 +93,17 @@ function draft(ctx: SpecDocumentContext): void {
     agentJobStoreFor(platform, ctx).compose({ kind: 'draft', selection: null })
     showSpecSidePanel(AGENT_PANEL_ID)
   })
+}
+
+/**
+ * The card of a page that nobody wrote yet (PGE-2): the request stands in the agent's box, in the words of **Get started**, and nothing is
+ * sent. The form with its sources is in the page's menu; it opens from the card too while the chat may not write.
+ */
+function askForDraft(ctx: SpecDocumentContext): void {
+  const title = ctx.specTitle ?? ctx.title
+  if (!title || !Object.hasOwn(FIRST_DRAFT_REQUESTS, ctx.kind) || !CHAT_WRITES_FLAGS.every((flag) => flagsStore.isOn(ctx.orgId, flag))) return draft(ctx)
+  const request = i18n.t(FIRST_DRAFT_REQUESTS[ctx.kind as SpecDocKind], { title: requestTitle(title) })
+  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request, source: null, from: document.activeElement })
 }
 
 function refine(ctx: SpecDocumentContext): void {
@@ -214,7 +231,7 @@ if (typeof window !== 'undefined') {
     registerSpecDocumentBar({
       id: 'agent.start',
       needsAgent: true,
-      component: ({ ctx }) => createElement(DocumentAgentBar, { ctx, client: platform, onDraft: () => draft(ctx), onShowJob: () => showSpecSidePanel(AGENT_PANEL_ID) }),
+      component: ({ ctx }) => createElement(DocumentAgentBar, { ctx, client: platform, onDraft: () => draft(ctx), onAsk: () => askForDraft(ctx), onShowJob: () => showSpecSidePanel(AGENT_PANEL_ID) }),
       visible: (ctx) => ctx.specId !== null && agentActionsShown(ctx),
     }),
     registerSpecDocumentAction({ id: 'agent.draft', needsAgent: true, icon: PenLine, labelKey: 'specs.agent.actions.draft', placement: 'toolbar', place: 'menu', group: 'agent', visible: agentActionsShown, run: draft }),

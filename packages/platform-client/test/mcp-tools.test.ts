@@ -157,8 +157,8 @@ const VALID: Record<string, Record<string, unknown>> = {
   propose_test_links: { links: [{ case: 'TC-12', document: DOC, rule: 'REQ-PAY-003', reason: 'Step 2 pays the limit and one more.' }] },
   propose_test_data: { name: 'Rule 4117', plan: { day: '2026-12-28', tables: [], rules: [] }, set: DOC },
   propose_drawing: { kind: 'clickable', title: 'The basket', document: DOC, requirement: '1', html: '<h1 data-criterion="1.2">The basket</h1>' },
-  propose_summary: { title: 'One-page summary', statements: [{ part: 'what', text: 'A shop for books.', sources: [`${DOC}#Goals`] }, { part: 'needs', text: 'No page names a budget.', isOpen: true }] },
   read_drawing: { drawing: DOC, version: 2 },
+  propose_summary: { spec: 'sign-in', statements: [{ part: 'what', text: 'People sign in with one account.', sources: [`doc:${DOC}#overview`, 'SHOP-12'] }] },
   propose_terms: {
     terms: [{ term: 'customer', meaning: 'A person or company that buys from us.', allowed: ['buyer'], avoid: ['client'], exceptions: ['HTTP client'], codeName: 'Customer', language: 'en' }, { term: 'Vertrag', meaning: 'Was wir mit einem Kunden vereinbaren.' }],
   },

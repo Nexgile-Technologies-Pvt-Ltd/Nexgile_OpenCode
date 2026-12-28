@@ -20,19 +20,20 @@ export async function testApp(options: AppConnectorOptions, { signal, ...asked }
   const test = await testOverHttp({
     system: app.name, address: url, fetch: options.fetch ?? globalThis.fetch, lacksPerson: isOfPeople && asked.forPerson === null,
     async look(uses) {
-      const answer = await createAppConnector({ ...options, connectionOf: onlyWith(options, uses) }).account(asked.areaId, asked.connection, isOfPeople ? asked.forPerson : null, signal, TEST_MS)
+      const answer = await createAppConnector({ ...options, connectionOf: onlyWith(options, uses) }).account(asked.areaId, asked.connection, isOfPeople ? asked.forPerson : null, signal, { withinMs: TEST_MS, asksForEach: true })
       if (uses === 'new') account = answer
       if (!answer.ok) return aboutSignIn(answer) ?? { signIn: notTested('Does the server take the account? Not tested yet.'), canRead: saidNo(answer) }
-      return { signIn: saidYes(`${app.name} takes the account. It is "${answer.name}" (${answer.id}).`), canRead: rightsOf(answer.granted) }
+      return { signIn: saidYes(`${app.name} takes the account. It is "${answer.name}" (${answer.id}).`), canRead: rightsOf(answer) }
     },
     old: () => oldOf(way.lookedUp({ ...asked, forPerson: isOfPeople ? asked.forPerson : null })),
   }, signal)
   const reached = test.steps.find(({ state }) => state === 'no')
   return { test, account: account ?? { ok: false, code: reached?.code ?? 'not_tested', message: reached?.message ?? 'Nobody has asked yet.' } }
 
-  function rightsOf(granted: string | null): Said {
+  function rightsOf({ granted, without = [] }: Extract<AppAccount, { ok: true }>): Said {
     if (granted === null) return notTested(`${app.name} does not say what the account may do.`, 'not_told')
     const lacks = rightsLackingIn(open, granted)
+    if (!lacks && without.length > 0) return saidNo({ code: 'people_missing', message: `The service account works, but not in the name of ${without.map((one) => `"${one}"`).join(', ')}. ${app.name} has no such person or mailbox any more, or an administrator took them out.` })
     return lacks ? saidNo({ code: 'rights_missing', message: `The account works, but it lacks rights that the connection allows: ${lacks.rights.map(({ right }) => right).join(', ')}. An administrator of ${lacks.system} gives them here: ${lacks.page}` }) : saidYes('It may do everything that the connection allows.')
   }
 }

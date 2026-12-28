@@ -11,8 +11,8 @@ import { type AnswerSource, signOf, type Sources } from './sources.ts'
 /** What the agent does beside writing, for the person who waits. `key`: of the call. The same thing again is told once. */
 export type LiveEvent =
   | { type: 'tool.began'; key: string; tool: UsedTool; title: string }
-  /** `id`: the number of the observation or of the attempt, with which the conversation lists it. Null: there is none. `ms`: without the time for which it waited for a person. */
-  | { type: 'tool.ended'; key: string; tool: UsedTool; title: string; state: 'done' | 'not_done' | 'unknown'; id: string | null; ms: number }
+  /** `id`: the number of the observation or of the attempt, with which the conversation lists it. Null: there is none. `ms`: without the time for which it waited for a person. `ofTables`: it has answered a question about tables. */
+  | { type: 'tool.ended'; key: string; tool: UsedTool; title: string; state: 'done' | 'not_done' | 'unknown'; id: string | null; ms: number; ofTables?: true }
   /** The call waits until a person has approved it, or no longer. */
   | { type: 'approval'; key: string; id: string; tool: UsedTool; title: string; state: 'open' | 'over' }
   /** The answer waits until a person has answered a question, or no longer. */
@@ -65,7 +65,7 @@ export class LiveAnswer implements ModelWatch {
     private readonly parts: {
       reader: AnswerReader
       content: ContentChecks
-      scope: Pick<RunScope, 'areaId' | 'caseId'>
+      scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>
       sources: Sources
       /** What the agent has said before in this answer, before it used its tools. */
       before: string
@@ -142,16 +142,16 @@ export class LiveAnswer implements ModelWatch {
   }
 
   private async look(): Promise<void> {
-    const { reader, content, scope: { areaId, caseId }, sources, before } = this.parts
+    const { reader, content, scope: { areaId, caseId, runId }, sources, before } = this.parts
     const { text: read, sources: named } = sources.readBeginning(before + this.raw.trimStart())
-    const to = content.settledTo ? await content.settledTo(areaId, read) : null
+    const to = content.settledTo ? await content.settledTo({ areaId, caseId, about: { run: runId } }, read) : null
     if (to === null) {
       this.isHeld = true
       return
     }
     // what is settled stays so
     if (to <= Math.max(this.settled, this.earlier)) return
-    const { value, verdict } = await content.check({ areaId, caseId, place: 'to_system', value: read.slice(0, to), forPerson: true, isBeginning: true })
+    const { value, verdict } = await content.check({ areaId, caseId, place: 'to_system', value: read.slice(0, to), forPerson: true, isBeginning: true, about: { run: runId } })
     if (verdict !== 'pass') {
       // the model hears of it at the end, and writes another answer
       this.isHeld = true

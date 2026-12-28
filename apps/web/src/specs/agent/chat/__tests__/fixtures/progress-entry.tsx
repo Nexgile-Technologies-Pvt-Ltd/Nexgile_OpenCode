@@ -15,14 +15,20 @@ const nothing = () => {}
 const base: ChatState = { chats: [], chatId: 'chat', messages: [], opening: false, busy: false, draft: '', skill: null, problem: null, references: [], files: [], notices: [], testsWrite: null }
 
 let show: (messages: AgentChatMessage[], steps: Record<string, AgentChatStep[]>) => void = nothing
+/** As a chat of the list that the person opens: first read, then there with all its messages. */
+let openChat: (messages: AgentChatMessage[]) => void = nothing
 
 function Page() {
-  const [chat, setChat] = useState<{ messages: AgentChatMessage[]; steps: Record<string, AgentChatStep[]> }>({ messages: [], steps: {} })
+  const [chat, setChat] = useState<{ messages: AgentChatMessage[]; steps: Record<string, AgentChatStep[]>; opening?: boolean }>({ messages: [], steps: {} })
   show = (messages, steps) => flushSync(() => setChat({ messages, steps }))
+  openChat = (messages) => {
+    flushSync(() => setChat({ messages: [], steps: {}, opening: true }))
+    flushSync(() => setChat({ messages, steps: {} }))
+  }
   return (
     <div id="box" style={{ height: 500, width: 340, overflowY: 'auto', font: '14px/20px sans-serif' }}>
       <AskAgentView
-        state={{ ...base, messages: chat.messages }}
+        state={{ ...base, messages: chat.messages, opening: chat.opening === true }}
         place={{ orgSlug: 'acme', projectKey: 'SHOP' }}
         locale="en"
         confirmingDelete={null}
@@ -40,4 +46,7 @@ function Page() {
 }
 
 createRoot(document.getElementById('root')!).render(<Page />)
-Object.assign(window, { show: (messages: AgentChatMessage[], steps: Record<string, AgentChatStep[]>) => show(messages, steps) })
+Object.assign(window, {
+  show: (messages: AgentChatMessage[], steps: Record<string, AgentChatStep[]>) => show(messages, steps),
+  openChat: (messages: AgentChatMessage[]) => openChat(messages),
+})

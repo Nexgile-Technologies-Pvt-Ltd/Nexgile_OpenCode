@@ -343,6 +343,40 @@ describe.skipIf(fixture.isMissing)('the page bar', () => {
       await page.waitForTimeout(100)
       expect(await entries.count()).toBe(0)
       expect(await ran(page)).toEqual(['link'])
+      // also when what was chosen is what leads to the page with the next one
+      await show(page, { leadsOn: true })
+      for (const entry of ['next', 'history']) {
+        await openMenu(page)
+        await entries.locator(`[data-bar-entry="${entry}"]`).click()
+        await page.waitForTimeout(300)
+        expect([entry, await entries.count()]).toEqual([entry, 0])
+      }
+      expect(await page.evaluate(() => window.location.pathname)).toBe('/history')
+    })
+  }, 60_000)
+
+  test('the name of the page arrives while the menu is open: the menu stays, and the keys go on in it', async () => {
+    await open(async page => {
+      const entries = page.locator('[data-page-bar-entries]')
+      const isNamed = () => page.evaluate(() => document.activeElement?.hasAttribute('data-names-page') ?? false)
+      await show(page, { namedInText: true })
+      expect(await isNamed()).toBe(true)
+      await openMenu(page)
+      for (const next of [{ name: 2 }, { name: 3, bar: 2 }, { bar: 3 }, { name: 4 }]) {
+        await show(page, next)
+        await page.waitForTimeout(100)
+        expect(await entries.count()).toBe(1)
+        await press(page, 'Home')
+        expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.barEntry)).toBe('history')
+      }
+      // a press on the name closes it, and an entry that leads on gives the focus to the name of the next page
+      await page.locator('[data-names-page]').click()
+      await entries.waitFor({ state: 'detached' })
+      await openMenu(page)
+      await entries.locator('[data-bar-entry="history"]').click()
+      await entries.waitFor({ state: 'detached' })
+      await page.waitForTimeout(100)
+      expect(await isNamed()).toBe(true)
     })
   }, 60_000)
 

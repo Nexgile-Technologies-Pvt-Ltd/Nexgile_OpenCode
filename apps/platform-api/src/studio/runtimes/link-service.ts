@@ -8,9 +8,11 @@
  * - **Every other request is signed** (`signedIn`): the key is looked up by the Runtime's id, the signature is checked, and the word in it
  *   is written down, so that the same request is refused the second time. Only then is a body read.
  * - **A question** (`ask`) stays open until there is something new: an order, an order that was stopped, something that a person said to a
- *   try, another list of releases, or other rules of the units. Each look reads the key again, so a key that is taken back ends a question that is open.
+ *   try, another list of releases, other rules of the units, or a new version of the organisation's content rules. Each look reads the key again, so a key that is taken back ends a question that is open.
  * - **Numbers** take the place of those of the same day, so a Runtime that was away for days sends all of them, as often as it likes. Those of
  *   each agent too, and the list of an area's agents takes the place of the one before (agents.ts).
+ * - **A test out of a real case** (`cases`, QUA-3) becomes a proposal for the project of its package, where a person takes it over
+ *   (../case-tests). The same one can come again.
  *
  * - **The test Runtime of ours** (ours.ts, STU-10) hears in the same way of the drafts that other organisations try in it, and answers them.
  *
@@ -20,7 +22,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_TAKEN_AS, StudioLinkOrder, studioLinkSignedText, takesOrder,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type TryProgress,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseTaken, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -32,11 +34,14 @@ import type { Logger } from '../../observability/logger.ts'
 import { hashOfCode } from '../../signed-link/pairing.ts'
 import { isPublicKey, problemOf, signedBy } from '../../signed-link/signatures.ts'
 import { LinkSignals } from '../../signed-link/signals.ts'
+import { keepCase, titleOf } from '../case-tests/service.ts'
 import { readFiles } from '../projects/store.ts'
+import type { ContentRulesForRuntimes } from '../content-rules/for-runtimes.ts'
 import { packageReading } from '../reading/index.ts'
 import type { PackagePlaces } from '../reading/places.ts'
 import { isKept } from '../tries/files.ts'
 import { isFileOfTry } from '../tries/service.ts'
+import { goingOn, storeRoundProgress } from '../rounds/told.ts'
 import { endTry, saidTo, storeProgress } from '../tries/told.ts'
 import { NO_RULES, type RulesForRuntimes } from '../units/for-runtimes.ts'
 import { storeAgentDays, storeAgents } from './agents.ts'
@@ -81,6 +86,10 @@ export interface StudioLinkDeps {
   releases?: ReleaseList
   /** What the units of the organisation say. Left out: nobody says anything. */
   rules?: RulesForRuntimes
+  /** The versions of the organisation's content rules. Left out: there are none. */
+  contentRules?: ContentRulesForRuntimes
+  /** Whether the organisation takes tests out of real cases (`studio.gaps.qua`). Left out: none does. */
+  takesCases?(orgId: string): boolean
   /** What becomes of the answers to each kind of order. Those of a kind that is left out are stored as they came. */
   keepers: OrderKeepers
   metrics?: { asked(result: 'news' | 'nothing'): void; refused(reason: string): void; answered(kind: string, result: string): void }
@@ -244,7 +253,7 @@ export class StudioLinkService {
         woken.cancel()
         throw err
       })
-      const isNew = news.orders.length + news.stopped.length + (news.said?.length ?? 0) > 0 || news.releases !== null || news.rules !== undefined
+      const isNew = news.orders.length + news.stopped.length + (news.said?.length ?? 0) > 0 || news.releases !== null || news.rules !== undefined || news.contentRules !== undefined
       if (isNew || signal.aborted || this.signals.isClosed || performance.now() >= until) {
         woken.cancel()
         this.deps.metrics?.asked(isNew ? 'news' : 'nothing')
@@ -288,8 +297,8 @@ export class StudioLinkService {
                 select id::text from unnest(${textArray(ask.busy)}::uuid[]) as id
                 where not exists (select 1 from studio_runtime_orders o where o.org_id = ${tx.orgId} and o.runtime_id = ${me.runtimeId} and o.id = id.id and o.state = 'taken')`
         // the first programs do not say what they have heard, and would be told the same again and again
-        const rules = await this.newRules(tx, me, ask)
-        return { orders: await this.take(tx, me, ask), stopped: stopped.map(({ id }) => id), ...(ask.heard && { said: await saidTo(this.deps, tx, me.runtimeId, ask) }), releases: await this.newList(tx, me, ask), ...(rules && { rules }) }
+        const [rules, contentRules] = [await this.newRules(tx, me, ask), await this.deps.contentRules?.news(tx, ask)]
+        return { orders: await this.take(tx, me, ask), stopped: stopped.map(({ id }) => id), ...(ask.heard && { said: await saidTo(this.deps, tx, me.runtimeId, ask) }), releases: await this.newList(tx, me, ask), ...(rules && { rules }), ...(contentRules !== undefined && { contentRules }) }
       },
       { name: 'studio.link.look' },
     )
@@ -316,7 +325,9 @@ export class StudioLinkService {
 
   private async readable(tx: OrgTx, row: { id: string; order: Uint8Array }): Promise<StudioLinkOrder> {
     const text = new TextDecoder().decode(await this.deps.decryptForOrg(tx, { label: ORDER_LABEL, id: row.id }, unpackEncrypted(new Uint8Array(row.order))))
-    return StudioLinkOrder.parse(JSON.parse(text))
+    const order = StudioLinkOrder.parse(JSON.parse(text))
+    // a program that had it before has done a part of it, perhaps
+    return order.do === 'simulate' ? goingOn(this.deps, tx, order) : order
   }
 
   // ── what other organisations try in the test Runtime of ours ───────────────
@@ -424,6 +435,23 @@ export class StudioLinkService {
     return leftOut > 0 ? { leftOut } : {}
   }
 
+  /** A test out of a real case, as a proposal for the project of its package. */
+  async cases(me: SignedIn, sent: StudioLinkCase): Promise<StudioLinkCaseTaken> {
+    const { auditSink: audit, db, logger, now, places, takesCases } = this.deps
+    if (!takesCases?.(me.orgId)) throw new ApiError('feature_disabled', 'Studio takes no tests out of real cases for now.', { details: { flag: 'studio.gaps.qua' } })
+    const title = await places.hold({ orgId: me.orgId, userId: null }, () => titleOf(sent))
+    const problem = await db.withOrg(
+      me.orgId,
+      async (tx) => {
+        await this.requireKey(tx, me)
+        return keepCase({ audit, now }, tx, me.runtimeId, sent, title)
+      },
+      { name: 'studio.link.cases' },
+    )
+    logger.info('A Runtime sent a test out of a real case', { event: 'studio.link.case', org_id: me.orgId, runtime_id: me.runtimeId, result: problem ?? 'kept' })
+    return { problem }
+  }
+
   // ── orders and releases ────────────────────────────────────────────────────
 
   /** The draft that an order is about, as an archive without a signature. 404 when nobody waits for the order any more, and when it is about none. */
@@ -461,9 +489,24 @@ export class StudioLinkService {
     return file
   }
 
-  /** How far a try is. Of an order that nobody waits for any more, nothing is kept, and the Runtime hears of it with its next question. */
-  async progress(me: SignedIn, orderId: string, progress: TryProgress): Promise<void> {
-    await this.withOrderOf(me, orderId, 'studio.link.progress', (tx, runtimeId) => storeProgress(this.deps, tx, runtimeId, orderId, progress, new Date(this.deps.now())))
+  /** A signed version of the organisation's content rules. Every Runtime of the organisation may take it. */
+  async contentRules(me: SignedIn, digest: string): Promise<Uint8Array> {
+    const file = await this.deps.db.withOrg(
+      me.orgId,
+      async (tx) => {
+        await this.requireKey(tx, me)
+        return (await this.deps.contentRules?.file(tx, digest)) ?? null
+      },
+      { name: 'studio.link.content_rules' },
+    )
+    if (!file) throw new ApiError('not_found', 'There is no such version of the rules.')
+    return file
+  }
+
+  /** How far a try or a round is. Of an order that nobody waits for any more, nothing is kept, and the Runtime hears of it with its next question. */
+  async progress(me: SignedIn, orderId: string, progress: OrderProgress): Promise<void> {
+    await this.withOrderOf(me, orderId, 'studio.link.progress', (tx, runtimeId) =>
+      'talks' in progress ? storeRoundProgress(this.deps, tx, runtimeId, orderId, progress) : storeProgress(this.deps, tx, runtimeId, orderId, progress, new Date(this.deps.now())))
   }
 
   /** What came of an order. A second answer changes nothing, and neither does one for an order that was stopped. */

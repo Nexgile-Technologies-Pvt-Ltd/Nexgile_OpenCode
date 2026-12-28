@@ -22,6 +22,8 @@ interface Outcome {
   /** The open point that asks about it, while it waits for somebody. */
   point: number | null
   hasPoint: boolean
+  /** The last words as they were read, and all of them; null when nobody asked for texts. */
+  text: string | null
   versions: StoredVersion[] | null
 }
 
@@ -30,7 +32,7 @@ const outcomesOf = (tx: OrgTx, projectId: string, keys: readonly string[], versi
   const wanted = tx.fragment`any(${`{${[...new Set(keys)].join(',')}}`}::text[])`
   return tx.named('specs.rule_verdicts.outcomes')<Outcome>`
     select v.run_id as "runId", v.wording_key as "wordingKey", v.before_key as "beforeKey", v.code_key as "codeKey", v.state, v.reason, v.checked_at as "checkedAt", v.commit_sha as commit, s.id is not null as suggested, p.number as point, v.point_id is not null as "hasPoint",
-      case when ${versions} then v.versions end as versions
+      case when ${versions} then v.rule_text end as text, case when ${versions} then v.versions end as versions
     from rule_verdicts v left join spec_suggestions s on s.org_id = v.org_id and s.id = v.suggestion_id and s.status in ('pending', 'outdated')
       left join open_points p on p.org_id = v.org_id and p.id = v.point_id and p.state in ('proposed', 'open')
     where v.org_id = ${tx.orgId} and v.project_id = ${projectId} and (v.wording_key = ${wanted} or v.before_key = ${wanted}) and (v.checked_at is not null or v.state in ('person', 'decided', 'skipped'))
@@ -57,10 +59,12 @@ async function marked(tx: OrgTx, projectId: string, documentIds: readonly string
 export async function codeChecksOf(tx: OrgTx, projectId: string, documentId: string): Promise<Map<string, RuleCodeCheck>> {
   return new Map(
     (await marked(tx, projectId, [documentId], true)).flatMap(({ rule, last }): Array<[string, RuleCodeCheck]> => {
-      // of the texts that it had, the one that stands in the document
-      const read = last?.row.versions!.findLast((v) => v.verdict !== null && wordingKey(v.text) === rule.textKey)
-      if (!last || !read) return []
+      if (!last) return []
       const { row } = last
+      // of the texts that it had, the one that stands in the document, in the words that were read: a word can have been exchanged since (OLD-6)
+      const had = wordingKey(row.wordingKey === rule.textKey ? row.text! : row.versions![0]!.text)
+      const read = row.versions!.findLast((v) => v.verdict !== null && wordingKey(v.text) === had)
+      if (!read) return []
       const suggested = row.suggested && row.wordingKey !== rule.textKey
       const chosen = row.state === 'decided' && last.isSame && (suggested || row.wordingKey === rule.textKey)
       return [[rule.id, { verdict: read.verdict!, says: read.says, why: read.why, at: read.at ?? row.checkedAt!.toISOString(), commit: row.commit, codeChanged: !last.isSame, suggested, chosen, point: row.point }]]
@@ -70,7 +74,7 @@ export async function codeChecksOf(tx: OrgTx, projectId: string, documentId: str
 
 /** The rules in the text of some features by what came of their check. */
 export interface CodeCheckCounts {
-  /** Those with lines of code: the others cannot be checked. */
+  /** Those with lines of code: the others cannot be checked (`noCode`). */
   withCode: number
   /** The code bears them out; of them those that an agent wrote again, and those whose new words nobody accepted yet. */
   agree: number
@@ -85,28 +89,48 @@ export interface CodeCheckCounts {
   hidden: number
   /** Nobody checked them as they are, with their code of now. */
   left: number
+  /** Those without lines of code, which are in no other number here. */
+  noCode: number
 }
 
+/** `agrees`: the code bears the rule out. `decided`: a person said something. `waits`: for a person. `hidden`: agents may not read its code. */
+export type CodeCheckStand = 'agrees' | 'decided' | 'waits' | 'hidden' | 'not_checked'
+
+/** Null for a rule without lines of code. */
+function standOf({ rule, hasCode, last }: Marked): CodeCheckStand | null {
+  if (!hasCode) return null
+  const row = last?.isSame ? last.row : null
+  // somebody turned the new words down: that was a decision
+  if (row?.state === 'agrees') return row.wordingKey === rule.textKey || row.suggested ? 'agrees' : 'decided'
+  if (row?.state === 'decided') return 'decided'
+  if (row?.state === 'person') return row.hasPoint && row.point === null ? 'decided' : 'waits'
+  return row?.state === 'skipped' && (row.reason === 'hidden' || row.reason === 'no_access') ? 'hidden' : 'not_checked'
+}
+
+/** The rules in the text of some features with their code, and what came of their check (OLD-7). */
+export async function checkedRules(tx: OrgTx, projectId: string, documentIds: readonly string[]): Promise<Array<{ rule: RuleWithCode; checked: CodeCheckStand | null }>> {
+  return (await marked(tx, projectId, documentIds, false)).map((m) => ({ rule: m.rule, checked: standOf(m) }))
+}
+
+const COUNTED = { decided: 'decided', hidden: 'hidden', not_checked: 'left' } as const satisfies Partial<Record<CodeCheckStand, keyof CodeCheckCounts>>
+
 export async function countChecked(tx: OrgTx, projectId: string, documentIds: readonly string[]): Promise<CodeCheckCounts> {
-  const n: CodeCheckCounts = { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0 }
+  const n: CodeCheckCounts = { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 0 }
   const waiting: Outcome[] = []
-  for (const { rule, hasCode, last } of await marked(tx, projectId, documentIds, false)) {
-    if (!hasCode) continue
+  for (const m of await marked(tx, projectId, documentIds, false)) {
+    const stand = standOf(m)
+    if (stand === null) {
+      n.noCode++
+      continue
+    }
     n.withCode++
-    const row = last?.isSame ? last.row : null
-    if (row?.state === 'agrees') {
-      const isIn = row.wordingKey === rule.textKey
-      // somebody turned the new words down: that was a decision
-      if (!isIn && !row.suggested) n.decided++
-      else {
-        n.agree++
-        if (row.wordingKey !== row.beforeKey) n.again++
-        if (!isIn) n.toAccept++
-      }
-    } else if (row?.state === 'decided' || (row?.state === 'person' && row.hasPoint && row.point === null)) n.decided++
-    else if (row?.state === 'person') waiting.push(row)
-    else if (row?.state === 'skipped' && (row.reason === 'hidden' || row.reason === 'no_access')) n.hidden++
-    else n.left++
+    if (stand === 'waits') waiting.push(m.last!.row)
+    else if (stand === 'agrees') {
+      const { row } = m.last!
+      n.agree++
+      if (row.wordingKey !== row.beforeKey) n.again++
+      if (row.wordingKey !== m.rule.textKey) n.toAccept++
+    } else n[COUNTED[stand]]++
   }
   const last = (runId: string) => Math.max(...waiting.filter((o) => o.runId === runId).map((o) => o.checkedAt?.getTime() ?? 0))
   const personIn = [...Map.groupBy(waiting, (o) => o.runId)].map(([runId, rows]) => ({ runId, rules: rows.length })).toSorted((a, b) => last(b.runId) - last(a.runId))

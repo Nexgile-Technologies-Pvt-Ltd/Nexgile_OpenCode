@@ -312,7 +312,7 @@ describe('the page Channels', () => {
     const own = await seenThere(program, { name: 'ada.a', person: ada.id })
     await seenThere(program, { name: 'Somebody' })
     const mine = await call(program, ada, 'GET', `${AREA}/my-channel-links`)
-    expect([mine.status, mine.body]).toEqual([200, { channels: [{ channel: 'chat', title: 'Made-up chat' }], links: [{ id: own, channel: 'chat', channelTitle: 'Made-up chat', name: 'ada.a', linkedAt: expect.any(String), lastAt: expect.any(String) }] }])
+    expect([mine.status, mine.body]).toEqual([200, { timeZone: 'Europe/Berlin', channels: [{ channel: 'chat', title: 'Made-up chat' }], links: [{ id: own, channel: 'chat', channelTitle: 'Made-up chat', name: 'ada.a', linkedAt: expect.any(String), lastAt: expect.any(String) }] }])
     expect((await call(program, ada, 'DELETE', `${AREA}/my-channel-links/${own}`)).status).toBe(204)
     expect((await call(program, ada, 'GET', `${AREA}/my-channel-links`)).body.links).toEqual([])
   })
@@ -365,7 +365,7 @@ test('nothing that somebody wrote, and no secret of a link, stands in the log or
   const lines = JSON.stringify(t.lines)
   for (const secret of ['Donaudampfschifffahrt', link, 'made-up secret']) expect(lines).not.toContain(secret)
   const tables = (await t.owner`select tablename as name from pg_tables where schemaname = 'public' and tablename like 'channel%'`) as Array<{ name: string }>
-  expect(tables).toHaveLength(7)
+  expect(tables).toHaveLength(8)
   for (const { name } of tables) expect(JSON.stringify(await t.owner.unsafe(`select to_jsonb(x)::text as row from ${name} x`))).not.toMatch(new RegExp(`Donaudampfschifffahrt|${link}`))
 })
 

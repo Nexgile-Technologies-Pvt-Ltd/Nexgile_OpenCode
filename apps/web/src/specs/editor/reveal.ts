@@ -71,6 +71,20 @@ export function keepInSight(editor: RevealEditor & Pick<Editor, 'isDestroyed'>, 
   for (const act of ACTS) page.addEventListener(act, stop, true)
 }
 
+/** Brings what stands at a place into the middle of the view: the block that begins there, else what stands around the place. One that is high begins at its top. */
+export function showPlace(view: Editor['view'], pos: number, behavior: ScrollBehavior = 'auto'): void {
+  try {
+    const block = view.nodeDOM(pos)
+    const at = block?.nodeType === 1 ? block : view.domAtPos(pos).node
+    const element = (at.nodeType === 1 ? at : at.parentElement) as HTMLElement | null
+    if (!element) return
+    const isHigh = element.getBoundingClientRect().height > (view.dom.ownerDocument.defaultView?.innerHeight ?? 0) / 2
+    element.scrollIntoView({ block: isHigh ? 'start' : 'center', behavior })
+  } catch {
+    // a position the view has not drawn, or a page without a layout
+  }
+}
+
 function selectOnPage(view: Editor['view'], from: number, to: number): void {
   try {
     const start = view.domAtPos(from)

@@ -10,8 +10,8 @@
 import { LoadingRows } from '../shell/LoadingState'
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, Braces, Building2, Check, Info, Minus, Plus, ScrollText, Server, Store, UsersRound, type LucideIcon } from 'lucide-react'
-import { roleAllows, type StudioAction, type StudioHome, type StudioUnit } from '@nexgile/platform-client'
+import { Bot, Braces, Building2, Check, Info, Minus, Plus, ScrollText, Server, ShieldCheck, Sparkles, Store, UsersRound, type LucideIcon } from 'lucide-react'
+import { memberAllows, roleAllows, type StudioAction, type StudioHome, type StudioUnit } from '@nexgile/platform-client'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../pages/page-parts'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { settingsPath } from '../settings/registry'
@@ -29,7 +29,8 @@ import { Problem } from './changes/parts'
 import { DeletedProjects } from './project/DeletedProjects'
 import { NewProjectDialog } from './project/NewProjectDialog'
 import { ProjectList } from './project/ProjectList'
-import { studioAccessPath, studioAgentsPath, studioProgramsPath, studioRuntimesPath, studioSearchPath, studioStartPath, studioStorePath, studioTextsPath, studioUnitsPath } from './paths'
+import { SkillsWaiting } from './skills/SkillsWaiting'
+import { studioAccessPath, studioAgentsPath, studioContentRulesPath, studioProgramsPath, studioRuntimesPath, studioSearchPath, studioSkillsPath, studioStartPath, studioStorePath, studioTextsPath, studioUnitsPath } from './paths'
 import { StudioHomeStore, type StudioClient, type StudioHomeSnapshot } from './home-store'
 import { studioProblem } from './studio-errors'
 import { useUnits } from './units/Belongs'
@@ -44,6 +45,7 @@ const RIGHTS = Object.entries({
   'studio.entry.approve': 'studio.home.rights.approveEntry',
   'studio.release.approve': 'studio.home.rights.approveRelease',
   'studio.runtime.manage': 'studio.home.rights.manageRuntime',
+  'studio.skill.approve': 'studio.home.rights.approveSkill',
   'studio.store.approve': 'studio.home.rights.approveStore',
   'studio.git.manage': 'studio.home.rights.manageGit',
 } satisfies Record<StudioAction, string>) as [StudioAction, string][]
@@ -55,6 +57,8 @@ export interface StudioHomeViewProps {
   mayInvite: boolean
   /** Whether the person may say who sees new projects, and make groups (ORG-1). */
   mayShare?: boolean
+  /** Whether there are content rules for the whole organisation (SAF-1). */
+  hasContentRules?: boolean
   /** Whether programs may use Studio with a token (OPN-1). */
   hasPrograms?: boolean
   /** Whether a project can begin with a file (FLW-8). */
@@ -68,17 +72,21 @@ export interface StudioHomeViewProps {
   units?: readonly StudioUnit[] | undefined
   unitId?: UnitId
   onUnit?(unitId: UnitId): void
+  /** The library of skills stands where the shared texts were. */
+  hasSkills?: boolean
+  /** Above the projects: skills that wait for whoever may approve them. */
+  skills?: ReactNode
   /** Below the projects: those that somebody deleted, for whoever may bring one back. */
   deleted?: ReactNode
 }
 
-function Rights({ home }: { home: StudioHome }) {
+function Rights({ home, hasSkills }: { home: StudioHome; hasSkills: boolean }) {
   const { t } = useTranslation()
   return (
     <section aria-labelledby="studio-rights-heading" className="rounded-xl border border-border bg-raised p-4 shadow-lift-1 sm:p-5" data-studio-rights="">
       <h2 id="studio-rights-heading" className="text-label-lg font-semibold">{t('studio.home.rights.title')}</h2>
       <ul className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
-        {RIGHTS.map(([action, key]) => {
+        {RIGHTS.filter(([action]) => action !== 'studio.skill.approve' || hasSkills).map(([action, key]) => {
           const has = home.actions.includes(action)
           const Icon = has ? Check : Minus
           return (
@@ -123,7 +131,7 @@ function WayTo({ href, icon: Icon, name, children }: { href: string; icon: Lucid
   )
 }
 
-export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false, hasPrograms = false, canTakeIn = false, onRetry, onNew, search, onSearch, units, unitId = null, onUnit, deleted }: StudioHomeViewProps) {
+export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false, hasContentRules = false, hasPrograms = false, hasSkills = false, canTakeIn = false, skills, onRetry, onNew, search, onSearch, units, unitId = null, onUnit, deleted }: StudioHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { home, projects, error, reading } = snapshot
@@ -142,8 +150,9 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false,
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3 lg:max-w-[50%] lg:justify-end">
           <WayTo href={studioStorePath(orgSlug)} icon={Store} name="store">{t('studio.home.store')}</WayTo>
           <WayTo href={studioAgentsPath(orgSlug)} icon={Bot} name="agents">{t('studio.home.agents')}</WayTo>
-          <WayTo href={studioTextsPath(orgSlug)} icon={ScrollText} name="texts">{t('studio.texts.title')}</WayTo>
+          {hasSkills ? <WayTo href={studioSkillsPath(orgSlug)} icon={Sparkles} name="skills">{t('studio.skills.title')}</WayTo> : <WayTo href={studioTextsPath(orgSlug)} icon={ScrollText} name="texts">{t('studio.texts.title')}</WayTo>}
           <WayTo href={studioRuntimesPath(orgSlug)} icon={Server} name="runtimes">{t('studio.home.runtimes')}</WayTo>
+          {hasContentRules && <WayTo href={studioContentRulesPath(orgSlug)} icon={ShieldCheck} name="content-rules">{t('studio.contentRules.pageTitle')}</WayTo>}
           {hasPrograms && <WayTo href={studioProgramsPath(orgSlug)} icon={Braces} name="programs">{t('studio.home.programs')}</WayTo>}
           {units && <WayTo href={studioUnitsPath(orgSlug)} icon={Building2} name="units">{t('studio.unit.title')}</WayTo>}
           {mayShare && <WayTo href={studioAccessPath(orgSlug)} icon={UsersRound} name="access">{t('studio.access.org.title')}</WayTo>}
@@ -159,6 +168,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false,
       {!home && error === null && <LoadingRows label={t('studio.home.loading')} />}
       {home && (
         <>
+          {skills}
           {projects.length > 0 ? (
             <section aria-labelledby="studio-projects-heading" className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-raised p-4 shadow-lift-1 sm:p-5">
               <h2 id="studio-projects-heading" className="text-label-lg font-semibold">{t('studio.projects.heading')}</h2>
@@ -180,7 +190,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false,
           )}
           {mayCreate && deleted}
           <ApprovalNote home={home} orgSlug={orgSlug} mayInvite={mayInvite} />
-          <Rights home={home} />
+          <Rights home={home} hasSkills={hasSkills} />
         </>
       )}
     </div>
@@ -204,7 +214,10 @@ export default function StudioHomePage({ client = platform }: { client?: StudioC
   usePeriodicRefresh(() => void store.look(), LOOK_MS)
   const hasAccess = useGap('org', org.orgId) && !org.personal
   const hasPrograms = useGap('opn', org.orgId)
+  // one person alone has nobody who could approve a version
+  const hasContentRules = useGap('saf', org.orgId) && !org.personal
   const canTakeIn = useGap('flw', org.orgId)
+  const hasSkills = useGap('lib', org.orgId)
   const query = new URLSearchParams(useShellSearch())
   const search = query.get('search')?.slice(0, 200) ?? ''
   const unitId = query.get('unit')
@@ -213,8 +226,9 @@ export default function StudioHomePage({ client = platform }: { client?: StudioC
   return (
     <>
       <StudioHomeView
-        snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} mayShare={hasAccess && roleAllows(org.role, 'studio.people.manage')} hasPrograms={hasPrograms} canTakeIn={canTakeIn} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words, unitId), { replace: true })}
+        snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} mayShare={hasAccess && roleAllows(org.role, 'studio.people.manage')} hasContentRules={hasContentRules} hasPrograms={hasPrograms} hasSkills={hasSkills} canTakeIn={canTakeIn} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words, unitId), { replace: true })}
         units={units} unitId={unitId} onUnit={(id) => navigateShell(studioSearchPath(org.slug, search, id), { replace: true })}
+        skills={hasSkills && memberAllows(org, 'studio.skill.approve') && <SkillsWaiting client={client} orgId={org.orgId} orgSlug={org.slug} />}
         deleted={<DeletedProjects client={client} orgId={org.orgId} orgSlug={org.slug} />}
       />
       {isMaking && <NewProjectDialog client={client} orgId={org.orgId} orgSlug={org.slug} onClose={() => setIsMaking(false)} />}

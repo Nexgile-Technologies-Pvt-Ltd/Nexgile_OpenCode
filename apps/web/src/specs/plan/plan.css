@@ -83,10 +83,11 @@
 .build-who { display: grid; gap: .5rem; }
 .build-who label { position: relative; display: flex; align-items: center; gap: .75rem; padding: .625rem .875rem; border: 1px solid color-mix(in srgb, var(--border-control) 45%, var(--border)); border-radius: .75rem; cursor: pointer; }
 .build-who label:hover { border-color: var(--border-control); }
-.build-who svg { flex: none; color: var(--text-secondary); }
+.build-who svg { flex: none; color: var(--sign, var(--text-secondary)); }
 .build-who input, .build-limit input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 .build-who label:has(:checked), .build-limit label:has(:checked) { border-color: var(--product-specs); background: var(--product-specs-tint); box-shadow: inset 0 0 0 1px var(--product-specs); }
-.build-who label:has(:checked) svg { color: var(--product-specs); }
+/* on the label, and not `:has(…) svg`: see shell/__tests__/has-selectors.test.ts */
+.build-who label:has(:checked) { --sign: var(--product-specs); }
 .build-who label:has(:focus-visible), .build-limit label:has(:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .build-limit legend, .build-field > label { margin-bottom: .5rem; font-size: var(--fs-label); font-weight: 600; line-height: 1.375rem; }
 .build-limit > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr)); gap: .5rem; }
@@ -113,7 +114,7 @@
 .plan-side .tickets-types > div { gap: .75rem; padding-block: .5rem; }
 .tickets-types dt { flex: none; }
 .tickets-types dd { min-width: 0; flex: 0 1 11rem; }
-.tickets-types select { width: 100%; min-height: 2.25rem; padding: .25rem .5rem; border: 1px solid var(--border-control); border-radius: .5rem; background: var(--surface-raised); font-size: var(--fs-label); font-weight: 600; line-height: 1.375rem; text-overflow: ellipsis; }
+.tickets-types select { width: 100%; min-height: var(--control, 2.25rem); padding: .25rem .5rem; border: 1px solid var(--border-control); border-radius: .5rem; background: var(--surface-raised); font-size: var(--fs-label); font-weight: 600; line-height: 1.375rem; text-overflow: ellipsis; }
 .tickets-types select:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -1px; }
 .tickets summary { cursor: pointer; font-size: var(--fs-label); font-weight: 500; line-height: 1.375rem; }
 .tickets-sample { display: grid; gap: .375rem; margin-top: .625rem; padding: .875rem 1rem; border: 1px solid var(--border-control); border-radius: .75rem; overflow-wrap: anywhere; }
@@ -129,9 +130,9 @@
 .tickets-option > label > span { min-width: 0; flex: 1; }
 .tickets-option small { display: block; }
 .tickets-option > label > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
-.tickets-option > label > svg { flex: none; color: transparent; }
+.tickets-option > label > svg { flex: none; color: var(--sign, transparent); }
 .tickets-option > label:has(:checked) { border-color: var(--product-specs); background: var(--product-specs-tint); box-shadow: inset 0 0 0 1px var(--product-specs); }
-.tickets-option > label:has(:checked) > svg { color: var(--product-specs); }
+.tickets-option > label:has(:checked) { --sign: var(--product-specs); }
 .tickets-option > label:has(:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 
 .plan-epics { display: grid; gap: .875rem; }

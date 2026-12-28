@@ -68,7 +68,7 @@ Never copied: specs, work items, feedback, members, repository connections, comm
 document starts with one version, "Copied from NC"), and knowledge files. You are the copy's only member, as its owner;
 add people as for any project. The copy isn't kept in step with the project it came from.
 
-Select **Copy project**. The new project opens when everything was copied. If a part can't be copied (for example
+Select **Copy project** on the project's page of specs (with the new screens on, behind the three dots of **Requirements**). The new project opens when everything was copied. If a part can't be copied (for example
 because the copy would pass a limit), the copy stops there: the dialog says which part and why, the parts before it are
 in the new project, and **Open** takes you to it. You can copy 10 projects an hour.
 
@@ -79,7 +79,8 @@ organisation's shared AI connection, with the organisation's own key. Until an o
 up, the **Agent** tab of a document and **Ask the agent** show a card that says so instead of the agent's controls.
 
 - **Owners and admins:** open a document of the project, then the **Agent** tab, and select **Set up**. Choose the
-  provider, enter its key and models, and select **Save**. The connection is shared with every workspace and becomes
+  provider, paste a key of your account with it, and select **Connect**; on the screens of before, enter a name and the
+  models too, and select **Save**. The connection is shared with every workspace and becomes
   the organisation's default; the card goes away and the agent is ready, on the same page. The organisation's **AI**
   settings page (`/o/<organisation>/settings/ai`) does the same and more ([organisation-ai.md](../cloud/organisation-ai.md)).
 - **Everyone else:** the card says that an organisation owner or admin sets it up, with a link to the AI settings page,
@@ -139,6 +140,8 @@ few places directly in the menu.
 - **Fold the menu** with the button in it: then it shows only the symbols, and the name when you point at one. It stays as you
   left it, in this browser. In a window under 1,280 pixels it folds by itself while the agent's panel is open.
 - **On a phone** the menu is behind the button with its name, at the top of the page.
+- **With the keyboard:** the first press of Tab on a page shows **Skip to main content**. Enter goes past the header and this menu, to the
+  page itself.
 - **The keys** work wherever you are not writing. Press `?` for the list of all keys. There you can switch the keys of one letter
   or sign off, for example when you speak to your computer.
 
@@ -196,13 +199,13 @@ All of this is on the new screens.
 
 With the new screens on, **Get started** at the lower end of the project's menu shows how far you are, for example "2 of 6", and
 opens the six steps beside the page (HLP-1). They stay there on every page of the project, until the first change is built or you
-close them. They are for people who may write in the whole project: a viewer, a commenter, a guest and somebody with a part of the
-project do not see them.
+close them. Whoever makes a project meets them at once. They are for people who may write in the whole project: a viewer, a commenter, a
+guest and somebody with a part of the project do not see them.
 
 | Step | It is ticked when | Where its button leads |
 | --- | --- | --- |
 | **Give it something to read** | | |
-| Add documents or a recording | the project has a file or a note that is being read or is ready | the button that chooses files, under [Knowledge](knowledge.md) |
+| Add documents ("or a recording", where the organisation takes [recordings](knowledge.md)) | the project has a file or a note that is being read or is ready | the button that chooses files, under [Knowledge](knowledge.md) |
 | Connect your code | a repository is connected. The step then says [how much of it is read](../cloud/connect-a-repository.md) | the choice of the repository in the project's settings. Whoever may not connect one reads who can |
 | **Build one change** | | |
 | Write a requirement | a spec has requirements or a bug report of its own, or approved ones | [**New change**](#say-what-you-want-to-build), with the cursor in "Say what you want to build". A spec that is begun opens, with a first sentence in the agent's box |
@@ -214,6 +217,9 @@ project do not see them.
   everybody within five seconds. A step that is undone, for example because the only file was deleted, opens again.
 - **Go on** stands beside the next step, which is the first one that is open. You may do the steps in another order.
 - **The first sentence in the agent's box** is yours to change. Nothing is sent before you press Send.
+- **The code and the agent's AI model belong to the organisation**, so two ways lead through its settings: **Connect GitHub or another Git
+  server**, and the AI connection. **Back to the project** above those pages leads back to the page you came from, also after the trip
+  to GitHub. It goes with the first page that is no setting.
 - **Close them** with the button in the corner or with `Escape`. They stay closed on every page until you open them again. That is
   kept for you and this project in this browser; your colleagues have their own.
 - **When there is little room,** the steps make place for the agent's panel in a window under 1,680 pixels, and for a side sheet as long as
@@ -225,8 +231,9 @@ project do not see them.
 
 ## The project's home
 
-A project opens on its home (ACC-3), which is also its **Specs** tab. Above the project's specs and its recent
-activity it shows these things.
+A project opens on its home (ACC-3), which is also its **Specs** tab. With the new screens on, the bar of the home greets
+you by the time of day, has **New change**, and leads whoever may add knowledge to it (**Add knowledge**, in the menu with
+the three dots). Above the project's specs and its recent activity the home shows these things.
 
 - **Get started** (ACC-4). With the new screens on, the [six steps](#get-started-in-six-steps) beside every page take its place.
   A checklist of the five steps that set a project up, in the order that works best. It shows
@@ -277,9 +284,9 @@ activity it shows these things.
   | Kind | What it lists |
   | --- | --- |
   | Approvals asked of you | Phases that someone asked you to review ([approvals](approvals.md)). You must still be able to approve them, the phase must still be the spec's current one, and you have not approved yet. An entry leaves when you approve, or when the phase is approved or reopened. |
-  | Suggestions to decide | Documents with suggestions by other people that you may accept or reject ([suggestions](suggestions.md)). This shows for editors and above. |
+  | Suggestions to decide | Documents with suggestions by other people, or by an agent that worked for you, that you may accept or reject ([suggestions](suggestions.md)). This shows for editors and above. |
   | Clauses of a contract to deliver | Clauses you answer for that are due within 14 days or overdue, and whose work is not done ([contracts](demands.md#contracts)). |
-  | New comments | Documents with open comment threads that you started, wrote in or were mentioned in, where someone else wrote after you last opened or wrote in the thread ([comments](comments.md)). The link opens the newest such thread. |
+  | New comments | Documents with open comment threads that you started, wrote in or were mentioned in, where someone else wrote after you last opened or wrote in the thread ([comments](comments.md)); and questions on the pages you look after that name nobody, until somebody answers. The link opens the newest such thread. |
   | Status proposals to review | Open proposals of **Check against code** ([agent jobs](agent-jobs.md)). The link opens the work items, where you accept or reject them. This shows for editors and above. |
   | Your blocked work items | Work items assigned to you with the status Blocked, with the reason given. |
   | Automation calls waiting for approval | Calls of **Run the agent with a prompt** automations that wait for a person ([automations](automations.md#calls-waiting-on-the-projects-home)), with the automation's name, the tool and "Test run" for a test's. The link opens the run, where you approve or reject. The person the automation runs as sees their runs' calls; Admins and Owners see every one. |
@@ -323,17 +330,22 @@ first five, and **Show all** opens the rest.
 The order is always the same, for everybody and for the agent:
 
 1. **Urgent, or its last day is over**: an urgent fix whose spec is owed; a blocked work item that has the priority Urgent or is
-   overdue; a clause of a contract or a set of questions whose last day is over; a call of an automation that is dropped
-   within a day.
+   overdue; a clause of a contract, a set of questions or an open point whose last day is over; a call of an automation that is
+   dropped within a day.
 2. **Somebody cannot go on without you**: an approval that you were asked for, a comment that asks you something, a blocked work item
    of yours, a call of an automation that waits, questions, rules to confirm, texts from restricted sources, a clause that is
-   due within 14 days, decisions of a meeting that somebody asked you to put into pages.
+   due within 14 days, an [open point](open-points.md) that you are to decide (who may only comment writes there what they know, and
+   it does not wait for them after that), decisions of a meeting that somebody asked you to put into pages.
 3. **Two things say something different**: a [difference](drift-checks.md#differences) that waits for you, and a comment in which the
    agent says what is wrong with a text.
-4. **A page that you look after is not finished** ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria without a test, a
-   source that changed, a design that is out of date, a page that is ready for approval; in this order.
+4. **Something of yours is not finished**: a chat in which the agent asked you something and goes on once you answered, for two
+   weeks and unless you archive it; then a page that you look after ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria
+   without a test, a source that changed, a design that is out of date, a page that is ready for approval; in this order. After
+   them an [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It
+   is not there while an agent works on it, when its steps go on by themselves, and once its rules are published.
 5. **Only a proposal**: suggestions of other people and of the agent, what **Check against code** proposes, and what
-   [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it,
+   [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it, the open
+   points that the agent added while it worked for you and nobody accepted or dismissed yet, as one line,
    and [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page.
 
 Of the same weight, the one that waits longest is first. Among those that say something different, the code against a document comes before
@@ -341,13 +353,14 @@ two documents, and those before a flag. What somebody hid on a page with **Not n
 
 | The button says | It leads to |
 | --- | --- |
-| **Decide** | the difference, the call of the automation in its run, or the texts that wait for your word |
-| **Answer** | the comment in its document, your questions, or the rules that you were asked about |
-| **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, or the proposal for a status |
+| **Decide** | the difference, the open point, the call of the automation in its run, or the texts that wait for your word |
+| **Answer** | the comment in its document, your questions, the rules that you were asked about, the questions of the agent in its chat, or an open point on which you may only comment |
+| **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, the open points that the agent added, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
 | **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, or a page whose source or requirements changed |
 | **Unblock** | your blocked work item |
 | **Draft the tests** | the page whose criteria have no test, with that alert first; there the button opens the agent |
+| **Go on** | the old system, with its next step open |
 | **Ask for approval** | the page that is ready, with that alert first; there the button asks whom |
 
 - **Not today** puts a line off until your next day begins, where you are: at 23:59 that is a minute, at 00:01 the whole day. It is
@@ -384,7 +397,8 @@ out. The server is asked only what these things are now. What is gone, or what y
 
 ## Start with the agent
 
-A new project's home shows **Start with the agent** with a **Get started** button (GRN-1.3). The agent then walks
+A new project's home shows **Start with the agent** with a **Get started** button (GRN-1.3); on the new screens, where **Get started** is
+the name of the [six steps](#get-started-in-six-steps), it is **Plan the whole product with the agent** with **Start planning**. The agent then walks
 the team from what the project already knows to the first work items, one step at a time
 ([the Get started skill](skills.md#get-started)):
 
@@ -478,8 +492,8 @@ organisation admin installs the GitHub App first.
 With the new screens on, there is one door for a new change: **New change**, on the project's home, over the tree of a document, in the
 menu of a folder and on **Requirements** (editors and above). It opens `/o/<short name>/specs/<KEY>/new` (HLP-2):
 
-1. Say in one field what you want. Two sentences are enough; a pasted text of 5,000 words fits too. Add notes, pictures or a recording
-   with the paperclip, by dropping them or by pasting them: they go into the project's [Knowledge](knowledge.md), where everybody of the
+1. Say in one field what you want. Two sentences are enough; a pasted text of 5,000 words fits too. Add notes, pictures or documents, and
+   recordings where the organisation takes them, with the paperclip, by dropping them or by pasting them: they go into the project's [Knowledge](knowledge.md), where everybody of the
    project can read them, and are read before the agent answers.
 2. Press **Draft it with me**. The agent answers with one card, such as "I would make a requirement page Saved basket under Basket, for a
    feature", and says why. **Change** lets you give it another name, kind, folder or template. When the project has a page about it, the
@@ -553,7 +567,7 @@ before the date ([scope.md](scope.md)).
 Give each goal in a product document an ID, such as `GOAL-3`. Then requirements can say which goal they serve, and when a goal
 changes or goes, you see which ones to keep, change or drop ([goals.md](goals.md)).
 
-The project's list shows each spec's type, flow and where it stands, for example "Waiting for requirements.md
+The project's list shows each spec's type, flow and where it stands, for example "Waiting for Requirements
 approval", and you can filter it by type and by phase.
 
 Does an auditor want to know who signed? An approval can ask for a [signature](signatures.md): the approver says what it means and
@@ -567,8 +581,8 @@ Each new document starts from the project's template of its kind. A project's Ow
 
 At the top of a spec's page, **Rename** changes its title in lists, links and search (editors and above); the spec's folder in
 a repository and the headings of its documents stay as they are. **Delete** (admins and owners) closes the spec and its documents
-for everyone. For 30 days it is then listed under **Deleted specs**, below the project's specs, where an admin or owner can
-**Restore** it with its documents, comments and versions. When a newer spec has the same folder name, the restore says so:
+for everyone. For 30 days it is then listed under **Deleted specs**, below the project's specs (with the new screens on the page
+**Requirements**, where you land after deleting), where an admin or owner can **Restore** it with its documents, comments and versions. When a newer spec has the same folder name, the restore says so:
 delete that one first.
 
 Product, steering and system design documents have the same two buttons at the top of their page. A deleted document cannot be

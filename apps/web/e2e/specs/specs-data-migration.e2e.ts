@@ -19,7 +19,9 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
 import { en } from '../support/session-checks.ts'
 import { inDocumentMenu, pressStep } from './support/document-actions.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, openSpec, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openNewSpec } from './support/new-spec.ts'
+import { showTab } from './support/side-panel.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, reloadShown, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -46,6 +48,12 @@ const documentIdOf = (spec: Spec, kind: string) => spec.documents.find(d => d.ki
 const today = new Date().toLocaleDateString('en-CA')
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
 
+/** The requirements of a spec, with what the page has of its rehearsals. */
+async function openRehearsals(page: Page, team: SpecsTeam, { slug }: Pick<Spec, 'slug'>): Promise<void> {
+  await openSpec(page, team, KEY, slug, 'requirements')
+  await showTab(page, 'history')
+}
+
 /** A project with the Editor and the Viewer, and a spec from the template with two checks. */
 async function aMigration(team: SpecsTeam, options: { allowed?: string; members?: boolean } = {}): Promise<Spec> {
   const project = await createProject(team, { name: 'Replace the ERP system', key: KEY })
@@ -69,9 +77,7 @@ test('an Editor creates a spec from the template and enters a rehearsal; a sum 0
   await addProjectMember(team, project.id, EDITOR, 'editor')
   const page = team.people[EDITOR]!.page
 
-  await openShown(page, team, specsPaths.project(team.orgSlug, KEY), page.getByRole('button', { name: en('specs.project.specs.newSpec') }))
-  await page.getByRole('button', { name: en('specs.project.specs.newSpec') }).click()
-  const create = page.locator('[data-settings-dialog="new-spec"]')
+  const create = await openNewSpec(page, team, KEY)
   await create.getByLabel(en('specs.project.newSpec.name'), { exact: true }).fill('Move the customers')
   // a bug spec has no choice of template
   await expect(create.locator('[data-spec-template="usual"]')).toBeChecked()
@@ -82,6 +88,7 @@ test('an Editor creates a spec from the template and enters a rehearsal; a sum 0
   await expectNoSeriousViolations(page)
   await create.getByRole('button', { name: en('specs.project.newSpec.create') }).click()
   await expect(page.locator('[data-spec-page="move-the-customers"]')).toBeVisible()
+  await showTab(page, 'history')
   await expect(summary(page)).toHaveAttribute('data-rehearsals-summary', 'no_checks')
   await expect(page.locator('[data-rehearsal-enter]')).toHaveCount(0)
 
@@ -149,7 +156,7 @@ test('the last three side by side with their duration, older ones on request; a 
   const spec = await aMigration(team, { members: true })
   for (const [days, minutes] of [[9, 200], [6, 150], [3, 100], [1, 45]] as const) await enter(team, spec, { heldOn: daysAgo(days), durationSeconds: minutes * 60 })
   const page = team.owner.page
-  await openSpec(page, team, KEY, spec.slug, 'requirements')
+  await openRehearsals(page, team, spec)
   await expect(columns(page)).toHaveCount(3)
   await expect(page.locator('[data-rehearsals-row="duration"] td')).toHaveText(['45 min', '1 h 40 min', '2 h 30 min'])
   await expect(page.locator('[data-rehearsals-range]')).toHaveText(en('specs.migration.range', { from: 1, to: 3, total: 4 }))
@@ -198,20 +205,22 @@ test('the last three side by side with their duration, older ones on request; a 
   // folded by the person, and still folded after a reload
   await page.locator('[data-rehearsals-fold]').press('Enter')
   await expect(page.locator('[data-rehearsals-table]')).toHaveCount(0)
-  await reloadShown(page, team, summary(page))
+  await reloadShown(page, team, page.locator('[data-spec-page]'))
+  await showTab(page, 'history')
+  await expect(summary(page)).toBeVisible()
   await expect(page.locator('[data-rehearsals-table]')).toHaveCount(0)
 
   // a Viewer reads them and changes nothing; an Editor deletes no one else's
   const viewer = team.people[VIEWER]!.page
   await viewer.setViewportSize({ width: 320, height: 720 })
-  await openSpec(viewer, team, KEY, spec.slug, 'requirements')
+  await openRehearsals(viewer, team, spec)
   await expect(columns(viewer)).toHaveCount(3)
   await expect(viewer.locator('[data-rehearsal-enter], [data-rehearsal-delete]')).toHaveCount(0)
   expect(await viewer.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scrolling at 320 px').toBe(true)
   await expectNoSeriousViolations(viewer)
   const editor = team.people[EDITOR]!.page
   await editor.setViewportSize({ width: 320, height: 720 })
-  await openSpec(editor, team, KEY, spec.slug, 'requirements')
+  await openRehearsals(editor, team, spec)
   await expect(editor.locator('[data-rehearsal-enter]')).toBeVisible()
   await expect(editor.locator('[data-rehearsal-delete]')).toHaveCount(0)
   await editor.locator('[data-rehearsal-enter]').click()
@@ -234,7 +243,7 @@ test('a policy that asks for a rehearsal: the last phase says why it waits, and 
   const team = await specsTeam(browser, [])
   const spec = await aMigration(team)
   const page = team.owner.page
-  await openSpec(page, team, KEY, spec.slug, 'requirements')
+  await openRehearsals(page, team, spec)
   await (await inDocumentMenu(page, '[data-approval-policy-open]')).click()
   const settings = page.locator('[data-settings-dialog="approval-policy"]')
   await settings.locator('[data-policy-block="rehearsal"]').check()
@@ -284,7 +293,7 @@ test('a usual spec has no rehearsals; with the switch off the template is not of
   const usual = await createSpec(team, project, { name: 'Dark mode', type: 'feature' })
   const page = team.owner.page
   const read = page.waitForResponse(r => r.url().includes(`/specs/${usual.id}/rehearsals`))
-  await openSpec(page, team, KEY, usual.slug, 'requirements')
+  await openRehearsals(page, team, usual)
   await read
   await expect(page.locator('[data-workflow-phase="requirements"]')).toBeVisible()
   await expect(section(page)).toHaveCount(0)
@@ -297,12 +306,10 @@ test('a usual spec has no rehearsals; with the switch off the template is not of
   try {
     // platform-api reads its flags again within 30 s
     await expect.poll(async () => (await clientOf(team).call('specs.rehearsals.list', { params: { orgId: team.orgId, specId: spec.id }, query: {} })).mayAdd, { timeout: 45_000 }).toBe(false)
-    await openSpec(page, team, KEY, spec.slug, 'requirements')
+    await openRehearsals(page, team, spec)
     await expect(summary(page)).toHaveAttribute('data-rehearsals-summary', 'held')
     await expect(page.locator('[data-rehearsal-enter], [data-rehearsal-delete]')).toHaveCount(0)
-    await openShown(page, team, specsPaths.project(team.orgSlug, KEY), page.getByRole('button', { name: en('specs.project.specs.newSpec') }))
-    await page.getByRole('button', { name: en('specs.project.specs.newSpec') }).click()
-    await expect(page.locator('[data-settings-dialog="new-spec"]')).toBeVisible()
+    await openNewSpec(page, team, KEY)
     // the other templates have switches of their own and stay
     await expect(page.locator('[data-spec-template="ai_feature"]')).toBeVisible()
     await expect(page.locator('[data-spec-template="data_migration"]')).toHaveCount(0)

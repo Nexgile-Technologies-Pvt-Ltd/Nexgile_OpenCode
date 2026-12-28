@@ -1,0 +1,12 @@
+id: days-to-answer
+title: Days to an answer
+description: How long a complaint stays open on average, in days.
+object: complaint
+formula: average(days_between(opened, closed))
+unit: days
+day: closed
+known: { from: 2026-01-01, to: 2026-12-31, is: "4.1358" }
+state: approved
+source: { kind: person, ref: The head of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

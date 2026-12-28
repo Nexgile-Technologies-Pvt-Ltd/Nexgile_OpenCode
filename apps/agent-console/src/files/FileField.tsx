@@ -13,7 +13,8 @@ import { visible } from '../ui/outside.ts'
 import { useFocusAfterDrawing } from '../ui/use-focus.ts'
 import { Said } from '../ui/Voice.tsx'
 import { type FileLimits, FilesOnTheirWay, isOnItsWay, type SentFile } from './sending.ts'
-import { iconOf, isArchive, kindName, limitsText, problemOfFile } from './words.ts'
+import { limitsText, problemOfFile } from './sending-words.ts'
+import { iconOf, isArchive, kindName } from './words.ts'
 
 /** How an area takes files, as `starts.form` says it. */
 export interface FileRules {
@@ -86,9 +87,9 @@ export function FileField({ desk: { rules, files, known }, field, place, count, 
     const fresh = chosen.filter((file) => !isThere(file))
     const taken = fresh.slice(0, Math.max(0, count - used))
     setNote(
-      hasFolder ? t('files.note.folder')
-      : taken.length < fresh.length ? (isMany ? t('files.note.tooMany', { count }) : t('files.note.one'))
-      : twice.length > 0 ? t('files.note.twice', { names: new Intl.ListFormat(texts.language).format(twice.map(({ name }) => visible(name))) })
+      hasFolder ? t('sending.note.folder')
+      : taken.length < fresh.length ? (isMany ? t('sending.note.tooMany', { count }) : t('sending.note.one'))
+      : twice.length > 0 ? t('sending.note.twice', { names: new Intl.ListFormat(texts.language).format(twice.map(({ name }) => visible(name))) })
       : null,
     )
     if (taken.length === 0) return
@@ -113,8 +114,8 @@ export function FileField({ desk: { rules, files, known }, field, place, count, 
     const isFolder = items.map((item) => item.webkitGetAsEntry?.()?.isDirectory ?? false)
     take([...event.dataTransfer.files].filter((_, index) => !isFolder[index]), isFolder.includes(true))
   }
-  const hint = [field.description && visible(field.description), rules.lookedBy === null ? t('files.lookedBy.nobody') : t('files.lookedBy', { name: visible(rules.lookedBy) })].filter(Boolean).join(' ')
-  const choose = t(isMany ? 'files.choose.many' : 'files.choose')
+  const hint = [field.description && visible(field.description), rules.lookedBy === null ? t('sending.lookedBy.nobody') : t('sending.lookedBy', { name: visible(rules.lookedBy) })].filter(Boolean).join(' ')
+  const choose = t(isMany ? 'sending.choose.many' : 'sending.choose')
   const input = { type: 'file', className: 'hidden', tabIndex: -1, onChange: ({ currentTarget }: { currentTarget: HTMLInputElement }) => {
     take([...(currentTarget.files ?? [])])
     // the same file once more, after it was not taken, is a choice too
@@ -143,19 +144,19 @@ export function FileField({ desk: { rules, files, known }, field, place, count, 
         >
           <Icon name="into" className="size-5 text-accent" />
           <div className="min-w-40 flex-1">
-            <p className="font-semibold pointer-coarse:hidden">{t(isMany ? 'files.drop.many' : 'files.drop')}</p>
+            <p className="font-semibold pointer-coarse:hidden">{t(isMany ? 'sending.drop.many' : 'sending.drop')}</p>
             <p id={`${id}-limits`} className="text-label break-words text-secondary">
               {limitsText(texts, limits, count)}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button aria-label={t('files.choose.of', { choose, title })} aria-describedby={[`${id}-limits`, error && `${id}-error`].filter(Boolean).join(' ')} disabled={isOff} onClick={() => chooser.current?.click()}>
+            <Button aria-label={t('sending.choose.of', { choose, title })} aria-describedby={[`${id}-limits`, error && `${id}-error`].filter(Boolean).join(' ')} disabled={isOff} onClick={() => chooser.current?.click()}>
               {choose}
             </Button>
             {takesType(field.types, 'image/jpeg') && (
               <span className="hidden pointer-coarse:contents">
-                <Button aria-label={t('files.choose.of', { choose: t('files.photo'), title })} disabled={isOff} onClick={() => camera.current?.click()}>
-                  {t('files.photo')}
+                <Button aria-label={t('sending.choose.of', { choose: t('sending.photo'), title })} disabled={isOff} onClick={() => camera.current?.click()}>
+                  {t('sending.photo')}
                 </Button>
               </span>
             )}
@@ -168,7 +169,7 @@ export function FileField({ desk: { rules, files, known }, field, place, count, 
       {own.length > 0 && (
         <ul className="mt-2 space-y-2">
           {own.map((file) => (
-            <Row key={file.key} file={file} limits={limits} isOff={isOff} onRemove={() => remove(file.key)} onGoOn={() => files.goOn(file.key)} />
+            <FileRow key={file.key} file={file} limits={limits} isOff={isOff} onRemove={() => remove(file.key)} onGoOn={() => files.goOn(file.key)} />
           ))}
         </ul>
       )}
@@ -181,7 +182,7 @@ export function FileField({ desk: { rules, files, known }, field, place, count, 
   )
 }
 
-function Row({ file, limits, isOff, onRemove, onGoOn }: { file: SentFile; limits: FileLimits; isOff: boolean; onRemove(): void; onGoOn(): void }) {
+export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentFile; limits: FileLimits; isOff: boolean; onRemove(): void; onGoOn(): void }) {
   const texts = useTexts()
   const { t, language } = texts
   const { key, state, sent, size, type } = file
@@ -209,9 +210,9 @@ function Row({ file, limits, isOff, onRemove, onGoOn }: { file: SentFile; limits
         )}
         {state === 'broken' && (
           <div className="flex flex-wrap items-center gap-2 text-label">
-            <p className="min-w-40 flex-1 break-words">{t('files.broken')}</p>
-            <Button aria-label={t('files.again.of', { name })} onClick={onGoOn}>
-              {t('files.again')}
+            <p className="min-w-40 flex-1 break-words">{t('sending.broken')}</p>
+            <Button aria-label={t('sending.again.of', { name })} onClick={onGoOn}>
+              {t('sending.again')}
             </Button>
           </div>
         )}
@@ -230,7 +231,7 @@ function Row({ file, limits, isOff, onRemove, onGoOn }: { file: SentFile; limits
 }
 
 /** Reads out what became of the files: each that is not taken with its reason, and the others together when the last one is there. */
-function useEnds(own: readonly SentFile[], limits: FileLimits): void {
+export function useEnds(own: readonly SentFile[], limits: FileLimits): void {
   const { voice, texts } = useConsole()
   const { t } = texts
   const said = useRef<ReadonlySet<string>>(new Set())
@@ -242,7 +243,7 @@ function useEnds(own: readonly SentFile[], limits: FileLimits): void {
     const right = news.filter(({ state }) => state === 'ready')
     if (wrong.length > 0) voice.say(wrong.map((file) => `${visible(file.name)}: ${problemOfFile(texts, file, limits)}`).join(' '), { from: refused.current })
     const isOver = ended.length === own.length
-    if (right.length > 0 && isOver) voice.say([t('files.heard', { count: right.length, name: visible(right[0]!.name) }), right.every(({ lookedBy }) => lookedBy !== null) && `${t('files.state.clean')}.`].filter(Boolean).join(' '), { from: here.current })
+    if (right.length > 0 && isOver) voice.say([t('sending.heard', { count: right.length, name: visible(right[0]!.name) }), right.every(({ lookedBy }) => lookedBy !== null) && `${t('files.state.clean')}.`].filter(Boolean).join(' '), { from: here.current })
     said.current = new Set([...said.current, ...wrong.map(({ key, state }) => `${key} ${state}`), ...(isOver ? right.map(({ key, state }) => `${key} ${state}`) : [])])
   })
 }

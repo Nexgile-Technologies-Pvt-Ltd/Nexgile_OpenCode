@@ -77,6 +77,7 @@ describe('the words of a line', () => {
     expect(waits({ waitsFor: 'answer', state: 'needs_you' })).toBe('waits for an answer')
     expect(waits({ waitsFor: 'budget' })).toBe("waits for tomorrow, today's budget is used up")
     expect(waits({ waitsFor: 'turn' })).toBe('waits for its turn')
+    expect(waits({ waitsFor: 'ai' })).toBe('waits for its AI model and tries again by itself')
     expect(waits({ waitsFor: 'work', waitsForItems: { keys: ['SHOP-3'], count: 1 } })).toBe('waits for SHOP-3')
     expect(waits({ waitsFor: 'work', waitsForItems: { keys: ['SHOP-3', 'SHOP-4', 'SHOP-5'], count: 7 } })).toBe('waits for SHOP-3, SHOP-4, SHOP-5, and 4 more')
     // items that the person may not see have no name here

@@ -199,6 +199,60 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update studio_judge_measurements set reasons_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and reasons_encrypted = ${r.value}`,
   },
   {
+    name: 'studio_class_cases.about_encrypted',
+    label: 'studio-class-case-about',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_class_about_read')<SealedRow>`
+      select id::text as id, about_encrypted as value from studio_class_cases
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(about_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_class_about_write')`
+      update studio_class_cases set about_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and about_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_class_cases.content_encrypted',
+    label: 'studio-class-case',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_class_case_read')<SealedRow>`
+      select id::text as id, content_encrypted as value from studio_class_cases
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(content_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_class_case_write')`
+      update studio_class_cases set content_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and content_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_class_measurements.reasons_encrypted',
+    label: 'studio-class-reasons',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_class_reasons_read')<SealedRow>`
+      select id::text as id, reasons_encrypted as value from studio_class_measurements
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(reasons_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_class_reasons_write')`
+      update studio_class_measurements set reasons_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and reasons_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_content_rules.rules_encrypted',
+    label: 'studio-content-rules',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_content_rules_read')<SealedRow>`
+      select id::text as id, rules_encrypted as value from studio_content_rules
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(rules_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_content_rules_write')`
+      update studio_content_rules set rules_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and rules_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_content_rules.file_encrypted',
+    label: 'studio-content-rules-file',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_content_rules_file_read')<SealedRow>`
+      select id::text as id, file_encrypted as value from studio_content_rules
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(file_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_content_rules_file_write')`
+      update studio_content_rules set file_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and file_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_rule_examples.example_encrypted',
+    label: 'studio-rule-example',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_rule_examples_read')<SealedRow>`
+      select id::text as id, example_encrypted as value from studio_rule_examples
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(example_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_rule_examples_write')`
+      update studio_rule_examples set example_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and example_encrypted = ${r.value}`,
+  },
+  {
     name: 'studio_runtime_orders.order_encrypted',
     label: 'studio-order',
     read: (tx, before, after, limit) => tx.named('keys.sealed_order_read')<SealedRow>`
@@ -253,6 +307,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update studio_try_said set problem_encrypted = ${next} where org_id = ${tx.orgId} and try_id || ':' || number = ${r.id} and problem_encrypted = ${r.value}`,
   },
   {
+    name: 'studio_try_pins.pin_encrypted',
+    label: 'studio-try-pin',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_pin_read')<SealedRow>`
+      select id::text as id, pin_encrypted as value from studio_try_pins
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(pin_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_pin_write')`
+      update studio_try_pins set pin_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and pin_encrypted = ${r.value}`,
+  },
+  {
     name: 'studio_try_steps.step_encrypted',
     label: 'studio-try-step',
     read: (tx, before, after, limit) => tx.named('keys.sealed_step_read')<SealedRow>`
@@ -260,6 +323,33 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and try_id || ':' || encode(key_hash, 'hex') > ${after} and substring(step_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_step_write')`
       update studio_try_steps set step_encrypted = ${next} where org_id = ${tx.orgId} and try_id || ':' || encode(key_hash, 'hex') = ${r.id} and step_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_tries.chat_title_encrypted',
+    label: 'studio-try-chat-title',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_chat_title_read')<SealedRow>`
+      select id::text as id, chat_title_encrypted as value from studio_tries
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(chat_title_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_chat_title_write')`
+      update studio_tries set chat_title_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and chat_title_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_round_talks.talk_encrypted',
+    label: 'studio-round-talk',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_round_talk_read')<SealedRow>`
+      select round_id || ':' || place as id, talk_encrypted as value from studio_round_talks
+      where org_id = ${tx.orgId} and round_id || ':' || place > ${after} and substring(talk_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_round_talk_write')`
+      update studio_round_talks set talk_encrypted = ${next} where org_id = ${tx.orgId} and round_id || ':' || place = ${r.id} and talk_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_round_talks.note_encrypted',
+    label: 'studio-round-note',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_round_note_read')<SealedRow>`
+      select round_id || ':' || place as id, note_encrypted as value from studio_round_talks
+      where org_id = ${tx.orgId} and round_id || ':' || place > ${after} and substring(note_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_round_note_write')`
+      update studio_round_talks set note_encrypted = ${next} where org_id = ${tx.orgId} and round_id || ':' || place = ${r.id} and note_encrypted = ${r.value}`,
   },
 ]
 

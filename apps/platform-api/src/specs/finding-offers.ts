@@ -10,18 +10,24 @@
  * - The change is written only where the words it was offered for still stand (`unchangedPassages`), checked in the change of the live
  *   document itself. Text that somebody writes at the same moment cannot come between.
  * - RVW-5: the answer that a person gave to a question about the finding goes the same way (`PickChange`).
+ * - What contradicts a file of the project, such as a meeting's decision (KNW-4), and is changed to what the finding offers, rests on the
+ *   words of that file: they become the source of the place that is changed (`itsSource`). Whoever may not open the file, or an
+ *   organisation without the switch for sources, gets the change without one.
  * - Accepting at once is a decision like any other: by the right on the document that changes, all of one document together, and never on
  *   an approved document, which it would open again.
  */
 import { wholeProject, type OrgTx } from '@nexgile/db'
-import type { CommentOffer, CommentSource, OfferReason, OfferSide, SPECS_OFFER_ROUTES, SuggestionSourceRef, TakeBackReason, TakenBack, TakenOffer } from '@nexgile/platform-client'
-import type { SpecAnchor } from '@nexgile/spec-editor'
+import type { CommentOffer, CommentSource, FindingKind, OfferReason, OfferSide, SPECS_OFFER_ROUTES, SuggestionSourceRef, TakeBackReason, TakenBack, TakenOffer } from '@nexgile/platform-client'
+import type { CollabDocAdapter, SpecAnchor, SpecDocumentKind } from '@nexgile/spec-editor'
+import { exactAnchorId, sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { documentActions, type SpecsAction } from './authz.ts'
 import { changeOf, type FindingChanges } from './comment-kinds.ts'
 import { actorOf, OWN_AUDIT, sharedDocumentResource, WRITES } from './http.ts'
+import { checkSourceTarget, SourceRefused, type CheckedSource, type SuggestedSources } from './requirement-sources.ts'
+import { textBlocks, type LiveDoc } from './rule-ids.ts'
 import { createWrittenSuggestion, decideSuggestions, offerWriter, SUGGESTION_CREATES, suggestionsEnv, takeBackAccepted, withdrawSuggestion, type SuggestionActor, type SuggestionsEnv } from './suggestions.ts'
 
 /** RVW-5: the question that a suggestion answers, and which of the agent's answers it is; both null for the change of the finding itself. */
@@ -38,6 +44,8 @@ export interface TakeInput {
 }
 
 export interface FindingRow extends FindingChanges {
+  projectId: string
+  kind: FindingKind | null
   status: 'open' | 'resolved'
   /** Who wrote it: the source of its change. */
   source: CommentSource | null
@@ -80,8 +88,8 @@ async function holdFinding(tx: OrgTx, documentId: string, threadId: string, side
   // whose change it is: the first comment's, or that of the agent which was asked about it later (RVW-6)
   const offering = side === 'here' ? tx.fragment`id is distinct from t.offer_by, ` : tx.fragment``
   const rows = await tx.named('specs.offers.finding')<FindingRow>`
-    select t.document_id as "documentId", t.anchor, t.status, t.offer, t.other, c.source, c.source_ref as "sourceRef"
-    from spec_comment_threads t
+    select t.document_id as "documentId", d.project_id as "projectId", t.kind, t.anchor, t.status, t.offer, t.other, c.source, c.source_ref as "sourceRef"
+    from spec_comment_threads t join spec_documents d on d.org_id = t.org_id and d.id = t.document_id
     left join lateral (select source, source_ref from spec_comments where org_id = t.org_id and thread_id = t.id order by ${offering}seq limit 1) c on true
     where t.org_id = ${tx.orgId} and t.id = ${threadId} and t.document_id = ${documentId}
     for no key update of t`
@@ -103,6 +111,38 @@ async function waitingFor(tx: OrgTx, threadId: string): Promise<WaitingRow | nul
 const refused = (threadId: string, reason: OfferReason, waiting?: WaitingRow): TakenOffer => ({ threadId, state: 'refused', reason, suggestionId: waiting?.id ?? null, documentId: waiting?.documentId ?? null })
 const waits = (threadId: string, suggestionId: string, documentId: string): TakenOffer => ({ threadId, state: 'waits', reason: null, suggestionId, documentId })
 
+/** The words of the file that the passage contradicts, as the source of what the finding offers instead; null for any other change. */
+async function itsSource(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, orgId: string, finding: FindingRow, change: PickedChange): Promise<CheckedSource | null> {
+  const { kind, projectId, documentId, offer, other } = finding
+  if (kind !== 'contradicts' || other?.type !== 'file' || !other.quote || change.documentId !== documentId) return null
+  // an answer in other words than the offered ones is somebody's own, and not what the file says
+  if (change.offer.text !== offer?.text || change.offer.change !== offer.change) return null
+  if (env.flagEnabled && !env.flagEnabled('specs.requirement_sources', { orgId, userId: actor.userId })) return null
+  return checkSourceTarget(tx, { userId: actor.userId }, projectId, { kind: 'knowledge', fileId: other.fileId, quote: other.quote }).catch((err: unknown) => {
+    // the file is gone, says it no more, or is not theirs to open: the change goes in as it is
+    if (err instanceof SourceRefused) return null
+    throw err
+  })
+}
+
+/** What a source of the passage at `pos` is attached to: its criterion or rule, else the requirement or the heading above it. */
+function sourcePlaceAt(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind, pos: number): string | null {
+  const { markdown, of } = textBlocks(live, adapter, kind)
+  let line = 0
+  let nearest = -1
+  for (const [i] of markdown.split('\n').entries()) {
+    const start = of(i)?.pos
+    if (start === undefined || start > pos || start <= nearest) continue
+    nearest = start
+    line = i + 1
+  }
+  const above = sourceAnchorsOf(markdown, kind).filter((a) => a.line <= line)
+  const holds = above.filter((a) => a.kind !== 'heading' && line <= a.endLine)
+  // a feature's rule without an id is no place that a source can name, and its section is too much for one
+  const place = holds.find((a) => a.kind === 'criterion') ?? holds.at(-1) ?? (kind === 'feature' ? undefined : above.findLast((a) => a.kind === 'heading'))
+  return place ? exactAnchorId(place) : null
+}
+
 /** The suggestion of one finding: the one that waits for it already, or a new one. */
 async function suggestOffer(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, threadId: string, { side, accept: quiet, isThis }: TakeInput, pick: PickChange): Promise<TakenOffer> {
   return env.db.withOrg(
@@ -123,6 +163,8 @@ async function suggestOffer(env: SuggestionsEnv, actor: SuggestionActor, orgId: 
       if (waiting) return otherWaits()
       if (change.isRewritten) return refused(threadId, 'rewritten')
       const by: SuggestionActor = { ...actor, source: change.by.source, sourceDetails: { ...change.by.sourceDetails, offer: side } }
+      const source = await itsSource(env, tx, actor, orgId, finding, change)
+      const sources: { items: Array<SuggestedSources['items'][number]>; strict: boolean } = { items: [], strict: false }
       try {
         const made = await createWrittenSuggestion(env, by, orgId, change.documentId, {
           answersThreadId: threadId,
@@ -130,8 +172,12 @@ async function suggestOffer(env: SuggestionsEnv, actor: SuggestionActor, orgId: 
           quiet,
           write: (live, adapter, kind) => {
             const [at] = adapter.unchangedPassages(live, kind, [change.anchor])
-            return at ? offerWriter(change.offer, at) : () => false
+            if (!at) return () => false
+            const place = source && sourcePlaceAt(live, adapter, kind, at.from)
+            if (place) sources.items = [{ anchor: place, checked: source }]
+            return offerWriter(change.offer, at)
           },
+          sources,
         })
         return 'skipped' in made ? refused(threadId, 'changed') : waits(threadId, made.row.id, change.documentId)
       } catch (err) {

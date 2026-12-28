@@ -13,10 +13,11 @@
  *   send one comment.
  * - Arrow keys, the name of the tab that something else opened, 390 and 320 pixels, 200 %, light and dark.
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import type { SpecCommentThread } from '@nexgile/platform-client'
 import { SIDE_TABS, type SideTab } from '../../src/specs/editor/side-panel-places.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { finishWith, shareConnection } from './support/chat-turns.ts'
 import { inDocumentMenu, runSelectionAction } from './support/document-actions.ts'
@@ -65,6 +66,15 @@ ${extra}`
 
 const ready = (page: Page) => page.locator('[data-editor-ready="true"]')
 const tab = (page: Page, name: SideTab) => page.locator(`[data-frame-tab="${name}"]`)
+/** The tabs whose word does not fit in the room that it has. Where a tab is a picture, its word is for who hears the page. */
+const wordsCut = (page: Page) =>
+  page.locator('[data-frame-tab]').evaluateAll((all) =>
+    all.filter((each) => {
+      const words = each.querySelector<HTMLElement>('.frame-tab-words')!
+      const isCut = getComputedStyle(words).position !== 'absolute' && words.scrollWidth > words.clientWidth
+      return isCut || each.scrollWidth > each.clientWidth + 1
+    }).map((each) => each.textContent),
+  )
 const count = (page: Page, name: SideTab) => tab(page, name).locator('.frame-mark-count')
 const isUnsent = (page: Page, name: SideTab) => tab(page, name).locator('[data-tab-unsent]')
 const section = (page: Page, id: string) => page.locator(`[data-side-section="${id}"]`)
@@ -157,7 +167,7 @@ test.describe('the four tabs beside a document', () => {
 
     // and where Knowledge has no file open, each tab says why it is empty or what this is
     const { folder } = await clientOf(team).call('specs.knowledge.project.folders.create', { params: { orgId: team.orgId, projectId }, body: { name: 'Meetings', parentId: null } })
-    for (const at of ['', `?folder=${folder.id}`, '?q=basket', '?source=new', '/drawings']) {
+    for (const at of ['', `?folder=${folder.id}`, '?q=basket', '?source=new', '?show=deleted', '/drawings']) {
       await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/knowledge${at}`, page.locator('.document-frame'))
       await showTab(page, 'connections')
       await expect(page.locator('[data-knowledge-about]'), at).toBeVisible()
@@ -190,6 +200,9 @@ test.describe('the four tabs beside a document', () => {
     // A version of somebody else is new until the person looks; their own is not
     await clientOf(team, team.people[EDDIE]).call('specs.versions.create', { params: { orgId: team.orgId, documentId: documents.requirements! }, body: { name: 'Before the review' } })
     await expect(tab(page, 'history').locator('[data-tab-new]')).toBeVisible({ timeout: 20_000 })
+    // two marks take their room from the space around the words, and not from the words
+    expect(await wordsCut(page)).toEqual([])
+    for (const name of SIDE_TABS) expect((await tab(page, name).locator('.frame-tab-words').boundingBox())!.width, name).toBeGreaterThan(20)
     await showTab(page, 'history')
     await expect(section(page, 'history')).toContainText('Before the review')
     await expect(tab(page, 'history').locator('.frame-mark')).toHaveCount(0)
@@ -244,6 +257,113 @@ test.describe('the four tabs beside a document', () => {
     await page.locator('[data-agent-job-close]').press('Enter')
     await expect(section(page, 'agent')).toHaveCount(0)
     await expect(last).toBeFocused()
+  })
+
+  test('the box to ask in stands at the foot of the tab, whatever the chat holds, on every size of window', async ({ page, browser, specsTeam, scriptedModel }) => {
+    test.setTimeout(240_000)
+    const one = await shop(await specsTeam(browser, TEAM))
+    await shareConnection(one.team, await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' }))
+    const [chat, dock] = [page.locator('[data-agent-drawer-body]'), page.locator('[data-chat-dock]')]
+    const send = page.locator('[data-chat-send]')
+    const boxOf = async (at: Locator) => (await at.boundingBox())!
+    for (const size of [NARROW, { width: 1280, height: 720 }, { width: 390, height: 844 }, { width: 320, height: 640 }]) {
+      await test.step(`${size.width} × ${size.height}`, async () => {
+        await page.setViewportSize(size)
+        await openShown(page, one.team, one.url(), ready(page))
+        await showTab(page, 'agent')
+        await expect(question(page)).toBeInViewport({ ratio: 1, timeout: 20_000 })
+        await expect(send).toBeInViewport({ ratio: 1 })
+        await expect(page.locator('[data-chat-skill-suggestion]').first()).toBeInViewport({ ratio: 1 })
+        // a suggested skill is a part of a question that is still to be written: the box is there for it, and says so
+        const suggested = page.locator('[data-chat-skill-suggestion]').first()
+        await suggested.click()
+        await expect(suggested).toHaveAttribute('aria-pressed', 'true')
+        await expect(question(page)).toBeFocused()
+        await expect(question(page)).toHaveAttribute('placeholder', en('specs.agent.chat.skills.placeholder', { title: (await suggested.textContent())!.trim() }))
+        await expect(send).toBeDisabled()
+        await suggested.click()
+        await expect(page.locator('[data-chat-skill]')).toHaveCount(0)
+        // the starts of a new chat scroll above it, and the last of them can be read whole
+        const [all, before] = [await boxOf(chat), await boxOf(dock)]
+        expect(Math.abs(all.y + all.height - before.y - before.height)).toBeLessThanOrEqual(1)
+        expect(before.y - all.y).toBeGreaterThan(100)
+        for (const end of ['end', 'start'] as const) {
+          await chat.evaluate((el, to) => el.scrollTo({ top: to === 'end' ? el.scrollHeight : 0 }), end)
+          expect(Math.abs((await boxOf(dock)).y - before.y)).toBeLessThanOrEqual(1)
+          if (end === 'end') expect(await boxOf(page.locator('[data-spec-starter]').last()).then(({ y, height }) => y + height)).toBeLessThanOrEqual(before.y)
+        }
+        expect(await sideways(page)).toBe(0)
+        const low = await dock.locator('button').evaluateAll((all) => all.map((one) => one.getBoundingClientRect().height).sort((a, b) => a - b)[0])
+        expect(low).toBeGreaterThanOrEqual(size.width < 768 ? 44 : 24)
+        // a long question scrolls in the box, and what sends it stays in sight
+        await question(page).fill(Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join('\n'))
+        await expect(send).toBeInViewport({ ratio: 1 })
+        expect((await boxOf(dock)).y - all.y).toBeGreaterThan(60)
+        await question(page).fill('')
+      })
+    }
+    await test.step('390 pixels, and the list of the models comes late: Ask stays under the finger', async () => {
+      const late = gate()
+      await page.route('**/agent-models', async (route) => {
+        await late.promise
+        await route.continue()
+      })
+      await page.setViewportSize({ width: 390, height: 844 })
+      await openShown(page, one.team, one.url(), ready(page))
+      await showTab(page, 'agent')
+      await question(page).fill('How long do we keep a basket?')
+      await expect(send).toBeEnabled()
+      const before = await boxOf(send)
+      late.open()
+      await expect(page.locator('select[data-chat-model]')).toBeVisible({ timeout: 20_000 })
+      expect(await boxOf(send)).toEqual(before)
+      await question(page).fill('')
+      await page.unroute('**/agent-models')
+      await page.setViewportSize({ width: 320, height: 640 })
+      await openShown(page, one.team, one.url(), ready(page))
+      await showTab(page, 'agent')
+    })
+    await test.step('320 × 640 under a high card: the box follows the chat and can be seen whole, without what can be typed instead', async () => {
+      await clientOf(one.team).call('specs.comments.createThread', { params: { orgId: one.orgId, documentId: one.documents.requirements! }, body: { anchor: { type: 'quote', quote: { exact: QUICKLY } }, body: 'How quickly?', kind: 'unclear' } })
+      await expect(page.locator('[data-document-alerts]')).toBeVisible({ timeout: 30_000 })
+      await send.scrollIntoViewIfNeeded()
+      for (const it of [question(page), send]) await expect(it).toBeInViewport({ ratio: 1 })
+      await expect(page.locator('[data-chat-skill-suggestion]').first()).toBeHidden()
+    })
+    await expectNoSeriousViolations(page)
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expectNoSeriousViolations(page)
+  })
+
+  test('where nothing is open yet the panel is folded, and only what has something to say has a button', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(240_000)
+    const { team, url } = await shop(await specsTeam(browser, TEAM))
+    const open = page.locator('[data-frame-edge] [data-frame-open]')
+    const offered = () => open.evaluateAll((all) => all.map((one) => one.getAttribute('data-frame-open')))
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await openShown(page, team, url(), ready(page))
+    await showTab(page, 'comments')
+    const [designs, knowledge] = ['design', 'knowledge'].map((place) => `${specsPaths.project(team.orgSlug, 'SHOP')}/${place}`)
+    for (const place of [designs!, knowledge!]) {
+      await openShown(page, team, place, open.first())
+      expect(await offered(), place).toEqual(['agent', 'connections'])
+      await expect(tab(page, 'comments')).toBeHidden()
+      // open, it has the same four as everywhere, and a tab that the person presses stays
+      await open.last().click()
+      await expect(tab(page, 'connections')).toHaveAttribute('aria-selected', 'true')
+      for (const which of ['history', 'comments'] as const) {
+        await tab(page, which).click()
+        await expect(tab(page, which)).toHaveAttribute('aria-selected', 'true')
+        await expect(page.locator(`[data-frame-page="${which}"]`)).toBeVisible()
+      }
+    }
+    // a document has the tab of before again, without a press
+    await openShown(page, team, url(), ready(page))
+    await expect(tab(page, 'comments')).toHaveAttribute('aria-selected', 'true')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openShown(page, team, designs!, page.locator('.frame-bar [data-frame-open]'))
+    await expect(page.locator('.frame-bar [data-frame-open]')).toHaveAttribute('data-frame-open', 'agent')
+    await expectNoSeriousViolations(page)
   })
 
   test('what was typed and not sent stays, whichever tab is opened, and leads back', async ({ page, browser, specsTeam, scriptedModel }) => {
@@ -309,6 +429,8 @@ test.describe('the four tabs beside a document', () => {
     await openShown(page, team, one.url(), ready(page))
     await expect(tab(page, 'agent')).toHaveAttribute('aria-selected', 'true')
     const wraps = () => editorContent(page).evaluate((element) => [element.clientWidth, element.clientHeight])
+    // what stands behind each criterion is read after the text, and may take a line of its own
+    await expect(editorContent(page).getByText(en('specs.tests.criterion.none'))).toHaveCount(4)
 
     // One press: the comment with its answer, at the height of its words. The open tab stays, the text keeps its lines
     await mark(page, price.id).click()
@@ -563,7 +685,7 @@ test.describe('the four tabs beside a document', () => {
       await expect(page.locator(`#${CSS_ID(await tab(page, name).getAttribute('aria-controls'))}`)).toBeVisible()
     }
     // The words of the tabs are whole at the first width, and at the smallest each still has its name
-    const cut = () => page.locator('[data-frame-tab]').evaluateAll((all) => all.filter((each) => each.scrollWidth > each.clientWidth + 1).map((each) => each.textContent))
+    const cut = () => wordsCut(page)
     expect(await cut()).toEqual([])
     const separator = page.locator('[data-frame-separator="panel"]')
     await separator.focus()

@@ -15,24 +15,31 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 ## The page on the new screens
 
 With the [new screens](screen-pieces.md#the-switch) (`specs.new_screens`, KNW-1) a project's **Knowledge** tab is a tree of the files beside
-the one that is open. The rest of this guide holds there too; only the places of the buttons are others.
+the one that is open. The rest of this guide holds there too; only the places of the buttons are others, and a note is called a page there.
 
-- **The tree** has the group **Ours** with the folders, the files and the notes of the project, and the group **Connected** with the places
-  that files are copied from, those that the organisation shares among them. A project with up to 10 folders and 80 rows opens with its
+- **The tree** has the group **Ours** with the folders, the files and the pages of the project, and the group **Connected** with the places
+  that files are copied from, those that the organisation shares among them. [Meetings that arrive by themselves](meetings-arrive.md) stand under
+  **Ours**. A project with up to 10 folders and 80 rows opens with its
   folders open. What you open and close is kept in your browser.
 - **One sign on a row** says that somebody has to do something, and what: **Holds a secret**, **Could not be read**, **Personal data to decide
   about** or **May be out of date**. A file on its way is pale and says **Being read**. Everything else about a file is said on its page.
 - **What a row can do** stands in its menu (**…**, or a press with the right button). Drag a row to move it: onto a folder to put it in, between two rows to put it there. With the
   keyboard: Alt with the up and down arrows moves it among its neighbours, Alt with the right arrow into the folder above it, Alt with the left
   arrow out of its folder. **Move…** in the menu does it without either. The order that you make is everybody's.
-- **＋** above the tree adds files, a note, a folder, or connects a system. Files can be dropped anywhere on the page: they go into the folder
+- **＋** above the tree adds files, a page, a folder, or connects a system. Files can be dropped anywhere on the page: they go into the folder
   that is open, or onto the folder that they are dropped on. What was added, what is still being read and what was left out stands in one box above the
   middle, until every file was read or you close it.
 - **The filter** above the tree finds files by their name, and lists those that wait for the same thing or that nobody owns. With a sentence, press
   Enter: the middle shows the passages that say something about it.
-- **The middle** shows the file: its name, its state in words, one fact, and then its text, its pages or its recording. A note is written
+- **The middle** shows the file: its name, its state in words, one fact, and then its text, its pages or its recording. A page is written
   there. For a folder it lists what is in it, for a connected place its state and its settings, and with nothing open what needs somebody,
   the places, and the address that takes emails.
+- **Pages below a page** (KNW-2) are listed at its end. **New page** there, or in the menu of the page's row, makes one below it, and so
+  does `/page` in its text, which also puts a link to it where you write. **Write something here** on a folder makes a page of it.
+  [What that means](#pages-inside-pages) for links, readers and the order stands below.
+- **Make a copy** and **Delete** in the same menus take everything below along. Before a deletion you read how many pages, files and folders
+  go; **Bring back** stands in the box above the middle afterwards, and for 30 days under **…**, **Deleted** on the start page.
+- **Only you** (KNW-3) is the last group of the tree. It holds what you keep for yourself until you [publish it](private-area.md#in-the-app).
 - **About this file**, beside it (on a small page in the menu **…**), has everything that is said about the file: its folder, label, owner, language,
   how much it counts, when it holds, who can read it, its versions, similar files and what is based on it.
 - **What somebody else changes** shows at once, without loading the page again: a file that is added, renamed, moved or deleted, and what
@@ -601,6 +608,7 @@ in a folder says so on its row ("In Interviews / 2026"), and so do search result
 - **Agents.** `search_knowledge` and `read_knowledge_file` give the folders a file is in (`folderPath`), and the read
   tool `list_knowledge_folders` lists a place's folders and which folder each file is in. In **Ask the agent**, the
   agent can propose a reorganisation with `propose_move`: filing a file in a folder, taking it out, or moving a folder.
+  A page goes with everything below it, as when a person moves it.
   Each proposal waits for a person, who confirms it in a dialog naming the file or folder; it needs the right to manage
   the project's knowledge files ([ask-the-agent.md](ask-the-agent.md), [mcp.md](mcp.md#list_knowledge_folders)).
 - **Old specs.** Keep earlier specs, requirements documents and PRDs in a folder named **Old specs** (or Legacy specs):
@@ -633,17 +641,18 @@ text.
 - **Who reads what.** Whoever may read a page may read what is below it, unless a page below is stricter. A page for
   [named people](#files-for-named-people) is there for them alone, with everything below it: its folder, its files, its text in the
   editor, its comments and its versions. The others are told how many pages there are that they cannot open, and nothing else: "1 page you
-  cannot open". Moving a page below such a page closes it for the others at once, also where one of them has it open; moving it out
-  opens it again. In a [private area](private-area.md) the tree is its person's alone.
+  cannot open". Moving a page below such a page closes it for the others at once, also where one of them has it open. Moving it out
+  opens it again, so you are asked first, and an agent does not propose it. In a [private area](private-area.md) the tree is its person's alone.
 - **Deleting one page** over the route of a file leaves its folder behind, as a folder without text, with what was below. Deleting it in
   the tree takes everything below it along, [and brings it back](#delete-and-bring-back).
 - **Over the API** ([rest-api.md](../cloud/rest-api.md)): `GET /api/v1/orgs/:orgId/knowledge-places/:placeId/tree` reads one level, up to
   200 at a time, where the place is a project, a private area or `org`; `POST …/tree/pages` makes a page below another, `PUT
   …/tree/folders/:folderId/page` gives a folder its page, and `POST …/tree/moves` moves something. What is refused says why in
-  `details.reason`: `cycle`, `too_deep`, `connected`, `not_a_page`, `neighbour_moved` or `too_many`. The routes for files, notes and
-  folders go on as before.
+  `details.reason`: `cycle`, `too_deep`, `connected`, `not_a_page`, `neighbour_moved`, `too_many`, or `would_open` for a move out of a page
+  that only some people may open, which is done with `openToAll: true`. The routes for files, notes and folders go on as before.
 - **What a level says** (KNW-1). `?of=ours` reads what the people of the place keep, `?of=<source id>` what one connected source brought;
-  a folder in which both have files is in both, each time with its own files. `needs` of a page or file says why it needs somebody:
+  a folder in which both have files is in both, each time with its own files. What a script sent and the meetings of Teams, Zoom and Google Meet
+  count as what people keep, and no folder is `connected` because of them; each such file of a meeting is. `needs` of a page or file says why it needs somebody:
   `secret` (a secret was found, so it was refused), `unread` (it could not be read, or never arrived), `personal_data` (it holds some that
   nobody has decided about, or that the organisation does not take) or `old` (withdrawn, replaced, or past its last day). The first page
   of the top also counts them, with the files that are being read, in `place`; `GET …/knowledge?needs=<reason>` lists them. All of it
@@ -682,7 +691,7 @@ A page, a folder or a file is deleted in the tree with everything below it, and 
   When the folder it was in is gone, holds a connected source now or would have more than five levels, it goes to the top. A name that something
   else got meanwhile gets a number. What was sent, read or changed when it was deleted is read again.
 - **It stays closed.** A page for [named people](#files-for-named-people) is closed when it is back, with everything below it. What was
-  below such a page that is gone by now goes to the top, where everybody can open it, only after you said so. A deletion that holds
+  below such a page, and would not be when it is back, for example because that page is gone, comes back only after you said that others may open it. A deletion that holds
   something you may not open, or that was below such a page, is not in your list, and you are not told that there is one.
 - **What is refused.** Something in it that only other people may open (`hidden`, with how many), what a [source keeps](#files-a-source-keeps)
   (`connected`), and a file that proves an entry of a document's [earlier history](past-versions.md) (`file_is_proof`).
@@ -696,6 +705,28 @@ A page, a folder or a file is deleted in the tree with everything below it, and 
   `GET …/tree/deletions` lists what can be brought back, the last first, `POST …/tree/deletions/:deletionId/restore` brings it back and
   `DELETE …/tree/deletions/:deletionId` deletes it for good. The reasons in `details.reason` are `changed`, `hidden`, `connected` and `would_open`.
   The log has `specs.knowledge.tree_deleted`, `tree_restored` and `tree_purged` with the numbers, never a name.
+
+## Knowledge in an export
+
+The pages leave the app as the folders they are in the tree (KNW-2): a page with others below it is the `index.md` of its folder, any other page is a file
+with its name and `.md`, and a folder is a folder. A link from one page to another leads to its file, and a picture lies in `assets/` beside its page.
+
+- **The download of a project and the pull request to a repository** have the pages when you ask for them, below `.nexgile/knowledge/`: with
+  **Include the pages of Knowledge** in the window of [Export to repository](repository.md), and with **…**, **Download specs and pages (.zip)** on the
+  start page of Knowledge ([new screens](#the-page-on-the-new-screens)). Everybody who reads the
+  repository reads them then, so only what everybody in the project may read goes there. A page for [named people](#files-for-named-people) and what is
+  below it stays here, and so does a page with a [label](#confidentiality-labels) that keeps words from a model or from being copied, one that is
+  [withdrawn](#withdrawn-files) or was refused, and one with personal data that nobody has decided about. The pull request says how many pages stayed here,
+  without a name: where others below such a page do go, their folder is called `Page`.
+- **What it never has:** files that somebody added or that a source brought, private pages, and the pages of the organisation. The files are where they came from; the pages
+  are written here.
+- **A second export** sends what changed. A page that was moved or deleted here since then leaves its old file in the repository: delete it there. An import passes
+  `.nexgile/knowledge/` over, so what somebody changes in these files there does not come back.
+- **The [archive of the organisation](../cloud/organisation-settings.md#data)** has the pages of every project in its `knowledge` folder and the organisation's own below
+  `specs/organisation/knowledge/`: all that the person who asks for it may open. A [person's own archive](private-area.md#exports) has their private pages and files as they stand in their tree.
+- **Names.** What a system cannot have in the name of a file is left out or replaced, long names are cut, and two pages that would have the same name get a number.
+- **Limits.** 2,000 files and 50 MB, as for [every export](repository.md#limits).
+- **Over the API**: `includeKnowledge` in the body of `POST …/exports`, and `?knowledge=true` for `GET …/archive.zip`.
 
 ## Previews
 
@@ -1039,6 +1070,8 @@ and when: `Marta Lindqvist (00:12:31): How long may a customer keep a hired scaf
 that you find the place in the recording. Short turns stand together, up to two minutes, so that an answer is found with its
 question.
 
+The transcripts of Teams, Zoom and Google Meet can also [come by themselves](meetings-arrive.md) (KNW-6), of the meetings that you choose.
+
 **A recording** (MP3, M4A, WAV or MP4, up to 480 MB and 3 hours) can be added where your operator turned that on for your
 organisation. Use the transcript when there is one: it knows the names, and nobody's voice is uploaded.
 
@@ -1085,7 +1118,9 @@ down, a note, and a picture with a description (KNW-4). It says what was decided
 - **"Not before February"** is a time and no requirement: it becomes a note of the phase of the plan. Without a phase it is a comment on the page.
 - **A requirement that shall go** is a suggestion to delete it, like any other.
 - **To do**: what somebody has to do stands below the cards and becomes a work item when you press **Make a work item**.
-- **Talked about, not decided** is a list without a button.
+- **Talked about, not decided** is a list of its own. **Keep as an open point** makes an [assumption](open-points.md#assumptions) of a line, so that
+  it stays in sight until somebody decides it: the question, with nothing assumed yet, and who said what at which minute. When it is one already,
+  the button leads to it. Of a file that not everybody in the project can open the question alone goes on. What the meeting took back has no button.
 - **A decision that was changed or taken back** later in the meeting counts as it was at the end. Of two sentences that say the same, one card is made.
 - **When a page changed since**, or says it already, the card says so, and the others go in.
 - **If you may not suggest on a page**, somebody who may is asked: who had the meeting read, else who looks after the page. They must be able

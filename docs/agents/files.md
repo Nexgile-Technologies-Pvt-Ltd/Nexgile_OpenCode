@@ -170,6 +170,7 @@ areas:
 | `name` | What people read as its name, such as "Virus check of IT". Without it "ClamAV" or "ICAP" |
 | `whileAway` | While the program gives no answer, files `wait` for it, or it is said at once that they are refused (`refuse`). **No file goes on without a look, whatever stands here** |
 | `keepUnusedHours` | So long a file stays that no run has begun with: 1 to 720, 24 without it |
+| `look` | The letter head and the slides for [what is written without a template](written-files.md#the-look-of-the-company) |
 | `from` | The connections below whose address [an event](#an-event-with-a-file) may name a file. Without it none is fetched |
 
 Without `viruses` nobody looks, and every page and every answer about a file says so. The program is asked once at the start of the Runtime; when it does not answer, the log says `virus_scanner_away`.
@@ -203,6 +204,17 @@ In an area with `files` among its `features`, an agent gets the text of every fi
 
 The record of the run has `file.read` once for each file that an agent has got: how many sheets, rows, slides or pages are in it, what was missing, or why there was no text. It has numbers there, no word of the file and no name of a file in an archive. In the Console, the tab Files of a run shows it as a line: `4 sheets, 212 rows, formulas read as values`, or `7 files inside · 1 file has a password`. Files with something for a person to look at, such as one with a password, say **Look**.
 
+### Files that an agent opens
+
+The text of a file that stands in the input of an agent is in its first message. A file that comes while the agent works, with the answer of one of its tools, stands in that answer as a number only. For these, the agent has the tool `open-file`: it is there when the output of one of its reads, actions or helpers has a field of the `format: file`, and nothing has to be written into the package for it.
+
+- **It opens files of its own case**, by the number in the answer. For any other number the agent hears that there is no such file.
+- **A long file comes in parts** of up to 40,000 characters. Behind each part stands with which one it goes on, so an agent can read a long contract to its end. Each part counts for the limits of the agent as every text that it reads.
+- **The content checks look at it** as at every text from outside. When the area does not let the file in, the agent hears why and goes on without it. The next change in a system waits for a person when an order to a model stands in the file.
+- **Pictures** come as the words that were [recognised](#scans-and-photos) in them. When a model has to see the picture itself, hand the file to an agent as its input ([a model that can see](#a-model-that-can-see)).
+- **A judge** of the [quality](quality.md) reads what the agent has opened, so it does not take the content of a file for made up.
+- **In a conversation**, a line says `Opens a file…`, and then the name of the file.
+
 ### Archives, and emails with files
 
 An agent that gets `claim.zip` gets the text of every file in it, in the order of the archive. Before each text stands the way of the file, and behind the last one a sentence for everything that was not read: `1 file in it opens only with a password, and was not read: "secret.pdf"`. An email is read first, and then the files that are attached to it. A picture in a signature is no file.
@@ -226,7 +238,7 @@ The same readers work for the documents of a [knowledge base](knowledge-bases.md
 
 ### Files of old Office programs
 
-LibreOffice opens them and turns them into today's format, which is then read like any other file. It is a large program, and a file can be made to take such a program over. So it is not in the image of the Runtime, but in a service of its own, from the image `agent-office` ([ADR 0024](../adr/0024-old-office-files.md)). The service has the key that the Runtime sends and no other secret, no right and no way out of its machine. It gets the bytes of a file and gives back its text. It keeps neither, and its log has the kind of a file, its size and how long it took.
+LibreOffice opens them and turns them into today's format, which is then read like any other file. It is a large program, and a file can be made to take such a program over. So it is not in the image of the Runtime, but in a service of its own, from the image `agent-office` ([ADR 0024](../adr/0024-old-office-files.md)). The service has the key that the Runtime sends and no other secret, no right and no way out of its machine. It gets the bytes of a file and gives back its text. It keeps neither, and its log has the kind of a file, its size and how long it took. The same service makes the PDFs of [files that a workflow writes](written-files.md#pdf).
 
 **In a cluster**, the [chart of the Runtime](install.md) brings it:
 
@@ -279,8 +291,9 @@ The variable `NEXGILE_AGENTS_LISTEN` tells the health check of the image which p
 | `office check` | Reads these settings and says everything that is wrong with them |
 | `office state` | Asks the service that the settings of the Runtime name: its version, how many files it opens now and how many wait |
 | `office try <file>` | Prints the text of a file as an agent gets it, and what was not read |
+| `office print <file> <pdf>` | Writes a file of Word, Excel or PowerPoint as a PDF, as a [step of a workflow](written-files.md#pdf) gets it |
 
-- **While the service is away,** no work is lost: a run that needs an old file waits and goes on by itself, a document of a knowledge base stays "waiting", and all other files are read. Operators see it under [what they have to repair](runtime.md#what-an-operator-has-to-repair), until the service answers again.
+- **While the service is away,** no work is lost: a run that needs an old file or a PDF waits and goes on by itself, a document of a knowledge base stays "waiting", and all other files are read. Operators see it under [what they have to repair](runtime.md#what-an-operator-has-to-repair), until the service answers again.
 - **A file that brings the service down** three times in a row is given up. The agent hears that it cannot be read.
 - **Without `office` in the settings,** the Runtime takes the LibreOffice of its own machine, where there is one. That is for the machine of a developer: beside the Runtime, a file that takes LibreOffice over finds its secrets.
 
@@ -362,11 +375,19 @@ When the area has this part on, a file that a person gives [with an answer](appr
 
 A read or an action can hand a file of the case to its system, and get files back. In the package, both are fields of the `format: file`. In the input of a call and in its answer stand only the numbers of the files; the Runtime moves the bytes.
 
-- **It goes out** when the connection opens files: the guide of each kind of connection says whether it does. Any file of the case can go: one with which the run began, one that a person gave with an answer, and one that came from another system. The number of a file that this case does not have is refused with `bad_input`, before anybody is asked.
+- **It goes out** when the connection opens files: the guide of each kind of connection says whether it does. Any file of the case can go: one with which the run began, one that a person gave with an answer, one that an agent made, and one that came from another system. The number of a file that this case does not have is refused with `bad_input`, before anybody is asked.
 - **What stands in a file leaves with it.** So where the [content checks](content-checks.md) of an area hold something back from systems, they look at the name and the text of the file too. When they refuse something in it, the call is refused. When they ask, a person decides about the action, and a read is refused. The same holds for a file that nobody can read as a whole, such as a photo, and for a text of more than 2,000,000 characters. In an area whose checks only hide values, a file goes out as it is, as every value does.
-- **It comes in** as every other file: its kind by its content, and viruses. It belongs to the case then, and later steps, agents and systems get it by its number. One that cannot be taken is left out of a list, and the answer says why. A field that may be empty stays empty. A read whose answer cannot be without the file ends with `file_not_kept`.
+- **It comes in** as every other file: its kind by its content, and viruses. It belongs to the case then, and later steps, agents and systems get it by its number. An agent whose own tool has brought it [opens it](#files-that-an-agent-opens). One that cannot be taken is left out of a list, and the answer says why. A field that may be empty stays empty. A read whose answer cannot be without the file ends with `file_not_kept`.
 - **The same file has the same number.** When a read brings the same bytes again in the same run, nothing is kept twice, and the check whether something has changed since sees that nothing has.
 - **The record** has `file.sent` for each file before it leaves, with the connection, the name, the size and the SHA-256, and `file.came` for each one that came.
+
+## Files that agents and workflows make
+
+How somebody looks at such a file before it leaves the company, and compares two versions of it, is on the page [Files that a workflow or an agent writes](written-files.md#looking-at-a-file-before-it-leaves).
+
+An agent that [calculates with code](calculate.md#charts-and-tables) can draw a chart and write a table. Such a file belongs to the case like one that somebody gave to it, after the same look into it. Where the pages name who gave a file, they say "made by a program of the agent". Its first rows, when it is a table, come from `GET /api/v1/areas/<area>/files/<file>/table`.
+
+A workflow [writes files from its data](written-files.md) with a step: a letter from a template of the package, a table, a note. The pages say "written by the workflow from the template".
 
 ## Who can open a file
 
@@ -375,7 +396,7 @@ A read or an action can hand a file of the case to its system, and get files bac
 
 An action rests on the files as it rests on what the run has read. So the page of an approval has a list **The files it began with**, and a stand-in sees it once they are asked. The decision keeps the name and the SHA-256 of each. When an approver must not see a file, let the workflow start another one for the part that they decide about, and leave the file out of its input: a run that another one has started shows only the files that its own input names. An input of more than 64 KB names none.
 
-The record of the run has `file.given` for each file, behind its beginning: the field, the name, the kind, the size, the SHA-256 and the program that looked for viruses. So it can be shown later that the file in your archive is the one with which the run began.
+The record of the run has `file.made` for each file of an agent, `file.written` for each one of a step, and `file.given` for each one that somebody gave, behind its beginning: the field, the name, the kind, the size, the SHA-256 and the program that looked for viruses. So it can be shown later that the file in your archive is the one with which the run began.
 
 ## Where the bytes lie, and how long
 

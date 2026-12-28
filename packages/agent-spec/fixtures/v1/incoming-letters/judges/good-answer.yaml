@@ -1,0 +1,12 @@
+id: good-answer
+title: A good answer
+question: How good is the answer to this letter?
+scale:
+  points:
+    - It answers every question of the letter.
+    - It promises nothing that the earlier answer does not say.
+    - It speaks to the customer with respect.
+    - It is easy to read.
+    - It says what happens next.
+model: judge
+of: ${output.answer}

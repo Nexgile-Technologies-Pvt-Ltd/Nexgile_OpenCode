@@ -223,6 +223,26 @@ describe('activate', () => {
     expect((await activate(one.release.id)).kind).toBe('active')
     expect(await install(first, 'upload', parts)).toMatchObject({ kind: 'installed', isNew: false })
     expect((await installed(first, releasesWith([key.trust], { features: () => [] }))).missing.features).toEqual(['sealed_box'])
+
+    // an agent that calculates writes its programs itself (SBX-3)
+    const calculating = await testRelease(key, { version: '3.0.0', change: { 'agents/letter-reader.yaml': ['timeout: 5m', 'calculate: { seconds: 20 }\ntimeout: 5m'] } })
+    expect(await install(calculating, 'upload', parts)).toEqual({ ...refused, message: `An agent of this release calculates with programs that it writes itself, and they run in a sealed box. ${why}` })
+    why = null
+    expect((await installed(calculating, parts)).missing.features).toEqual([])
+    expect((await installed(calculating, releasesWith([key.trust], { features: () => [] }))).missing.features).toEqual(['sealed_box'])
+  })
+
+  test('whose agents may ask about tables in plain language, needs that part', async () => {
+    const parts = releasesWith([key.trust], { features: () => ['connections'] })
+    expect((await installed(await testRelease(key, { files: exampleFiles('figures') }), parts)).missing.features).toEqual(['questions'])
+    // the map alone, with what the tables mean, needs nothing
+    expect((await installed(await testRelease(key, { files: exampleFiles('sales'), version: '2.0.0' }), parts)).missing.features).toEqual([])
+  })
+
+  test('that writes files, in a step or by an agent, needs that part (FIL-4)', async () => {
+    const parts = releasesWith([key.trust], { features: () => [] })
+    expect((await installed(await testRelease(key, { files: exampleFiles('supplier-claims') }), parts)).missing.features).toEqual(['files', 'memory'])
+    expect((await installed(await testRelease(key, { change: { 'agents/letter-reader.yaml': ['timeout: 5m', 'write_files: { kinds: [csv] }\ntimeout: 5m'] } }), parts)).missing.features).toEqual(['files'])
   })
 
   test('names a part of the Runtime that it uses and that is switched off, and is not activated until it is on (#1994)', async () => {
@@ -252,6 +272,15 @@ describe('activate', () => {
     expect(await on.lookAtNeeds(area)).toEqual([])
     // a Runtime that knows of no switches, as in the kits, refuses nothing
     expect((await releases.missing(area, both.release.digest))?.features).toEqual([])
+  })
+
+  test('one that asks an agent of another platform is not activated where those are switched off (OPN-3)', async () => {
+    const withParts = (features: string[]) => releasesWith([key.trust], { features: () => features })
+    const { release, missing } = await installed(await testRelease(key, { files: exampleFiles('parcels') }), withParts(['connections', 'mcp']))
+    expect(missing.features).toEqual(['a2a'])
+    await inArea((tx) => putConnection(tx, { name: 'freight', kind: 'a2a', settings: {}, by: 'mia', at: NOW }))
+    expect(await withParts(['connections', 'mcp']).activate({ areaId: area, releaseId: release.id, ...by })).toMatchObject({ kind: 'refused', reason: 'missing_features', names: ['a2a'], message: expect.stringContaining('writes "features: [a2a]" to the area in its settings') })
+    expect((await withParts(['a2a']).missing(area, release.digest))!.features).toEqual([])
   })
 
   test('of the releases whose documents are searched, the newest three, the active one and those with open runs are kept ready', async () => {
@@ -680,6 +709,28 @@ describe('open', () => {
     await sql`update runs set state = 'done', ended_at = now() where id = ${runId}`
     expect(await versions()).toEqual(['1.1.0'])
     expect(unused!.version).toBe('1.2.0')
+  })
+
+  test('says in a transaction who needs a connection, also of a release that was activated a moment ago, and asks for no second connection to the database', async () => {
+    await connect()
+    const [old, next, broken] = [await testRelease(key), await testRelease(key, { version: '1.1.0' }), await testRelease(key, { version: '1.2.0' })]
+    const [first, second, third] = [(await installed(old)).release, (await installed(next)).release, (await installed(broken)).release]
+    // another program, which has opened none of them
+    const other = releasesWith([key.trust])
+    const needs = await other.connectionNeeds(area)
+    const ask = (connection: string) => t.store.inArea(area, (tx) => needs(tx, connection))
+    expect(await ask('ledgerly')).toEqual([])
+    await releases.activate({ areaId: area, releaseId: first.id, ...by })
+    const need = { package: 'refund', isActive: true, kind: 'http' }
+    expect(await ask('ledgerly')).toEqual([{ ...need, version: '1.0.0' }])
+    await addTestRun(t.store, area, { releaseId: first.id })
+    await releases.activate({ areaId: area, releaseId: second.id, ...by })
+    expect(await ask('ledgerly')).toEqual([{ ...need, version: '1.1.0' }, { ...need, version: '1.0.0', isActive: false }])
+    expect(await ask('nobody-has-it')).toEqual([])
+    // one that cannot be read needs it all the same, and nobody knows of what kind
+    await releases.activate({ areaId: area, releaseId: third.id, ...by })
+    await Bun.file(`${t.folder}/${area}/releases/${third.id}/${third.archive.digest}`).delete()
+    expect(await ask('ledgerly')).toEqual([{ ...need, version: '1.2.0', kind: null }, { ...need, version: '1.0.0', isActive: false }])
   })
 
   test('knows what new runs of a package take: the release that is active at that moment, and none when it cannot be read', async () => {

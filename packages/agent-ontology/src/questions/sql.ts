@@ -49,11 +49,21 @@ export interface QuestionSql {
   fixedTime(time: string, sort: ColumnSort): string
   /** The time of an `instant` column by the clock of UTC. */
   inUtc(name: string): string
+  /** A time by the clock of a zone, for a database that surely knows each zone of the world by its name. `isInstant`: else it is a time of UTC without a zone. */
+  inZone?(name: string, isInstant: boolean, zone: string): string
   later(time: string, minutes: string): string
   dayOf(time: string): string
   daysBetween(from: string, to: string): string
   /** A number of the answer as a text with all its digits. */
   written(number: string): string
+  /** Of a day or a time, as a whole number. */
+  part(unit: 'year' | 'month' | 'day' | 'hour' | 'minute', time: string): string
+  /** A text in which big and small letters are the same, for `position`. */
+  anyCase(text: string): string
+  /** The first rows of a query that has an order, or `anyOrder` in place of one. */
+  limited(query: string, rows: number): string
+  /** What stands there when the order does not matter, for a system that takes the first rows of an order alone. */
+  anyOrder: string
 }
 
 const isLongText = (type: string): boolean => /^(?:n?text|xml|json)\b/i.test(type)
@@ -76,10 +86,15 @@ const postgres: QuestionSql = {
   fixedDay: (day) => `date '${day}'`,
   fixedTime: (time, sort) => (postgres.timeSort(sort) === 'instant' ? `timestamptz '${time}+00'` : `timestamp '${time}'`),
   inUtc: (name) => `(${name} at time zone 'UTC')`,
+  inZone: (name, isInstant, zone) => `(${isInstant ? name : `${name} at time zone 'UTC'`} at time zone '${zone}')`,
   later: (time, minutes) => `(${time} + ${minutes} * interval '1 minute')`,
   dayOf: (time) => `(${time})::date`,
   daysBetween: (from, to) => `(${to} - ${from})`,
   written: (number) => `(${number})::text`,
+  part: (unit, time) => `extract(${unit} from ${time})`,
+  anyCase: (text) => `lower(${text})`,
+  limited: (query, rows) => `${query} limit ${rows}`,
+  anyOrder: '',
 }
 
 /** The letters of a text without their size, one by one. Both ways, because "ı" is "I" in capitals and "İ" is "i" in small letters. */
@@ -111,6 +126,11 @@ const mysql: QuestionSql = {
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `datediff(${to}, ${from})`,
   written: (number) => `cast(${number} as char)`,
+  part: (unit, time) => `extract(${unit} from ${time})`,
+  // "position" makes them the same already
+  anyCase: (text) => text,
+  limited: (query, rows) => `${query} limit ${rows}`,
+  anyOrder: '',
 }
 
 const wide = (text: string): string => `cast(${text} as nvarchar(max)) collate Latin1_General_100_CI_AS`
@@ -138,6 +158,11 @@ const sqlserver: QuestionSql = {
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `datediff(day, ${from}, ${to})`,
   written: (number) => `cast(${number} as varchar(80))`,
+  part: (unit, time) => `datepart(${unit}, ${time})`,
+  // the order of letters of "position" does it
+  anyCase: (text) => text,
+  limited: (query, rows) => `${query} offset 0 rows fetch next ${rows} rows only`,
+  anyOrder: 'order by (select null)',
 }
 
 const isClob = (type: string): boolean => /^N?CLOB/i.test(type)
@@ -166,6 +191,10 @@ const oracle: QuestionSql = {
   dayOf: (time) => `trunc(cast(${time} as date))`,
   daysBetween: (from, to) => `(${to} - ${from})`,
   written: (number) => `to_char(${number}, 'TM9')`,
+  part: (unit, time) => `extract(${unit} from ${unit === 'hour' || unit === 'minute' ? `cast(${time} as timestamp)` : time})`,
+  anyCase: (text) => `lower(${text})`,
+  limited: (query, rows) => `${query} fetch first ${rows} rows only`,
+  anyOrder: '',
 }
 
 const snowflake: QuestionSql = {
@@ -191,6 +220,10 @@ const snowflake: QuestionSql = {
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `datediff(day, ${from}, ${to})`,
   written: (number) => `to_varchar(${number})`,
+  part: (unit, time) => `extract(${unit} from ${time})`,
+  anyCase: (text) => `lower(${text})`,
+  limited: (query, rows) => `${query} limit ${rows}`,
+  anyOrder: '',
 }
 
 const databricks: QuestionSql = {
@@ -218,6 +251,10 @@ const databricks: QuestionSql = {
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `datediff(${to}, ${from})`,
   written: (number) => `cast(${number} as string)`,
+  part: (unit, time) => `extract(${unit} from ${time})`,
+  anyCase: (text) => `lower(${text})`,
+  limited: (query, rows) => `${query} limit ${rows}`,
+  anyOrder: '',
 }
 
 const bigquery: QuestionSql = {
@@ -244,6 +281,42 @@ const bigquery: QuestionSql = {
   dayOf: (time) => `date(${time})`,
   daysBetween: (from, to) => `date_diff(${to}, ${from}, day)`,
   written: (number) => `cast(${number} as string)`,
+  part: (unit, time) => `extract(${unit} from ${time})`,
+  anyCase: (text) => `lower(${text})`,
+  limited: (query, rows) => `${query} limit ${rows}`,
+  anyOrder: '',
 }
 
-export const QUESTION_SQL: Readonly<Record<DatabaseEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery }
+const redshift: QuestionSql = {
+  quoted: postgres.quoted,
+  place: postgres.place,
+  // it makes no text of a yes or no by itself, and one of a JSON that is not there says "null"
+  text: (name, { kind, type }) =>
+    /^character(?! varying)/i.test(type) ? `rtrim(${name})` : kind === 'text' ? name : kind === 'json' ? `case when ${name} is not null then json_serialize(${name}) end` : kind === 'boolean' ? `case when ${name} then 'true' when not ${name} then 'false' end` : `cast(${name} as varchar)`,
+  hasValue: (name, { kind }) => (kind === 'text' ? `trim(${name}) <> ''` : `${name} is not null`),
+  same: (name, sort, text) => `${redshift.text(name, sort)} = ${text()}`,
+  // a column can be one whose capitals do not count, and two different ones cannot be compared
+  sameColumns: (left, right) => `collate(${left}, 'cs') = collate(${right}, 'cs')`,
+  sameAddress: (name, sort, text) => `lower(${redshift.text(name, sort)}) = lower(${text()})`,
+  // blanks at the end say nothing when it compares two texts
+  apart: (text) => `rtrim(${text})`,
+  position: (whole, part) => `strpos(${whole}, ${part})`,
+  number: (name, { kind, type }) => (/^(?:real|double)/i.test(type) ? `cast(${name} as decimal(38, 10))` : kind === 'boolean' ? `case when ${name} then 1 when not ${name} then 0 end` : /int/i.test(type) ? `cast(${name} as decimal(19, 0))` : name),
+  count: (what) => `count(${what})`,
+  divided: (left, right) => `cast(${left} as decimal(38, 12)) / nullif(${right}, 0)`,
+  yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
+  timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /with time zone|^timestamptz/i.test(type) ? 'instant' : 'local'),
+  fixedDay: (day) => `cast('${day}' as date)`,
+  fixedTime: (time, sort) => (redshift.timeSort(sort) === 'instant' ? `cast('${time}+00' as timestamptz)` : `cast('${time}' as timestamp)`),
+  inUtc: (name) => `(${name} at time zone 'UTC')`,
+  later: (time, minutes) => `dateadd(minute, cast(${minutes} as integer), ${time})`,
+  dayOf: (time) => `cast(${time} as date)`,
+  daysBetween: (from, to) => `datediff(day, ${from}, ${to})`,
+  written: (number) => `cast(${number} as varchar)`,
+  part: (unit, time) => `extract(${unit} from ${time})`,
+  anyCase: (text) => `lower(${text})`,
+  limited: (query, rows) => `${query} limit ${rows}`,
+  anyOrder: '',
+}
+
+export const QUESTION_SQL: Readonly<Record<DatabaseEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery, redshift }

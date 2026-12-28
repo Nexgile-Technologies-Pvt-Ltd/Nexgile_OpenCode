@@ -1,13 +1,13 @@
 /** OLD-1: the words, numbers and address of "What the old system does". */
 import { describe, expect, test } from 'bun:test'
-import { OLD_SYSTEM_REASONS, OLD_SYSTEM_STATES, OLD_SYSTEM_STEPS, PlatformApiError, type OldSystemStep } from '@nexgile/platform-client'
-import { formatList } from '../../../format'
+import { OLD_SYSTEM_REASONS, OLD_SYSTEM_STATES, PlatformApiError, type OldSystemStep } from '@nexgile/platform-client'
+import { formatDate, formatList } from '../../../format'
 import { en } from '../../__tests__/fixtures'
 import {
-  autoFault, cardOf, nameFault, numberOfPieces, oldSystemProblem, oldSystemSearch, PIECE_FILTERS, pieceFilterSearch, pieceQuery, readOldSystemQuery, readPieceFilter, reasonWords, repositoryErrorKey, shownSteps,
+  autoFault, cardOf, nameFault, numberOfPieces, oldSystemProblem, oldSystemSearch, PIECE_FILTERS, pieceFilterSearch, pieceQuery, readOldSystemQuery, readPieceFilter, reasonWords, repositoryErrorKey,
   sizeOf, sortWords, standsAt, stateKey, STEP_KEYS, stepInFocus, whatKey, type Translate,
 } from '../model'
-import { checked, kinds, sort, step, steps, STEPS, system, SYSTEM, uid } from './fixtures'
+import { AT, checked, kinds, OLIVIA, sort, step, steps, STEPS, system, SYSTEM, uid } from './fixtures'
 
 const t: Translate = (key, values) => en(key, values)
 const card = (s: OldSystemStep) => {
@@ -45,7 +45,7 @@ describe('the cards', () => {
       '8,102 in line with the code, 318 written again',
       '266 differ from the handbook',
       '148 of 400 asked rules are confirmed',
-      'coming pages, Excel, JSON',
+      'not yet pages, Excel, PDF, JSON',
     ])
   })
   test('of a system that nobody has started say what each step will bring, and never a zero that looks like a result', () => {
@@ -57,7 +57,7 @@ describe('the cards', () => {
       step('compare', 'not_begun', { planId: null, name: null, files: 0, compared: 0, rules: null, kinds: [], same: 0 }, 'no_handbook'),
       step('experts', 'not_begun', { asked: 0, confirmed: 0, waiting: 0, toRead: 0 }),
     )
-    expect(fresh.map(card)).toEqual(['not yet programs and jobs', 'not yet business or technical', 'not yet rules in plain words', 'not yet a second look at the code', 'not yet No handbook given', 'not yet confirm the rules', 'coming pages, Excel, JSON'])
+    expect(fresh.map(card)).toEqual(['not yet programs and jobs', 'not yet business or technical', 'not yet rules in plain words', 'not yet a second look at the code', 'not yet No handbook given', 'not yet confirm the rules', 'not yet pages, Excel, PDF, JSON'])
   })
   test('count files where the code has no programs, and one of something as one', () => {
     expect(card(step('read', 'done', { programs: 0, jobs: 0, files: 40 }))).toBe('40 files of code')
@@ -104,9 +104,13 @@ describe('the cards', () => {
     expect(card(step('check', 'unavailable', null))).toBe('– cannot be read right now')
     expect(reasonWords(step('check', 'unavailable', null))).toEqual({ key: 'specs.oldSystem.reason.unavailable' })
   })
-  test('the one of a step that nothing does yet is there in development only', () => {
-    expect(shownSteps(system(), true).map((s) => s.step)).toEqual([...OLD_SYSTEM_STEPS])
-    expect(shownSteps(system(), false).map((s) => s.step)).toEqual(OLD_SYSTEM_STEPS.filter((s) => s !== 'publish'))
+  test('the one of a system that was published says how many rules, and when', () => {
+    const newest = (rules: number) => ({ newest: { number: 3, at: AT, rules, confirmed: 1 } })
+    expect(card(step('publish', 'done', newest(8_420)))).toBe(`8,420 rules published on ${formatDate(AT)}`)
+    expect(card(step('publish', 'done', newest(1)))).toBe(`1 rule published on ${formatDate(AT)}`)
+    // while new files are made the ones before them are still there
+    expect(card(step('publish', 'going', newest(5)))).toStartWith('5 rules published')
+    expect(card(step('publish', 'going', { newest: null }))).toBe('not yet pages, Excel, PDF, JSON')
   })
 })
 
@@ -126,6 +130,9 @@ describe('the words', () => {
     expect(said(step('write', 'needs_you', { toReview: 9, toAccept: 1 }, 'texts_to_accept'))).toBe('1 new document holds the text of the agent as suggestions. Its rules count once somebody accepts them.')
     expect(said(step('check', 'needs_you', { features: 610, looked: 600 }, 'features_left'))).toBe('10 features have no second look yet.')
     expect(said(step('check', 'needs_you', checked({ person: 12, left: 3 }), 'rules_to_decide'))).toBe('12 rules wait for somebody to say what is right.')
+    const review = step('write', 'needs_you', { toReview: 2, toReviewBy: OLIVIA }, 'documents_to_review')
+    expect(en(reasonWords(review, uid(99))!.key, reasonWords(review, uid(99))!.values)).toBe('2 documents wait for Olivia Owner to review and create them.')
+    expect(en(reasonWords(review, OLIVIA.id)!.key, reasonWords(review, OLIVIA.id)!.values)).toBe('2 documents wait for somebody to review and create them.')
     expect(said(step('check', 'needs_you', checked({ person: 1 }), 'rules_to_decide'))).toBe('1 rule waits for somebody to say what is right.')
     expect(said(step('check', 'needs_you', checked({ left: 1_200 }), 'rules_left'))).toBe('1,200 rules were not checked yet, as they are now and with their code of now.')
     expect(said(step('experts', 'needs_you', { toRead: 4 }, 'answers_to_read'))).toBe('4 rules have an answer that somebody has to read.')
@@ -162,7 +169,7 @@ describe('where the page begins', () => {
     expect(stepInFocus(system({ steps: steps(step('write', 'needs_you', {}, 'documents_to_review')) }))).toBe('write')
     expect(stepInFocus(system())).toBe('experts')
     expect(stepInFocus(system({ steps: steps(step('experts')) }))).toBe('experts')
-    expect(stepInFocus(system({ steps: STEPS.map((s) => ({ ...s, state: s.step === 'publish' ? 'coming' : 'not_begun' }) as OldSystemStep) }))).toBe('read')
+    expect(stepInFocus(system({ steps: STEPS.map((s) => ({ ...s, state: 'not_begun' }) as OldSystemStep) }))).toBe('read')
   })
   test('the bar says where the whole of it stands', () => {
     const said = (over: Parameters<typeof system>[0], mayAct = true) => {
@@ -172,8 +179,14 @@ describe('where the page begins', () => {
     expect(said({})).toBe('Experts: going on accent')
     expect(said({ steps: steps(step('sort', 'needs_you', {}, 'pieces_to_decide')) })).toBe('Sort: needs you wait')
     expect(said({ steps: steps(step('sort', 'needs_you', {}, 'pieces_to_decide')) }, false)).toBe('Sort: waits for somebody wait')
-    // the step that nothing does yet is no reason to say that something is left
-    expect(said({ steps: steps(step('experts')) })).toBe('All steps are done good')
+    expect(standsAt({ steps: steps(step('write', 'needs_you', { toReview: 1, toReviewBy: OLIVIA }, 'documents_to_review')), next: null }, true, uid(99)).state).toBe('specs.oldSystem.state.needsSomebody')
+    const publish = (...as: Parameters<typeof step<'publish'>> extends [unknown, ...infer R] ? R : never) => steps(step('experts'), step('publish', ...as))
+    expect(said({ steps: publish('not_begun') })).toBe('Publish: not begun neutral')
+    // a step that cannot begin is not what is next
+    expect(said({ steps: steps(step('experts'), step('compare', 'not_begun', {}, 'no_handbook'), step('publish', 'done')) })).toBe('Publish: done neutral')
+    expect(said({ steps: publish('done') })).toBe('All steps are done good')
+    // where nothing may be published, publishing is not what is missing
+    expect(said({ steps: publish('not_begun', {}, 'switched_off') })).toBe('All steps are done good')
     expect(said({ steps: steps(step('compare', 'not_begun', {}), step('experts')), next: next({ step: 'compare' }) })).toBe('Compare: not begun neutral')
   })
 })

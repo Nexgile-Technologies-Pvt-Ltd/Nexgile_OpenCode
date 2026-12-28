@@ -2,6 +2,7 @@
 import type { Asked } from '@nexgile/agent-ontology/from-sql'
 import type { ReadUse } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
+import type { Allowed } from './stated.ts'
 import type { ColumnKind } from './values.ts'
 
 /** One comparison of a column. */
@@ -29,6 +30,8 @@ export interface ReadRequest {
   question: Question
   /** The most rows of the answer. */
   limit: number
+  /** For a question that a model asks: what the database may read for it, by its own word before it runs. A warehouse has a limit of its own for every read. */
+  allowed?: Allowed
   label?: ReadLabel
   /** The person in whose name it is read, for the rules of the database about rows. */
   person: { id: string; hasRowRules: boolean } | null

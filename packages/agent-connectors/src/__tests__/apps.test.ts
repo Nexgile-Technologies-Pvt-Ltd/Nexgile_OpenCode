@@ -2,24 +2,33 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { withOwn } from '@nexgile/agent-spec/apps'
 import { checkData, type ObjectData } from '@nexgile/agent-spec/schema'
 import { appIds, APPS, readApp, readExamples } from '../../scripts/read.ts'
 import { modulesOf, schemaFile, versionProblems, versionsOf } from '../../scripts/catalogue.ts'
-import { accountIn, ask, entryFrom, entryInEvent, isChosen, isMeant, listIn, loadApp, loadExamples, nameOfEntry, nextPage, refusalIn, requestOf, shownExamples, SUMMARIES, timeOfEntry, valueAt, withCodes } from '../index.ts'
+import { accountIn, ask, dayFrom, entryFrom, entryInEvent, eventsIn, isChosen, isMeant, listIn, loadApp, loadExamples, nameOfEntry, nextPage, ownFieldsIn, refusalIn, requestOf, shownExamples, startIn, SUMMARIES, timeOfEntry, valueAt, withCodes, withMade, withSettings } from '../index.ts'
 import ALL from '../catalogue/files/all.ts'
 import type { Json, JsonObject } from '../json.ts'
-import { type ActionDescription, entryOf, type Examples, GROUPS, isList } from '../schema/index.ts'
-import { difference, withRun } from '../testing/index.ts'
+import { type ActionDescription, type ActionExample, entryOf, type Examples, GROUPS, isList } from '../schema/index.ts'
+import { asSent, attemptOf, difference, withRun } from '../testing/index.ts'
 
-const RUN = { key: 'key-1', uuid: '0b7e51a4-0f3c-4b7e-9a55-3f3f0a3f1c11', attempt: 'attempt-1', version: null, since: '2027-03-30T10:00:00Z', until: '2027-03-30T11:00:00Z' }
+const RUN = { key: 'key-1', uuid4: '5f0c5a4e-6c0b-4d3c-8a55-3f3f0a3f1c11', uuid: '0b7e51a4-0f3c-4b7e-9a55-3f3f0a3f1c11', attempt: attemptOf(1, '2027-03-30T10:00:00.123Z'), version: null, since: '2027-03-30T10:00:00Z', until: '2027-03-30T11:00:00Z' }
 
 /** What the Runtime does with a good answer, without its network. */
-export function outputOf(action: ActionDescription, answer: Json): Json {
-  const { answer: how = {}, output, codes } = action
+export function outputOf(action: ActionDescription, answer: Json, { settings = {}, own }: { settings?: Readonly<Record<string, string>>; own?: ActionExample['own'] } = {}): Json {
+  const { output, codes } = action
+  const how = withSettings(action.answer ?? {}, settings)
   const names = Object.keys(entryOf(output))
-  if (isList(action)) return (listIn(answer, how, RUN) ?? []).map((one) => entryFrom(one, { fields: how.fields, codes }, names, RUN))
-  return entryFrom(how.value === undefined ? answer : (valueAt(answer, how.value, RUN) ?? null), { fields: how.fields, codes }, names, RUN)
+  const about = action.own_fields
+  const day = ([name, value]: [string, Json]): [string, Json] => { const schema = own?.[name]; return [name, schema?.type === 'string' && schema.format === 'date' ? dayFrom(value) : value] }
+  const entry = (one: Json): JsonObject => ({ ...(entryFrom(one, { fields: how.fields, codes }, names, RUN) as JsonObject), ...(about?.output !== undefined && { [about.output]: Object.fromEntries(Object.entries(ownFieldsIn(one, about, Object.keys(own ?? {}), RUN)).map(day)) }) })
+  if (isList(action)) return (listIn(answer, how, RUN) ?? []).map(entry)
+  return entry(how.value === undefined ? answer : (valueAt(answer, how.value, RUN) ?? null))
 }
+
+/** The Runtime writes a number that a package wants to be exact as a text. */
+const withDecimals = ({ properties }: ObjectData, entry: JsonObject): JsonObject =>
+  Object.fromEntries(Object.entries(entry).map(([name, value]) => [name, typeof value === 'number' && (properties[name] as { sent_as?: string } | undefined)?.sent_as === 'number' ? String(value) : value]))
 
 describe.each(appIds())('%s', (id) => {
   const app = readApp(id)
@@ -33,24 +42,24 @@ describe.each(appIds())('%s', (id) => {
   })
 
   // what a function sends is seen by the common list of tests of the Runtime, which plays the whole talk
-  test.each(actions.filter(([, { code }]) => code === undefined))('%s sends what its examples say, and reads what they answer', (name, action) => {
+  test.each(actions.filter(([, { code, prepare }]) => code === undefined && prepare === undefined))('%s sends what its examples say, and reads what they answer', (name, action) => {
     for (const raw of examples.actions[name]!) {
       const example = withRun(raw, RUN)
       expect(checkData(action.input, example.input)).toEqual([])
       const size = action.answer?.size
       const page = size ? ask(size.as, size.most, size.in) : {}
-      const made = requestOf(action.request!, { input: withCodes(action.codes, example.input as JsonObject), run: RUN, settings: examples.settings ?? {} }, page)
-      expect(difference(made, example.request)).toBeNull()
+      const made = requestOf(app, action.request!, { input: withCodes(action.codes, example.input as JsonObject), run: RUN, settings: examples.settings ?? {} }, page)
+      expect(difference(made, example.request, example.files)).toBeNull()
       expect(refusalIn(example.answer, action.answer?.says_no, RUN)).toBeNull()
-      expect(outputOf(action, example.answer ?? {})).toEqual(example.output as never)
-      expect(isList(action) ? [] : checkData(action.output, example.output)).toEqual([])
-      if (isList(action)) for (const one of example.output as Json[]) expect(checkData((action.output as { items: ObjectData }).items, one)).toEqual([])
+      expect(outputOf(action, example.answer ?? {}, { settings: examples.settings, own: example.own })).toEqual(example.output as never)
+      expect(isList(action) ? [] : checkData(withOwn(action.output, action.own_fields?.output, example.own ?? null), example.output)).toEqual([])
+      if (isList(action)) for (const one of example.output as Json[]) expect(checkData((withOwn(action.output, action.own_fields?.output, example.own ?? null) as { items: ObjectData }).items, one)).toEqual([])
     }
   })
 
   test('every example of a list ends', () => {
     for (const [name, action] of actions) {
-      if (!isList(action)) continue
+      if (!isList(action) || action.code !== undefined) continue
       for (const { answer } of examples.actions[name]!) {
         const count = listIn(answer, action.answer ?? {})!.length
         expect(nextPage(action.answer?.next, { answer, link: null, page: 1, count, had: count, size: action.answer?.size?.most ?? null })).toBeNull()
@@ -59,33 +68,37 @@ describe.each(appIds())('%s', (id) => {
   })
 
   test('the examples of a start give what the workflow gets, by an event and by asking', () => {
-    for (const [name, start] of Object.entries(app.starts ?? {})) {
+    for (const [name, one] of Object.entries(app.starts ?? {})) {
+      const start = startIn(app, { start: name, version: one.version }, examples.settings)!
       const names = Object.keys(start.output.properties)
       for (const raw of examples.starts![name]!) {
         const example = withRun(raw, RUN)
-        const size = start.ask.answer.size
-        const made = requestOf(start.ask.request, { input: withCodes(start.codes, example.input as JsonObject), run: RUN }, size ? ask(size.as, size.most, size.in) : {})
-        expect(difference(made, example.ask.request)).toBeNull()
-        const [entry] = listIn(example.ask.answer, start.ask.answer)!
-        expect(entryFrom(entry!, start, names)).toEqual(example.output as never)
+        const { request, prepare, answer = {} } = start.ask
+        const settings = examples.settings ?? {}
+        // what a function sends is seen by the common list too
+        if (request && prepare === undefined) expect(difference(requestOf(app, request, { input: withCodes(start.codes, example.input as JsonObject), run: RUN, settings }, answer.size ? ask(answer.size.as, answer.size.most, answer.size.in) : {}), example.ask.request)).toBeNull()
+        if (request) expect(withDecimals(start.output, entryFrom(listIn(example.ask.answer, answer)![0]!, { ...start, fields: withMade(start.fields, example.made ?? {}) }, names) as JsonObject)).toEqual(example.output as never)
+        else expect(example.ask.nothing).toBeDefined()
         const output = example.output as JsonObject
         expect(isChosen(start, example.input as JsonObject, output)).toBeTrue()
         expect([nameOfEntry(start, output), timeOfEntry(start, output)]).toEqual([expect.any(String), expect.any(Date)])
         if (example.event && start.event) {
-          const event = example.event.body as Json
+          const [event] = eventsIn(start.event, asSent(example.event.body as Json)) as [Json]
           expect(isMeant(start.event, event)).toBeTrue()
           // of an entry that comes in both ways, the workflow gets the same, and once
           if (!start.event.tells_only) expect(entryInEvent(start, event)).toEqual(output)
           // the account of the examples has got it
-          if (start.event.account !== undefined) expect(accountIn(start.event, event)).toBe(examples.account.id)
+          if (start.event.account !== undefined) expect(accountIn(start.event, event)).toBe(start.event.account_by === 'name' ? examples.account.name : examples.account.id)
         }
+        expect(example.renew !== undefined).toBe(start.event?.renew !== undefined)
+        if (example.renew) expect(difference(requestOf(app, start.event!.renew!.request, { input: withCodes(start.codes, example.input as JsonObject), run: {}, settings }), example.renew.request)).toBeNull()
         expect(checkData(start.output, example.output)).toEqual([])
       }
     }
   })
 
   test('the test of a connection reads whose account it is', () => {
-    expect(difference(requestOf(app.account.request, { input: {}, run: RUN, settings: examples.settings ?? {} }), examples.account.request)).toBeNull()
+    expect(difference(requestOf(app, app.account.request, { input: {}, run: RUN, settings: examples.settings ?? {} }), examples.account.request)).toBeNull()
     expect(String(valueAt(examples.account.answer, app.account.name))).toBe(examples.account.name)
     expect(String(valueAt(examples.account.answer, app.account.id))).toBe(examples.account.id)
   })
@@ -93,12 +106,12 @@ describe.each(appIds())('%s', (id) => {
   test('every field of an input goes somewhere, and every field of an output has a title or a clear name', () => {
     for (const [name, action] of actions) {
       const sent = JSON.stringify(action.request ?? '') + (action.request?.path ?? '')
-      for (const field of Object.keys(action.input.properties)) if (action.code === undefined) expect({ name, field, isSent: sent.includes(`input.${field}`) || sent.includes(`{${field}}`) }).toEqual({ name, field, isSent: true })
+      for (const field of Object.keys(action.input.properties)) if (action.code === undefined && action.prepare === undefined) expect({ name, field, isSent: sent.includes(`input.${field}`) || sent.includes(`{${field}}`) }).toEqual({ name, field, isSent: true })
     }
   })
 
   test('no right is named that no action needs', () => {
-    const used = JSON.stringify([app.actions, app.starts, app.older])
+    const used = JSON.stringify([app.actions, app.starts, app.older, app.fields_of])
     for (const right of Object.keys(app.rights)) expect(used).toContain(JSON.stringify(right))
   })
 

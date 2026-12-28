@@ -44,6 +44,8 @@ export interface ActionRequest {
   answersQuestion?: { question: string; text: string }
   /** The approval that an earlier `waiting` named, once it is given. */
   approvalId?: string
+  /** Only in a try of a draft: what these reads give, by their ids, without the system being asked (FLW-10). */
+  pinned?: Readonly<Record<string, Json>>
   /**
    * For a step of the workflow itself: how often a person had let a failed step of the run go again (`DurableContext.retries`). When people
    * said no before that, or nobody answered, they are asked anew. Leave it out for an agent: it gets the same no however often it asks.
@@ -81,8 +83,10 @@ export type ActionResult =
    * The system is a function of the customer, and no action worker is there that can do it now. Nothing happened. When the signal
    * `workerSignal(waitId)` came, ask again with the same request. The operators hear of it when it takes long.
    * `isAtWork`: an agent of another platform has taken the work, and is not done yet (OPN-3). The signal comes when its task goes on.
+   * `broken`: the system refuses the sign-in of this connection, or the settings do not have it (CNX-1). The signal comes when somebody has repaired it.
+   * `attemptId`: with `broken`, the call had left before, and nobody can look now what became of it.
    */
-  | { kind: 'needs_worker'; waitId: string; isAtWork?: true }
+  | { kind: 'needs_worker'; waitId: string; isAtWork?: true; broken?: string; attemptId?: string }
   /** Proven: nothing happened. */
   | { kind: 'failed'; code: string; message: string }
   /** Nobody can say whether it happened. A person has to look. Never ask again by yourself. */
@@ -111,6 +115,7 @@ export interface ActionGateway {
 export const REFUSALS = {
   stopped: 'A stop covers it',
   not_valid: 'The agent, its release or the person behind it is not valid any more',
+  no_person: 'It is done with the access or the limit of a person, and nobody is named',
   not_named: 'The file of the agent does not name this tool',
   no_access: 'The area does not let this agent or workflow use the connection of the tool, or the person behind it does not give it their access',
   not_approved: 'The entry of the business map is not approved',

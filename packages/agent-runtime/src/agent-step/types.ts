@@ -1,5 +1,6 @@
 /** What an agent step gets and gives back (RTM-4). */
 
+import type { Askable } from '@nexgile/agent-spec/asked'
 import type { DocumentUse, ObjectData } from '@nexgile/agent-spec/schema'
 import type {
   ActionGateway,
@@ -10,7 +11,7 @@ import type {
   HarmFinding,
   Json,
   JsonObject,
-  ModelClient,
+  ModelClient, ModelRequest,
   ModelFailure,
   ModelMessage,
   Questions,
@@ -26,7 +27,8 @@ import type { CaseFiles, InputFile } from './input-files.ts'
 import type { CasePictures } from './pictures.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
-import type { RulesInUse, RunTime, StepRule, StepSkill } from './own-tools.ts'
+import type { RulesInUse, RunTime, StepRule } from './own-tools.ts'
+import type { StepSkill } from './skills.ts'
 import type { ToRepair } from './model-step.ts'
 import type { KnowledgeEntry, SourceText, WithheldEntry, WrittenName } from './prompt.ts'
 import type { SameQuestions } from './same-questions.ts'
@@ -35,7 +37,12 @@ import type { AnswerSource, Source } from './sources.ts'
 import type { ChatSummary, KeptAct, OlderMessage } from './older-messages.ts'
 import type { SourceAnswers } from '../knowledge/answers.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
+import type { CodeDesk } from '../code/index.ts'
 import type { StepMemory } from './memory-step.ts'
+import type { StepCalculate } from './calculate-step.ts'
+import type { Calculations } from '../calculations/index.ts'
+import type { StepWrites } from './write-step.ts'
+import type { WrittenFiles } from '../written-files/index.ts'
 
 /** A read or an action that the agent's file names. */
 export interface StepTool {
@@ -51,6 +58,8 @@ export interface StepTool {
   answersQuestions?: true
   /** As people call it. */
   title?: string
+  /** For a question about tables: what it can be about. The model writes a query over it. */
+  asks?: Askable
 }
 
 /** What an agent works on in a conversation (CHT-1): it answers the person in words, and not in the shape of `output`. */
@@ -138,6 +147,12 @@ export interface AgentStepRequest {
     skills: readonly StepSkill[]
     /** What it remembers from one case for the next one. */
     memory?: StepMemory
+    /** It may write programs to calculate, and how much one of them may use. */
+    calculate?: StepCalculate
+    /** One of its tools gives files, so it may open them. */
+    opensFiles?: true
+    /** It may write files into the case. */
+    writes?: StepWrites
     /** The agents that it may ask, and how many of them work side by side. */
     team?: { helpers: readonly StepHelper[]; atOnce: number }
     /** The names of tools as the instructions write them, where the model knows them by another one. */
@@ -153,6 +168,8 @@ export interface AgentStepRequest {
     modelLabels?: readonly string[]
     limits: StepLimits
   }
+  /** An action uses what this agent answers, or what decides about one does: no small model ever answers it (MDL-3). */
+  decides?: true
   /** The person in whose name the agent acts, or null. */
   forPerson: string | null
   /** The approved entries of the business map that the agent needs. */
@@ -175,6 +192,8 @@ export interface AgentStepRequest {
   observationIds: readonly string[]
   /** Who has seen which of them before the agent, as in `ActionRequest`. */
   seenBy?: SeenBy
+  /** The same. */
+  pinned?: Readonly<Record<string, Json>>
   /** The package has a read for a decision, so what this agent hears from others may have been decided by documents. */
   hasDecisions: boolean
   /** When the time of the run is over. From then on the step waits for nobody and starts nothing, and ends with `overdue`. */
@@ -192,12 +211,26 @@ export interface AgentStepRequest {
   isWatched?: boolean
   /** Reads the answer in a conversation while the model writes it, and hears of the tools, also of those of a helper. Left out: nobody does. */
   reader?: AnswerReader
+  /** Hears what the model gets for the next part of its work, after the content checks, and which call of this step it is. Left out: nobody looks at it. */
+  onAsked?(given: { request: ModelRequest; call: number }): Promise<void>
   /** The budgets that this agent shares with others, beside its own limits. */
   budgets?: readonly SharedBudget[]
   /** The agent that asked, when this one works as its helper. */
   calledBy?: string
+  /** Somebody tries a draft, as `FileToPrint.isTrial` says it. */
+  isTrial?: true
+  /** It is one of several answers to the same input, and the best one is used (FLW-6). */
+  draft?: Draft
   /** For a helper: what others of its team ask a person too. */
   sameQuestions?: SameQuestions
+}
+
+/** Which of the answers this one is, and what is known of those before it. */
+export interface Draft {
+  number: number
+  most: number
+  /** The best one so far, with its score and what was said about it. Null: nobody has scored one yet. */
+  best: { answer: Json; score: string; said: string } | null
 }
 
 export interface AgentStepServices {
@@ -223,6 +256,12 @@ export interface AgentStepServices {
   pictures?: CasePictures
   /** What agents remember from one case for the next one. */
   memory: AgentMemory
+  /** The folder, the box and the place for the files of the programs that an agent writes. Left out: no program runs, and the model hears it. */
+  calculations?: Calculations
+  /** The sealed boxes, for the programs of skills. Without them such a program can be read, and does not run. */
+  code?: CodeDesk
+  /** Makes the files that an agent writes, and keeps them for the case. Left out: none is written, and the model hears it. */
+  writtenFiles?: WrittenFiles
   /** Hears of what went wrong beside the work, such as an answer that could not be shown while it came. The work goes on. */
   onProblem?(what: 'answer_not_shown', error: unknown): void
 }
@@ -262,6 +301,10 @@ export type AgentStepResult = {
   observationIds: string[]
   /** The receipts of the actions that were done, in the order of the answers. */
   receipts: string[]
+  /** The models that have answered, by their exact names and by the versions that the vendors named. Also those of its helpers. */
+  models: string[]
+  /** The text of the files that its input names, as the model got it. */
+  read: readonly SourceText[]
 } & (
   | { kind: 'done'; output: Json }
   /** `attemptId` is set for `action_unknown`. */

@@ -338,6 +338,14 @@ test('the text changes under the card, somebody else answers meanwhile, a mark i
   await onCard(page, 2)
   await expect.poll(async () => (await suggestions(team, made.documentId)).map((one) => [one.beforeText, one.afterText])).toEqual([['add up the numbers', 'keep the higher number of the two']])
 
+  // the last answer is said to wait until its change is accepted; the card that came next stays
+  await expect(said(page)).toHaveAttribute('data-walk-said', 'waits')
+  const [waiting] = await suggestions(team, made.documentId)
+  await clientOf(team).call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: waiting!.id }, body: {} })
+  await expect(said(page)).toHaveAttribute('data-walk-said', 'accepted', soon(10_000))
+  await expect(said(page)).toContainText('Your answer is in the text.')
+  await onCard(page, 2)
+
   // Eddie types; Olivia answers this one in the meantime: the card says so, and the words are not lost
   await ownField(page).fill('keep it for a day')
   await begin(other).click()
@@ -698,6 +706,8 @@ test('phones with a thumb, 390 and 320 pixels: every button is high enough, noth
     await onCard(phone, first)
     expect(await sideways(phone), `at ${width}`).toEqual([])
     expect(await cut(phone), `at ${width}`).toEqual([])
+    // the lowest line of an answer is its own, not the next one's
+    expect(await choice(phone, 1).evaluate((answer) => { const box = answer.getBoundingClientRect(); return answer.contains(document.elementFromPoint(box.left + box.width / 2, box.bottom - 3)) }), `at ${width}`).toBe(true)
     await expect(takeButton(phone)).toBeInViewport()
     await choice(phone, 2).tap()
     await takeButton(phone).tap()

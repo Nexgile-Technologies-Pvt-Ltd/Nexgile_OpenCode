@@ -164,18 +164,33 @@ export function UrgentFixActions({ org, project, client }: { org: CurrentOrg; pr
 }
 
 /** The button with its dialog, for people who may change work items, while `specs.urgent_fixes` is on. */
-export function UrgentFixButton({ org, project, client, item, className = '' }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; item?: { id: string; key: string; title: string }; className?: string }) {
-  const { t } = useTranslation()
+interface UrgentFixButtonProps {
+  org: CurrentOrg
+  project: SpecProjectDetail
+  client: SpecsClient
+  item?: { id: string; key: string; title: string }
+  className?: string
+}
+
+/** The same for a menu of the page: null for who may not record one, or while it is switched off. */
+export function useUrgentFix({ org, project, client, item }: Omit<UrgentFixButtonProps, 'className'>) {
   const on = useFlag('specs.urgent_fixes', org.orgId)
   const [open, setOpen] = useState(false)
   if (!on || !projectAllows(project, 'workItem.write')) return null
+  return { start: () => setOpen(true), dialog: open && <RecordUrgentFixDialog org={org} project={project} client={client} item={item} onClose={() => setOpen(false)} /> }
+}
+
+export function UrgentFixButton({ className = '', ...props }: UrgentFixButtonProps) {
+  const { t } = useTranslation()
+  const fix = useUrgentFix(props)
+  if (!fix) return null
   return (
     <>
-      <SecondaryButton className={`gap-2 ${className}`} onClick={() => setOpen(true)} data-urgent-fix-open="">
+      <SecondaryButton className={`gap-2 ${className}`} onClick={fix.start} data-urgent-fix-open="">
         <Siren aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         {t('specs.urgentFixes.record.title')}
       </SecondaryButton>
-      {open && <RecordUrgentFixDialog org={org} project={project} client={client} item={item} onClose={() => setOpen(false)} />}
+      {fix.dialog}
     </>
   )
 }

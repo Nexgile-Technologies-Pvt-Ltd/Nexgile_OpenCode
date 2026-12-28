@@ -848,6 +848,15 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
 - **Command and back on**: `kill specs.rule_samples`, then `set specs.rule_samples --enabled true`. Grading goes on where it was.
   Guide: [../specs/rule-checks.md](../specs/rule-checks.md#how-sure-can-we-be).
 
+### specs.old_system_files
+
+- **When**: publishing an old system (OLD-7) harms the service or gives out what it should not: its files take the worker's memory or time, or hold
+  something that whoever asked may not read.
+- **What stops**: nobody publishes (403 `feature_disabled`), and one that waits or is being made fails. **What stays**: what was published can be
+  seen and downloaded until its 30 days are over. To stop that as well, delete the rows of `old_system_publication_files`.
+- **Command and back on**: `kill specs.old_system_files`, then `set specs.old_system_files --enabled true`. Guide:
+  [../specs/publish-old-system.md](../specs/publish-old-system.md).
+
 ### specs.word_changes
 
 - **When**: a change of words (OLD-6) misbehaves: words that nobody asked for in documents, agents that cost more than was said, or a look at a
@@ -1206,6 +1215,26 @@ for an organisation, its Owners and Admins can connect a Slack workspace or Team
   who chooses **Save to Specs** reads that it is turned off. **Keeps working**: the connections that are there, and the threads that
   came, which are still kept as they are in the chat. To stop reading a chat too, pause its connection, or `kill specs.knowledge_connections` for every system.
   Runbook: [specs-knowledge.md](specs-knowledge.md#threads-from-slack-and-microsoft-teams).
+
+### specs.arriving_meetings
+
+Not a kill switch: meetings of Microsoft Teams, Zoom and Google Meet that arrive by themselves (KNW-6), off by default. While it is on for an
+organisation, its Owners and Admins can connect such a place, and an Editor or above signs in there with their own account and chooses which of
+their meetings come to a project.
+
+- **Before it is on for anybody**: the steps of KNW-6 in
+  [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real account at each of the three, and
+  whoever runs the service has looked at what recording people means under the law of its customers.
+- **To offer it**: to one organisation, `set specs.arriving_meetings --allow-org <slug>`; to everyone,
+  `set specs.arriving_meetings --enabled true --percent 100`.
+- **When to take it away**: meetings arrive that nobody chose, the places are asked too often, or one of them asks us to stop.
+  `kill specs.arriving_meetings`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: no meeting is looked for or taken, within a minute; no place is connected, nobody signs in there or chooses a meeting (403
+  `feature_disabled`).
+- **What people see**: **Meetings that arrive** says that it is turned off for now. Their choices are still there, and they can stop each and
+  disconnect. **Keeps working**: the files that came. While it is off they do not follow their meeting: a later part does not come, and one that
+  was deleted there stays. When it is on again, the meetings of the last 14 days come, and what was deleted there goes.
+  Guide: [../specs/meetings-arrive.md](../specs/meetings-arrive.md).
 
 ### specs.knowledge_recordings
 
@@ -2447,15 +2476,15 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
 - **Command and back on**: `kill specs.test_case_rules`, then `set specs.test_case_rules --enabled true`. Guide:
   [../specs/tests.md](../specs/tests.md#cases-and-rules).
 
-### specs.summaries
+### specs.one_page_summaries
 
-- **When**: one-page summaries (PGE-7) misbehave: they say what no page says, or are made where nobody asked for one.
-- **What stops**: the agent's tool `propose_summary` is not listed, so none is made or changed. **One-page summary** is gone from the menu
-  of the product overview, a folder and a spec where there is none yet, and nobody can say **This is right** or **Not now** (403
-  `feature_disabled`).
-- **What people see**: a summary that is there stays a page of the project, to read, edit, download and delete. A draft stays a draft.
-- **What stays**: every summary, and what it was made from.
-- **Command and back on**: `kill specs.summaries`, then `set specs.summaries --enabled true`. Guide:
+- **When**: the one-page summaries for people who decide (PGE-7) misbehave: the agent writes pages that say wrong things in great number, or the
+  comparison with their sources is slow.
+- **What stops**: none is made or brought up to date (`propose_summary` is not listed, and **Create** on a card of one answers 403
+  `feature_disabled`), nobody says that one is right, and no alert says that its sources changed.
+- **What people see**: the summaries that are there, as ordinary pages without their bar. **One-page summary** is gone from the menus.
+- **What stays**: every page, what it rests on, and who said that it is right.
+- **Command and back on**: `kill specs.one_page_summaries`, then `set specs.one_page_summaries --enabled true`. Guide:
   [../specs/one-page-summary.md](../specs/one-page-summary.md).
 
 ### specs.drawings
@@ -2885,11 +2914,12 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   package that uses it can still be opened, checked, released and run: what a Runtime does is switched in that Runtime
   (`areas.<id>.features`).
 - **Back on**: `set studio.gaps.cht --enabled true` (with the earlier `--percent` or allow-list).
-- **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile` and `studio.map.source`, and
-  `studio.map.compare` as long as `studio.gaps.dat` is off too, and the web app shows "Take in a service" in the business map only while it is on. Take it away when
-  Studio asks hosts at addresses that people type and that harms somebody, or when the page takes in what it should not. An
-  open page of it then says "This feature is turned off for now." **Keeps working**: every entry that was taken in, its
-  review and its approval, and the commands `draft-map` and `nexgile-adk map draft` with "A file for the map".
+- **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile` and `studio.map.source`, every route whose id begins with
+  `studio.systems.` ([the fields of the company](../agents/connect-studio.md#the-fields-of-the-company)), and `studio.map.compare` as long as
+  `studio.gaps.dat` is off too. The web app shows "Take in a service" in the business map and the ready connections only while it is on. Take it away
+  when Studio asks hosts at addresses that people type and that harms somebody, when the page takes in what it should not, or when Runtimes are asked
+  too much of the systems of their companies. An open page of it then says "This feature is turned off for now." **Keeps working**: every entry that was
+  taken in, its review and its approval, every action with its fields, and the commands `draft-map` and `nexgile-adk map draft` with "A file for the map".
 - **`studio.gaps.dat`** (epic DAT, #1965) gates every route whose id begins with `studio.tables.`
   ([questions about data](../agents/questions.md#in-studio)). While it is off, the business map has no "Tables and numbers", no "Draft from the
   database" and no "Compare with the database now", and no release asks whether the known answers of numbers are still right. Take it away when
@@ -2905,7 +2935,8 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   token alone, revoke it instead (Settings, **API tokens**). **Keeps working**: people in their browser, every other route that takes a token, and the
   tokens themselves, which reach Studio again when it is back on.
 - **`studio.gaps.lib`** (epic LIB, #1976) gates every route whose id begins with `studio.registry.`
-  ([the list of all agents](../agents/agents-list.md)), the rule that a release needs somebody who answers for each agent, the
+  ([the list of all agents](../agents/agents-list.md)) or `studio.tours.` ([the short tours](../agents/tours.md): the card and its entry
+  under Help are gone, and what each person has seen stays stored), the rule that a release needs somebody who answers for each agent, the
   notice that somebody who answered for agents has left, and the hourly question to agents of other platforms. Take it away when
   the list is slow or wrong, or when an address that a customer wrote down is asked too often. The page Agents is then as it was
   before, without folders, tags, people who answer and agents of other platforms, and no release is refused because nobody

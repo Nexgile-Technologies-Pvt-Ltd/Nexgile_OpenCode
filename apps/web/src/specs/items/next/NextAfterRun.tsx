@@ -38,7 +38,7 @@ export function NextLine({ org, project, next, isAsking, onBuild }: { org: Curre
         <span className="block text-foreground/70">{whyWords(item, t, i18n.language || 'en')}</span>
       </p>
       {canBuild && (
-        <SecondaryButton onClick={() => { if (!isAsking) onBuild() }} aria-disabled={isAsking} aria-busy={isAsking || undefined} className="h-8 !px-3 text-label-sm pointer-coarse:h-10" data-run-next-start="">
+        <SecondaryButton onClick={() => { if (!isAsking) onBuild() }} aria-disabled={isAsking} aria-busy={isAsking || undefined} className="h-8 !px-3 text-label-sm pointer-coarse:h-11" data-run-next-start="">
           {t('specs.next.start', { key: item.key })}
         </SecondaryButton>
       )}

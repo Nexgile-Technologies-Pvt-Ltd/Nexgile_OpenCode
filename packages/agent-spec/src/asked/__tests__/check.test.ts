@@ -1,0 +1,261 @@
+import { describe, expect, test } from 'bun:test'
+import { fixture } from '../../schema/__tests__/fixtures.ts'
+import { askableOf, checkQuestion, rowsFor } from '../index.ts'
+import { asked, ASKABLE, FIGURES, read, refused, said, TABLES, TODAY } from './world.ts'
+
+const where = (text: string, today = TODAY) => read(asked(`select count(*) from order where ${text}`, ASKABLE, today).where)
+const columns = (text: string) => asked(text).columns.map(({ title, kind, unit, how }) => [title, kind, unit, how])
+const formulas = (text: string) => asked(text).columns.map(({ from }) => ('formula' in from ? read(from.formula) : `key ${from.key}`))
+
+describe('what may be asked', () => {
+  test('is approved and valid on this day, and has "questions"', () => {
+    expect(ASKABLE.tables.map(({ name }) => name)).toEqual(['order', 'order_line', 'customer', 'product', 'invoice', 'complaint'])
+    expect(ASKABLE.links.length).toBe(6)
+    expect(ASKABLE.numbers.map(({ name, unit, day }) => [name, unit, day]).sort()).toEqual([['average_order', 'EUR', 'order_day'], ['days_to_answer', 'days', 'closed'], ['new_customers', 'customers', 'since'], ['orders_on_time', '%', 'shipped_day'], ['pieces_sold', 'pieces', null], ['turnover', 'EUR', 'order_day']])
+    const { order } = FIGURES.objects
+    const names = (change: object) => askableOf({ ...FIGURES, objects: { ...FIGURES.objects, order: { ...order!, ...change } } }, TABLES, TODAY)
+    for (const change of [{ state: 'draft' }, { valid: { from: '2027-07-01', until: null } }, { valid: { from: '2026-01-01', until: '2027-05-31' } }, { questions: undefined }, { table: undefined }]) {
+      const { tables, links, numbers } = names(change)
+      expect([change, tables.length, links.length, numbers.map(({ name }) => name).includes('turnover')]).toEqual([change, 5, 3, false])
+    }
+    expect(askableOf(FIGURES, ['order', 'order', 'nothing', 'constructor', '__proto__'], TODAY).tables.length).toBe(1)
+    const draft = askableOf({ ...FIGURES, numbers: { turnover: { ...FIGURES.numbers.turnover!, state: 'draft' } }, links: {} }, TABLES, TODAY)
+    expect([draft.numbers, draft.links]).toEqual([[], []])
+    // a formula that nobody can work out is no number
+    expect(askableOf({ ...FIGURES, numbers: { turnover: { ...FIGURES.numbers.turnover!, formula: 'sum(net)' } } }, TABLES, TODAY).numbers).toEqual([])
+  })
+
+  test('whoever knows more than the day says which entries are in use', () => {
+    const own = askableOf(FIGURES, TABLES, (part, id) => `${part}/${id}` !== 'numbers/turnover' && part !== 'links' && id !== 'invoice')
+    expect([own.links, own.tables.some(({ id }) => id === 'invoice'), own.numbers.some(({ id }) => id === 'turnover')]).toEqual([[], false, false])
+    expect([own.tables.some(({ id }) => id === 'order'), own.numbers.length > 0]).toEqual([true, true])
+  })
+
+  test('today is the day by the clock of the first table, or by that of the company', () => {
+    const zones: Array<string | null> = []
+    const today = (zone: string | null) => { zones.push(zone); return zone === 'Asia/Tokyo' ? '2027-01-01' : '2026-12-31' }
+    const { order } = FIGURES.objects
+    const world = (time_zone?: string) => askableOf({ ...FIGURES, objects: { ...FIGURES.objects, order: { ...order!, questions: { ...order!.questions!, time_zone } } } } as typeof FIGURES, TABLES, TODAY)
+    const asked = (time_zone?: string) => {
+      const found = checkQuestion("select count(*) from order where during(order_day, 'last month')", world(time_zone), { today, limit: 10 })
+      if (!found.ok) throw new Error(found.problems[0]!.message)
+      return [found.question.today, found.question.used.periods.map(({ from, to }) => [from, to])]
+    }
+    expect(asked('Asia/Tokyo')).toEqual(['2027-01-01', [['2026-12-01', '2026-12-31']]])
+    expect(asked()).toEqual(['2026-12-31', [['2026-11-01', '2026-11-30']]])
+    expect([...new Set(zones)]).toEqual(['Asia/Tokyo', null])
+  })
+
+  test('the rows of a person are those of all their roles together, and of none when no role is named', () => {
+    const { order, invoice } = FIGURES.objects
+    expect(read(rowsFor(order!, ['sales-de'])!.where)).toBe('(region == "DE")')
+    expect(read(rowsFor(order!, ['sales-de', 'sales-person', 'other'])!.where)).toBe('((region == "DE") or (sales_person == person.email))')
+    expect(rowsFor(order!, ['sales-de', 'finance-lead'])).toEqual({ where: null })
+    expect([rowsFor(order!, []), rowsFor(order!, ['Sales-DE']), rowsFor(invoice!, ['sales-de'])]).toEqual([null, null, null])
+    const broken = { ...order!, questions: { ...order!.questions!, rows: [{ who: 'role:sales-de', where: 'region == ' }, { who: 'role:x', where: 'county == "DE"' }] } }
+    expect([rowsFor(broken, ['sales-de']), rowsFor(broken, ['x', 'sales-de'])]).toEqual([null, null])
+  })
+
+  test('a table without a row for the person is refused, wherever it stands', () => {
+    const own = askableOf(FIGURES, TABLES, TODAY, ['sales-de'])
+    for (const query of ['select count(*) from invoice', 'select pieces_sold', 'select c.name, count(*) from customer c join invoice i on i.customer = c.customer_no group by c.name', 'select o.region from order o left join complaint k on k.about_no = o.order_no']) expect(said(query, own)[0]).toMatch(/^no_rows: The person who asks may see no row of "(invoice|order_line|complaint)"\. Say so/)
+    expect(said('select turnover', own)).toEqual([])
+  })
+})
+
+describe('names', () => {
+  test('of tables, columns and numbers, also in the words of people and with any capitals', () => {
+    for (const query of ['select region from order', 'select region from Orders', 'select region from "sales orders"', 'select Country from sales_orders', 'select o.market from ORDER o', 'select order.region from order', 'select orders.region from order', 'select "Region" from order']) {
+      const question = asked(query)
+      expect([query, question.tables.map(({ id }) => id), question.keys]).toEqual([query, ['order'], [{ kind: 'field', field: 't0.region' }]])
+    }
+    for (const query of ['select turnover', 'select sales', 'select revenue from order', 'select measure(turnover) from order', 'select turnover() from order', 'select "Turnover" from order']) expect([query, asked(query).used.numbers]).toEqual([query, ['turnover']])
+  })
+
+  test('that nobody knows are said with the nearest one and with those that there are', () => {
+    expect(said('select region from ordr')).toEqual(['unknown_table: There is no table "ordr". Did you mean order? The tables are order, order_line, customer, product, invoice, complaint.'])
+    expect(said('select regoin from order')).toEqual(['unknown_field: There is no column "regoin" in order. Did you mean region? order has order_no, order_day, customer, region, net_amount, state, promised_day, shipped_day.'])
+    expect(said('select segment from order')[0]).toStartWith('unknown_field: There is no column "segment" in order. customer has one. order has ')
+    expect(said('select x.region from order o')).toEqual(['unknown_table: "x" is no table of this query. It has o.'])
+    // the name that the database has for a column is no name here
+    expect(said('select ctry_cd from order')[0]).toStartWith('unknown_field: There is no column "ctry_cd" in order.')
+    for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) for (const query of [`select ${name} from order`, `select region from ${name}`, `select ${name}() from order`, `select ${name}.region from order`]) expect([query, refused(query).length]).toEqual([query, 1])
+  })
+
+  test('that can be two things are a question back', () => {
+    expect(said('select name from order_line l join product p on l.product = p.product_no join order o on l.order_no = o.order_no join customer c on o.customer = c.customer_no')[0]).toBe('two_meanings: "name" can be p.name or c.name. Write the table in front of it.')
+    expect(said('select region from order join order on true')[0]).toStartWith('two_meanings: Two tables are called "order" here.')
+  })
+
+  test('all mistakes of a query are said at once, and at most five', () => {
+    expect(said("select regoin, sum(region) from order where state = 'closed' and order_day > 'soon'").map((one) => one.split(':')[0])).toEqual(['never_equal', 'bad_date', 'unknown_field', 'wrong_type'])
+    expect(refused(`select ${['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((name) => `${name}_x`).join(', ')} from order`).length).toBe(5)
+  })
+})
+
+describe('what agents may do with a column', () => {
+  test('nothing touches one that is "never", in no form', () => {
+    for (const query of ['select bank_account from order', 'select "Bank account" b from order', 'select count(*) from order where bank_account is null', 'select region from order order by bank_account', 'select count(distinct bank_account) from order', 'select contact from customer', "select region from order where lower(sales_person) = 'x'", 'select o.region from order o join customer c on o.sales_person = c.contact']) expect([query, said(query)[0]?.slice(0, 32)]).toEqual([query, 'not_allowed: No question may tou'])
+  })
+
+  test('it is shown, grouped, added up and joined only when its table says so', () => {
+    expect(said('select product_no, count(*) from product group by product_no')).toEqual(['not_allowed: Nothing may be grouped by "product_no". It may only be shown and join two tables.'])
+    expect(said('select sum(list_price) from product')).toEqual(['not_allowed: "list_price" may not be added up: a sum of it means nothing. It may only be shown.'])
+    expect(said('select avg(list_price) from product')[0]).toStartWith('not_allowed: "list_price" may not be added up')
+    expect(said('select min(list_price), max(list_price), count(distinct product_no) from product')).toEqual([])
+    const quiet = { ...FIGURES, objects: { ...FIGURES.objects, customer: { ...FIGURES.objects.customer!, fields: { ...FIGURES.objects.customer!.fields, customer_no: { type: 'string' as const, column: 'cust_id', agents_may: ['show' as const] }, city: { type: 'string' as const, column: 'ort01' } } } } }
+    const own = askableOf(quiet, TABLES, TODAY)
+    expect(said('select o.region from order o join customer c on o.customer = c.customer_no', own)[0]).toBe('not_allowed: Tables may not be brought together by c.customer_no: its table does not say "join" for it.')
+    // nobody has said anything about it, so it is never used
+    expect(said('select city from customer', own)[0]).toStartWith('not_allowed:')
+  })
+
+  test('* stands for nothing but the rows of count', () => {
+    for (const query of ['select * from order', 'select o.* from order o', 'select region, * from order', 'select sum(*) from order', 'select count(distinct *) from order']) expect([query, refused(query).length > 0]).toEqual([query, true])
+    expect(formulas('select count(*), count(1) from order')).toEqual(['count()', 'count()'])
+  })
+})
+
+describe('conditions', () => {
+  test('are trees of the language of the map', () => {
+    for (const [text, wanted] of [
+      ["region = 'DE'", '(t0.region == "DE")'], ["region != 'DE'", '(t0.region != "DE")'], ["region in ('DE', 'AT')", '((t0.region == "DE") or (t0.region == "AT"))'], ["region not in ('DE')", 'not (t0.region == "DE")'], ["'DE' = region", '(t0.region == "DE")'], ['100 < net_amount', '(t0.net_amount > 100)'],
+      ['net_amount between 1 and 2.5', '((t0.net_amount >= 1) and (t0.net_amount <= 2.5))'], ['net_amount * 1.19 > 100', '((t0.net_amount * 1.19) > 100)'], ["net_amount > '100.50'", '(t0.net_amount > 100.50)'], ['shipped_day is null', 'is_missing(t0.shipped_day)'], ["region = ''", 'is_missing(t0.region)'],
+      ['shipped_day <= promised_day', '(t0.shipped_day <= t0.promised_day)'], ['shipped_day - order_day > 3', '(days_between(t0.order_day, t0.shipped_day) > 3)'], ["datediff(day, order_day, shipped_day) > 3", '(days_between(t0.order_day, t0.shipped_day) > 3)'], ["datediff(shipped_day, order_day) > 3", '(days_between(t0.order_day, t0.shipped_day) > 3)'],
+      ['net_amount / nullif(net_amount, 0) = 1', '((t0.net_amount / t0.net_amount) == 1)'], ['1 = 1', 'true'], ["'a' = 'b'", 'false'], ['not (true and false)', 'not (true and false)'],
+    ] as const) expect([text, where(text)]).toEqual([text, wanted])
+  })
+
+  test('take the words of people for the values that they stand for, and refuse a value that a column never has', () => {
+    expect(where("region = 'DACH'")).toBe('one_of(t0.region, "DE", "AT", "CH")')
+    expect(where("region <> 'dach'")).toBe('not one_of(t0.region, "DE", "AT", "CH")')
+    expect([where("region = 'de'"), where("region = 'Germany'"), where("region = 'XX'")]).toEqual(['(t0.region == "DE")', '(t0.region == "DE")', '(t0.region == "XX")'])
+    expect(where("state = 'Open'")).toBe('(t0.state == "open")')
+    expect(said("select count(*) from order where state = 'closed'")).toEqual(['never_equal: "state" never has this value. It has open, shipped, cancelled.'])
+    expect(said("select count(*) from customer where segment = 'vip'")).toEqual(['never_equal: "segment" never has this value. It has key, trade, web, and people also say key accounts.'])
+  })
+
+  test('look for parts of a text without a look at its capitals', () => {
+    const name = (text: string) => read(asked(`select count(*) from customer where ${text}`).where)
+    expect([name("name like 'Al%'"), name("name like '%GmbH%'"), name("name not like '%a%'"), name("name ilike 'alder tools'"), name("lower(name) = 'alder tools'"), name("contains(name, '100%')"), name("name like '%'")]).toEqual(['begins_word(t0.name, "Al")', 'holds_word(t0.name, "GmbH")', 'not holds_word(t0.name, "a")', 'same_word(t0.name, "alder tools")', 'same_word(t0.name, "alder tools")', 'holds_word(t0.name, "100%")', 'not is_missing(t0.name)'])
+    expect(said("select name from customer where name like '%tools'")).toEqual(["bad_pattern: An end cannot be asked for alone. Write '%tools%' for a part."])
+    expect(said("select name from customer where name like 'a_b'")[0]).toStartWith('bad_pattern: LIKE knows a beginning')
+    expect(said("select name from customer where since like '2026%'")).toEqual(['wrong_type: Only a text has a beginning and parts.'])
+  })
+
+  test('a column and what stands beside it are of one kind', () => {
+    for (const text of ['region > \'A\'', 'net_amount = \'a lot\'', 'order_day = 5', 'region = order_day', 'net_amount = order_day', 'region = null', "order_day = 'last month'", "order_day = '2026-02-30'", "order_day > '2026-01-01 14:30'", 'net_amount', 'count(*) > 5', 'net_amount * net_amount > 5', 'region + 1 = 2']) expect([text, refused(`select count(*) from order where ${text}`).length]).toEqual([text, 1])
+  })
+
+  test('days in the words of people begin and end as the calendar says', () => {
+    expect(where("during(order_day, 'last month')")).toBe('((t0.order_day >= 2027-05-01) and (t0.order_day <= 2027-05-31))')
+    expect(where("during(order_day, 'last month')", '2027-01-01')).toBe('((t0.order_day >= 2026-12-01) and (t0.order_day <= 2026-12-31))')
+    expect(where("during(order_day, 'today')")).toBe('(t0.order_day == 2027-06-01)')
+    expect(where("during(order_day, '2026-01', '2025-01')")).toBe('(((t0.order_day >= 2026-01-01) and (t0.order_day <= 2026-01-31)) or ((t0.order_day >= 2025-01-01) and (t0.order_day <= 2025-01-31)))')
+    expect(where('year(order_day) = 2026')).toBe('((t0.order_day >= 2026-01-01) and (t0.order_day <= 2026-12-31))')
+    expect(where("date_trunc('month', order_day) = '2026-02-01'")).toBe('((t0.order_day >= 2026-02-01) and (t0.order_day <= 2026-02-28))')
+    expect(where("date_trunc('quarter', order_day) > '2026-01-01'")).toBe('(t0.order_day > 2026-03-31)')
+    expect(where("order_day >= date_trunc('month', current_date) - interval '1 month' and order_day < date_trunc('month', now())")).toBe('((t0.order_day >= 2027-05-01) and (t0.order_day < 2027-06-01))')
+    for (const day of ["current_date - 7", "dateadd(day, -7, getdate())", "date_sub(curdate(), interval 7 day)", "date_add(current_date, interval '-7' day)", "date '2027-05-25'", 'date(2027, 5, 25)', "current_date - interval '1 week'", "today() - 7"]) expect([day, where(`order_day >= ${day}`)]).toEqual([day, '(t0.order_day >= 2027-05-25)'])
+    expect(said("select count(*) from order where during(order_day, 'Q3')")[0]).toStartWith('bad_date: Nobody knows which days "Q3" are. There are \'today\'')
+    expect(said("select count(*) from order where date_trunc('month', order_day) = '2026-02-05'")).toEqual(['wrong_type: The first day of a month has to stand beside this.'])
+    // without a column it is the day of the number that is asked for
+    expect(read(asked("select turnover where during('yesterday')").where)).toBe('((t0.order_day == 2027-05-31) and (t0.state != "cancelled"))')
+    expect(said("select count(*) from order where during('yesterday')")[0]).toStartWith('wrong_arguments: Say which column holds the day')
+    expect(asked("select turnover where during('last month')").used.periods).toEqual([{ words: 'last month', field: 't0.order_day', from: '2027-05-01', to: '2027-05-31' }])
+  })
+})
+
+describe('numbers', () => {
+  test('of the company bring their formula and their condition with them', () => {
+    const question = asked("select region, turnover from order where region <> 'DE' group by region")
+    // it holds for the whole query, so it stands beside the condition of the rows
+    expect(read(question.where)).toBe('((t0.region != "DE") and (t0.state != "cancelled"))')
+    expect(question.columns.map(({ from }) => ('formula' in from ? read(from.formula) : from.key))).toEqual([0, 'sum(t0.net_amount)'])
+    // beside another one it stands inside of its own function
+    expect(formulas('select turnover, count(*) from order')).toEqual(['sum(t0.net_amount, (t0.state != "cancelled"))', 'count()'])
+    expect(read(asked('select turnover, count(*) from order').where)).toBe('-')
+    expect(formulas('select orders_on_time, turnover from order')).toEqual(['((100 * count(((t0.state == "shipped") and (t0.shipped_day <= t0.promised_day)))) / count((t0.state == "shipped")))', 'sum(t0.net_amount, (t0.state != "cancelled"))'])
+    expect(columns('select turnover, orders_on_time from order')).toEqual([['Turnover', 'number', 'EUR', 'sum'], ['Orders on time', 'number', '%', null]])
+  })
+
+  test('are added up, counted and averaged with FILTER and CASE', () => {
+    expect(formulas("select sum(net_amount) filter (where state = 'open'), sum(case when state = 'open' then net_amount else 0 end), sum(case when state = 'open' then net_amount end), count(*) filter (where state = 'open'), sum(case when state = 'open' then 1 else 0 end), count(case when state = 'open' then 1 end), countif(state = 'open') from order")).toEqual([
+      ...Array.from({ length: 3 }, () => 'sum(t0.net_amount, (t0.state == "open"))'), ...Array.from({ length: 4 }, () => 'count((t0.state == "open"))'),
+    ])
+    expect(formulas('select count(shipped_day), count(distinct customer), avg(net_amount), sum(net_amount) / count(*) from order')).toEqual(['count(not is_missing(t0.shipped_day))', 'count_different(t0.customer)', 'average(t0.net_amount)', '(sum(t0.net_amount) / count())'])
+    expect(columns('select sum(net_amount), avg(net_amount) as a, count(*), round(avg(net_amount), 0), max(order_day), sum(net_amount) / count(*) from order').map(([title, kind, unit, how]) => [title, kind, unit, how])).toEqual([['Net amount', 'number', 'EUR', 'sum'], ['a', 'number', 'EUR', 'average'], ['Orders', 'whole', null, 'count'], ['Net amount', 'number', 'EUR', 'average'], ['Order day', 'day', null, 'max'], [expect.any(String), 'number', 'EUR', null]])
+    expect(asked('select round(avg(net_amount), 1) from order').columns[0]!.digits).toBe(1)
+  })
+
+  test('two currencies are never added up, and one is when the question names it', () => {
+    expect(said('select sum(amount) from invoice')[0]).toStartWith('wrong_currency: These amounts are in the currency that "currency" names in each row')
+    expect(columns("select sum(amount) from invoice where currency = 'CHF'")).toEqual([['Invoice amount', 'number', 'CHF', 'sum']])
+    // nobody may add the lines of this one up
+    expect(columns('select currency, sum(amount) from invoice group by currency')[1]).toEqual(['Invoice amount', 'number', null, null])
+    expect(said("select sum(amount) from invoice where currency in ('CHF', 'EUR')")[0]).toStartWith('wrong_currency:')
+    expect(said("select sum(amount) from invoice where currency = 'CHF' or paid_day is null")[0]).toStartWith('wrong_currency:')
+    expect(said('select count(*) from invoice where amount > 100')[0]).toStartWith('wrong_currency:')
+  })
+
+  test('one that the model wrote and that is a number of the company is said in a note', () => {
+    expect(asked("select sum(net_amount) from order where state <> 'cancelled'").notes.join(' ')).toMatch(/turnover/i)
+  })
+})
+
+describe('tables together', () => {
+  test('only along a link of the map, with ON or without', () => {
+    const pairs = (text: string) => asked(text).tables.map(({ on }) => on?.pairs ?? null)
+    for (const on of ['', ' on o.customer = c.customer_no', ' on c.customer_no = o.customer']) expect(pairs(`select count(*) from order o join customer c${on}`)).toEqual([null, [['t1.customer_no', 't0.customer']]])
+    expect(said('select count(*) from order o join customer c on o.region = c.city')[0]).toBe('unknown_link: No link of the map brings c together with o in this way. Known is c.customer_no = o.customer.')
+    expect(said('select count(*) from invoice i join order o')[0]).toStartWith('unknown_link: No link of the map brings o together with i in this way. order has a link to')
+    expect(said("select count(*) from order o join customer c on o.customer = c.customer_no or 1 = 1").length).toBe(1)
+  })
+
+  test('a link that holds for some rows alone brings its condition with it', () => {
+    const [, order] = asked('select o.region, count(*) from complaint k join order o on k.about_no = o.order_no group by o.region').tables
+    expect(read(order!.on!.only)).toBe('(t0.about == "order")')
+  })
+
+  test('rows that stand there several times are never added up twice', () => {
+    expect(said('select sum(o.net_amount) from order_line l join order o on l.order_no = o.order_no')[0]).toStartWith('counted_twice: One row of o stands here in several lines')
+    expect(said('select turnover, pieces_sold from order_line l join order o on l.order_no = o.order_no')[0]).toStartWith('counted_twice:')
+    expect(said('select sum(o.net_amount), count(k.complaint_no) from order o left join complaint k on k.about_no = o.order_no')[0]).toStartWith('counted_twice:')
+    expect(said('select count(distinct o.order_no), sum(l.pieces) from order_line l join order o on l.order_no = o.order_no')).toEqual([])
+    expect(said('select c.segment, sum(o.net_amount) from order o join customer c on o.customer = c.customer_no group by c.segment')).toEqual([])
+  })
+})
+
+describe('groups and order', () => {
+  test('every column without a function is grouped by, by its name, its place or itself', () => {
+    const question = asked("select date_trunc('month', order_day) as month, region, turnover from order group by month, 2 order by 3 desc, month limit 5")
+    expect(question.keys).toEqual([{ kind: 'part', part: 'month', field: 't0.order_day' }, { kind: 'field', field: 't0.region' }])
+    expect(question.order.map(({ by, isDescending }) => ['key' in by ? by.key : read(by.formula), isDescending])).toEqual([['sum(t0.net_amount)', true], [0, false]])
+    expect(question.limit).toBe(5)
+    expect(said('select region, state, count(*) from order group by region')[0]).toMatch(/GROUP BY/)
+    expect(said('select region from order group by 4')[0]).toMatch(/4/)
+    expect(said('select region, net_amount from order having count(*) > 1').length).toBeGreaterThan(0)
+  })
+
+  test('the limit of the read is never passed', () => {
+    expect([asked('select region from order', ASKABLE, TODAY, 100).limit, asked('select region from order limit 7', ASKABLE, TODAY, 100).limit, asked('select region from order limit 5000', ASKABLE, TODAY, 100).limit]).toEqual([100, 7, 100])
+  })
+
+  test('parts of a day', () => {
+    const keys = (text: string) => asked(`select ${text}, count(*) from order group by 1`).keys
+    for (const [text, part] of [["to_char(order_day, 'YYYY-MM')", 'month'], ["date_format(order_day, '%Y-%m')", 'month'], ['year(order_day)', 'year'], ['extract(month from order_day)', 'month_of_year'], ['weekday(order_day)', 'weekday'], ['date(order_day)', 'day'], ["date_trunc('week', order_day)", 'week'], ['order_day', 'day'], ['quarter(order_day)', 'quarter_of_year']] as const) expect([text, keys(text)]).toEqual([text, [{ kind: 'part', part, field: 't0.order_day' }]])
+  })
+})
+
+test('nothing of the query stands in what comes out but values, titles and names of the map', () => {
+  const question = asked("select o.region as r, turnover from \"sales orders\" as o join clients c where c.name = 'zz1' group by o.market")
+  const texts: string[] = []
+  JSON.stringify(question, (key, value: unknown) => { if (typeof value === 'string' && key !== 'value' && key !== 'title' && key !== 'today') texts.push(value); return value })
+  for (const one of texts) expect(one).toMatch(/^(t\d(\.[a-z_]+)?|[a-z-]+|==|!=|>=|<=|and|EUR)$/)
+})
+
+test('the example "sales" and an area without tables', () => {
+  const sales = askableOf(fixture('sales'), ['order', 'customer', 'product'], TODAY)
+  expect(said('select c.name, turnover from order o join customer c on o.customer = c.customer_no group by c.name', sales)[0]).toBe('not_allowed: Nothing may be grouped by "name". It may only be shown.')
+  expect(said('select region from order', askableOf(FIGURES, [], TODAY))[0]).toStartWith('unknown_table: There is no table "order".')
+})

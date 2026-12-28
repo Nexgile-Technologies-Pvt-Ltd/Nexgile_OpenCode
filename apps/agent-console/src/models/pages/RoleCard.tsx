@@ -12,9 +12,11 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { type Connection, type Draft, draftOf, isChanged, type ModelsOfArea, type Role, savedDraft, type Test, testKey, testOf } from '../draft.ts'
+import { asValue, type Connection, type Draft, draftOf, isChanged, type ModelsOfArea, type OneLevel, type Role, savedDraft, type Test, testKey, testOf } from '../draft.ts'
+import { areOnlyLevelsChanged, mayHaveLevels } from '../levels.ts'
 import { linesOf } from '../standing.ts'
 import { namesIn, roleUse, valueNames } from '../words.ts'
+import { LevelsCard } from './LevelsCard.tsx'
 import { AddModel } from './ModelDialog.tsx'
 import { ModelRows } from './ModelRows.tsx'
 import { SaveRole } from './SaveRole.tsx'
@@ -30,6 +32,8 @@ export interface RoleCardProps {
   known: Shown<ModelsOfArea>
   /** The names of the models that the area uses already, by their connection. */
   models: ReadonlyMap<string, readonly string[]>
+  /** The same with what else the settings say of each. */
+  knownModels: readonly OneLevel[]
   /** This person can add a connection on this page. */
   canAdd: boolean
 }
@@ -42,7 +46,7 @@ export interface Edit {
 /** What nobody has saved yet stays while the person looks at another page. */
 const kept = new Map<string, Edit>()
 
-export function RoleCard({ area, me, role, connections, timeZone, hasMainList, known, models, canAdd }: RoleCardProps) {
+export function RoleCard({ area, me, role, connections, timeZone, hasMainList, known, models, knownModels, canAdd }: RoleCardProps) {
   const texts = useTexts()
   const { t } = texts
   const { client, voice } = useConsole()
@@ -115,7 +119,26 @@ export function RoleCard({ area, me, role, connections, timeZone, hasMainList, k
     const asked = (found?.doesNotTake ?? []).filter((name) => (name === 'temperature' ? (temperature ?? agentsMaySet?.temperature) : (topP ?? agentsMaySet?.topP)) !== undefined)
     return asked.length === 0 ? [] : [t('models.leavesOut', { model: visible(one.model), values: valueNames(texts, asked) })]
   })
+  const isOfLevels = edit !== null && setting !== null && areOnlyLevelsChanged(edit.draft, setting.value)
+  const save = edit && setting && (
+    <SaveRole
+      area={area.id}
+      me={me.id}
+      role={role}
+      setting={setting}
+      edit={edit}
+      lines={lines}
+      known={known}
+      takeNew={() => {
+        setEdit(null)
+        document.getElementById(id)?.focus()
+        voice.say(t('models.undone'))
+      }}
+      onSaved={() => setEdit(null)}
+    />
+  )
   return (
+    <>
     <section aria-labelledby={id} className="min-w-0 rounded-lg border bg-paper">
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-4 pb-2">
         <h2 id={id} tabIndex={-1} className="min-w-0 flex-1 basis-40 text-label-lg font-semibold wrap-anywhere">
@@ -148,25 +171,15 @@ export function RoleCard({ area, me, role, connections, timeZone, hasMainList, k
         ))}
         {role.writes && lines.length > 0 && <p className="text-label text-secondary">{role.agents > 0 ? t('models.values.tests', { count: role.agents }) : t('models.values.report')}</p>}
         {mayChange && !isOpen && <WhyClosed area={area.id} role={role} />}
-        {edit && setting && (
-          <SaveRole
-            area={area.id}
-            me={me.id}
-            role={role}
-            setting={setting}
-            edit={edit}
-            lines={lines}
-            known={known}
-            takeNew={() => {
-              setEdit(null)
-              document.getElementById(id)?.focus()
-              voice.say(t('models.undone'))
-            }}
-            onSaved={() => setEdit(null)}
-          />
-        )}
+        {!isOfLevels && save}
       </div>
     </section>
+    {mayHaveLevels(role) && lines.length > 0 && (
+      <LevelsCard role={role} draft={draft} saved={setting?.value ?? asValue(role)} connections={connections} known={knownModels} models={models} canAdd={canAdd} isOpen={isOpen} change={change}>
+        {isOfLevels && save}
+      </LevelsCard>
+    )}
+    </>
   )
 }
 

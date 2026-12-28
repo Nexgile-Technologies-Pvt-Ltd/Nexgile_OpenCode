@@ -87,6 +87,8 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
   test('reading the answer itself under its list: 0 pixels, also when the list grows over it and when it folds at the end', async () => {
     await fixture.open(async (page) => {
       await put(page, answer({ text: paragraphs('New', 6), todo: six(0), stepCount: 1 }), [readDocument(1, 0)])
+      // enough under the third paragraph that it can stand at the top without the chat being at its end
+      await page.evaluate(() => (document.querySelector('textarea')!.style.height = '260px'))
       await drawn(page)
       await page.evaluate(() => [...document.querySelectorAll('[data-answer-body] > *')].find((el) => el.textContent?.startsWith('New 3:'))!.scrollIntoView())
       await drawn(page)
@@ -124,6 +126,47 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
       await drawn(page)
       expect((await top(page, 'Second question')) - was).toBe(0)
       expect(await page.locator('textarea').evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThan(boxWas)
+      expect(await endUnder(page)).toBeLessThanOrEqual(0)
+    })
+  }, 60_000)
+
+  test('a new chat begins at its top, however much comes into it; its first question is followed', async () => {
+    await fixture.open(async (page) => {
+      await page.locator('#box').waitFor()
+      await drawn(page)
+      // the names of the chats and the ready starts come one after the other
+      for (let i = 0; i < 3; i++) {
+        await page.evaluate(() => {
+          const more = Object.assign(document.createElement('div'), { className: 'came-later', textContent: 'A ready start' })
+          more.style.height = '300px'
+          document.querySelector('[data-chat-messages]')!.before(more)
+        })
+        await drawn(page)
+      }
+      expect(await page.evaluate(() => [document.getElementById('box')!.scrollTop, document.getElementById('box')!.scrollHeight > 900])).toEqual([0, true])
+      await page.evaluate(() => document.querySelectorAll('.came-later').forEach((el) => el.remove()))
+      await put(page, answer({ text: paragraphs('New', 20) }))
+      await drawn(page)
+      expect(await endUnder(page)).toBeLessThanOrEqual(0)
+    })
+  }, 60_000)
+
+  test('a chat that is opened: at its end while its agent still writes or waits for an answer to its questions, else at its top', async () => {
+    const open = (page: Page, last: AgentChatMessage) => page.evaluate((messages) => (window as unknown as { openChat(m: unknown): void }).openChat(messages), [...before, last])
+    const questions: AgentChatMessage['questions'] = [{ id: 'q1', kind: 'choice', text: 'What happens to the basket when a sign-in fails?', options: [{ id: 'a', label: 'It stays' }, { id: 'b', label: 'It is emptied' }], recommended: 'a', other: true }]
+    await fixture.open(async (page) => {
+      await page.locator('#box').waitFor()
+      const isOpened = async (last: AgentChatMessage) => {
+        await open(page, last)
+        await drawn(page)
+        return [await page.evaluate(() => document.getElementById('box')!.scrollTop > 0), (await endUnder(page)) <= 0]
+      }
+      expect(await isOpened(answer({ status: 'done', finishedAt: at(5), text: 'A short answer' }))).toEqual([false, false])
+      expect(await isOpened(answer({ status: 'done', finishedAt: at(5), text: '', questions }))).toEqual([true, true])
+      expect(await page.locator('[data-questions-state="open"]').count()).toBe(1)
+      expect(await isOpened(answer({ text: 'I am reading' }))).toEqual([true, true])
+      await put(page, answer({ text: paragraphs('New', 12) }))
+      await drawn(page)
       expect(await endUnder(page)).toBeLessThanOrEqual(0)
     })
   }, 60_000)
@@ -186,6 +229,166 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
       expect((await top(page, 'Old 9:')) - read).toBe(0)
     })
   }, 60_000)
+
+  describe('in the drawer, whose question box keeps its place at the lower end (#1854)', () => {
+    /** The drawer of a page: its own rules, around the same chat. */
+    const inDrawer = async (page: Page, height = 720) => {
+      await page.setViewportSize({ width: 1280, height })
+      await page.locator('#box').waitFor()
+      await page.addStyleTag({ path: join(import.meta.dir, '../agent-drawer.css') })
+      await page.evaluate(() => {
+        const box = document.getElementById('box')!
+        box.dataset.agentDrawerBody = ''
+        box.parentElement!.dataset.agentDrawer = ''
+      })
+      await drawn(page)
+    }
+    const placeOf = (page: Page) => page.evaluate(() => {
+      const [dock, box] = ['[data-chat-dock]', '#box'].map((one) => document.querySelector(one)!.getBoundingClientRect())
+      return { dock: Math.round(dock!.top), end: Math.round(box!.bottom - dock!.bottom), last: Math.round(document.querySelector('[data-chat-messages]')!.getBoundingClientRect().bottom - dock!.top), field: Math.round(document.querySelector('textarea')!.getBoundingClientRect().top) }
+    })
+
+    test('it stands there from the first step to the end, wherever the person reads; who is at the end sees the end over it', async () => {
+      await fixture.open(async (page) => {
+        await inDrawer(page)
+        await put(page, answer())
+        await drawn(page)
+        await scroll(page, 'end')
+        await drawn(page)
+        const seen: Array<Awaited<ReturnType<typeof placeOf>>> = []
+        await wholeAnswer(page, async () => void seen.push(await placeOf(page)))
+        expect(new Set(seen.map((one) => one.end))).toEqual(new Set([0]))
+        // the end of the answer is over the box, and not behind it
+        expect(Math.max(...seen.map((one) => one.last))).toBeLessThanOrEqual(0)
+        expect(new Set(seen.slice(0, -1).map((one) => one.field)).size).toBe(1)
+        // Cancel is with it, and goes with the answer
+        expect(await page.locator('[data-chat-dock] [data-chat-cancel]').count()).toBe(0)
+        await put(page, answer({ text: 'New' }))
+        await drawn(page)
+        expect(await page.locator('[data-chat-dock] [data-chat-cancel]').isVisible()).toBe(true)
+        await scroll(page, 0)
+        await drawn(page)
+        expect((await placeOf(page)).end).toBe(0)
+      })
+    }, 60_000)
+
+    test('a question sent there is followed: the first one, however much a new chat offers above it, and a later one while the person looks at the start', async () => {
+      await fixture.open(async (page) => {
+        await inDrawer(page)
+        await page.evaluate(() => {
+          const offers = document.createElement('div')
+          offers.style.height = '900px'
+          document.querySelector('[data-chat-messages]')!.before(offers)
+        })
+        await drawn(page)
+        const show = (...messages: AgentChatMessage[]) => page.evaluate((all) => (window as unknown as { show(m: unknown, s: unknown): void }).show(all, {}), messages)
+        const [first, second] = [asked('01a2273d-97a2-7000-9e62-0000000000e1', 'What is the basket?'), asked('01a2273d-97a2-7000-9e62-0000000000e2', 'And on the phone?')]
+        await show(first, answer())
+        await drawn(page)
+        expect((await placeOf(page)).last).toBeLessThanOrEqual(0)
+        const done = answer({ id: OLD, status: 'done', finishedAt: at(9), text: paragraphs('Old', 12) })
+        await show(first, done)
+        // back at the start of the chat, and the next question from there; one that comes from elsewhere moves nothing
+        await page.locator('textarea').blur()
+        await scroll(page, 0)
+        await drawn(page)
+        await show(first, done, second)
+        await drawn(page)
+        expect((await placeOf(page)).last).toBeGreaterThan(0)
+        await show(first, done)
+        await page.locator('textarea').focus()
+        await scroll(page, 0)
+        await drawn(page)
+        await show(first, done, second, answer({ text: 'I look at it' }))
+        await drawn(page)
+        expect((await placeOf(page)).last).toBeLessThanOrEqual(0)
+      })
+    }, 60_000)
+
+    test('while the person writes there, the text above is what is kept, and the box does not move either', async () => {
+      await fixture.open(async (page) => {
+        await inDrawer(page)
+        await put(page, answer())
+        await drawn(page)
+        await scroll(page, 400)
+        await drawn(page)
+        await page.evaluate(() => {
+          const el = document.querySelector('textarea')!
+          Object.defineProperty(el, 'value', { configurable: true, get: () => 'And the next one', set: () => undefined })
+          el.focus({ preventScroll: true })
+          el.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        await drawn(page)
+        const [read, { field }] = [await top(page, 'Old 9:'), await placeOf(page)]
+        const seen: number[] = []
+        await wholeAnswer(page, async () => void seen.push((await top(page, 'Old 9:')) - read, (await placeOf(page)).field - field))
+        // the line of Cancel goes at the end, over the box: the box itself stays
+        expect(Math.max(...seen.map(Math.abs))).toBe(0)
+      })
+    }, 60_000)
+
+    test('a short chat: the box stands at the lower end from the first question on; what gets the focus is not behind it', async () => {
+      await fixture.open(async (page) => {
+        await inDrawer(page)
+        await page.evaluate((messages) => (window as unknown as { show(m: unknown, s: unknown): void }).show(messages, {}), [asked('01a2273d-97a2-7000-9e62-0000000000c0', 'First question')])
+        await drawn(page)
+        expect((await placeOf(page)).end).toBe(0)
+        const steps = Array.from({ length: 9 }, (_, i) => readDocument(i + 1, i))
+        await put(page, answer({ status: 'done', finishedAt: at(130), text: paragraphs('New', 30), todo: six(6), stepCount: 9 }), steps)
+        await drawn(page)
+        await scroll(page, 0)
+        await drawn(page)
+        for (const fold of await page.locator('[data-answer-fold]').all()) {
+          await fold.focus()
+          await drawn(page)
+          expect(await fold.evaluate((el) => el.getBoundingClientRect().bottom - document.querySelector('[data-chat-dock]')!.getBoundingClientRect().top)).toBeLessThanOrEqual(0)
+        }
+      })
+    }, 60_000)
+
+    test('the box grows, and a list of chats stands above: what gets the focus there is not behind it either', async () => {
+      await fixture.open(async (page) => {
+        await inDrawer(page)
+        await put(page, answer({ status: 'done', finishedAt: at(5), text: paragraphs('New', 30) }))
+        // beside a document; a list as long as the panel, so that some of its buttons begin behind the box
+        await page.evaluate(() => {
+          document.getElementById('box')!.parentElement!.classList.add('agent-drawer-seated')
+          const list = document.createElement('nav')
+          for (let i = 1; i <= 20; i++) list.append(Object.assign(document.createElement('button'), { textContent: `Chat ${i}`, style: 'display: block; height: 24px' }))
+          document.querySelector('[data-agent-chat]')!.prepend(list)
+        })
+        for (const height of [90, 200]) {
+          await page.evaluate((px) => (document.querySelector('textarea')!.style.height = `${px}px`), height)
+          await drawn(page)
+          for (const chat of await page.locator('nav button').filter({ hasText: /^Chat/ }).all()) {
+            await scroll(page, 0)
+            await chat.focus()
+            expect(await chat.evaluate((el) => el.getBoundingClientRect().bottom - document.querySelector('[data-chat-dock]')!.getBoundingClientRect().top), `${height}`).toBeLessThanOrEqual(0)
+          }
+          // the question itself takes the focus without moving what is read
+          await scroll(page, 200)
+          await page.locator('textarea').focus()
+          expect(await page.evaluate(() => document.getElementById('box')!.scrollTop)).toBe(200)
+        }
+      })
+    }, 60_000)
+
+    test('in a low window it follows the text, as it would leave no room for it', async () => {
+      await fixture.open(async (page) => {
+        await inDrawer(page, 500)
+        await put(page, answer({ text: paragraphs('New', 10) }))
+        await drawn(page)
+        await scroll(page, 0)
+        await drawn(page)
+        expect((await placeOf(page)).end).toBeLessThan(0)
+        await scroll(page, 'end')
+        await drawn(page)
+        expect((await placeOf(page)).end).toBeGreaterThanOrEqual(0)
+        // and covers nothing
+        expect(await page.evaluate(() => document.getElementById('box')!.style.getPropertyValue('--chat-dock-space'))).toBe('0px')
+      })
+    }, 60_000)
+  })
 
   test('a fold that is opened stays under the pointer and keeps the keyboard; it is open after a reload too', async () => {
     await fixture.open(async (page) => {

@@ -308,6 +308,16 @@ describe('on the page of a work item', () => {
     expect(html).not.toContain('<b>customers')
   })
 
+  test('on the new screens it is folded with its number, and stands open while a date has to be looked at', () => {
+    const folded = (item: Partial<Parameters<typeof ItemRequestsSection>[0]['item']>) => render(<ItemRequestsSection on fold org={org} project={project({ key: 'ORD' })} item={{ id: id(3), key: 'ORD-7', status: 'ready', ...item }} client={{} as SpecsClient} onSent={noop} />)
+    expect(folded({})).toBe('')
+    const calm = folded({ requests: { asked: [{ ...asked, warnings: [] }], answers: [] } })
+    expect(calm).toContain('aria-expanded="false"')
+    expect(calm).toContain('data-item-fold-count="1"')
+    expect(folded({ requests: { asked: [asked], answers: [] } })).toContain('aria-expanded="true"')
+    expect(folded({ requests: { asked: [], answers: [asked] } })).toContain('aria-expanded="true"')
+  })
+
   test('an item that needs nothing says so and can ask; a done one cannot', () => {
     expect(textOf(section({}))).toContain(en('specs.projectRequests.item.none'))
     expect(section({})).toContain('data-request-ask')

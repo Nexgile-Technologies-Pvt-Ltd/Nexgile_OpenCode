@@ -88,7 +88,8 @@
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
  *   '<KEY>/open-points'                  the project's open points (REG-1), `?state=…&owner=…&spec=…`
  *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
- *   '<KEY>/differences/<n>'              a difference between code and documents (DFT-1), as its comments and messages link it
+ *   '<KEY>/differences'                  all differences between code and documents (DFT-6), `?show=decided&by=person` or `?found=2026-12`
+ *   '<KEY>/differences/<n>'              one of them (DFT-1), as its comments and messages link it
  *   '<KEY>/waits'                        all that waits for the person (SHL-3), `?kind=…` or `?show=put_off`
  *   '<KEY>/oddities'                     what looks wrong and somebody relies on (IMP-7), with the same filters
  *   '<KEY>/topics'                       which topics the project's documents speak of, and which are missing (SCP-12)
@@ -286,6 +287,7 @@ export type SpecsRoute =
   | { page: 'ruleCheckProgress'; key: string }
   | { page: 'expertInterview'; key: string; interviewId: string }
   | { page: 'openPoint'; key: string; number: number }
+  | { page: 'differences'; key: string }
   | { page: 'difference'; key: string; number: number }
   /** TRC-7: the requirements that nobody named a source for. */
   | { page: 'requirementsWithoutSource'; key: string }
@@ -557,7 +559,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     const number = /^(?:OP-)?([1-9][0-9]{0,8})$/i.exec(third)?.[1]
     return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
-  if (second === 'differences') return third !== undefined && fourth === undefined && /^[1-9][0-9]{0,8}$/.test(third) ? { page: 'difference', key, number: Number(third) } : NOT_FOUND
+  if (second === 'differences') {
+    if (third === undefined) return { page: 'differences', key }
+    return fourth === undefined && /^[1-9][0-9]{0,8}$/.test(third) ? { page: 'difference', key, number: Number(third) } : NOT_FOUND
+  }
   if (second === 'results') return third === undefined ? { page: 'results', key } : NOT_FOUND
   if (second === 'waits') return third === undefined ? { page: 'waits', key } : NOT_FOUND
   if (second === 'oddities') return third === undefined ? { page: 'oddities', key } : NOT_FOUND
@@ -950,7 +955,7 @@ export const designTextPath = (orgSlug: string, key: string): string => `${desig
 
 /** RPO-8: the new code that no document of the project links, on that page. */
 export const NEW_CODE_ANCHOR = 'new-code'
-export const newCodePath = (orgSlug: string, key: string): string => `${designPath(orgSlug, key)}#${NEW_CODE_ANCHOR}`
+export const newCodePath = (orgSlug: string, key: string): string => `${designTextPath(orgSlug, key)}#${NEW_CODE_ANCHOR}`
 
 /** RPO-14: the fixes on release branches, on the Releases page. */
 export const RELEASE_FIXES_ANCHOR = 'release-fixes'
@@ -1024,6 +1029,10 @@ export function knowledgeFolderPath(orgSlug: string, key: string, folderId: stri
   return `${knowledgePath(orgSlug, key)}?folder=${enc(folderId)}`
 }
 
+const PRIVATE_FOLDER = 'only-you'
+/** KNW-3: the page of a folder that only the person sees. */
+export const privateFolderPath = (orgSlug: string, key: string, folderId: string): string => `${knowledgePath(orgSlug, key)}?${PRIVATE_FOLDER}=${enc(folderId)}`
+
 /** KNW-1: the page of a connected source. */
 export function knowledgeSourcePath(orgSlug: string, key: string, sourceId: string): string {
   return `${knowledgePath(orgSlug, key)}?source=${enc(sourceId)}`
@@ -1032,21 +1041,29 @@ export function knowledgeSourcePath(orgSlug: string, key: string, sourceId: stri
 /** KNW-1: where a connection is asked for what it copies here. */
 export const knowledgeConnectPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}?source=new`
 
+/** KNW-2: what was deleted and can still be brought back. */
+export const knowledgeDeletedPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}?show=deleted`
+
+/** KNW-6: which of the person's meetings come here by themselves, and those that wait for a word of them. */
+export const arrivingMeetingsPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}?meetings=arriving`
+
 /** KNW-1: what the texts of the files say about `text`. */
 export function knowledgeSearchPath(orgSlug: string, key: string, text: string): string {
   return text === '' ? knowledgePath(orgSlug, key) : `${knowledgePath(orgSlug, key)}?q=${enc(text)}`
 }
 
-/** KNW-1: what an address of the Knowledge page names. `file`: DOC-4's address of a file from before it had a page. */
-export type KnowledgeAddress = { is: 'folder' | 'source' | 'file'; id: string } | { is: 'search'; text: string } | { is: 'connect' } | { is: 'start' }
+/** KNW-1: what an address of the Knowledge page names. `file`: DOC-4's address of a file from before it had a page; `private`: a folder that only the person sees (KNW-3). */
+export type KnowledgeAddress = { is: 'folder' | 'private' | 'source' | 'file'; id: string } | { is: 'search'; text: string } | { is: 'connect' } | { is: 'deleted' } | { is: 'meetings' } | { is: 'start' }
 
 export function knowledgeAddressOf(search: string): KnowledgeAddress {
   const query = new URLSearchParams(search)
-  for (const is of ['file', 'folder', 'source'] as const) {
-    const id = query.get(is)?.toLowerCase()
+  for (const is of ['file', 'folder', 'private', 'source'] as const) {
+    const id = query.get(is === 'private' ? PRIVATE_FOLDER : is)?.toLowerCase()
     if (id && UUID.test(id)) return { is, id }
   }
   if (query.get('source') === 'new') return { is: 'connect' }
+  if (query.get('show') === 'deleted') return { is: 'deleted' }
+  if (query.get('meetings') === 'arriving') return { is: 'meetings' }
   const text = (query.get('q') ?? '').trim()
   return text === '' ? { is: 'start' } : { is: 'search', text }
 }
@@ -1151,6 +1168,11 @@ export function ruleCheckProgressPath(orgSlug: string, key: string): string {
 /** RUL-5: the questions to one person, for who may edit the project's documents. */
 export function expertInterviewPath(orgSlug: string, key: string, interviewId: string): string {
   return `${ruleChecksPath(orgSlug, key)}/interviews/${interviewId}`
+}
+
+/** All differences between code and documents (DFT-6); `search` as `listSearchOf` writes it. */
+export function differencesPath(orgSlug: string, key: string, search = ''): string {
+  return `${projectPath(orgSlug, key)}/differences${search}`
 }
 
 /** One difference between code and documents: the same address as the server gives (`differenceUrl` of platform-api). */
@@ -1267,6 +1289,23 @@ export function recoveryPath(orgSlug: string, key: string, runId?: string): stri
 /** What the old system does, in seven steps (OLD-1). */
 export function oldSystemPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/old-system`
+}
+/** One of the old systems, with a step of it open. */
+export const oldSystemStepPath = (orgSlug: string, key: string, systemId: string, step: string): string => `${oldSystemPath(orgSlug, key)}?${new URLSearchParams({ system: systemId, step })}`
+/** The repositories of a project, for somebody who needs one there: that page leads back. */
+export const codeForOldSystemPath = (orgSlug: string, key: string): string => `${projectSettingsPath(orgSlug, key, 'repositories')}?for=old-system`
+export const isForOldSystem = (search: string): boolean => new URLSearchParams(search).get('for') === 'old-system'
+/** What an address says of the old system that somebody came for, to say it again in the next one; empty when they came for none. */
+export function keepOldSystem(search: string): string {
+  const system = new URLSearchParams(search).get('system')
+  return isForOldSystem(search) ? forOldSystem(system) : ''
+}
+/** Says in the address of a document that somebody accepts its text for an old system: its review bar leads back there. */
+export const forOldSystem = (systemId: string | null): string => `?${new URLSearchParams({ for: 'old-system', ...(systemId ? { system: systemId } : {}) })}`
+/** The old system that somebody came for; null when they came for none. */
+export function backToOldSystemPath(orgSlug: string, key: string, search: string): string | null {
+  const system = new URLSearchParams(search).get('system')
+  return isForOldSystem(search) ? `${oldSystemPath(orgSlug, key)}${system ? `?${new URLSearchParams({ system })}` : ''}` : null
 }
 /** One word instead of another in all rules (OLD-6). */
 export function wordChangesPath(orgSlug: string, key: string): string {

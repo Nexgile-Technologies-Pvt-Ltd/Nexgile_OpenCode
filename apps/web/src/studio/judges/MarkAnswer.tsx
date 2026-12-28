@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { rangeOfScale, type JudgeScale } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioJudgeAnswer, StudioJudgeInfo } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDateTime, formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -54,7 +55,11 @@ export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextO
   const mayMark = mayEdit && !answer.isReady
   const { least, most } = rangeOfScale(scale)
   const first = useRef<HTMLHeadingElement>(null)
-  useEffect(() => first.current?.focus(), [])
+  // The answer is read first, as soon as it is there. Whoever went on with the keys meanwhile stays where they are
+  const start = useRef<Element | null>(null)
+  useEffect(() => { start.current = document.activeElement }, [])
+  const isThere = value !== null
+  useEffect(() => { if (isThere && (document.activeElement === start.current || isFocusLost())) first.current?.focus() }, [isThere])
   const counts = { kind: kindOfScale(scale) }
   const send = (next: number) => run('mark', async () => {
     await client.call('studio.judges.mark', { params: { orgId, judgeId: judge.id, answerId: answer.id }, body: { mark: next, was: shown.mark, version: judge.version } })

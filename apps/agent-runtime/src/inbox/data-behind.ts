@@ -19,8 +19,8 @@ const MOST_LOOKED = 200
 
 export const Seen = z.object({
   receipt: z.string(),
-  /** `read`: a system was asked. `action`: something that the run did before. `unknown`: the record does not have it. */
-  source: z.object({ kind: z.enum(['read', 'action', 'unknown']), id: z.string() }),
+  /** `read`: a system was asked. `action`: something that the run did before. `code`: a program that the agent has written has worked it out. `unknown`: the record does not have it. */
+  source: z.object({ kind: z.enum(['read', 'action', 'code', 'unknown']), id: z.string() }),
   at: Time.nullable(),
   /** With whose own access it was read: this person can see it there, and others perhaps not. Null: with an account of the application. */
   forPerson: z.string().nullable(),
@@ -31,8 +31,9 @@ export const Seen = z.object({
    * - `not_here`: the record does not have it, or a newer version of the Runtime wrote it in a form that this one does not know
    */
   values: z.enum(['shown', 'other_person', 'deleted', 'too_large', 'not_here']),
-  /** What the system was asked. */
+  /** What the system was asked. Of a program: `program`, its text. */
   question: z.unknown(),
+  /** Of a program: `printed`, and `files`, the names of what it has written. */
   data: z.unknown(),
   /** The run asked the same again, and this is the receipt of the newest answer. Null: this is the newest one, or nobody may see what was asked. */
   newest: z.string().nullable(),
@@ -60,7 +61,8 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
     const asked = await eventsAt(some, 'asked')
     return (place: ReceiptPlace) => {
       const { event, leftOutBytes } = asked(place) ?? {}
-      return event?.type === 'action.asked' ? { request: event, question: leftOutBytes === undefined ? questionOf(event) : null } : null
+      if (event?.type === 'code.asked') return { request: null, program: leftOutBytes === undefined ? event.program : null, question: null }
+      return event?.type === 'action.asked' ? { request: event, program: null, question: leftOutBytes === undefined ? questionOf(event) : null } : null
     }
   }
 
@@ -80,7 +82,20 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
   for (const place of chosen.toReversed()) {
     const { receipt } = place
     const done = doneOf(place) ?? doneOfOthers(place)
-    const { request, question: asked } = requestOf(place) ?? { request: null, question: null }
+    const { request, program, question: asked } = requestOf(place) ?? { request: null, program: null, question: null }
+    if (done?.event.type === 'code.ended') {
+      const { output, errors, files } = done.event
+      // a program can print whatever it has read
+      const isHidden = place.runId === runId ? others.isIn(done.event, place.done) : others.isThere
+      const size = output.length + (program?.length ?? 0)
+      const values = done.personalDataDeleted ? 'deleted' : isHidden ? 'other_person' : done.leftOutBytes !== undefined || bytes + size > MOST_BYTES ? 'too_large' : 'shown'
+      if (values === 'shown') bytes += size
+      seen.push({
+        receipt, source: { kind: 'code', id: 'calculate' }, at: new Date(done.at), forPerson: null, values, newest: null,
+        question: values === 'shown' && program !== null ? { program } : null, data: values === 'shown' ? { printed: output, ...(errors !== '' && { errors }), files: files.map(({ name }) => name) } : null,
+      })
+      continue
+    }
     if (done?.event.type !== 'action.done') {
       seen.push(notHere(receipt))
       continue

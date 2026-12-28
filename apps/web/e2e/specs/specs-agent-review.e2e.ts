@@ -37,7 +37,7 @@ import { bar, cards, nobodyAcceptsAtOnce } from './support/findings.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { commentsBeside, openPanel, showTab } from './support/side-panel.ts'
+import { leaveAgent, commentsBeside, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -63,13 +63,6 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
     params: { orgId: team.orgId },
     body: { expectedVersion: policy.version, allowedModels: policy.allowedModels, allowedMcpServers: policy.allowedMcpServers, defaultPermissionMode: policy.defaultPermissionMode, allowWorkspaceConnections: policy.allowWorkspaceConnections, defaultConnectionSlug: 'scripted' },
   })
-}
-
-/** Closes the agent's drawer; on a page of the new screens (PGE-3) it is a tab of the panel, which has no such button. */
-async function closeDrawer(page: Page): Promise<void> {
-  const close = drawer(page).locator('[data-agent-drawer-close]')
-  if (await close.isVisible()) await close.click()
-  else await showTab(page, 'comments')
 }
 
 /** Opens a page of the project and waits for its editor. */
@@ -143,7 +136,7 @@ test('GRN-4.3: Review with agent beside Analyze requirements and on each documen
   await expect(drawer(editor).locator('[data-chat-skill="review-design"]')).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(sends, 'nothing was sent').toBe(0)
-  await closeDrawer(editor)
+  await leaveAgent(editor)
 
   // each kind a review skill reviews has it, beside Analyze where Analyze is; a tasks document has neither
   for (const [path, skill, analyze] of [
@@ -158,7 +151,7 @@ test('GRN-4.3: Review with agent beside Analyze requirements and on each documen
     if (analyze) expect(here.indexOf('agent.review')).toBe(here.indexOf('agent.analyze') + 1)
     await runDocumentAction(editor, ACTION)
     await expect(drawer(editor).locator(`[data-chat-skill="${skill}"]`)).toBeVisible()
-    await closeDrawer(editor)
+    await leaveAgent(editor)
   }
   await openAt(editor, at('/s/checkout/tasks'))
   expect(await documentActions(editor)).not.toContain('agent.review')
@@ -193,7 +186,7 @@ test('GRN-4.3: Review with agent beside Analyze requirements and on each documen
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-  await closeDrawer(editor)
+  await leaveAgent(editor)
   await editor.setViewportSize({ width: 1280, height: 800 })
 
   // the project's copy of Review design deleted: the request alone, no skill chosen
@@ -204,6 +197,9 @@ test('GRN-4.3: Review with agent beside Analyze requirements and on each documen
   await expect(box(editor)).toHaveValue(REQUEST)
   await expect(drawer(editor).locator('[data-chat-skill]')).toHaveCount(0)
 })
+
+/** What the review left, beside the text: a line for each thread, and on the new screens a card for each finding. */
+const threadsBeside = (page: Page) => page.locator('[data-comment-thread-item], [data-finding-card]')
 
 test.describe('GRN-4.3: a review run from the toolbar, with runner containers', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
@@ -265,12 +261,12 @@ test.describe('GRN-4.3: a review run from the toolbar, with runner containers', 
       [true, 'open'],
       [true, 'open'],
     ])
-    await closeDrawer(commenter)
+    await leaveAgent(commenter)
 
     // the threads, on their passages, with the Agent badge; the Conflict's link opens the requirements
     await openPanel(commenter, 'comments')
-    await expect(commenter.locator('[data-comment-thread-item]')).toHaveCount(2)
-    await commenter.locator('[data-comment-thread-item]').filter({ hasText: 'Conflict:' }).first().locator('button').first().focus()
+    await expect(threadsBeside(commenter)).toHaveCount(2)
+    await threadsBeside(commenter).filter({ hasText: 'Conflict:' }).locator('[data-finding-open], :scope[data-comment-thread-item] > button').focus()
     await commenter.keyboard.press('Enter')
     const view = commenter.locator('[data-comment-thread-view]')
     await expect(view).toContainText('Conflict:')
@@ -283,7 +279,7 @@ test.describe('GRN-4.3: a review run from the toolbar, with runner containers', 
     await openAt(viewer, design)
     await expectNoDocumentAction(viewer, ACTION)
     await openPanel(viewer, 'comments')
-    await expect(viewer.locator('[data-comment-thread-item]')).toHaveCount(2)
+    await expect(threadsBeside(viewer)).toHaveCount(2)
     await openPanel(viewer, 'agent-chat')
     const viewerBox = box(viewer)
     await viewerBox.click()
@@ -339,7 +335,7 @@ async function review(page: Page, says: string): Promise<void> {
   const answer = drawer(page).locator('[data-chat-message="agent"]').last()
   await expect(answer).toHaveAttribute('data-answer-status', 'done', { timeout: 420_000 })
   await expect(answer).toContainText(says)
-  await closeDrawer(page)
+  await leaveAgent(page)
 }
 
 test.describe('RVW-3: the review writes kinds, other places and changes, with runner containers', () => {
@@ -397,7 +393,7 @@ test.describe('RVW-3: the review writes kinds, other places and changes, with ru
     await runDocumentAction(editor, ACTION)
     await expect(drawer(editor)).toContainText(/AI connection/i)
     await expect(drawer(editor).locator('[data-chat-send]')).toHaveCount(0)
-    await closeDrawer(editor)
+    await leaveAgent(editor)
     await shareConnection(team, model)
     await openAt(editor, path)
 
@@ -465,7 +461,7 @@ test.describe('RVW-3: the review writes kinds, other places and changes, with ru
     await drawer(editor).locator('[data-chat-send]').click()
     const answer = drawer(editor).locator('[data-chat-message="agent"]').last()
     await expect(answer).toContainText(AGAIN, { timeout: 420_000 })
-    await closeDrawer(editor)
+    await leaveAgent(editor)
     // the same finding has the new change: taken and accepted it is in the text, from the agent and by this person
     await card.locator('[data-offer-main]').click({ timeout: 15_000 })
     await card.locator('[data-offer-accept]').click()

@@ -14,6 +14,8 @@ import { issueTestGrant } from '../../../test/helpers/oauth.ts'
 import { BASE, orgsWorld, uniqueEmail, type OrgsWorld, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { isRefused, RawWs } from '../../../scripts/lib/raw-ws.ts'
 import { splitByListener } from '../../http/bind-routes.ts'
+import { ApiError } from '../../http/errors.ts'
+import { SCIM_PATH } from '../../modules/directory/scim.ts'
 import { createGateway } from '../../modules/gateway/index.ts'
 import { startServers, WebSocketRouteRegistry } from '../../server.ts'
 import { createLegalGate, LEGAL_EXEMPT_ROUTES } from '../acceptance.ts'
@@ -61,6 +63,7 @@ describe('a person who has not accepted', () => {
   test('gets 403 legal_not_accepted with the three documents on every route a person calls, but the acceptance screen\'s and sign-out', async () => {
     const table = splitByListener(ROUTES).public as Record<string, AnyRouteDef>
     const swept: string[] = []
+    const directory: string[] = []
     const answered: Record<string, string> = {}
     for (const [id, route] of Object.entries(table)) {
       if ((route.auth !== 'session' && route.auth !== 'session_or_token') || LEGAL_EXEMPT_ROUTES.has(id)) continue
@@ -69,17 +72,29 @@ describe('a person who has not accepted', () => {
       const path = route.path.replace(/:([A-Za-z]+)/g, () => crypto.randomUUID())
       const unsafe = route.method !== 'GET'
       const raw = route.rawBody?.contentTypes[0]
+      const headers = { cookie: p.cookie, origin: ORIGIN, 'x-csrf-token': p.csrfToken }
+      const form = new FormData()
+      if (route.form) form.set(route.form.file, new File(['x'], 'x', { type: route.form.contentType }))
       const res = raw
-        ? await gated.fetch(`${BASE}${path}`, { method: route.method, headers: { cookie: p.cookie, origin: ORIGIN, 'x-csrf-token': p.csrfToken, 'content-type': raw }, body: 'x' })
-        : null
+        ? await gated.fetch(`${BASE}${path}`, { method: route.method, headers: { ...headers, 'content-type': raw }, body: 'x' })
+        : route.form
+          ? await gated.fetch(`${BASE}${path}`, { method: route.method, headers, body: form })
+          : null
       const out = res ? { status: res.status, body: await res.json().catch(() => ({})) } : await gated.call(p, route.method, path, unsafe ? {} : undefined)
       swept.push(id)
+      if (SCIM_PATH.test(path)) {
+        // A company's directory reads each refusal in SCIM's own form, one sentence without a code or details
+        expect([out.status, out.body], id).toEqual([403, { schemas: ['urn:ietf:params:scim:api:messages:2.0:Error'], status: '403', detail: new ApiError('legal_not_accepted').message }])
+        directory.push(id)
+        continue
+      }
       const code = (out.body as { error?: { code?: string; details?: { required?: Array<{ document: string }> } } }).error
       answered[id] = `${out.status} ${code?.code ?? ''} ${(code?.details?.required ?? []).map((r) => r.document).join(',')}`
     }
     const expected = `403 legal_not_accepted ${ACCEPTED_DOCUMENTS.join(',')}`
     expect(Object.entries(answered).filter(([, a]) => a !== expected)).toEqual([])
     console.log(`[OPS-14] ${swept.length} routes answered ${expected}`)
+    expect(directory).toContain('scim.users.list')
     // Every route a signed-in person reaches was tried: me.get, the organisation routes, the token routes
     expect(swept.length).toBeGreaterThan(140)
     expect(swept).toContain('me.get')

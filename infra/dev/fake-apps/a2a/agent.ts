@@ -8,7 +8,7 @@ import { A2aError, invalid, inOrder, isInterrupted, isOver, readAs, STATES, type
 import { LARGE_FILE, LARGEST_FILE, startShipments, stepsFor, understand, WAYS, wordsOf, type Shipment, type Step } from './shipments.ts'
 import { shown, Tasks, type Doing, type Line, type TaskSettings } from './tasks.ts'
 
-const USUAL: TaskSettings & { cancel: boolean } = { contexts: 'own', pace_ms: 0, same_message: 'new_task', call_back_times: 1, call_back_first: false, cancel: true }
+const USUAL: TaskSettings & { cancel: boolean } = { contexts: 'own', pace_ms: 0, same_message: 'new_task', call_back_times: 1, call_back_first: false, cancel: true, question_stays: false }
 
 interface Order { steps(): Step[]; thenUsual: boolean; left: number; contains: string | null; cancel: boolean }
 
@@ -131,8 +131,8 @@ export function createAgent(around: Around): Agent {
     tasks.hears(doing, message)
     doing.steps = steps
     if (!settings.cancel) doing.fixed = true
-    // The question is answered: whoever looks now does not see it any more
-    if (isInterrupted(doing.task.status.state)) tasks.status(doing, 'TASK_STATE_WORKING')
+    // The question is answered: whoever looks now does not see it any more, unless this agent keeps it until its next step
+    if (isInterrupted(doing.task.status.state) && !settings.question_stays) tasks.status(doing, 'TASK_STATE_WORKING')
     return tasks.holding(doing, async (): Promise<Result> => {
       if (streaming) {
         const line = tasks.line(doing, historyLength)
@@ -535,7 +535,7 @@ export function createAgent(around: Around): Agent {
       },
     },
     habits: {
-      takes: '{ "pace_ms"?: 500 (each step takes so long), "same_message"?: "same_task" | "new_task" (what a message with the same number does), "call_back_times"?: 2, "call_back_first"?: true (before the answer to the message), "cancel"?: false (no task can be broken off), "contexts"?: "any" | "own" (a contextId that the app made up is taken, or refused as usual) }',
+      takes: '{ "pace_ms"?: 500 (each step takes so long), "same_message"?: "same_task" | "new_task" (what a message with the same number does), "call_back_times"?: 2, "call_back_first"?: true (before the answer to the message), "cancel"?: false (no task can be broken off), "contexts"?: "any" | "own" (a contextId that the app made up is taken, or refused as usual), "question_stays"?: true (a task that was answered shows its question until its next step is done) }',
       run(input) {
         onlyFields(input, ...Object.keys(USUAL))
         if (input.pace_ms !== undefined) settings.pace_ms = wholeIn(input.pace_ms, 'pace_ms', 0, 86_400_000)
@@ -544,6 +544,7 @@ export function createAgent(around: Around): Agent {
         if (input.call_back_first !== undefined) settings.call_back_first = yes(input.call_back_first, 'call_back_first')
         if (input.contexts !== undefined) settings.contexts = oneOf(input.contexts, 'contexts', ['own', 'any'])
         if (input.cancel !== undefined) settings.cancel = yes(input.cancel, 'cancel')
+        if (input.question_stays !== undefined) settings.question_stays = yes(input.question_stays, 'question_stays')
         return settings
       },
     },

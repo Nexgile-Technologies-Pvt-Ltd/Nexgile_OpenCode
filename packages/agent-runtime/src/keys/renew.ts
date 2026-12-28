@@ -13,8 +13,8 @@ import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../
 import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../secrets/stored.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import {
-  type AdminTx, type AreaTx, type CallPart, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedSecret, type EncryptedWebhookSecret, getStudioLink, type KeyUse, listAreas, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putEncryptedCall, putEncryptedSessions, putFileKey, putHiddenValues, putOutsideLink, putSettingSeal, putStoredSecret, putWebhookSecretKey, renewStudioKey, type Store,
-  takeAccounts, takeAreaAccounts, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedSessions, takeFileKeys, takeHiddenValues, takeOutsideLinks, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
+  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedSecret, type EncryptedWebhookSecret, getStudioLink, type KeyUse, listAreas, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putEncryptedCall, putEncryptedSessions, putFileKey, putHiddenValues, putOutsideLink, putSettingSeal, putStoredSecret, putWebhookSecretKey, renewStudioKey, type Store,
+  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedSessions, takeFileKeys, takeHiddenValues, takeOutsideLinks, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
 } from '../store/index.ts'
 
 export interface RenewOptions {
@@ -102,9 +102,17 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
       cursor: ({ webhookId, number }) => ({ webhookId, number }), id: ({ webhookId }) => `webhook ${webhookId}`, put: each(putWebhookSecretKey),
       anew: (row) => ({ ...row, ...anew(['webhook', areaId, row.webhookId, String(row.number)], row) }),
     })
+    await inArea(areaId, 'secret', (tx, after: Pick<EncryptedCallBack, 'runId' | 'id'> | null) => takeCallBackSecrets(tx, { ...from, after }), {
+      cursor: ({ runId, id }) => ({ runId, id }), id: ({ runId }) => `call back of the task ${runId}`, put: each(putCallBackKey),
+      anew: (row) => ({ ...row, ...anew(['task_call_back', areaId, row.runId, row.id], row) }),
+    })
     await inArea(areaId, 'secret', (tx, after: Pick<EncryptedChannelSecret, 'kind' | 'name'> | null) => takeChannelSecrets(tx, { ...from, after }), {
       cursor: ({ kind, name }) => ({ kind, name }), id: ({ kind, name }) => `${name} of ${kind}`, put: each(putChannelSecretKey),
       anew: (row) => ({ ...row, ...anew(['channel_secret', areaId, row.kind, row.name], row) }),
+    })
+    await inArea(areaId, 'secret', (tx, after: Pick<EncryptedAlertSecret, 'alert' | 'way' | 'number'> | null) => takeAlertSecrets(tx, { ...from, after }), {
+      cursor: ({ alert, way, number }) => ({ alert, way, number }), id: ({ alert, way }) => `${way} of the alert ${alert}`, put: each(putAlertSecretKey),
+      anew: (row) => ({ ...row, ...anew(['alert', areaId, row.alert, row.way, String(row.number)], row) }),
     })
     await inArea(areaId, 'account', (tx, after: { connection: string; personId: string } | null) => takeAccounts(tx, { ...from, after }), {
       cursor: ({ connection, personId }) => ({ connection, personId }), id: ({ connection, personId }) => `${personId} at ${connection}`, put: each(putAccount),

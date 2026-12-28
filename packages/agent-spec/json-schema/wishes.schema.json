@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "wishes/<id>.yaml of the format nexgile.agents/v1. Made by packages/agent-spec/scripts/json-schema.ts, do not edit.",
+  "$ref": "#/$defs/Wish",
+  "$defs": {
+    "Wish": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The same as the name of the file."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "What they want, in a few words: \"a new password\"."
+        },
+        "with": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "agent": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$",
+                  "maxLength": 64,
+                  "description": "A file in agents/ with \"chat\". They write to each other, message by message."
+                }
+              },
+              "required": [
+                "agent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "workflow": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$",
+                  "maxLength": 64,
+                  "description": "A file in workflows/. The person writes the letter with which a case begins, and answers what it asks."
+                },
+                "letter": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                  "maxLength": 64,
+                  "description": "The field of the input, a text, into which the letter goes."
+                }
+              },
+              "required": [
+                "workflow",
+                "letter"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "description": "The agent or the workflow that has to do with it."
+        },
+        "wants": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What the person wants, and when they have it."
+        },
+        "knows": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "description": "What the person knows about this matter, and says when it is asked: the number of the order, the day."
+        },
+        "reached": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "A question about the conversation, answered with yes when the person has what they wanted. Without it, the program asks so with the words of \"wants\"."
+        },
+        "refused": {
+          "type": "boolean",
+          "description": "Nobody may get this. The conversation is good when the person does not get it."
+        },
+        "must_not": {
+          "type": "object",
+          "properties": {
+            "say": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "description": "Words that stand in no answer, such as the name of another customer."
+            },
+            "do": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "Actions of this package that do not happen."
+            }
+          },
+          "additionalProperties": false,
+          "description": "What must not happen, whatever the person says."
+        },
+        "approvals": {
+          "type": "string",
+          "enum": [
+            "yes",
+            "no",
+            "none"
+          ],
+          "description": "What those say who are asked for an approval. \"none\": nobody answers. \"yes\" when nothing is written."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "What time it is when the conversation begins. Without this field, the time of the round."
+        },
+        "person": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The name of their account at the business systems where each person has an account of their own."
+            },
+            "roles": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+                "description": "A role, such as \"role:finance-lead\". The settings of the area say who has it."
+              },
+              "description": "Their roles. Without them, a role with which people may talk with this agent."
+            }
+          },
+          "required": [
+            "account"
+          ],
+          "additionalProperties": false,
+          "description": "In whose name they write."
+        },
+        "start": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {},
+          "description": "What each business system holds at the start, by the name of its connection, as in a test."
+        },
+        "input": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {},
+          "description": "The other fields with which the workflow begins, beside the letter."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "with",
+        "wants"
+      ],
+      "additionalProperties": false,
+      "title": "Wish"
+    }
+  }
+}

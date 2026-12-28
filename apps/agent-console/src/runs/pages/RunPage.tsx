@@ -1,5 +1,5 @@
 /** One run, in its depths: what happened in sentences, the steps, the agents, and everything. New steps show by themselves. */
-import { useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { StopButton } from '../../agents/pages/StopButton.tsx'
 import { maySetStops, StopsThatHold, useStops } from '../../agents/pages/StopsThatHold.tsx'
 import { coveredBy, type StopTarget } from '../../agents/words.ts'
@@ -20,16 +20,16 @@ import { Said, useHeard } from '../../ui/Voice.tsx'
 import { toldSentence } from '../budget.ts'
 import { lengthIn } from '../lengths.ts'
 import { OVER, type Followed } from '../follow.ts'
+import { mayRepeat } from '../may-repeat.ts'
 import { nameOfRun } from '../name.ts'
 import type { RunPictureProps } from '../picture/RunPicture.tsx'
 import { indexRun } from '../run-index.ts'
-import { stepLines } from '../steps.ts'
+import { type StepLine, stepLines } from '../steps.ts'
 import { storyOf } from '../story.ts'
 import type { Times } from '../times.ts'
 import { waitSentences } from '../waits.ts'
-import { AgentsView } from './AgentsView.tsx'
+import { placeOf } from '../words.ts'
 import { Cost } from './Cost.tsx'
-import { EventsView } from './EventsView.tsx'
 import { Proof } from './Proof.tsx'
 import { RunAgain, WhyNotAgain } from './RunAgain.tsx'
 import { RunTags } from './RunTags.tsx'
@@ -44,11 +44,14 @@ import { Waits } from './Waits.tsx'
 type Run = Answer<'runs.get'>
 const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['files', 'runs.depth.files'], ['agents', 'runs.depth.agents'], ['events', 'runs.depth.events']] as const satisfies ReadonlyArray<readonly [string, TextKey]>
 /** Loaded when somebody opens it: most areas have no files yet, and it draws pages. */
-const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./FilesView.tsx'), 'paper')).FilesView }
+const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./FilesView.tsx'), 'inside', 'made', 'paper', 'written')).FilesView }
+/** Few people go down to these two. */
+const AGENTS = { path: 'runs/agents', load: async () => (await import('./AgentsView.tsx')).AgentsView }
+const EVENTS = { path: 'runs/events', load: async () => (await import('./EventsView.tsx')).EventsView }
 /** Only in an area where work is judged. */
 const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality')).RunQuality }
 /** Drawn only for whoever asks for it. */
-const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'picture', 'problems.together')).RunPicture }
+const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'inside', 'picture', 'problems.together')).RunPicture }
 const EVERY_MS = 3000
 /** After so long without a new event, a run that should be at work says so. */
 const QUIET_MS = 10 * 60_000
@@ -97,6 +100,19 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
     return waitSentences(texts, forPeople, times.moment).map(({ text }) => text).join(' ')
   }
   useHeard(() => (run ? heard() : null), { when: [run?.state, ...forPeople.map(({ id }) => id)].join(' '), isAside: true })
+  const again = (
+    <RunAgain
+      area={area}
+      known={known}
+      times={times}
+      onDone={(isByOthers) => {
+        setByOthers(isByOthers)
+        changed()
+      }}
+    />
+  )
+  // beside the picture it stands with the other ways to go on
+  const isAgainBeside = isPicture && run?.door === null && followed.isComplete && followed.events.length > 0 && mayRepeat(area)
   return (
     <Page
       title={run ? visible(nameOfRun(run)) : t('runs.one')}
@@ -107,15 +123,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
             {mayDraw && run?.door === null && <ListOrPicture area={area.id} run={id} isPicture={isPicture} />}
             {isPicture && followed.isComplete && followed.events.length > 0 && run?.door === null && <Button onClick={() => setStarts(starts + 1)}>{t('runs.show.play')}</Button>}
             {isOpen && maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={targetsOf(texts, run, names)} stops={stops} onStopped={changed} />}
-            <RunAgain
-              area={area}
-              known={known}
-              times={times}
-              onDone={(isByOthers) => {
-                setByOthers(isByOthers)
-                changed()
-              }}
-            />
+            {!isAgainBeside && again}
           </div>
         )
       }
@@ -131,7 +139,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
           <Head area={area.id} me={me.id} run={run} times={times} isShort={isPicture} />
           {!isPrint && !isPicture && <RunTags area={area} known={known} />}
           {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : !isPicture && <Depths area={area} run={id} depth={depth} />}
-          {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} run={run} followed={followed} times={times} depth={depth === 'picture' && !isPicture ? '' : depth} rest={rest} starts={starts} />}
+          {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} run={run} followed={followed} times={times} depth={depth === 'picture' && !isPicture ? '' : depth} rest={rest} starts={starts} again={isAgainBeside && again} />}
           {!isPrint && !isPicture && !run.recordDeleted && isHere({ feature: 'quality' }, area) && <OpenPage page={QUALITY} area={area} run={run.id} name={visible(nameOfRun(run))} isOver={run.endedAt !== null} isDeleted={run.values === 'deleted'} times={times} />}
           {!isPicture && <Proof area={area.id} run={id} isPrint={isPrint} />}
         </>
@@ -145,6 +153,8 @@ function targetsOf(texts: Texts, { id, workflow }: Run, names: ReadonlyMap<strin
   const target = (covers: StopTarget['covers'], of: string | null): StopTarget => ({ covers, id: of, name: coveredBy(texts, { covers, id: of }, names), openRuns: null })
   return [target('run', id), target('workflow', workflow), target('area', null)]
 }
+
+const titleOfStep = ({ names }: Run, key: string): string => names.steps[placeOf(key).id]?.title ?? key
 
 /** What it is, how it stands and whom it waits for. */
 function Head({ area, me, run, times, isShort }: { area: string; /** Of the person who reads it. */ me: string; run: Run; times: Times; /** One line: the picture below says the rest. */ isShort: boolean }) {
@@ -164,6 +174,28 @@ function Head({ area, me, run, times, isShort }: { area: string; /** Of the pers
     run.subject === null ? null : ['runs.head.case', <bdi>{visible(run.caseKey)}</bdi>],
     ['runs.head.workflow', `${names.workflows[run.workflow] ?? run.workflow} (${run.package} ${release.version})`],
     ['runs.head.startedBy', starter],
+    run.repeats === null
+      ? null
+      : [
+          'runs.head.repeats',
+          <>
+            <Link to={areaPath(area, 'runs', run.repeats.run)} className="underline underline-offset-2">{t('runs.head.before')}</Link>
+            {run.repeats.from && ` ${t('runs.head.from', { step: t('runs.quoted', { text: visible(titleOfStep(run, run.repeats.from[0]!)) }) })}`}
+          </>,
+        ],
+    run.repeatedBy.length === 0
+      ? null
+      : [
+          'runs.head.repeatedBy',
+          <ul className="space-y-1">
+            {run.repeatedBy.map((one) => (
+              <li key={one.id} className="flex flex-wrap items-center gap-x-2">
+                <Link to={areaPath(area, 'runs', one.id)} className="underline underline-offset-2">{times.moment(one.createdAt)}</Link>
+                <StateMark state={one.state} />
+              </li>
+            ))}
+          </ul>,
+        ],
     ['runs.head.began', times.moment(run.createdAt)],
     run.endedAt === null ? (run.deadlineAt === null ? null : ['runs.head.deadline', times.moment(run.deadlineAt)]) : ['runs.head.ended', times.moment(run.endedAt)],
     Number(run.costUsd) === 0 ? null : ['runs.head.cost', <Cost usd={run.costUsd} />],
@@ -231,10 +263,10 @@ function Head({ area, me, run, times, isShort }: { area: string; /** Of the pers
   )
 }
 
-/** `Refund a customer · refund 1.8.0 · Failed after 31 s` */
-function shortly({ t, language }: Texts, { names, workflow, package: name, release, state, facts, endedAt }: Run): string {
+/** `Refund a customer · refund 1.8.0 · Failed after 31 s`. The time is the one on the clock, also while it waited for a person, as at each step below it. */
+function shortly({ t, language }: Texts, { names, workflow, package: name, release, state, createdAt, endedAt }: Run): string {
   const stands = t(`runs.state.${state}`)
-  return [names.workflows[workflow] ?? workflow, `${name} ${release.version}`, endedAt !== null && facts?.tookMs != null ? t('runs.show.after', { state: stands, time: lengthIn(language, facts.tookMs) }) : stands].join(' · ')
+  return [names.workflows[workflow] ?? workflow, `${name} ${release.version}`, endedAt === null ? stands : t('runs.show.after', { state: stands, time: lengthIn(language, Date.parse(endedAt) - Date.parse(createdAt)) })].join(' · ')
 }
 
 /** The same run in words and tables, or on the picture of its workflow. */
@@ -251,8 +283,13 @@ function ListOrPicture({ area, run, isPicture }: { area: string; run: string; is
   )
 }
 
-/** Files stand only where they are switched on. */
-const depthsOf = (area: AreaOfMe) => DEPTHS.filter(([path]) => path !== 'files' || isHere({ feature: 'files' }, area))
+const ENDED: ReadonlySet<StepLine['state']> = new Set(['done', 'failed', 'skipped', 'taken'])
+/** What a helper of an agent did is a part of the step of the agent, and the run is repeated from there. */
+const repeatFrom = (area: string, run: string, { key, state }: StepLine): string | null => (ENDED.has(state) && placeOf(key).callerKey === null ? `${areaPath(area, 'runs', run, 'repeat')}?step=${encodeURIComponent(key)}` : null)
+
+/** Files come in where they are switched on, and agents make them where code runs. */
+const hasFiles = (area: AreaOfMe): boolean => isHere({ feature: ['files', 'sealed_box'] }, area)
+const depthsOf = (area: AreaOfMe) => DEPTHS.filter(([path]) => path !== 'files' || hasFiles(area))
 
 function Depths({ area, run, depth }: { area: AreaOfMe; run: string; depth: string }) {
   const { t } = useTexts()
@@ -279,22 +316,22 @@ function Depths({ area, run, depth }: { area: AreaOfMe; run: string; depth: stri
   )
 }
 
-function Told({ area, run, followed, times, depth, rest, starts }: { area: AreaOfMe; run: Run; followed: Followed; times: Times; depth: string; rest: readonly string[]; starts: number }) {
+function Told({ area, run, followed, times, depth, rest, starts, again }: { area: AreaOfMe; run: Run; followed: Followed; times: Times; depth: string; rest: readonly string[]; starts: number; again: ReactNode }) {
   const { texts, address } = useConsole()
   const now = useNow()
   const { events } = followed
-  const words = useWords(run, followed, times)
+  const words = useWords(area.id, run, followed, times)
   const shown = useMemo(() => {
-    if (depth === 'steps') return <StepsView steps={stepLines(events, words)} times={times} now={now} />
+    if (depth === 'steps') return <StepsView steps={stepLines(events, words)} times={times} now={now} repeat={run.endedAt !== null && !run.door && mayRepeat(area) ? (step) => repeatFrom(area.id, run.id, step) : undefined} />
     if (depth === 'picture') return null
-    if (depth === 'agents') return <AgentsView area={area.id} run={run} />
-    if (depth === 'files' && isHere({ feature: 'files' }, area)) return <OpenPage page={FILES} area={area} run={run.id} rest={rest} events={events} words={words} times={times} />
-    if (depth === 'events') return <EventsView events={events} index={indexRun(events, words.names)} words={words} fileOf={(number) => address.base + addressOf('runs.events', { area: area.id, run: run.id }, { after: number - 1, limit: 1 })} />
-    return <StoryView items={storyOf(events, words)} times={times} isWhole={depth === 'print'} eventsPath={areaPath(area.id, 'runs', run.id, 'events')} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
+    if (depth === 'agents') return <OpenPage page={AGENTS} area={area.id} run={run} />
+    if (depth === 'files' && hasFiles(area)) return <OpenPage page={FILES} area={area} run={run.id} rest={rest} events={events} words={words} times={times} />
+    if (depth === 'events') return <OpenPage page={EVENTS} events={events} index={indexRun(events, words.names)} words={words} fileOf={(number) => address.base + addressOf('runs.events', { area: area.id, run: run.id }, { after: number - 1, limit: 1 })} />
+    return <StoryView items={storyOf(events, words)} times={times} isWhole={depth === 'print'} eventsPath={areaPath(area.id, 'runs', run.id, 'events')} {...(hasFiles(area) && { filePath: (file: string) => areaPath(area.id, 'runs', run.id, 'files', file) })} {...(isHere({ feature: 'sealed_box' }, area) && { runsAgain: { area: area.id, run: run.id } })} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
     // the time goes on for steps that are open only
   }, [area, rest.join('/'), depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0])
   if (run.recordDeleted) return null
-  if (depth === 'picture') return <OpenPage<RunPictureProps> page={PICTURE} area={area} run={run} followed={followed} words={words} times={times} starts={starts} />
+  if (depth === 'picture') return <OpenPage<RunPictureProps> page={PICTURE} area={area} run={run} followed={followed} words={words} times={times} starts={starts} again={again} />
   // the files are there before the first step
   if (depth === 'files') return <div className="mt-4">{shown}</div>
   if (!followed.isComplete && events.length === 0) return <Waiting />

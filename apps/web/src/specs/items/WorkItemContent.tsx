@@ -60,6 +60,7 @@ import { MakeTicket } from './MakeTicket'
 import { STATE_TONES, withChange, type StateTone } from './item-fields'
 import type { ItemHeadingLevel } from './ItemFold'
 import { ItemMemoryContext, onTheirWay, useMemoryNow, type ItemMemory } from './item-memory'
+import { SetThere } from './ItemFields'
 import { ItemState } from './ItemScreen'
 import type { ItemLookups } from './use-item-lookups'
 import { serverNow } from '../../server-clock'
@@ -411,6 +412,8 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     <>
       {startedPending && item && <RunStartedNotice itemKey={item.key} />}
       {showsLabelStart(cloudRuns.labelStart, cloudRuns.runs) && <LabelStartNote orgSlug={org.slug} projectKey={project.key} start={cloudRuns.labelStart} now={serverNow()} />}
+      {/* the new screens show no button that is off, except to somebody whom a link sent here to run it: it says why they cannot */}
+      {heading && runDialog && buttonState?.disabled && <div className="flex min-w-0"><RunInCloudButton state={buttonState} onRun={startRun} onView={viewRun} /></div>}
       {/* no run was read: without a word the item would look as if none had been made */}
       {!newest && cloudRuns.problem && <SpecsProblemNotice problem={cloudRuns.problem} onRetry={() => void cloudRuns.reload()} />}
       {newest && heading && hasSteps(newest) ? (
@@ -583,7 +586,12 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
   const shownState: ItemParts['state'] = known && view && {
     label: statusLabel(t, known),
     tone: STATE_TONES[known.status],
-    chip: <ItemMemoryContext.Provider value={memory}><ItemState item={known} statuses={statuses} canChange={canEdit} onChange={view.onChange} /></ItemMemoryContext.Provider>,
+    chip: (
+      <ItemMemoryContext.Provider value={memory}>
+        <ItemState item={known} statuses={statuses} canChange={canEdit} onChange={view.onChange} />
+        <SetThere item={known} field="status" />
+      </ItemMemoryContext.Provider>
+    ),
   }
   const isCanceled = item?.status === 'canceled'
   const isTicketsState = !!item && setInJira(item, 'status')

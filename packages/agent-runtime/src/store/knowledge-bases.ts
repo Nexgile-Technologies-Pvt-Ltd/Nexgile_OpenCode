@@ -156,6 +156,12 @@ export async function listBases(tx: AreaTx, ids: readonly string[] | null = null
   return all(rows).map((row) => ({ ...toBase(row), documents: row.documents, parts: row.parts, openChanges: row.openChanges, waiting: row.waiting, unreadable: row.unreadable }))
 }
 
+/** Whether a base names one of these roles. */
+export async function hasBaseFor(tx: AreaTx, roles: readonly string[]): Promise<boolean> {
+  return one(await sqlOf(tx)<{ has: boolean }>`
+    select exists (select 1 from knowledge_bases where area_id = ${tx.area} and (owner = any(${words(tx, roles)}) or editors && ${words(tx, roles)} or searchers && ${words(tx, roles)})) as has`)!.has
+}
+
 export async function setBase(tx: AreaTx, id: string, base: BaseSettings, at: Date): Promise<void> {
   await sqlOf(tx)`
     update knowledge_bases set title = ${base.title}, about = ${base.about}, owner = ${base.owner}, editors = ${words(tx, base.editors)}, searchers = ${words(tx, base.searchers)}, agents = ${words(tx, base.agents)},
@@ -243,6 +249,13 @@ export async function getVersion(tx: AreaTx, base: string, number: number): Prom
 export async function listVersions(tx: AreaTx, base: string, { before = null, limit }: { before?: number | null; limit?: number } = {}): Promise<VersionRow[]> {
   return all(await sqlOf(tx)<RawVersion>`
     select ${versionColumns(tx)} from knowledge_versions where area_id = ${tx.area} and base_id = ${base} and (${before}::int is null or number < ${before}::int) order by number desc limit ${pageSize(limit, 200, 50)}`).map(toVersion)
+}
+
+/** When each of these versions was made. One that the base does not keep any more is not there. */
+export async function versionTimes(tx: AreaTx, base: string, numbers: readonly number[]): Promise<Map<number, Date>> {
+  if (numbers.length === 0) return new Map()
+  const rows = all(await sqlOf(tx)<{ number: number; at: Date }>`select number, made_at as at from knowledge_versions where area_id = ${tx.area} and base_id = ${base} and number = any(array(select jsonb_array_elements_text(${JSON.stringify(numbers)}::text::jsonb)::int))`)
+  return new Map(rows.map(({ number, at }) => [number, at]))
 }
 
 /** The version that answered at this moment. When there was none yet, the first one that ever did. Null: none has. */
@@ -673,13 +686,23 @@ export interface UnreadableRow {
   why: string
   change: number
   at: Date
+  /** An older text of the same document is there, and is found as before. */
+  isThere: boolean
 }
 
 /** The documents that nobody could read, by their names. */
-export async function listUnreadable(tx: AreaTx, base: string, { after = null, limit }: { after?: string | null; limit?: number } = {}): Promise<UnreadableRow[]> {
+export async function listUnreadable(tx: AreaTx, { id, shelf, latest }: Pick<BaseRow, 'id' | 'shelf' | 'latest'>, { after = null, limit }: { after?: string | null; limit?: number } = {}): Promise<UnreadableRow[]> {
   return all(await sqlOf(tx)<UnreadableRow>`
-    select distinct on (name) name, title, why, change, added_at as at from knowledge_items
-    where area_id = ${tx.area} and base_id = ${base} and state = 'unreadable' and (${after}::text is null or name > ${after}::text) order by name, change desc limit ${pageSize(limit, 200, 50)}`)
+    select i.name, i.title, i.why, i.change, i.at, exists (select 1 from search_documents d where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.name = i.name and d.editions @> ${latest}::int) as "isThere"
+    from (
+      select distinct on (name) name, title, why, change, added_at as at from knowledge_items
+      where area_id = ${tx.area} and base_id = ${id} and state = 'unreadable' and (${after}::text is null or name > ${after}::text) order by name, change desc limit ${pageSize(limit, 200, 50)}) i
+    order by i.name`)
+}
+
+/** Somebody has read that these could not be read. Null: all of them. What stands in the base stays as it is. */
+export async function forgetUnreadable(tx: AreaTx, base: string, name: string | null): Promise<void> {
+  await sqlOf(tx)`delete from knowledge_items where area_id = ${tx.area} and base_id = ${base} and state = 'unreadable' and (${name}::text is null or name = ${name}::text)`
 }
 
 // --- Documents --------------------------------------------------------------------------------------------------------------

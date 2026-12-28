@@ -1,69 +1,95 @@
 /** KNW-1: which window of the Knowledge page is open, and what each one sends. */
+import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { KnowledgeFile, KnowledgeFolder, KnowledgeTreeItem } from '@nexgile/platform-client'
-import { knowledgeFilePath, knowledgeFolderPath } from '../paths'
-import { DeleteKnowledgeDialog, FileNameDialog, KnowledgeFolderDialog, MoveKnowledgeDialog, NoteDialog } from './KnowledgeDialogs'
+import type { KnowledgeDeletion, KnowledgeFile, KnowledgeFolder, KnowledgeTreeItem, KnowledgeTreeRef, PrivatePublished } from '@nexgile/platform-client'
+import { knowledgeFilePath, knowledgeFolderPath, privateFolderPath } from '../paths'
+import { DeleteForGoodDialog, FileNameDialog, KnowledgeFolderDialog, PageDialog } from './KnowledgeDialogs'
 import type { KnowledgeWhere } from './KnowledgeMiddle'
-import { moveInto } from './tree-model'
+import { DeleteTogetherDialog, MoveKnowledgeDialog, OpenToAllDialog } from './PageWindows'
+import { wouldOpen } from './pages-model'
+import { PublishDialog } from './private/PublishDialog'
+import { moveInto, openedToAll, refOf, type NewPlace } from './tree-model'
 import type { KnowledgeTreeStore } from './tree-store'
 
 export type KnowledgeWindow =
-  | { is: 'newFolder'; parentId: string | null }
-  | { is: 'newNote'; folderId: string | null }
+  | { is: 'newFolder'; into: NewPlace }
+  /** `path`: the names of what it goes below, from the top. `onMade`: takes the page in the place of opening it. */
+  | { is: 'newPage'; isPrivate: boolean; under: KnowledgeTreeRef | null; path: readonly string[]; onMade?: (page: Pick<KnowledgeFile, 'id' | 'name'>) => void }
   | { is: 'renameFolder'; folder: { id: string; name: string } }
   | { is: 'renameFile'; file: Pick<KnowledgeFile, 'id' | 'name' | 'kind'> }
-  | { is: 'move'; item: KnowledgeTreeItem; from: string | null }
-  | { is: 'deleteFolder'; folder: { id: string; name: string } }
-  | { is: 'deleteFile'; file: { id: string; name: string }; onErase?: (() => void) | undefined }
+  | { is: 'move'; item: KnowledgeTreeItem; from: NewPlace }
+  /** KNW-3. `hasBelow`: there are pages below it, which stay. */
+  | { is: 'publish'; file: KnowledgeFile; hasBelow: boolean }
+  | { is: 'delete'; item: KnowledgeTreeItem; from: NewPlace; onErase?: (() => void) | undefined }
+  /** What a source brought. */
+  | { is: 'deleteCopy'; file: { id: string; name: string }; onErase?: (() => void) | undefined }
+  | { is: 'purge'; deletion: KnowledgeDeletion; isPrivate: boolean }
+  /** `go`: moves it, or brings it back, to where others may open it. */
+  | { is: 'openToAll'; name: string; isBack: boolean; go(): Promise<void> }
 
 export interface KnowledgeWindowsProps {
   window: KnowledgeWindow
   where: KnowledgeWhere
   folders: readonly KnowledgeFolder[]
+  /** KNW-3: the folders that only the person sees. */
+  ownFolders: readonly KnowledgeFolder[]
   store: KnowledgeTreeStore
   onSay(words: string): void
   /** A file is this now. */
   onFile(file: KnowledgeFile): void
   /** The files and folders are others now. */
   onChanged(): void
-  /** A folder or a note was made; its page is at `path`. */
-  onMade(path: string): void
-  onFileGone(file: { id: string; name: string }): void
-  onFolderGone(folderId: string): void
+  /** A folder or a page was made; it is at `path`, which is opened, or `take` is done in the place of that. */
+  onMade(path: string, take?: () => void): void
+  onCopyGone(file: { id: string; name: string }): void
+  onDeleted(item: KnowledgeTreeItem, from: NewPlace, deletion: KnowledgeDeletion): void
+  onPublished(file: KnowledgeFile, published: PrivatePublished): Promise<void>
+  /** Another window in the place of this one. */
+  onNext(window: KnowledgeWindow): void
   onClose(): void
 }
 
-export function KnowledgeWindows({ window: open, where, folders, store, onSay, onFile, onChanged, onMade, onFileGone, onFolderGone, onClose }: KnowledgeWindowsProps) {
+const PAGES_FOUND = 50
+
+export function KnowledgeWindows({ window: open, where, folders: shared, ownFolders, store, onSay, onFile, onChanged, onMade, onCopyGone, onDeleted, onPublished, onNext, onClose }: KnowledgeWindowsProps) {
   const { t } = useTranslation()
   const { client, orgId, orgSlug, projectId, projectKey } = where
-  const params = { orgId, projectId }
+  const isPrivate = 'into' in open ? open.into.isPrivate : 'from' in open ? open.from.isPrivate : 'isPrivate' in open && open.isPrivate
+  const folders = isPrivate ? ownFolders : shared
+  /** The project, or the person's own area in it, which begins with the first thing that is kept there. */
+  const placeId = useCallback(async () => (isPrivate ? store.openArea() : projectId), [isPrivate, store, projectId])
+  const placeParams = async () => ({ orgId, placeId: await placeId() })
+  const findPages = useCallback(async (query: string) => (await client.call('specs.knowledge.project.list', { params: { orgId, projectId: await placeId() }, query: { query, kind: 'note', limit: PAGES_FOUND } })).items, [client, orgId, placeId])
   switch (open.is) {
     case 'newFolder':
       return (
         <KnowledgeFolderDialog
           folders={folders}
-          parentId={open.parentId}
+          parentId={open.into.folderId}
+          isPrivate={isPrivate}
           onClose={onClose}
           save={async (name) => {
-            const { folder } = await client.call('specs.knowledge.project.folders.create', { params, body: { name, parentId: open.parentId } })
+            const { folder } = await client.call('specs.knowledge.project.folders.create', { params: { orgId, projectId: await placeId() }, body: { name, parentId: open.into.folderId } })
             onSay(t('specs.knowledge.folders.announce.created', { name: folder.name }))
-            onChanged()
+            // its page would say that there is no such folder until the tree knows it
+            await store.refresh()
             // what goes in it is added on its page
-            onMade(knowledgeFolderPath(orgSlug, projectKey, folder.id))
+            onMade((isPrivate ? privateFolderPath : knowledgeFolderPath)(orgSlug, projectKey, folder.id))
           }}
         />
       )
-    case 'newNote':
+    case 'newPage':
       return (
-        <NoteDialog
-          folders={folders}
-          folderId={open.folderId}
+        <PageDialog
+          path={open.path}
+          isPrivate={isPrivate}
           onClose={onClose}
           save={async (name) => {
-            const { file } = await client.call('specs.knowledge.project.createNote', { params, body: { name, markdown: `# ${name}\n`, ...(open.folderId ? { folderId: open.folderId } : {}) } })
+            const { file } = await client.call('specs.knowledge.tree.createPage', { params: await placeParams(), body: { name, markdown: `# ${name}\n`, under: open.under } })
             onSay(t('specs.knowledge.announce.noteSaved', { name: file.name }))
             onChanged()
-            onMade(knowledgeFilePath(orgSlug, projectKey, file.id))
+            const { onMade: take } = open
+            onMade(knowledgeFilePath(orgSlug, projectKey, file.id), take && (() => take(file)))
           }}
         />
       )
@@ -99,45 +125,66 @@ export function KnowledgeWindows({ window: open, where, folders, store, onSay, o
         <MoveKnowledgeDialog
           folders={folders}
           item={open.item}
-          from={open.from}
+          from={open.from.folderId}
+          findPages={findPages}
           onClose={onClose}
-          move={async (to) => {
-            const refused = await store.move(moveInto(open.item, open.from, to))
-            if (refused) return refused
-            const { name } = open.item
-            const folder = folders.find((f) => f.id === to)?.name ?? t('specs.knowledge.folders.top')
-            onSay(open.item.folderId ? t('specs.knowledge.folders.announce.moved', { name, to: folder }) : to === null ? t('specs.knowledge.folders.announce.unfiled', { name }) : t('specs.knowledge.folders.announce.filed', { name, folder }))
-            onChanged()
-            return null
+          move={async (under) => {
+            const move = async (openToAll: boolean) => {
+              const plan = moveInto(open.item, open.from, under)
+              const answer = await store.move(openToAll ? openedToAll(plan) : plan)
+              if ('refused' in answer) throw answer.refused
+              const folder = folders.find((f) => f.id === answer.folderId)?.name
+              onSay(t(folder === undefined ? (under === null ? 'specs.knowledge.tree.moved.top' : 'specs.knowledge.pages.move.done') : 'specs.knowledge.tree.moved.into', { name: open.item.name, folder }))
+              onChanged()
+            }
+            await move(false).catch((error: unknown) => {
+              if (wouldOpen(error)) onNext({ is: 'openToAll', name: open.item.name, isBack: false, go: () => move(true) })
+              throw error
+            })
           }}
         />
       )
-    case 'deleteFolder':
+    case 'publish':
+      return <PublishDialog client={client} orgId={orgId} projectId={projectId} file={open.file} hasBelow={open.hasBelow} folders={shared} onPublished={(published) => onPublished(open.file, published)} onChanged={onChanged} onClose={onClose} />
+    case 'delete': {
+      const { item, from } = open
       return (
-        <DeleteKnowledgeDialog
-          name={open.folder.name}
-          what="folder"
+        <DeleteTogetherDialog
+          item={item}
+          look={async () => client.call('specs.knowledge.tree.inside', { params: await placeParams(), query: refOf(item) })}
+          onErase={open.onErase}
           onClose={onClose}
-          remove={async () => {
-            await client.call('specs.knowledge.folders.delete', { params: { orgId, folderId: open.folder.id } })
-            onSay(t('specs.knowledge.folders.announce.deleted', { name: open.folder.name }))
-            onFolderGone(open.folder.id)
-          }}
+          remove={async (counts) => onDeleted(item, from, (await client.call('specs.knowledge.tree.delete', { params: await placeParams(), body: { item: refOf(item), counts } })).deletion)}
         />
       )
-    case 'deleteFile':
+    }
+    case 'deleteCopy':
       return (
-        <DeleteKnowledgeDialog
-          name={open.file.name}
-          what="file"
+        <DeleteForGoodDialog
+          title={t('specs.knowledge.deleteConfirm', { name: open.file.name })}
           onErase={open.onErase}
           onClose={onClose}
           remove={async () => {
             await client.call('specs.knowledge.delete', { params: { orgId, fileId: open.file.id } })
             onSay(t('specs.knowledge.announce.deleted', { name: open.file.name }))
-            onFileGone(open.file)
+            onCopyGone(open.file)
           }}
         />
       )
+    case 'purge':
+      return (
+        <DeleteForGoodDialog
+          title={t('specs.knowledge.pages.purgeConfirm', { name: open.deletion.name })}
+          text={t('specs.knowledge.pages.purgeText')}
+          onClose={onClose}
+          remove={async () => {
+            await client.call('specs.knowledge.tree.purge', { params: { ...(await placeParams()), deletionId: open.deletion.id } })
+            onSay(t('specs.knowledge.pages.purged', { name: open.deletion.name }))
+            onChanged()
+          }}
+        />
+      )
+    case 'openToAll':
+      return <OpenToAllDialog name={open.name} isBack={open.isBack} go={open.go} onClose={onClose} />
   }
 }

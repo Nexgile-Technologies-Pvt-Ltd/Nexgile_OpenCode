@@ -58,7 +58,7 @@ test('an administrator adds Microsoft Teams, and the bot works at once', async (
   await main(page).getByRole('link', { name: 'Add a channel' }).click()
   const choose = main(page).getByRole('region', { name: 'Which chat program do your people use?' })
   await expect(choose.getByRole('heading', { level: 2 })).toBeFocused()
-  await expect(choose.getByRole('listitem')).toHaveText([/^Microsoft Teams/, /^Slack/])
+  await expect(choose.getByRole('listitem')).toHaveText([/^Microsoft Teams/, /^Slack/, /^Telegram/])
   await expectAccessible(page)
   await choose.getByRole('link', { name: 'Add Microsoft Teams' }).click()
   const adds = box(page, 'Add Microsoft Teams')
@@ -74,8 +74,7 @@ test('an administrator adds Microsoft Teams, and the bot works at once', async (
   await expect(rows(page)).toContainText('Help desk')
   await expect(rows(page)).toContainText('Bot “Finance agents”')
   await expect(box(page)).toContainText(/set on .+ by Adam Admin/)
-  // there is one left
-  await expect(main(page).getByRole('link', { name: 'Add a channel' })).toHaveAttribute('href', /\?open=slack$/)
+  await expect(main(page).getByRole('link', { name: 'Add a channel' })).toHaveAttribute('href', /\?open=new$/)
   expect(await get()).toMatchObject({ from: 'page', isReady: true, settings: { appId: BOT.appId, name: 'Finance agents', agents: ['help.desk'] } })
   expect(await page.content()).not.toContain(BOT.secret)
   await expectAccessible(page)
@@ -95,6 +94,13 @@ test('an administrator adds Microsoft Teams, and the bot works at once', async (
   await settled(page)
   await box(page).getByRole('button', { name: 'Send a test message' }).click()
   await expect(box(page)).toContainText('The bot does not know you in Microsoft Teams yet.')
+
+  // when only one is left, nobody is asked which one
+  const { token } = await bench.tell('telegramBot')
+  const telegram = await page.request.put(`${bench.address}/api/v1/areas/quay/channels/telegram`, { headers: { origin: new URL(bench.address).origin }, data: { settings: { agents: ['help.desk'] }, secrets: { botToken: token }, replaces: null, reason: 'For a test' } })
+  expect(telegram.status()).toBe(200)
+  await page.reload()
+  await expect(main(page).getByRole('link', { name: 'Add a channel' })).toHaveAttribute('href', /\?open=slack$/)
 })
 
 test('what cannot be right stands at its field, with the keyboard alone, and nothing is lost', async ({ context, bench }) => {
@@ -106,7 +112,7 @@ test('what cannot be right stands at its field, with the keyboard alone, and not
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toHaveCount(0)
   await expect(adds.getByLabel('Microsoft App ID')).toBeFocused()
-  await expect(adds).toContainText('Choose at least one agent.')
+  await expect(adds).toContainText('Choose at least one agent, or let people answer approvals or questions here.')
   await expectAccessible(page)
   await page.keyboard.type('my-bot')
   await adds.getByLabel('Tenant').fill('https://acme.onmicrosoft.com/')

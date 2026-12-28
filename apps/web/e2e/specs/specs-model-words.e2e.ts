@@ -22,6 +22,7 @@ import { en } from '../support/session-checks.ts'
 import { createSettledWorkspace, deleteWorkspaces } from '../support/workspace.ts'
 import { itemField, itemRow, itemRows } from './support/item-screen.ts'
 import { untilStored } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADAM = 'admin@acme.test'
@@ -416,11 +417,13 @@ test.describe('the choice where the work is', () => {
     const { page: eddie } = team.people[EDDIE]!
     await openShown(eddie, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/skills/sort-feedback`, eddie.locator('[data-editor-ready="true"]'))
     const ofSkill = eddie.locator('[data-skill-field="model"] select')
+    await openPanel(eddie, 'skill')
     await expect(ofSkill).toHaveValue('recommended')
     await ofSkill.selectOption('quick')
     await untilStored(team, skill.id, text => text.includes('model_word: quick'), 'the skill says Quick')
     await expectNoSeriousViolations(eddie)
     await reloadShown(eddie, team, eddie.locator('[data-editor-ready="true"]'))
+    await openPanel(eddie, 'skill')
     await expect(ofSkill).toHaveValue('quick')
     // Recommended needs no line
     await ofSkill.selectOption('recommended')

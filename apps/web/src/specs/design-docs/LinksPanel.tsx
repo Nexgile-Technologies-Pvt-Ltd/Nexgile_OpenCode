@@ -7,16 +7,19 @@
  *   (`javascript:`, `data:`, code that was not found) is shown as text.
  *   Above them, which code the document is about (RPO-10, `DocumentReleaseField.tsx`); once the release's branch or tag is
  *   gone, its links say "Release not found" in the place of what was found last.
+ *   With the new screens (PGE-5) the section is called **Code**: the places in the code come first, those that are gone before all
+ *   others, and ten of them until the person asks for the rest; every other link stands below them.
  * - **Linked from**: the project's documents whose links point at this one, each with its links as written (text).
  */
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useReducer, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type Backlink, type DocumentLink, type DocumentLinkStatus } from '@nexgile/platform-client'
-import { formatDateTime } from '../../format'
+import { formatDateTime, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
+import { useDocumentFrame } from '../editor/DocumentFrame'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ownDocPath, specPath } from '../paths'
@@ -86,6 +89,8 @@ export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
   // the last try there was when Check again was pressed; null while nothing is asked for
   const [askedAfter, setAskedAfter] = useState<{ attemptedAt: string | null } | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const isInFrame = useDocumentFrame() !== null
+  const [hasAll, setAll] = useState(false)
   const list = view.list
   if (!list) {
     return view.status === 'error' ? (
@@ -95,6 +100,9 @@ export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
     )
   }
   const about = linkCodeOf(list)
+  const isCode = (link: DocumentLink) => link.kind === 'code' && !link.closed
+  const code = list.items.filter(isCode).sort((a, b) => Number(isGone(b)) - Number(isGone(a)))
+  const others = list.items.filter((link) => !isCode(link))
   const sentence = checkSentence(list.check, about.release)
   const when = list.check.checkedAt ? formatDateTime(list.check.checkedAt) : null
 
@@ -141,28 +149,54 @@ export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
         )}
         {problem && <p className="text-label-sm" role="alert">{t(problem)}</p>}
       </div>
-      {list.items.length === 0 ? (
+      {isInFrame ? (
+        <>
+          {code.length === 0 ? <p className="text-label-sm text-foreground/70" data-links-no-code="">{t('specs.designDocs.links.noCode')}</p> : <LinkRows links={code.slice(0, hasAll ? undefined : CODE_ROWS)} label={t('specs.frame.code')} about={about} orgSlug={org?.slug ?? null} />}
+          {code.length > CODE_ROWS && (
+            <SecondaryButton onClick={() => setAll(!hasAll)} aria-expanded={hasAll} className="self-start" data-links-all="">
+              {hasAll ? t('specs.designDocs.links.fewer') : t('specs.designDocs.links.all', { count: code.length, formatted: formatNumber(code.length) })}
+            </SecondaryButton>
+          )}
+          {others.length > 0 && (
+            <>
+              <h3 className="text-label-sm font-semibold">{t('specs.designDocs.links.others')}</h3>
+              <LinkRows links={others} label={t('specs.designDocs.links.others')} about={about} orgSlug={org?.slug ?? null} />
+            </>
+          )}
+        </>
+      ) : list.items.length === 0 ? (
         <p className="text-label-sm text-foreground/70">{t('specs.designDocs.links.none')}</p>
       ) : (
-        <ul className="flex flex-col gap-2" aria-label={t('specs.designDocs.links.title')}>
-          {list.items.map(link => (
-            <li key={link.id} className="flex flex-col gap-0.5" data-link-row={link.status}>
-              {link.closed ? (
-                // SGN-7: what it points at is outside the reader's part of the project
-                <span className="text-label-sm text-foreground/70" data-link-closed="">{t('specs.areas.closed.document')}</span>
-              ) : (
-                <>
-                  <LinkAddress link={link} pathOf={d => backlinkPath(org?.slug ?? null, projectKeyOfPage(), d)} />
-                  <span className="text-label-sm text-foreground/70">
-                    {isOwnPage(link) ? t('specs.designDocs.kind.ownPage') : linkStatusText(t, link, about)}
-                  </span>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
+        <LinkRows links={list.items} label={t('specs.designDocs.links.title')} about={about} orgSlug={org?.slug ?? null} />
       )}
     </div>
+  )
+}
+
+/** So many places in the code are listed until somebody asks for all of them. */
+const CODE_ROWS = 10
+const isGone = (link: DocumentLink): boolean => link.status === 'missing'
+
+function LinkRows({ links, label, about, orgSlug }: { links: readonly DocumentLink[]; label: string; about: LinkCode; orgSlug: string | null }) {
+  const { t } = useTranslation()
+  return (
+    <ul className="flex flex-col gap-2" aria-label={label}>
+      {links.map(link => (
+        <li key={link.id} className="flex flex-col gap-0.5" data-link-row={link.status}>
+          {link.closed ? (
+            // SGN-7: what it points at is outside the reader's part of the project
+            <span className="text-label-sm text-foreground/70" data-link-closed="">{t('specs.areas.closed.document')}</span>
+          ) : (
+            <>
+              <LinkAddress link={link} pathOf={d => backlinkPath(orgSlug, projectKeyOfPage(), d)} />
+              <span className="text-label-sm text-foreground/70">
+                {isOwnPage(link) ? t('specs.designDocs.kind.ownPage') : linkStatusText(t, link, about)}
+              </span>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
   )
 }
 

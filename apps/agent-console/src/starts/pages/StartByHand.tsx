@@ -4,7 +4,8 @@ import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { ApiError, type Answer, type BudgetTold } from '../../api/client.ts'
 import { useFileDesk } from '../../files/FileField.tsx'
 import { isOnItsWay } from '../../files/sending.ts'
-import { problemOfCode } from '../../files/words.ts'
+import { problemOfCode } from '../../files/sending.ts'
+import type { TextKey } from '../../i18n/index.ts'
 import { useSend } from '../../inbox/use-send.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { toldSentence } from '../../runs/budget.ts'
@@ -29,39 +30,53 @@ const schemaOf = ({ input }: Pick<Form, 'input'>): ObjectData => input as unknow
 /** Who makes the key of a program, or builds it. */
 const FOR_PROGRAMS: readonly string[] = ['operator', 'builder', 'administrator']
 
-export function StartByHand({ area, id }: { area: AreaOfMe; id: string }) {
+/** What the page calls what it does. The pages for employees have words of their own for it, say nothing of packages and programs, and start everything in the name of the person. */
+export interface StartWords {
+  title: TextKey
+  go: TextKey
+  real: TextKey
+  started: TextKey
+  there: TextKey
+  toThere: TextKey
+  toList: TextKey
+  person: TextKey
+}
+const WORDS: StartWords = { title: 'starts.form.title', go: 'starts.form.go', real: 'starts.form.real', started: 'starts.form.started', there: 'starts.form.there', toThere: 'starts.form.toRun', toList: 'starts.form.toList', person: 'starts.form.person' }
+
+export function StartByHand({ area, id, words }: { area: AreaOfMe; id: string; words?: StartWords }) {
   const { t } = useTexts()
+  const { title, toList } = words ?? WORDS
   const known = useAnswer('starts.form', { params: { area: area.id, start: id } })
   // What a person has written stays, also when the start is gone meanwhile: the Runtime says so when they press the button
   const [data, setData] = useState(known.data)
   if (known.data && known.data !== data) setData(known.data)
   return (
     <>
-      <Page title={data ? t('starts.form.title', { title: visible(data.workflowTitle) }) : t('starts.form.start')} known={{ ...known, data, error: data ? null : known.error }}>
+      <Page title={data ? t(title, { title: visible(data.workflowTitle) }) : t('starts.form.start')} known={{ ...known, data, error: data ? null : known.error }}>
         {data && (
           <div className="space-y-4">
             <div className="max-w-3xl space-y-1">
-              {data.title !== null && <p className="font-medium break-words">{visible(data.title)}</p>}
+              {data.title !== null && data.title !== data.workflowTitle && <p className="font-medium break-words">{visible(data.title)}</p>}
               {data.description !== null && <p className="break-words whitespace-pre-line">{visible(data.description)}</p>}
-              <p className="text-label break-words text-secondary">{t('starts.form.package', { title: visible(data.packageTitle) })}</p>
+              {!words && <p className="text-label break-words text-secondary">{t('starts.form.package', { title: visible(data.packageTitle) })}</p>}
             </div>
             <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,48rem)_minmax(0,24rem)]">
-              {data.kind === 'manual' ? <InputForm area={area.id} form={data} refresh={known.refresh} /> : <Notice>{t('starts.form.notByHand')}</Notice>}
-              {data.files !== null && area.roles.some((role) => FOR_PROGRAMS.includes(role)) && takesFiles(schemaOf(data)) && <ForProgram area={area.id} form={data} />}
+              {data.kind === 'manual' ? <InputForm area={area.id} form={data} refresh={known.refresh} words={words ?? WORDS} isInTheirName={words !== undefined} /> : <Notice>{t('starts.form.notByHand')}</Notice>}
+              {!words && data.files !== null && area.roles.some((role) => FOR_PROGRAMS.includes(role)) && takesFiles(schemaOf(data)) && <ForProgram area={area.id} form={data} />}
             </div>
           </div>
         )}
       </Page>
       <p className="mt-6">
         <Link to={areaPath(area.id, 'starts')} className="underline underline-offset-2">
-          {t('starts.form.toList')}
+          {t(toList)}
         </Link>
       </p>
     </>
   )
 }
 
-function InputForm({ area, form: { package: name, workflow, id, input, needsPerson, isInYourName, files }, refresh }: { area: string; form: Form; refresh(): Promise<void> }) {
+function InputForm({ area, form: { package: name, workflow, id, input, needsPerson, isInYourName, files }, refresh, words, isInTheirName }: { area: string; form: Form; refresh(): Promise<void>; words: StartWords; isInTheirName: boolean }) {
   const texts = useTexts()
   const { t } = texts
   const { client, address, voice } = useConsole()
@@ -115,7 +130,7 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
     const { input: given, unclear, files: sent } = inputOf(schema, draft, desk && ((key) => (desk.known.get(key)?.state === 'ready' ? desk.known.get(key)!.id : null)))
     setThere(null)
     if (unclear.length > 0) return show(new Map(unclear.map((place) => [place, t('inbox.field.unclear')])))
-    const body = { input: given, package: name, trigger: id.slice(id.lastIndexOf('.') + 1), ...(needsPerson && { inMyName: true }) }
+    const body = { input: given, package: name, trigger: id.slice(id.lastIndexOf('.') + 1), ...((needsPerson || isInTheirName) && { inMyName: true }) }
     void send(
       async () => {
         show(new Map())
@@ -130,7 +145,7 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
         if (!isNew) return setThere(runId)
         desk?.files.handOver()
         address.go(areaPath(area, 'runs', runId))
-        voice.say(waitsFor ? budgetSays(waitsFor, 'waits') : t('starts.form.started'))
+        voice.say(waitsFor ? budgetSays(waitsFor, 'waits') : t(words.started))
       },
     )
   }
@@ -140,11 +155,11 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
     <form ref={element} onSubmit={submit} noValidate className="space-y-5 rounded-lg border bg-paper px-4 py-4">
       {Object.keys(schema.properties).length === 0 && <p>{t('starts.form.nothing')}</p>}
       <InputFields schema={schema} draft={draft} onWrite={setDraft} problems={problems} isOff={isOff} forget={forget} desk={desk} />
-      <p className="text-label">{t('starts.form.real')}</p>
-      {(needsPerson || isInYourName) && <InYourName connections={needsPerson?.connections ?? []} limits={needsPerson?.limits ?? []} />}
+      <p className="text-label">{t(words.real)}</p>
+      {(needsPerson || isInYourName || isInTheirName) && <InYourName title={t(words.person)} connections={needsPerson?.connections ?? []} limits={needsPerson?.limits ?? []} questions={needsPerson?.questions ?? []} />}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button type="submit" look="main" disabled={isOff || isComing} aria-describedby={isComing ? waitsId : undefined}>
-          {t('starts.form.go')}
+          {t(words.go)}
         </Button>
         {isComing && (
           <p id={waitsId} className="text-label text-secondary">
@@ -163,9 +178,9 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
           </Notice>
         )}
         {there !== null && (
-          <Notice title={t('starts.form.there')}>
+          <Notice title={t(words.there)}>
             <Link to={areaPath(area, 'runs', there)} className="underline underline-offset-2">
-              {t('starts.form.toRun')}
+              {t(words.toThere)}
             </Link>
           </Notice>
         )}
@@ -176,13 +191,14 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
 }
 
 /** Nothing acts with somebody's rights before they have read that it does. */
-function InYourName({ connections, limits }: NonNullable<Form['needsPerson']>) {
+function InYourName({ title, connections, limits, questions }: Required<NonNullable<Form['needsPerson']>> & { title: string }) {
   const { t, language } = useTexts()
   const list = (all: ReadonlyArray<{ title: string }>): string => new Intl.ListFormat(language).format(all.map(({ title }) => t('runs.quoted', { text: visible(title) })))
   return (
-    <Notice title={t('starts.form.person')}>
+    <Notice title={title}>
       {connections.length > 0 && <p className="break-words">{t('starts.form.person.access', { names: list(connections) })}</p>}
       {limits.length > 0 && <p className="break-words">{t('starts.form.person.limits', { names: list(limits) })}</p>}
+      {questions.length > 0 && <p className="break-words">{t('starts.form.person.questions', { names: list(questions) })}</p>}
     </Notice>
   )
 }

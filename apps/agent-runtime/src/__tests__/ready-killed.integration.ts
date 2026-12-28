@@ -9,8 +9,9 @@ import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { DEV_TODOIST, type FakeApps, startFakeApps, todoistSignature } from '../../../../infra/dev/fake-apps.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
+import { allDone, FallingPrograms, names, runsOf, untilSame } from './falling-programs.ts'
 import { activate } from './orders.ts'
-import { killAll, killProcess, type OwnProcess, startProcess } from './own-process.ts'
+import { killAll } from './own-process.ts'
 import { TASK_FILES } from './task-files.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
@@ -27,7 +28,8 @@ let line: Proxy
 let otto: TestCaller
 /** Whose account the connection has: only events about it count. */
 let eddie: string
-const running = new Set<OwnProcess>()
+const programs = new FallingPrograms(() => t, () => text)
+const { running } = programs
 
 beforeAll(async () => {
   apps = await startFakeApps({ port: 0 })
@@ -66,31 +68,9 @@ afterAll(async () => {
   await apps?.stop()
 })
 
-async function start(): Promise<OwnProcess> {
-  const program = await startProcess(t, text)
-  running.add(program)
-  return program
-}
-async function end(program: OwnProcess, signal: 'SIGKILL' | 'SIGTERM'): Promise<void> {
-  running.delete(program)
-  await killProcess(program, signal)
-}
-const anyone = (): OwnProcess | undefined => [...running][Math.floor(Math.random() * running.size)]
-
-/** Asks as a careful program does: the same again until somebody answers it. What is refused is refused. */
-async function again(what: string, ask: (url: string) => Promise<{ status: number; body: unknown }>): Promise<void> {
-  for (const last = Date.now() + 120_000; Date.now() < last; await Bun.sleep(50)) {
-    const program = anyone()
-    const answer = program && (await ask(program.url).catch((error: Error) => { if (error.message.includes('toEqual')) throw error; return null }))
-    if (!answer || answer.status >= 500) continue
-    if (answer.status >= 400) throw new Error(`${what}: ${answer.status} ${JSON.stringify(answer.body)}`)
-    return
-  }
-  throw new Error(`Nobody has answered: ${what}`)
-}
 const order = (title: string): Promise<void> => {
   const key = crypto.randomUUID()
-  return again(title, (url) => call({ url } as Program, otto, 'POST', `${AREA}/workflows/note/runs`, { input: { order: title } }, { 'idempotency-key': key }))
+  return programs.again(title, (url) => call({ url } as Program, otto, 'POST', `${AREA}/workflows/note/runs`, { input: { order: title } }, { 'idempotency-key': key }))
 }
 
 interface Task { id: string; content: string; priority: number; completedAt: string }
@@ -103,7 +83,7 @@ async function tick(title: string, told: boolean): Promise<void> {
   const { id, content, priority, completedAt } = tasks().find((task) => task.content === title)!
   const body = JSON.stringify({ event_name: 'item:completed', user_id: eddie, event_data: { id, content, priority, completed_at: completedAt } })
   const headers = { 'content-type': 'application/json', 'x-todoist-hmac-sha256': todoistSignature(body, EVENTS) }
-  const send = () => again(title, async (url) => {
+  const send = () => programs.again(title, async (url) => {
     const answer = await fetch(`${url}/api/v1/connection-events/finance.to-dos`, { method: 'POST', headers, body })
     if (answer.ok) expect([title, await answer.json()]).toEqual([title, { runs: 1 }])
     return { status: answer.status, body: '' }
@@ -113,40 +93,20 @@ async function tick(title: string, told: boolean): Promise<void> {
 }
 
 const written = (prefix: string): string[] => tasks().map(({ content }) => content).filter((title) => title.startsWith(prefix)).sort()
-const runsOf = async (workflowId: string, prefix: string): Promise<Array<[key: string, state: string]>> =>
-  ((await t.owner`select c.key, r.state from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.workflow = ${workflowId} and c.key like ${`${prefix}%`} order by c.key`) as Array<{ key: string; state: string }>).map(({ key, state }) => [key, state])
 /** The next time of asking is five minutes away: nobody waits for it here. */
 const askNow = () => t.owner`update app_starts set next_at = now()`
-async function untilSame(what: string, read: () => Promise<unknown>, wanted: unknown, withinMs = 90_000): Promise<void> {
-  let is: unknown
-  for (const last = Date.now() + withinMs; !Bun.deepEquals((is = await read()), wanted); await Bun.sleep(200)) if (Date.now() > last) return expect({ what, is }).toEqual({ what, is: wanted } as never)
-}
-const names = (prefix: string, count: number): string[] => Array.from({ length: count }, (_, n) => `${prefix}${String(n).padStart(3, '0')}`)
-const done = (titles: readonly string[]): Array<[string, string]> => titles.map((title) => [title, 'done'])
 
 test('two programs are killed more than 50 times while they write 100 tasks and hear of 60: each task is there once, and each starts one run', async () => {
   const [orders, ticked] = [names('K-', 100), names('T-', 60)]
-  let falls = 0
-  let working = true
-  const loops = [0, 400].map(async (wait) => {
-    await Bun.sleep(wait)
-    for (let program = await start(); ; program = await start()) {
-      await Bun.sleep(100 + Math.random() * 900)
-      if (!working && falls >= 52) return
-      await end(program, falls++ % 4 === 3 ? 'SIGTERM' : 'SIGKILL')
-    }
-  })
-  await Promise.all([
+  const falls = await programs.while([
     ...orders.map(async (title) => (await Bun.sleep(Math.random() * 30_000), order(title))),
     // every third one is never told, and is found by asking
     ...ticked.map(async (title, n) => (await Bun.sleep(Math.random() * 30_000), tick(title, n % 3 > 0))),
     (async () => { for (let n = 0; n < 30; n++) { await Bun.sleep(1_000); await askNow() } })(),
-  ])
-  working = false
-  await Promise.all(loops)
+  ], 52)
   await askNow()
-  await untilSame('the runs that write', () => runsOf('note', 'K-'), done(orders))
-  await untilSame('the runs that were started', () => runsOf('returns', 'T-'), done(ticked))
+  await untilSame('the runs that write', () => runsOf(t, 'note', 'K-'), allDone(orders))
+  await untilSame('the runs that were started', () => runsOf(t, 'returns', 'T-'), allDone(ticked))
   expect(written('K-')).toEqual(orders)
   expect(falls).toBeGreaterThan(50)
   // what leaves twice carries the same number, so Todoist does it once
@@ -155,7 +115,7 @@ test('two programs are killed more than 50 times while they write 100 tasks and 
 
 test('the database is away for 30 seconds: what Todoist sends is not lost, nothing is written twice, and the programs go on by themselves', async () => {
   const [orders, ticked, silent] = [names('D-', 20), names('E-', 10), names('F-', 5)]
-  while (running.size < 2) await start()
+  while (running.size < 2) await programs.start()
   const before = [...running]
   const work = [...orders.map(async (title) => (await Bun.sleep(Math.random() * 2_000), order(title))), ...ticked.map(async (title) => (await Bun.sleep(Math.random() * 3_000), tick(title, true)))]
   await Bun.sleep(700)
@@ -165,9 +125,9 @@ test('the database is away for 30 seconds: what Todoist sends is not lost, nothi
   await line.fault('none')
   await Promise.all(work)
   await askNow()
-  await untilSame('the runs that write', () => runsOf('note', 'D-'), done(orders))
-  await untilSame('the runs that were told', () => runsOf('returns', 'E-'), done(ticked))
-  await untilSame('the runs that nobody told', () => runsOf('returns', 'F-'), done(silent))
+  await untilSame('the runs that write', () => runsOf(t, 'note', 'D-'), allDone(orders))
+  await untilSame('the runs that were told', () => runsOf(t, 'returns', 'E-'), allDone(ticked))
+  await untilSame('the runs that nobody told', () => runsOf(t, 'returns', 'F-'), allDone(silent))
   expect(written('D-')).toEqual(orders)
   expect([...running]).toEqual(before)
   expect(before.map(({ child }) => child.exitCode)).toEqual([null, null])
@@ -181,5 +141,5 @@ test('no secret is in the log of a program or in a table afterwards', async () =
     expect(log).not.toContain(secret)
     for (const { s, n } of tables) expect([n, (await t.owner.unsafe(`select count(*)::int as n from "${s}"."${n}" x where x::text like $1`, [`%${secret}%`]))[0].n]).toEqual([n, 0])
   }
-  for (const program of [...running]) await end(program, 'SIGTERM')
+  for (const program of [...running]) await programs.end(program, 'SIGTERM')
 })

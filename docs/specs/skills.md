@@ -45,7 +45,8 @@ Everything that can be done with a skill is in the menu of its line; adding skil
 
 **Sort** orders the list by area (inside an area: the most used first), by use in this month, by when the skill was added, or by its ratings. A
 skill with one good rating does not stand before one with nine of ten: few ratings count for little. The search looks in the title, the name and
-the description. **Not used in a year**, **Changed here** and **Update available** leave out the others, and hold together when several are on.
+the description. **Not used in a year**, **Changed here** and **Update available** leave out the others, and hold together when several are on. Each is there
+while it leaves some of the skills and not all.
 All of this stands in the address: a reload, a second tab and a link show the same list.
 
 Above the list are the three skills used most, and one suggestion: a skill of Nexgile that nobody used in the last twelve months although the
@@ -60,8 +61,8 @@ project has work for it. The suggestion is counted and comes from no model:
 | Phase planning | 10 open work items without a phase |
 | Duplicate check | 20 open work items |
 
-While a project has no skill of its own, has changed none of those that came with it, and nobody has used one in the last twelve months, the
-page begins with what skills are for and the way to those that are ready.
+While a project has no skill of its own and has changed none of those that came with it, the bar says what a skill is in place of how many
+there are. The (i) beside the title says more. The list is there from the first visit on.
 
 **Not now** takes a suggestion away for this person in this browser. The three most used also stand at the foot of **The agents learned
 something** on **Automations**.
@@ -1465,14 +1466,21 @@ declined it does not propose again.
 
 ### One-page summary
 
-`executive-summary` (category General, PGE-7, issue #1886) writes the [one-page summary](one-page-summary.md) of the product, a folder or a
-spec: eight fixed parts, at most 350 words, each statement with its source. **One-page summary** in the menu of the product overview, of a
-folder and of a spec chooses it, and so do **Bring it up to date**, **Shorter** and **For the board** on the page of a summary. The agent:
+`executive-summary` (category General, PGE-7, issue #1886) writes the [one-page summary](one-page-summary.md) of the product, of a folder or
+of one spec for people who decide, and brings one up to date. **One-page summary** in the menu of the product overview, of a folder and of a
+spec chooses it, and so does **Bring it up to date** beside a summary whose sources changed. The agent:
 
-1. reads what the summary is about, and looks for dates in the phases and releases, for the reason in the themes, and for what is open;
-2. proposes the page with `propose_summary`: a draft of its own, which refuses a number, a date or a person that no source names;
-3. writes "Not decided yet" where no page says something, and asks one question about it;
-4. changes a page with suggestions only, which people accept.
+1. asks for the facts with `propose_summary` without statements: how each page begins, the lines with a day, the phases, releases and open
+   decisions, what most people wrote about; of a summary that exists also what changed in its sources;
+2. reads with `read_spec_document` the few pages that the eight parts need, and looks once with `search_knowledge` for what no page says;
+3. writes at most 350 words in eight fixed parts, each statement with the references it rests on, and leaves out what nobody decided;
+4. hands them to `propose_summary`, which counts the words and holds each number and day against the named sources;
+5. says which parts read "Not decided yet", and asks one question.
+
+- Its rubric is [`executive-summary.rubric.md`](../../packages/spec-model/src/skills/rubrics/executive-summary.rubric.md); the checks
+  are `executiveSummary` in `rubric-checks.ts`. The scripted runs in `executive-summary.test.ts` use the made-up project
+  `greenfield-one-page`: a page with both days of the go-live and without a price passes; three parts, a page that repeats "everything is
+  finished" because a spec says so, and a document written beside it fail their Musts. No run with a real model was made yet.
 
 ### Clickable designs and slides
 

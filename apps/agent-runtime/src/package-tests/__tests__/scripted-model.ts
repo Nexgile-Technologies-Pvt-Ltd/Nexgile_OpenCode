@@ -6,6 +6,8 @@ import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 
 /** What stands in a request. */
 export interface Asked {
+  /** The name of the model that is asked. */
+  model: string
   /** What the package tells the agent. */
   system: string
   /** The names of its tools. */
@@ -21,7 +23,8 @@ export interface ToolCall {
   tool: string
   input: JsonObject
 }
-export type ScriptAnswer = ToolCall | { calls: ToolCall[] } | { says: JsonObject }
+/** `says`: an object is the answer to a schema, and a text that to a person who talks. */
+export type ScriptAnswer = ToolCall | { calls: ToolCall[] } | { says: JsonObject | string }
 /** One that promises its answer lets the caller wait. */
 export type Script = (asked: Asked) => ScriptAnswer | Promise<ScriptAnswer>
 
@@ -53,7 +56,7 @@ const REASONS: ReadonlyArray<[RegExp, string]> = [
   [/wrong/, 'wrong-item'],
 ]
 /** Looks at the invoices of the customer, and takes the one that the letter names. */
-export const readsLetters: Script = ({ input, answers: [invoices] }) => {
+export const readsLetters = ({ input, answers: [invoices] }: Asked): ToolCall | { says: JsonObject } => {
   const { customerId, letter } = input as { customerId: string; letter: string }
   if (invoices === undefined) return { tool: 'list-invoices', input: { customerId } }
   const named = /inv-\d+/.exec(letter)?.[0]
@@ -75,9 +78,9 @@ export function startScriptedModel(): ScriptedModelServer {
       const { model: name, messages, tools = [] } = JSON.parse(text) as { model: string; messages: Said[]; tools?: Array<{ function: { name: string } }> }
       const system = messages.filter(({ role }) => role === 'system' || role === 'developer').map(textOf).join('\n')
       const asked = messages.filter(({ role }) => role === 'user').map(textOf)
-      const answer = await model.script({ system, tools: tools.map((tool) => tool.function.name), get input() { return dataIn(asked[0]!) }, asked, answers: messages.filter(({ role }) => role === 'tool').map(textOf) })
+      const answer = await model.script({ model: name, system, tools: tools.map((tool) => tool.function.name), get input() { return dataIn(asked[0]!) }, asked, answers: messages.filter(({ role }) => role === 'tool').map(textOf) })
       const calls = 'says' in answer ? [] : 'calls' in answer ? answer.calls : [answer]
-      const delta = 'says' in answer ? { content: JSON.stringify(answer.says) } : { tool_calls: calls.map(({ tool, input }, index) => ({ index, id: `call_${number}_${index}`, type: 'function', function: { name: tool, arguments: JSON.stringify(input) } })) }
+      const delta = 'says' in answer ? { content: typeof answer.says === 'string' ? answer.says : JSON.stringify(answer.says) } : { tool_calls: calls.map(({ tool, input }, index) => ({ index, id: `call_${number}_${index}`, type: 'function', function: { name: tool, arguments: JSON.stringify(input) } })) }
       const heard = Math.ceil(text.length / 4)
       model.heard += heard
       const piece = (value: object) => `data: ${JSON.stringify({ id: `c${number}`, object: 'chat.completion.chunk', model: name, ...value })}\n\n`

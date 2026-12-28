@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, STUDIO_LOCK_PARTS, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, STUDIO_LOCK_PARTS, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -136,6 +136,10 @@ export const KnowledgeSourceAskedPayload = z.strictObject({ projectId: Id, proje
 export const SourceChangedPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1), withdrawn: z.literal(true).optional(), period: z.enum(SOURCE_VALIDITY_STEPS).optional() })
 /** KNW-4: a file of a project whose decisions wait, and how many of them. Never the file's name or its words. */
 export const MeetingAskedPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), fileId: Id, count: z.number().int().min(1), actorName: z.string().max(200).nullable() })
+/** KNW-6: a meeting of the recipient that waits for their word, by when it was; never its name, or who was in it. */
+export const MeetingWaitsPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), kind: z.enum(['asked', 'outside']), on: z.iso.datetime({ offset: true }) })
+/** KNW-6: the recipient's own sign-in at the place of their meetings ended. `projectId`: one that they chose meetings for. */
+export const MeetingSignInPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), system: z.enum(MEETING_CONNECTION_KINDS), on: z.iso.datetime({ offset: true }) })
 /** RPL-1: a parity plan of a project, and which of its lists has what waits, for the link `/o/:orgSlug/specs/:projectKey/parity?plan=…&show=waiting`. */
 export const ParityAskedPayload = z.strictObject({
   projectId: Id,
@@ -202,6 +206,8 @@ const StudioReleasePayload = z.strictObject({
   version: z.string().min(1).max(60),
   actorName: Display.nullable(),
 })
+/** SAF-1 (#2033): a version of the organisation's content rules, by its number. */
+const StudioRulesPayload = z.strictObject({ number: z.number().int().positive(), actorName: Display.nullable() })
 /** ORG-1: a project of Studio, for the people who may see it: checked when the notice is made, and again before its email is sent. */
 const ofStudioProject = { action: 'studio.project.view' as const, of: (p: { projectId: string }, orgId: string): ResourceRef => ({ type: 'studio_project', id: p.projectId, orgId }) }
 /** No document at all: somebody who is no member is not told. */
@@ -335,6 +341,14 @@ export const SpecsStandardExceptionPayload = z.strictObject({
   until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 })
 /** SGN-3: a file made from a page's documents (ids and the project's key; never a title). */
+/** OLD-7: what an old system does was published; the page of it lists each with its number. */
+export const OldSystemFilesPayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  systemId: Id,
+  publicationId: Id,
+  number: z.int().min(1),
+})
 export const SpecsDocumentFilePayload = z.strictObject({
   projectId: Id,
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
@@ -914,6 +928,23 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // KNW-6: a meeting that the recipient wanted to be asked about ended, or one with somebody from outside: once for each, to them
+  // alone. In the inbox: whoever wants to be asked after each meeting gets several a day.
+  'specs.meeting.waits': {
+    category: 'specs',
+    owner: 'KNW-6',
+    payload: MeetingWaitsPayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // KNW-6: no meeting comes any more until the recipient signs in again: once, by email too, as what is older than 14 days is lost.
+  'specs.meeting.sign_in': {
+    category: 'specs',
+    owner: 'KNW-6',
+    payload: MeetingSignInPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // PGE-6: somebody who may do nothing about an alert beside a page told the person who looks after it: its kind and how many things it
   // is about, never what they say. Once for each alert and person, until something new comes to it.
   'specs.alert.told': {
@@ -1274,6 +1305,21 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: false },
     resource: { action: 'specs.document.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // OLD-7: the files of an old system that the recipient published are made, or could not be. No email by default, since they started it themselves.
+  'specs.old_system_files.ready': {
+    category: 'specs',
+    owner: 'OLD-7',
+    payload: OldSystemFilesPayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.document.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.old_system_files.failed': {
+    category: 'specs',
+    owner: 'OLD-7',
+    payload: OldSystemFilesPayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.document.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // IMP-5: the recipient owes the spec of an urgent fix (somebody else said so, or their pull request's label did); its
   // draft is there to decide; it is due today. To the person who owes it.
   'specs.urgent_fix.assigned': {
@@ -1589,6 +1635,22 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     batch: true,
     resource: ofStudioProject,
+  },
+  // SAF-1 (#2033): a version of the organisation's content rules waits: to everybody who may approve it and wrote nothing in it. Never a word of a rule.
+  'studio.rules.waits': {
+    category: 'agents',
+    owner: 'SAF-1',
+    payload: StudioRulesPayload,
+    defaults: { inApp: true, email: true },
+  },
+  // SAF-1 (#2033): what became of it: to everybody who wrote in it, to whoever asked for the approval, and to whoever gave it. Batched: the approval and
+  // the signature often come within a minute.
+  'studio.rules.decided': {
+    category: 'agents',
+    owner: 'SAF-1',
+    payload: StudioRulesPayload.extend({ what: z.enum(['approved', 'refused', 'signed']) }),
+    defaults: { inApp: true, email: true },
+    batch: true,
   },
   // LIB-1 (#2076): somebody who answered for agents left: to the Owners and Admins, once. How many agents, never which ones.
   'studio.agents.nobody': {

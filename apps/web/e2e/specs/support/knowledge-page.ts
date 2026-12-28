@@ -17,10 +17,10 @@ const PHONE_UNDER_PX = 640
 const hasTree = (page: Page): boolean => HAS_NEW_SCREENS && !page.url().includes('/settings/')
 
 /**
- * What the page asks for about a file that was just deleted: it hears of the deletion, at times before the answer to its own request, and
+ * What the page asks for about a file, a page or a folder that was just deleted: it hears of the deletion, at times before the answer to its own request, and
  * looks once more. A test that deletes files lets the browser's note about the 404 through (`consoleGuard.allow`).
  */
-export const GONE_FILE = /\/(knowledge|old-specs-of\/files)\/[0-9a-f-]{36}$/
+export const GONE_FILE = /\/((knowledge|meetings|old-specs-of\/files)\/[0-9a-f-]{36}|documents\/[0-9a-f-]{36}\/restricted-sources|tree\?(of=ours&)?in=[0-9a-f-]{36})$/
 
 /** Everything of the page: what is found, what is connected and what is said stand in here. */
 export const panel = (page: Page): Locator => page.locator('[data-knowledge-panel], [data-document-frame]')
@@ -93,7 +93,11 @@ export async function openStart(page: Page): Promise<void> {
 export async function showMiddle(page: Page): Promise<void> {
   if (!hasTree(page)) return
   const close = page.locator('[data-frame-close-tree]')
-  if (await close.isVisible()) await close.click()
+  // a tree that turns out to be empty goes by itself, perhaps just before the press
+  await expect(async () => {
+    if (await close.isVisible()) await close.click({ timeout: 2_000 })
+    await expect(close).toBeHidden({ timeout: 2_000 })
+  }).toPass({ timeout: 20_000 })
 }
 
 /** What is known of a file stands in the tab Connections beside it, which in a narrow window lies folded away: opens it. */
@@ -164,7 +168,7 @@ export async function writeNote(page: Page, name: string, markdown: string): Pro
   }
   await showList(page)
   await page.locator('[data-tree-add-button]').click()
-  await page.locator('[data-tree-add="note"]').click()
+  await page.locator('[data-tree-add="page"]').click()
   await giveName(page, name)
   await expect(barTitle(page)).toHaveText(name)
   // the note begins with its name as a heading: what is pasted takes its place
@@ -220,6 +224,8 @@ export async function pressAction(page: Page, name: string, action: FileAction):
   if (!hasTree(page)) return file.locator(ACTIONS[action].row).click()
   await file.locator('[data-bar-part="menu"]').click()
   await page.getByRole('menuitem', { name: ACTIONS[action].menu }).click()
+  // a menu that is still closing takes the next Escape for itself
+  await expect(page.locator('[data-page-bar-entries]')).toHaveCount(0)
 }
 
 /** Shows the versions of the file: behind a button of its row, or in the tab History beside its page. */

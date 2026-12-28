@@ -1,17 +1,18 @@
 /** What the pages say about a connection, a system and the catalogue. */
 import { describe, expect, test } from 'bun:test'
-import type { AppSummary } from '@nexgile/agent-connectors/catalogue'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { AppSummary } from '@nexgile/agent-connectors/late'
 import type { Group } from '@nexgile/agent-connectors/schema'
 import { textsOf } from '../../i18n/all.ts'
 import { cataloguePath, connectHref, isTab, systemPath } from '../address.ts'
 import { linesOf } from '../fields.ts'
-import { nameFor } from '../pages/SetUp.tsx'
 import { questionsOf } from '../pages/Tests.tsx'
 import { askedBefore, Catalogue, type Connected, connectedIn, isAllowed, type PackageUse, type Ready, stateOf, systemState } from '../state.ts'
 
 const AT = '2026-12-28T09:00:00.000Z'
 const ready = (more: Partial<Ready> = {}): Ready => ({
-  app: 'todoist', system: 'Todoist', way: 'key', account: null, look: { at: AT, account: { id: '1', name: 'Eddie' }, problem: null }, lacks: null, allows: { actions: null, starts: null, only: {} }, people: null, usedAt: null, fields: {}, isMadeUp: false, ...more,
+  app: 'todoist', system: 'Todoist', way: 'key', account: null, look: { at: AT, account: { id: '1', name: 'Eddie' }, problem: null }, lacks: null, allows: { actions: null, starts: null, only: {} }, actsFor: null, people: null, usedAt: null, fields: {}, isMadeUp: false, ...more,
 })
 const connected = (more: Partial<Ready> = {}, pausedAt: string | null = null): Connected => ({ name: 'to-dos', kind: 'app', isOfPeople: false, secret: null, functionSecrets: [], pausedAt, ready: ready(more) })
 const problem = (code: string): Partial<Ready> => ({ look: { at: AT, account: null, problem: { code, message: 'x' } } })
@@ -135,14 +136,16 @@ test('the fields of an action in words', () => {
 })
 
 test('the addresses of the pages', () => {
-  expect(cataloguePath('finance')).toBe('areas/finance/connections')
-  expect(cataloguePath('finance', { find: 'a&b', group: null, system: '' })).toBe('areas/finance/connections?find=a%26b')
+  expect(cataloguePath('finance')).toBe('areas/finance/connections?list=ready')
+  expect(cataloguePath('finance', { find: 'a&b', group: null, system: '' })).toBe('areas/finance/connections?list=ready&find=a%26b')
   expect(systemPath('finance', 'todoist', { tab: 'accounts', connection: 'to-dos' })).toBe('areas/finance/connections/ready/todoist/accounts?connection=to-dos')
   expect([isTab(''), isTab('used-by'), isTab('nothing')]).toEqual([true, true, false])
   expect(connectHref('/agents/', { area: 'finance', connection: 'to-dos', whose: 'area', to: '/areas/finance/connections?a=1' })).toBe('/agents/connect?area=finance&connection=to-dos&for=area&to=%2Fareas%2Ffinance%2Fconnections%3Fa%3D1')
   expect(connectHref('/', { area: 'finance', connection: 'to-dos', whose: 'person', to: '/x' })).not.toContain('for=')
 })
 
-test('a name that the area does not have yet', () => {
-  expect([nameFor('todoist', []), nameFor('todoist', ['todoist']), nameFor('todoist', ['todoist', 'todoist-2'])]).toEqual(['todoist', 'todoist-2', 'todoist-3'])
+test('no page brings the list of all systems in its own code: it grows with each system, and the start of the Console may not', () => {
+  const src = join(import.meta.dir, '../..')
+  const bringing = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(src)].filter((file) => !file.includes('__tests__') && /^import (?!type)[^\n]*agent-connectors\/(?:catalogue|all)'/m.test(readFileSync(join(src, file), 'utf8')))
+  expect(bringing).toEqual([])
 })

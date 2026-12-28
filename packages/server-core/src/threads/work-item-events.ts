@@ -82,6 +82,8 @@ interface SentSteps {
   /** The round whose plan was sent. */
   planOf?: number
   timer?: unknown
+  /** What waits for the timer. */
+  waits?: WorkItemThreadSteps
 }
 
 /** Whether a thread that is resolved by itself reported Finished without the platform having heard it. */
@@ -154,6 +156,9 @@ export class WorkItemThreadEvents {
     const steps = workItemThreadSteps(thread, new Date(this.timers.now()))
     if (!steps) return
     const id = `${workspaceId}/${projectId}/${thread.id}`
+    // A round that a new one takes the place of tells how it ended first
+    const before = this.sentSteps.get(id)?.waits
+    if (before && before.round !== steps.round) this.sendSteps(id, workspaceId, projectId, before)
     const last = this.sentSteps.get(id)
     const key = workItemThreadStepsKey(steps)
     const same = last?.key === key
@@ -166,6 +171,7 @@ export class WorkItemThreadEvents {
     const wait = last ? last.at + (same ? WORK_ITEM_SPEND_MIN_MS : WORK_ITEM_EVENT_MIN_MS) - this.timers.now() : 0
     if (last?.timer !== undefined) this.timers.clearTimeout(last.timer)
     if (last && wait > 0) {
+      last.waits = steps
       last.timer = this.timers.setTimeout(() => {
         last.timer = undefined
         const now = this.read(workspaceId, projectId).find(th => th.id === thread.id)
@@ -173,13 +179,19 @@ export class WorkItemThreadEvents {
       }, wait)
       return
     }
+    this.sendSteps(id, workspaceId, projectId, steps)
+  }
+
+  private sendSteps(id: string, workspaceId: string, projectId: string, steps: WorkItemThreadSteps): void {
+    const last = this.sentSteps.get(id)
+    if (last?.timer !== undefined) this.timers.clearTimeout(last.timer)
     const { plan, ...rest } = steps
     const withPlan = plan !== undefined && last?.planOf !== steps.round
-    this.sentSteps.set(id, { key, at: this.timers.now(), spentUsd: steps.spentUsd, ...(withPlan ? { planOf: steps.round } : last?.planOf !== undefined ? { planOf: last.planOf } : {}) })
+    this.sentSteps.set(id, { key: workItemThreadStepsKey(steps), at: this.timers.now(), spentUsd: steps.spentUsd, ...(withPlan ? { planOf: steps.round } : last?.planOf !== undefined ? { planOf: last.planOf } : {}) })
     try {
-      this.deps.emitSteps({ ...rest, ...(withPlan ? { plan } : {}), workspaceId, projectId })
+      this.deps.emitSteps?.({ ...rest, ...(withPlan ? { plan } : {}), workspaceId, projectId })
     } catch (error) {
-      this.deps.log?.warn(`[threads] the steps of ${thread.id} were not sent: ${error instanceof Error ? error.message : String(error)}`)
+      this.deps.log?.warn(`[threads] the steps of ${id.slice(id.lastIndexOf('/') + 1)} were not sent: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 

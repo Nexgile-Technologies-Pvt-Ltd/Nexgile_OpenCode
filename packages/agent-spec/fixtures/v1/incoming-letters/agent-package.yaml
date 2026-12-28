@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: incoming-letters
+version: "1.0.0"
+title: Letters that come in
+description: Says what a letter is about and how sure it is, finds the best of the earlier answers, and writes an answer until it is good enough.
+owner: role:service-lead

@@ -1,10 +1,13 @@
 /** Our agents ask an agent of another platform (OPN-3): with the real connector, the tasks in the database, and the made-up freight agent of another company. */
 import { SQL } from 'bun'
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { ActionRequest, ActionResult, RunScope } from '../../contracts/index.ts'
-import { listOpenTalks, listTroubles, talkBecame, waitForTalk } from '../../store/index.ts'
+import { answerTalk, listOpenTalks, listTroubles, talkBecame, waitForTalk } from '../../store/index.ts'
 import { ask, DAY_MS, dayAhead, type FreightWorld, freightWorld, look, move, waitIn } from './freight.ts'
 import { codeOf, type GatewayWorld, STOP } from './world.ts'
+
+// the other agent holds a line for the five seconds that the connection waits at the least
+setDefaultTimeout(30_000)
 
 let f: FreightWorld
 let w: GatewayWorld
@@ -211,6 +214,38 @@ describe('a task that takes days', () => {
     expect(told()).toEqual([`worker:${first}`, `worker:${second}`])
     expect(await act(answer)).toMatchObject({ kind: 'done', output: { text: expect.stringContaining('It is there.') } })
     expect(f.tasks()).toHaveLength(1)
+  })
+
+  test('whose agent shows its old question while it works with our answer: nobody is asked twice, and the run waits for the end', async () => {
+    scope = await f.begin(SHORT)
+    await f.next('asks')
+    const asked = await act(ask(scope, 'Where is 88213?'))
+    const [talk] = await openTalks()
+    expect([codeOf(asked), talk!.state]).toEqual(['refused asks_back', 'asks'])
+    // the number of a question is worth nothing to another run
+    const { store } = w.people.t
+    const of = { id: talk!.id, turn: 1 }
+    expect(await store.inArea('finance', (tx) => answerTalk(tx, of, { runId: crypto.randomUUID(), work: 'other', messageId: 'other' }, w.people.clock.now()))).toBeNull()
+    await f.apps.do('a2a', 'habits', { question_stays: true, pace_ms: 80_000_000 })
+    try {
+      const answer = ask(scope, 'Austria', { requestKey: 'answer', answersQuestion: { question: `${talk!.id}.1`, text: 'Austria' } })
+      const waitId = waitIn(await act(answer))
+      const follower = f.follower()
+      for (let round = 0; round < 3; round++) {
+        w.people.clock.forward(DAY_MS / 24)
+        await follower.round()
+        expect([told(), (await openTalks())[0]!.state]).toEqual([[], 'at_work'])
+      }
+      expect(f.tasks()[0]!.state).toBe('TASK_STATE_INPUT_REQUIRED')
+      await f.apps.do('a2a', 'go_on', { state: 'completed', text: 'In Linz.' })
+      w.people.clock.forward(DAY_MS)
+      await follower.round()
+      expect(told()).toEqual([`worker:${waitId}`])
+      expect(await act(answer)).toMatchObject({ kind: 'done', output: { text: expect.stringContaining('In Linz.') } })
+      expect(f.tasks().map(({ asked }) => asked.length)).toEqual([2])
+    } finally {
+      await f.apps.do('a2a', 'habits', { question_stays: false, pace_ms: 0 })
+    }
   })
 
   test('longer than the connection waits: it is given up, over there too, and the run hears it', async () => {

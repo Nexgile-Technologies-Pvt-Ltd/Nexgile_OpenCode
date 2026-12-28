@@ -144,6 +144,10 @@ then Down shows them again without searching.
 
 Below its title, a result names the spec and the section it is in: most specs have a document called "Requirements".
 
+On the new screens (`specs.new_screens`) the box stands beside a document, where the same keys bring it, and the bar of every other page of
+a project has a button in its place. The button and the keys lead to the page of the search with `project:<KEY>` filled in and the cursor
+after it. There the keys mark all that stands in the field.
+
 **The page** (`SearchPage.tsx`) is `/o/:orgSlug/specs/search?q=<words>`. It shows the results in five groups,
 Documents, Comments, Work items, Test cases and Open points, each in the order the search ranked them, 50 at a time
 ("Show more results") up to the API's ten pages. With filters and no word it says that a word is missing. The address keeps the whole query, filters included, so a search can be shared. Typing replaces

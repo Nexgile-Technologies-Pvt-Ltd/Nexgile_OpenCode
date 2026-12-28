@@ -68,9 +68,9 @@ const ALL: ShownToModels = { read: true, unread: true }
 const pagesWith = (reader: PageReader) => new ReadPages({ store: t.store, keys: KEYS, clock: { ...clock, now: () => new Date() }, reader, languagesOf: () => ({ codes: ['eng'], folder: null }) })
 /** The file as an agent reads it, and then its pictures. */
 const readBy = (id: string, reader: PageReader, may: ShownToModels, scope = owner) =>
-  new StoredCaseFiles({ store: t.store, keys: KEYS, pictures: { pages: pagesWith(reader), isOn: () => true, shownToModels: () => may } }).read({ ...scope, releaseDigest: '' } as never, id)
+  new StoredCaseFiles({ store: t.store, keys: KEYS, pictures: { pages: pagesWith(reader), isOn: () => true, shownToModels: async () => may } }).read({ ...scope, releaseDigest: '' } as never, id)
 const casePictures = ({ may = CHECKED, policy = {}, shower = createPageShower() }: Asked = {}) =>
-  new StoredCasePictures({ store: t.store, keys: KEYS, clock, shower, papers: new PapersOfFiles(createDocumentReader()), pages: pagesWith(reads()), shownToModels: () => may, content: createContentChecks({ values: storedHiddenValues({ store: t.store, keys: KEYS }), policyOf: () => parseContentPolicy(policy) }) })
+  new StoredCasePictures({ store: t.store, keys: KEYS, clock, shower, papers: new PapersOfFiles(createDocumentReader()), pages: pagesWith(reads()), shownToModels: async () => may, content: createContentChecks({ values: storedHiddenValues({ store: t.store, keys: KEYS }), policyOf: () => parseContentPolicy(policy) }) })
 const named = (file: string, ...pages: number[]): ModelPicture[] => pages.map((page) => ({ file, page, about: `page ${page}` }))
 const signal = new AbortController().signal
 const NOTHING = { pictures: [], shown: [] }

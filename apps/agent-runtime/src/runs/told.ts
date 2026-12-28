@@ -2,6 +2,7 @@
 import type { Actor, NewerEvent, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { type PageEvent, type PageSize, personalFieldsOf, withoutPersonal } from '@nexgile/agent-runtime/record'
 import { personIn } from '@nexgile/agent-runtime/people'
+import { readName } from '@nexgile/agent-runtime/stops'
 import { namesOfIds } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
@@ -62,7 +63,13 @@ function idsIn(event: RunEvent | NewerEvent, actor: Actor): { people: string[]; 
   if ('role' in event) people.push(personIn(event.role))
   if ('agreedBy' in event) people.push(event.askedBy, event.agreedBy)
   if ('decisions' in event) people.push(...event.decisions.map(({ person }) => person))
-  return { people: people.filter((id) => id !== null), keys }
+  const known = people.filter((id) => id !== null)
+  return { people: known, keys: [...keys, ...known.flatMap(keyOf)] }
+}
+/** A run that is stopped names whoever did it, and that can be a program. */
+const keyOf = (person: string): string[] => {
+  const who = readName(person)
+  return who.kind === 'access_key' ? [who.id] : []
 }
 
 /** `kept`: events of this run, or a part of them. */
@@ -73,6 +80,7 @@ export async function toldOf(runtime: Runtime, { area, runId }: { area: string; 
   const ids = kept.map(({ event, actor }) => idsIn(event, actor))
   const everybody = [...new Set(ids.flatMap(({ people }) => people))]
   const names = await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: everybody, keys: [...new Set(ids.flatMap(({ keys }) => keys))] }), 'runs.told')
+  for (const person of everybody) for (const key of keyOf(person)) if (names.keys[key] !== undefined) names.people[person] = names.keys[key]
   // the name of somebody outside the company is a value of the case
   if (seesValues) Object.assign(names.people, await namesOutside(runtime, area, everybody))
   return {

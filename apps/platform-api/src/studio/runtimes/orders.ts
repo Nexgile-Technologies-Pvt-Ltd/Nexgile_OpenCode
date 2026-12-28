@@ -1,6 +1,6 @@
 /**
- * Orders for a Runtime (STU-12): a try of a draft (STU-10), its tests (EVL-1), answers for a judge (QUA-1), or what is in a test database
- * (DAT-4), in an area that the Runtime's settings mark as one for tests. Whoever orders calls `makeOrder` in the transaction of the request, and reads what came of it with `readOrder`.
+ * Orders for a Runtime (STU-12): a try of a draft (STU-10), its tests (EVL-1), answers for a judge (QUA-1), what is in a test database
+ * (DAT-4), which fields a company has in a system (CNX-8), or a round of simulated users (QUA-4), in an area that the Runtime's settings mark as one for tests. Whoever orders calls `makeOrder` in the transaction of the request, and reads what came of it with `readOrder`.
  *
  * A Runtime takes an order with its next question, which is open most of the time. It names what it works on in every question; after
  * `LEASE_MS` without a word the order is given to the next one. The id of the order is the id of the work, so a Runtime that gets it a
@@ -18,7 +18,7 @@ import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg 
 import type { StudioActor } from '../projects/service.ts'
 import { knownVersion, openProject, tokenIdOf } from '../projects/service.ts'
 import { isUnder } from '../units/store.ts'
-import { standIn, stateOf, usableRuntime } from './store.ts'
+import { LINK_OF_CHAT, LINK_OF_PINS, LINK_OF_TEXTS, standIn, stateOf, usableRuntime } from './store.ts'
 
 /** Payload: the id of a Runtime. There is something new for it. */
 export const STUDIO_LINK_CHANNEL = 'studio_link'
@@ -60,15 +60,22 @@ type Work = StudioLinkOrder extends infer O ? (O extends unknown ? Omit<O, 'id' 
 export type NewOrder = Work & { runtimeId: string; projectId: string; version: number }
 
 /** The first number of the messages that has what an order of this kind needs. One that needs more says so in `linkOf`. */
-export const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1, judge: 2, tables: 3 }
-const linkOf = (work: Work): number => (work.do === 'try' && 'step' in work.start ? 4 : LINK_OF[work.do])
+export const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1, judge: 2, tables: 3, fields: 10, text: LINK_OF_TEXTS, simulate: 8, classify: 9 }
+const linkOf = (work: Work): number => (work.do !== 'try' ? LINK_OF[work.do] : work.chat ? LINK_OF_CHAT : work.pins ? LINK_OF_PINS : 'step' in work.start ? 4 : LINK_OF.try)
 
 const TOO_LARGE: Record<StudioLinkOrderKind, string> = {
   try: 'The input is too large: a try',
   tests: 'The locked cases of this project are too large: one order',
   judge: 'The answers are too large: one measurement',
   tables: 'These entries of the map are too large: one check',
+  fields: 'This question is too large: one',
+  text: 'This text is too large: one',
+  simulate: 'This round is too large: one order',
+  classify: 'The marked cases are too large: one measurement',
 }
+
+/** What our test Runtime does not do, because it has the connections and the models of nobody. */
+const NOT_LENT: Record<Exclude<StudioLinkOrderKind, 'try'>, string> = { tests: 'The tests of a draft run', judge: 'A judge is measured', tables: 'A database is asked', fields: 'A system is asked for its fields', text: 'A text is looked at', simulate: 'Simulated users talk', classify: 'The scores of a step are measured' }
 
 const refuse = (reason: string, message: string): never => {
   throw new ApiError('conflict', message, { details: { reason } })
@@ -81,8 +88,8 @@ function checkOurs({ open, today }: { open: number; today: number }): void {
   if (today >= OURS.perDay) throw over('studio_test_runtime_day', OURS.perDay, `Our test Runtime does at most ${OURS.perDay} tries of an organisation in 24 hours. Go on tomorrow, or connect a Runtime of your own.`)
 }
 
-/** Writes the order down. 409 when the Runtime would not take it, with a sentence that says what to do. */
-export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, order: NewOrder): Promise<{ orderId: string }> {
+/** Writes the order down. 409 when the Runtime would not take it, with a sentence that says what to do. `orderId`: for whoever needs its id before it is written. */
+export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, order: NewOrder, orderId: string = Bun.randomUUIDv7()): Promise<{ orderId: string }> {
   const { runtimeId, projectId, version, ...work } = order
   const project = await openProject(tx, projectId)
   await knownVersion(tx, projectId, version)
@@ -91,7 +98,7 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
   // ORG-3: the agents of a unit reach the systems of that unit alone
   if (!(await isUnder(tx, project.unitId, runtime.unitId)) && !(await isUnder(tx, runtime.unitId, project.unitId))) refuse('other_unit', 'This Runtime belongs to another unit than the project. Choose one of the unit of the project, or one of the whole organisation.')
   // a report lets a release be approved, and the locked cases are nobody else's to read
-  if (runtime.isLent && work.do !== 'try') refuse('order_not_taken', `Our test Runtime does tries alone. ${work.do === 'tests' ? 'The tests of a draft run' : work.do === 'judge' ? 'A judge is measured' : 'A database is asked'} in a Runtime that your organisation has connected.`)
+  if (runtime.isLent && work.do !== 'try') refuse('order_not_taken', `Our test Runtime does tries alone. ${NOT_LENT[work.do]} in a Runtime that your organisation has connected.`)
   const state = stateOf(runtime, env.now())
   if (state === 'waiting' || state === 'taken_back') refuse('runtime_not_connected', 'This Runtime is not connected. Pair it first.')
   if (state === 'silent' || !('areas' in runtime.said)) refuse('runtime_silent', 'Nothing is heard of this Runtime now. Look whether its program runs and reaches Studio.')
@@ -111,7 +118,6 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
   if (runtime.isLent) checkOurs(count!)
   else if (count!.open >= OPEN_ORDERS) refuse('too_many_orders', `This Runtime has ${OPEN_ORDERS} orders that did not end. Wait for one of them, or stop one.`)
 
-  const orderId = Bun.randomUUIDv7()
   const text = JSON.stringify(StudioLinkOrder.parse({ ...work, id: orderId, link }))
   if (Buffer.byteLength(text) > STUDIO_LINK_LIMITS.orderBytes) {
     throw new ApiError('limit_reached', `${TOO_LARGE[work.do]} can have at most ${STUDIO_LINK_LIMITS.orderBytes / 1024 / 1024} MB.`, { details: { limit: 'studio_order_bytes', max: STUDIO_LINK_LIMITS.orderBytes } })

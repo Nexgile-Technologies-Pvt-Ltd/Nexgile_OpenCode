@@ -5,7 +5,7 @@
  */
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { ModelAnswer } from '@nexgile/agent-runtime/contracts'
-import { askOne, azureTokens, callsTheTool, connectionsIn, EMBEDDING_ROLE, isRoleOfSearch, localSecrets, type ModelChoice, modelsInOrder, SORTING_ROLE } from '@nexgile/agent-runtime/models'
+import { askOne, azureTokens, callsTheTool, connectionsIn, EMBEDDING_ROLE, isRoleOfSearch, localSecrets, type ModelChoice, modelsInOrder, modelsOfLevels, SORTING_ROLE } from '@nexgile/agent-runtime/models'
 import { createVectorModels, VectorProblem, type VectorModels } from '@nexgile/agent-runtime/search'
 import type { Output } from './main.ts'
 import { openOutside, type Environment } from './models-part.ts'
@@ -20,15 +20,22 @@ interface Asked {
   usedAs: string[]
 }
 
+/** Where each model of a role stands. */
+const placesOf = (choice: ModelChoice): Array<[place: string, chosen: ModelChoice]> => [
+  ...modelsInOrder(choice).map((one, index): [string, ModelChoice] => [index === 0 ? '' : `, number ${index + 1}`, one]),
+  ...(choice.levels ? modelsOfLevels(choice.levels).map(([level, one]): [string, ModelChoice] => [`, ${LEVELS_IN_WORDS[level]}`, { ...one, thinking: choice.thinking }]) : []),
+]
+const LEVELS_IN_WORDS = { easy: 'for easy requests', hard: 'for hard requests', decides: 'to say how hard a request is' } as const
+
 function modelsOf({ areas }: Settings['models']): Asked[] {
   const found = new Map<string, Asked>()
   for (const [area, roles] of Object.entries(areas)) {
-    for (const [role, first] of Object.entries(roles)) for (const [index, chosen] of modelsInOrder(first).entries()) {
+    for (const [role, first] of Object.entries(roles)) for (const [place, chosen] of placesOf(first)) {
       const name = `${chosen.model} on "${chosen.connection}"`
       // one name on one server can be a model that writes and one that sorts, and each is asked in its own way
       const key = `${isRoleOfSearch(role) ? role : ''} ${name}`
       const known = found.get(key)
-      const usedAs = `${area}.${role}${index === 0 ? '' : `, number ${index + 1}`}`
+      const usedAs = `${area}.${role}${place}`
       if (known) known.usedAs.push(usedAs)
       else found.set(key, { area, role, chosen, name, usedAs: [usedAs] })
     }

@@ -26,6 +26,8 @@ import { FileDeskContext, isSending, useFileDesk, useKeptFiles } from '../given/
 import { draftOf, isKeptInput, isToKeep, readInput, type FilesHere, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
 import { Refused, Section } from './parts'
+import { chosenPins, PinChoice } from './Pins'
+import { usePinDesk } from './use-pins'
 import { areasFor, inputOfStep, keyOfStart as keyOf, NOTHING, startOfThing, thingsOf, type OutOfUse, type Thing, type TryArea } from './start'
 import { NOT_READY, tryProblem } from './words'
 
@@ -60,6 +62,7 @@ export interface StartFormProps {
 }
 
 const GROUPS = [['workflow', 'studio.try.start.workflows'], ['agent', 'studio.try.start.agents'], ['step', 'studio.try.start.steps']] as const
+const NONE_LEFT: ReadonlySet<string> = new Set()
 const placeKey = ({ runtimeId, area }: Pick<TryArea, 'runtimeId' | 'area'>) => `${runtimeId} ${area}`
 
 /** What stands in the form: the workflow or the agent, and what goes into each that somebody typed something for. */
@@ -107,6 +110,10 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, i
   const known = models.filter((role) => role === null || area?.models.some((one) => one.role === role))
   const taken: (string | null)[] = known.length > 0 ? known : [null]
 
+  const pinDesk = usePinDesk()
+  const [left, setLeft] = useState<ReadonlySet<string>>(NONE_LEFT)
+  const pinning = thing && area ? { model, start: startOfThing(thing), from: begin?.step.id ?? null, isTaken: area.takesPins, left } : null
+
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const form = useRef<HTMLFormElement>(null)
@@ -134,9 +141,10 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, i
       return
     }
     const files = given.files.length > 0 && { files: given.files }
+    const pins = pinning ? chosenPins(pinDesk, pinning) : []
     const body: StudioNewTry = {
       runtimeId: area.runtimeId, area: area.area, version, start: startOfThing(thing), models: taken,
-      ...(begin ? { from: { tryId: before!.one.id, step: begin.step.id, ...(!isAsBefore && { input: { ...given.input }, ...files }) } } : { input: given.input, ...files }),
+      ...(begin ? { from: { tryId: before!.one.id, step: begin.step.id, ...(!isAsBefore && { input: { ...given.input }, ...files }) } } : { input: given.input, ...files }), ...(pins.length > 0 && { pins }),
     }
     const now = press()
     setBusy(true)
@@ -149,6 +157,7 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, i
       setError(caught)
       now.failed(caught)
       if (reasonOf(caught)) onRefused()
+      if (reasonOf(caught) === 'pin_gone') pinDesk?.again()
     }
     setBusy(false)
   }
@@ -189,6 +198,7 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, i
           </fieldset>
           {desk?.kept && area.takesFiles && <HandedIn kept={desk.kept} />}
           {area.models.length > 0 && <Models area={area} taken={taken} disabled={busy} onChange={(next) => { setModels(next); setError(null) }} />}
+          {pinning && <PinChoice {...pinning} disabled={busy} onLeave={(next) => { setLeft(next); setError(null) }} />}
           <ul className="flex list-disc flex-col gap-1 ps-5 text-label-sm text-secondary">
             <li>{t('studio.try.start.onlyTests')}</li>
             <li data-try-days="">{t('studio.try.start.deleted', { count: STUDIO_TRY_LIMITS.days })}</li>
@@ -210,7 +220,7 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, i
   )
 }
 
-function Reasons({ notReady }: { notReady: readonly OutOfUse[] }) {
+export function Reasons({ notReady }: { notReady: readonly OutOfUse[] }) {
   const { t } = useTranslation()
   return (
     <ul className="mt-1 flex list-disc flex-col gap-1 ps-5">
@@ -220,7 +230,7 @@ function Reasons({ notReady }: { notReady: readonly OutOfUse[] }) {
 }
 
 /** What is different in our test Runtime, before somebody types something in. */
-function Ours({ hasOwn, orgSlug, mayManage }: { hasOwn: boolean; orgSlug: string; mayManage: boolean }) {
+export function Ours({ hasOwn, orgSlug, mayManage }: { hasOwn: boolean; orgSlug: string; mayManage: boolean }) {
   const { t } = useTranslation()
   const { open, perDay, minutes } = STUDIO_TEST_RUNTIME_LIMITS
   return (
@@ -234,7 +244,7 @@ function Ours({ hasOwn, orgSlug, mayManage }: { hasOwn: boolean; orgSlug: string
 }
 
 /** Why nothing can be started now, and what to do about it. */
-function NoArea({ notReady, before, orgSlug, mayManage }: { notReady: readonly OutOfUse[]; before: Before | null; orgSlug: string; mayManage: boolean }) {
+export function NoArea({ notReady, before, orgSlug, mayManage }: { notReady: readonly OutOfUse[]; before: Before | null; orgSlug: string; mayManage: boolean }) {
   const { t } = useTranslation()
   const isElsewhere = before?.step != null
   return (

@@ -1,0 +1,241 @@
+/**
+ * The content rules of the whole organisation, `/o/:orgSlug/studio/content-rules` (SAF-1, docs/agents/content-rules.md#in-studio): what no agent may take in
+ * or give out. Whoever may write changes the draft right here, a second person approves it, and the page says in which area of which Runtime a version
+ * works. `?version=` shows an older one, and `?page=key` the key that signs.
+ */
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ArrowLeft } from 'lucide-react'
+import type { StudioContentRulesAt, StudioContentRulesPage } from '@nexgile/platform-client'
+import { formatDateTime } from '../../format'
+import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
+import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
+import { serverNow } from '../../server-clock'
+import { FeatureDisabledPage } from '../../shell/FlagGate'
+import { flagsStore } from '../../shell/flags'
+import { LoadingRows } from '../../shell/LoadingState'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { usePageHeadingFocus } from '../../shell/page-heading'
+import { platform } from '../../shell/platform'
+import { navigateShell, useShellSearch } from '../../shell/router'
+import { ShellLink } from '../../shell/ShellLink'
+import { useShellTitle } from '../../shell/titles'
+import { LINK, Problem, SaidHere } from '../changes/parts'
+import type { StudioClient } from '../home-store'
+import { STUDIO_PAGE } from '../layout'
+import { studioContentRulesPath, studioPath, studioRulesTryPath } from '../paths'
+import { Keys } from '../release/KeyPage'
+import { useKept } from '../tests/use-kept'
+import { studioProblem } from '../studio-errors'
+import { CloudChecks, OwnChecks } from './Checks'
+import { AskDialog, DespiteLine, DifferenceDialog, DraftCard, type StepProps, toReview } from './Draft'
+import { Harmful } from './Harmful'
+import { OwnRules, Readable, Topics } from './Lists'
+import { Models, Others } from './Others'
+import type { CardProps } from './parts'
+import { Refused, SMALL_BUTTON } from './parts'
+import { PersonalData } from './PersonalData'
+import { rulesOf } from './rules'
+import { type RulesPage, useRules } from './use-rules'
+import { FileLink, GoBack, Versions } from './Versions'
+import { everywhereWords, nameOr } from './words'
+import { Where } from './Where'
+
+/** Every rule of a version. Without `edit` nothing can be changed. */
+const Rules = (props: CardProps) => (
+  <div className="flex min-w-0 flex-col gap-4">
+    <PersonalData {...props} />
+    <Harmful {...props} />
+    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+      <CloudChecks {...props} />
+      <OwnChecks {...props} />
+      <Topics {...props} />
+      <OwnRules {...props} />
+      <Models {...props} />
+      <Readable {...props} />
+    </div>
+    <Others {...props} />
+  </div>
+)
+
+const TONES = { good: 'bg-success-tint text-success', attention: 'bg-info-tint text-info', quiet: 'bg-fill-selected text-secondary' } as const
+
+function Badge({ page }: { page: StudioContentRulesPage }) {
+  const { t } = useTranslation()
+  const words = everywhereWords(t, page)
+  return words && <span className={`rounded-full px-2.5 py-1 text-label-sm font-medium ${TONES[words.tone]}`} data-rules-badge={words.tone}>{words.text}</span>
+}
+
+const Columns = ({ children, side }: { children: ReactNode; side: ReactNode }) => (
+  <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
+    {children}
+    {/* on a small screen what somebody has to decide stands above the long list of rules */}
+    <div className="flex min-w-0 flex-col gap-4 max-lg:order-first">{side}</div>
+  </div>
+)
+
+/** Why nothing can be changed, or where a change goes. */
+function Note({ page, slug }: { page: StudioContentRulesPage; slug: string }) {
+  const { t } = useTranslation()
+  if (page.isPersonal) return <Notice tone="info"><span data-rules-note="personal">{t('studio.contentRules.lacks.personal')} <ShellLink href={studioPath(slug)} className={LINK}>{t('studio.project.back')}</ShellLink></span></Notice>
+  const { draft, newest, mayWrite } = page
+  if (!mayWrite) return newest || draft ? null : <Notice tone="info"><span data-rules-note="nothing">{t('studio.contentRules.note.nothing')}</span></Notice>
+  if (draft && draft.version.state !== 'draft') return <Notice tone="info"><span data-rules-note="waits">{t('studio.contentRules.note.waits', { number: draft.version.number })}</span></Notice>
+  if (!draft) return <Notice tone="info"><span data-rules-note="new">{t(newest ? 'studio.contentRules.note.next' : 'studio.contentRules.note.first', { number: (newest?.version.number ?? 0) + 1 })}</span></Notice>
+  return null
+}
+
+interface ViewProps {
+  of: RulesPage
+  client: StudioClient
+  orgId: string
+  slug: string
+  /** The older version that is open, or null. */
+  older: number | null
+  isKeyOpen: boolean
+}
+
+export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen }: ViewProps) {
+  const { t } = useTranslation()
+  const heading = usePageHeadingFocus()
+  useShellTitle('studio.contentRules.pageTitle')
+  const { page, error, again, rules, notSaved, isSaving, save, choose, take } = of
+  const here = isKeyOpen ? 'key' : older === null ? '' : String(older)
+  /** What was done, and on which page of these rules somebody reads it: on another one it is old. */
+  const [saidAt, setSaidAt] = useState<{ words: string; at: string } | null>(null)
+  const said = saidAt?.at === here ? saidAt.words : null
+  const setSaid = (words: string | null) => setSaidAt(words === null ? null : { words, at: here })
+  const [isAsking, setAsking] = useState(false)
+  const steps: Omit<StepProps, 'page'> = {
+    client, orgId, orgSlug: slug, onRefused: again,
+    onDone: (next, words) => {
+      take(next)
+      // each step ends on the page itself: going back to an older version leads there
+      setSaidAt({ words, at: '' })
+    },
+  }
+  const draft = page?.draft ?? null
+  const mayEdit = page !== null && page.mayWrite && !page.isPersonal && (!draft || draft.version.state === 'draft')
+  const mayAsk = mayEdit && draft !== null && draft.changes.length > 0
+  const isMain = older === null && !isKeyOpen
+  return (
+    <div className={STUDIO_PAGE} data-content-rules="" data-ready={page ? '' : undefined} data-saving={isSaving || undefined}>
+      <header className="flex min-w-0 flex-col items-start gap-3">
+        <ShellLink href={isMain ? studioPath(slug) : studioContentRulesPath(slug)} className={PROJECT_BACK}><ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t(isMain ? 'studio.project.back' : 'studio.contentRules.pageTitle')}</ShellLink>
+        <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3 sm:gap-6">
+          <div className="flex min-w-0 max-w-5xl flex-1 basis-96 flex-col gap-1">
+            <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('studio.contentRules.pageTitle')}</h1>
+            <p className={PAGE_DESCRIPTION}>{t('studio.contentRules.intro')}</p>
+          </div>
+          {page && isMain && (
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <Badge page={page} />
+              <ShellLink href={studioRulesTryPath(slug)} className={`${SECONDARY_BUTTON_CLASS} ${HEADER_ACTION}`} {...{ 'data-rules-to-try': '' }}>{t('studio.contentRules.try.pageTitle')}</ShellLink>
+              {mayAsk && <PrimaryButton onClick={() => { setSaid(null); setAsking(true) }} disabled={isSaving} className={HEADER_ACTION} data-rules-ask="">{t('studio.contentRules.ask.title', { number: draft.version.number })}</PrimaryButton>}
+              {draft?.version.state === 'asked' && page.mayNotReview === null && <PrimaryButton onClick={toReview} className={HEADER_ACTION} data-rules-to-review="">{t('studio.contentRules.review.decide', { number: draft.version.number })}</PrimaryButton>}
+            </div>
+          )}
+        </div>
+      </header>
+      <SaidHere>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-rules-done="">{said}</p>}</SaidHere>
+      {error !== null && <Problem error={error} onRetry={again} />}
+      {!page && error === null && <LoadingRows label={t('studio.contentRules.reading')} />}
+      {page && isKeyOpen && <Key client={client} orgId={orgId} onSay={setSaid} onChanged={again} />}
+      {page && older !== null && !isKeyOpen && <Older key={older} number={older} {...steps} page={page} />}
+      {page && isMain && (
+        <>
+          <Note page={page} slug={slug} />
+          <Refused error={notSaved} />
+          <Columns
+            side={(
+              <>
+                <Where number={page.newest?.version.number ?? null} runtimes={page.runtimes} now={serverNow()} orgSlug={slug} />
+                {draft && <DraftCard {...steps} page={page} isSaving={isSaving} />}
+                {page.newest && <Newest at={page.newest} orgId={orgId} mayLoad={page.mayWrite} />}
+                {page.newest && <Versions {...steps} page={page} open={draft ? null : page.newest.version.number} />}
+              </>
+            )}
+          >
+            <Rules rules={rules} edit={mayEdit ? { choose, save } : null} />
+          </Columns>
+          {isAsking && draft && <AskDialog {...steps} page={page} onClose={() => setAsking(false)} />}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** What holds now: who approved it and why, and its file for a Runtime without a connection. */
+function Newest({ at, orgId, mayLoad }: { at: StudioContentRulesAt; orgId: string; mayLoad: boolean }) {
+  const { t } = useTranslation()
+  const { number, asked, approved, signed } = at.version
+  return (
+    <section aria-label={t('studio.contentRules.versions.name', { number })} className="flex min-w-0 flex-col gap-2 px-1 text-label-sm text-secondary" data-rules-newest={number}>
+      <p dir="auto" className="wrap-anywhere">{t('studio.contentRules.newest.line', { number, name: nameOr(t, approved?.by ?? null), time: formatDateTime(signed!.at) })} {asked?.words && t('studio.contentRules.newest.why', { words: asked.words })}</p>
+      <DespiteLine version={at.version} />
+      {mayLoad && <p>{t('studio.contentRules.versions.fileAbout')} <FileLink orgId={orgId} version={at.version} /></p>}
+    </section>
+  )
+}
+
+/** An older version, to read, to take its file, and to go back to it. */
+function Older({ number, ...props }: StepProps & { number: number }) {
+  const { t } = useTranslation()
+  const { client, orgId, orgSlug, page } = props
+  const read = useCallback((signal: AbortSignal) => client.call('studio.contentRules.version', { params: { orgId, number } }, { signal }), [client, orgId, number])
+  const { value: at, error, again } = useKept(read)
+  const [isOpen, setOpen] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const isThere = at !== null
+  useEffect(() => {
+    if (isThere) heading.current?.focus()
+  }, [isThere])
+  if (!at) return error === null ? <LoadingRows label={t('studio.contentRules.reading')} /> : <Problem error={error} onRetry={again} />
+  const { approved, asked, signed, state } = at.version
+  return (
+    <>
+      <section aria-labelledby="rules-older" className="flex min-w-0 flex-col items-start gap-2 rounded-xl border border-border bg-raised p-4 shadow-lift-1 sm:p-5" data-rules-older={number}>
+        <h2 id="rules-older" ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.contentRules.versions.name', { number })}</h2>
+        {state === 'signed' && <p dir="auto" className="text-label-sm wrap-anywhere">{t('studio.contentRules.versions.line', { name: nameOr(t, approved?.by ?? null), time: formatDateTime(signed!.at) })} {asked?.words && t('studio.contentRules.newest.why', { words: asked.words })}</p>}
+        <DespiteLine version={at.version} />
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <GoBack {...props} to={number} onDone={(next, words) => { navigateShell(studioContentRulesPath(orgSlug)); props.onDone(next, words) }} />
+          <SecondaryButton onClick={() => setOpen(true)} className={SMALL_BUTTON} data-rules-difference="">{t('studio.contentRules.draft.difference')}</SecondaryButton>
+          {page.mayWrite && <FileLink orgId={orgId} version={at.version} />}
+        </div>
+      </section>
+      <Columns side={page.newest && <Versions {...props} open={number} />}>
+        <Rules rules={rulesOf(at)} edit={null} />
+      </Columns>
+      {isOpen && <DifferenceDialog at={at} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+function Key({ client, orgId, onSay, onChanged }: { client: StudioClient; orgId: string; onSay(words: string): void; onChanged(): void }) {
+  const { t } = useTranslation()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const read = useCallback((signal: AbortSignal) => client.call('studio.signing.get', { params: { orgId } }, { signal }), [client, orgId])
+  const { value, error, again } = useKept(read)
+  if (!value) return error === null ? <LoadingRows label={t('studio.releases.key.reading')} /> : <Problem error={error} onRetry={again} />
+  return <Keys client={client} params={{ orgId }} heading={heading} signing={value} about={t('studio.contentRules.key.about')} isKeyOnly onSay={onSay} onChanged={() => { again(); onChanged() }} />
+}
+
+function ContentRules({ client }: { client: StudioClient }) {
+  const org = useCurrentOrg()
+  const query = new URLSearchParams(useShellSearch())
+  const written = query.get('version')
+  const older = written !== null && /^[1-9]\d{0,9}$/.test(written) ? Number(written) : null
+  const of = useRules(client, org.orgId)
+  const switchedOff = of.error !== null && studioProblem(of.error).switchedOff === true
+  useEffect(() => {
+    if (switchedOff) void flagsStore.load(org.orgId)
+  }, [switchedOff, org.orgId])
+  if (switchedOff) return <FeatureDisabledPage flag="studio.gaps.saf" />
+  return <ContentRulesView of={of} client={client} orgId={org.orgId} slug={org.slug} older={older} isKeyOpen={query.get('page') === 'key'} />
+}
+
+/** Another organisation starts anew: nothing of the one before shows. */
+export default function ContentRulesPage({ client = platform }: { client?: StudioClient }) {
+  return <ContentRules key={useCurrentOrg().orgId} client={client} />
+}

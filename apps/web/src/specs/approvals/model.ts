@@ -9,7 +9,7 @@ import { ruleOfPhase } from '@nexgile/spec-model/approval-steps'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { formatList } from '../../format'
 import { codeOf, detailNumber, detailsOf, detailString, detailStrings, reasonOf } from '../../shell/errors'
-import { phaseOf, phaseWords } from '../phase'
+import { documentFileName, phaseOf, phaseWords, type DocumentName } from '../phase'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /**
@@ -86,6 +86,8 @@ export interface NameWords {
   guest(name: string, domain: string): string
   /** "Dana for Kim": a deputy, and whom they stood in for. */
   deputy(name: string, person: string): string
+  /** What a document is called; without it, its file. */
+  document?: DocumentName
 }
 
 /**
@@ -143,6 +145,7 @@ function actionsOf(status: SpecPhaseStatus, approvals: SpecApprovals): StepActio
 /** The workflow bar's steps; none for a Quick spec. `userId`: who looks, for their own approval of an earlier text. */
 export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: string): StepView[] {
   if (!approvals.gated) return []
+  const documentName = words.document ?? documentFileName
   return approvals.phases.map((status, index) => {
     const reviewers = [...new Set(stillAsked(status).map((person) => approverName(person, words)))]
     const steps = status.state === 'current' ? (status.steps ?? []) : []
@@ -153,7 +156,7 @@ export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: str
     const turn = steps.some((s) => s.mayApprove) || status.approvedByMe ? -Infinity : Math.min(...steps.filter((s) => s.mine && s.state === 'waiting').map((s) => s.order))
     return {
       phase: status.phase,
-      file: SPEC_DOC_FILE_NAMES[status.phase],
+      file: documentName(status.phase),
       number: index + 1,
       state: stepState(status),
       documentId: status.documentId,
@@ -224,10 +227,10 @@ export function isMyTurn(approvals: Pick<SpecApprovals, 'phases'>, step: StepVie
 }
 
 /** The bar's status line: Quick, the file waiting for approval, or every phase approved. */
-export function statusWords(approvals: SpecApprovals): Words {
+export function statusWords(approvals: SpecApprovals, documentName: DocumentName = documentFileName): Words {
   if (!approvals.gated) return { key: 'specs.approvals.bar.noGates' }
   if (!approvals.currentPhase) return { key: 'specs.approvals.bar.allApproved' }
-  const file = SPEC_DOC_FILE_NAMES[approvals.currentPhase]
+  const file = documentName(approvals.currentPhase)
   const current = approvals.phases.find((p) => p.phase === approvals.currentPhase)
   return { key: current && unwritten(current) ? 'specs.approvals.bar.starter' : 'specs.approvals.bar.waiting', values: { file } }
 }
@@ -237,11 +240,11 @@ export function statusWords(approvals: SpecApprovals): Words {
  * approval. Null while the approvals are read, so that the line never says one and then the other. Without them (they
  * could not be read, or nothing is left to approve) the spec's own words.
  */
-export function headerPhaseWords(spec: Pick<Spec, 'workflow'>, approvals: { status: 'loading' | 'error' } | { status: 'ready'; value: SpecApprovals } | null): Words | null {
-  if (approvals?.status === 'ready' && approvals.value.gated) return statusWords(approvals.value)
+export function headerPhaseWords(spec: Pick<Spec, 'workflow'>, approvals: { status: 'loading' | 'error' } | { status: 'ready'; value: SpecApprovals } | null, documentName: DocumentName = documentFileName): Words | null {
+  if (approvals?.status === 'ready' && approvals.value.gated) return statusWords(approvals.value, documentName)
   const phase = phaseOf(spec)
   const reading = !approvals || approvals.status === 'loading'
-  return reading && phase !== 'noGates' && phase !== 'allApproved' ? null : phaseWords(spec)
+  return reading && phase !== 'noGates' && phase !== 'allApproved' ? null : phaseWords(spec, documentName)
 }
 
 /**
@@ -358,7 +361,7 @@ function reasonGiven(r: SpecPhaseReopen): string | null {
 
 /** The Approvals panel's history, newest first: approvals, their withdrawals, reopens and review requests. */
 export function historyOf(approvals: SpecApprovals, words: NameWords, limit = 200): HistoryEntry[] {
-  const { someone } = words
+  const { someone, document: documentName = documentFileName } = words
   const out: HistoryEntry[] = []
   const names = new Map<string, string>()
   for (const { standingInFor, ...a } of approvals.history.approvals) {
@@ -367,7 +370,7 @@ export function historyOf(approvals: SpecApprovals, words: NameWords, limit = 20
   }
   for (const r of approvals.history.reopens) if (r.reopenedBy && r.reopenedByName) names.set(r.reopenedBy, r.reopenedByName)
   for (const a of approvals.history.approvals) {
-    const file = SPEC_DOC_FILE_NAMES[a.phase]
+    const file = documentName(a.phase)
     const actor = approverName(a, words)
     out.push({ id: `a:${a.id}`, kind: a.step ? 'approvedInStep' : 'approved', at: a.createdAt, phase: a.phase, file, actor, text: a.note, source: a.source, also: [], ...(a.step ? { step: a.step.name } : {}), ...(a.contracts?.length ? { contracts: a.contracts } : {}), ...(a.signature ? { signature: a.signature } : {}), ...(a.impact ? { impact: { approvalId: a.id, ...a.impact } } : {}) })
     if (a.withdrawnAt) {
@@ -385,17 +388,17 @@ export function historyOf(approvals: SpecApprovals, words: NameWords, limit = 20
       kind: r.cause === 'suggestion' ? 'reopenedBySuggestion' : 'reopened',
       at: r.createdAt,
       phase: r.phase,
-      file: SPEC_DOC_FILE_NAMES[r.phase],
+      file: documentName(r.phase),
       actor: approverName({ displayName: r.reopenedByName, standingInFor: r.standingInFor }, words),
       text: reasonGiven(r),
       source: r.source,
-      also: r.phases.map((p) => SPEC_DOC_FILE_NAMES[p]),
+      also: r.phases.map((p) => documentName(p)),
       ...(r.changeRequest ? { changeRequest: r.changeRequest } : {}),
       ...(r.urgentFix ? { urgentFix: r.urgentFix } : {}),
     })
   }
   for (const s of approvals.history.sendBacks ?? []) {
-    out.push({ id: `s:${s.id}`, kind: 'sentBack', at: s.createdAt, phase: s.phase, file: SPEC_DOC_FILE_NAMES[s.phase], actor: approverName({ displayName: s.sentByName, guest: s.guest, standingInFor: s.standingInFor }, words), text: null, source: s.source, also: [], step: s.stepName ?? '' })
+    out.push({ id: `s:${s.id}`, kind: 'sentBack', at: s.createdAt, phase: s.phase, file: documentName(s.phase), actor: approverName({ displayName: s.sentByName, guest: s.guest, standingInFor: s.standingInFor }, words), text: null, source: s.source, also: [], step: s.stepName ?? '' })
   }
   for (const q of approvals.history.reviewRequests) {
     out.push({
@@ -403,7 +406,7 @@ export function historyOf(approvals: SpecApprovals, words: NameWords, limit = 20
       kind: 'requested',
       at: q.createdAt,
       phase: q.phase,
-      file: SPEC_DOC_FILE_NAMES[q.phase],
+      file: documentName(q.phase),
       actor: nameOf(q.requestedByName, someone),
       text: null,
       source: 'person',

@@ -166,16 +166,24 @@ export async function placesOfReceipts(tx: AreaTx, runId: string, receipts: read
   const runs = await runsThatRead(tx, runId, receipts)
   return all(
     await sqlOf(tx)<ReceiptPlace>`
-      select receipt, run_id as "runId", request_key as "requestKey", number as done, asked
+      select receipt, run_id as "runId", request_key as "requestKey", case type when 'code.kept' then ended else number end as done, asked
       from (
         select run_id, number, at, type, details->>'receipt' as receipt, details->>'requestKey' as request_key,
-          max(number) filter (where type = 'action.asked') over (partition by run_id, details->>'requestKey' order by number) as asked
+          max(number) filter (where type in ('action.asked', 'code.asked')) over w as asked, max(number) filter (where type = 'code.ended') over w as ended
         from run_events
-        where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))) and type in ('action.asked', 'action.done')
+        where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))) and type in ('action.asked', 'action.done', 'code.asked', 'code.ended', 'code.kept')
+        window w as (partition by run_id, details->>'requestKey' order by number)
       ) one
-      where type = 'action.done' and jsonb_exists((select ${namesOf(receipts)}::text::jsonb), receipt)
+      where type in ('action.done', 'code.kept') and jsonb_exists((select ${namesOf(receipts)}::text::jsonb), receipt)
       order by at, run_id, number`,
   )
+}
+
+/** The last query with which this request asked a database. Null: it asked none. */
+export async function placeOfQuery(tx: AreaTx, { runId, requestKey }: Pick<ReceiptPlace, 'runId' | 'requestKey'>): Promise<number | null> {
+  const row = one(await sqlOf(tx)<{ number: number | null }>`
+    select max(number) as number from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'database.asked' and details->>'requestKey' = ${requestKey}`)
+  return row?.number ?? null
 }
 
 /** The steps that decided by a rule, used a memory or ran a program, are over, and rest on none of these observations. One that has failed does not say on what it rests, so it is none of them. */
@@ -183,7 +191,7 @@ export async function rulesWithout(tx: AreaTx, runId: string, observationIds: re
   const rows = await sqlOf(tx)<{ step: string }>`
     select r.details->>'step' as step
     from run_events r join run_events f on f.area_id = r.area_id and f.run_id = r.run_id and f.type = 'step.finished' and f.details->>'step' = r.details->>'step'
-    where r.area_id = ${tx.area} and r.run_id = ${runId} and r.type in ('rule.decided', 'memory.used', 'code.asked')
+    where r.area_id = ${tx.area} and r.run_id = ${runId} and r.type in ('rule.decided', 'answer.scored', 'memory.used', 'memory.proposed', 'code.asked')
     group by r.details->>'step'
     having not bool_or(f.details->>'result' = 'failed' or case when f.details->'observationIds' is not null then exists (
       select from jsonb_array_elements_text(f.details->'observationIds') one where jsonb_exists((select ${namesOf(observationIds)}::text::jsonb), one)) else false end)`
@@ -261,16 +269,15 @@ export async function askedAfter(tx: AreaTx, runId: string, receipts: readonly s
  * What in this run rests on these reads alone. `steps`: they are over, and whatever they have read is one of `own`. `before`: the number of the
  * first event that brings something which is no read (`reads` are all of the run), such as the answer of an action or of anybody but `person`, or what an agent remembers or a workflow has kept from other cases. A
  * step says on which reads it rests, and does not name those others: the kinds of steps below bring what a system, a person, an event, a function
- * or another run has answered. Null: there is none.
+ * or another run has answered. Null: there is none. `foreign`: that of the first read which is none of `own`. A program of an agent can use whatever
+ * was there before it, so what it has given is one of `own` when it ended before both, and before `until`.
  */
-export async function restingOn(tx: AreaTx, runId: string, { own, reads, person }: { own: readonly string[]; reads: readonly string[]; person: string }): Promise<{ steps: Set<string>; before: number | null }> {
-  const row = one(await sqlOf(tx)<{ steps: string; before: number | null }>`
+export async function restingOn(tx: AreaTx, runId: string, { own, reads, person, until = Infinity }: { own: readonly string[]; reads: readonly string[]; person: string; until?: number }): Promise<{ steps: Set<string>; before: number | null; foreign: number | null }> {
+  const { before, foreign, programs } = one(await sqlOf(tx)<{ before: number | null; foreign: number | null; programs: string }>`
     select
-      (select coalesce(jsonb_agg(step), '[]') from (
-        select details->>'step' as step from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'step.finished'
-        group by 1 having bool_and(case when details->'observationIds' is not null then not exists (
-          select from jsonb_array_elements_text(details->'observationIds') one where not jsonb_exists((select ${namesOf(own)}::text::jsonb), one)) end)
-      ) theirs)::text as steps,
+      (select coalesce(jsonb_agg(jsonb_build_array(number, details->>'receipt')), '[]') from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'code.kept')::text as programs,
+      (select min(number) from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'action.done'
+        and jsonb_exists((select ${namesOf(reads)}::text::jsonb), details->>'receipt') and not jsonb_exists((select ${namesOf(own)}::text::jsonb), details->>'receipt')) as foreign,
       (select min(e.number) from run_events e where e.area_id = ${tx.area} and e.run_id = ${runId} and (
         e.type in ('approval.said', 'approval.decided', 'action.looked_for')
         or (e.type = 'memory.used' and (e.details->>'does' = 'recall' or e.details->>'refused' = 'changed') and e.details->'entries' <> '[]'::jsonb)
@@ -281,7 +288,14 @@ export async function restingOn(tx: AreaTx, runId: string, { own, reads, person 
         or (e.type = 'step.finished' and e.details->>'step' in (select details->>'step' from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'step.started'
           and details->>'kind' in ('action', 'ask', 'wait', 'code', 'remember', 'workflow')))
       )) as before`)!
-  return { steps: new Set(JSON.parse(row.steps) as string[]), before: row.before }
+  const most = Math.min(before ?? Infinity, foreign ?? Infinity, until)
+  const ownPrograms = (JSON.parse(programs) as Array<[number, string]>).flatMap(([number, receipt]) => (number < most ? [receipt] : []))
+  const steps = all(await sqlOf(tx)<{ step: string }>`
+    select details->>'step' as step from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'step.finished'
+    group by 1 having bool_and(case when details->'observationIds' is not null then not exists (
+      select from jsonb_array_elements_text(details->'observationIds') one
+        where not jsonb_exists((select ${namesOf(own)}::text::jsonb), one) and not jsonb_exists((select ${namesOf(ownPrograms)}::text::jsonb), split_part(one, '~', 1))) end)`)
+  return { steps: new Set(steps.map(({ step }) => step)), before, foreign }
 }
 
 /** The numbers of the events in which a person looked for this attempt and could not tell. */
@@ -337,6 +351,17 @@ export async function listRunEvents(tx: AreaTx, runId: string, page: { after?: n
     select number, key, at, type, v, actor_kind, actor_id, actor_called_by, actor_key, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
     from run_events where area_id = ${tx.area} and run_id = ${runId} and number > ${page.after ?? 0} order by number limit ${pageSize(page.limit, 1000, 200)}`
   return rows.map((row) => toEvent(runId, row))
+}
+
+/** The events of these types of this run and of those that belong together with it, and the runs with which all of them began. */
+export async function listEventsOfFamily(tx: AreaTx, runId: string, types: readonly string[]): Promise<{ events: Array<RunEventRow & { runId: string; caseId: string }>; firstRunIds: string[] }> {
+  const firstRuns = await sqlOf(tx)<{ id: string }>`with recursive ${runFamily(tx, runId)} select id from first order by id`
+  const rows = await sqlOf(tx)<RawRunEvent & { run_id: string; case_id: string }>`
+    with recursive ${runFamily(tx, runId)}
+    select e.run_id, r.case_id, number, key, at, type, v, actor_kind, actor_id, actor_called_by, actor_key, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
+    from run_events e join family f on e.run_id = f.id join runs r on r.area_id = e.area_id and r.id = e.run_id
+    where e.area_id = ${tx.area} and type in (select jsonb_array_elements_text(${JSON.stringify(types)}::text::jsonb)) order by at, e.run_id, number`
+  return { events: rows.map((row) => ({ ...toEvent(row.run_id, row), runId: row.run_id, caseId: row.case_id })), firstRunIds: firstRuns.map(({ id }) => id) }
 }
 
 /** The events of a run with these numbers, in their order. As many reads of one event each sort the rest of the run every time, until PostgreSQL has counted its rows. */
@@ -450,13 +475,27 @@ export async function listAreaEvents(tx: AreaTx, page: { before?: number; types?
   return rows.map(toAreaEvent)
 }
 
-/** What people did to the account and the secret of a connection, the newest first. */
-export async function listConnectionEvents(tx: AreaTx, connection: string, page: { before?: number | null; limit?: number } = {}): Promise<AreaEventRow[]> {
-  const rows = await sqlOf(tx)<RawAreaEvent>`
-    select number, at, type, v, actor_kind, actor_id, details::text as details, previous_digest, digest from area_events
-    where area_id = ${tx.area} and details ? 'connection' and details ->> 'connection' = ${connection} and type like 'connection.%' and number < ${page.before ?? 2_147_483_647}
-    order by number desc limit ${pageSize(page.limit, 200)}`
-  return rows.map(toAreaEvent)
+export interface ConnectionEventRow extends AreaEventRow {
+  /** Of a change of its settings: what they were before and what they are since then. Null: a page says nothing about it. */
+  settings: { before: Json; after: Json } | null
+}
+
+/** What people did to a connection, its account and its secret, the newest first. */
+export async function listConnectionEvents(tx: AreaTx, connection: string, page: { before?: number | null; limit?: number } = {}): Promise<ConnectionEventRow[]> {
+  const [before, limit] = [page.before ?? 2_147_483_647, pageSize(page.limit, 200)]
+  const rows = await sqlOf(tx)<RawAreaEvent & { value_before: string | null; value_after: string | null }>`
+    with found as (
+      (select * from area_events where area_id = ${tx.area} and details ? 'connection' and details ->> 'connection' = ${connection} and type like 'connection.%' and number < ${before} order by number desc limit ${limit})
+      union all
+      (select * from area_events where area_id = ${tx.area} and type = 'setting.changed' and details ->> 'name' = ${`connections.${connection}`} and number < ${before} order by number desc limit ${limit})
+    )
+    select e.number, e.at, e.type, e.v, e.actor_kind, e.actor_id, e.details::text as details, e.previous_digest, e.digest, was.value::text as value_before, is_now.value::text as value_after
+    from found e
+      left join area_settings is_now on e.type = 'setting.changed' and is_now.area_id = e.area_id and is_now.number = (e.details ->> 'number')::int
+      left join area_settings was on was.area_id = is_now.area_id and was.number = is_now.replaces
+    order by e.number desc limit ${limit}`
+  const read = (text: string | null): Json => (text === null ? null : (JSON.parse(text) as Json))
+  return rows.map((row) => ({ ...toAreaEvent(row), settings: row.type === 'setting.changed' ? { before: read(row.value_before), after: read(row.value_after) } : null }))
 }
 
 /** The oldest first, those after the number `after`: for a check and for an export. */

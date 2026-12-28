@@ -3,8 +3,12 @@
  * sign-in and within which limits, is the business of the Runtime.
  */
 import { isObject, type Json, type JsonObject } from '../json.ts'
-import type { ActionDescription, AppRequest } from '../schema/index.ts'
+import { type ActionDescription, type AppDescription, type AppRequest, type BodyForm, isFilePart } from '../schema/index.ts'
 import { BadInput, filled, filledLine, type CallValues } from './fill.ts'
+
+/** What is sent when files are in it. They stand here with their numbers: only the Runtime has their bytes, and says their types. */
+export type BodyWithFiles = { file: string } | { form: FormPart[] }
+export type FormPart = { name: string; text: string } | { name: string; file: string }
 
 export interface MadeRequest {
   method: string
@@ -15,7 +19,7 @@ export interface MadeRequest {
   query: Array<[string, string]>
   headers: Record<string, string>
   /** As it goes over the line. Null: nothing is sent. */
-  body: string | null
+  body: string | BodyWithFiles | null
 }
 
 /** The words of ours become the signs of the system. */
@@ -27,9 +31,10 @@ export function withCodes(codes: ActionDescription['codes'], input: JsonObject):
   }))
 }
 
-/** Throws `BadInput` when the input does not make a request. `more`: names behind "?" or in the body that ask for a page. */
-export function requestOf(request: AppRequest, values: CallValues, more: PageAsk = {}): MadeRequest {
-  const { method, at = 'api', path, query = {}, headers = {}, body, as = 'json' } = request
+/** Throws `BadInput` when the input does not make a request. `app`: what the system wants in every request. `more`: names behind "?" or in the body that ask for a page. */
+export function requestOf({ headers: always }: Pick<AppDescription, 'headers'>, request: AppRequest, values: CallValues, more: PageAsk = {}): MadeRequest {
+  const { method, at = 'api', path, query = {}, headers_else = {}, body, as = 'json' } = request
+  const headers = { ...always, ...request.headers }
   const asked = { ...(filled(query, values) as JsonObject | undefined), ...more.query }
   const made = body === undefined && more.body === undefined ? undefined : withPage(filled(body ?? {}, values), more.body)
   const written = made === undefined ? null : bodyOf(made, as)
@@ -40,9 +45,9 @@ export function requestOf(request: AppRequest, values: CallValues, more: PageAsk
     query: Object.entries(asked).flatMap(([name, value]) => pairsOf(name, value)),
     headers: {
       accept: 'application/json',
-      ...(written !== null && { 'content-type': TYPES[as] }),
+      ...(typeof written === 'string' && as !== 'file' && as !== 'multipart' && { 'content-type': TYPES[as] }),
       ...Object.fromEntries(Object.entries(headers).flatMap(([name, value]) => {
-        const said = filled(value, values)
+        const said = filled(value, values) ?? (Object.hasOwn(headers_else, name) ? headers_else[name] : undefined)
         return said === undefined ? [] : [[name.toLowerCase(), String(said)]]
       })),
     },
@@ -56,16 +61,34 @@ export interface PageAsk {
   body?: Record<string, Json>
 }
 
-const withPage = (body: Json | undefined, page: Record<string, Json> | undefined): Json | undefined => (page === undefined ? body : { ...(isObject(body) ? body : {}), ...page })
+/** A point in a name leads inside: "pagination.per_page" is the field "per_page" of "pagination". */
+export function withPage(body: Json | undefined, page: Record<string, Json> = {}): Json | undefined {
+  if (Object.keys(page).length === 0) return body
+  const put = (place: Json | undefined, [name, ...inner]: string[], value: Json): JsonObject => {
+    const there = isObject(place) ? place : {}
+    return { ...there, [name!]: inner.length === 0 ? value : put(Object.hasOwn(there, name!) ? there[name!] : undefined, inner, value) }
+  }
+  return Object.entries(page).reduce<Json | undefined>((made, [name, value]) => put(made, name.split('.'), value), body)
+}
 
 const TYPES = { json: 'application/json', form: 'application/x-www-form-urlencoded', form_with_json: 'application/x-www-form-urlencoded', text: 'text/plain; charset=utf-8' } as const
 
-function bodyOf(value: Json, as: keyof typeof TYPES): string {
+function bodyOf(value: Json, as: BodyForm): string | BodyWithFiles {
   if (as === 'json') return JSON.stringify(value)
   if (as === 'text') return String(value)
+  if (as === 'file') return { file: String(value) }
   const fields = Object.entries(value as JsonObject)
+  if (as === 'multipart') return { form: fields.flatMap(([name, one]) => partsOf(name, one)) }
   const pairs = as === 'form' ? fields.flatMap(([name, one]) => bracketsOf(name, one)) : fields.flatMap(([name, one]): Array<[string, string]> => (one === null ? [] : [[name, typeof one === 'object' ? JSON.stringify(one) : String(one)]]))
   return new URLSearchParams(pairs).toString()
+}
+
+/** Several files, or several values, are the same name several times. */
+function partsOf(name: string, value: Json): FormPart[] {
+  if (value === null) return []
+  if (isFilePart(value)) return (Array.isArray(value.file) ? value.file : [value.file]).map((file) => ({ name, file: String(file) }))
+  if (Array.isArray(value)) return value.flatMap((one) => partsOf(name, one))
+  return [{ name, text: typeof value === 'object' ? JSON.stringify(value) : String(value) }]
 }
 
 /** `address[city]=Cologne&items[0][price]=p1` */

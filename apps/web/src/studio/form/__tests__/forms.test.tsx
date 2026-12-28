@@ -38,7 +38,8 @@ test.each(['refund', 'credit', 'everything', 'offer', 'bulk-order'] as const)('t
         expect({ where, control, named: labels.has(id) || / aria-label(ledby)?="[^"]+"/.test(control) }).toMatchObject({ named: true })
       }
       for (const [, id] of html.matchAll(/aria-(?:labelledby|describedby)="([^"]*)"/g)) for (const one of id!.split(' ')) expect({ where, one, there: ids.includes(one) }).toMatchObject({ there: true })
-      expect([where, /studio\.form\.[a-z]|\{\{/i.exec(html)?.[0]]).toEqual([where, undefined])
+      // a text that somebody wrote can hold {{places}} itself, and what the format says about one shows how it looks
+      expect([where, /studio\.form\.[a-z]|\{\{/i.exec(html.replace(/(<textarea\b[^>]*>)[^<]*|\bvalue="[^"]*"/g, '$1').replaceAll('{{invoice.number}}', ''))?.[0]]).toEqual([where, undefined])
     }
     expect(places.length).toBeGreaterThan(name === 'bulk-order' ? 4 : 15)
     expect(said).toEqual([])
@@ -126,6 +127,15 @@ test('the rows of a file are offered as a result only where files are switched o
     /<option value="rows_of"/.test(renderToStaticMarkup(<I18nextProvider i18n={i18n}><FieldForm field={formAt(files, flow, path)!} title="Results" files={files} file={flow} part="workflows" hasFiles={hasFiles} asksWay disabled={false} onSet={() => {}} /></I18nextProvider>))
   expect([true, false].map((isOn) => offers(isOn, example('orders'), 'workflows/price-order.yaml', ['steps', 2, 'results', 'all']))).toEqual([true, false])
   expect(offers(false, example('bulk-order'), 'workflows/take-order.yaml', ['steps', 0, 'results', 'lines'])).toBe(true)
+})
+
+test('questions about tables are offered as a way to read only where they are switched on, and what a file has already stays', () => {
+  const chosen = (hasQuestions: boolean, file: string) => {
+    const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><FieldForm field={formAt(example('everything'), file, ['call'])!} title="Call" files={example('everything')} file={file} part="reads" hasQuestions={hasQuestions} asksWay disabled={false} onSet={() => {}} /></I18nextProvider>)
+    return /<option value="question"( selected)?/.exec(html)?.[0] ?? null
+  }
+  expect([true, false].map((isOn) => chosen(isOn, 'ontology/reads/by-table.yaml'))).toEqual(['<option value="question"', null])
+  expect(chosen(false, 'ontology/reads/by-question.yaml')).toStartWith('<option value="question"')
 })
 
 test('what comes with the ready connections is offered only where they are switched on, and what a file has already stays', () => {

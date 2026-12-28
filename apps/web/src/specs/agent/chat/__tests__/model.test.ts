@@ -72,6 +72,11 @@ describe('an answer that did not end done', () => {
     expect(applyProblem(err('tree_invalid', 409, { reason: 'cycle' }))).toEqual({ key: 'specs.agent.chat.errors.treeInvalid' })
     expect(applyProblem(err('tree_invalid', 409, { reason: 'too_deep', max: 5 }))).toEqual({ key: 'specs.agent.chat.errors.treeInvalid' })
     expect(en('specs.agent.chat.errors.treeInvalid')).toContain('Nothing was moved.')
+    // KNW-2: what only some people may open, and what a connected system keeps
+    for (const [reason, key] of [['would_open', 'moveOpens'], ['connected', 'moveConnected']]) {
+      expect(applyProblem(err('conflict', 409, { reason }))).toEqual({ key: `specs.agent.chat.errors.${key}` })
+      expect(en(`specs.agent.chat.errors.${key}`)).toContain('othing was moved')
+    }
     expect(applyProblem(err('name_taken', 409))).toEqual({ key: 'specs.agent.chat.errors.nameTaken' })
     // a system design of a name in use is refused by its file in the repository (it read "Something went wrong")
     expect(applyProblem(err('export_path_taken', 409, { path: '.nexgile/steering/design-carts.md' }))).toEqual({ key: 'specs.agent.chat.errors.nameTaken' })

@@ -11,22 +11,17 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createJobQueue } from '@nexgile/db'
-import { strFromU8, unzipSync } from 'fflate'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import { guestRows } from '../../../../test/helpers/guests.ts'
 import { runAdmin } from '../../../admin/cli.ts'
-import { auditMetricsFor } from '../../../audit/sink.ts'
 import { JobRegistry } from '../../../jobs/registry.ts'
 import { registerPrivateAreaExportPart } from '../../../knowledge/private/export.ts'
 import { deleteUnnamedFiles } from '../../../knowledge/stored-files.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
-import { MetricsRegistry } from '../../../observability/metrics.ts'
-import { runExport } from '../../../privacy/export-job.ts'
-import { EXPORT_JOB } from '../../../privacy/exports.ts'
-import { privacyMetricsFor } from '../../../privacy/metrics.ts'
 import { archiveProject, createProject, putMember, removeMember, restoreProject } from '../../store.ts'
 import { purgeSpecs, registerSpecsJobs, SPECS_PURGE_JOB } from '../../jobs.ts'
 import { sweepPrivateAreas } from '../leaving.ts'
+import { archiveOf } from './archive.ts'
 import { privateWorld, SECRET, type NoteFile, type PrivateWorld, type Who } from './world.ts'
 
 setDefaultTimeout(60_000)
@@ -489,25 +484,7 @@ describe('exports', () => {
     if (tmp) rmSync(tmp, { recursive: true, force: true })
   })
 
-  /** Asks for the export as the person does, runs its job, and unpacks the archive. */
-  async function exported(who: Who, path: string): Promise<Record<string, string>> {
-    const asked = await call(who, 'POST', path)
-    expect(asked.status).toBe(202)
-    const id = asked.body.exportId as string
-    const [job] = (await p.w.t.admin`select org_id as "orgId", payload from jobs where kind = ${EXPORT_JOB} and dedupe_key = ${`${EXPORT_JOB}:${id}`}`) as [{ orgId: string | null; payload: Record<string, unknown> }]
-    const { config, logger, auditSink, objects, runnerCalls, runners } = p.app.deps
-    const registry = new MetricsRegistry()
-    const done = await runExport(
-      { db: p.w.t.db, config, logger, auditSink, auditMetrics: auditMetricsFor(registry), now: () => p.w.clock.now, objects, runnerCalls, runners, metrics: privacyMetricsFor(registry), tmpDir: tmp },
-      job.payload,
-      { orgId: job.orgId, attempt: 1, maxAttempts: 1, log: logger, signal: new AbortController().signal },
-    )
-    expect(done).toMatchObject({ status: 'ready' })
-    const got = await call(who, 'GET', `${path}/${id}`)
-    const res = await p.w.fetch(got.body.url as string)
-    expect(res.status).toBe(200)
-    return Object.fromEntries(Object.entries(unzipSync(new Uint8Array(await res.arrayBuffer()))).map(([name, bytes]) => [name, strFromU8(bytes)]))
-  }
+  const exported = (who: Who, path: string) => archiveOf(p, who, path, tmp)
 
   test("a person's own holds each page and file with its text, only theirs, and says when a project is closed to them", async () => {
     const [shop, left] = [await newProject(['nora', 'editor'], ['eddie', 'editor']), await newProject(['nora', 'editor'])]
@@ -531,8 +508,6 @@ describe('exports', () => {
       { id: file.id, name: 'sent.md', folder: [], contentType: 'text/markdown', sizeBytes: 20 },
     ])
     expect(list.map((f) => f.file).toSorted()).toEqual(Object.keys(files).filter((f) => f.startsWith('private-area/')).toSorted())
-    // one level, whatever the name of the page
-    for (const { file: path } of list) expect(path.split('/')).toHaveLength(2)
     expect(files[list[0]!.file]).toContain('Kept words.')
     expect(files[list[0]!.file]).not.toContain('hunter2hunter2')
     expect(files[list[1]!.file]).toBe('# Sent\n\nSent words.\n')

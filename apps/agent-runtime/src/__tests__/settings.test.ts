@@ -63,13 +63,23 @@ describe('settings without a mistake', () => {
       listen: { host: '127.0.0.1', port: 0 },
       database: { url: ENV.DB_URL, ownerUrl: ENV.DB_OWNER_URL, connections: 10 },
       objects: { kind: 'folder', folder: join(folder, 'objects') },
-      signIn: { issuer: 'https://sign-in.example.com', clientId: 'agents', clientSecret: 'hidden-word', scopes: ['openid', 'profile', 'email', 'offline_access'], groupsClaim: 'groups', trustAddresses: false, sessionHours: 12 },
+      signIn: { issuer: 'https://sign-in.example.com', clientId: 'agents', clientSecret: 'hidden-word', scopes: ['openid', 'profile', 'email', 'offline_access'], groupsClaim: 'groups', trustAddresses: false, sessionHours: 12, programs: null },
       mail: { kind: 'folder', folder: join(folder, 'mail') },
       studio: { address: 'https://studio.example.com', orders: ['releases'] },
     })
     expect(settings.encryptionKeys).toEqual({ current: 'key-1', keys: new Map([['key-1', Buffer.alloc(32, 7)]]), lost: [] })
     expect(settings.areas.map(({ id, roles }) => [id, Object.keys(roles)])).toEqual([['finance', ['administrator', 'approver', 'finance-lead']], ['sales', ['administrator']]])
     expect(settings.areas[0]!.roles.approver).toEqual({ groups: ['finance-leads'], people: [] })
+  })
+
+  test('programs can come with a token of the sign-in service when the settings say for whom it is made', () => {
+    const withPrograms = (text: string) => read(SOUND.replace('signIn:\n', `signIn:\n  programs: ${text}\n`)).signIn!.programs
+    expect(withPrograms('{ audience: "api://nexgile-agents" }')).toEqual({ audience: 'api://nexgile-agents', scopes: [] })
+    expect(withPrograms('{ audience: agents, scopes: ["api://nexgile-agents/.default"] }')).toEqual({ audience: 'agents', scopes: ['api://nexgile-agents/.default'] })
+    expect(withPrograms('null')).toBeNull()
+    expect(() => withPrograms('{ scopes: [ask] }')).toThrow('signIn.programs.audience')
+    expect(() => withPrograms('{ audience: agents, scopes: ["two words"] }')).toThrow('signIn.programs.scopes.0')
+    expect(() => withPrograms('{ audience: agents, secret: x }')).toThrow('signIn.programs')
   })
 
   test('a key that nobody has any more is named without its value', () => {
@@ -759,9 +769,9 @@ describe('the action workers of an area', () => {
         forTests: true,
         secret: null,
         test: true,
-        functionSecrets: [{ name: 'prices-table', field: 'table', place: { env: 'TAX_TABLE' } }, { name: 'prices-bank', field: 'bank', place: { file: './bank' } }],
+        moreSecrets: [{ name: 'prices-table', field: 'table', place: { env: 'TAX_TABLE' } }, { name: 'prices-bank', field: 'bank', place: { file: './bank' } }],
       },
-      { name: 'calendar', kind: 'worker', settings: { functions: {} }, forTests: false, secret: null, functionSecrets: [] },
+      { name: 'calendar', kind: 'worker', settings: { functions: {} }, forTests: false, secret: null, moreSecrets: [] },
       { name: 'ledger', kind: 'http', settings: { url: 'https://ledger.example.com', sign_in: 'bearer' }, forTests: false, secret: 'stored' },
     ])
   })
@@ -776,7 +786,7 @@ describe('the action workers of an area', () => {
 
   test('may keep a secret in the Runtime, where an administrator gives it', () => {
     const [prices] = read(withThem((text) => text.replace('{ env: TAX_TABLE }', 'stored'))).areas[0]!.connections
-    expect(prices!.functionSecrets).toEqual([{ name: 'prices-table', field: 'table', place: 'stored' }, { name: 'prices-bank', field: 'bank', place: { file: './bank' } }])
+    expect(prices!.moreSecrets).toEqual([{ name: 'prices-table', field: 'table', place: 'stored' }, { name: 'prices-bank', field: 'bank', place: { file: './bank' } }])
   })
 
   const field = 'areas.finance.connections'

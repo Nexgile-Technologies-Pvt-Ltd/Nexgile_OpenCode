@@ -24,8 +24,9 @@
  *   so a change that cannot be stored leaves the record `pending` and the document as it was (503 `unavailable`,
  *   which the panel shows as `specs.suggestions.errors.notApplied` with Retry).
  * - `decideSuggestions` (`POST …/suggestions/decide`): up to 500 of a document's pending suggestions, by ids, author or
- *   source (or, for EDT-1's chat changes, an Ask the agent chat), in one server change, all or none. A bulk accept leaves out a program's suggestion whose marked text is no
- *   longer the text it proposed (`skipped`, `changed_after_proposal`; it can be accepted on its own), those that write
+ *   source (or, for EDT-1's chat changes, an Ask the agent chat), in one server change, all or none. A bulk accept leaves
+ *   out a program's suggestion whose marked text is no longer the text it proposed (`skipped`, `changed_after_proposal`;
+ *   it can be accepted on its own), unless only the person who accepts wrote in the document since, those that write
  *   different words for the same text (`same_text`: a person takes one of them), and ones whose text is gone (`outdated`).
  * - #1345: accepting a suggestion takes the words of the others for the same text away with it, and these are `outdated`:
  *   they would stand beside the accepted ones. A replacement an Ask the agent chat makes for a text that its own pending
@@ -128,7 +129,8 @@ import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsVerb } 
 import { specsResolver } from './authz.ts'
 import { insertedAfter } from '../mcp/tools/quote-forms.ts'
 import { noteInAnsweredThread, reopenAnsweredThread, resolveAnsweredThread } from './comments.ts'
-import { applyServerChange, readLiveDocument, ServerChangeStoredError, type ServerChangeMutate, type ServerChangeSource } from './collab/index.ts'
+import { onlyChangedBy } from './collab/authors.ts'
+import { applyServerChange, readLiveDocument, ServerChangeStoredError, type ServerChangeMutate, type ServerChangeOptions, type ServerChangeSource } from './collab/index.ts'
 import { onDocumentMaterialized, offDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
 import { forgetUndone, keepDecision, keptDecisions, keptPlaces, wholePlaces, type KeptDecision, type KeptPlace } from './decision-undos.ts'
 import { documentLink, type DocumentLink } from './document-link.ts'
@@ -137,7 +139,7 @@ import { suggestionsDecided } from './old-system/queue.ts'
 import { carryTo } from './restricted/carry.ts'
 import { insertSources, placeSources, recordSourcesAdded, textWithAccepted, type CheckedSource, type InsertedSource, type SuggestedSources } from './requirement-sources.ts'
 import { activateSourcesInTx, dropSourcesInTx, sourcesWaitWith } from './source-rows.ts'
-import { keepReplaced, keepSources, restoreSourcesInTx, type UndoneSources } from './source-undo.ts'
+import { keepReplaced, keepSources, restoreSourcesInTx, sourcesCountWith, takeSourcesBackInTx, type UndoneSources } from './source-undo.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { sourceRefOf, type WordWritten } from './source-ref.ts'
 
@@ -361,9 +363,10 @@ export interface SuggestionsEnv {
   logger: Logger
   /**
    * OPS-16: whether a flag is on for the caller (`specs.agent_drafting` stops agents' suggestions; SYNC-4's
-   * `specs.suggestion_answers` stops suggestions that answer a comment thread, and the resolve when one is accepted).
+   * `specs.suggestion_answers` stops suggestions that answer a comment thread, and the resolve when one is accepted;
+   * TRC-1's `specs.requirement_sources`, without which the taken change of a finding names no source).
    */
-  flagEnabled?: (key: 'specs.agent_drafting' | 'specs.suggestion_answers', ctx: { orgId: string; userId: string }) => boolean
+  flagEnabled?: (key: 'specs.agent_drafting' | 'specs.suggestion_answers' | 'specs.requirement_sources', ctx: { orgId: string; userId: string }) => boolean
   /** SPC-02's `applyServerChange` and `readLiveDocument` (tests may pass others). */
   applyServerChange?: typeof applyServerChange
   readLiveDocument?: typeof readLiveDocument
@@ -471,9 +474,9 @@ function targetError(err: unknown): never {
  * One server change of a suggestion. A change that was stored but whose Markdown copy is not written yet happened (the
  * copy follows), so its record is written too: `copied` is false then.
  */
-async function change(env: SuggestionsEnv, orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate): Promise<{ copied: boolean }> {
+async function change(env: SuggestionsEnv, orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate, options?: ServerChangeOptions): Promise<{ copied: boolean }> {
   try {
-    await (env.applyServerChange ?? applyServerChange)(orgId, documentId, source, mutate)
+    await (env.applyServerChange ?? applyServerChange)(orgId, documentId, source, mutate, options)
     return { copied: true }
   } catch (err) {
     if (!(err instanceof ServerChangeStoredError)) throw err
@@ -1299,7 +1302,7 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
             texts.before = adapter.toMarkdown(doc, kind)
             texts.changed = Boolean(inDoc && changedAfterProposal(row, inDoc, adapter.read(doc, kind)))
           }
-          ;({ found, nested, overtaken, undo, places } = decideInDocument(doc, adapter, kind, [id], decision, { undoOf: sourced ? [] : undoableOf([row]), ...options }))
+          ;({ found, nested, overtaken, undo, places } = decideInDocument(doc, adapter, kind, [id], decision, { undoOf: undoableOf([row], sourced), ...options }))
           if (sourced && found) texts.after = adapter.toMarkdown(doc, kind)
         }))
       } catch (err) {
@@ -1465,6 +1468,37 @@ function changedAfterProposal(row: Pick<SuggestionRow, 'source' | 'afterSha256'>
   return sha256Hex(ownInsertedText(doc, inDoc)) !== row.afterSha256
 }
 
+/**
+ * Whether what stands in the changed ones of these suggestions is known to be this person's own: a bulk accept leaves a changed one out, because
+ * nobody read what somebody else typed in, and takes it when only the person who accepts wrote in the document since. Answers what has to run
+ * right before the change, when everything typed until then is stored; nothing when no suggestion was changed.
+ */
+async function ownChanges(
+  env: SuggestionsEnv,
+  tx: OrgTx,
+  actor: SuggestionActor,
+  orgId: string,
+  documentId: string,
+  pending: readonly SuggestionRow[],
+): Promise<{ own: boolean; before?: () => Promise<void> }> {
+  const out: { own: boolean; before?: () => Promise<void> } = { own: false }
+  if (actor.source !== 'person') return out
+  const changed = await (env.readLiveDocument ?? readLiveDocument)(orgId, documentId, ({ doc, adapter, kind }) => {
+    const read = adapter.read(doc, kind)
+    const marks = suggestionsIn(read)
+    return pending.filter((r) => {
+      const inDoc = marks.get(r.id)
+      return inDoc !== undefined && changedAfterProposal(r, inDoc, read)
+    })
+  })
+  if (!changed?.length) return out
+  const since = new Date(Math.min(...changed.map((r) => r.createdAt.getTime())))
+  out.before = async () => {
+    out.own = await onlyChangedBy(tx, { documentId, since, userId: actor.userId })
+  }
+  return out
+}
+
 /** The text of a pending suggestion before and after a decision on another one inside it. */
 interface Nested {
   id: string
@@ -1542,8 +1576,11 @@ async function keepDecided(tx: OrgTx, actor: SuggestionActor, projectId: string,
 type StoredUndo = StoredUndoPlace & Pick<SpecAnchor, 'start' | 'end'>
 type Undos = Map<string, StoredUndo[]>
 
-/** Suggestions of one decision that can be undone later: those that settle a comment. A person takes the offers of 50 at once. */
-const undoableOf = (rows: readonly SuggestionRow[]): string[] => rows.flatMap((r) => (r.answersThreadId ? [r.id] : [])).slice(0, OFFERS_AT_ONCE)
+/**
+ * Suggestions of one decision that can be undone later: those that settle a comment. With sources (`sourced`) only what a finding
+ * offered, whose source is the file that it names (`takeSourcesBackInTx`). A person takes the offers of 50 at once.
+ */
+const undoableOf = (rows: readonly SuggestionRow[], sourced: boolean): string[] => rows.flatMap((r) => (r.answersThreadId && (!sourced || r.sourceRef?.offer) ? [r.id] : [])).slice(0, OFFERS_AT_ONCE)
 
 /** The most that is kept for one undo (UTF-8 bytes): a change that takes more is not undone. */
 const UNDO_BYTES = 131_072
@@ -1631,13 +1668,16 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       let places: KeptPlace[] | null = null
       const sourced = input.decision === 'accept' && (await sourcesWaitWith(tx, pending.map((r) => r.id)))
       const texts = { before: '', after: '' }
+      const edited = new Set<string>()
       let copied = true
       if (pending.length > 0) {
         try {
-          ;({ copied } = await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: pending[0]!.id }, ({ doc: live, adapter, kind }) => {
+          const mine = input.decision === 'accept' ? await ownChanges(env, tx, actor, orgId, documentId, pending) : { own: false }
+          const mutate: ServerChangeMutate = ({ doc: live, adapter, kind }) => {
             const read = adapter.read(live, kind)
             const marks = suggestionsIn(read)
             chosen = []
+            edited.clear()
             gone = []
             changed = []
             rivals = []
@@ -1651,8 +1691,9 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
               const inDoc = marks.get(r.id)
               if (!inDoc) gone.push(r.id)
               else if (competing.has(r.id)) rivals.push(r.id)
-              else if (input.decision === 'accept' && changedAfterProposal(r, inDoc, read)) changed.push(r.id)
+              else if (input.decision === 'accept' && !mine.own && changedAfterProposal(r, inDoc, read)) changed.push(r.id)
               else {
+                if (mine.own && changedAfterProposal(r, inDoc, read)) edited.add(r.id)
                 chosen.push(r)
                 const fill = textFill(r, inDoc)
                 if (fill) fills.push(fill)
@@ -1660,9 +1701,10 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
             }
             if (chosen.length === 0) return
             if (sourced) texts.before = adapter.toMarkdown(live, kind)
-            ;({ nested, overtaken, undo, places } = decideInDocument(live, adapter, kind, chosen.map((r) => r.id), input.decision, { undoOf: sourced ? [] : undoableOf(chosen), ...options }))
+            ;({ nested, overtaken, undo, places } = decideInDocument(live, adapter, kind, chosen.map((r) => r.id), input.decision, { undoOf: undoableOf(chosen, sourced), ...options }))
             if (sourced) texts.after = adapter.toMarkdown(live, kind)
-          }))
+          }
+          ;({ copied } = await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: pending[0]!.id }, mutate, mine.before && { before: mine.before }))
         } catch (err) {
           throw notApplied(env, documentId, pending.map((r) => r.id), err)
         }
@@ -1692,8 +1734,7 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       await notifyDecided(env, tx, actor, documentId, decided, input.decision, callId)
       await suggestionsDecided(tx, doc.projectId)
       const hidden = await tellAnswered(env, tx, actor, orgId, decided)
-      // one changed since it was proposed was left out above, so none of these was
-      if (sourced) await activateSourcesInTx(tx, { documentId, suggestions: chosen.map((r) => ({ id: r.id, changed: false })), ...texts, stored: copied }, now)
+      if (sourced) await activateSourcesInTx(tx, { documentId, suggestions: chosen.map((r) => ({ id: r.id, changed: edited.has(r.id) })), ...texts, stored: copied }, now)
       else if (input.decision === 'reject') await dropSourcesInTx(tx, chosen.map((r) => r.id), { rejected: true })
       await keepDecided(tx, actor, doc.projectId, { documentId, decision: input.decision, suggestionIds: chosen.map((r) => r.id), takenIds: overtaken, places, sources, decidedAt: now })
       return { decided, skipped, outdated, hidden }
@@ -1763,7 +1804,7 @@ export interface TakenBackResult {
 
 /**
  * RVW-4: undoes accepted suggestions of one document that settled comments, in one change: the text is as if they had been
- * rejected, each is `withdrawn` by the caller, and the comment that one settled is open again with a note that says so. One whose
+ * rejected, each is `withdrawn` by the caller with the sources it named, and the comment that one settled is open again with a note that says so. One whose
  * text somebody changed since is refused, and stays accepted. 409 `document_locked` on an approved document: it is opened again first.
  */
 export async function takeBackAccepted(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, ids: readonly string[]): Promise<TakenBackResult> {
@@ -1780,9 +1821,14 @@ export async function takeBackAccepted(env: SuggestionsEnv, actor: SuggestionAct
       const stored = accepted.length === 0 ? [] : await tx.named('specs.suggestions.read_undo')<{ id: string; undo: StoredUndo[] }>`
         select id, undo from spec_suggestions where org_id = ${tx.orgId} and id = any(${uuidArray(accepted.map((r) => r.id))}::uuid[]) and undo is not null`
       const undone = new Set<string>()
+      const sourced = await sourcesCountWith(tx, stored.map((r) => r.id))
+      const texts = { before: '', after: '' }
+      const comments = await passagesOfAnswered(tx, documentId, stored.map((r) => r.id))
+      let again: CommentPassage[] = []
       if (stored.length > 0) {
         await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: stored[0]!.id }, ({ doc: live, adapter, kind }) => {
           undone.clear()
+          if (sourced) texts.before = adapter.toMarkdown(live, kind)
           const anchors = stored.flatMap(({ undo }) => undo.map(({ start, end }) => ({ start, end, quote: NO_QUOTE })))
           const at = adapter.resolveAnchors(live, kind, anchors)
           adapter.edit(
@@ -1803,11 +1849,16 @@ export async function takeBackAccepted(env: SuggestionsEnv, actor: SuggestionAct
             },
             'suggestions',
           )
+          if (sourced) texts.after = adapter.toMarkdown(live, kind)
+          const standing = adapter.unchangedPassages(live, kind, comments.map((c) => c.anchor))
+          again = comments.flatMap(({ id, anchor }, i) => (standing[i] ? [{ id, anchor: { ...anchor, ...adapter.anchorAt(live, kind, standing[i].from, standing[i].to) } }] : []))
         })
       }
       for (const r of accepted) if (!undone.has(r.id)) refused.push({ id: r.id, reason: 'changed' })
       if (undone.size === 0) return { undone: [], refused, hidden: [] }
       const now = new Date(env.now())
+      await standOnPassages(tx, again)
+      if (sourced) await takeSourcesBackInTx(tx, actor.userId, accepted.filter((r) => undone.has(r.id)), { documentId, kind: doc.kind, ...texts }, now)
       const taken = uuidArray([...undone])
       await tx.named('specs.suggestions.take_back')`
         update spec_suggestions set status = 'withdrawn', undo = null, decided_by = ${actor.userId}, decided_at = ${now}, updated_at = ${now}
@@ -1824,6 +1875,28 @@ export async function takeBackAccepted(env: SuggestionsEnv, actor: SuggestionAct
   )
   if (out.hidden.length > 0) await env.db.withOrg(orgId, (tx) => openAgain(env, tx, actor, out.hidden), { name: 'specs.suggestions.tell_hidden', privateAreas: 'platform' })
   return { undone: out.undone, refused: out.refused }
+}
+
+interface CommentPassage {
+  id: string
+  anchor: SpecAnchor & { type: 'range' }
+}
+
+/** Where the comments of this document stand that these suggestions settled. */
+async function passagesOfAnswered(tx: OrgTx, documentId: string, suggestionIds: readonly string[]): Promise<CommentPassage[]> {
+  if (suggestionIds.length === 0) return []
+  return tx.named('specs.suggestions.answered_passages')<CommentPassage>`
+    select t.id, t.anchor from spec_comment_threads t
+    where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.settled_by = any(${uuidArray(suggestionIds)}::uuid[]) and t.anchor->>'type' = 'range'
+    order by t.id`
+}
+
+/** RVW-4: the words that a taken change replaced are new text once it is taken back: their comments stand on all of them again, not on what had stayed. */
+async function standOnPassages(tx: OrgTx, passages: readonly CommentPassage[]): Promise<void> {
+  if (passages.length === 0) return
+  await tx.named('specs.suggestions.stand_again')`
+    update spec_comment_threads t set anchor = c.anchor from jsonb_to_recordset((${{ v: passages }}::jsonb) -> 'v') as c (id uuid, anchor jsonb)
+    where t.org_id = ${tx.orgId} and t.id = c.id`
 }
 
 /** The comments that these suggestions settled are open again; those that the caller cannot see are answered. */

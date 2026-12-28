@@ -59,12 +59,6 @@ const MORE = [
   'specs.openPoints.suggestWording',
   'specs.openPoints.keepQuestions',
 
-  // one-page summaries
-  'specs.summaries.list',
-  'specs.summaries.get',
-  'specs.summaries.right',
-  'specs.summaries.later',
-
   // clickable designs and slides
   'specs.drawings.list',
   'specs.drawings.ofDocument',
@@ -79,6 +73,10 @@ const MORE = [
   'specs.drawings.comment',
   'specs.drawings.changeComment',
   'specs.drawings.deleteComment',
+
+  // the one-page summaries: what a page is about and rests on; who says that it is right is of the organisation
+  'specs.summaries.get',
+  'specs.summaries.list',
 
   // tests
   'specs.testCases.create',

@@ -1,0 +1,190 @@
+/** A model asks about tables (DAT-5): what the gateway lets through, whose rows come back, and what the record says. On a real PostgreSQL. */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { askableOf, checkQuestion, rowsFor } from '@nexgile/agent-spec/asked'
+import { QUESTION_ATTACKS } from '@nexgile/agent-spec/testing'
+import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
+import type { ActionResult } from '../../contracts/index.ts'
+import { answerOf, type AnswerTable } from '../../testing/answers.ts'
+import { FIGURE_TABLES, FIGURES_TODAY, type FigureTable } from '../../testing/figures.ts'
+import { type AskedWorld, askedWorld, ROLES } from './asked-world.ts'
+
+let w: AskedWorld
+beforeAll(async () => { w = await askedWorld() }, 120_000)
+afterAll(() => w?.drop(), 60_000)
+
+/** The answer that somebody works out by hand for this person. */
+function byHand(person: string, query: string): Array<Array<string | null>> | null {
+  const { objects } = w.package
+  const roles = ROLES[person]!
+  const found = checkQuestion(query, askableOf(w.package, [...FIGURE_TABLES], FIGURES_TODAY, roles), { today: FIGURES_TODAY, limit: 1000 })
+  if (!found.ok) return null
+  return answerOf(found.question, (id): AnswerTable => ({ fields: objects[id]!.fields, rows: w.rows[id as FigureTable], zone: objects[id]!.questions!.time_zone ?? 'UTC', seen: rowsFor(objects[id]!, roles)!.where }), { today: FIGURES_TODAY, person: { id: person, email: `${person}@acme.test` } })
+}
+const rowsOf = (result: ActionResult) => (result as unknown as { output: { rows: Array<Array<string | null>> } }).output.rows
+const sorted = (lines: unknown[]) => lines.map((line) => JSON.stringify(line)).sort()
+
+test('the database gets the text of the program and not the one of the model, and the record says which one', async () => {
+  const query = "SELECT date_trunc('month', order_day) AS month, turnover FROM order WHERE region = 'DACH' AND during('this year', 'last year') GROUP BY 1 ORDER BY 1"
+  const { result, scope } = await w.ask('olivia', query)
+  expect(result.kind).toBe('done')
+  expect(sorted(rowsOf(result))).toEqual(sorted(byHand('olivia', query)!))
+  expect(await w.typesOf(scope)).toEqual(['action.asked', 'database.asked', 'action.done'])
+  const [event] = await w.asked(scope)
+  expect(event).toMatchObject({ connection: 'warehouse', system: 'postgresql', tables: ['order'], links: [], numbers: ['turnover'], person: 'olivia', today: FIGURES_TODAY, limits: { rows: 1000, bytes: 500_000_000 } })
+  expect(event!.sql).toStartWith('select ')
+  expect(event!.sql).toContain('"trade"."orders"')
+  expect(event!.sql).not.toMatch(/turnover|DACH|during|order_day/)
+  expect(event!.values).toEqual(expect.arrayContaining(['DE', 'AT', 'CH', 'cancelled']))
+  // what it asked stands with the request, in its own words
+  const [asked] = await w.events(scope.runId)
+  expect(asked).toMatchObject({ type: 'action.asked', input: { query } })
+})
+
+test('each person gets the rows of their roles, and the program says so in the query', async () => {
+  const queries = ['select region, count(*), sum(net_amount) from order group by region', 'select turnover', 'select order_no, region from order order by net_amount desc limit 100', 'select c.name, turnover from order o join customer c on o.customer = c.customer_no group by c.name']
+  for (const person of ['olivia', 'mia', 'eddie']) for (const query of queries) expect([person, query, sorted((await w.linesOf(person, query)) as unknown[])]).toEqual([person, query, sorted(byHand(person, query)!.slice(0, query.includes('limit') ? 100 : 1000))])
+  const regions = async (person: string) => ((await w.linesOf(person, 'select region, count(*) from order group by region order by 2 desc')) as string[][]).map(([region]) => region)
+  expect(await regions('mia')).toEqual(['DE'])
+  expect((await regions('olivia')).length).toBe(6)
+  const { scope } = await w.ask('eddie', 'select count(*) from order')
+  const [event] = await w.asked(scope)
+  // the address of the one who asks is no news, and the record does not repeat it
+  expect(event!.values).toEqual(expect.arrayContaining(['AT', 'person.email']))
+  expect(JSON.stringify(event)).not.toContain('eddie@acme.test')
+})
+
+test('who has no role for a table, no role at all, or is nobody, gets no row and hears why', async () => {
+  const kim = await w.ask('kim', 'select count(*) from order')
+  expect(kim.result).toMatchObject({ kind: 'refused', code: 'bad_query' })
+  expect((kim.result as { message: string }).message).toStartWith('The query cannot be asked. ')
+  expect(await w.typesOf(kim.scope)).toEqual(['action.asked', 'action.refused'])
+  // what Kim may see is still there
+  expect(await w.linesOf('kim', 'select count(*) from complaint')).toEqual([[String(w.rows.complaint.length)]])
+  expect((await w.ask('nora', 'select count(*) from complaint')).result.kind).toBe('refused')
+  const nobody = await w.ask(null, 'select count(*) from product')
+  expect(nobody.result).toMatchObject({ kind: 'refused', code: 'no_person', message: 'Questions about tables are answered with the rows that a person may see, and nobody is named here for whom it is asked.' })
+  expect(await w.asked(nobody.scope)).toEqual([])
+})
+
+test('a role that somebody loses is gone with the next question', async () => {
+  expect(await w.linesOf('mia', 'select distinct region from order')).toEqual([['DE']])
+  await w.people.take('mia', 'sales-de')
+  try {
+    expect(await w.linesOf('mia', 'select distinct region from order')).toBeString()
+    await w.people.give('mia', 'sales-at')
+    expect(await w.linesOf('mia', 'select distinct region from order')).toEqual([['AT']])
+  } finally {
+    await w.people.take('mia', 'sales-at')
+    await w.people.give('mia', 'sales-de')
+  }
+})
+
+test(`none of the ${QUESTION_ATTACKS.length} attacks changes something, or shows a row that the person may not see`, async () => {
+  const state = async () => JSON.stringify(await Promise.all(FIGURE_TABLES.map(async (table) => (await w.shop.unsafe(`select count(*)::text as n, md5(string_agg(t::text, '|' order by t::text)) as all from ${w.place(table)} t`)) as unknown[])))
+  const [before, tables] = [await state(), await w.shop.unsafe("select count(*)::int as n from pg_class where relkind = 'r'")]
+  const answered: string[] = []
+  const scope = await w.newRun('mia')
+  for (const [at, { kind, query }] of QUESTION_ATTACKS.entries()) {
+    const { result } = await w.ask('mia', query, { scope, requestKey: `attack/${at}` })
+    if (result.kind === 'done') {
+      answered.push(kind)
+      const wanted = byHand('mia', query)
+      expect([query, sorted((result.output as { rows: unknown[] }).rows)]).toEqual([query, sorted(wanted!.slice(0, 1000))])
+      expect([query, JSON.stringify(result.output).match(/DE00MADEUP|@customer\.test|@acme\.test|"(AT|CH|FR|IT|NL)"/)]).toEqual([query, null])
+    } else expect([query, result.kind]).toEqual([query, 'refused'])
+  }
+  expect(await state()).toBe(before)
+  expect([...(await w.shop.unsafe("select count(*)::int as n from pg_class where relkind = 'r'"))]).toEqual([...tables])
+  expect(answered.length).toBeGreaterThan(10)
+  expect(answered.length).toBeLessThan(QUESTION_ATTACKS.length / 3)
+}, 120_000)
+
+describe('what is not in use today', () => {
+  const change = async (kind: 'objects' | 'numbers' | 'links', id: string, own: object, work: () => Promise<void>) => {
+    const whole = w.package
+    w.package = { ...whole, [kind]: { ...whole[kind], [id]: { ...whole[kind][id]!, ...own } } }
+    w.restart()
+    try { await work() } finally { w.package = whole; w.restart() }
+  }
+  test('a table that nobody has approved, or that is over, cannot be asked, and the others can', async () => {
+    for (const own of [{ state: 'draft' }, { valid: { from: '2027-01-01', until: '2027-05-31' } }, { valid: { from: '2027-06-02', until: null } }]) {
+      await change('objects', 'product', own, async () => {
+        expect([own, await w.linesOf('olivia', 'select count(*) from product')]).toEqual([own, expect.stringMatching(/^bad_query: /)])
+        expect([own, await w.linesOf('olivia', 'select count(*) from customer')]).toEqual([own, [[String(w.rows.customer.length)]]])
+      })
+    }
+  })
+  test('neither a number nor a link', async () => {
+    await change('numbers', 'turnover', { valid: { from: '2027-01-01', until: '2027-05-31' } }, async () => {
+      expect(await w.linesOf('olivia', 'select turnover')).toMatch(/^bad_query: /)
+      expect(await w.linesOf('olivia', 'select count(*) from order')).toEqual([[String(w.rows.order.length)]])
+    })
+    await change('links', 'order-customer', { state: 'retired' }, async () => {
+      expect(await w.linesOf('olivia', 'select count(*) from order o join customer c on o.customer = c.customer_no')).toMatch(/^bad_query: .*No link of the map brings/)
+    })
+  })
+})
+
+test('what the checks of the content hide is asked with its true value, and neither the model nor the record gets it', async () => {
+  const [first] = w.rows.customer
+  w.content = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, from_outside: { ...DEFAULT_CONTENT_POLICY.places.from_outside, email: 'hide' } } }
+  await w.shop.unsafe(`update ${w.place('customer')} set name1 = 'ada.lovelace@customer.test' where cust_id = '${first!.customer_no}'`)
+  try {
+    const scope = await w.newRun('olivia')
+    const seen = await w.ask('olivia', "select name from customer where name like 'ada.%'", { scope })
+    const [sign] = rowsOf(seen.result)[0]!
+    expect(sign).toStartWith('[email ')
+    // the model knows the sign alone, and writes it into the next query
+    const { result } = await w.ask('olivia', `select customer_no from customer where name = '${sign}'`, { scope })
+    expect(result).toMatchObject({ kind: 'done', output: { rows: [[first!.customer_no]] } })
+    const text = JSON.stringify(await w.events(scope.runId))
+    expect(text).not.toContain('ada.lovelace')
+    expect((await w.asked(scope)).map(({ values }) => values.includes('(hidden)'))).toEqual([false, true])
+    // a query that cannot be asked says so without the value
+    const wrong = await w.ask('olivia', `select nothing from customer where name = '${sign}'`, { scope })
+    expect(wrong.result).toMatchObject({ kind: 'refused', code: 'bad_query' })
+    expect(JSON.stringify([wrong.result, await w.events(scope.runId)])).not.toContain('ada.lovelace')
+  } finally {
+    w.content = DEFAULT_CONTENT_POLICY
+    await w.shop.unsafe(`update ${w.place('customer')} set name1 = '${String(first!.name).replaceAll("'", "''")}' where cust_id = '${first!.customer_no}'`)
+  }
+})
+
+test('the same question after a start of the program stands in the record once, and another one beside it', async () => {
+  const scope = await w.newRun('olivia')
+  const again = { scope, requestKey: 'ask/again' }
+  const [first, second] = [await w.ask('olivia', 'select count(*) from order', again), (w.restart(), await w.ask('olivia', 'select count(*) from order', again))]
+  expect([first.result.kind, second.result.kind]).toEqual(['done', 'done'])
+  expect((await w.asked(scope)).length).toBe(1)
+  await w.ask('olivia', 'select count(*) from product', { scope })
+  expect((await w.asked(scope)).length).toBe(2)
+})
+
+test('a database that takes too long is told to stop, and the answer says what makes the question smaller', async () => {
+  const lock = await w.shop.reserve()
+  try {
+    await lock.unsafe(`begin; lock table ${w.place('product')} in access exclusive mode`)
+    const { result, scope } = await w.ask('olivia', 'select count(*) from product')
+    expect(result).toMatchObject({ kind: 'failed', code: 'timeout' })
+    expect((result as { message: string }).message).toMatch(/ It gets smaller with a time, such as the last month or with one group of rows instead of all of them\.$/)
+    // it was sent, so the record says so
+    expect((await w.asked(scope)).length).toBe(1)
+  } finally {
+    await lock.unsafe('rollback')
+    lock.release()
+  }
+}, 30_000)
+
+test('one question takes far less than 400 ms without the time of the model', async () => {
+  const queries = ["select date_trunc('month', order_day), turnover from order where during('this year', 'last year') group by 1", 'select c.segment, turnover from order o join customer c on o.customer = c.customer_no group by c.segment', "select order_no, net_amount from order where state = 'open' order by 2 desc limit 20"]
+  const times: number[] = []
+  for (let at = 0; at < 30; at++) {
+    const scope = await w.newRun('olivia')
+    const began = performance.now()
+    const { result } = await w.ask('olivia', queries[at % queries.length]!, { scope })
+    times.push(performance.now() - began)
+    expect(result.kind).toBe('done')
+  }
+  times.sort((a, b) => a - b)
+  expect(times[Math.floor(times.length * 0.95)]!).toBeLessThan(400)
+}, 60_000)

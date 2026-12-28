@@ -53,11 +53,17 @@ function inParts({ from, text }: AnswerPiece): AnswerPiece[] {
   return parts
 }
 
-/** What stands in the rows of an answer that is not there yet, or never came. Events whose words nobody can read any more say nothing. */
+/** What stands in the rows of an answer that is not there yet, or never came. */
 export async function shownOf(texts: TalkTexts, place: { areaId: string; runId: string }, caseKey: Uint8Array | null, shown: Uint8Array | null, events: readonly TalkEventRow[]): Promise<KeptAnswer> {
   const kept: KeptAnswer | null = shown && (await texts.openShown(place, caseKey, shown))
-  let answer: ChatAnswer = kept ?? NOTHING_SHOWN
-  let steps = kept?.steps ?? NO_STEPS
+  const answer = await withEvents(texts, place, caseKey, kept ?? NOTHING_SHOWN, events)
+  return { ...answer, ...withoutLostSources(answer) }
+}
+
+/** The answer after these events. Those whose words nobody can read any more say nothing. */
+export async function withEvents(texts: TalkTexts, place: { areaId: string; runId: string }, caseKey: Uint8Array | null, before: KeptAnswer, events: readonly TalkEventRow[]): Promise<KeptAnswer> {
+  let answer: ChatAnswer = before
+  let steps = before.steps ?? NO_STEPS
   for (const event of events) {
     if (event.type === 'text') {
       const piece = await texts.openPiece(place, caseKey, event.body)
@@ -67,7 +73,7 @@ export async function shownOf(texts: TalkTexts, place: { areaId: string; runId: 
       if (source) answer = withSource(answer, source)
     } else steps = withStep(steps, event, answer.text.length)
   }
-  return { ...withoutLostSources(answer), ...(hasSteps(steps) && { steps }) }
+  return { text: answer.text, sources: answer.sources, ...(hasSteps(steps) && { steps }) }
 }
 
 /** Another beginning of the answer may have had other sources. */

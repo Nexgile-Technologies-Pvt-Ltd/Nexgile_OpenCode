@@ -1,17 +1,19 @@
 /** What the routes and the parts of the program share. */
-import type { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
+import type { MemoryDesk, OwnMemory, ProposalDesk } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
+import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
 import type { CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
+import type { StoredCalculations } from '@nexgile/agent-runtime/calculations'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import type { AppEvents } from '@nexgile/agent-runtime/connectors/app'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import type { TaskFollower } from '@nexgile/agent-runtime/connectors/a2a'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
-import type { AreaAccess, ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
+import type { AreaAccess, ConnectionRepairs, ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { Conversations, LiveTalks } from '@nexgile/agent-runtime/conversations'
@@ -22,7 +24,7 @@ import type { PageDesk } from '@nexgile/agent-runtime/knowledge'
 import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
-import type { BaseSearching, KnowledgeBases } from '@nexgile/agent-runtime/knowledge-bases'
+import type { BaseSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
@@ -35,9 +37,11 @@ import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { AppAsker, AppEventDoor, EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
 import type { EventStreams } from './http/event-streams.ts'
 import type { Outside } from './inbox-part.ts'
@@ -46,6 +50,7 @@ import type { Log } from './log.ts'
 import type { McpServers } from './mcp-servers.ts'
 import type { ModelConnections } from './model-connections.ts'
 import type { OtherAgentPages } from './other-agents-page.ts'
+import type { SavedAlerts } from './saved-alerts.ts'
 import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
 import type { Part } from './parts.ts'
@@ -86,16 +91,24 @@ export interface Runtime {
   readonly pages: PageDesk
   /** What agents remember, for the people who look after it. */
   readonly memory: MemoryDesk
+  /** What was found worth keeping in cases, and waits for a person. */
+  readonly memoryProposals: ProposalDesk
+  /** The part of it that is about whoever is signed in, for themselves. */
+  readonly ownMemory: OwnMemory
   /** What workflows keep between their runs, for the same people. */
   readonly kept: KeptDesk
   /** Whether code may run in an area, and the only way for it to run: in a sealed box. */
   readonly code: CodeDesk
+  /** What is kept of the programs that agents have written. */
+  readonly calculations: Pick<StoredCalculations, 'again'>
   /** The accounts of people in these systems, for what is done in their name. */
   readonly personAccess: PersonAccess
   /** The accounts to which an administrator agreed for a whole area. */
   readonly areaAccess: AreaAccess
   /** How the systems of the catalogue stand that an area has connected. */
   readonly readyConnections: ReadyConnections
+  /** Runs that wait for a broken connection. */
+  readonly repairs: ConnectionRepairs
   /** The only way to a business system, for runs (`act`) and for an operator who takes something back (`undo`). */
   readonly gateway: Gateway
   /** What was done in business systems, and what became of it. */
@@ -150,6 +163,8 @@ export interface Runtime {
   /** Where agents of other kits come in: each of their calls goes through the gateway. */
   readonly door: DoorHandler
   readonly budgets: BudgetDesk
+  /** What agents cost, by the month and kept for years. */
+  readonly usage: UsageDesk
   readonly quality: QualityDesk
   /** Real cases that become tests in Studio, once two people agree (QUA-3). */
   readonly caseTests: CaseTestDesk
@@ -159,18 +174,26 @@ export interface Runtime {
   readonly live: LiveTalks
   /** The answers that stay open and tell a page what happens. */
   readonly streams: EventStreams
+  /** What agents of other platforms need who ask ours. */
+  readonly asked: Asked
   /** For other programs: what happens in the runs, and the addresses that are called for it. */
   readonly programs: Programs
   /** Where people talk with agents in the chat program that they use anyway. */
   readonly channels: ChannelDesk
   /** Where an administrator sets them up. */
   readonly savedChannels: SavedChannels
+  /** What tells people that something is wrong (OBS-4), and where an administrator sets it up. */
+  readonly alerts: AlertDesk
+  readonly savedAlerts: SavedAlerts
   /** The search by meaning in the documents that agents read. */
   readonly search: SearchInProgram
   /** The knowledge bases of the areas, for people and for programs with a key. Agents search in them through the gateway. */
   readonly bases: KnowledgeBases
   /** How each of them is searched, and the search in them for people and programs. */
   readonly searching: BaseSearching
+  /** Their questions whose answer is known, and how many of them find it. */
+  readonly questionsOfBases: KnownQuestions
+  readonly measurements: Measurements
   /** The connection with Nexgile Studio. Null: the settings name none. */
   readonly studio: StudioLink | null
   /** What the units there say about the agents here. Undefined: this Runtime takes no rules (`studio.orders`). */

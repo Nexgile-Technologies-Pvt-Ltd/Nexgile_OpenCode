@@ -180,6 +180,11 @@ finding as its source. The two belong together:
 - **A new criterion or task** goes after the last one of its list with the next free number, because the number of a criterion is its ID.
 - **A contradiction has two sides.** The change for the other place becomes a suggestion in the other document, for which the person needs the
   right there. The note in the thread then names no word of that document, and its suggestion names no comment.
+- **A contradiction with a file keeps its proof.** When the passage contradicts a file of the project, such as a
+  [meeting](knowledge.md#what-a-meeting-decided) that decided something else, and is changed to what the finding offers, the words of the file become the
+  [source](sources.md) of that criterion, rule or section, with the minute of a recording. They wait with the change, count once it is
+  accepted, and go when it is taken back. Whoever takes the change and may not open the file gets it without a source; so does a rule without
+  an id. (QAL-2)
 - **Several at once**: up to 50 findings in one step. Each has its own answer, and one whose words changed does not stop the others. Two that
   write other words for the same text both wait, so that a person chooses.
 - **Taking an accepted change back** puts the old text back where nobody changed the new one since; work beside it stays. It needs the right to

@@ -127,7 +127,7 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, body }) {
         // without the GitHub App only a repository of GitLab or Azure DevOps exports (checked with the repository, before the export is recorded)
         const { acceptRestricted, ...wanted } = body
-        await ask(ctx, params.orgId, 'pull_request', params.projectId, { specIds: wanted.specIds ?? null, projectDocuments: wanted.includeProjectDocuments === true }, acceptRestricted)
+        await ask(ctx, params.orgId, 'pull_request', params.projectId, { specIds: wanted.specIds ?? null, projectDocuments: wanted.includeProjectDocuments === true, knowledge: wanted.includeKnowledge === true }, acceptRestricted)
         return startExport(exportEnv(deps), { orgId: params.orgId, projectId: params.projectId, actor: actorOf(ctx), body: wanted })
       },
     },
@@ -219,8 +219,9 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: ARCHIVES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, query }) {
-        await ask(ctx, params.orgId, 'download', params.projectId, { specIds: null, projectDocuments: true }, query.acceptRestricted)
-        const archive = await buildArchive(archiveEnv(deps), params.orgId, actorOf(ctx), { projectId: params.projectId })
+        const knowledge = query.knowledge === 'true'
+        await ask(ctx, params.orgId, 'download', params.projectId, { specIds: null, projectDocuments: true, knowledge }, query.acceptRestricted)
+        const archive = await buildArchive(archiveEnv(deps), params.orgId, actorOf(ctx), { projectId: params.projectId, knowledge })
         return zipAnswer(ctx.responseHeaders, archive)
       },
     },

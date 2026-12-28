@@ -220,14 +220,14 @@ export async function listProjectRuns(
   tx: OrgTx,
   projectId: string,
   q: { start: Date; end: Date; of: AutomationRunsOf; automationId?: string | undefined; limit: number; cursor?: string | undefined },
-): Promise<{ items: Array<RunRow & { automationName: string }>; nextCursor: string | null; total: number; costUsd: number }> {
+): Promise<{ items: Array<{ run: RunRow & { automationName: string }; waits: boolean }>; nextCursor: string | null; total: number; costUsd: number }> {
   const after = decodeRunCursor(q.cursor)
   const which = () => tx.fragment`${ofProject(tx, projectId)} and r.created_at >= ${q.start} and r.created_at < ${q.end} and ${figureFilter(tx, q.of)}
     and (${q.automationId ?? null}::uuid is null or r.automation_id = ${q.automationId ?? null}::uuid)`
   const [all] = await tx.named('automations.project_runs_total')<{ total: number; usd: number }>`
     select count(*)::int as total, coalesce(sum(r.cost_usd), 0)::float8 as usd from automation_runs r where ${which()}`
-  const rows = await tx.named('automations.project_runs')<{ id: string; us: string }>`
-    select r.id, (extract(epoch from r.created_at) * 1000000)::bigint::text as us
+  const rows = await tx.named('automations.project_runs')<{ id: string; us: string; waits: boolean }>`
+    select r.id, ${waitsNow(tx)} as waits, (extract(epoch from r.created_at) * 1000000)::bigint::text as us
     from automation_runs r
     where ${which()}
       and (${after?.us ?? null}::bigint is null
@@ -237,7 +237,10 @@ export async function listProjectRuns(
   const last = page[page.length - 1]
   const runs = await runsWithNames(tx, page.map((r) => r.id))
   return {
-    items: page.flatMap((r) => runs.get(r.id) ?? []),
+    items: page.flatMap(({ id, waits }) => {
+      const run = runs.get(id)
+      return run ? [{ run, waits }] : []
+    }),
     nextCursor: rows.length > q.limit && last ? encodeRunCursor(last.us, last.id) : null,
     total: all?.total ?? 0,
     costUsd: usd(all?.usd ?? 0),

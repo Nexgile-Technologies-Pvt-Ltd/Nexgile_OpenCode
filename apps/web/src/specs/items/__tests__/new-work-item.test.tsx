@@ -53,7 +53,7 @@ describe('the form', () => {
     expect(options(html, 'data-new-item-feature').map((o) => o.words)).toEqual(['No feature (backlog of the project)', 'Checkout &lt;b&gt;', 'Double charge'])
     expect(textOf(html)).toContain('Without a feature it goes into the backlog of the project.')
     const chosen = form({ values: values({ specId: FIX }) })
-    expect(textOf(chosen)).toContain('If the feature has a tasks.md, the item gets a line in it.')
+    expect(textOf(chosen)).toContain(en('specs.workItems.new.featureHint'))
     expect(options(chosen, 'data-new-item-type').find((o) => o.chosen)?.value).toBe('bug')
   })
   test('who works on a part of the project has its specs to choose from, and no backlog: the first is chosen already', () => {

@@ -22,7 +22,9 @@ import type { ThemeDetail } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
-import { expectPanelOpen, openPanel } from './support/side-panel.ts'
+import { openThemeMore } from './support/feedback-page.ts'
+import { expectPanelOpen, isNewPage, openPanel } from './support/side-panel.ts'
+import { CLEAR_FILTERS, FILTERS } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const SECOND = 'member@acme.test'
@@ -66,7 +68,7 @@ async function themeOf(team: SpecsTeam, themeId: string): Promise<ThemeDetail> {
  */
 async function showConnected(page: Page): Promise<void> {
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  await expect(page.locator('[data-outline]')).toBeVisible()
+  if (!(await isNewPage(page))) await expect(page.locator('[data-outline]')).toBeVisible()
   await openPanel(page, 'feature-connected')
   await expectPanelOpen(page, 'feature-connected')
 }
@@ -99,7 +101,7 @@ for (const isNew of [false, true]) {
     await editor.goto(themePath(team, project.key, slow.key))
     await expect(editor.locator(`[data-theme-page="${slow.key}"]`)).toBeVisible()
     // nothing stands in them yet
-    if (isNew) await editor.locator('[data-desk-more="closed"] [data-desk-more-toggle]').click()
+    await openThemeMore(editor)
     await expect(details(editor)).toBeVisible()
     // each field is saved as soon as it is picked
     await set(editor, 'type').selectOption('bug')
@@ -207,11 +209,11 @@ for (const isNew of [false, true]) {
     await expectNoSeriousViolations(editor)
 
     // filters, one at a time
-    await editor.locator('[data-themes-filter-toggle]').click()
+    await editor.locator(FILTERS).click()
     const one = async (name: string, value: string, keys: readonly string[]) => {
       await filter(editor, name).selectOption(value)
       await expectListed(editor, keys)
-      await editor.locator('[data-themes-clear]').click()
+      await editor.locator(CLEAR_FILTERS).click()
       await expectListed(editor, [slow.key, coupons.key, unrelated.key])
     }
     await one('type', 'bug', [slow.key])
@@ -238,12 +240,12 @@ for (const isNew of [false, true]) {
     expect(Object.fromEntries(address.searchParams)).toMatchObject({ feature: checkout.id, label: 'web 🌐', priority: 'high' })
     await editor.reload()
     await expectListed(editor, [slow.key])
-    await editor.locator('[data-themes-filter-toggle]').click()
+    await editor.locator(FILTERS).click()
     await expect(filter(editor, 'priority')).toHaveValue('high')
     await filter(editor, 'type').selectOption('feature_request')
     await expectListed(editor, [])
     await expect(editor.locator('[data-themes-empty]')).toHaveText(en('specs.feedback.themes.noMatch'))
-    await editor.locator('[data-themes-clear]').click()
+    await editor.locator(CLEAR_FILTERS).click()
     await expectListed(editor, [slow.key, coupons.key, unrelated.key])
     expect(new URL(editor.url()).search).toBe('')
 
@@ -285,8 +287,8 @@ for (const isNew of [false, true]) {
     await viewer.goto(`${themesPath(team, project.key)}?assignee=none`)
     await expectListed(viewer, [unrelated.key])
     // the address's filters are counted on the closed Filters button
-    await expect(viewer.locator('[data-themes-filter-toggle]')).toContainText('1')
-    await viewer.locator('[data-themes-filter-toggle]').click()
+    await expect(viewer.locator(FILTERS)).toContainText('1')
+    await viewer.locator(FILTERS).click()
     await filter(viewer, 'assignee').selectOption('')
     await expectListed(viewer, [slow.key, coupons.key, unrelated.key])
     await filter(viewer, 'type').selectOption('feature_request')

@@ -2,6 +2,7 @@
 import { containerOf, formOfFile, isUnclear } from '@nexgile/agent-runtime/recognition'
 import { type AreaTx, countReadPages, type FileRow, readingsOf, type ReadPageRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
+import type { FileDesk } from '../files-part.ts'
 
 /** What was read of the pictures of a file. Null: it has none, or no agent has read it yet. */
 export const Recognised = z.object({
@@ -55,15 +56,19 @@ export const SeenInList = {
 }
 export type SeenInList = Pick<z.input<z.ZodObject<typeof SeenInList>>, 'read' | 'recognised' | 'hasPictures'>
 
-type Looked = Pick<FileRow, 'id' | 'told' | 'type' | 'name' | 'caseId'>
+type Looked = Pick<FileRow, 'id' | 'told' | 'type' | 'name' | 'caseId'> & Partial<Pick<FileRow, 'hasPassword'>>
+/** Files of Word and PowerPoint are printed for whoever looks at them, where somebody prints them. */
+export type Shows = Pick<FileDesk, 'printed'>
+
+export const isPrinted = ({ printed }: Shows, file: Looked): boolean => file.told === null && file.hasPassword !== true && printed.typeOf(file) !== null
 
 /** The same for several files, with two questions to the database. */
-export async function seenInList(tx: AreaTx, files: readonly Looked[]): Promise<(file: Looked) => SeenInList> {
+export async function seenInList(tx: AreaTx, shows: Shows, files: readonly Looked[]): Promise<(file: Looked) => SeenInList> {
   const [recognised, readings] = await Promise.all([recognisedIn(tx, files.map(({ id }) => id)), readingsOf(tx, files)])
   return (file) => {
     const reading = readings.get(file.id)
     const read = recognised.get(file.id) ?? null
     // whether an archive has a photo in it is known when an agent has got it
-    return { read: reading ? { why: reading.why, holds: reading.holds, noticed: reading.noticed } : null, recognised: read, hasPictures: formOfFile(file) !== null || (read !== null && containerOf(file) !== null) }
+    return { read: reading ? { why: reading.why, holds: reading.holds, noticed: reading.noticed } : null, recognised: read, hasPictures: formOfFile(file) !== null || isPrinted(shows, file) || (read !== null && containerOf(file) !== null) }
   }
 }

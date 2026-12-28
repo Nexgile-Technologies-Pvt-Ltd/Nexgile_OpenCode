@@ -1,6 +1,6 @@
 /** The agents of the releases that runs use now, with what the package says about each. */
 import { listReleasesInUse, type ReleaseInUse } from '@nexgile/agent-runtime/store'
-import { type Agent, type AgentPackage, walkSteps } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentOfStep, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 
 export interface Named {
@@ -27,7 +27,8 @@ function workflowsOf(pkg: AgentPackage): Map<string, Named[]> {
   for (const workflow of Object.values(pkg.workflows)) {
     const asked = new Set<string>()
     walkSteps(workflow, (step) => {
-      if (step.kind === 'agent') asked.add(step.agent)
+      const agent = agentOfStep(step)
+      if (agent !== null) asked.add(agent)
     })
     // a helper has no helpers
     for (const id of [...asked]) for (const { agent } of pkg.agents[id]?.team?.helpers ?? []) asked.add(agent)

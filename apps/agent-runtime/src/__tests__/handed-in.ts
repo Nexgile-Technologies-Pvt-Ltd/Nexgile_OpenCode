@@ -1,10 +1,13 @@
 /** Files that somebody has handed in to begin a run with, for tests of the routes. */
 import { type GivenPages, type KeptPage, type OwnerOfFile, type PageReader, ReadPages } from '@nexgile/agent-runtime/recognition'
-import { type FileRow, getFile } from '@nexgile/agent-runtime/store'
+import { type FileRow, getFile, getRelease, getRun } from '@nexgile/agent-runtime/store'
+import { type FileToWrite, StoredWrittenFiles } from '@nexgile/agent-runtime/written-files'
+import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import type { Program } from '../program.ts'
 import type { TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
+import { addEvents } from './recorded-run.ts'
 
 /** A program that nobody has a key for. */
 const SOMEBODY: TestCaller = { id: 'key-of-somebody', headers: { authorization: '' } }
@@ -23,21 +26,63 @@ export async function handIn(program: Program, name: string, bytes: Uint8Array, 
   return files.whenLookedAt(areaId, received.file, 5_000)
 }
 
-const active = new WeakSet<Program>()
+/** The release that they begin with, installed once: whoever asks while it is being installed waits for the same one. */
+const active = new WeakMap<Program, Promise<void>>()
+async function activateLetters(program: Program): Promise<void> {
+  const releaseId = await installedRelease(program, { files: packageOf(workflow({ id: 'letters', more: '    letter: { type: string, format: file }\n' }), 'letters') })
+  const result = await program.runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+  if (result.kind === 'refused') throw new Error(result.message)
+}
+
 /** One with which a run has begun. */
 export const fileOfRun = async (program: Program): Promise<string> => (await runWith(program, await handedIn(program))).file
 
 /** A run that has begun with this file. */
 export async function runWith(program: Program, { id }: Pick<FileRow, 'id'>): Promise<{ file: string; run: string }> {
-  if (!active.has(program)) {
-    active.add(program)
-    const releaseId = await installedRelease(program, { files: packageOf(workflow({ id: 'letters', more: '    letter: { type: string, format: file }\n' }), 'letters') })
-    const result = await program.runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
-    if (result.kind === 'refused') throw new Error(result.message)
-  }
+  if (!active.has(program)) active.set(program, activateLetters(program))
+  await active.get(program)
   const result = await program.runtime.starts.start({ areaId: 'finance', workflow: 'letters', input: { order: crypto.randomUUID(), letter: id }, by: { kind: 'api', id: SOMEBODY.id } })
   if (result.kind === 'refused') throw new Error(result.message)
   return { file: id, run: result.runId }
+}
+
+/** Nobody works on the runs of this program, so a test that needs its first event writes it. */
+export async function began(program: Program, { file, run }: { file: string; run: string }) {
+  const { store } = program.runtime
+  const { row, release, caseId } = await store.inArea('finance', async (tx) => {
+    const row = (await getRun(tx, run))!
+    return { row, release: (await getRelease(tx, row.releaseId))!, caseId: (await getFile(tx, file))!.caseId! }
+  }, 'test')
+  await addEvents(program, { areaId: 'finance', runId: run, caseId, releaseDigest: release.digest }, [{ type: 'run.started', v: 1, workflow: row.workflow, startedBy: row.startedBy, input: { letter: file } }])
+  return { file, run }
+}
+
+export interface Writing {
+  area?: string
+  name?: string
+  as?: FileToWrite['as']
+  /** The agent that writes it with its tool. Without it, a step does. */
+  agent?: string
+  /** What stands in the text, or the rows of a table. */
+  data?: JsonObject | JsonObject[]
+  /** What the list of files says that it was filled into. */
+  template?: string
+  /** A PDF is made of it too, and that one is given back. */
+  pdf?: boolean
+}
+
+/** A step of this run writes a file out of a text, or out of rows with `content` as the name of the sheet, as the engine has it done. Another text with the same name in the same case is the next version. */
+export async function writeIn(program: Program, run: string, content: string, { area = 'finance', name = 'Letter', as = 'docx', agent, data = {}, template, pdf = false }: Writing = {}): Promise<FileRow> {
+  const { store, files, clock, settings } = program.runtime
+  const caseId = (await store.inArea(area, (tx) => getRun(tx, run), 'test'))!.caseId
+  const writer = new StoredWrittenFiles({ store, keys: settings.encryptionKeys, clock, files, isOn: () => true, office: null, printer: files.printer, countPages: (bytes) => files.shower.count(bytes, 'pdf') })
+  const by = { scope: { areaId: area, runId: run, caseId, releaseDigest: 'none' }, by: agent === undefined ? { kind: 'workflow' as const, id: 'letters' } : { kind: 'agent' as const, id: agent }, step: 'write' }
+  const written = await writer.write(by, { name, as, template: template ?? null, order: { source: as === 'xlsx' || as === 'csv' ? { way: 'rows', as, name: content } : { way: 'content', as, text: content }, data, type: { kind: 'unknown' }, timeZone: 'Europe/Berlin' } })
+  if (written.kind === 'refused') throw new Error(written.message)
+  if (!pdf) return written.file
+  const printed = await writer.print(by, { file: written.file, bytes: written.bytes, isTrial: false })
+  if (printed.kind === 'refused') throw new Error(printed.message)
+  return printed.file
 }
 
 /** `[640.00?] | EUR`: a bar begins a new cell, and a question mark says that a word is not sure. Every word has a place of its own. */

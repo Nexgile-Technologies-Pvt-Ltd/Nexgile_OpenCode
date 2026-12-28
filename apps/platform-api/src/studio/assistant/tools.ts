@@ -29,6 +29,7 @@ import { formatHelp } from './format-help.ts'
 import { documentLinesOf, entryLines, fileOfFound, foundEntries, missingLines, partsOf, type FoundEntry } from './found.ts'
 import { isTest, layOver, type Changes, type DraftCheck, type Proposed, type Refused } from './propose.ts'
 import { readFound, type Found } from './reading.ts'
+import { isTemplate } from './template-words.ts'
 import { findChat, findMessage, isStreaming, lockChat, mayStillChange, readDraft, storeQuestions, takeRound, writeDraft } from './store.ts'
 
 /** The answer that a token was made for. */
@@ -144,6 +145,9 @@ export async function readPackage(env: ToolsEnv, turn: StudioTurnRef, { paths }:
     ]
     return { result: { version: project.version, files: all.length, shown: [], outdated }, text: text.join('\n\n') }
   }
+  const templates = paths.flatMap((path) => { const content = now.get(path); return isTemplate(path) && content !== undefined ? [{ path, content }] : [] })
+  const words = await packageReading().templates(templates)
+  const needs = new Map(templates.map(({ path }, at) => [path, words[at]]))
   let left = SHOWN
   const shown: string[] = []
   const later: string[] = []
@@ -164,6 +168,8 @@ export async function readPackage(env: ToolsEnv, turn: StudioTurnRef, { paths }:
     }
     const content = now.get(path)
     if (content === undefined) return [`${path}: there is no such file.`]
+    const needed = needs.get(path)
+    if (needed) return [needed]
     if (isNoText(content)) return [`${path}: this file is no text, and has ${sizeOfWords(content)} bytes. Leave it as it is.`]
     if (content.length > SHOWN) return [`${path}: this file is too long for you, with ${content.length} characters. Leave it as it is.`]
     if (content.length > left) {
@@ -487,7 +493,7 @@ function proposedText({ given, taken, refused, outdated, moved, check, files, sa
     taken.length === 0 ? 'Nothing of this call is in your draft.' : files.length === 0 ? 'Your draft is empty: the files are as in the project.' : `The person sees your draft now. It changes:\n${list(files.map(([path, content]) => (content === null ? `${path} (deleted)` : path)))}`,
     // a model that wrote only a comment about a change told the person that the change was there
     ...(same.length > 0 ? [`These files do the same as before, because only comments or the form are different. Do not tell the person that they changed what happens:\n${list(same)}`] : []),
-    ...(tests.length > 0 ? [`Your draft changes what the project's own tests and judges ask for. The person sees that with your reason. Name each of them in your answer, with what is different:\n${list(tests.map(({ path, change }) => (change === 'deleted' ? `${path} (deleted)` : path)))}`] : []),
+    ...(tests.length > 0 ? [`Your draft changes what the project's own tests, judges and wishes ask for. The person sees that with your reason. Name each of them in your answer, with what is different:\n${list(tests.map(({ path, change }) => (change === 'deleted' ? `${path} (deleted)` : path)))}`] : []),
     ...checkLines(check),
     // some models hand in one kind of file after the other, and have no round left for the workflow
     ...(doesNothing && roundsLeft > 0 ? [`The package has no workflow yet, so nothing in it runs. When the person wants one, put everything that is still missing into the next call: only ${plural(roundsLeft, 'more call')} ${roundsLeft === 1 ? 'is' : 'are'} possible in this answer.`] : []),

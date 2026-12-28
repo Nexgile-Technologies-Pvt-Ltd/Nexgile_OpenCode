@@ -1,6 +1,7 @@
 /** What the entries of an area are called that an operator has to repair (docs/agents/runtime.md). What happened stands in the words of the Runtime beside them. */
 import type { Answer } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
+import type { Feature } from '../pages/index.ts'
 
 export type Trouble = Answer<'troubles.list'>['troubles'][number]
 
@@ -10,6 +11,7 @@ export const TROUBLES = [
   'area.recovering',
   'budget.near',
   'budget.used_up',
+  'channel.button_changed',
   'channel.file_not_read',
   'channel.login',
   'channel.not_answered',
@@ -19,6 +21,7 @@ export const TROUBLES = [
   'check.away',
   'connection.account',
   'connection.certificate_ends',
+  'connection.day_used_up',
   'connection.refused',
   'connection.secret_ends',
   'content.harm',
@@ -66,6 +69,7 @@ export const TROUBLES = [
   'secret.new_refused',
   'secret.unreadable',
   'start.not_asked',
+  'start.not_told',
   'start.refused',
   'studio.clock',
   'studio.refused',
@@ -81,13 +85,23 @@ export const titleOf = (code: string): TextKey => {
   return known ? `problems.about.${known}` : 'problems.about.other'
 }
 
+interface Repair {
+  parts: string[]
+  text: TextKey
+  /** The part without which the area has no such page. */
+  feature?: Feature
+}
+
 /** The page on which somebody repairs it, as its parts below the area. Null: that is done in the settings, or at another system. */
-export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): { parts: string[]; text: TextKey } | null {
+export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair | null {
   const [group] = code.split('.')
   if ((code === 'record.wrong' || code === 'content.harm') && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
   if (group === 'budget') return { parts: ['cost', 'budgets'], text: 'problems.to.cost' }
   if (group === 'channel') return { parts: ['channels'], text: 'problems.to.channels' }
+  // a new secret is one that somebody gave on a page, and there it has the name of its connection
+  const connection = group === 'connection' || group === 'worker' ? about.connection : code === 'secret.new_refused' ? about.secret : undefined
+  if (connection !== undefined) return { parts: ['connections', 'all', connection], text: 'problems.to.connection', feature: 'connections' }
   if (group === 'key') return { parts: ['access'], text: 'problems.to.access' }
   if (group === 'map') return { parts: ['sources'], text: 'problems.to.sources' }
   if (group === 'model') return { parts: ['models'], text: 'problems.to.models' }

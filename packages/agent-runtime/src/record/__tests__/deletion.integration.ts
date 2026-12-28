@@ -12,8 +12,14 @@ import {
   addConversation,
   addDecision,
   addMemoryEntry,
+  addMemoryProposal,
   addNotices,
   addAskedRound,
+  addAskedTask,
+  addOffer,
+  addWebhook,
+  putCallBack,
+  setTaskAnswers,
   beginTalk,
   addObservation,
   addQuestion,
@@ -25,6 +31,7 @@ import {
   answerTurn,
   askWorkers,
   changeKept,
+  addContext,
   changeRunTags,
   deleteRunRecords,
   endApproval,
@@ -54,6 +61,7 @@ import {
   takeCase,
   takeFromBudget,
   talkBecame,
+  waitForConnection,
   waitForTalk,
 } from '../../store/index.ts'
 import { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, deleteValuesOfRuns, type ForgettingEngine, setRecordDays } from '../deletion.ts'
@@ -95,6 +103,10 @@ beforeEach(async () => {
   forgotten = []
   options = { store: w.t.store, clock: w.clock, keys: w.keys, engine: { forget: async (runId) => (forgotten.push(runId), true) } }
   await w.t.store.asAdministrator((tx) => putPerson(tx, { id: 'sam', issuer: 'https://id.example.com', subject: 's-1', email: 'sam@example.com', name: 'Sam', at: w.clock.now() }))
+  await w.t.store.inArea('finance', async (tx) => {
+    await addOffer(tx, { address: 'refund', kind: 'workflow', package: 'refunds', name: 'refund', isOn: true, by: 'sam', at: w.clock.now() })
+    await addWebhook(tx, { id: 'partner-host', kind: 'host', address: 'partner.test', events: [], workflows: null, withOutput: false, by: 'sam', at: w.clock.now() })
+  })
 })
 afterEach(async () => {
   await w.drop()
@@ -219,6 +231,12 @@ async function fullRun(): Promise<RunScope> {
     await beginTalk(tx, { ...talk, connection: 'freight', skill: 'find-shipment', agent: 'Freight agent', runId, work: `work-${runId}`, isWrite: false, messageId: `said-${runId}`, address: { url: 'https://freight.partner.test/a2a', binding: 'JSONRPC', version: '1.0', tenant: null }, endsAt: at, callBackDigest: null }, at)
     await talkBecame(tx, talk, { state: 'at_work', taskId: `the shipment of ${ADA}`, contextId: ADA }, at)
     await waitForTalk(tx, talk, { runId, requestKey: 'read/1' }, `wait-${runId}`)
+    // an agent of another platform has asked for this run
+    await addAskedTask(tx, { runId, address: 'refund', key: 'partner', personId: 'sam', contextId: `context of ${ADA}`, messageId: `message of ${ADA}`, conversationId: `talk-with-${runId}`, turnId: '1', begunAt: at })
+    await addContext(tx, { address: 'refund', key: 'partner', personId: 'sam', contextId: `context of ${ADA} ${runId}` }, { conversationId: `talk-with-${runId}`, at })
+    await setTaskAnswers(tx, runId, [{ message: `answer of ${ADA}`, to: `question-${runId}` }])
+    await putCallBack(tx, { runId, id: ADA, webhookId: 'partner-host', url: `https://partner.test/${runId}`, secrets: { ciphertext: new TextEncoder().encode(ADA), keyId: 'k' } }, at)
+    await waitForConnection(tx, { connection: 'freight', kind: 'a2a', isMissing: true }, { runId, requestKey: 'read/1' }, `connection-${runId}`, new Date())
     await addAskedRound(tx, { runId, requestKey: 'read/1', retries: 0 }, { round: 1, asks: { requests: { who: { method: 'elicitation/create', params: { message: `Is it ${ADA}?` } } }, digests: { who: 'd' }, state: `about ${ADA}` }, at })
     await hideValues(tx, { caseId, tag: 'abcde', values: [{ kind: 'email', digests: ['d'], ciphertext: new Uint8Array([1]), keyId: 'k' }], at })
     await addApproval(tx, { ...times, id: `approval-${runId}`, runId, requestKey: 'refund/1', digest: 'd', rule: 'r', title: `Refund to ${ADA}`, effect: 'final', amount: null, request: letter, role: 'operator', standIn: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0 })
@@ -233,6 +251,8 @@ async function fullRun(): Promise<RunScope> {
     // both cases write into one memory, each an entry of its own
     const memory = await holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['c-17'], tryCase: null }, `memory-${runId}`)
     await addMemoryEntry(tx, memory!.id, { text: `${ADA} wants letters on paper`, by: { runId, requestKey: 'remember/1' }, at, until }, null)
+    // and what a model has found in the case waits for a yes
+    await addMemoryProposal(tx, memory!.id, { id: `proposal-${runId}`, runId, requestKey: 'propose/1', caseId, kind: 'wishes', text: `${ADA} wants mails`, sentence: `Please write mails to ${ADA}.`, place: 'letter', said: 'd', keepMs: 1_000, overAt: null, against: null, at, expiresAt: until })
     // a workflow keeps one value for the next run, and which letters it has seen
     for (const [name, value] of [['last', ADA], ['seen', null]] as const) {
       const kept = (await holdKept(tx, { package: 'refunds', workflow: 'refund', name, keys: [''], tryCase: null }, { id: `${name}-value`, at, until }))!
@@ -265,9 +285,13 @@ const TABLES: Record<string, string> = {
   observations: 'x.run_id = $run',
   asked_back: 'x.run_id = $run',
   a2a_talks: 'x.run_id = $run',
+  a2a_tasks: 'x.run_id = $run',
+  a2a_call_backs: 'x.run_id = $run',
   a2a_waits: 'x.run_id = $run',
+  connection_waits: 'x.run_id = $run',
   worker_calls: 'x.run_id = $run',
   agent_memory_entries: 'x.run_id = $run',
+  agent_memory_proposals: 'x.run_id = $run',
   kept_changes: 'x.run_id = $run',
   kept_entries: 'x.run_id = $run',
   run_news: 'x.run_id = $run',
@@ -277,6 +301,7 @@ const TABLES: Record<string, string> = {
   run_facts: 'x.run_id = $run',
   run_uses: 'x.run_id = $run',
   run_tags: 'x.run_id = $run',
+  usage_runs: 'x.run_id = $run',
   approvals: 'x.run_id = $run',
   questions: 'x.run_id = $run',
   trigger_events: 'x.run_id = $run',
@@ -353,7 +378,9 @@ const NOT_PERSONAL: Record<string, string> = {
   'runs.output_rests': 'numbers of observations, whose own rows are emptied',
   'run_facts.*': 'what the row of the run has, and names of the package and of models',
   'run_uses.*': 'names of the package and of models, and how often, how long and for how much',
+  'usage_runs.*': 'names of agents and of models, with the month and the day that count the run',
   'runs.repeats_from': 'the names of steps, of the package, and which item or round',
+  'runs.cost_centre': 'the id of one of the cost centres in the settings of the area: a text of the case that is none of them does not count',
   'run_steps.key': 'the names of steps, of the package',
   'run_steps.taken_from': 'the id of a run',
   'run_steps.step': 'as the key',
@@ -421,6 +448,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'recovery_questions.*': 'names of a restore, of a question and of an action, and a word of ours',
   'decisions.answer': 'a word of ours',
   'decisions.role': 'of the installation',
+  'decisions.channel': 'the name of a chat program',
   'trigger_events.state': 'a word of ours',
   'starts.*': 'names of a start, of an employee and of a key; what the checks found has kinds, numbers and the names of fields',
   'record_list_runs.*': 'names of runs, and digests',
@@ -457,12 +485,16 @@ describe('the personal data of a case', () => {
     expect(rows.files).toEqual([])
     expect(rows.worker_calls).toEqual([])
     expect(rows.agent_memory_entries).toEqual([])
+    expect(rows.agent_memory_proposals).toEqual([])
     // the history of a kept value no longer says what this run did. What the next run needs is still there
     expect(rows.kept_changes).toEqual([])
     expect(rows.kept_entries).toHaveLength(1)
     expect([...(await w.sql`select value from kept_values where name = 'last'`)] as unknown[]).toEqual([{ value: ADA }])
     expect(rows.run_tags).toEqual([])
-    expect([rows.a2a_talks, rows.a2a_waits]).toEqual([[], []])
+    expect([rows.a2a_talks, rows.a2a_waits, rows.connection_waits]).toEqual([[], [], []])
+    // what an agent of another platform called its messages, and where it wanted to hear of the task
+    expect([rows.a2a_tasks, rows.a2a_call_backs]).toEqual([[], []])
+    expect((await w.sql`select context_id from a2a_contexts where conversation_id = ${`talk-with-${scope.runId}`}`).length).toBe(0)
     expect([rows.quality_runs, rows.quality_scores, rows.run_marks]).toEqual([[], [], []])
     // that a test was given out, by whom and when, is still there, and not what was in it
     expect(rows.case_tests!.map((row) => JSON.parse(row))).toEqual([expect.objectContaining({ state: 'sent', body: null, asked_by: 'sam', agreed_by: 'mia' })])
@@ -497,14 +529,14 @@ describe('the personal data of a case', () => {
     const columns = (await w.sql`
       select table_name as "table", column_name as "column", data_type as type, is_nullable = 'YES' as "isNullable" from information_schema.columns
       where table_schema = 'public' and data_type in ('text', 'jsonb', 'json', 'bytea', 'ARRAY') order by 1, 2`) as Array<{ table: string; column: string; type: string; isNullable: boolean }>
-    // a new table that points to a run or a case belongs into TABLES
-    const linked = new Set((await w.sql`select distinct table_name as name from information_schema.columns where table_schema = 'public' and column_name in ('run_id', 'case_id', 'approval_id', 'question_id', 'attempt_id')`).map((row: { name: string }) => row.name))
+    // a new table that points to a run or a case belongs into TABLES. The question of a knowledge base is one that people ask again and again, and none of a run
+    const linked = new Set((await w.sql`select distinct table_name as name from information_schema.columns where table_schema = 'public' and column_name in ('run_id', 'case_id', 'approval_id', 'question_id', 'attempt_id') and not (column_name = 'question_id' and table_name in ('knowledge_marks', 'knowledge_measured'))`).map((row: { name: string }) => row.name))
     expect([...linked].filter((name) => !(name as string in TABLES))).toEqual([])
 
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_waits', 'read_pages', 'worker_calls', 'agent_memory_entries', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'conversation_summaries', 'case_tests'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'conversation_summaries', 'case_tests'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>
@@ -625,6 +657,12 @@ describe('the personal data of a case', () => {
     await w.t.store.inArea('finance', (tx) => addRun(tx, { id: 'second', caseId: first.caseId, releaseId, package: 'refunds', workflow: 'refund', state: 'running', startedBy: { kind: 'person', id: 'sam' }, input: { inline: 1 }, at: w.clock.now() }))
     await w.record.append(finished(second, 'read', { customer: ADA }))
     await talk(second, 2, `${ADA} asks again`, 'Yes.')
+    // what a model has found in it waits beside what it found in the first one, and stays when the first one goes
+    await w.t.store.inArea('finance', async (tx) => {
+      const memory = await holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['c-17'], tryCase: null }, 'memory-second')
+      const at = w.clock.now()
+      await addMemoryProposal(tx, memory!.id, { id: 'proposal-second', runId: 'second', requestKey: 'propose/1', caseId: first.caseId, kind: 'wishes', text: `${ADA} wants calls`, sentence: `Please call ${ADA}.`, place: 'letter', said: 'e', keepMs: 1_000, overAt: null, against: null, at, expiresAt: new Date(at.getTime() + 60_000) })
+    })
     const forget = (caseId: string, runIds: string[]) => w.t.store.inArea('finance', (tx) => deleteValuesOfRuns(tx, w.keys, caseId, runIds))
     // one of them is not over
     expect(await forget(first.caseId, [first.runId, 'second'])).toBe(false)
@@ -768,10 +806,10 @@ describe('the time that records stay', () => {
 
     const rows = await rowsOf(old)
     const left = Object.entries(rows).filter(([, found]) => found.length > 0).map(([table]) => table)
-    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_entries', 'case_signs', 'cases', 'kept_entries', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
+    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_entries', 'agent_memory_proposals', 'case_signs', 'cases', 'kept_entries', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
     // what an agent remembers stays for the time that its package says (docs/agents/memory.md), and the texts of the others are gone
-    const { agent_memory_entries: remembered, ...others } = rows
-    expect(remembered).toHaveLength(1)
+    const { agent_memory_entries: remembered, agent_memory_proposals: waiting, ...others } = rows
+    expect([remembered, waiting]).toEqual([[expect.any(String)], [expect.any(String)]])
     // an id or a digest can have these three letters by chance
     expect(JSON.stringify(others).replaceAll(/[0-9a-f-]{32,}/g, '')).not.toMatch(/ada/i)
     expect(JSON.parse(rows.cases![0]!)).toMatchObject({ data_key: null, key: `case of ${old.runId}` })

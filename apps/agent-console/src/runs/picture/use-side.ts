@@ -3,9 +3,7 @@ import { type Picture, RunOnPicture } from '@nexgile/agent-picture'
 import { useEffect, useMemo, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { type Shown, useAnswer, useNow } from '../../state/console.tsx'
-import { visible } from '../../ui/outside.ts'
 import { type Followed, OVER } from '../follow.ts'
-import { nameOfRun } from '../name.ts'
 import { useRunEvents } from '../pages/useRunEvents.ts'
 import { useWords } from '../pages/useWords.ts'
 import type { Times } from '../times.ts'
@@ -42,6 +40,7 @@ export function useRunSide(area: string, id: string): RunSide {
 /** A run whose record is all here. */
 export interface ComparedSide {
   run: Run
+  /** Of `namesBeside`: never that of the other one. */
   name: string
   /** `refund 1.8.0` */
   release: string
@@ -51,13 +50,13 @@ export interface ComparedSide {
   on: RunOnPicture<RunTime>
 }
 
-export function useComparedSide(run: Run, followed: Followed, { workflow }: Answer<'runs.picture'>, times: Times): ComparedSide {
+export function useComparedSide(area: string, run: Run, name: string, followed: Followed, { workflow }: Answer<'runs.picture'>, times: Times): ComparedSide {
   const now = useNow()
-  const words = useWords(run, followed, times)
+  const words = useWords(area, run, followed, times)
   const { events } = followed
   const soFar = useMemo(() => runSoFar(events, words.names), [events, words])
   const picture = useMemo(() => pictureOfRun(workflow, run.workflow, soFar.index, words), [run.workflow, ...(workflow === null ? [soFar, words] : [JSON.stringify(workflow)])])
   const until = soFar.overAt === null ? now : null
   const on = useMemo(() => new RunOnPicture(picture, soFar.times, until), [picture, soFar, until])
-  return { run, name: visible(nameOfRun(run)), release: `${run.package} ${run.release.version}`, words, soFar, picture, on }
+  return { run, name, release: `${run.package} ${run.release.version}`, words, soFar, picture, on }
 }

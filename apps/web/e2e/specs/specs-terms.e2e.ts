@@ -23,7 +23,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
-import { chooseMode } from './support/document-actions.ts'
+import { chooseMode, closeDocumentMenu, inDocumentMenu, isNewPage } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, untilStored } from './support/spec-editor.ts'
 import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
@@ -56,6 +56,14 @@ const hint = (page: Page, code = 'SPEC_TERM') => page.locator(`[data-checks-pane
 
 async function openTerms(page: Page, team: SpecsTeam, key: string): Promise<void> {
   await openShown(page, team, `${specsPaths.project(team.orgSlug, key)}/settings/terms`, page.locator('[data-terms-count]'))
+}
+
+/** Terms: an entry of the document's menu on the new screens, a button above the text before. */
+const termsToggle = (page: Page) => inDocumentMenu(page, '[data-terms-toggle]')
+async function expectTerms(page: Page, state: 'on' | 'off' | 'none'): Promise<void> {
+  if (state === 'none') await expect(await termsToggle(page)).toHaveCount(0)
+  else await expect(await termsToggle(page)).toHaveAttribute('data-terms-toggle', state)
+  if (await isNewPage(page)) await closeDocumentMenu(page)
 }
 
 async function openChecks(page: Page): Promise<void> {
@@ -335,7 +343,7 @@ test('reading: Tab reaches a term and its meaning shows, Escape closes it, and T
   // the owner opens the document in Editing: no term is underlined until they read
   await openDocument(page, team, target, 'requirements')
   await openChecks(page)
-  await expect(page.locator('[data-terms-toggle]')).toHaveCount(0)
+  await expectTerms(page, 'none')
   await expect(editorContent(page).locator('.spec-term')).toHaveCount(0)
   await chooseMode(page, 'viewing')
   await expect(editorContent(page).locator('.spec-term')).toHaveText(['shop', 'customer'])
@@ -353,10 +361,10 @@ test('reading: Tab reaches a term and its meaning shows, Escape closes it, and T
   const card = reader.locator('[data-term-card]')
   const checked = editorContent(reader).locator('[data-check-code~="SPEC_TERM"]')
   await expect(terms).toHaveText(['shop', 'customer'])
-  await expect(reader.locator('[data-terms-toggle]')).toHaveAttribute('aria-pressed', 'true')
+  await expectTerms(reader, 'on')
 
   await test.step('by keyboard', async () => {
-    await reader.locator('[data-terms-toggle]').focus()
+    await reader.locator('[data-terms-toggle], [data-page-bar-menu]').first().focus()
     for (let i = 0; i < 30 && !(await terms.first().evaluate((el) => el === document.activeElement)); i++) await reader.keyboard.press('Tab')
     await expect(terms.first()).toBeFocused()
     await expect(card).toContainText('A company that buys from us.')
@@ -383,7 +391,7 @@ test('reading: Tab reaches a term and its meaning shows, Escape closes it, and T
     // the card itself can be pointed at
     await card.hover()
     await holds(() => card.isVisible(), true, 400, 'the card under the pointer')
-    await reader.locator('[data-terms-toggle]').hover()
+    await reader.mouse.move(2, 2)
     await expect(card).toHaveCount(0)
     await reader.setViewportSize({ width: 320, height: 720 })
     await terms.nth(1).scrollIntoViewIfNeeded()
@@ -397,11 +405,12 @@ test('reading: Tab reaches a term and its meaning shows, Escape closes it, and T
   })
 
   await test.step('off stays off after a reload, and on again', async () => {
-    await reader.locator('[data-terms-toggle]').click()
+    await (await termsToggle(reader)).click()
     await expect(terms).toHaveCount(0)
-    await reloadShown(reader, team, reader.locator('[data-terms-toggle="off"]'))
+    await reloadShown(reader, team, editorContent(reader))
+    await expectTerms(reader, 'off')
     await expect(terms).toHaveCount(0)
-    await reader.locator('[data-terms-toggle]').click()
+    await (await termsToggle(reader)).click()
     await expect(terms).toHaveCount(2)
   })
 })

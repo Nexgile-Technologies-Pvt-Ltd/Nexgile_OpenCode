@@ -22,6 +22,9 @@ import { workflowsOf } from '@nexgile/agent-picture/files'
 import { EmptyState } from '../EmptyState'
 import { Findings } from './Findings'
 import { WorkflowCanvas } from './WorkflowCanvas'
+import { useJoinedMarks, useScoreMarks } from '../classes/ScoreMarks'
+import { usePinMarks } from '../try/Pins'
+import { usePins } from '../try/use-pins'
 
 const EditWorkflows = lazy(() => import('../edit/EditWorkflows'))
 
@@ -53,6 +56,8 @@ function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewPr
   }, [org.slug, project.id])
   const goToNote = useCallback((place: { workflow: string | undefined; note: string | null }) => go(place.workflow, null, place.note), [go])
   const notes = useNotes({ client: platform, projectId: project.id, files, model: read.package.model, workflows, workflow: shownId, picture, noteId: note, editing: null, asFile, go: goToNote })
+  const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
+  const marks = useJoinedMarks(usePinMarks(usePins(platform, params, false), read.package.model, shownId), useScoreMarks({ client: platform, projectId: project.id, model: read.package.model, workflow: shownId, picture }))
   const closeNotes = notes?.closePage
   const onStep = useCallback((step: string | null) => {
     closeNotes?.()
@@ -72,7 +77,7 @@ function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewPr
   return (
     <InCode hrefOf={hrefOfLine}>
       <SaidHere>{notThere && <p dir="auto" className="border-b border-border bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere sm:px-4" data-link-not-there="">{notThere}</p>}</SaidHere>
-      <WorkflowCanvas key={shown.id} files={files} model={read.package.model} path={shown.path} findings={findings} step={step} onStep={onStep} notes={notes?.canvas}>
+      <WorkflowCanvas key={shown.id} files={files} model={read.package.model} path={shown.path} findings={findings} step={step} onStep={onStep} notes={notes?.canvas} {...(marks && { marks })}>
         {workflows.length > 1 && (
           <div className="flex min-w-0 items-center gap-2">
             <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>

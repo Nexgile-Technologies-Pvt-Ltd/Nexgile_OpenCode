@@ -301,7 +301,7 @@ test('AC4, AC5: a Commenter replies with two images and a Viewer sees both thumb
   await expect(editor.locator('[data-work-item]')).toHaveAttribute('data-work-item', item.key)
   const log = Buffer.from(Array.from({ length: 200 }, (_, i) => `2026-12-03T10:00:${String(i % 60).padStart(2, '0')}Z INFO toggle flicker frame=${i}`).join('\n') + '\n')
   const section = editor.locator('[data-item-attachments]')
-  await section.locator('[data-item-attach-input]').setInputFiles({ name: 'flicker.log', mimeType: 'text/plain', buffer: log })
+  await editor.locator('[data-item-attach-input]').setInputFiles({ name: 'flicker.log', mimeType: 'text/plain', buffer: log })
   const row = section.locator('[data-item-attachment]')
   await expect(row).toHaveCount(1, { timeout: 30_000 })
   await expect(row.locator('[data-item-attachment-link]')).toHaveText('flicker.log')

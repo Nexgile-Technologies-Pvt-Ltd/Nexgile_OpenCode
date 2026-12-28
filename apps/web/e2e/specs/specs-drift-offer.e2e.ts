@@ -10,6 +10,10 @@
  * - The card (runner containers): a recovery run ends in Ana's chat with a design proposed. Nothing is offered while
  *   there is no document; once she created and accepted it, the card shows under that answer without a reload, also after
  *   a later answer. The report's tool said the check was off. **Turn on** by keyboard: the automation is on, as Ana.
+ * - DFT-6, on the new screens: one card asks the Owner once, where the repository was connected, at the home and in Get started, whether
+ *   to be told when code and documents say different things: what is on already, what it costs from the project's own merges or that nobody
+ *   knows, Yes, Only on pull requests and Not now, which holds for the next repository too; the empty list keeps the offer, and says to
+ *   others who can. With runner containers: Yes, a merge, and the first difference is in the list.
  */
 import type { Page } from '@playwright/test'
 import { lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
@@ -18,8 +22,10 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { shareConnection } from './support/chat-turns.ts'
+import { wellMade } from './support/differences.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const VIC = 'viewer@acme.test'
@@ -38,10 +44,10 @@ async function projectWith(team: SpecsTeam, key: string, repositoryId: string) {
 }
 
 /** A design document of the project that links `src/todo.ts`, its link stored. */
-async function linkedDesign(team: SpecsTeam, projectId: string): Promise<void> {
+async function linkedDesign(team: SpecsTeam, projectId: string, more = ''): Promise<void> {
   const client = clientOf(team)
   const doc = await client.call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId }, body: { kind: 'system_design', name: 'todo', title: 'Todo service', scope: 'service' } })
-  await seedDocument(team, doc.id, '# Todo service\n\nThe items are in [todo](/src/todo.ts).\n')
+  await seedDocument(team, doc.id, `# Todo service\n\nThe items are in [todo](/src/todo.ts).\n${more && `\n${more}\n`}`)
   // seeded text has no links stored until the document moves
   await client.call('specs.projectDocs.update', { params: { orgId: team.orgId, documentId: doc.id }, body: { exportPath: '.nexgile/steering/design-todo-service.md' } })
   await expect.poll(async () => (await client.call('specs.designDocs.links', { params: { orgId: team.orgId, documentId: doc.id } })).items.map((l) => l.href), { timeout: 30_000, intervals: [500] }).toEqual(['/src/todo.ts'])
@@ -52,6 +58,8 @@ const specsDemo = async (team: SpecsTeam, fakeGithub: FakeGithubHelpers) => (awa
 test("RPO-13: the Design page's line: what the check costs before it is turned on, by keyboard and at 320 px; a Viewer sees none; Not now holds for the project; the switch; Turn on, and the next push runs", async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIC, orgRole: 'viewer' }])
+  // the line is on the page of before; the new screens ask on one card, which is the last test here
+  if (HAS_NEW_SCREENS) await setNewScreens(team, false)
   const demo = await specsDemo(team, fakeGithub)
   const client = clientOf(team)
   const first = await projectWith(team, 'DLA', demo.id)
@@ -145,6 +153,226 @@ test("RPO-13: the Design page's line: what the check costs before it is turned o
   await expect(compare.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
 })
 
+// ── DFT-6: the offer on the new screens ─────────────────────────────────────
+
+const offer = (page: Page, at: 'home' | 'repositories' | 'start' | 'list') => page.locator(`[data-checks-offer="${at}"]`)
+const answer = (page: Page, what: 'yes' | 'pulls' | 'not_now') => page.locator(`[data-checks-answer="${what}"]`)
+const cost = (page: Page) => page.locator('[data-checks-cost]')
+const outcome = (page: Page) => page.locator('[data-checks-said]')
+const differencesPage = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/differences`
+/** The page of the repositories, and `name` connected there by hand. */
+async function connectByHand(page: Page, team: SpecsTeam, key: string, name: string): Promise<void> {
+  const form = page.locator('[data-connect-repository]')
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, key)}/settings/repositories`, form.locator('[data-repository-select]'))
+  await form.locator('[data-repository-select]').selectOption({ label: name })
+  await form.locator('[data-connect-button]').click()
+  await expect(page.locator('[data-repository-name]').filter({ hasText: name })).toBeVisible()
+}
+
+test('DFT-6: connecting a repository asks once whether to be told of differences; the home, Get started and the empty list ask the same; Not now holds, also for the next repository; Yes after three seconds, pressed twice', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(420_000)
+  const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIC, orgRole: 'viewer' }])
+  await setNewScreens(team, true)
+  const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['specs-demo', 'hello-world'] })
+  const [demo, hello] = ['/specs-demo', '/hello-world'].map((end) => repositories.find((r) => r.fullName.endsWith(end))!)
+  const client = clientOf(team)
+  const { page } = team.owner
+  const ana = team.people[ANA]!.page
+  const project = await createProject(team, { name: 'Todo lists', key: 'DOA', visibility: 'organisation' })
+  await addProjectMember(team, project.id, ANA, 'editor')
+  await addProjectMember(team, project.id, VIC, 'viewer')
+  const checks = () => client.call('specs.differences.checks', { params: { orgId: team.orgId, projectId: project.id } })
+  const automations = async () => (await client.call('specs.automations.list', { params: { orgId: team.orgId, projectId: project.id } })).items
+
+  // no code: the list says so, and leads to the page that connects it
+  await openShown(page, team, differencesPage(team, 'DOA'), page.locator('[data-differences-no-code]'))
+  await expect(page.locator('[data-differences-no-code]')).toContainText('No code is connected yet')
+  await expect(page.locator('[data-differences-same], [data-differences-never]')).toHaveCount(0)
+  await page.locator('[data-no-code-link]').click()
+  await expect(page).toHaveURL(/\/settings\/repositories$/)
+  // a repository without a document to compare it with: nothing is asked
+  await connectByHand(page, team, 'DOA', demo.fullName)
+  await expect(offer(page, 'repositories')).toHaveCount(0)
+  await linkedDesign(team, project.id)
+
+  // with a document it comes, on the page of the repositories: what is on already is ticked and said, and nobody knows what it costs yet
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'DOA')}/settings/repositories`, offer(page, 'repositories'))
+  await expect(offer(page, 'repositories').getByRole('heading')).toHaveText('Shall I tell you when code and documents say different things?')
+  await expect(offer(page, 'repositories')).toContainText(`In ${demo.fullName}.`)
+  const [pulls, merges] = [offer(page, 'repositories').getByLabel('On pull requests'), offer(page, 'repositories').getByLabel('After each merge')]
+  await expect(pulls).toBeChecked()
+  await expect(pulls).toBeDisabled()
+  await expect(page.locator('[data-checks-on="pulls"]')).toHaveText('It is on already.')
+  await expect(merges).toBeChecked()
+  await expect(cost(page)).toHaveText(/^What it costs in a month is not known yet\. The first look reads 1 document once, for about \$\d\.\d\d\.$/)
+  await merges.uncheck()
+  await expect(cost(page)).not.toContainText('The first look')
+  await merges.check()
+  await wellMade(page)
+
+  // the home and Get started have the same card; an Editor is not asked, and reads in the list who can
+  await openShown(page, team, specsPaths.project(team.orgSlug, 'DOA'), offer(page, 'home'))
+  for (const [width, height] of [[1280, 800], [720, 450], [390, 844], [320, 700]] as const) {
+    await page.setViewportSize({ width, height })
+    await wellMade(page)
+    if (width < 700) for (const button of await offer(page, 'home').locator('button:visible').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openShown(ana, team, specsPaths.project(team.orgSlug, 'DOA'), ana.getByRole('heading', { level: 1, name: 'Home' }))
+  await expect(ana.locator('[data-checks-offer]')).toHaveCount(0)
+  await openShown(ana, team, differencesPage(team, 'DOA'), offer(ana, 'list'))
+  await expect(offer(ana, 'list').getByRole('heading')).toHaveText('Nobody is told yet when code and documents say different things')
+  await expect(offer(ana, 'list').locator('[data-checks-who]')).toHaveText('Olivia Owner can switch it on.')
+  await expect(offer(ana, 'list').locator('button, input')).toHaveCount(0)
+  await wellMade(ana)
+
+  // Not now, by keyboard: said, gone everywhere and after a reload, and nothing is on
+  await answer(page, 'not_now').focus()
+  await page.keyboard.press('Enter')
+  await expect(outcome(page)).toBeFocused()
+  await expect(outcome(page)).toContainText('All right, this does not come up by itself again.')
+  await reloadShown(page, team, page.getByRole('heading', { level: 1, name: 'Home' }))
+  await expect(page.locator('[data-checks-offer]')).toHaveCount(0)
+  expect(await checks()).toMatchObject({ merges: false, offer: { isNew: false } })
+  expect(await automations()).toEqual([])
+  // nor when another repository is connected
+  await connectByHand(page, team, 'DOA', hello.fullName)
+  await expect(page.locator('[data-checks-offer]')).toHaveCount(0)
+  await openShown(page, team, specsPaths.project(team.orgSlug, 'DOA'), page.getByRole('heading', { level: 1, name: 'Home' }))
+  await expect(page.locator('[data-checks-offer]')).toHaveCount(0)
+
+  // the empty list keeps it: nobody compared them yet, so it does not say that they are the same
+  await openShown(page, team, differencesPage(team, 'DOA'), offer(page, 'list'))
+  await expect(page.locator('[data-differences-never]')).toContainText('No check has looked at the code yet.')
+  await expect(page.locator('[data-differences-same]')).toHaveCount(0)
+  await expect(answer(page, 'not_now')).toHaveCount(0)
+  await wellMade(page)
+  // it fails once, and says so; then the answer takes three seconds, and pressing twice does it once
+  const SWITCH = /\/differences\/checks$/
+  await page.route(SWITCH, (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Not now', requestId: 'r' } }) }) : route.continue()))
+  team.owner.consoleGuard.allow('503')
+  await answer(page, 'yes').click()
+  await expect(offer(page, 'list').getByRole('alert')).toBeVisible()
+  expect(await automations()).toEqual([])
+  await page.unroute(SWITCH)
+  let sent = 0
+  await page.route(SWITCH, async (route) => {
+    if (route.request().method() === 'POST') {
+      sent += 1
+      await new Promise((done) => setTimeout(done, 3_000))
+    }
+    await route.continue()
+  })
+  await answer(page, 'yes').dblclick()
+  await expect(answer(page, 'yes')).toHaveAttribute('aria-busy', 'true')
+  await expect(outcome(page)).toContainText('From now on you are told after each merge, and in pull requests.', { timeout: 20_000 })
+  await expect(outcome(page)).toBeFocused()
+  expect(sent).toBe(1)
+  await expect(page.locator('[data-checks-offer]')).toHaveCount(0)
+  // one for each repository, as the Owner; Ana comes back to her page, and it has no offer any more
+  expect((await automations()).map((a) => [a.enabled, a.runAs?.userId])).toEqual([[true, team.owner.userId], [true, team.owner.userId]])
+  await ana.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(ana.locator('[data-checks-offer]')).toHaveCount(0, { timeout: 20_000 })
+  await wellMade(page)
+  await outcome(page).locator('[data-checks-settings]').click()
+  await expect(page).toHaveURL(/\/settings\/drift-checks$/)
+})
+
+test("DFT-6: what the checks cost is worked out from the project's own merges; Only on pull requests leaves the other one off; another repository is asked about", async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [])
+  await setNewScreens(team, true)
+  const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['specs-demo', 'hello-world'] })
+  const [demo, hello] = ['/specs-demo', '/hello-world'].map((end) => repositories.find((r) => r.fullName.endsWith(end))!)
+  const client = clientOf(team)
+  const { page } = team.owner
+  const project = await createProject(team, { name: 'Todo lists', key: 'DOB', visibility: 'organisation' })
+  const params = { orgId: team.orgId, projectId: project.id }
+  await client.call('specs.repositories.connect', { params, body: { gitRepositoryId: demo.id } })
+  await linkedDesign(team, project.id)
+  await client.call('specs.drift.updateSettings', { params, body: { checks: 'off' } })
+  // two pull requests that change the linked file, merged today
+  for (const n of [1, 2]) {
+    const number = await fakeGithub.openPullRequest(demo.fullName, { title: `Change ${n}`, head: `change-${n}` })
+    await fakeGithub.pushToPullRequest(demo.fullName, number, { 'src/todo.ts': `export const LIMIT = ${n}\n` })
+    await fakeGithub.mergePullRequest(demo.fullName, number)
+  }
+  await openShown(page, team, specsPaths.project(team.orgSlug, 'DOB'), offer(page, 'home'))
+  await expect(cost(page)).toHaveText(/^Together about \$\d+\.\d\d a month, from the 2 pull requests that were merged in the last 4 weeks\. The first look reads 1 document once, for about \$\d\.\d\d\.$/, { timeout: 20_000 })
+  await expect(page.locator('[data-checks-on]')).toHaveCount(0)
+  await answer(page, 'pulls').click()
+  await expect(outcome(page)).toContainText('From now on you are told in pull requests.')
+  const checks = () => client.call('specs.differences.checks', { params })
+  expect(await checks()).toMatchObject({ pullRequests: true, merges: false, offer: { isNew: false } })
+  expect((await client.call('specs.automations.list', { params })).items).toEqual([])
+  await reloadShown(page, team, page.getByRole('heading', { level: 1, name: 'Home' }))
+  await expect(page.locator('[data-checks-offer]')).toHaveCount(0)
+  // another repository is another question: there, at the home and in Get started
+  await connectByHand(page, team, 'DOB', hello.fullName)
+  await expect(offer(page, 'repositories')).toContainText(hello.fullName)
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'DOB')}/knowledge`, page.getByRole('heading', { level: 1 }))
+  await page.locator('nav[data-project-menu] [data-place="getStarted"]').click()
+  await expect(offer(page, 'start')).toBeVisible()
+  await wellMade(page)
+  await answer(page, 'yes').click()
+  await expect(outcome(page)).toContainText('From now on you are told after each merge, and in pull requests.')
+  await expect.poll(async () => (await checks()).offer).toBeNull()
+})
+
+test.describe('DFT-6: the first difference, with runner containers', () => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+
+  test('a repository is connected, Yes, a merge, and the first difference comes to the open list', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
+    // a cold agent workspace starts its runner container, twice
+    test.setTimeout(1_200_000)
+    const LIMIT = 'A list holds 50 items.'
+    const ids = { key: 'DOC', repo: '', design: '' }
+    const model = await scriptedModel((body) => {
+      const all = JSON.stringify(body?.messages ?? [])
+      if (!all.includes('This message comes from the automation \\"Detect code drift\\"')) return undefined
+      if (all.includes("This is the automation's first run")) return { content: 'Checked 1 document: Todo service. Differences: 0.' }
+      const messages = (Array.isArray(body?.messages) ? body.messages : []) as Array<{ role?: string; content?: unknown }>
+      const commit = /commit: ([0-9a-f]{40})/.exec(JSON.stringify(messages.find((m) => m?.role === 'user')?.content ?? ''))?.[1]
+      const report = offeredToolName(body, /report_difference$/)
+      if (!commit || !report) return { content: 'The push was not named.' }
+      if (messages.some((m) => m?.role === 'tool')) return { content: 'Checked 1 document: Todo service. Differences: 1.' }
+      return {
+        toolCalls: [{ name: report, arguments: { project: ids.key, question: 'How many items does a list hold?', documents: [{ document: ids.design, quote: LIMIT, value: '50 items' }], code: [{ repository: ids.repo, commit, path: 'src/todo.ts', line: 1, extract: 'export const MAX_ITEMS = 100', value: '100 items' }], opinion: { side: 'code', reason: 'The pull request raises it.' } } }],
+      }
+    }, { reply: 'ok' })
+    const team = await specsTeam(browser, [])
+    team.owner.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    await setNewScreens(team, true)
+    await shareConnection(team, model)
+    const demo = await specsDemo(team, fakeGithub)
+    const client = clientOf(team)
+    const { page } = team.owner
+    const project = await createProject(team, { name: 'Todo lists', key: 'DOC', visibility: 'organisation' })
+    await fakeGithub.pushCommit(demo.fullName, { 'src/todo.ts': 'export const MAX_ITEMS = 50\n' }, 'A list holds 50')
+    await connectByHand(page, team, 'DOC', demo.fullName)
+    await linkedDesign(team, project.id, LIMIT)
+    const design = (await client.call('specs.designDocs.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })).items[0]!
+    Object.assign(ids, { repo: demo.fullName, design: design.id })
+    await reloadShown(page, team, offer(page, 'repositories'))
+    await answer(page, 'yes').click()
+    await expect(outcome(page)).toBeVisible()
+    await openShown(page, team, differencesPage(team, 'DOC'), page.locator('[data-differences-ready]'))
+
+    const number = await fakeGithub.openPullRequest(demo.fullName, { title: 'Longer lists', head: 'longer-lists' })
+    await fakeGithub.pushToPullRequest(demo.fullName, number, { 'src/todo.ts': 'export const MAX_ITEMS = 100\n' })
+    await fakeGithub.mergePullRequest(demo.fullName, number)
+    expect((await fakeGithub.sendWebhook('push', undefined, { repo: demo.fullName })).status).toBeLessThan(300)
+    const merged = Date.now()
+    const line = page.locator('[data-line]')
+    await expect(line).toHaveCount(1, { timeout: 900_000 })
+    console.log(`[dft-6] the first difference stood in the open list ${Math.round((Date.now() - merged) / 1000)} s after the merge`)
+    await expect(line).toContainText('How many items does a list hold?')
+    await expect(line).toContainText('100 items, the design says 50 items')
+    await expect(page.locator('[data-differences-checked]')).toContainText('1 place says different things. Last checked today at')
+    await wellMade(page)
+  })
+})
+
 // ── the card, in the chat of a run ──────────────────────────────────────────
 
 const END_RUN = 'Finish the reverse engineering of the to-do library.'
@@ -229,9 +457,10 @@ test.describe('RPO-13: the end of a recovery run, with runner containers', () =>
     await expect(answers.first().locator('[data-drift-offer-card="offer"]')).toBeVisible()
     await expect(answers.nth(1).locator('[data-drift-offer-card]')).toHaveCount(0)
 
-    // another person's page has the offer on the Design page, not in a chat of theirs
+    // somebody else has the offer on the Design page, on the new screens at the home, and not in a chat of theirs
     const owner = team.owner.page
-    await openShown(owner, team, `${designPage(team, 'DLC')}?view=text`, line(owner))
+    const theirs = HAS_NEW_SCREENS ? offer(owner, 'home') : line(owner)
+    await openShown(owner, team, HAS_NEW_SCREENS ? specsPaths.project(team.orgSlug, 'DLC') : `${designPage(team, 'DLC')}?view=text`, theirs)
 
     await card.locator('[data-drift-offer-turn-on]').focus()
     await ana.keyboard.press('Enter')
@@ -240,7 +469,7 @@ test.describe('RPO-13: the end of a recovery run, with runner containers', () =>
     await expect(card.locator('[data-drift-offer-outcome]')).toBeFocused()
     const { items } = await client.call('specs.automations.list', { params: { orgId: team.orgId, projectId: project.id } })
     expect(items.map((a) => [a.enabled, a.runAs?.userId])).toEqual([[true, userIdOf(team, ANA)]])
-    await reloadShown(owner, team, owner.locator('[data-design-doc="todo-design"]'))
-    await expect(line(owner)).toHaveCount(0)
+    await reloadShown(owner, team, owner.locator(HAS_NEW_SCREENS ? '[data-stages="ready"]' : '[data-design-doc="todo-design"]'))
+    await expect(theirs).toHaveCount(0)
   })
 })

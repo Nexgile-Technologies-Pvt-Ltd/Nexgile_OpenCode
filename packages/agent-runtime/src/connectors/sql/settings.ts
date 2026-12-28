@@ -6,6 +6,7 @@
 import { usualWay } from '@nexgile/agent-connectors/secrets'
 import { z } from 'zod'
 import { isTimeZone, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import { AwsSignInSchema } from '../http/sign-ins/settings.ts'
 import { AuthoritySchema, addressSchema, line as wordSchema, problemIn, TlsSchema } from '../settings.ts'
 
 /** The limits of one question at a warehouse when nothing is written. */
@@ -55,15 +56,19 @@ const personSetting = z.string().max(100).regex(/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za
 /** `certificate`: the account shows a certificate of its own. Then the secret of the connection has several parts (secret.ts). */
 const byCertificate = z.enum(['password', 'certificate']).optional()
 
+/** For the questions that a model asks (DAT-5). These databases say how they would go through their tables, and not to a byte. */
+const megabytesOfQuestions = { most_megabytes: mostMegabytes }
+
 const PostgresSettings = z.strictObject({
   system: z.literal('postgresql'),
   ...onMachine,
+  ...megabytesOfQuestions,
   person_setting: personSetting.refine((name) => name === undefined || name.includes('.'), 'On PostgreSQL the name of an own setting has a point in it, such as "app.person".'),
   sign_in: byCertificate,
 })
 const SqlServerSettings = z.strictObject({ system: z.literal('sqlserver'), ...onMachine, person_setting: personSetting })
-const MysqlSettings = z.strictObject({ system: z.literal('mysql'), ...onMachine, sign_in: byCertificate })
-const MariaDbSettings = z.strictObject({ system: z.literal('mariadb'), ...onMachine, sign_in: byCertificate })
+const MysqlSettings = z.strictObject({ system: z.literal('mysql'), ...onMachine, ...megabytesOfQuestions, sign_in: byCertificate })
+const MariaDbSettings = z.strictObject({ system: z.literal('mariadb'), ...onMachine, ...megabytesOfQuestions, sign_in: byCertificate })
 const OracleSettings = z.strictObject({
   system: z.literal('oracle'),
   ...onMachine,
@@ -124,12 +129,49 @@ const BigQuerySettings = z.strictObject({
   ...overHttps,
 })
 
-const ALL = [PostgresSettings, SqlServerSettings, OracleSettings, MysqlSettings, MariaDbSettings, SnowflakeSettings, DatabricksSettings, BigQuerySettings] as const
+const RedshiftSettings = z.strictObject({
+  system: z.literal('redshift'),
+  host: machine.describe('The address of the cluster or of the workgroup, such as asks.abc123.eu-central-1.redshift.amazonaws.com.'),
+  port,
+  database: line(128),
+  schema: line(128).optional(),
+  /** `machine`: a role of AWS that the machine of the Runtime has, so nothing is stored. `access_key`: an access key of AWS. AWS gives both a password for an hour. */
+  sign_in: z.enum(['password', 'machine', 'access_key']).optional(),
+  user: line(128).optional(),
+  /** These three stand in the usual address too, so they are only for another one. A cluster has machines of its own, and a workgroup is of Redshift Serverless. */
+  region: AwsSignInSchema.shape.region.optional(),
+  cluster: z.string().regex(/^[a-z][a-z0-9-]{0,62}$/, 'Write the name of the cluster, such as asks.').optional(),
+  workgroup: z.string().regex(/^[a-z0-9-]{3,64}$/, 'Write the name of the workgroup, such as asks.').optional(),
+  role: AwsSignInSchema.shape.role,
+  external_id: AwsSignInSchema.shape.external_id,
+  /** Only for private endpoints. Else the region says both. */
+  credentials_url: addressSchema('https://redshift.eu-central-1.amazonaws.com').optional(),
+  sts_url: AwsSignInSchema.shape.sts_url,
+  most_seconds: mostSeconds,
+  ...mostRows,
+  tls: TlsSchema.optional(),
+  ...everywhere,
+})
+
+const ALL = [PostgresSettings, SqlServerSettings, OracleSettings, MysqlSettings, MariaDbSettings, SnowflakeSettings, DatabricksSettings, BigQuerySettings, RedshiftSettings] as const
 const NAMES = ALL.map(({ shape }) => `"${shape.system.value}"`)
 
+/** `asks.abc123.eu-central-1.redshift.amazonaws.com`, or with the number of the account for a workgroup. Behind an address of one's own network nobody sees it. */
+const USUAL_ADDRESS = /^([a-z0-9-]+)\.[a-z0-9]+\.([a-z]{2}(?:-[a-z]+)+-\d)\.redshift(-serverless)?\.amazonaws\.com(?:\.cn)?$/i
+
+/** What has the rows, by the settings and else by the address. */
+export function placeInAws({ host, region, cluster, workgroup }: Pick<z.infer<typeof RedshiftSettings>, 'host' | 'region' | 'cluster' | 'workgroup'>): { region?: string; cluster?: string; workgroup?: string } {
+  const [, name, inRegion, isServerless] = USUAL_ADDRESS.exec(host) ?? []
+  const own = cluster ?? workgroup
+  const said = own !== undefined ? { cluster, workgroup } : name === undefined || name.includes('-endpoint-') ? {} : isServerless ? { workgroup: name.toLowerCase() } : { cluster: name.toLowerCase() }
+  return { region: region ?? inRegion?.toLowerCase(), ...said }
+}
+
+const OF_AWS = { region: false, cluster: false, workgroup: false, role: false, external_id: false, credentials_url: false, sts_url: false }
 /** Fields that belong to one way to sign in alone. `true`: this way does not work without it. */
 export const FIELDS_OF_WAYS: Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, boolean>>>>>> = {
   snowflake: { key_pair: { user: true }, oauth: { token_url: true, client_id: true, scope: false } },
+  redshift: { password: { user: true }, machine: OF_AWS, access_key: OF_AWS },
 }
 
 export const SqlSettingsSchema = z
@@ -143,6 +185,13 @@ export const SqlSettingsSchema = z
         const isThere = (settings as Record<string, unknown>)[name] !== undefined
         if (of[name] === true && !isThere) ctx.addIssue({ code: 'custom', message: `This way to sign in needs it ("sign_in: ${way}").`, path: [name] })
         if (of[name] === undefined && isThere) ctx.addIssue({ code: 'custom', message: `This way to sign in has no use for it ("sign_in: ${way}"). Take it out.`, path: [name] })
+      }
+      if (settings.system === 'redshift' && way !== 'password') {
+        const { role } = settings
+        const { region, cluster, workgroup } = placeInAws(settings)
+        if ((cluster === undefined) === (workgroup === undefined)) ctx.addIssue({ code: 'custom', message: 'Write either "cluster" or, for Redshift Serverless, "workgroup": AWS gives the password for one of them, and this address does not say which.', path: ['cluster'] })
+        else if (region === undefined) ctx.addIssue({ code: 'custom', message: 'Write "region", such as eu-central-1: this address does not say it.', path: ['region'] })
+        for (const name of ['external_id', 'sts_url'] as const) if (role === undefined && settings[name] !== undefined) ctx.addIssue({ code: 'custom', message: 'This is only for a role. Write "role", or leave it out.', path: [name] })
       }
       return
     }

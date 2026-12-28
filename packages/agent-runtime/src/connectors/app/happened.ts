@@ -7,10 +7,10 @@ import { outputFrom } from './answer.ts'
 import type { OpenApp } from './settings.ts'
 
 /** The start as the package was tested with it, and every reason why this connection does not give it. */
-export function startOf({ app, allowed }: Pick<OpenApp, 'app' | 'allowed'>, { connection, app: wanted, start, version }: Omit<AppStartWanted, 'chosen'>): StartDescription {
+export function startOf({ app, allowed, fields }: Pick<OpenApp, 'app' | 'allowed' | 'fields'>, { connection, app: wanted, start, version }: Omit<AppStartWanted, 'chosen'>): StartDescription {
   const not = (code: string, message: string) => new CallFailure('not_sent', code, message)
   if (app.id !== wanted) throw not('other_connection', `The connection "${connection}" leads to ${app.name} here, and the package needs "${wanted}".`)
-  const found = startIn(app, { start, version })
+  const found = startIn(app, { start, version }, fields)
   if (!found) throw not('no_start', `This version of the Runtime does not know the start "${start}" of ${app.name} in the version ${version}.`)
   if (allowed.starts !== null && !allowed.starts.has(start)) throw not('start_not_allowed', `The settings of the connection "${connection}" do not allow that "${start}" begins work. Write it into "starts" there.`)
   return found

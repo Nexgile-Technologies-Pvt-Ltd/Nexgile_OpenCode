@@ -18,7 +18,8 @@ The web side is `apps/web/src/specs/agent/chat/`; the service and its API are th
 or its side panel's tab. The shortcut and the button put the focus in the question box.
 
 - **The chip** above the question box says what the agent reads first: the work item, feedback item or theme open, the
-  document open (in the editor: the spec and the document, and the passage you selected, shortened), or the list page.
+  document open (in the editor: the spec and the document, and the passage you selected, shortened), the knowledge file
+  open, such as the recording of a meeting, or the list page.
   Its **×** sends your next questions without it, until you look at something else; **Ask about … again** puts it
   back. A selected passage longer than 2,000 characters does not go: the chip says so and the question carries the
   document only.
@@ -30,6 +31,9 @@ or its side panel's tab. The shortcut and the button put the focus in the questi
   link in it, so that you see where the link leads. Drag its left edge, or use the arrow keys on it (Home for the
   widest, End for the narrowest), to make it 320 to 720 px wide. Whether it is open and its width are kept in this
   browser.
+- **Beside a document on the new screens** it is the tab **Agent** of the [panel](editing.md#the-four-tabs-beside-the-text). There the
+  question box stands at the lower end of the panel from the first question on, with the suggested skills of a new chat as small buttons
+  over it: it is in sight whatever the chat holds.
 - **Open from the start** (DOC-7): on screens 1,440 px and wider the drawer stands open beside the **Specs** tab for somebody who
   never opened or closed it in this browser. It takes no focus, and it goes when you leave the tab. Close it once, and it stays closed.
 - **Four starts for the specification** (DOC-7): a new chat on the Specs, Product and Design pages, and in their documents, offers
@@ -77,6 +81,9 @@ open (AGT-9), and its button becomes two:
   answer can no longer take it (it was ending), the message waits instead and is asked after the answer, as a queued
   one is (**Waiting: the answer could not take it, so it is asked after.**).
 
+- **On the new screens** the box keeps its place at the lower end of the drawer from the first question on, with **Cancel** over it: you
+  can stop or add something wherever you read. **@** and the paper clip are pictures there, and what Queue and Steer do is said over
+  the box as soon as something stands in it. In a window that is lower than 576 px the box follows the text instead.
 - **At most 3 messages wait** in a chat. With 3 waiting, **Queue** and **Steer** are turned off and the box says "3 messages are
   waiting. Remove one to queue another."; the server refuses a fourth too.
 - **Remove** takes a waiting message away before it is asked: it is deleted, and its files come back to the box. A
@@ -364,7 +371,8 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
   to the project or of a path with `..`.
 - Answers are shown as plain Markdown (headings, lists, bold, code), never as HTML. **Images are never loaded**: an
   image in an answer shows as its description only, so a document that tricks the agent into writing an image link
-  cannot send data from your browser. Links show their full address and open in a new tab only when you click them.
+  cannot send data from your browser. Links show their full address and open in a new tab only when you click them; one that
+  leads to a page of the app shows its words only and opens in the same tab, with the chat still beside it.
 - A link to a file that the agent wrote with the path on its own machine (`/data/workspace/…`) becomes a citation of that file,
   and one to a guide of its own the guide's name.
 - **Code that the answer quotes is compared with the file.** When a code block stands beside the link of its file and the
@@ -624,7 +632,7 @@ the project's Agent page (EDT-1):
 - **Accept all** and **Reject all** decide the chat's pending suggestions in every listed document, and **Accept** and
   **Reject** on a document in that one. Each first asks, naming the number of suggestions and documents ("Accept 6
   suggestions in 3 documents?"). Each document is decided on its own, all or nothing there, as the panel's **Accept
-  all** would: a suggestion someone typed in after the agent proposed it stays pending. Below the list the box says
+  all** would: a suggestion someone else typed in after the agent proposed it stays pending. Below the list the box says
   what was decided and, document by document, what was not and why: changed after it was proposed, your role cannot
   accept (or reject) suggestions there, the document is approved, it was deleted, or its change could not be stored
   (nothing changed there; try again). The focus goes to that line.
@@ -721,7 +729,8 @@ token and its session allow, whatever the text says:
 
 When the agent needs a decision from you before it can go on (which of two designs, who signs off, how many tries
 before a lockout), it asks in a **Questions** card under its answer (GRN-2) instead of guessing, and its answer ends
-there. The chat shows an amber dot in the list ("Needs your input") until you reply.
+there. The chat shows an amber dot in the list ("Needs your input") until you reply, and with the new screens the project's
+home has a line for it in [Waits for you](getting-started.md#waits-for-you), for two weeks.
 
 - A card holds up to 8 questions. A multiple-choice question has 2 to 6 options; the one the agent recommends is
   marked **Recommended**, and **Another answer** opens a box for your own words when the agent offers it. A free-text
@@ -848,7 +857,8 @@ document, how to split a design into work items. Ask the agent uses them in two 
 - **What choosing does.** The `/…` you typed leaves the box, and the skill shows above it ("Skill: <title>") with a ×
   to remove it. One skill per question: choosing another replaces it. It goes with the next question you send and
   is then cleared; a refused question keeps it, so you can send again or remove it.
-- **Suggested skills.** Above the box, the drawer suggests up to four skills of the categories that fit what you
+- **Suggested skills.** Above the box (on the new screens, once a chat is under way, at the end of the chat, and not while the agent
+  answers), the drawer suggests up to four skills of the categories that fit what you
   look at: a requirements, bugfix, product or feature document and the Product page suggest Requirements skills; a
   design document and the Design page, Design; a tasks document, a work item and the Work items page, Work items (a
   work item also Tests); a feedback item, a theme and the Feedback page, Feedback; a knowledge file and the Knowledge

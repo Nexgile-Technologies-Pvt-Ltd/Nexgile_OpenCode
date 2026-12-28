@@ -11,10 +11,11 @@
  * - `goToProjectTab(page, id)`: presses this one, wherever it stands.
  * - `expectProjectTab(page, id)` and `expectNoProjectTab(page, id)`: whether the person has it.
  * - `expectOpenTab(page, id)`: the page says that it belongs to this one: by its tab, which is always in the row, or in the menu.
+ * - `openNewSpec(page)`: on the page with the list of specs, the dialog New spec with its types, templates and features.
  */
 import type { Locator, Page } from '@playwright/test'
 import { closeMenu } from '../../support/menu.ts'
-import { expect } from './specs-fixtures.ts'
+import { expect, HAS_NEW_SCREENS } from './specs-fixtures.ts'
 
 export interface ProjectTabLink {
   id: string
@@ -126,4 +127,10 @@ export async function expectOpenTab(page: Page, id: string): Promise<void> {
     : [row(page).locator(`[data-project-tab="${id}"]`), null]
   await expect(mark).toHaveAttribute('aria-current', 'page')
   if (place && (await place.count()) > 0) await expect(place).toHaveAttribute('aria-current', 'page')
+}
+
+/** The dialog New spec. On the new screens one page begins every change (HLP-2), and its last line leads to the dialog. */
+export async function openNewSpec(page: Page): Promise<void> {
+  await page.locator('[data-new-spec]').first().click()
+  if (HAS_NEW_SCREENS) await page.locator('[data-more-choices]').click()
 }

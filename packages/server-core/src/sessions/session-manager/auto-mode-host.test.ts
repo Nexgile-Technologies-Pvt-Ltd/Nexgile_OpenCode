@@ -190,15 +190,21 @@ describe('a model that thinks before it answers', () => {
 describe('a check that took too long', () => {
   const call = { toolName: 'Bash', promptType: 'bash', description: 'Execute: make test', command: 'make test' } as never
   const allow = '{"decision":"allow","category":null,"reason":"Asked for."}'
-  const review = async (answers: Array<string | null>, signal?: AbortSignal) => {
+  /** A number: the model answers `allow` after so many ms, unless it is stopped before; null: never. */
+  const review = async (answers: Array<string | number | null>, signal?: AbortSignal, unattended = false) => {
     let asked = 0
     const lines: string[] = []
     const host: AutoModeHost = {
       history: () => ({ userTurns: [{ text: 'Run the tests', from: 'user' }], priorToolCalls: [] }),
       facts: () => ({ os: 'linux', sandboxed: false }),
       // null: the model never answers
-      ask: () => { const answer = answers[asked++]; return answer == null ? new Promise<string>(() => {}) : Promise.resolve(answer) },
+      ask: () => {
+        const answer = answers[asked++]
+        if (typeof answer === 'number') return new Promise<string>(done => { setTimeout(() => done(allow), answer) })
+        return answer == null ? new Promise<string>(() => {}) : Promise.resolve(answer)
+      },
       timeoutMs: () => 2_000,
+      unattended: () => unattended,
       log: line => { lines.push(line) },
     }
     return { review: await reviewWithAutoMode('slow', call, { command: 'make test' }, host, signal), asked, lines }
@@ -213,6 +219,14 @@ describe('a check that took too long', () => {
   it('a second one without an answer leaves the action to the person, and there is no third', async () => {
     const { review: result, asked } = await review([null, null, allow])
     expect([result, asked]).toEqual([{ outcome: 'no_verdict', why: 'the check took too long' }, 2])
+  }, 10_000)
+
+  it('has more time the second time where nobody watches, and as much as before where somebody does', async () => {
+    const [thread, chat] = await Promise.all([review([null, 2_600], undefined, true), review([null, 2_600])])
+    expect([thread.review.outcome, thread.asked]).toEqual(['allow', 2])
+    expect([chat.review.outcome, chat.asked]).toEqual(['no_verdict', 2])
+    // the first check is as short as ever: most answers come in seconds, and one that got lost is asked again soon
+    expect(thread.lines[0]).toMatch(/no answer after 2\d{3} ms/)
   }, 10_000)
 
   it('is not made again once the work was stopped', async () => {

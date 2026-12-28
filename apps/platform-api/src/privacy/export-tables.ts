@@ -406,6 +406,13 @@ export const OPENED_COLUMNS: Record<string, readonly string[]> = {
   // studio-judge-answers.jsonl (QUA-1, studio/judges/privacy.ts)
   studio_judge_answers: ['about_encrypted', 'content_encrypted'],
   studio_judge_measurements: ['reasons_encrypted'],
+  // studio-class-cases.jsonl (FLW-6, studio/classes/privacy.ts)
+  studio_class_cases: ['about_encrypted', 'content_encrypted'],
+  studio_class_measurements: ['reasons_encrypted'],
+  // studio-content-rules.jsonl (SAF-1, studio/content-rules/privacy.ts)
+  studio_content_rules: ['rules_encrypted'],
+  // studio-rule-examples.jsonl (SAF-2, the same file)
+  studio_rule_examples: ['example_encrypted'],
 }
 
 /**
@@ -427,6 +434,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     workspace_repositories: ['workspace_id', 'org_id', 'repository_id', 'position'],
     // audit-log.jsonl (PLT-10's export of the sealed rows)
     [AUDIT_EXPORT_COLUMNS.table]: AUDIT_EXPORT_COLUMNS.columns,
+    // KNW-2: the pages of Knowledge at their places in the tree (specs/org-export.ts): their names and those of their folders are the paths
+    knowledge_files: ['name'],
+    knowledge_folders: ['name'],
     // specs/<project key>/feedback.json, themes.json, feedback-links.json, feedback-quotes.json, theme-cases.json, theme-verdicts.json, theme-answers.json and theme-lives.json (SAG-05's part, FB-1's quotes, SCP-8's cases, FDB-1's verdicts, feedback/privacy.ts)
     feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter', 'theme_id', 'duplicate_of', 'kind', 'errors', 'times', 'last_at'],
     // BTN-4: what an alarm has besides, in feedback.json too
@@ -515,6 +525,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     notifications: ['id', 'org_id', 'user_id', 'type', 'payload', 'resource_type', 'resource_id', 'dedupe_key', 'created_at', 'read_at', 'archived_at', 'actor_id', 'actor_name'],
     // legal-acceptances.json (OPS-14)
     legal_acceptances: ['user_id', 'document', 'version', 'accepted_at'],
+    // tours.json (LIB-5)
+    user_tours: ['user_id', 'tour', 'step', 'address', 'quiet', 'changed_at'],
     // private-area.json and private-area/ (KNW-3, knowledge/private/export.ts): what the person keeps for themselves
     spec_projects: ['private_of'],
     knowledge_files: ['id', 'org_id', 'kind', 'name', 'description', 'status', 'created_at', 'updated_at'],
@@ -558,15 +570,22 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_map_decisions: ['org_id', 'project_id', 'kind', 'entry_id', 'decision', 'person_id', 'decided_at', 'note', 'version'],
     // studio-test-decisions.json (EVL-4): in which settled cases the person said who was right
     studio_test_cases: ['org_id', 'project_id', 'case_id', 'who_was_right', 'decided_by', 'decided_at', 'note'],
+    // studio-case-tests.json (QUA-3): which tests of real cases the person took over or declined
+    studio_case_tests: ['org_id', 'id', 'project_id', 'title', 'state', 'decided_by', 'decided_at', 'project_version'],
     // studio-releases.json (STU-8): the releases that the person asked for, approved or refused, published or took back
     studio_releases: ['org_id', 'project_id', 'package', 'version', 'for_tests', 'asked_by', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'published_by', 'published_at', 'taken_back_by', 'taken_back_at', 'taken_back_words'],
     // studio-store.json (#1775): what the person put in the app store, and about which of its versions they decided
     studio_store_versions: ['org_id', 'entry_id', 'number', 'title', 'state', 'put_in_by', 'put_in_at', 'note', 'decided_by', 'decided_at', 'reason'],
-    // studio-texts.json (#1771): the versions of shared texts that the person wrote
-    studio_text_versions: ['org_id', 'text_id', 'version', 'title', 'note', 'written_by', 'written_at'],
+    // studio-texts.json (#1771, LIB-2): the versions of shared texts and skills that the person wrote, and those about which they decided
+    studio_text_versions: ['org_id', 'text_id', 'version', 'title', 'state', 'note', 'written_by', 'written_at', 'decided_by', 'decided_at', 'reason'],
     // studio-judges.json (QUA-1): the versions of judges that the person wrote, and the answers that they marked
     studio_judge_versions: ['org_id', 'judge_id', 'version', 'title', 'note', 'written_by', 'written_at'],
     studio_judge_answers: ['org_id', 'id', 'judge_id', 'ready', 'mark', 'marked_by', 'marked_at'],
+    // studio-class-cases.json (FLW-6): for which cases of a step the person said which class is right
+    studio_class_cases: ['org_id', 'id', 'project_id', 'workflow', 'step', 'class', 'marked_by', 'marked_at'],
+    // studio-content-rules.json (SAF-1, SAF-2): the versions of the organisation's content rules that the person changed last, asked for, refused, approved or signed, and the examples that they added or changed last
+    studio_content_rules: ['org_id', 'number', 'changed_by', 'changed_at', 'asked_by', 'asked_at', 'asked_words', 'refused_by', 'refused_at', 'refused_words', 'approved_by', 'approved_at', 'approved_words', 'examples_words', 'signed_by', 'signed_at'],
+    studio_rule_examples: ['org_id', 'added_by', 'added_at', 'changed_by', 'changed_at', 'revision'],
     // studio-agents.json (LIB-1): the agents that the person answers for, and the lists of agents that they keep
     studio_registry_notes: ['org_id', 'project_id', 'agent', 'owner_id'],
     studio_registry_outside: ['id', 'org_id', 'name', 'owner_id'],
@@ -580,6 +599,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     skill_proposals: ['org_id', 'project_id', 'kind', 'name', 'state', 'reason', 'decided_by', 'decided_at'],
     // skill-proposals-recommended.json (LRN-5, the same part): the proposals that they recommended
     skill_proposal_recommendations: ['org_id', 'proposal_id', 'user_id', 'project_id', 'created_at'],
+    // arriving-meetings.json (KNW-6's part, knowledge/meetings/export.ts): which of their meetings the person chose for projects, and what became of each
+    meeting_choices: ['org_id', 'project_id', 'kind', 'name', 'is_private', 'agreed_at', 'outside_agreed_at', 'created_at'],
+    meeting_arrivals: ['org_id', 'project_id', 'name', 'series', 'started_at', 'ended_at', 'state', 'reason', 'is_private', 'agreed_at', 'outside_agreed_at'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // AGT-4.2: the files of the person's chats (agent-chat-files.json, and each file itself)

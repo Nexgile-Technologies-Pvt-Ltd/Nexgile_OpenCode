@@ -1,14 +1,15 @@
-/** Who works with a connection: the agents and workflows of each package in use, what they do there, and what begins when something happens there. */
+/** Who works with a connection: the agents and workflows of each package in use, what they do there, what begins when something happens there, and the runs that wait until it works again. */
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
+import { momentIn } from '../../ui/time.ts'
 import type { Connected, PackageUse } from '../state.ts'
 
-export function UsedBy({ area, connection: { name } }: { area: AreaOfMe; connection: Pick<Connected, 'name'> }) {
-  const { t } = useTexts()
+export function UsedBy({ area, connection: { name }, timeZone }: { area: AreaOfMe; connection: Pick<Connected, 'name'>; timeZone?: string }) {
+  const { t, language } = useTexts()
   const known = useAnswer('connections.uses', { params: { area: area.id, connection: name } })
   return (
     <KnownPart known={known} isSecond>
@@ -22,6 +23,23 @@ export function UsedBy({ area, connection: { name } }: { area: AreaOfMe; connect
             </li>
           ))}
         </ul>
+      )}
+      {(known.data?.runs.length ?? 0) > 0 && (
+        <section aria-labelledby="waiting-runs" className="mt-3 max-w-3xl rounded-lg border bg-paper px-4 py-4 text-label">
+          <h3 id="waiting-runs" className="mb-1 text-label-lg font-semibold">
+            {t('connections.uses.runs')}
+          </h3>
+          <ul className="list-disc space-y-1 ps-5">
+            {known.data!.runs.map(({ id, workflow, workflowTitle, since }) => (
+              <li key={id} className="break-words">
+                <Link to={areaPath(area.id, 'runs', id)} className="underline underline-offset-2">
+                  {visible(workflowTitle ?? workflow)}
+                </Link>{' '}
+                <span className="text-secondary">{t('connections.uses.runs.since', { at: momentIn(language, Date.parse(since), timeZone) })}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </KnownPart>
   )

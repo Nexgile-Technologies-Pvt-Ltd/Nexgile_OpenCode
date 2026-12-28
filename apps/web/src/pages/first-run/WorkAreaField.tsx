@@ -19,11 +19,11 @@ export function WorkAreaField({ value, onChange, disabled = false }: { value: Wo
   return (
     <fieldset className="flex min-w-0 flex-col gap-1.5" aria-describedby={`${id}-hint`} disabled={disabled} data-work-area={value ?? ''}>
       <legend className="float-left text-label-sm font-medium">{t('web.workArea.label')}</legend>
-      <div className="clear-both grid grid-cols-1 gap-2.5 min-[24rem]:grid-cols-2">
+      <div className="work-areas clear-both grid grid-cols-1 gap-2.5 min-[24rem]:grid-cols-2">
         {AREAS.map(area => (
           <label
             key={area}
-            className="flex min-w-0 cursor-pointer items-start gap-2.5 rounded-xl border border-control p-3 transition-colors hover:bg-fill-hover has-[:checked]:border-accent-solid has-[:checked]:bg-accent-tint has-[:checked]:outline has-[:checked]:-outline-offset-2 has-[:checked]:outline-accent-solid has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus"
+            className="work-area flex min-w-0 cursor-pointer items-start gap-2.5 rounded-xl border border-control p-3 transition-colors hover:bg-fill-hover has-[:checked]:border-accent-solid has-[:checked]:bg-accent-tint has-[:checked]:outline has-[:checked]:-outline-offset-2 has-[:checked]:outline-accent-solid has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus"
           >
             <input type="radio" name={`${id}-area`} value={area} checked={value === area} onChange={() => onChange(area)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)] outline-none" />
             <span className="min-w-0">

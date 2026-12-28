@@ -363,11 +363,15 @@ test('where the part is off, nothing of it is there: no page, no way to it, no a
   expect((await page.request.get(`${bench.address}/api/v1/areas/finance/mcp-servers`)).status()).toBe(404)
 })
 
-test('in an area that also has the catalogue of ready connections, both lists stand on one page, and each has its address', async ({ context, bench }) => {
+test('in an area that also has connections of other kinds, every list stands on one page, and each has its address', async ({ context, bench }) => {
   const { page } = await open(bench, context, 'cooperage', 'connections')
   const lists = page.getByRole('navigation', { name: 'Lists' })
-  await expect(heading(page, 'Ready connections')).toBeVisible()
-  await expect(lists.getByRole('link', { name: 'Ready connections' })).toHaveAttribute('aria-current', 'page')
+  await expect(heading(page, 'Connections')).toBeVisible()
+  await expect(lists.getByRole('link', { name: 'All', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expectAccessible(page)
+  await lists.getByRole('link', { name: 'Ready connections' }).press('Enter')
+  await expect(heading(page, 'Ready connections')).toBeFocused()
+  await expect(page).toHaveURL(/\/connections\?list=ready$/)
   await expectAccessible(page)
   await lists.getByRole('link', { name: 'MCP servers' }).press('Enter')
   await expect(heading(page, 'MCP servers')).toBeFocused()
@@ -376,7 +380,7 @@ test('in an area that also has the catalogue of ready connections, both lists st
   await expectAccessible(page)
   // the navigation leads to the first list again, and the button "back" to the one before
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Connections' }).click()
-  await expect(heading(page, 'Ready connections')).toBeVisible()
+  await expect(heading(page, 'Connections')).toBeVisible()
   await page.goBack()
   await expect(heading(page, 'MCP servers')).toBeVisible()
   await main(page).getByRole('link', { name: 'Add an MCP server' }).click()

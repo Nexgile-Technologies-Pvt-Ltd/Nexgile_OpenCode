@@ -41,6 +41,7 @@ import { specsSystemsHandlers } from './knowledge/systems/routes.ts'
 import { knowledgeRemovalHandlers } from './knowledge/removal/routes.ts'
 import { knowledgeLabelHandlers } from './knowledge/labels/routes.ts'
 import { knowledgeMailHandlers } from './knowledge/mail/routes.ts'
+import { knowledgeMeetingHandlers } from './knowledge/meetings/routes.ts'
 import { knowledgeThreadHandlers } from './knowledge/threads/routes.ts'
 import { knowledgeSharedHandlers } from './knowledge/shared/routes.ts'
 import { configTableHandlers } from './specs/config-tables/routes.ts'
@@ -94,10 +95,18 @@ import { studioNoteHandlers } from './studio/notes/routes.ts'
 import { studioAssistantHandlers } from './studio/assistant/routes.ts'
 import { studioAgentHandlers } from './studio/agents/routes.ts'
 import { studioStoreHandlers } from './studio/store/routes.ts'
+import { studioContentRulesHandlers } from './studio/content-rules/routes.ts'
+import { studioCaseTestHandlers } from './studio/case-tests/routes.ts'
+import { studioTrendHandlers } from './studio/trend/routes.ts'
+import { studioClassHandlers } from './studio/classes/routes.ts'
 import { studioJudgeHandlers } from './studio/judges/routes.ts'
+import { studioRoundHandlers } from './studio/rounds/routes.ts'
+import { studioSystemsHandlers } from './studio/systems/routes.ts'
 import { studioTablesHandlers } from './studio/tables/routes.ts'
+import { studioTourHandlers } from './studio/tours/routes.ts'
 import { studioRegistryHandlers } from './studio/registry/routes.ts'
 import { studioTextHandlers } from './studio/texts/routes.ts'
+import { studioSkillHandlers } from './studio/skills/routes.ts'
 import { studioDocumentHandlers } from './studio/documents/routes.ts'
 import { studioGitHandlers } from './studio/git/routes.ts'
 import { studioMapHandlers } from './studio/ontology/routes.ts'
@@ -140,6 +149,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...knowledgeRemovalHandlers(deps),
     ...knowledgeMailHandlers(deps),
     ...knowledgeThreadHandlers(deps),
+    ...knowledgeMeetingHandlers(deps),
     ...knowledgeSharedHandlers(deps),
     ...knowledgeLabelHandlers(deps),
     ...trackerHandlers(deps),
@@ -207,10 +217,18 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioAssistantHandlers(deps),
       ...studioDocumentHandlers(deps),
       ...studioStoreHandlers(deps),
+      ...studioCaseTestHandlers(deps),
+      ...studioTrendHandlers(deps),
       ...studioJudgeHandlers(deps),
+      ...studioRoundHandlers(deps),
+      ...studioClassHandlers(deps),
+      ...studioContentRulesHandlers(deps),
+      ...studioSystemsHandlers(deps),
       ...studioTablesHandlers(deps),
       ...studioTextHandlers(deps),
+      ...studioSkillHandlers(deps),
       ...studioRegistryHandlers(deps),
+      ...studioTourHandlers(),
       ...studioAgentHandlers(deps),
       ...studioProgressHandlers(deps),
       ...studioGitHandlers(deps),

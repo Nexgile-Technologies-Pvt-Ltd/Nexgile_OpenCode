@@ -25,11 +25,12 @@ import { mayFindNothing } from '../schema/reads.ts'
 import type { Read } from '../schema/reads.ts'
 import type { Rule } from '../schema/rules.ts'
 import { withFilesAs } from '../schema/test-files.ts'
-import { testedBy } from '../schema/tests.ts'
+import { saidInTest, testedBy } from '../schema/tests.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { PackageJudge } from '../schema/judges.ts'
-import { finishedBefore, itemsOfKept, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
-import type { AppTrigger, DataStep, KeptValue, RememberStep, Step, StepPath, TableColumn, Workflow } from '../schema/workflows.ts'
+import { finishedBefore, itemsOfKept, kindToWrite, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
+import type { AppTrigger, DataStep, KeptValue, RememberStep, Step, StepPath, TableColumn, Workflow, WriteFileStep } from '../schema/workflows.ts'
+import { outputOfClassify, outputOfImprove, outputOfRank } from '../scores/output.ts'
 import { checkRule } from '../tables/index.ts'
 import { checkAddress } from './address.ts'
 import { checkHttpCall } from './http.ts'
@@ -265,10 +266,39 @@ class WorkflowPlaces {
         input(step.with, step.input)
         this.outputs.set(step.id, fieldOfData(step.output, true))
         return
+      case 'write-file': {
+        this.places.push({ form: 'template', path: [...path, 'name'], text: step.name, types, result: ONE_VALUE })
+        // what is missing is left out, and where that leaves a hole in the file, the check of the templates says so
+        if (step.with !== undefined) this.places.push({ form: 'value', path: [...path, 'with'], value: step.with, types, mayLack: true })
+        if (step.rows !== undefined) this.places.push({ form: 'expression', path: [...path, 'rows'], text: step.rows, types, result: ['list'] })
+        this.outputs.set(step.id, surely(writtenFile(step)))
+        return
+      }
       case 'code':
         input(step.with, undefined)
         this.outputs.set(step.id, fieldOfData(step.output, true))
         return
+      case 'classify':
+        this.places.push({ form: 'value', path: [...path, 'of'], value: step.of, types })
+        this.outputs.set(step.id, surely(typeOfData(outputOfClassify(step))))
+        return
+      case 'rank': {
+        this.places.push({ form: 'expression', path: [...path, 'items'], text: step.items, types, result: ['list'], most: step.max })
+        const { type } = checkExpression(step.items, types)
+        this.outputs.set(step.id, surely(outputOfRank(type?.kind === 'list' ? type.of : UNKNOWN, step.max)))
+        return
+      }
+      case 'improve': {
+        const agent = own(this.known.agents, step.agent)
+        input(step.with, agent && (agent.input ?? { type: 'object', properties: {} }))
+        // the rule looks at one answer, with everything that the agent knew too
+        if ('rule' in step.score) {
+          const { input: into } = own(this.known.rules, step.score.rule) ?? {}
+          this.places.push({ form: 'value', path: [...path, 'score', 'with'], value: step.score.with ?? {}, types: { ...types, output: agent ? typeOfData(agent.output) : UNKNOWN }, ...(into && { into }) })
+        }
+        this.outputs.set(step.id, surely(agent ? typeOfData(outputOfImprove(step, agent)) : UNKNOWN))
+        return
+      }
       case 'workflow': {
         const workflow = own(this.known.workflows, step.workflow)
         input(step.with, workflow?.input)
@@ -457,6 +487,12 @@ function rememberGives(step: RememberStep, kept: KeptValue): Record<string, Expr
   return { ...(step.forget === undefined && { value: fieldOfData(schema, true) }), before: asKept(schema, kept) }
 }
 
+/** What a step gives that has written a file. A PDF stands beside the file that it was made of. */
+export const writtenFile = (step: WriteFileStep): ExprType => ({
+  kind: 'object',
+  fields: { file: { type: { kind: 'text', isFile: true } }, name: { type: { kind: 'text' } }, version: { type: { kind: 'whole' } }, ...(kindToWrite(step) === 'pdf' && { madeFrom: { type: { kind: 'text', isFile: true } } }) },
+})
+
 /** What a row of a file is, once it is read. */
 const rowOfTable = (columns: Readonly<Record<string, TableColumn>>): ExprType => ({
   kind: 'object', fields: Object.fromEntries(Object.entries(columns).map(([field, { type = 'text', optional }]) => [field, { type: { kind: type }, ...(optional && { optional }) }])),
@@ -576,11 +612,20 @@ const placesOfSkill = ({ message, data }: Extract<Action['call'] | Read['call'],
 const textsIn = (values: Readonly<Record<string, string>>, path: PlacePath, types: ExprTypes): Place[] =>
   Object.entries(values).map(([name, text]) => ({ form: 'template', path: [...path, name], text, types, result: ONE_VALUE, mayLack: true }))
 
-/** What an agent gives to the prompts in its instructions. */
-export function placesOfAgent({ prompts = [], input }: Pick<Agent, 'prompts' | 'input'>): Place[] {
-  const types: ExprTypes = { input: input ? typeOfData(input) : { kind: 'object', fields: {} }, hasNoRun: true }
-  return prompts.flatMap(({ with: given = {} }, index) => textsIn(given, ['prompts', index, 'with'], types))
+/** What an agent gives to the prompts in its instructions, and to the templates that it fills. */
+export function placesOfAgent({ prompts = [], write_files, input }: Pick<Agent, 'prompts' | 'write_files' | 'input'>): Place[] {
+  const types = typesForFilesOf({ input })
+  return [
+    // a server is asked with these, and it is told nothing of the run
+    ...prompts.flatMap(({ with: given = {} }, index) => textsIn(given, ['prompts', index, 'with'], { ...types, hasNoRun: true })),
+    ...(write_files?.templates ?? []).flatMap(({ name, with: given = {} }, index): Place[] => [
+      { form: 'template', path: ['write_files', 'templates', index, 'name'], text: name, types, result: ONE_VALUE },
+      { form: 'value', path: ['write_files', 'templates', index, 'with'], value: given as Json, types },
+    ]),
+  ]
 }
+/** What the name of a file and the places of a template can be filled with when an agent writes it: its input and the run, such as the day on which it began. */
+export const typesForFilesOf = ({ input }: Pick<Agent, 'input'>): ExprTypes => ({ input: input ? typeOfData(input) : { kind: 'object', fields: {} } })
 
 export function placesOfRead(read: Read): Place[] {
   const { call } = read
@@ -598,10 +643,15 @@ export function placesOfRead(read: Read): Place[] {
   return (call.where ?? []).flatMap((condition, index): Place[] => (condition.value === undefined ? [] : [{ form: 'value', path: ['call', 'where', index, 'value'], value: condition.value, types }]))
 }
 
+const NOTHING_GIVEN: ObjectData = { type: 'object', properties: {} }
+const ANSWER_IN_TEST: ObjectData = { type: 'object', properties: { text: { type: 'string' }, sources: { type: 'array', items: { type: 'string' } } }, required: ['text', 'sources'] }
+/** What comes out of a conversation: its answers, one for each message, with the reads that each of them names as its sources, and the last of them. */
+const SAID_IN_TEST: ObjectData = { type: 'object', properties: { answers: { type: 'array', items: ANSWER_IN_TEST }, last: ANSWER_IN_TEST }, required: ['answers', 'last'] }
 /** What a test hands to the part that it tests, and what comes back from it. */
 function sidesOfTest(test: PackageTest, known: Known): { schema: ObjectData | undefined; output: ExprField } {
   const { kind, id } = testedBy(test)
   const typeOf = (schema: DataSchema | undefined) => (schema ? fieldOfData(schema, true) : surely(UNKNOWN))
+  if (test.talk) return { schema: NOTHING_GIVEN, output: typeOf(SAID_IN_TEST) }
   switch (kind) {
     case 'workflow': {
       const workflow = own(known.workflows, id)
@@ -650,7 +700,7 @@ const filledIn = ({ schema }: { schema: ObjectData | undefined }, test: PackageT
 
 /** The files that people give in a test: what stands where the one who receives it takes a file. */
 export function filesOfTest(test: PackageTest, known: Known): Array<{ path: PlacePath; file: Json }> {
-  const files: Array<{ path: PlacePath; file: Json }> = []
+  const files = saidInTest(test).flatMap(({ files: sent }, index) => (sent ?? []).map((file, at): { path: PlacePath; file: Json } => ({ path: ['talk', index, 'files', at], file })))
   for (const { path, value, into } of filledIn(sidesOfTest(test, known), test, known)) withFilesAs(into, value, (file, at) => (files.push({ path: at, file }), file), path)
   return files
 }
@@ -732,7 +782,8 @@ export function placesOf(pkg: AgentPackage, apps?: AppCatalogue): Array<Place & 
 export type CheckedPlace =
   | { form: 'expression'; checked: CheckedExpression }
   | { form: 'template'; checked: CheckedTemplate }
-  | { form: 'value'; checked: CheckedValue }
+  /** `type`: of what comes out of it. */
+  | { form: 'value'; checked: CheckedValue; type: ExprType }
 
 export interface PlaceCheck {
   /** The path in the file. Inside a value it goes on to the text that has the mistake. */
@@ -778,10 +829,10 @@ export function checkPlace(place: Place): PlaceCheck {
       return { errors: at(errors), warnings: at(warnings), references, checked: template && errors.length === 0 ? { form: 'template', checked: template } : null }
     }
     case 'value': {
-      const { errors, warnings: all, references, value } = checkValue(place.value, place.types, place.into)
+      const { errors, warnings: all, references, value, type } = checkValue(place.value, place.types, place.into)
       const warnings = place.mayLack ? all.filter(({ code, path }) => code !== 'may_be_missing' || path.length > 0) : all
       const below = (problems: typeof errors) => problems.map((problem) => ({ ...problem, path: [...place.path, ...problem.path] }))
-      return { errors: below(errors), warnings: below(warnings), references, checked: value ? { form: 'value', checked: value } : null }
+      return { errors: below(errors), warnings: below(warnings), references, checked: value ? { form: 'value', checked: value, type } : null }
     }
     case 'xml': {
       const { errors, warnings, references } = checkXml(place.text, place.types)

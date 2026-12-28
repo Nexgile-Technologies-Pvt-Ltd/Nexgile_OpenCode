@@ -22,7 +22,7 @@ import { askedBy } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { deleteWorkspaces, shareModel } from '../support/workspace.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, HAS_NEW_SCREENS, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const [EDITOR, VIEWER] = ['editor@acme.test', 'viewer@acme.test']
 
@@ -222,7 +222,8 @@ test('two stories go to agents in the cloud: the merge of the first one starts t
     await run(page, '2').getByRole('link').click()
     await expect(page.locator('[data-run-waits-for-work]')).toContainText('SHOP-2', { timeout: 30_000 })
     await expect(page.locator('[data-run-story="2"]')).toContainText('The basket follows the customer')
-    await expect(page.locator('[data-run-status-text]')).toHaveText(en('specs.cloudRun.status.waiting'))
+    if (HAS_NEW_SCREENS) await expect(page.locator('section.run-box')).toHaveAttribute('data-stage', 'waits')
+    else await expect(page.locator('[data-run-status-text]')).toHaveText(en('specs.cloudRun.status.waiting'))
     await expectNoSeriousViolations(page)
     await page.goBack()
     await expect(run(page, '2')).toHaveAttribute('data-plan-run', 'waits', { timeout: 30_000 })
@@ -254,7 +255,7 @@ test('two stories go to agents in the cloud: the merge of the first one starts t
     await expect(page.locator('[data-run-step="build"] [data-run-step-facts]')).toHaveText('1 file changed, 1 line, on a branch of its own')
     await expect(page.getByRole('link', { name: `Read pull request ${first!.number}` })).toBeVisible()
     await expectNoSeriousViolations(page)
-    await setNewScreens(team, false)
+    await setNewScreens(team, HAS_NEW_SCREENS)
     await openShown(page, team, planPath(team, target), run(page, '1'))
 
     // A person merges it: the story is done, and the next one starts by itself

@@ -142,6 +142,7 @@ export function needPlace(): void {
 export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.agents.list',
   'studio.assistant.accept', 'studio.assistant.draft',
+  'studio.caseTests.get', 'studio.caseTests.take',
   'studio.judges.ofProject', 'studio.judges.use',
   'studio.map.approve', 'studio.map.checks', 'studio.map.compare', 'studio.map.decide', 'studio.map.drafts', 'studio.map.get', 'studio.map.list', 'studio.map.settings', 'studio.map.source',
   'studio.pipeline.check', 'studio.pipeline.send',
@@ -151,7 +152,9 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.releases.sign',
   'studio.store.compare', 'studio.store.putIn', 'studio.store.take', 'studio.store.use',
   'studio.tables.ask', 'studio.tables.asked',
+  'studio.testReports.get', 'studio.testReports.list',
   'studio.tests.cases', 'studio.tests.createSet', 'studio.tests.decide', 'studio.tests.files', 'studio.tests.get', 'studio.tests.keepPast', 'studio.tests.lookPast', 'studio.tests.make',
+  'studio.rounds.start',
   'studio.texts.take',
   'studio.versions.compare', 'studio.versions.download', 'studio.versions.restore', 'studio.versions.save',
 ])

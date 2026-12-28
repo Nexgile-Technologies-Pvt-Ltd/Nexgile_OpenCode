@@ -1,6 +1,6 @@
 /**
  * What the Suggestions panel shows (SPC-04 step 7), without React: the source badges, pending suggestions in document
- * order, the author and source filters, a drift check's (SAG-06, `?drift=`) and an agent chat's (EDT-1, `?chat=`)
+ * order, the author and source filters, a drift check's (SAG-06, `?drift=`) and an agent chat's (EDT-1, `?chat=`), an agent job's (DFT-6, `?job=`)
  * filter from the address, and the bodies and labels of "Accept all from…" and "Reject all from…".
  */
 import { SUGGESTION_LIMITS, type DecideSuggestionsBody, type DecideSuggestionsResult, type Suggestion, type SuggestionSource } from '@nexgile/platform-client'
@@ -131,6 +131,23 @@ export function chatFilterOf(search: string): string | null {
 /** Whether a suggestion is one of the agent chat `?chat=<id>` names (every one without a chat). */
 export function ofAgentChat(record: Pick<Suggestion, 'source' | 'sourceRef'>, chatId: string | null): boolean {
   return chatId === null || (record.source === 'agent' && record.sourceRef.agentChatId?.toLowerCase() === chatId)
+}
+
+/** DFT-6: the agent job whose suggestions the address asks for (`?job=<id>`, the link of the list of differences); null without one. */
+export function jobFilterOf(search: string): string | null {
+  const value = new URLSearchParams(search).get('job')
+  return value && CHAT_ID.test(value) ? value.toLowerCase() : null
+}
+
+/** What a link says that is followed while its document is open: whose suggestions it is about. Null when it names nobody's; the filter stays. */
+export function linkedFilterOf(search: string): { chat: string | null; job: string | null } | null {
+  const linked = { chat: chatFilterOf(search), job: jobFilterOf(search) }
+  return linked.chat === null && linked.job === null ? null : linked
+}
+
+/** Whether a suggestion is one that the agent job `?job=<id>` wrote (every one without a job). */
+export function ofAgentJob(record: Pick<Suggestion, 'source' | 'sourceRef'>, jobId: string | null): boolean {
+  return jobId === null || (record.source === 'agent' && record.sourceRef.agentRunId?.toLowerCase() === jobId)
 }
 
 /**

@@ -23,9 +23,12 @@ its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../a
 - People who may only suggest (Commenters, and everyone on an approved document) see their change as a draft first,
   marked "Sending…", until the server has added it to the document; a draft the server refused stays visible with
   the reason and **Retry**. A draft that could not be sent, because there is no connection, says "Not sent yet" and is sent by
-  itself when the connection is back; until then it is in this page only, and the browser asks before the page closes. A draft is sent when you stop typing for a moment (0.8 seconds), type elsewhere or leave
+  itself when the connection is back; until then it is in this page only, and the browser asks before the page closes. It
+  stays in its sentence when you choose Viewing meanwhile or others change the text, and is still sent after you open
+  another page of the app. A draft is sent when you stop typing for a moment (0.8 seconds), type elsewhere or leave
   the document: until then Backspace takes its text back. Typing on after it starts the next suggestion, right after
-  the first; the caret stays after your text when the server adds it. Deleting text of a suggestion already sent
+  the first; the caret stays after your text when the server adds it, and what you typed on meanwhile goes on there. When
+  the line of a draft was deleted meanwhile, the draft says so and is not sent. Deleting text of a suggestion already sent
   suggests deleting it too, which an editor decides with the rest. **Take back** on your own suggestion in the
   Suggestions panel withdraws it while nobody has decided it.
 - A pending suggestion is not part of the document's text yet: the Markdown that export, agents and search read holds
@@ -69,9 +72,10 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
 - Filter by **Author** and **Source**, then **Accept all from…** or **Reject all from…** decides every suggestion
   the filters show at once (at most 500), after you confirm. Without a filter they decide all of the document's
   pending suggestions.
-- A bulk accept leaves out a suggestion of the spec agent, an automation or another program that someone typed in after
+- A bulk accept leaves out a suggestion of the spec agent, an automation or another program that someone else typed in after
   it was proposed: it shows "Changed after it was proposed". Read it and accept it on its own. What another suggestion
-  proposes inside it does not count as typed, nor does what an accepted one left in it.
+  proposes inside it does not count as typed, nor does what an accepted one left in it. Words that you put right yourself are
+  accepted with the rest, as long as nobody else wrote in the document since the suggestion was made.
 - Suggestions that write different words for the same text wait for you as well: a bulk accept takes neither, and says that
   one of them has to be chosen. Accept the one you want; its words take the place of the text, and the others for that text
   become **Outdated**. Words suggested inside a text that another suggestion takes away wait in the same way: accepted
@@ -195,7 +199,7 @@ Two routes of the chat (EDT-1; its owner only, like the chat) do the work:
   withdrawn, outdated) and the comments its agent wrote; and whether your role may accept and reject (`canDecide`).
 - `POST /api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide` with `{ "decision": "accept" }` or `"reject"`, and
   optionally `documentIds`, decides the chat's pending suggestions document by document, with the same rules as the
-  panel's **Accept all**: Editors and above, all or nothing in each document, and a suggestion someone typed in after
+  panel's **Accept all**: Editors and above, all or nothing in each document, and a suggestion someone else typed in after
   the agent proposed it is left pending and reported as changed. Each document answers on its own: decided, refused
   (your role cannot decide there, the document is approved, or it is gone) or failed (try again; nothing changed in it).
 

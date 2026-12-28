@@ -40,6 +40,8 @@ export interface RunIndex {
   stepOf(event: RunEventView['event']): string | null
   /** Whether a request has its answer. */
   isAnswered(id: string): boolean
+  /** The chat programs in which people said yes or no to this approval, each once. */
+  channelsOf(approvalId: string): readonly string[]
   /** Whether another model of the list answers from this call on, or the first one again. A run of many calls says that once. */
   isOtherModel(event: RunEvent): boolean
   /** This run repeats another one: who wanted it, and from where. It is the first event of its record. */
@@ -81,6 +83,8 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   const approvals = new Map<string, string>()
   /** What somebody outside the company was asked about: the step, or the request of the action. */
   const outside = new Map<string, { step: string | undefined } | { requestKey: string | undefined }>()
+  /** Where people said yes or no to an approval, when it was not in the Console. */
+  const channels = new Map<string, Set<string>>()
   const answered = new Set<string>()
   const unknown = new Set<string>()
   const openLoops: StepState[] = []
@@ -154,7 +158,8 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
       case 'model.called': {
         const step = steps.get(stepOfKey(event.step))
         const answers = event.v === 2 && event.passedOver.length > 0 && event.model ? `${event.model.connection}/${event.model.model}` : undefined
-        if (event.failure === null && answers !== inPlace.get(event.role)) {
+        // the model of a level is another one on purpose, and `model.level` says why
+        if (event.v !== 3 && event.failure === null && answers !== inPlace.get(event.role)) {
           otherModel.add(event)
           if (answers) inPlace.set(event.role, answers)
           else inPlace.delete(event.role)
@@ -180,6 +185,9 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
         break
       case 'question.asked':
         questions.set(event.questionId, event.step)
+        break
+      case 'approval.said':
+        if (event.v === 2 && event.channel !== null) channels.set(event.approvalId, new Set(channels.get(event.approvalId)).add(event.channel))
         break
       case 'approval.asked':
         approvals.set(event.approvalId, event.requestKey)
@@ -212,6 +220,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     action: (requestKey) => actions.get(requestKey),
     wasUnknown: (requestKey) => unknown.has(requestKey),
     isAnswered: (id) => answered.has(id),
+    channelsOf: (approvalId) => [...(channels.get(approvalId) ?? [])],
     isOtherModel: (event) => otherModel.has(event),
     repeats,
     finished,

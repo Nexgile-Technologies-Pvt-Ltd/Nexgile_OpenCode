@@ -36,8 +36,8 @@ const L = OLD_SYSTEM_LIMITS
 
 export const OLD_SYSTEM_STEPS = ['read', 'sort', 'write', 'check', 'compare', 'experts', 'publish'] as const
 export type OldSystemStepName = (typeof OLD_SYSTEM_STEPS)[number]
-/** `unavailable`: its numbers could not be read now; `coming`: nothing does this step yet. */
-export const OLD_SYSTEM_STATES = ['not_begun', 'going', 'needs_you', 'done', 'unavailable', 'coming'] as const
+/** `unavailable`: its numbers could not be read now. */
+export const OLD_SYSTEM_STATES = ['not_begun', 'going', 'needs_you', 'done', 'unavailable'] as const
 export type OldSystemState = (typeof OLD_SYSTEM_STATES)[number]
 /** Why a step is in its state, where that is not said by the state alone. */
 export const OLD_SYSTEM_REASONS = [
@@ -94,7 +94,7 @@ export type OldSystemAutoError = (typeof OLD_SYSTEM_AUTO_ERRORS)[number]
 export const OLD_SYSTEM_REFUSALS = ['repository_taken', 'no_repository', 'too_many_systems'] as const
 export type OldSystemRefusal = (typeof OLD_SYSTEM_REFUSALS)[number]
 /** What the audit entry `specs.old_system.changed` says happened. */
-export const OLD_SYSTEM_CHANGES = ['created', 'changed', 'auto_on', 'auto_off', 'auto_started', 'deleted'] as const
+export const OLD_SYSTEM_CHANGES = ['created', 'changed', 'auto_on', 'auto_off', 'auto_started', 'names_shown', 'names_hidden', 'deleted'] as const
 export type OldSystemChange = (typeof OLD_SYSTEM_CHANGES)[number]
 /** What a person may do with the systems of the project; `budget`: say what a step may cost, and that steps go on by themselves. */
 export const OLD_SYSTEM_ACTIONS = ['create', 'change', 'delete', 'start', 'budget'] as const
@@ -110,7 +110,7 @@ const step = <N extends OldSystemStepName, S extends z.ZodRawShape>(name: N, num
     step: z.literal(name),
     state: z.enum(OLD_SYSTEM_STATES),
     reason: z.enum(OLD_SYSTEM_REASONS).nullable(),
-    /** Null while they cannot be read (`unavailable`) or there is nothing to count (`coming`). */
+    /** Null while they cannot be read (`unavailable`). */
     numbers: z.strictObject(numbers).nullable(),
   })
 
@@ -147,8 +147,9 @@ export const OldSystemWrite = step('write', {
   /** The newest recovery run of its repositories, and how far that is. */
   runId: Id.nullable(),
   areas: z.strictObject({ all: Count, done: Count, failed: Count }),
-  /** Documents of that run that nobody created yet. */
+  /** Documents of that run that nobody created yet, and the one person who can: the run worked for them. */
   toReview: Count,
+  toReviewBy: Person.nullable(),
   /** Documents that somebody created and whose text, as the agent wrote it, still waits to be accepted: its rules do not count yet. And the first one. */
   toAccept: Count,
   firstToAccept: z.strictObject({ kind: z.enum(['feature', 'system_design']), name: z.string().max(200) }).nullable(),
@@ -167,6 +168,8 @@ export const OldSystemCheck = step('check', {
       /** Agents may not read their code. */
       hidden: Count,
       left: Count,
+      /** Rules without lines of code, which nobody can check; in no other number here. */
+      noCode: Count,
       /** The runs in which rules wait for a person, the one with the last check first. */
       personIn: z.array(z.strictObject({ runId: Id, rules: Count })).max(L.runsNamed),
     })
@@ -204,7 +207,10 @@ export const OldSystemExperts = step('experts', {
   /** OLD-5: the newest sample of its rules that experts grade; null without one, and while `specs.rule_samples` is off. */
   sample: RuleSampleHead.nullable(),
 })
-export const OldSystemPublish = step('publish', {})
+export const OldSystemPublish = step('publish', {
+  /** OLD-7: the newest publishing whose files were made; null before the first one. */
+  newest: z.strictObject({ number: z.number().int().min(1), at: Timestamp, rules: Count, confirmed: Count }).nullable(),
+})
 export const OldSystemStep = z.discriminatedUnion('step', [OldSystemRead, OldSystemSort, OldSystemWrite, OldSystemCheck, OldSystemCompare, OldSystemExperts, OldSystemPublish])
 export type OldSystemStep = z.infer<typeof OldSystemStep>
 export type OldSystemStepOf<N extends OldSystemStepName> = Extract<OldSystemStep, { step: N }>

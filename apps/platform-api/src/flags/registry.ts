@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, STUDIO_NOTE_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TRY_FILE_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_CLASS_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -74,20 +74,27 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   chn: { about: 'Where people already are: agents that answer in Teams, Slack and Telegram, as far as Studio sets them up.', routes: [] },
   kbs: { about: 'Knowledge bases: collections of documents that agents search, and the pages that show what a search finds.', routes: [] },
   dat: { about: 'Ask databases: questions to the databases of a company in plain words, and what is set up for them. While it is off, Studio asks no Runtime what is in a database.', enforcedIn: COMPARED, routes: Object.keys(STUDIO_TABLES_ROUTES) },
-  cnx: { about: 'Connect systems: the catalogue of systems, their pages, MCP and OpenAPI. A service is taken into the business map on a page, from a file, an address or a pasted command.', routes: ['studio.map.serviceFile', 'studio.map.source'], enforcedIn: COMPARED },
+  cnx: { about: 'Connect systems: the catalogue of systems, their pages, MCP and OpenAPI. A service is taken into the business map on a page, from a file, an address or a pasted command, and the fields of a company come from its systems. While it is off, Studio asks no Runtime for them.', routes: ['studio.map.serviceFile', 'studio.map.source', ...Object.keys(STUDIO_SYSTEMS_ROUTES)], enforcedIn: COMPARED },
   fil: {
     about: 'Files in and out: files that agents read and write. While it is off, no try of a draft begins with a file, and none answers a question of it.',
     routes: Object.keys(STUDIO_TRY_FILE_ROUTES),
     enforcedIn: 'studio/tries/routes.ts (the files of a try)',
   },
   mdl: { about: 'More models: more makers of models, and what an agent does when one fails.', routes: [] },
-  saf: { about: 'Safe content: rules for texts that hold for everybody.', routes: [] },
+  saf: {
+    about: 'Safe content: rules for texts that hold for everybody. While it is off, nobody writes content rules for the organisation, no Runtime hears of a new version, and each one keeps the version that it has.',
+    routes: [...Object.keys(STUDIO_CONTENT_RULES_ROUTES), ...Object.keys(STUDIO_RULE_TRY_ROUTES)],
+    enforcedIn: 'studio/content-rules/for-runtimes.ts (what a connected Runtime hears)',
+  },
   qua: {
-    about: 'Quality: judges, marks and samples, before and after a release.',
+    about: 'Quality: judges, marks and samples, before and after a release. While it is off, no Runtime can propose a test out of a real case either: it keeps them, and sends them later.',
     routes: [
       'studio.judges.list', 'studio.judges.create', 'studio.judges.get', 'studio.judges.write', 'studio.judges.version', 'studio.judges.delete',
       'studio.judges.answers', 'studio.judges.addAnswers', 'studio.judges.answer', 'studio.judges.mark', 'studio.judges.deleteAnswer',
       'studio.judges.ofProject', 'studio.judges.use', 'studio.judges.measure', 'studio.judges.stop',
+      'studio.caseTests.list', 'studio.caseTests.get', 'studio.caseTests.take', 'studio.caseTests.decline',
+      'studio.testReports.list', 'studio.testReports.get', 'studio.testReports.file',
+      ...Object.keys(STUDIO_ROUND_ROUTES),
     ],
   },
   obs: { about: 'Operations: what agents do and cost, and who hears when something is wrong.', routes: [] },
@@ -102,9 +109,9 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
     tokenRoutes: STUDIO_TOKEN_ROUTE_IDS,
     enforcedIn: 'modules/api-tokens/handlers.ts (a new token with a right for Studio)',
   },
-  flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, and notes on the picture.', routes: ['studio.versions.download', ...Object.keys(STUDIO_NOTE_ROUTES)] },
+  flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, and notes on the picture.', routes: ['studio.versions.download', ...Object.keys(STUDIO_NOTE_ROUTES), ...Object.keys(STUDIO_TRY_PIN_ROUTES), ...Object.keys(STUDIO_CLASS_ROUTES)], enforcedIn: 'studio/tries/routes.ts (the pinned answers of a try)' },
   sbx: { about: 'Sealed box: code and a computer in a closed place.', routes: [] },
-  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms.', routes: Object.keys(STUDIO_REGISTRY_ROUTES) },
+  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms. The library of skills holds folders with files and small programs, taken in from a zip or from Git, whose versions a second person approves. Short tours show the first project and the larger new parts.', routes: [...Object.keys(STUDIO_REGISTRY_ROUTES), ...Object.keys(STUDIO_SKILL_ROUTES), ...Object.keys(STUDIO_TOUR_ROUTES)], enforcedIn: 'studio/texts (a new version of a shared text waits for its approval only while it is on)' },
   mem: { about: 'Memory: what agents remember, and the pages that show it.', routes: [] },
   hst: { about: 'Hosted Runtime: a first try on a Runtime that nobody has to install.', routes: [] },
 }
@@ -752,6 +759,17 @@ export const FLAGS = [
     created: '2026-12-23',
     expires: '2027-06-20',
     enforcedIn: 'knowledge/threads/routes.ts (threadsOn: the messages from both chats, and connecting one in knowledge/connections/routes.ts), per organisation',
+  },
+  {
+    key: 'specs.arriving_meetings',
+    description:
+      'Meetings that arrive by themselves from Microsoft Teams, Zoom and Google Meet (KNW-6): while on for an organisation, an Owner or Admin can connect such a place, and an Editor or above signs in there with their own account and chooses which of their meetings come to a project. Off by default until it was tried with a real account of each. While off nothing is looked for and nothing arrives; what came stays, and everybody can still stop what they chose and sign out.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-28',
+    expires: '2027-06-25',
+    enforcedIn: 'http/deps.ts (`meetings` of the connections: connecting, signing in, choosing and the look every 5 minutes ask it), per organisation',
   },
   {
     key: 'specs.restricted_sources',
@@ -1707,17 +1725,6 @@ export const FLAGS = [
     enforcedIn: 'testing/test-data/service.ts (workOnSet: the job)',
   },
   {
-    key: 'specs.summaries',
-    description:
-      'The one-page summary (PGE-7): while off, the agent makes and changes none, and nobody says that one is right or puts off what changed in its sources (403 feature_disabled). A summary that is there stays a page of the project, to read, edit, download and delete.',
-    owner: OWNER,
-    killSwitch: true,
-    defaultOn: true,
-    created: '2026-12-28',
-    gates: { routes: ['specs.summaries.right', 'specs.summaries.later'] },
-    enforcedIn: 'mcp/tools/propose-summary.ts (the agent of a chat), specs/summaries/routes.ts (the list says that none can be made)',
-  },
-  {
     key: 'specs.drawings',
     description:
       'Clickable designs and slides (KNW-5): while off, none is made, changed, kept or commented on, by a person or by the agent (403 feature_disabled). What is there can still be read, pressed through and deleted.',
@@ -1727,6 +1734,17 @@ export const FLAGS = [
     created: '2026-12-28',
     gates: { routes: ['specs.drawings.create', 'specs.drawings.update', 'specs.drawings.addVersion', 'specs.drawings.keep', 'specs.drawings.comment', 'specs.drawings.changeComment'] },
     enforcedIn: 'mcp/tools/drawings.ts (the agent of a chat), specs/drawings/routes.ts (the list says that nothing can be made)',
+  },
+  {
+    key: 'specs.one_page_summaries',
+    description:
+      'The one-page summary for people who decide (PGE-7): while off, the agent makes and updates none, nobody says that one is right (403 feature_disabled), and no alert says that its sources changed. The summaries that are there stay pages like any other.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.summaries.confirm'] },
+    enforcedIn: 'mcp/tools/propose-summary.ts (the agent of a chat), specs/agent-chat/proposals.ts (Create), specs/summaries/service.ts, specs/page-alerts/read.ts',
   },
   {
     key: 'specs.contracts',
@@ -2594,6 +2612,17 @@ export const FLAGS = [
     created: '2026-12-28',
     gates: { routes: ['specs.ruleSamples.get', 'specs.ruleSamples.plan', 'specs.ruleSamples.create', 'specs.ruleSamples.update', 'specs.ruleSamples.next', 'specs.ruleSamples.grade', 'specs.ruleSamples.rules'] },
     enforcedIn: 'the route gates above, specs/rule-samples/routes.ts (ruleSamplesOn, with the switches of the checks) and specs/old-system/read.ts (the step of the experts)',
+  },
+  {
+    key: 'specs.old_system_files',
+    description:
+      'What an old system does, published as pages, Excel, PDF and JSON (OLD-7). While off, nobody publishes (403 feature_disabled) and one that waits fails. What was published can still be seen and downloaded until its 30 days are over.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.oldSystemFiles.publish'] },
+    enforcedIn: 'the route gate above, specs/old-system-files/work.ts (makePublication: the job) and specs/old-system-files/routes.ts (what the page offers)',
   },
   {
     key: 'specs.word_changes',

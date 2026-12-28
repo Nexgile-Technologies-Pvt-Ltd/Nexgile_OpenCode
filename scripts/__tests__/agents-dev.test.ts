@@ -41,7 +41,7 @@ import {
   RUNTIME_LOGIN,
   RUNTIME_SETTINGS_FILE,
   runtimeDatabase,
-  CONNECTION_SECRETS,
+  BOT_SECRETS, CONNECTION_SECRETS,
   runtimeSettings,
   SCRIPTED_MODEL,
   SIGN_IN_SECRET_VARIABLE,
@@ -180,7 +180,7 @@ describe('the arguments', () => {
 })
 
 describe('the ports', () => {
-  const usual: AgentsPorts = { runtime: 4150, business: 4151, businessTls: 4157, model: 4152, signIn: 4153, apps: 4154, boxes: 4155, mcp: 4156, console: 5182, postgres: 5443 }
+  const usual: AgentsPorts = { runtime: 4150, business: 4151, businessTls: 4157, model: 4152, signIn: 4153, apps: 4154, boxes: 4155, mcp: 4156, warehouses: 4160, console: 5182, postgres: 5443 }
 
   test('the usual ones are those of the plan and of scripts/cloud-dev/ports.ts', () => {
     expect(agentsPorts({})).toEqual(usual)
@@ -223,11 +223,11 @@ describe('the ports', () => {
   test('a taken port: one sentence that names the port, the part and the settings for a second clone', () => {
     const said = portTaken('business', usual)
     expect(said).toBe(
-      'port 4151 (the made-up business systems) is in use on 127.0.0.1. Stop what listens there. If another clone of this repository runs agents:dev, give this one other ports: NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev',
+      'port 4151 (the made-up business systems) is in use on 127.0.0.1. Stop what listens there. If another clone of this repository runs agents:dev, give this one other ports: NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev',
     )
     // The ports it offers are ports again, and the offer is one that the command takes
     const offered = Object.fromEntries([...said.matchAll(/(NEXGILE_DEV_[A-Z_]+)=(\d+)/g)].map(m => [m[1] as string, m[2] as string]))
-    expect(agentsPorts(offered)).toEqual({ runtime: 4250, business: 4251, businessTls: 4257, model: 4252, signIn: 4253, apps: 4254, boxes: 4255, mcp: 4256, console: 5282, postgres: 5543 })
+    expect(agentsPorts(offered)).toEqual({ runtime: 4250, business: 4251, businessTls: 4257, model: 4252, signIn: 4253, apps: 4254, boxes: 4255, mcp: 4256, warehouses: 4260, console: 5282, postgres: 5543 })
     expect(portTaken('postgres', usual, ': another PostgreSQL answers there, with its data in /somewhere')).toContain('port 5443 (the PostgreSQL of agents:dev) is in use on 127.0.0.1: another PostgreSQL answers there, with its data in /somewhere. Stop')
   })
 
@@ -377,7 +377,7 @@ describe('what a part gets from the shell', () => {
     for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts', 'infra/dev/fake-business/stockly.ts', 'infra/dev/fake-business/ledgerly.ts']) {
       const imports = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^import .* from '([^']+)'$/gm)].map(m => m[1] as string)
       expect(imports.length).toBeGreaterThan(0)
-      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly)\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
+      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly)\.ts|\.\.\/infra\/dev\/fake-apps\/(slack|telegram|microsoft\/entra)\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
       expect(imports).not.toContain('./local-dev.ts')
     }
     // The file with staging's settings is named in a comment only: nothing reads it
@@ -723,7 +723,7 @@ describe('the lock file of a cluster that was not stopped in order', () => {
 const A_PUBLIC_KEY = 'MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE='
 
 describe('the settings that the Runtime gets', () => {
-  const ports: AgentsPorts = { runtime: 4150, business: 4151, businessTls: 4157, model: 4152, signIn: 4153, apps: 4154, boxes: 4155, mcp: 4156, console: 5182, postgres: 5443 }
+  const ports: AgentsPorts = { runtime: 4150, business: 4151, businessTls: 4157, model: 4152, signIn: 4153, apps: 4154, boxes: 4155, mcp: 4156, warehouses: 4160, console: 5182, postgres: 5443 }
   const key = Buffer.alloc(32, 7).toString('base64')
   const folder = temp()
   writeFileSync(join(folder, RUNTIME_KEY_FILE), `${key}\n`)
@@ -785,7 +785,7 @@ describe('the settings that the Runtime gets', () => {
       { name: 'ledgerly', kind: 'http', forTests: false, settings: { url: 'http://127.0.0.1:4251/ledgerly', sign_in: { header: 'X-Api-Key' } }, secret: { env: 'AGENTS_LEDGERLY_KEY' }, test: { worlds: 'http://127.0.0.1:4251/_dev/worlds', system: 'ledgerly', leaveOut: [] } },
       { name: 'stockly', kind: 'sql', forTests: true, settings: { system: 'postgresql', host: '127.0.0.1', port: 5543, database: 'stockly', user: 'stockly_reader', tls: 'off', person_setting: 'stockly.person' }, secret: { env: 'AGENTS_STOCKLY_PASSWORD' }, test: true },
       // the worker of the example "returned-goods", which the developer starts
-      { name: 'return-desk-code', kind: 'worker', forTests: false, settings: { functions: {} }, secret: null, functionSecrets: [] },
+      { name: 'return-desk-code', kind: 'worker', forTests: false, settings: { functions: {} }, secret: null, moreSecrets: [] },
     ])
     expect(support!.connections).toEqual([])
     // Each secret that they name is one that the command gives to the Runtime
@@ -797,6 +797,18 @@ describe('the settings that the Runtime gets', () => {
     expect(featuresIn()).toEqual([[], []])
     expect(featuresIn(['sealed_box', 'files'])).toEqual([['files', 'sealed_box'], []])
     expect(() => featuresIn(['made_up'])).toThrow('areas.finance.features.0')
+  })
+
+  test('with the channels the area finance has a bot in each made-up chat program, and the area support has none', () => {
+    const settings = read(runtimeSettings({ ...ports, apps: 4254 }, 'a-client', null, ['chat', 'channels']))
+    const [finance, support] = settings.areas.map((area) => area.channels)
+    expect(Object.keys(finance!)).toEqual(['teams', 'slack', 'telegram'])
+    for (const one of Object.values(finance!)) expect(one).toMatchObject({ agents: ['helpdesk.refunds'], madeUp: 'http://127.0.0.1:4254' })
+    expect(support).toEqual({})
+    const secrets = JSON.stringify(finance).match(/AGENTS_[A-Z_]+/g)!
+    expect(secrets.sort()).toEqual(Object.keys(BOT_SECRETS).sort())
+    // not a word of it without them
+    expect(runtimeSettings(ports, 'a-client', null, ['chat'])).not.toContain('channels')
   })
 
   test('with --features=knowledge the area finance has the model for the search by meaning, when its files are here', () => {
@@ -873,7 +885,10 @@ describe('the settings that the Runtime gets', () => {
       expect(new Set([...(area.roles.approver?.people ?? []), ...(area.roles.operator?.people ?? [])]).size).toBeGreaterThan(0)
     }
     expect([...peopleOf('finance')].filter(person => peopleOf('support').has(person))).toEqual([])
-    expect(settings.areas.find(area => area.id === 'finance')?.roles['finance-lead']?.people).toEqual(['owner@acme.test'])
+    const finance = Object.entries(settings.areas.find(area => area.id === 'finance')?.roles ?? {})
+    expect(finance.find(([role]) => role === 'finance-lead')?.[1].people).toEqual(['owner@acme.test'])
+    // as nearly everybody in a company: she lands on the pages for employees
+    expect(finance.flatMap(([role, { people }]) => (people.includes('member@acme.test') ? [role] : []))).toEqual(['employee'])
   })
 })
 
@@ -1107,7 +1122,7 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         // A test person signs in through the real sign-in page and is the person of the settings, with the roles of their area
         expect((await fetch(`http://127.0.0.1:${ports.runtime}/api/v1/me`)).status).toBe(401)
         const owner = await signIn(ports, 'owner@acme.test')
-        expect(await owner('/api/v1/me')).toMatchObject({ status: 200, body: { kind: 'person', name: 'Olivia Owner', email: 'owner@acme.test', areas: [{ id: 'finance', name: 'Finance', roles: ['administrator', 'approver', 'employee', 'finance-lead'] }] } })
+        expect(await owner('/api/v1/me')).toMatchObject({ status: 200, body: { kind: 'person', name: 'Olivia Owner', email: 'owner@acme.test', areas: [{ id: 'finance', name: 'Finance', roles: ['administrator', 'approver', 'employee', 'finance-lead', 'shipping-lead'] }] } })
         expect((await owner('/api/v1/areas/finance')).status).toBe(200)
         // Somebody of the other area: their own area and nothing of this one
         const other = await signIn(ports, 'viewer@globex.test')

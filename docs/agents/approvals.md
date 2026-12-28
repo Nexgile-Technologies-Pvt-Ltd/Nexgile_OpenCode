@@ -15,6 +15,10 @@ An approval is for one action with one input. It is bound to a digest (SHA-256) 
 - When a step asks for something else than before, what it asked for first is taken back.
 - When a run ends, what it asked for is taken back. After a yes that led to nothing, the approval says why nothing was done. What a person asks for to [take an action back](gateway.md#taking-an-action-back) stays: that is done after the run as well.
 
+## An amount that an agent has calculated
+
+When an agent has [calculated with code](calculate.md#what-it-says-about-a-decision) and asks for an action with an amount of money that nobody else has said, a person is asked, also where the package asks for no approval. The page of the approval says so, and shows the program beside the values on which the action rests. The people who approve this action otherwise decide. Where the package names nobody, those who answer for the action (`owner`) are asked.
+
 ## Who may decide
 
 The package names a role or a person (`approval.by`), and somebody who stands in (`stand_in`). Who may decide is looked up **when the person decides**, not when they were asked: who lost the role an hour ago cannot decide any more.
@@ -59,7 +63,7 @@ Without a stand-in, those who were asked have all of this time: with a deadline 
 - **"Give it to the stand-in"**, before the deadline. The last end stays.
 - **Yes to several at once**, only when the package says why they are alike (`approval.together`), and only for open approvals of the same action, rule and currency that this person may decide. Each is a decision of its own: one that somebody was faster with does not hold up the others.
 
-How the page of the [Console](console.md#inbox) shows all this, and what it hides from whom, stands there.
+How the page of the [Console](console.md#inbox) shows all this, and what it hides from whom, stands there. Yes and no can also be said [in a chat program](#in-a-chat-program).
 
 When two people answer at the same moment, the first answer counts, and the second person sees it.
 
@@ -87,6 +91,15 @@ Numbers with decimals are text (`"300.00"`), so that no amount is rounded.
 - **An agent reads its text** when its input has a field [with the format `file`](agent-step.md#a-file-in-the-input). A business system gets the number alone: no connection sends a file.
 - **When it is lost** in the object store, or other bytes lie there, the page says so. The [check of the backup](restore.md) finds such files too. With the [personal data of the case](record.md#delete-the-personal-data-of-one-case) it is deleted.
 
+## In a chat program
+
+An area can let its people answer approvals and questions in Microsoft Teams and in Slack, on a card in the chat with them alone ([channels](channels.md#approvals-and-questions)). An administrator chooses for each chat program which approvals: none, those up to an amount, or all, and whether also those that cannot be undone. Without a choice there are none.
+
+- **It is the same answer.** It goes through the same check of who may decide, the same limits, content checks and look at the data of now, and the first answer counts, wherever it was given. The record names the chat program beside the person, the time and the text that they saw, which is then the text of the card.
+- **Only yes and no**, with a reason, and the answer to a question. Asking back, giving it to the stand-in, wanting other values and saying yes to several at once stay in the Console.
+- **Somebody with a card needs no email.** The notice ends as `in_chat` in the table [`notices`](database.md), once the chat program has the card. When it does not have it after two minutes, or the card goes while the person is still asked, the email goes out.
+- **Not in Telegram.** The bot there can say that something waits, with a link to the Console, and only when an administrator has switched that on. The answer is given in the Console. That message takes the place of the email, as a card does ([Telegram](telegram-channel.md#say-when-something-waits)).
+
 ## Somebody outside the company
 
 A package can ask a customer or an auditor who has no account here, when the area allows their domain. They open one page with a code from an email and answer once. What cannot be taken back they never approve alone. [People outside who answer](outside-answers.md) says all of it.
@@ -98,7 +111,8 @@ An email says that something waits, until when, and where. It does not say what:
 A package can bring [words of its own](outside-answers.md#an-email-in-your-own-words) for an approval or a question. They stand in the email when the area has the part `flows` on, and a value of the case stands in them only when the package asks for its kind and the area allows it. No email ever has a button that decides.
 
 - The first email goes out at once (within 10 seconds). What comes in the next 10 minutes is one email. Up to 20 things have a line of their own.
-- Whoever [talks with the agent](conversations.md#approvals-and-questions) that asks them has the card before their eyes, and gets the email only when they have not answered for ten minutes. While their answer alone is enough, so do the others who are asked.
+- Whoever [talks with the agent](conversations.md#approvals-and-questions) in the Console has the card before their eyes, and gets the email only when they have not answered for ten minutes. While their answer alone is enough, so do the others who are asked. Whoever talks with it in Teams, Slack or Telegram has no such card, so they and the others hear of it at once.
+- Whoever has the card [in their chat program](#in-a-chat-program) gets no email about it, and also no reminder by email: the card comes once more.
 - Whether an email is still needed is looked up when it is sent. Nobody gets one about what is decided.
 - Who asked back gets an email for each answer.
 - **A yes that led to nothing.** When the gateway refuses the action although people had said yes, because a rule has changed or a limit has no room, when the run asks for something else instead, or when it ends before the action, everybody who said yes gets an email, unless it was done after all before the email goes out. The page of the approval says why (`endedReason`). Nobody hears it while something is only stopped or away: the run waits and comes again. When another request had asked for the same and it was done for that one, only the page says so.

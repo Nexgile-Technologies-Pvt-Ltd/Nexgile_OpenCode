@@ -206,8 +206,8 @@ export class OpenDoor {
   }
 
   /** A case that is open under such an id goes on: it began before the area hid this, or before anybody looked. */
-  private async isNewWithHidden(agent: OutsideAgent, caseId: string): Promise<boolean> {
-    return (await this.parts.hidesInName(agent.areaId, caseId)) && (await this.parts.runs.releaseOf(agent, spelled(caseId))) === null
+  private async isNewWithHidden(agent: OutsideAgent, caseId: string, release: string): Promise<boolean> {
+    return (await this.parts.hidesInName(agent.areaId, caseId, release)) && (await this.parts.runs.releaseOf(agent, spelled(caseId))) === null
   }
 
   /**
@@ -226,7 +226,7 @@ export class OpenDoor {
     if (call.caseId !== null && !isCaseId(call.caseId)) return { state: 'refused', code: 'bad_input', message: `The id of a case is one line of at most ${MOST_CASE_ID} characters.` }
     // before a run begins: a call without a case would be a case of its own, and a second call a second case with a second key
     if (call.caseId === null && known.needsCase) return { state: 'refused', code: 'bad_input', message: NEEDS_CASE }
-    if (call.caseId !== null && (await this.isNewWithHidden(agent, call.caseId))) return { state: 'refused', code: 'bad_input', message: HIDDEN_IN_CASE }
+    if (call.caseId !== null && (await this.isNewWithHidden(agent, call.caseId, releases.active.digest))) return { state: 'refused', code: 'bad_input', message: HIDDEN_IN_CASE }
     const run = await this.parts.runs.open(agent, releases.active, call.caseId === null ? null : spelled(call.caseId))
     if (!run) return { state: 'refused', code: 'case_taken', message: 'Somebody else works on the case with this id. Take another id for yours.' }
     if ('overBudget' in run) return { state: 'refused', code: 'budget_over', message: run.overBudget }

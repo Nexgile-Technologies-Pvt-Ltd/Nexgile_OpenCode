@@ -1,303 +1,276 @@
 /**
- * PGE-7 on PostgreSQL through platform-api's routes: which pages are one-page summaries and what they are of, whether one is a draft,
- * "This is right" for the text that was read, the sources that changed since, "Not now" until they change again, and who may see and say
- * what (roles, a part of the project, somebody without the feedback, another organisation, a token). Making one is
- * `test/mcp-summaries.integration.ts`. Run by `bun run test:platform summaries.integration` with TEST_DATABASE_URL.
+ * PGE-7 on PostgreSQL, through the real routes: what the bar of a one-page summary shows, "This is right", and the alert beside it.
+ *
+ * - It holds for the text and the sources that the person saw; with the next change of the text the page is a draft again, and a source
+ *   that changed or is gone is named. Two people at once, two presses, a page that changed meanwhile.
+ * - Who sees and who may do what: roles, a part of the project, a guest, another organisation, a token; and a source that not everybody
+ *   may open is a number.
+ * - With the kill switch off the pages stay, and nobody makes or confirms one.
+ *
+ * Run by `bun run test:platform summaries`. The tool of the agent has tests of its own (test/mcp-summary.integration.ts).
  */
-import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { SPECS_SUMMARY_ROUTES, type SummaryDetail } from '@nexgile/platform-client'
-import { auditRows } from '../../../../test/helpers/audit-rows.ts'
+import { ONE_PAGE_LIMITS, ONE_PAGE_PARTS, PageAlerts, ProjectWaitList } from '@nexgile/platform-client'
+import { SUMMARY_LIMITS, SUMMARY_PARTS } from '@nexgile/spec-model/one-page-summary'
 import { guestRows } from '../../../../test/helpers/guests.ts'
-import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
-import { changeFlag } from '../../../flags/store.ts'
-import { insertToken } from '../../../modules/api-tokens/store.ts'
-import { writeAreaMember } from '../../areas/store.ts'
-import { createProjectDoc } from '../../project-docs.ts'
-import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
-import { createSummary, summaryName } from '../service.ts'
-import { idsByKind, renewSummary, sourcesNow, type StoredSource } from '../store.ts'
+import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { deleteProjectDoc } from '../../project-docs.ts'
+import { deleteSpec } from '../../store.ts'
+import { A, aPage, aProject, aShop, aSummary, BASKET, by, closeSummaryWorld, ctx, flag, inA, later, list, listPath, look, openSummaryWorld, OVERVIEW, P, pathOf, PAYMENT, say, textOf, w, write, type Shop } from './world.ts'
 
-setDefaultTimeout(60_000)
+setDefaultTimeout(120_000)
+beforeAll(() => openSummaryWorld('summary-routes'), 120_000)
+afterAll(closeSummaryWorld, 60_000)
+beforeEach(() => later())
 
-let w: OrgsWorld
-let c: TwoOrgContext
-let A = ''
-let sctx: SpecsContext
-const P = {} as Record<'owner' | 'editor' | 'commenter' | 'viewer' | 'part' | 'stranger' | 'outsider', Person>
-let keys = 0
-
-const sha = (text: string) => createHash('sha256').update(text).digest('hex')
-const call = (who: Person | null, method: string, path: string, body?: unknown, headers?: Record<string, string>) => w.call(who, method, path, body, headers)
-const errorOf = (res: Answer) => [res.status, res.body.error?.code]
-function good<T extends Answer>(res: T): T {
-  if (res.status >= 300) throw new Error(`answered ${res.status} ${res.text.slice(0, 600)}`)
-  return res
+const fails = async (call: ReturnType<typeof say>) => {
+  const res = await call
+  return [res.status, res.body.error?.code]
 }
-const actor = (who: Person) => ({ userId: who.userId, source: 'person' as const })
-const inOrg = <T,>(who: Person, run: Parameters<OrgsWorld['t']['db']['withOrg']>[1]) => w.t.db.withOrg(A, run, { userId: who.userId }) as Promise<T>
-
-interface Project {
-  id: string
-  key: string
-  specId: string
-  requirements: string
-  overview: string
-  item: string
-  theme: string
-  phase: string
-  release: string
-  point: string
+const alertsOf = async (documentId: string, who: Person = P.editor) => {
+  const res = await w.call(who, 'GET', `/api/v1/orgs/${A}/documents/${documentId}/alerts`)
+  expect(res.status).toBe(200)
+  return PageAlerts.parse(res.body).items.filter((a) => a.kind === 'summary_behind')
 }
+const said = async (documentId: string) =>
+  ((await w.t.admin`select verb from spec_activity where object_id = ${documentId} and verb like 'specs.summary.%' order by id`) as Array<{ verb: string }>).map((r) => r.verb)
+const moved = (s: Shop, target = '2027-04-01') => w.t.admin`update spec_project_phases set target_date = ${target}, updated_at = ${new Date(w.clock.now)} where id = ${s.phase}`
 
-async function setMarkdown(documentId: string, markdown: string): Promise<void> {
-  await w.t.admin`update spec_documents set markdown = ${markdown}, markdown_sha256 = ${sha(markdown)}, size_bytes = ${Buffer.byteLength(markdown)}, revision = revision + 1 where id = ${documentId}`
-}
-
-/** A project with one source of each kind. */
-async function project(): Promise<Project> {
-  const key = `SU${String.fromCharCode(65 + (keys % 26))}${String.fromCharCode(65 + Math.floor(keys / 26))}`
-  keys++
-  const made = await inOrg<Omit<Project, 'item' | 'theme' | 'phase' | 'release' | 'point'>>(P.owner, async (tx) => {
-    const by = actor(P.owner)
-    const p = await createProject(tx, sctx, by, { name: `Summaries ${key}`, key, description: 'PGE-7', visibility: 'private' })
-    for (const role of ['editor', 'commenter', 'viewer'] as const) await putMember(tx, sctx, by, p.id, P[role].userId, role)
-    const { spec, documents } = await createSpec(tx, sctx, by, p.id, { name: `basket ${key.toLowerCase()}`, type: 'feature', description: 'The basket' })
-    const overview = await createProjectDoc(tx, sctx, by, p.id, { kind: 'product', name: 'overview', title: 'Overview' })
-    return { id: p.id, key, specId: spec.id, requirements: documents.find((d) => d.kind === 'requirements')!.id, overview: overview.id }
-  })
-  await setMarkdown(made.requirements, '# Requirements\n\nA basket is kept for 30 days.\n')
-  await setMarkdown(made.overview, '# Overview\n\nA shop for books.\n')
-  const at = new Date(w.clock.now)
-  const [item, theme, phase, release, point] = Array.from({ length: 5 }, () => Bun.randomUUIDv7()) as [string, string, string, string, string]
-  await w.t.admin`insert into work_items (id, org_id, project_id, number, title, created_at, updated_at) values (${item}, ${A}, ${made.id}, 901, 'Keep the basket', ${at}, ${at})`
-  await w.t.admin`insert into feedback_themes (id, org_id, project_id, number, title, description, created_at, updated_at) values (${theme}, ${A}, ${made.id}, 901, 'Remember my basket', 'Many ask', ${at}, ${at})`
-  await w.t.admin`insert into spec_project_phases (id, org_id, project_id, name, position, start_date, target_date, created_at, updated_at) values (${phase}, ${A}, ${made.id}, 'Beta', 500, '2026-12-01', '2027-01-16', ${at}, ${at})`
-  await w.t.admin`insert into spec_releases (id, org_id, project_id, name, kind, release_date, note, scope, created_at, updated_at) values (${release}, ${A}, ${made.id}, '1.0', 'release', '2027-02-01', '', '{"type":"project"}', ${at}, ${at})`
-  await w.t.admin`insert into open_points (id, org_id, project_id, number, kind, title, state, source, created_at, updated_at) values (${point}, ${A}, ${made.id}, 901, 'contradiction', 'Which limit holds?', 'open', 'person', ${at}, ${at})`
-  return { ...made, item, theme, phase, release, point }
-}
-
-const refsOf = (p: Project) =>
-  [
-    { kind: 'document', id: p.overview }, { kind: 'document', id: p.requirements }, { kind: 'item', id: p.item }, { kind: 'theme', id: p.theme }, { kind: 'phase', id: p.phase }, { kind: 'release', id: p.release }, { kind: 'point', id: p.point },
-  ] as const
-const stampsNow = (p: Project) =>
-  inOrg<StoredSource[]>(P.owner, async (tx) => {
-    const now = await sourcesNow(tx, p.id, idsByKind(refsOf(p)))
-    return refsOf(p).map(({ kind, id }) => ({ kind, id, stamp: now.get(id)!.stamp }))
-  })
-/** What the agent of a chat does when its statements are right. */
-async function summary(p: Project, of: Parameters<typeof createSummary>[4]['of'] = { kind: 'product', id: null, slug: '' }, who = P.editor): Promise<string> {
-  const sources = await stampsNow(p)
-  return (await inOrg<{ id: string }>(who, (tx) => createSummary(tx, sctx, actor(who), p.id, { of, title: 'On one page', markdown: '---\ninclusion: manual\n---\n\n# On one page\n\nA shop for books.\n', sources }))).id
-}
-
-const listPath = (p: Pick<Project, 'id'>, orgId = A) => `/api/v1/orgs/${orgId}/spec-projects/${p.id}/summaries`
-const onePath = (id: string, orgId = A) => `/api/v1/orgs/${orgId}/documents/${id}/summary`
-const list = async (who: Person, p: Project) => SPECS_SUMMARY_ROUTES['specs.summaries.list'].response.parse(good(await call(who, 'GET', listPath(p))).body)
-const read = async (who: Person, id: string): Promise<SummaryDetail | null> => SPECS_SUMMARY_ROUTES['specs.summaries.get'].response.parse(good(await call(who, 'GET', onePath(id))).body).summary
-const shaOf = async (id: string) => (await w.t.admin`select markdown_sha256 as sha from spec_documents where id = ${id}`)[0]!.sha as string
-const sayRight = (who: Person | null, id: string, sha256: string, headers?: Record<string, string>) => call(who, 'POST', `${onePath(id)}/right`, { sha256 }, headers)
-const later = (who: Person | null, id: string, sources: string[]) => call(who, 'POST', `${onePath(id)}/later`, { sources })
-
-beforeAll(async () => {
-  w = await orgsWorld()
-  c = await twoOrgs(w, 'sum')
-  A = c.orgA.id
-  P.owner = c.members.A.owner
-  P.editor = c.members.A.editor
-  P.viewer = c.members.A.viewer
-  P.outsider = c.members.B.owner
-  for (const k of ['commenter', 'part', 'stranger'] as const) {
-    P[k] = await w.signIn(uniqueEmail(`sum-${k}`))
-    await addMember(w, A, P[k], 'editor')
-  }
-  await w.t.admin`update users set display_name = 'Eddie Editor' where id = ${P.editor.userId}`
-  sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1_000_000 }, now: () => w.clock.now }
-})
-beforeEach(() => {
-  w.clock.now += 61_000
-})
-afterAll(async () => {
-  await w?.close()
+test('the contract and the rules of the page name the same parts and the same limits', () => {
+  expect([...ONE_PAGE_PARTS]).toEqual([...SUMMARY_PARTS])
+  expect([ONE_PAGE_LIMITS.words, ONE_PAGE_LIMITS.statementChars, ONE_PAGE_LIMITS.sourcesPerStatement, ONE_PAGE_LIMITS.sources]).toEqual([SUMMARY_LIMITS.words, SUMMARY_LIMITS.statementChars, SUMMARY_LIMITS.sourcesPerStatement, SUMMARY_LIMITS.sources])
 })
 
-describe('which pages are summaries', () => {
-  test('the list names them with what they are of; an ordinary page is none', async () => {
-    const p = await project()
-    expect(await list(P.viewer, p)).toEqual({ items: [], mayMake: false })
-    expect((await list(P.editor, p)).mayMake).toBe(true)
-    const [product, spec] = [await summary(p), await summary(p, { kind: 'spec', id: p.specId, slug: 'basket' })]
-    const { items } = await list(P.viewer, p)
-    expect(items.toSorted((a, b) => a.name.localeCompare(b.name))).toEqual([
-      { documentId: product, name: 'summary', title: 'On one page', of: { kind: 'product', id: null }, isDraft: true },
-      { documentId: spec, name: 'summary-basket', title: 'On one page', of: { kind: 'spec', id: p.specId }, isDraft: true },
-    ])
-    expect(await read(P.viewer, p.overview)).toBeNull()
-    await w.t.admin`update spec_documents set deleted_at = now() where id = ${product}`
-    expect((await list(P.viewer, p)).items.map((i) => i.documentId)).toEqual([spec])
+describe('This is right', () => {
+  test('is said by an editor, holds until somebody changes the text, and can be taken back; each once in the activity', async () => {
+    const s = await aShop()
+    const id = await aSummary(s)
+    const draft = await look(id)
+    expect(draft.right).toBeNull()
+    const res = await say(id, { right: true, seen: draft.seen }, P.mia)
+    expect([res.status, res.body.right]).toEqual([200, { by: 'Mia Member', at: new Date(w.clock.now).toISOString() }])
+    // everybody sees it, and pressing once more changes nothing
+    const seen = await look(id, P.viewer)
+    expect(seen.right?.by).toBe('Mia Member')
+    later()
+    const again = await say(id, { right: true, seen: seen.seen })
+    expect([again.status, again.body.right]).toEqual([200, seen.right])
+    expect(await said(id)).toEqual(['specs.summary.confirmed'])
+
+    await write(id, (await textOf(id)).replace('Shoppers on the phone pay', 'People on the phone pay'))
+    const changed = await look(id)
+    expect(changed.right).toBeNull()
+    expect((await say(id, { right: true, seen: changed.seen })).body.right.by).toBe('Eddie Editor')
+    const back = await say(id, { right: false, seen: changed.seen })
+    expect([back.status, back.body.right]).toEqual([200, null])
+    expect((await say(id, { right: false, seen: changed.seen })).status).toBe(200)
+    expect(await said(id)).toEqual(['specs.summary.confirmed', 'specs.summary.confirmed', 'specs.summary.taken_back'])
+    const audits = (await w.t.admin`select action, details from audit_events where org_id = ${A} and action like 'specs.summary.%' and details->>'document_id' = ${id} order by id`) as Array<{ action: string; details: Record<string, unknown> }>
+    expect(audits.map((a) => a.action)).toEqual(['specs.summary.confirmed', 'specs.summary.confirmed', 'specs.summary.taken_back'])
   })
 
-  test('its name is that of its folder or spec, and the first one that is free', async () => {
-    const p = await project()
-    await inOrg(P.owner, (tx) => createProjectDoc(tx, sctx, actor(P.owner), p.id, { kind: 'product', name: 'summary', title: 'Somebody wrote this' }))
-    await summary(p)
-    expect((await list(P.owner, p)).items.map((i) => i.name)).toEqual(['summary-2'])
-    expect(summaryName({ kind: 'folder', slug: `${'Zahlung & Kasse '.repeat(9)}` }).length).toBeLessThanOrEqual(64)
-    expect(summaryName({ kind: 'folder', slug: '支払い' })).toMatch(/^summary[a-z0-9-]*$/)
-  })
-})
-
-describe('a draft until somebody says that it is right', () => {
-  test('of the text that the person read; another text makes it a draft again', async () => {
-    const p = await project()
-    const id = await summary(p)
-    const before = await read(P.viewer, id)
-    expect(before).toMatchObject({ of: { kind: 'product', id: null }, isDraft: true, rightAt: null, rightBy: null, changed: [], mayChange: false, madeBy: { name: 'Eddie Editor' } })
-    expect(before!.sources.map((s) => [s.kind, s.key, s.name, s.state])).toEqual([
-      ['document', null, 'Overview', 'same'], ['document', null, expect.stringContaining('asket'), 'same'], ['item', `${p.key}-901`, 'Keep the basket', 'same'], ['theme', 'THM-901', 'Remember my basket', 'same'],
-      ['phase', null, 'Beta', 'same'], ['release', null, '1.0', 'same'], ['point', 'OP-901', 'Which limit holds?', 'same'],
-    ])
-    const text = await shaOf(id)
-    expect(errorOf(await sayRight(P.editor, id, sha('a text of before')))).toEqual([409, 'conflict'])
-    const said = good(await sayRight(P.editor, id, text)).body.summary as SummaryDetail
-    expect(said).toMatchObject({ isDraft: false, rightBy: { id: P.editor.userId, name: 'Eddie Editor' }, rightAt: new Date(w.clock.now).toISOString() })
-    // said twice, the first one stays
-    w.clock.now += 5000
-    expect((good(await sayRight(P.owner, id, text)).body.summary as SummaryDetail).rightBy?.id).toBe(P.editor.userId)
-    const entries = await auditRows(w.t.admin, A, 'specs.summary.right')
-    expect(entries.filter((e) => JSON.stringify(e).includes(id))).toHaveLength(1)
-    await setMarkdown(id, '# On one page\n\nA shop for old books.\n')
-    expect(await read(P.viewer, id)).toMatchObject({ isDraft: true, rightBy: { id: P.editor.userId } })
-    expect((await list(P.viewer, p)).items[0]!.isDraft).toBe(true)
+  test('of a page or a source that changed meanwhile is refused: the person looks once more', async () => {
+    const s = await aShop()
+    const id = await aSummary(s)
+    const before = await look(id)
+    await write(id, (await textOf(id)).replace('for 30 days', 'for about 30 days'))
+    expect(await fails(say(id, { right: true, seen: before.seen }))).toEqual([409, 'stale'])
+    const now = await look(id)
+    await moved(s)
+    expect(await fails(say(id, { right: true, seen: now.seen }))).toEqual([409, 'stale'])
+    expect((await look(id)).right).toBeNull()
+    expect(await fails(say(id, { right: true, seen: 'nonsense' }))).toEqual([409, 'stale'])
+    // what somebody typed a moment ago is in the document, and not yet in the text that is read
+    await w.t.admin`update spec_documents set markdown_sha256 = ${'0'.repeat(64)} where id = ${id}`
+    expect(await fails(say(id, { right: true, seen: (await look(id)).seen }))).toEqual([409, 'stale'])
+    for (const body of [{}, { right: true }, { right: 'yes', seen: now.seen }, { right: true, seen: '' }, { right: true, seen: 'x'.repeat(65) }, { right: true, seen: now.seen, more: 1 }])
+      expect(await fails(say(id, body as never))).toEqual([400, 'validation_failed'])
   })
 
-  test('two people at once: both answers are good, and one entry is written', async () => {
-    const p = await project()
-    const id = await summary(p)
-    const text = await shaOf(id)
-    const both = await Promise.all([sayRight(P.editor, id, text), sayRight(P.owner, id, text)])
+  test('two people at once: both are answered, and it is said once', async () => {
+    const id = await aSummary(await aShop())
+    const { seen } = await look(id)
+    const both = await Promise.all([say(id, { right: true, seen }, P.editor), say(id, { right: true, seen }, P.mia)])
     expect(both.map((r) => r.status)).toEqual([200, 200])
-    expect((await auditRows(w.t.admin, A, 'specs.summary.right')).filter((e) => JSON.stringify(e).includes(id))).toHaveLength(1)
+    expect(both[0]!.body.right).toEqual(both[1]!.body.right)
+    expect(await said(id)).toEqual(['specs.summary.confirmed'])
+  })
+
+  test('although a source changed: the page is held against it as it is now, and the alert goes', async () => {
+    const s = await aShop()
+    const id = await aSummary(s)
+    await say(id, { right: true, seen: (await look(id)).seen })
+    later()
+    await moved(s)
+    expect(await alertsOf(id)).toHaveLength(1)
+    const behind = await look(id)
+    // still right, as a person said, with a source that is newer
+    expect([behind.right?.by, behind.sources.filter((x) => x.state === 'changed').map((x) => x.title)]).toEqual(['Eddie Editor', ['Payments']])
+    expect((await say(id, { right: true, seen: behind.seen }, P.mia)).body.right.by).toBe('Mia Member')
+    expect([(await look(id)).sources.filter((x) => x.state !== 'same'), await alertsOf(id)]).toEqual([[], []])
+    expect(await said(id)).toEqual(['specs.summary.confirmed', 'specs.summary.confirmed'])
   })
 })
 
-describe('what changed since', () => {
-  test('each kind of source by what a summary says of it; what it does not say changes nothing', async () => {
-    const p = await project()
-    const id = await summary(p)
-    const changed = async () => (await read(P.viewer, id))!.changed
-    // a new note at a theme, and an item's order on a board
-    await w.t.admin`update feedback_themes set updated_at = now() where id = ${p.theme}`
-    await w.t.admin`update work_items set updated_at = now(), priority = 'high' where id = ${p.item}`
-    expect(await changed()).toEqual([])
-    await setMarkdown(p.requirements, '# Requirements\n\nA basket is kept for 45 days.\n')
-    await w.t.admin`update work_items set title = 'Keep the basket longer' where id = ${p.item}`
-    await w.t.admin`update feedback_themes set title = 'Remember it' where id = ${p.theme}`
-    await w.t.admin`update spec_project_phases set target_date = '2027-01-30' where id = ${p.phase}`
-    await w.t.admin`update spec_releases set release_date = '2027-03-01' where id = ${p.release}`
-    await w.t.admin`update open_points set due_on = '2027-01-05' where id = ${p.point}`
-    expect((await changed()).toSorted()).toEqual([p.requirements, p.item, p.theme, p.phase, p.release, p.point].toSorted())
-    const { sources } = (await read(P.viewer, id))!
-    expect(sources.find((s) => s.id === p.item)).toMatchObject({ name: 'Keep the basket longer', state: 'changed' })
-    // brought up to date
-    const now = await stampsNow(p)
-    await inOrg(P.editor, (tx) => renewSummary(tx, id, now, { userId: P.editor.userId, at: new Date(w.clock.now) }))
-    expect(await changed()).toEqual([])
+describe('its sources', () => {
+  test('are named with their page and the version of then; changed or gone since', async () => {
+    const s = await aShop()
+    const id = await aSummary(s)
+    const base = `/o/${encodeURIComponent(((await w.t.admin`select slug from organizations where id = ${A}`) as Array<{ slug: string }>)[0]!.slug)}/specs/${s.key}`
+    const of = async () => new Map((await look(id)).sources.map((x) => [x.id, x]))
+    const now = await of()
+    expect(now.get(s.overview)).toMatchObject({ kind: 'document', title: 'Product overview', path: `${base}/product/product`, state: 'same', versionId: expect.any(String) })
+    expect(now.get(s.basket.requirements)).toMatchObject({ title: 'Saved basket', path: `${base}/s/${s.basket.slug}/requirements` })
+    expect(now.get(s.phase)).toMatchObject({ kind: 'phase', title: 'Payments', path: `${base}/items/roadmap#phase-${s.phase}`, versionId: null })
+    expect(now.get(s.point)).toMatchObject({ kind: 'point', path: `${base}/open-points/OP-1` })
+    const then = now.get(s.basket.requirements)!.versionId!
+    await write(s.basket.requirements, BASKET.replace('30 days', '45 days'))
+    const changed = (await of()).get(s.basket.requirements)!
+    expect([changed.state, changed.versionId]).toEqual(['changed', then])
+    const [version] = (await w.t.admin`select markdown from spec_document_versions where id = ${then}`) as Array<{ markdown: string }>
+    expect(version!.markdown).toContain('30 days')
+    // the version with the words that the page was made from, also when a later one with other words is as old as the page
+    await w.t.admin`insert into spec_document_versions (id, org_id, project_id, document_id, kind, markdown, markdown_sha256, created_at)
+      select ${Bun.randomUUIDv7()}, org_id, project_id, document_id, 'auto', 'Tried out.', ${'1'.repeat(64)}, (select compared_at from document_summaries where document_id = ${id}) from spec_document_versions where id = ${then}`
+    expect((await of()).get(s.basket.requirements)!.versionId).toBe(then)
+    // back as it was: nothing changed
+    await write(s.basket.requirements, BASKET)
+    expect((await of()).get(s.basket.requirements)!.state).toBe('same')
+    await inA((tx) => deleteSpec(tx, ctx, by(), s.payment.id))
+    expect((await of()).get(s.payment.requirements)).toEqual({ kind: 'document', id: s.payment.requirements, title: '', path: null, state: 'gone', versionId: null })
   })
 
-  test('"Not now" is about the change that somebody saw: the next one is told again, and a source that was deleted too', async () => {
-    const p = await project()
-    const id = await summary(p)
-    await setMarkdown(p.requirements, '# Requirements\n\nA basket is kept for 45 days.\n')
-    await setMarkdown(p.overview, '# Overview\n\nA shop for old books.\n')
-    const put = good(await later(P.editor, id, [p.requirements])).body.summary as SummaryDetail
-    expect(put.changed).toEqual([p.overview])
-    // it goes on saying that it is another one
-    expect(put.sources.find((s) => s.id === p.requirements)?.state).toBe('changed')
-    expect((await auditRows(w.t.admin, A, 'specs.summary.put_off')).filter((e) => JSON.stringify(e).includes(id))).toHaveLength(1)
-    await setMarkdown(p.requirements, '# Requirements\n\nA basket is kept for 60 days.\n')
-    expect((await read(P.editor, id))!.changed.toSorted()).toEqual([p.overview, p.requirements].toSorted())
-    await w.t.admin`update spec_documents set deleted_at = now() where id = ${p.overview}`
-    const gone = (await read(P.editor, id))!
-    expect([gone.changed.includes(p.overview), gone.sources[0]]).toEqual([true, { kind: 'document', id: p.overview, name: null, key: null, document: null, state: 'gone' }])
-    expect((good(await later(P.editor, id, [p.overview, p.requirements])).body.summary as SummaryDetail).changed).toEqual([])
-    // nothing of it is written for something that is no source
-    expect((good(await later(P.editor, id, [Bun.randomUUIDv7()])).body.summary as SummaryDetail).changed).toEqual([])
-    expect((await auditRows(w.t.admin, A, 'specs.summary.put_off')).filter((e) => JSON.stringify(e).includes(id))).toHaveLength(2)
-  })
-
-  test('who was given the page alone is told neither the names of its sources nor that one changed; somebody with a part of the project has no summary', async () => {
-    const p = await project()
-    const id = await summary(p, { kind: 'spec', id: p.specId, slug: 'basket' })
-    await setMarkdown(p.overview, '# Overview\n\nA shop for old books.\n')
-    await w.t.admin`insert into spec_document_shares (org_id, project_id, document_id, user_id, role, shared_by) values (${A}, ${p.id}, ${id}, ${P.stranger.userId}, 'viewer', ${P.owner.userId})`
-    const theirs = (await read(P.stranger, id))!
-    expect([theirs.changed, theirs.mayChange, theirs.isDraft]).toEqual([[], false, true])
-    expect(theirs.sources).toHaveLength(7)
-    expect(theirs.sources.every((s) => s.state === 'closed' && s.name === null && s.key === null && s.document === null)).toBe(true)
-    expect(errorOf(await call(P.stranger, 'GET', listPath(p)))).toEqual([404, 'not_found'])
-    const guest = await w.signIn(uniqueEmail('sum-guest', 'guests.test'))
-    await guestRows(w.t.admin, { orgId: A, projectId: p.id, documentId: id, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'commenter', now: w.clock.now })
-    expect((await read(guest, id))!).toMatchObject({ isDraft: true, mayChange: false, changed: [], sources: Array.from({ length: 7 }, () => ({ state: 'closed', name: null })) })
-    for (const res of [await sayRight(guest, id, await shaOf(id)), await later(guest, id, [p.overview])]) expect(errorOf(res)).toEqual([404, 'not_found'])
-
-    const feature = await inOrg<{ id: string }>(P.owner, (tx) => createProjectDoc(tx, sctx, actor(P.owner), p.id, { kind: 'feature', name: 'cart', title: 'Cart' }))
-    await inOrg(P.owner, (tx) => writeAreaMember(tx, { projectId: p.id, userId: P.part.userId, role: 'editor', documentIds: [feature.id], by: P.owner.userId, at: new Date(w.clock.now) }))
-    expect(errorOf(await call(P.part, 'GET', onePath(id)))).toEqual([404, 'not_found'])
-    expect(await list(P.part, p)).toEqual({ items: [], mayMake: false })
+  test('that say nothing new do not count: who is at work, or a word that a person decided nothing about', async () => {
+    const s = await aShop()
+    const id = await aSummary(s)
+    await w.t.admin`update open_points set updated_at = ${new Date(w.clock.now)}, note = 'Asked again.' where id = ${s.point}`
+    await w.t.admin`update spec_project_phases set updated_at = ${new Date(w.clock.now)}, position = 7 where id = ${s.phase}`
+    expect((await look(id)).sources.filter((x) => x.state !== 'same')).toEqual([])
+    await w.t.admin`update open_points set state = 'decided', decision = 'The shop carries it.', decided_at = ${new Date(w.clock.now)} where id = ${s.point}`
+    expect((await look(id)).sources.filter((x) => x.state !== 'same').map((x) => x.title)).toEqual(['OP-1 Who carries the fee when a payment is taken back?'])
   })
 })
 
-describe('who may do what', () => {
-  test('nobody signed in, no member of the project, another organisation; a Viewer and a Commenter read and say nothing', async () => {
-    const p = await project()
-    const id = await summary(p)
-    const text = await shaOf(id)
-    expect(errorOf(await call(null, 'GET', onePath(id)))).toEqual([401, 'unauthenticated'])
-    expect(errorOf(await call(P.stranger, 'GET', onePath(id)))).toEqual([404, 'not_found'])
-    expect(errorOf(await call(P.stranger, 'GET', listPath(p)))).toEqual([404, 'not_found'])
-    expect((await call(P.outsider, 'GET', onePath(id))).status).toBeGreaterThanOrEqual(403)
-    expect(errorOf(await call(P.outsider, 'GET', onePath(id, c.orgB.id)))).toEqual([404, 'not_found'])
-    for (const who of [P.viewer, P.commenter]) {
-      expect((await read(who, id))?.mayChange).toBe(false)
-      expect(errorOf(await sayRight(who, id, text))).toEqual([403, 'forbidden'])
-      expect(errorOf(await later(who, id, [p.overview]))).toEqual([403, 'forbidden'])
-    }
-    // of a page that is no summary there is nothing to say
-    expect(errorOf(await sayRight(P.editor, p.overview, await shaOf(p.overview)))).toEqual([404, 'not_found'])
-    expect((await read(P.editor, id))!.isDraft).toBe(true)
+describe('the alert beside it', () => {
+  test('names what changed; it is gone for who said "Not now", and there again when something else changes', async () => {
+    const s = await aShop()
+    const id = await aSummary(s)
+    expect(await alertsOf(id)).toEqual([])
+    later()
+    await write(s.basket.requirements, BASKET.replace('30 days', '45 days'))
+    await moved(s)
+    const [alert] = await alertsOf(id)
+    expect(alert).toMatchObject({ kind: 'summary_behind', count: 2 })
+    expect(JSON.stringify(alert)).toContain('Saved basket')
+    expect(JSON.stringify(alert)).toContain('Payments')
+    // on the pages that it was made from there is none
+    expect(await alertsOf(s.basket.requirements)).toEqual([])
+    const later14 = await w.call(P.editor, 'PUT', `/api/v1/orgs/${A}/documents/${id}/alerts/summary_behind`, { answer: 'later' })
+    expect(later14.status).toBe(200)
+    expect([await alertsOf(id), (await alertsOf(id, P.mia)).length]).toEqual([[], 1])
+    await write(s.payment.requirements, PAYMENT.replace('5 seconds', '9 seconds'))
+    expect(await alertsOf(id)).toMatchObject([{ count: 3 }])
+    await inA((tx) => deleteSpec(tx, ctx, by(), s.payment.id))
+    expect(await alertsOf(id)).toMatchObject([{ count: 3 }])
   })
 
-  test('a token reads, and says nothing for a person', async () => {
-    const p = await project()
-    const id = await summary(p)
-    const at = new Date(w.clock.now)
-    const { token } = await w.t.db.withOrg(A, (tx) =>
-      insertToken(tx, { kind: 'personal', userId: P.editor.userId, name: 'summaries', scopes: ['specs:read'], serviceRole: null, createdBy: P.editor.userId, createdAt: at, expiresAt: new Date(at.getTime() + 86_400_000) }),
-    )
-    const headers = { authorization: `Bearer ${token}` }
-    expect((await call(null, 'GET', onePath(id), undefined, headers)).status).toBe(200)
-    expect((await sayRight(null, id, await shaOf(id), headers)).status).toBeGreaterThanOrEqual(401)
-    expect((await read(P.editor, id))!.isDraft).toBe(true)
+  test('is at Home among what waits, in the same words', async () => {
+    const s = await aShop()
+    const id = await aSummary(s)
+    later()
+    await moved(s)
+    const [alert] = await alertsOf(id)
+    expect(alert?.count).toBe(1)
+    const waiting = async (who: Person) => ProjectWaitList.parse((await w.call(who, 'GET', `/api/v1/orgs/${A}/spec-projects/${s.id}/waits`)).body).items.filter((x) => x.kind === 'page_alert').map((x) => [x.alert, x.document.documentId])
+    expect(await waiting(P.editor)).toEqual([['summary_behind', id]])
+    expect(await waiting(P.viewer)).toEqual([])
+  })
+})
+
+describe('who sees it, and who may what', () => {
+  test('everybody in the project reads it; an editor confirms, a commenter may have it brought up to date, a viewer neither', async () => {
+    const s = await aShop()
+    const id = await aSummary(s)
+    const { seen } = await look(id)
+    const rights = async (who: Person) => {
+      const one = await look(id, who)
+      return [one.mayConfirm, one.mayMake, (await list(s.id, who)).mayMake]
+    }
+    expect({ owner: await rights(P.owner), editor: await rights(P.editor), commenter: await rights(P.commenter), viewer: await rights(P.viewer) }).toEqual({ owner: [true, true, true], editor: [true, true, true], commenter: [false, true, false], viewer: [false, false, false] })
+    for (const who of [P.commenter, P.viewer]) expect(await fails(say(id, { right: true, seen }, who))).toEqual([403, 'forbidden'])
+    expect((await look(id)).right).toBeNull()
   })
 
-  test('the kill switch: nothing is said, and what is there can be read', async () => {
-    const p = await project()
-    const id = await summary(p)
-    const set = async (on: boolean) => {
-      await changeFlag(w.t.db, 'specs.summaries', (before) => ({ ...before, enabled: true, denyOrgs: on ? [] : [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `PGE-7 test: ${on ? 'on' : 'off'}` })
-      await w.deps.flags.refresh()
-    }
-    await set(false)
+  test('nobody from outside: another organisation, somebody without the project, no session, a token', async () => {
+    const s = await aShop()
+    const id = await aSummary(s)
+    const { seen } = await look(id)
+    for (const who of [P.outsider, P.stranger])
+      expect([(await w.call(who, 'GET', pathOf(id))).status, (await say(id, { right: true, seen }, who)).status, (await w.call(who, 'GET', listPath(s.id))).status]).toEqual([404, 404, 404])
+    expect((await w.call(null, 'GET', pathOf(id))).status).toBe(401)
+    expect((await w.call(null, 'GET', listPath(s.id))).status).toBe(401)
+    // through their own organisation it is not there either
+    expect((await w.call(P.outsider, 'GET', pathOf(id, (await otherOrg())))).status).toBe(404)
+    expect((await w.fetch(`http://localhost:8080${pathOf(id)}`, { headers: { Authorization: 'Bearer ngp_madeup' } })).status).toBe(401)
+  })
+
+  test('somebody with a part of the project and a guest: no list of what they do not see, and none of the buttons', async () => {
+    const s = await aShop()
+    const id = await aSummary(s)
+    const theirs = await aPage(s.id, 'paying', 'Paying', '# Paying\n\nPeople pay.\n', 'feature')
+    expect((await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/spec-projects/${s.id}/area-members/${P.part.userId}`, { role: 'editor', documentIds: [theirs] })).status).toBe(200)
+    expect((await w.call(P.part, 'GET', pathOf(id))).status).toBe(404)
+    const names = await w.call(P.part, 'GET', listPath(s.id))
+    expect(names.status).toBe(404)
+    await guestRows(w.t.admin, { orgId: A, projectId: s.id, by: P.owner.userId, userId: P.guest.userId, email: P.guest.email, role: 'editor', now: w.clock.now })
+    const seen = await w.call(P.guest, 'GET', pathOf(id))
+    expect([seen.status, seen.body.mayConfirm, seen.body.mayMake]).toEqual([200, false, false])
+    const all = await w.call(P.guest, 'GET', listPath(s.id))
+    expect([all.status, all.body.items.length, all.body.overviewId, all.body.mayMake]).toEqual([200, 1, s.overview, false])
+    expect([403, 404]).toContain((await say(id, { right: true, seen: seen.body.seen }, P.guest)).status)
+    // what is not there for a guest may well be there: it is a number, and nobody tells them that it is gone
+    await w.t.admin`delete from spec_project_phases where id = ${s.phase}`
+    const [theirView, ourView] = [await look(id, P.guest), await look(id)]
+    expect([theirView.sources.some((x) => x.state === 'gone'), ourView.sources.filter((x) => x.state === 'gone').map((x) => x.id)]).toEqual([false, [s.phase]])
+    expect(theirView.hidden).toBeGreaterThan(0)
+  })
+
+  test('a page that is no summary, one that is deleted, and one that is not there: not found', async () => {
+    const s = await aShop()
+    const id = await aSummary(s)
+    const { seen } = await look(id)
+    expect(await fails(w.call(P.editor, 'GET', pathOf(s.overview)))).toEqual([404, 'not_found'])
+    expect(await fails(say(s.overview, { right: true, seen }))).toEqual([404, 'not_found'])
+    expect(await fails(w.call(P.editor, 'GET', pathOf(Bun.randomUUIDv7())))).toEqual([404, 'not_found'])
+    await inA((tx) => deleteProjectDoc(tx, ctx, by(), id))
+    expect(await fails(w.call(P.editor, 'GET', pathOf(id)))).toEqual([404, 'not_found'])
+    expect((await list(s.id)).items).toEqual([])
+    const { id: quiet } = await aProject('Quiet shop')
+    const quietOverview = await aPage(quiet, 'product', 'Product overview', OVERVIEW)
+    expect(await list(quiet)).toEqual({ items: [], overviewId: quietOverview, mayMake: true })
+    const { id: empty } = await aProject('Empty shop')
+    expect(await list(empty)).toEqual({ items: [], overviewId: null, mayMake: true })
+  })
+})
+
+test('with the kill switch off, or without the new screens, the pages stay and are read; nobody makes or confirms one', async () => {
+  const s = await aShop()
+  const id = await aSummary(s)
+  const { seen } = await look(id)
+  for (const key of ['specs.one_page_summaries', 'specs.new_screens']) {
+    await flag(key, false)
     try {
-      expect(errorOf(await sayRight(P.editor, id, await shaOf(id)))).toEqual([403, 'feature_disabled'])
-      expect(errorOf(await later(P.editor, id, [p.overview]))).toEqual([403, 'feature_disabled'])
-      expect([(await read(P.editor, id))?.mayChange, (await list(P.editor, p)).mayMake]).toEqual([false, false])
+      const one = await look(id)
+      expect([key, one.mayConfirm, one.mayMake, (await list(s.id)).mayMake, (await list(s.id)).items.length]).toEqual([key, false, false, false, 1])
+      expect([key, ...(await fails(say(id, { right: true, seen })))]).toEqual([key, 403, 'feature_disabled'])
     } finally {
-      await set(true)
+      await flag(key, true)
     }
-    expect((await list(P.editor, p)).mayMake).toBe(true)
-  })
+  }
+  expect((await say(id, { right: true, seen })).status).toBe(200)
 })
+
+async function otherOrg(): Promise<string> {
+  const [row] = (await w.t.admin`select org_id as id from memberships where user_id = ${P.outsider.userId} limit 1`) as Array<{ id: string }>
+  return row!.id
+}

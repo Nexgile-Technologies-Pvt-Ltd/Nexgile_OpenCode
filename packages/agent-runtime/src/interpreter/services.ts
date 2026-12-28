@@ -4,12 +4,14 @@ import type { StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, CasePictures, RulesInUse } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
+import type { Calculations } from '../calculations/index.ts'
+import type { WrittenFiles } from '../written-files/index.ts'
 import type { SourceAnswers } from '../knowledge/index.ts'
 import type { CodeDesk } from '../code/index.ts'
 import type { HarmDesk } from '../content-checks/harm/desk.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import type {
-  ActionGateway, Approvals, Clock, ContentChecks, DurableEngine, Json, JsonObject, ModelClient, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
+  ActionGateway, Approvals, Clock, ContentChecks, DurableEngine, Json, JsonObject, ModelClient, ModelRequest, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
 } from '../contracts/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ChatTurns } from './chat-turn.ts'
@@ -98,7 +100,16 @@ export interface RepeatSupport {
   keptBefore(start: RunStart): Promise<{ names: string[]; found: string[]; values: JsonObject } | null>
 }
 
-/** What whoever tries a draft wants to be otherwise. The runs that it starts have it too, without `from`. */
+/**
+ * Answers that stand in a try in place of a step or a system (FLW-10). By the place of the step in its run, such as `check/2`, or `pay>check` for one
+ * in the run that the step `pay` starts; and by the read of the package.
+ */
+export interface Pins {
+  steps: Readonly<Record<string, Json>>
+  reads: Readonly<Record<string, Json>>
+}
+
+/** What whoever tries a draft wants to be otherwise. The runs that it starts have it too, without `from`, and with the pins of their own steps. */
 export interface Trial {
   /** The role of the model that every agent gets in place of its own. */
   model?: string
@@ -110,6 +121,7 @@ export interface Trial {
     /** What this step gets in place of what its file says. */
     input?: JsonObject
   }
+  pins?: Pins
 }
 
 /** The name of the signal that tells a run how the run that one of its steps started has ended. */
@@ -236,6 +248,8 @@ export interface TrySupport {
   stepsOf(scope: RunScope, runId: string, ids: readonly string[]): Promise<DoneBefore[]>
   /** The try `scope` keeps what these steps of the try `runId` had kept, and what the workflows that they started had. */
   takeKept(scope: RunScope, runId: string, ids: readonly string[]): Promise<void>
+  /** Of a chat with an agent of a draft: keeps what its model gets now, until the next call of this answer. */
+  keepTold(scope: RunScope, given: { request: ModelRequest; call: number }): Promise<void>
 }
 
 /** Which step of a run something is about. */
@@ -283,6 +297,8 @@ export interface Journal {
   stepEnds(scope: RunScope, ending: StepEnding): Promise<Pick<StepEnding, 'output' | 'observationIds'>>
   /** The run has these from the one that it repeats (`from`): their rows, all with their end, and one event for all of them. */
   takesOver(scope: RunScope, from: string, steps: readonly TakenStep[]): Promise<void>
+  /** Says in the record of a try which answers are pinned, before its first step. */
+  hasPins(scope: RunScope, pins: { steps: string[]; reads: string[] }): Promise<void>
 }
 
 export interface InterpreterServices {
@@ -295,6 +311,8 @@ export interface InterpreterServices {
   functions: Functions
   /** The sealed boxes, for the scripts of a package. Left out: there are none here, and a script is refused. */
   code?: CodeDesk
+  /** For agents that calculate with code. Left out: no program of an agent runs, and the agent goes on without. */
+  calculations?: Calculations
   /** Left out: no area has one. */
   hashKeys?: HashKeys
   questions: Questions
@@ -314,6 +332,8 @@ export interface InterpreterServices {
   kept: KeptValues
   /** The files that people gave with an answer in this case, for an agent whose input names one. */
   files: CaseFiles
+  /** Those that steps have written from data. Left out: a step `write-file` fails here. */
+  writtenFiles?: WrittenFiles
   /** The same files as pictures, for a model that can see. */
   pictures?: CasePictures
   record: RunRecord

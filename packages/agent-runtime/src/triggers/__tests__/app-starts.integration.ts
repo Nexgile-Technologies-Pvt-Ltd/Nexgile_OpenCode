@@ -1,5 +1,5 @@
 /** What happens in a ready connection starts runs (CNX-3): each thing once, and nothing is lost, whatever stops in the middle. */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { AppEntry, AskForStart } from '../../contracts/index.ts'
 import { setStopIn, liftStopIn } from '../../stops/index.ts'
 import { deleteOldTriggerEvents, listAppStarts, listRuns, putConnection } from '../../store/index.ts'
@@ -23,6 +23,8 @@ class System {
   unread = 0
   most = 1_000
   hasUntil = true
+  /** Whether it was asked to tell by itself what is new, and why not. */
+  toldByItself: string | null | undefined
   /** What a look waits for before it has its answer. */
   hold: Promise<void> | null = null
 
@@ -33,7 +35,7 @@ class System {
       if (this.problem) return { ok: false, ...this.problem }
       const [from, to] = [Math.floor(since.getTime() / 1000) * 1000, until.getTime() + 1000]
       const found = this.entries.filter(({ at }) => at.getTime() >= from && (!this.hasUntil || at.getTime() < to)).sort((a, b) => a.at.getTime() - b.at.getTime())
-      return { ok: true, system: 'Todoist', entries: found.slice(-this.most), more: found.length > this.most, hasUntil: this.hasUntil, unread: this.unread }
+      return { ok: true, system: 'Todoist', entries: found.slice(-this.most), more: found.length > this.most, hasUntil: this.hasUntil, unread: this.unread, ...(this.toldByItself !== undefined && { toldByItself: this.toldByItself }) }
     }
   }
 
@@ -57,6 +59,11 @@ beforeEach(async () => {
   area = await world.area()
   system = new System(area)
   await area.inArea((tx) => putConnection(tx, { name: 'to-do', kind: 'app', settings: { app: 'todoist', sign_in: 'key' }, secret: null, forTests: false, by: 'olga', at: area.clock.now() }))
+})
+
+// a round begins a few looks only: the starts of the tests before have no part in the ones of this test
+afterEach(async () => {
+  await world.sql`update areas set closed_at = now() where id = ${area.id}`
 })
 
 /** What a program does in its rounds: it asks whom it has to ask now. */
@@ -129,7 +136,7 @@ describe('what is new', () => {
     await round()
     const [first, second] = [system.happens('A-1'), system.happens('A-2')]
     area.proven = async (waiting) => ({ kind: 'proven', found: waiting.map(({ trigger }) => ({ trigger, entry: second })) })
-    const tell = (program = area.program) => program.appDoor.take({ areaId: area.id, connection: 'to-do', headerOf: () => null, body: new Uint8Array() })
+    const tell = (program = area.program) => program.appDoor.take({ areaId: area.id, connection: 'to-do', headerOf: () => null, address: '', body: new Uint8Array() })
     const taken = await Promise.all([tell(), tell(), tell(area.newProgram())])
     expect(new Set(taken.map((one) => JSON.stringify(one))).size).toBe(1)
     area.proven = async (waiting) => ({ kind: 'proven', found: waiting.map(({ trigger }) => ({ trigger, entry: first })) })
@@ -186,6 +193,22 @@ describe('when something goes wrong', () => {
     expect([await orders(), await troubles(), (await row()).problem]).toEqual([['A-1'], [], null])
   })
 
+  test('a system that does not tell by itself what is new is asked all the same, and the operators read it once', async () => {
+    await area.activate(waits())
+    system.toldByItself = 'It says: "Topic not found".'
+    system.happens('A-1')
+    for (let count = 0; count < 3; count++) await later(5 * MINUTE)
+    expect(await area.troubles()).toMatchObject([{ code: 'start.not_told', about: { trigger: TRIGGER }, times: 1, message: expect.stringContaining('It says: "Topic not found".') }])
+    expect([await orders(), (await row()).problem]).toEqual([['A-1'], null])
+    // it does now, and later nobody has to ask it for that
+    system.toldByItself = null
+    await later(5 * MINUTE)
+    expect(await troubles()).toEqual([])
+    system.toldByItself = undefined
+    await later(5 * MINUTE)
+    expect(await troubles()).toEqual([])
+  })
+
   test('what the operators read about the account already, they do not read twice', async () => {
     await area.activate(waits())
     system.problem = { code: 'sign_in_needed', message: 'Sign in.' }
@@ -200,6 +223,21 @@ describe('when something goes wrong', () => {
     await area.program.asker.hurryConnection(area.id, 'to-do')
     await round()
     expect(await orders()).toEqual(['A-1'])
+  })
+
+  test('a system that takes no more calls today is told at its connection and not for each start, and what happened until then starts when it works again', async () => {
+    await area.activate(waits())
+    await round()
+    system.problem = { code: 'day_used_up', message: 'Todoist takes no more calls today.' }
+    system.happens('A-1')
+    const before = system.asked.length
+    for (let count = 0; count < 20; count++) await later(60 * MINUTE)
+    expect([await troubles(), (await row()).problem?.code]).toEqual([[], 'day_used_up'])
+    // it is asked again all the time, but never in a rush
+    expect(system.asked.length - before).toBeWithin(10, 41)
+    system.problem = null
+    await later(120 * MINUTE)
+    expect([await orders(), await troubles(), (await row()).problem]).toEqual([['A-1'], [], null])
   })
 
   test('an entry that can start no run is told once, and holds up no other', async () => {
@@ -390,7 +428,7 @@ describe('much at once', () => {
 })
 
 describe('an event', () => {
-  const tell = () => area.program.appDoor.take({ areaId: area.id, connection: 'to-do', headerOf: () => null, body: new Uint8Array() })
+  const tell = () => area.program.appDoor.take({ areaId: area.id, connection: 'to-do', headerOf: () => null, address: '', body: new Uint8Array() })
 
   test('that says only that something is new is a reason to ask now', async () => {
     await area.activate(waits())

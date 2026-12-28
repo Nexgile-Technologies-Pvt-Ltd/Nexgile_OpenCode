@@ -229,7 +229,7 @@ function Option({ label, value, choices, onChange, ...data }: { label: string; v
   return (
     <label className="flex flex-col gap-1 text-label-sm">
       <span className="font-medium">{label}</span>
-      <select className={`${SELECT} w-full pointer-coarse:h-10`} value={value} onChange={(event) => onChange(event.target.value)} {...data}>
+      <select className={`${SELECT} w-full pointer-coarse:h-11`} value={value} onChange={(event) => onChange(event.target.value)} {...data}>
         {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
       </select>
     </label>
@@ -347,7 +347,7 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
         <div className={`flex min-w-0 flex-wrap items-center gap-2 ${quiet ? 'grow basis-40 sm:basis-64' : 'grow basis-72'}`}>
           <TextFilter name="q" type="search" quiet={quiet !== undefined} label={t('specs.views.filters.search')} value={f.q ?? ''} onCommit={(v) => set('q', v || undefined)} />
           <SecondaryButton
-            className={`${quiet ? 'h-8 pointer-coarse:h-10' : 'h-9'} gap-2 !px-2.5 text-label-sm aria-expanded:border-accent/40 aria-expanded:bg-accent-tint`}
+            className={`${quiet ? 'h-8 pointer-coarse:h-11' : 'h-9'} gap-2 !px-2.5 text-label-sm aria-expanded:border-accent/40 aria-expanded:bg-accent-tint`}
             aria-controls={panelId}
             aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen((open) => !open)}
@@ -358,13 +358,13 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
             {filterCount > 0 && <span className="rounded-full bg-accent-tint px-1.5 text-label-sm font-semibold text-accent">{filterCount}</span>}
             <ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 ${filtersOpen ? 'rotate-180' : ''}`} />
           </SecondaryButton>
-          {any && <SecondaryButton className={`${quiet ? 'h-8 pointer-coarse:h-10' : 'h-9'} !px-2.5 text-label-sm`} onClick={() => onChange({ ...state, filters: {} })} data-clear-filters="">{t('specs.views.filters.clear')}</SecondaryButton>}
+          {any && <SecondaryButton className={`${quiet ? 'h-8 pointer-coarse:h-11' : 'h-9'} !px-2.5 text-label-sm`} onClick={() => onChange({ ...state, filters: {} })} data-clear-filters="">{t('specs.views.filters.clear')}</SecondaryButton>}
         </div>
         {quiet && (
           <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ms-auto">
             {kind !== 'roadmap' && (
               <details ref={optionsRef} className="relative" data-view-options="">
-                <summary className="flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-label-sm font-medium hover:bg-fill-hover pointer-coarse:h-10">
+                <summary className="flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-label-sm font-medium hover:bg-fill-hover pointer-coarse:h-11">
                   {t('specs.views.list.options')} <ChevronDown aria-hidden="true" className="size-3.5" />
                 </summary>
                 <div className={`${FILTER_MENU} w-64 !gap-3 !p-3`} data-filter-menu="">
@@ -380,7 +380,7 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
                       <fieldset className="flex flex-col gap-1">
                         <legend className="pb-1 text-label-sm font-medium">{t('specs.views.list.shownFields')}</legend>
                         {choices.filter((id) => !COLUMNS[id].fixed).map((id) => (
-                          <label key={id} className="flex items-center gap-2 text-label-sm pointer-coarse:min-h-10">
+                          <label key={id} className="flex items-center gap-2 text-label-sm pointer-coarse:min-h-11">
                             <input type="checkbox" className="size-4" checked={columns.some((c) => c.id === id)} onChange={() => onToggleColumn(id)} data-column-toggle={id} />
                             {t(COLUMNS[id].labelKey)}
                           </label>
@@ -392,7 +392,7 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
               </details>
             )}
             {quiet.look && (
-              <SecondaryButton className="h-8 gap-1.5 !px-2.5 text-label-sm pointer-coarse:h-10" onClick={quiet.look.onChange} data-view-look={quiet.look.isList ? 'table' : 'list'}>
+              <SecondaryButton className="h-8 gap-1.5 !px-2.5 text-label-sm pointer-coarse:h-11" onClick={quiet.look.onChange} data-view-look={quiet.look.isList ? 'table' : 'list'}>
                 {quiet.look.isList ? <Table2 aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /> : <ListIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
                 {t(quiet.look.isList ? 'specs.views.kinds.table' : 'specs.views.list.list')}
               </SecondaryButton>

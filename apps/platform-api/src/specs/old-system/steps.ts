@@ -108,13 +108,13 @@ export interface WriteFacts {
   isOn: boolean
   rules: number
   features: number
-  run: { id: string; state: RecoveryRunState; pause: RecoveryPause | null; areas: { all: number; done: number; failed: number }; toReview: number } | null
+  run: { id: string; state: RecoveryRunState; pause: RecoveryPause | null; areas: { all: number; done: number; failed: number }; toReview: number; startedBy: OldSystemNumbers<'write'>['toReviewBy'] } | null
   /** Of the run's created documents, those whose text nobody accepted yet. */
   toAccept: Pick<OldSystemNumbers<'write'>, 'toAccept' | 'firstToAccept'>
 }
 
 export function writeStep({ isOn, rules, features, run, toAccept }: WriteFacts): OldSystemStepOf<'write'> {
-  const numbers = { rules, features, runId: run?.id ?? null, areas: run?.areas ?? { all: 0, done: 0, failed: 0 }, toReview: run?.toReview ?? 0, ...toAccept }
+  const numbers = { rules, features, runId: run?.id ?? null, areas: run?.areas ?? { all: 0, done: 0, failed: 0 }, toReview: run?.toReview ?? 0, toReviewBy: run && run.toReview > 0 ? run.startedBy : null, ...toAccept }
   const step = (state: OldSystemState, reason: OldSystemReason | null = null) => said('write', numbers, state, reason)
   if (!run) return rules > 0 ? step('done', 'without_run') : step('not_begun', isOn ? null : 'switched_off')
   switch (run.state) {
@@ -224,8 +224,18 @@ export function expertsStep({ isOn, ...numbers }: ExpertsFacts): OldSystemStepOf
   return step(numbers.waiting > 0 ? 'going' : 'done')
 }
 
-/** OLD-7 makes it. */
-export const publishStep = (): OldSystemStepOf<'publish'> => said('publish', null, 'coming')
+export interface PublishFacts {
+  isOn: boolean
+  /** Files are being made. */
+  isMaking: boolean
+  newest: OldSystemNumbers<'publish'>['newest']
+}
+
+export function publishStep({ isOn, isMaking, newest }: PublishFacts): OldSystemStepOf<'publish'> {
+  if (isMaking) return said('publish', { newest }, 'going')
+  if (newest) return said('publish', { newest }, 'done')
+  return said('publish', { newest }, 'not_begun', isOn ? null : 'switched_off')
+}
 
 // ---- what is next ----
 

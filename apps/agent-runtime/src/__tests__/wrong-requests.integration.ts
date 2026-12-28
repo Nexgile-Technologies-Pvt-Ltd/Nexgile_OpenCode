@@ -12,7 +12,7 @@ import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, NOBODY, type TestCaller } from './callers.ts'
 import { madeUpChannels } from './made-up-channels.ts'
-import { ROUTE_FIXTURES } from './route-fixtures.ts'
+import { ROUTE_FIXTURES, withPeopleInMemory } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { GRANT, workerConnection } from './worker-calls.ts'
 
@@ -77,7 +77,8 @@ let t: TestInstallation
 let program: Program
 let people: Record<'person' | 'worker' | 'outside_agent' | 'anyone', TestCaller>
 beforeAll(async () => {
-  t = await createInstallation(withFeatures(...AREA_FEATURES))
+  // a database of this machine can be tried: the settings file allows it
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...AREA_FEATURES)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
   program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   await workerConnection(program, 'finance')
   people = {
@@ -109,20 +110,23 @@ async function wordsOf(response: Response): Promise<string> {
 
 /** The runs and the conversations that a fixture or a request before has started go on, and what they do is counted. */
 const GOES_ON = ['conversation_events', 'run_events', 'run_steps', 'event_counts', 'unsent_events', 'studio_days', 'studio_agent_days', 'studio_agents', 'case_signs', 'hidden_values', 'run_news', 'run_news_unnumbered']
+/** A file that was deleted, or whose document is read, is gone at once. Its row goes in the background, many of them one after the other. */
+const STILL_THERE: Record<string, string> = { files: " where state <> 'gone'" }
 /** How many rows each table has: a request that was refused adds none and takes none away. */
 async function rows(): Promise<Record<string, number>> {
   const tables = (await t.owner`select tablename as name from pg_tables where schemaname = 'public' order by 1`) as Array<{ name: string }>
-  const [counted] = (await t.owner.unsafe(`select ${tables.filter(({ name }) => !GOES_ON.includes(name)).map(({ name }) => `(select count(*)::int from ${name}) as ${name}`).join(', ')}`)) as Array<Record<string, number>>
+  const [counted] = (await t.owner.unsafe(`select ${tables.filter(({ name }) => !GOES_ON.includes(name)).map(({ name }) => `(select count(*)::int from ${name}${STILL_THERE[name] ?? ''}) as ${name}`).join(', ')}`)) as Array<Record<string, number>>
   return { ...counted }
 }
 
-/** The documents that good requests have brought to a knowledge base are read in the background, and each makes a version. */
+/** The documents that good requests have brought to a knowledge base are read in the background, and each makes a version. Its questions are measured there, too. */
 async function untilRead(): Promise<void> {
   for (const until = performance.now() + 60_000; performance.now() < until; await Bun.sleep(50)) {
-    const [open] = (await t.owner`select (select count(*)::int from knowledge_changes where ended_at is null) + (select count(*)::int from knowledge_items where state = 'waiting') as n`) as Array<{ n: number }>
+    const [open] = (await t.owner`select (select count(*)::int from knowledge_changes where ended_at is null) + (select count(*)::int from knowledge_items where state = 'waiting')
+      + (select count(*)::int from knowledge_measurements where state = 'open') + (select count(*)::int from knowledge_drafting where ended_at is null) as n`) as Array<{ n: number }>
     if (open!.n === 0) return
   }
-  throw new Error('The documents of the knowledge bases are not read after a minute.')
+  throw new Error('The documents of the knowledge bases are not read, or their questions not measured, after a minute.')
 }
 
 describe('a wrong request', () => {
@@ -145,11 +149,22 @@ describe('a wrong request', () => {
       return refused
     }
     const refused = await look(all)
-    // once more, without those that were good enough
-    await untilRead()
-    const before = await rows()
-    expect((await look(refused)).length).toBe(refused.length)
-    expect(await rows()).toEqual(before)
+    // Once more, without those that were good enough. Something in the background can write a row in the same moment, but not in the same moment each time.
+    let still: Wrong[] = []
+    for (let round = 1; round <= 3; round++) {
+      await untilRead()
+      const before = await rows()
+      still = await look(refused)
+      const after = await rows()
+      if (round === 3) expect(after).toEqual(before)
+      if (Bun.deepEquals(after, before)) break
+    }
+    // one that was good enough has done something with the thing, and the same request once more hears that it is done: these are sent for a new thing
+    const others = refused.filter((one) => !still.includes(one))
+    if (others.length > 0) {
+      const anew = [...wrongRequests(route, await fixture.request(program, ['approver'], caller))]
+      expect((await look(others.map((one) => anew[all.indexOf(one)]!))).map(({ what }) => what).sort()).toEqual(others.map(({ what }) => what).sort())
+    }
     expect(bad).toEqual([])
     // the program is as well as before
     expect((await fetch(`${program.url}/health/ready`)).status).toBe(200)

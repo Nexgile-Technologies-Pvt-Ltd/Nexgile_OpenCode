@@ -10,9 +10,10 @@ import type { ReportValues } from '@nexgile/agent-spec/test-report'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
 import { pause } from '../clock/index.ts'
-import type { Clock, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelRequest, ModelTry, ModelUsage, ModelWatch, PassedOverReason, Stops } from '../contracts/index.ts'
+import type { Clock, Decimal, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelRequest, ModelTry, ModelUsage, ModelWatch, PassedOverReason, Stops } from '../contracts/index.ts'
 import type { Network } from '../http/index.ts'
 import { azureTokens, type AzureTokens } from './azure.ts'
+import { chancesOf } from './chances.ts'
 import { type Chosen, nameOf, type NextChosen, placeOf, seesPictures } from './chosen.ts'
 import { compare, highest, sum } from './decimal.ts'
 import { failureOf, MAY_PASS, retryAfterOf, sentenceFor, withAnswer } from './failures.ts'
@@ -54,6 +55,15 @@ export interface ReserveQuestion {
   isInList: boolean
 }
 
+/** Whether a release has shown with its tests that a role with levels answers as well as its model alone. */
+export interface LevelsQuestion {
+  areaId: string
+  releaseDigest: string
+  role: string
+  /** What the area has for the role now, with the levels. */
+  choice: ModelChoice
+}
+
 export interface ModelClientParts {
   /** Read for each call, so that changed settings hold for the next one, or for the next run: `request` says for which one it is. */
   settings(request: Pick<ModelRequest, 'areaId' | 'runId'>): ModelSettings | Promise<ModelSettings>
@@ -65,6 +75,8 @@ export interface ModelClientParts {
   refuses?(request: Pick<ModelRequest, 'areaId' | 'releaseDigest'>, names: readonly string[]): Promise<string | null>
   /** Has this release passed its tests with this model in the place of the one that the role has (EVL-3)? */
   reserveTested(question: ReserveQuestion): Promise<boolean>
+  /** Has this release proved that its answers stay as good when its requests go to the models of the levels of this role (MDL-3)? Without it: no. */
+  levelsTested?(question: LevelsQuestion): Promise<boolean>
   /** Why nothing may be sent to this model at all, whatever the area says: the rules of the organisation (SAF-1). Null: they allow it. */
   whyNot?(model: string, connection: ConnectionSettings, at: { areaId: string; name: string }): string | null
   /** What all copies of the program know of the models that do not answer. Without it, no model of a list has a test, and so none steps in. */
@@ -90,6 +102,8 @@ const LONGEST_WAIT_MS = 20_000
 const SAME_NOTICE_MS = 60 * 60_000
 /** So long a model gets no pictures after its vendor has refused a request with some and taken it without them. */
 const BLIND_MS = 60 * 60_000
+/** So often a vendor may fall over the question how likely the words of its model were. Then the question is left out until the program begins again. */
+const ASKED_FOR_CHANCES = 3
 /** A model that has not answered for so long is told. A shorter time passes by itself before anybody has read of it. */
 const AWAY_MS = 5 * 60_000
 /** Of an answer, at least so much is read, and more for a model that may write more: a vendor sends some hundred bytes around each token. */
@@ -117,7 +131,16 @@ interface Asking {
   slowAfter?: number | undefined
   /** It gets the texts alone. */
   isBlind?: boolean
+  /** Its vendor is asked how likely each word of `ModelRequest.chances` was. */
+  withChances?: boolean
 }
+
+/** The model of a level, with the values of the role. Nothing steps in for it: when it does not answer, whoever asked goes back to the role itself. */
+export function ofLevel({ thinking, temperature, topP, agentsMaySet, levels }: ModelChoice, level: NonNullable<ModelRequest['level']>): ModelChoice | null {
+  const one = level === 'decides' ? (levels?.decides ?? levels?.easy) : levels?.[level]
+  return one ? { ...one, thinking, temperature, topP, agentsMaySet } : null
+}
+const withoutLevel = ({ level: _, ...request }: ModelRequest): ModelRequest => request
 
 /** What a model costs: what the settings say, and else the list that comes with the program. */
 export async function pricesFor(connection: ConnectionSettings, choice: ModelChoice): Promise<{ listed: ListedModel | null; prices: ModelPrices | null }> {
@@ -138,12 +161,29 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   const states = parts.states ?? statesInMemory()
   /** The values that a vendor has said its model does not take, until the program begins again. */
   const refused = new Map<string, ReadonlySet<LeftOutValue>>()
+  /** How often a vendor did not say how likely the words of its model were, and answered without that. */
+  const noChances = new Map<string, number>()
   /** The models whose vendor has refused pictures, and when. */
   const blind = new Map<string, Date>()
   /** The requests that went out with their pictures. */
   const shown = new WeakSet<ModelRequest>()
 
-  return { highestCost, takesPictures, call, ...(parts.takeRepair && { takeRepair: parts.takeRepair }) }
+  return { highestCost, takesPictures, call, levelsFor, ...(parts.takeRepair && { takeRepair: parts.takeRepair }) }
+
+  async function levelsFor({ agentId, ...about }: Parameters<NonNullable<ModelClient['levelsFor']>>[0]): Promise<{ hasHard: boolean; sureFrom: number } | null> {
+    const request: ModelRequest = { ...about, instructions: '', messages: [], tools: [], maxOutputTokens: 1 }
+    const main = await chosenFor(request, request.role)
+    const levels = main?.choice.levels
+    if (!main || !levels?.on || levels.notFor?.includes(agentId)) return null
+    for (const level of ['easy', 'hard', 'decides'] as const) {
+      if (level === 'hard' && !levels.hard) continue
+      const one = await chosenFor({ ...request, level }, request.role)
+      // without a price of both, nobody can say what the other one saves
+      if (!one || !one.prices || !main.prices || (await whyNotFor(request, one)) !== null) return null
+    }
+    const isTested = (await parts.levelsTested?.({ areaId: request.areaId, releaseDigest: request.releaseDigest, role: request.role, choice: main.choice })) ?? false
+    return isTested ? { hasHard: levels.hard !== undefined, sureFrom: levels.sureFrom } : null
+  }
 
   /** Why this model gets no word of this request, or null. */
   function whyNever({ connectionId, connection, choice }: Chosen, { areaId, labels }: Pick<ModelRequest, 'areaId' | 'labels'>): string | null {
@@ -192,7 +232,15 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 
   async function call(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
     const answer = await answerTo(request, signal, reader)
-    return shown.has(request) ? { ...answer, hadPictures: true } : answer
+    const normalUsd = request.level === undefined ? undefined : await normalCostOf(request, answer)
+    return { ...answer, ...(normalUsd !== undefined && { normalUsd }), ...(shown.has(request) && { hadPictures: true as const }) }
+  }
+
+  /** What the model of the role takes for the tokens that the one of a level has used. */
+  async function normalCostOf(request: ModelRequest, { usage, costUsd }: ModelAnswer): Promise<Decimal | null> {
+    if (request.level === 'decides' || usage === null) return '0'
+    const prices = costUsd === null ? null : ((await chosenFor(withoutLevel(request), request.role))?.prices ?? null)
+    return prices && costOf(prices, usage)
   }
 
   async function answerTo(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
@@ -320,17 +368,29 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const learned: LeftOutValue[] = []
     const hasPictures = sees(chosen) && request.messages.some(message => sentPictures(message).length > 0)
     let isBlind = !hasPictures
+    // a model that thinks has chosen before it writes the word
+    let withChances = request.chances !== undefined && chosen.choice.thinking === 'off' && (noChances.get(keyOf(chosen)) ?? 0) < ASKED_FOR_CHANCES
+    let refusedChances = 0
     let why = ''
     for (;;) {
       const leftOut = [...known, ...learned]
       const values = without(chosen.values, leftOut)
-      const answer = await once(request, chosen, values, tries, about, { ...asking, isBlind })
+      const answer = await once(request, chosen, values, tries, about, { ...asking, isBlind, withChances })
       const isRefused = answer.kind === 'failed' && answer.code === 'bad_request'
       const value = isRefused ? refusedValue(about.said, values) : null
       if (value !== null) {
         learned.push(value)
         continue
       }
+      // vendors refuse this question with several codes, and some fall over it. The answer matters more
+      if (withChances && answer.kind === 'failed' && !about.isSilent && (isRefused || answer.code === 'not_allowed' || answer.code === 'server_error')) {
+        withChances = false
+        // whoever says no says it again, and whoever falls over it may only have a bad day
+        refusedChances = answer.code === 'server_error' ? 1 : ASKED_FOR_CHANCES
+        continue
+      }
+      if (answer.kind === 'answer' && withChances) noChances.delete(keyOf(chosen))
+      if (answer.kind === 'answer' && refusedChances > 0) noChances.set(keyOf(chosen), (noChances.get(keyOf(chosen)) ?? 0) + refusedChances)
       // the text of the pages is there too, so the work can go on without the pictures
       if (!isBlind && (isRefused || (answer.kind === 'failed' && answer.code === 'too_long'))) {
         isBlind = true
@@ -351,7 +411,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   }
 
   /** One request to one vendor. */
-  async function once(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter, isBlind }: Asking): Promise<ModelAnswer> {
+  async function once(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter, isBlind, withChances }: Asking): Promise<ModelAnswer> {
     const ended = new AbortController()
     const both = AbortSignal.any([ended.signal, ...(signal ? [signal] : []), ...(reader ? [reader.enough] : [])])
     const seen: { status: number | null; retryAfterMs: number | null; networkError: string | null; tooLarge: string | null } = { status: null, retryAfterMs: null, networkError: null, tooLarge: null }
@@ -359,7 +419,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const fail = async (code: ModelFailure, said: string, usage: ModelUsage | null = null, repeatsQuestion = false, why: string | null = null): Promise<Failed> => {
       const answer = { ...failed(code, chosen, said, tries, usage, seen.retryAfterMs), ...(why !== null && { message: withAnswer(why, said) }) }
       about.forOperators = repeatsQuestion ? `${why ?? sentenceFor(code, placeOf(chosen), '')} Its answer repeats a part of the question, so it is not shown here.` : answer.message
-      if (code === 'model_gone' || code === 'not_allowed' || code === 'not_set_up') {
+      // a vendor that does not allow this question may allow the next one, without it
+      if (code === 'model_gone' || (code === 'not_allowed' && !withChances) || code === 'not_set_up') {
         await tell({ areaId: request.areaId, code, about: placeOf(chosen), message: about.forOperators })
       }
       return answer
@@ -411,6 +472,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       throw error
     }
 
+    const chances = withChances && request.chances ? chancesOf(request.chances, vendor.model.api, vendor.options) : null
     const counted = { usage: 'none' as 'none' | 'input' | 'all', version: null as string | null }
     let pieces = 0
     let late: 'first' | 'next' | null = null
@@ -421,7 +483,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       const context = normalizeContext(toPi(request, { ...placeOf(chosen), api: vendor.model.api, provider: vendor.model.provider, sees: !isBlind }))
       if (!isBlind) shown.add(request)
       const stream = vendor.stream(context, {
-        ...vendor.options,
+        ...(chances?.options ?? vendor.options),
         maxTokens: Math.max(request.maxOutputTokens, Math.min(request.maxOutputTokens + vendor.roomToThink, vendor.model.maxTokens)),
         onResponse: response => {
           seen.status = response.status
@@ -430,6 +492,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
           pieces++
           clearTimeout(timer)
           timer = endAfter('next', chosen.connection.nextPieceWithin)
+          chances?.take(piece)
           const facts = vendor.factsOf(piece)
           if (facts.usage !== 'none') counted.usage = facts.usage
           counted.version ??= facts.version
@@ -464,6 +527,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       record(null)
       const tokens = usage.estimated ? null : usage.input + usage.cacheRead + usage.cacheWrite + usage.output
       const message = fromPi(answer, { ...placeOf(chosen), api: vendor.model.api, tokens, countedFor: beginningOf(request) })
+      const likely = chances?.result()
       return {
         kind: 'answer',
         message,
@@ -472,6 +536,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         usage,
         costUsd: chosen.prices ? costOf(chosen.prices, usage) : null,
         tries,
+        ...(likely && { chances: likely }),
       }
     }
 
@@ -564,7 +629,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const { areaId } = request
     const settings = await parts.settings(request)
     const area = Object.hasOwn(settings.areas, areaId) ? settings.areas[areaId]! : null
-    const said = area && Object.hasOwn(area, role) ? area[role]! : null
+    const found = area && Object.hasOwn(area, role) ? area[role]! : null
+    const said = found && request.level !== undefined ? ofLevel(found, request.level) : found
     return said ? whole(settings.connections, request.thinks === false ? { ...said, thinking: 'off' as const } : said, request) : null
   }
 
@@ -593,7 +659,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     return refused && `${refused} Give this agent another model, or ask in Studio.`
   }
 
-  /** The reserve model of the area, when this release may use it in place of `main`. */
+  /** The reserve model of the area, when this release may use it in place of `main`. The reserve has no levels, so nothing steps in for a model of a level. */
   async function reserveFor(request: ModelRequest, main: Chosen): Promise<Chosen | null> {
     if (request.role !== 'main') return null
     const reserve = await chosenFor(request, 'reserve')

@@ -8,7 +8,7 @@
 import { forwardRef, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, CircleCheck, CircleStop, Clock, LoaderCircle, MessageCircleQuestion, type LucideIcon } from 'lucide-react'
-import { isActiveCloudRunStatus, type CloudRun } from '@nexgile/platform-client'
+import { cloudRunAiWait, isActiveCloudRunStatus, type CloudRun } from '@nexgile/platform-client'
 import { relativeTime } from '../../../cloud/agents/relative-time'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
 import { nameProps } from '../../../shell/display'
@@ -18,7 +18,7 @@ import type { SpecsClient } from '../../hooks/useSpecsProject'
 import type { SpecsProblem } from '../../specs-errors'
 import { awaitsPullRequest, canStop, runEndKey, runStatusKey } from '../cloud-run-model'
 import { useSectionHeading } from '../ItemFold'
-import { barWords, dollars, effortWords, nowWords, reasonWords, STAGE_TITLES, stageOf, startedWords, STEP_NAMES, STEP_STATES, stepNow, stepsOf, type PullRequestState, type RunStage } from './run-model'
+import { barWords, dollars, effortWords, nowWords, reasonWords, STAGE_TITLES, stageOf, startedWords, STEP_NAMES, STEP_STATES, stepNow, stepsOf, withoutPrice, type PullRequestState, type RunStage } from './run-model'
 import { asksInThread, RUN_LINK, RunNotes, RunWays } from './RunNotes'
 import { RunBars } from './RunSteps'
 import { TriedInBox } from './TriedOut'
@@ -58,7 +58,7 @@ export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(func
   const Heading = useSectionHeading()
   const run = runs[0]
   if (!run) return null
-  const stage = stageOf(run, pullRequest)
+  const stage = stageOf(run, now, pullRequest)
   const steps = stepsOf(run, run.round)
   const atWork = stepNow(run)
   const effort = effortWords(run, now, t, locale)
@@ -93,7 +93,7 @@ export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(func
       <RunNotes orgSlug={orgSlug} projectKey={projectKey} run={run} now={now} />
       {failed.map((step) => <p key={step.step} className="text-label-sm" data-run-failed={step.step}>{t('specs.cloudRun.box.stepFailed', { step: t(STEP_NAMES[step.step]), why: reasonWords({ ...step, summary: null }, t, locale) ?? t(STEP_STATES.failed) })}</p>)}
       <div className="run-box-foot">
-        {stage === 'works' && run.status === 'running' && <p data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale, steps) })}</p>}
+        {stage === 'works' && run.status === 'running' && !cloudRunAiWait(run) && <p data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale, steps) })}</p>}
         {stage === 'starting' && <p data-run-starting="">{t('specs.cloudRun.now.starting')}</p>}
         <ShellLink href={cloudRunPath(orgSlug, projectKey, itemKey, run.id)} className={isOver && !asksInThread(orgSlug, run) ? `${PRIMARY_BUTTON_CLASS} h-8 px-3 text-label-sm` : RUN_LINK} data-run-watch="">
           {t(isOver ? 'specs.cloudRun.box.look' : 'specs.cloudRun.box.watch')}
@@ -117,7 +117,7 @@ export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(func
                 {runEndKey(before) && <span>{t(runEndKey(before)!)}</span>}
                 <span className="text-foreground/70">{startedWords(before, t)}</span>
                 <time dateTime={before.createdAt} className="text-foreground/70">{relativeTime(before.createdAt, now, locale) ?? ''}</time>
-                {before.seesCosts && before.spentUsd !== null && <span>{dollars(before.spentUsd, locale)}</span>}
+                {before.seesCosts && before.spentUsd !== null && !withoutPrice(before) && <span>{dollars(before.spentUsd, locale)}</span>}
               </li>
             ))}
           </ol>

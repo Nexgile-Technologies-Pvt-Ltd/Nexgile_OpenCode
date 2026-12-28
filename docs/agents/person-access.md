@@ -25,7 +25,8 @@ The person for whom a run works is whoever has started it in their own name:
 | --- | --- |
 | On the page **Starts** of the [Console](console.md#starts) | The person who presses the button, when the workflow comes to such a connection or to an action with a limit for each person: in a step, through an agent, a helper or another workflow, when it looks what became of an action, or when somebody takes one back. The page says so before. Every other run works for nobody |
 | Over the [API](starts.md#a-person-or-a-program-over-the-api), by a person who is signed in | This person, with `inMyName: true`. Without it, for nobody |
-| By an access key, an event or a schedule | Nobody. The first call for a person is refused with `not_valid`. The check of a package warns about such a start ([START_WITHOUT_PERSON](checks.md#start_without_person)) |
+| By a question in a [channel](channels.md) that others read too | Nobody. When the agent needs the person, the same question is asked once more for them alone, and the answer comes to their own chat |
+| By an access key, an event or a schedule | Nobody. The first call for a person is refused with `no_person`. The check of a package warns about such a start ([START_WITHOUT_PERSON](checks.md#start_without_person)) |
 
 ## Settings
 
@@ -55,6 +56,7 @@ connections:
 
 - Ask for as little as the package needs in `scope`. Many services give a token that can be renewed only when it is asked for, often with the scope `offline_access`.
 - The agent or the workflow still needs an [identity](identities.md) that names the connection. The [policies](policies.md) are asked for the agent and for the person.
+- Where nobody can agree, such as for a shared mailbox, some systems have [a service account that works for the people on a list](ready-connections.md#a-service-account-for-the-people-on-a-list). It is the account of the area: which person started the run does not matter to it.
 - For a database (`sql`), nobody connects an account: the email address of the person is a part of the read instead ([databases.md](databases.md#reads-in-the-name-of-a-person)).
 
 ## How a person connects

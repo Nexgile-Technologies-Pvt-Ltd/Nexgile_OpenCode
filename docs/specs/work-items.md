@@ -175,7 +175,7 @@ with `invalid_input` when it proposes one.
 **Keeping them in step.** Changes go both ways within moments, for everyone who has the document or the item open:
 
 - From `tasks.md` to the item: the title, the parent, the requirement ids and the `_Depends:` dependencies of an item
-  with a line follow the line, so on the item page these are shown as "Set by task 2.1 in tasks.md" and cannot be
+  with a line follow the line, so on the item page these are shown as "Set by task 2.1 of the spec" and cannot be
   changed there. A dependency that would make a loop is left out.
 - A checkbox ticked in the document sets the item's status, and a status set on the item rewrites the checkbox, only
   when the box shown no longer matches the status, so the two never undo each other:
@@ -248,7 +248,7 @@ has. The list keeps its filters, order, groups and place.
   leaves the column. **What it rests on** has the requirements, the Context and the web addresses in one list. **Code** has the pull requests
   and the threads.
 - Below stand, each folded and with its number, only the sections with something in them: what is kept on purpose in the code (open from the start, because
-  whoever builds it has to see it), assumptions, attachments, requests between projects, shared chats, mentions and the history.
+  whoever builds it has to see it), assumptions (open when one of them turned out wrong), attachments, requests between projects, shared chats, mentions and the history.
 - A change shows at once and is stored behind it. One that is refused is taken back, and a notice above the item names the field and the value
   that was chosen, with **Try again** and **Discard**.
 - What a ticket sets has a link to the ticket in the place of the control. A Viewer reads everything as text.

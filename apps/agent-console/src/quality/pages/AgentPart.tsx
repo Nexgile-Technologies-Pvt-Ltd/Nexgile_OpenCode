@@ -59,7 +59,7 @@ export function AgentPart({ area, me, caseTests, agent, name, asked, pathOf, isP
   }
   return (
     <>
-      <section ref={part} aria-labelledby="quality-days" className="scroll-mt-4 rounded-lg border bg-paper px-4 py-3.5">
+      <section ref={part} aria-labelledby="quality-days" data-tour-at="days" className="scroll-mt-4 rounded-lg border bg-paper px-4 py-3.5">
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <h2 id="quality-days" className="min-w-0 text-label-lg font-semibold wrap-anywhere">
             {title}

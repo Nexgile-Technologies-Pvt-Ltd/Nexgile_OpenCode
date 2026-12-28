@@ -301,8 +301,17 @@ function AiSettings() {
           onSaved={(connection, mode) => {
             setDialog(null)
             list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort((a, b) => a.name.localeCompare(b.name)))
-            setNotice(mode === 'add' ? t('web.settings.ai.added', { name: connection.name }) : t('web.settings.ai.updated', { name: connection.name }))
+            const said = t(mode === 'add' ? 'web.settings.ai.added' : 'web.settings.ai.updated', { name: connection.name })
+            setNotice(said)
             void list.refresh()
+            if (mode !== 'add') return
+            // The first one becomes the default: the form of the policies shows it, and whoever added it reads that nothing else is to do
+            setPolicyReads(n => n + 1)
+            setHostedReads(n => n + 1)
+            void platform.call('ai.policy.get', { params: { orgId: org.orgId } }).then(
+              ({ policy }) => { if (policy.defaultConnectionSlug === connection.slug) setNotice(now => (now === said ? t('web.settings.ai.addedAsDefault', { name: connection.name }) : now)) },
+              () => undefined,
+            )
           }}
         />
       )}
@@ -433,8 +442,9 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
   const slugs = connections.map(c => c.slug)
   const problems = policyProblems(form, slugs)
   const changed = policyChanged(form, base)
-  // Nobody saved them yet: keeping what is there says that somebody looked at them, which is a step of the setup
-  const keeps = base.version === 0 && !changed
+  // Nobody saved them yet, although the first connection may be the default already: keeping what is there says that somebody looked at them,
+  // which is a step of the setup
+  const keeps = base.updatedAt === null && !changed
 
   // A read of the stored policy (after a connection was deleted) shows it unless the form holds edits
   useEffect(() => {

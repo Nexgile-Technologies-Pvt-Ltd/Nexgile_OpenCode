@@ -5,12 +5,14 @@
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { appsNamed } from '@nexgile/agent-spec/apps'
-import { checkPackage, type Finding } from '@nexgile/agent-spec/check'
+import { checkPackage } from '@nexgile/agent-spec/check'
 import { bytesOfWords, type PackageModel, readPackage } from '@nexgile/agent-spec/files'
 import { packPackage, prepareRelease, sha256, verifyRelease } from '@nexgile/agent-spec/release'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import { checkReport, comparedWithOneAgent, judgesOf, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
-import { STUDIO_ASSISTANT_LIMITS, STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReportRefusal, type StudioTestReport } from '@nexgile/platform-client'
+import { STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReportRefusal, type StudioTestReport } from '@nexgile/platform-client'
+import { findingJson } from '../reading/finding.ts'
+import { keptOf, type KeptNumbers } from '../trend/numbers.ts'
 import { failuresOf, type Failures } from './failures.ts'
 
 export type Texts = Array<[path: string, content: string]>
@@ -20,6 +22,8 @@ export type ReleaseTask =
   | { task: 'look'; files: Texts; digest: string; report: Uint8Array | null; locked: unknown[]; now: number }
   /** What a report says, for one that was used already. */
   | { task: 'show'; report: Uint8Array; now: number }
+  /** What stays of a report for the trend over all versions (QUA-6). */
+  | { task: 'numbers'; report: Uint8Array }
   /** What the assistant reads of a report: the cases that did not pass, and why (#1767). */
   | { task: 'failures'; files: Texts; report: Uint8Array }
   /** What has to be signed. */
@@ -47,6 +51,8 @@ export interface Looked {
   apps: string[]
   /** Null: there is no report, or it cannot be read. */
   report: ShownReport | null
+  /** What stays of it for the trend (QUA-6). */
+  kept: KeptNumbers | null
   /** Why the report proves nothing about these files now. */
   reasons: Array<{ code: StudioReportRefusal; message: string }>
 }
@@ -55,18 +61,22 @@ export type Prepared = { ok: true; envelope: Uint8Array; toSign: Uint8Array } | 
 export type Packed = { ok: true; archive: Uint8Array; digest: string } | { ok: false; message: string }
 export type Allowed = { ok: true; report: Uint8Array } | { ok: false; message: string }
 
-export type ReleaseResult<T extends ReleaseTask> = T extends { task: 'look' } ? Looked : T extends { task: 'show' } ? ShownReport | null : T extends { task: 'failures' } ? Failures | null : T extends { task: 'prepare' } ? Prepared : T extends { task: 'pack' } ? Packed : Allowed
+export type ReleaseResult<T extends ReleaseTask> = T extends { task: 'look' } ? Looked : T extends { task: 'show' } ? ShownReport | null : T extends { task: 'numbers' } ? KeptNumbers | null : T extends { task: 'failures' } ? Failures | null : T extends { task: 'prepare' } ? Prepared : T extends { task: 'pack' } ? Packed : Allowed
 
 const bytesOf = (files: Texts): Map<string, Uint8Array> => new Map(files.map(([path, content]) => [path, bytesOfWords(content)]))
 
 export async function runReleaseTask<T extends ReleaseTask>(task: T): Promise<ReleaseResult<T>>
-export async function runReleaseTask(task: ReleaseTask): Promise<Looked | ShownReport | Failures | Prepared | Packed | Allowed | null> {
+export async function runReleaseTask(task: ReleaseTask): Promise<Looked | ShownReport | KeptNumbers | Failures | Prepared | Packed | Allowed | null> {
   switch (task.task) {
     case 'look':
       return look(task)
     case 'show': {
       const read = readReport(task.report)
       return read.ok ? showReport(read.report, task.now) : null
+    }
+    case 'numbers': {
+      const read = readReport(task.report)
+      return read.ok ? keptOf(read.report) : null
     }
     case 'failures':
       return failuresOf(task.report, readPackage(bytesOf(task.files)).package.model)
@@ -86,8 +96,6 @@ const sayProblems = (problems: ReadonlyArray<{ file: string; message: string }>)
 // ── the check and the report ─────────────────────────────────────────────────
 
 const WAITS_FOR_AN_APPROVAL: ReadonlySet<string> = new Set(['WRITE_NOT_APPROVED', 'READ_NOT_APPROVED'])
-const cut = (text: string): string => (text.length > STUDIO_ASSISTANT_LIMITS.findingChars ? `${text.slice(0, STUDIO_ASSISTANT_LIMITS.findingChars - 1)}…` : text)
-const findingJson = ({ code, severity, file, line, path, message, fix }: Finding): StudioFinding => ({ code, severity, file, ...(line !== undefined && { line }), path: path.slice(0, 100), message: cut(message), fix: cut(fix) })
 
 async function look({ files, digest, report: bytes, locked, now }: Extract<ReleaseTask, { task: 'look' }>): Promise<Looked> {
   const all = bytesOf(files)
@@ -108,13 +116,13 @@ async function look({ files, digest, report: bytes, locked, now }: Extract<Relea
     apps: appsNamed(read.package.model as Partial<AgentPackage>),
     notApproved: errors.filter(({ code }) => WAITS_FOR_AN_APPROVAL.has(code)).slice(0, L.entries).map((one) => ({ file: one.file, finding: findingJson(one) })),
   }
-  if (!bytes) return { ...base, report: null, reasons: [] }
+  if (!bytes) return { ...base, report: null, kept: null, reasons: [] }
   const shown = readReport(bytes)
-  if (!shown.ok) return { ...base, report: null, reasons: [{ code: 'not_a_report', message: shown.message }] }
+  if (!shown.ok) return { ...base, report: null, kept: null, reasons: [{ code: 'not_a_report', message: shown.message }] }
   // a package with files that nobody can read has no tests that somebody could have run
-  if (!read.ok) return { ...base, report: showReport(shown.report, now), reasons: [{ code: 'another_package', message: 'Files of this version cannot be read, so no tests ran with it. Repair them, and run the tests again.' }] }
+  if (!read.ok) return { ...base, report: showReport(shown.report, now), kept: null, reasons: [{ code: 'another_package', message: 'Files of this version cannot be read, so no tests ran with it. Repair them, and run the tests again.' }] }
   const answer = await checkReport({ report: bytes, package: read.package.model as AgentPackage, digest, locked: locked as PackageTest[], now: new Date(now) })
-  return { ...base, report: showReport(answer.report ?? shown.report, now), reasons: answer.ok ? [] : answer.reasons.slice(0, 20) }
+  return { ...base, report: showReport(answer.report ?? shown.report, now), kept: keptOf(shown.report), reasons: answer.ok ? [] : answer.reasons.slice(0, 20) }
 }
 
 const DAY_MS = 86_400_000

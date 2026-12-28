@@ -21,6 +21,7 @@ import { stack } from '../support/stack.ts'
 import { en } from '../support/session-checks.ts'
 import { signInAs } from '../support/people.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
+import { modesOffered } from './support/document-actions.ts'
 import { addProjectMember, clientOf, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 import { holds } from '../support/waits.ts'
 import { caretAtEndOf, collabStatus, databases, editorContent, editorSpec, offlineCopySaved, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
@@ -172,7 +173,7 @@ test('AC13: demoted to Commenter while offline with unsent edits: Copy my unsent
   // the editor shows the server's text, in Suggesting, and the server never took the words
   await expect(editorContent(editor)).not.toContainText('UNSENT-WORDS-OF-THE-EDITOR')
   await expect(editor.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
-  await expect.poll(() => editor.locator('[data-mode-picker] [data-mode]').evaluateAll(els => els.map(e => e.getAttribute('data-mode')))).toEqual(['suggesting', 'viewing'])
+  await expect.poll(() => modesOffered(editor)).toEqual(['suggesting', 'viewing'])
   // SPC-02 stores the Markdown 2 s after a change: 3 s without the words
   await holds(async () => (await storedMarkdown(team, documentId)).includes('UNSENT-WORDS-OF-THE-EDITOR'), false, 3_000, 'the unsent words in the stored Markdown')
   await banner.locator('[data-dismiss-unsent]').click()

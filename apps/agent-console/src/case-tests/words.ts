@@ -32,7 +32,7 @@ const WAITS: Readonly<Record<string, TextKey>> = {
 export const waitsText = ({ t }: Pick<Texts, 't'>, why: string): string => (Object.hasOwn(WAITS, why) ? t(WAITS[why]!) : t('caseTests.waits.other', { why: visible(why) }))
 
 /** Somebody whose name is gone has another word for it. */
-export const byName = ({ t }: Pick<Texts, 't'>, { by: { name } }: { by: { name: string | null } }): string => (name === null ? t('undo.somebody') : visible(name))
+export const byName = ({ t }: Pick<Texts, 't'>, { by: { name } }: { by: { name: string | null } }): string => (name === null ? t('shell.somebody') : visible(name))
 
 /** Why nothing came of a step, by the reason that the Runtime gives. */
 const REFUSED: Readonly<Record<string, TextKey>> = {

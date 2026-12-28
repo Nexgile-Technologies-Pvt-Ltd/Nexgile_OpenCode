@@ -64,6 +64,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('member.joined', { ...SAMPLE_PAYLOADS['member.joined'], memberName: null }, ctx)
   one('specs.knowledge_source.asked', { ...SAMPLE_PAYLOADS['specs.knowledge_source.asked'], actorName: null }, ctx)
   one('specs.meeting.asked', { ...SAMPLE_PAYLOADS['specs.meeting.asked'], count: 1, actorName: null }, ctx)
+  for (const kind of ['asked', 'outside'] as const) one('specs.meeting.waits', { ...SAMPLE_PAYLOADS['specs.meeting.waits'], kind }, ctx)
   one('specs.phase.approval_outdated', { ...SAMPLE_PAYLOADS['specs.phase.approval_outdated'], stepName: '' }, ctx)
   one('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason: 'something_new' }, ctx)
   one('workspace.transferred', { ...SAMPLE_PAYLOADS['workspace.transferred'], byName: '' }, ctx)
@@ -204,6 +205,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const detail of ['full', 'minimal'] as const) {
     one('studio.release.waits', { ...SAMPLE_PAYLOADS['studio.release.waits'], actorName: null }, { ...ctx, detail })
     for (const what of ['approved', 'refused', 'signed', 'taken_back'] as const) one('studio.release.decided', { ...SAMPLE_PAYLOADS['studio.release.decided'], what }, { ...ctx, detail })
+    one('studio.rules.waits', { ...SAMPLE_PAYLOADS['studio.rules.waits'], actorName: null }, { ...ctx, detail })
+    for (const what of ['approved', 'refused', 'signed'] as const) one('studio.rules.decided', { ...SAMPLE_PAYLOADS['studio.rules.decided'], what }, { ...ctx, detail })
     one('studio.note.named', { ...SAMPLE_PAYLOADS['studio.note.named'], actorName: null }, { ...ctx, detail })
     one('studio.agents.nobody', SAMPLE_PAYLOADS['studio.agents.nobody'], { ...ctx, detail })
     for (const personName of ['Kim Example', null]) one('studio.unit.no_administrator', { ...SAMPLE_PAYLOADS['studio.unit.no_administrator'], personName }, { ...ctx, detail })
@@ -370,8 +373,8 @@ describe('every type', () => {
 
 describe("a person's personal space (ADR 0014)", () => {
   // Nobody is invited to a personal space, joins it, leaves it on a day somebody set or is its guest, it has no single sign-on and it is not deleted by itself
-  // (PERSONAL_SPACE_BLOCKED_ACTIONS), nobody shares a project of Studio there, and who asks for documents would ask themselves, so these emails are never about one and keep the organisation's wording
-  const neverPersonal = (type: string) => type === 'invitation.received' || type.startsWith('join_request.') || type.startsWith('role_request.') || type.startsWith('setup.') || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type === 'specs.knowledge_source.asked' || type === 'workspace.transferred' || type.startsWith('sso.') || type.startsWith('guest.') || type === 'studio.agents.nobody' || type === 'studio.unit.no_administrator' || type.startsWith('studio.access.')
+  // (PERSONAL_SPACE_BLOCKED_ACTIONS), nobody shares a project of Studio there, no second person approves content rules, and who asks for documents would ask themselves, so these emails are never about one and keep the organisation's wording
+  const neverPersonal = (type: string) => type === 'invitation.received' || type.startsWith('join_request.') || type.startsWith('role_request.') || type.startsWith('setup.') || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type === 'specs.knowledge_source.asked' || type === 'workspace.transferred' || type.startsWith('sso.') || type.startsWith('guest.') || type === 'studio.agents.nobody' || type === 'studio.unit.no_administrator' || type.startsWith('studio.access.') || type.startsWith('studio.rules.')
   const STORED = 'Stored-Name-Of-The-Space'
   const VARIANT = /_personalSpace(_(?:one|other))?$/
   const personal = (o: Partial<RenderContext> = {}) => ctxRecording({ personal: true, orgName: STORED, orgSlug: 'personal-abcdefghijkl', ...o }).ctx
@@ -635,7 +638,7 @@ describe('payloads', () => {
     expect(minimal.subject).toBe(full.subject)
   })
 
-  test('DFT-5: one difference that waits opens its page, several the project, and how many wait elsewhere is said', () => {
+  test('DFT-5: one difference that waits opens its page, several the list of those that wait for the person, and how many wait elsewhere is said', () => {
     const { elsewhere: _, ...data } = SAMPLE_PAYLOADS['specs.drift.differences_waiting']
     const one = renderEmail('specs.drift.differences_waiting', { ...data, differences: 1, number: 12 }, ctxRecording().ctx)
     expect(one.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/differences/12`)
@@ -643,7 +646,7 @@ describe('payloads', () => {
     const several = renderEmail('specs.drift.differences_waiting', { ...data, differences: 12, number: null, elsewhere: 1 }, ctxRecording().ctx)
     expect(several.subject).toBe('NEX: code and documents say different things in 12 places')
     expect(several.text).toContain('1 more place waits for you outside NEX.')
-    expect(several.text).toMatch(new RegExp(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX(?!/)`))
+    expect(several.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/differences?show=mine`)
   })
 
   test('a payload that does not match its type is refused before rendering', () => {

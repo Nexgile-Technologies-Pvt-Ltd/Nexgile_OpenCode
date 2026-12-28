@@ -1,5 +1,6 @@
 /** Names and values as they stand in a sentence. */
 import type { ApprovalDecision, Json, Problem, ToolRef } from '@nexgile/agent-runtime/contracts'
+import { channelName } from '../channels/kinds.ts'
 import { keyNamed, type TextKey, type Texts, type TextValues } from '../i18n/index.ts'
 import type { Times } from './times.ts'
 import { nameIn, type RunNames } from './types.ts'
@@ -12,7 +13,9 @@ export interface Fact {
   /** Said when there are more values than these. */
   more?: string
   /** Pages of the Console about them, by their addresses below that of the Runtime. */
-  pages?: Array<{ name: string; to: string }>
+  pages?: Array<{ name: string; to: string; /** `search`: not a document as it was then, but a search that can be asked once more. */ is?: 'search' }>
+  /** The whole text, for what is only understood line by line, such as a program. */
+  written?: string
 }
 
 const MAX_VALUES = 8
@@ -105,6 +108,15 @@ export class Words {
     const step = this.quoted(this.stepTitle(stepKey))
     return again === 0 ? step : this.t('runs.story.again', { step, time: again + 1 })
   }
+
+  /** Null: in the Console. */
+  channels = (kinds: readonly (string | null)[]): string | null => this.list(kinds.filter((kind) => kind !== null).map((kind) => channelName(this.texts, kind))) || null
+
+  /** A number that is a text in the record, such as the score `4.6`, with all its digits. */
+  /** `0.92`: 92 %. */
+  percent = (part: string): string => new Intl.NumberFormat(this.texts.language === 'en' ? 'en-GB' : 'de-DE', { style: 'percent', maximumFractionDigits: 0 }).format(Number(part))
+
+  number = (value: string): string => new Intl.NumberFormat(this.texts.language === 'en' ? 'en-GB' : 'de-DE', { maximumFractionDigits: 20 }).format(value as `${number}`)
 
   list(items: readonly string[]): string {
     return this.people.format(items)

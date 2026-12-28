@@ -2,6 +2,7 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { startBigQuery, type FakeBigQuery } from '../../../../../../infra/dev/fake-warehouses/bigquery.ts'
 import { startDatabricks, type FakeDatabricks } from '../../../../../../infra/dev/fake-warehouses/databricks.ts'
+import { startRedshift, type FakeRedshift } from '../../../../../../infra/dev/fake-warehouses/redshift.ts'
 import { startSnowflake, type FakeSnowflake } from '../../../../../../infra/dev/fake-warehouses/snowflake.ts'
 import type { JsonObject } from '../../../contracts/index.ts'
 import type { OpenedDatabase } from '../../../sql-reader/index.ts'
@@ -91,6 +92,27 @@ export const bigqueryManner: Manner = {
   retype: (table, column, type) => `alter table ${bigqueryManner.t(table)} drop column ${bigqueryManner.q(column)}; alter table ${bigqueryManner.t(table)} add column ${bigqueryManner.q(column)} ${type}`,
   rename: (table, name) => `alter table ${bigqueryManner.t(table)} rename to ${bigqueryManner.q(name)}`,
   bare: (name) => name,
+  is: { emptyNothing: false, strictAboutCapitals: true, dayWithTime: false },
+}
+
+export const redshiftManner: Manner = {
+  q: (name) => `"${name.replaceAll('"', '""')}"`,
+  t: (table) => table.split('.').map((part) => redshiftManner.q(part)).join('.'),
+  types: {
+    text: 'varchar(100)', short: 'varchar(5)', amount: 'decimal(38, 2)', net: 'decimal(10, 2)', word: 'varchar(10)', wide: 'varchar(10)', int: 'int', big: 'bigint', yes: 'boolean', day: 'date', local: 'timestamp', moment: 'timestamptz', float: 'double precision', long: 'varchar(65535)', photo: 'varbyte(10)',
+  },
+  value: (type, text) => (type === 'day' ? `cast('${text}' as date)` : type === 'local' ? `cast('${text.replace('T', ' ')}' as timestamp)` : type === 'moment' ? `cast('${text.replace('T', ' ').replace(/Z$/, '+00')}' as timestamptz)` : texts(text)),
+  yes: String,
+  dual: '',
+  insertMany: (table, columns, rows) => `insert into ${redshiftManner.t(table)} (${columns.map(redshiftManner.q).join(', ')}) values ${rows.map((row) => `(${row})`).join(', ')}`,
+  key: ' primary key',
+  // it makes small letters of a name in quotes too
+  odd: 'odd "name".x',
+  itemsOf: (parameter) => parameter,
+  retype: (table, column, type) => `alter table ${redshiftManner.t(table)} drop column ${redshiftManner.q(column)}; alter table ${redshiftManner.t(table)} add column ${redshiftManner.q(column)} ${type}`,
+  rename: (table, name) => `alter table ${redshiftManner.t(table)} rename to ${redshiftManner.q(name)}`,
+  longestText: 65_535,
+  bare: (name) => name.toLowerCase(),
   is: { emptyNothing: false, strictAboutCapitals: true, dayWithTime: false },
 }
 
@@ -313,6 +335,50 @@ export async function openBigQueryShop(fake: FakeBigQuery): Promise<WarehouseSho
   })
 }
 
+const goodPassword = (): string => `Pass1${randomBytes(12).toString('hex')}`
+
+/** A Redshift whose tables stand in world.shop. Each shop has users of its own. */
+export async function openRedshiftShop(fake: FakeRedshift): Promise<WarehouseShop<FakeRedshift>> {
+  const settings: JsonObject = { system: 'redshift', host: fake.host, port: fake.port, tls: 'off', database: fake.database, schema: 'shop', most_seconds: 5 }
+  const { t, q } = redshiftManner
+  // as the product says it: until then everybody may make tables there
+  await fake.run('revoke create on schema public from public')
+  const login = async (name: string) => {
+    const [user, secret] = [`${name}_${randomBytes(3).toString('hex')}`, goodPassword()]
+    await fake.run(`create user ${user} password '${secret}'; grant usage on schema shop to ${user}`)
+    return {
+      user, who: user, secret,
+      connect: { settings: { ...settings, user }, password: secret },
+      async change() {
+        const next = goodPassword()
+        await fake.run(`alter user ${user} password '${next}'`)
+        return next
+      },
+    }
+  }
+  return await openShop({
+    fake, manner: redshiftManner, settings, login,
+    place: (at) => `$${at}`,
+    bytes: "from_hex('00ff')",
+    grant: (table, right, who) => fake.run(`grant usage on schema ${q(table.split('.')[0]!)} to ${who}; grant ${right} on ${t(table)} to ${who}`),
+    makeSchema: (name) => fake.run(`create schema ${q(name)}`),
+    dropSchema: (name) => fake.run(`drop schema ${q(name)} cascade`),
+    tablesLike: (begin) => `select count(*) as n from pg_class where left(relname, ${begin.length}) = '${begin}'`,
+    async administrator() {
+      const [user, password] = [`admin_${randomBytes(3).toString('hex')}`, goodPassword()]
+      await fake.run(`create user ${user} password '${password}' createuser`)
+      return { settings: { ...settings, user }, password }
+    },
+    async madeAsSaid() {
+      const password = goodPassword()
+      const own = { ...settings, user: 'nexgile_reader' }
+      await fake.run(statementsFor(own).replace('<a long password>', password))
+      return { settings: own, password }
+    },
+    wrongSecret: 'Wrong-Password1',
+  })
+}
+
 /** What a draft and the checks of the map ask a warehouse with, and beside it the way for a question of a test. */
 export function openedOver({ settings: own, password }: SqlConnection): OpenedDatabase {
   const settings = SqlSettingsSchema.parse(own)
@@ -327,4 +393,5 @@ export const startWarehouse = {
   snowflake: () => startSnowflake({ url: storeUrl() }),
   databricks: () => startDatabricks({ url: storeUrl() }),
   bigquery: () => startBigQuery({ url: storeUrl() }),
+  redshift: () => startRedshift({ url: storeUrl() }),
 }

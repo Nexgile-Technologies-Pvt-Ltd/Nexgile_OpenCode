@@ -183,7 +183,12 @@ export class Files {
     return file && isOf(file, by) ? file : null
   }
 
-  /** The same, after somebody has looked at it, or after `patienceMs`. */
+  /** The same, whoever it is from, also an agent. For a caller that has found out itself who may have it. */
+  async named(areaId: string, id: string): Promise<FileRow | null> {
+    return FILE_ID.test(id) ? await this.options.store.inArea(areaId, (tx) => getFile(tx, id), 'files.get') : null
+  }
+
+  /** The file, after somebody has looked at it, or after `patienceMs`. */
   async whenLookedAt(areaId: string, file: FileRow, patienceMs: number): Promise<FileRow> {
     if (file.state !== 'waiting') return file
     const look = this.look(areaId, file.id)
@@ -323,7 +328,7 @@ type Virus = Extract<FileFound, { state: 'refused' }>
 const isVirus = (found: FileFound): found is Virus => found.state === 'refused' && found.why === 'virus'
 /** The operators hear of it, and the record of the area says it. */
 async function tellOfVirus(tx: AreaTx, clock: Pick<Clock, 'now'>, { id, by, scanner }: { id: string; by: FileGiver; scanner: string }, { digest, finding, lookedBy }: Virus): Promise<void> {
-  await addTrouble(tx, { code: 'files.virus', about: { file: id }, message: `${scanner} found "${finding}" in a file that somebody handed in. No agent has seen it, and nobody can open it.`, at: clock.now() })
+  await addTrouble(tx, { code: 'files.virus', about: { file: id }, message: `${scanner} found "${finding}" in a file that ${by.kind === 'agent' || by.kind === 'workflow' ? `${by.kind === 'agent' ? 'a program of the agent' : 'the workflow'} "${by.id}" has written. No person gets it` : 'somebody handed in. No agent has seen it, and nobody can open it'}.`, at: clock.now() })
   await addAreaEvent(tx, clock, { type: 'file.refused', v: 1, actor: actorOf(by), details: { file: id, why: 'virus', digest, found: finding, lookedBy } })
 }
 

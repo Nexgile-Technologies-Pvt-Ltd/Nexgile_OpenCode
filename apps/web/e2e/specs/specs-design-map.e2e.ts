@@ -643,6 +643,7 @@ test.describe('the map of a system', () => {
     // a part that is suggested already is refused
     team.owner.consoleGuard.allow(/status of 409/)
     const start = (id: string) => page.locator(`[data-map-start="${id}"]`)
+    let repositoryName = ''
     await page.setViewportSize({ width: 1440, height: 900 })
     await openShown(page, team, empty.url(), page.locator('[data-map-empty]'))
     await expectNoSeriousViolations(page)
@@ -671,7 +672,8 @@ test.describe('the map of a system', () => {
     })
     await test.step('from the code of a repository: suggested in the overview, not written', async () => {
       const [repository] = (await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })).repositories
-      await fakeGithub.pushCommit(repository!.fullName, { 'apps/shop/package.json': JSON.stringify({ name: 'shop', scripts: { start: 'node index.js' }, description: 'The pages of the shop' }), 'apps/shop/index.js': 'console.log(1)\n', 'apps/shop/Dockerfile': 'FROM node\nCMD ["node", "index.js"]\n' }, 'A shop')
+      repositoryName = repository!.fullName
+      await fakeGithub.pushCommit(repositoryName, { 'apps/shop/package.json': JSON.stringify({ name: 'shop', scripts: { start: 'node index.js' }, description: 'The pages of the shop' }), 'apps/shop/index.js': 'console.log(1)\n', 'apps/shop/Dockerfile': 'FROM node\nCMD ["node", "index.js"]\n' }, 'A shop')
       await clientOf(team).call('specs.repositories.connect', { params: empty.at, body: { gitRepositoryId: repository!.id } })
       await openShown(page, team, empty.url(), page.locator('[data-map-empty]'))
       await start('code').click()
@@ -682,8 +684,17 @@ test.describe('the map of a system', () => {
       // twice is not twice as many
       await page.locator('[data-map-update]').click()
       await expect(page.locator('[data-map-code-line="waiting"]')).toBeVisible({ timeout: 60_000 })
+      await expect(page.locator('[data-map-code-line]')).toHaveCount(1)
       await page.locator('[data-map-said-close]').click()
       await expect(page.locator('[data-map-code-said]')).toHaveCount(0)
+      // whoever comes later finds the way to them, also with only the right to read
+      const viewer = team.people[VICTOR]!.page
+      for (const one of [page, viewer]) {
+        await reloadShown(one, team, one.locator('[data-map-empty] [data-map-waiting]'))
+        await expect(one.locator('[data-map-empty]')).toContainText(m('empty.waitingTitle'))
+        await expect(one.locator('[data-map-waiting-in]')).toHaveAttribute('href', /suggestion=[0-9a-f-]{36}$/)
+        await expectNoSeriousViolations(one, { include: 'main' })
+      }
     })
     await test.step('the first part: one that is suggested already is not written twice', async () => {
       await start('part').click()
@@ -697,6 +708,24 @@ test.describe('the map of a system', () => {
       await expect(named(page, 'Till')).toBeVisible()
       await expect(page.locator('[data-map-empty]')).toHaveCount(0)
       await expect(named(page, 'Till')).toBeFocused()
+      // the map says that there is more in its text
+      await expect(page.locator('.map-notes [data-map-waiting="1"]')).toBeVisible()
+      await expect(page.locator('.map-notes [data-map-waiting-in]')).toHaveCount(1)
+    })
+    await test.step('nine parts are suggested: the way to them opens the text at the one that it names', async () => {
+      const parts = ['basket', 'catalog', 'delivery', 'invoices', 'newsletter', 'prices', 'returns', 'stock']
+      const files = parts.flatMap((name) => [[`apps/${name}/package.json`, JSON.stringify({ name, scripts: { start: 'node index.js' }, description: `The ${name} of the shop` })], [`apps/${name}/index.js`, 'console.log(1)\n'], [`apps/${name}/Dockerfile`, 'FROM node\nCMD ["node", "index.js"]\n']])
+      await fakeGithub.pushCommit(repositoryName, Object.fromEntries(files), 'The other parts of the shop')
+      await page.locator('[data-map-update]').click()
+      await expect(page.locator('[data-map-code-line="suggested"]')).toBeVisible({ timeout: 60_000 })
+      await page.locator('[data-map-said-close]').click()
+      await expect(page.locator('.map-notes [data-map-waiting="9"]')).toBeVisible()
+      await page.locator('.map-notes [data-map-waiting-in]').click()
+      await expect(page).toHaveURL(/suggestion=[0-9a-f-]{36}$/)
+      const asked = page.locator(`[data-spec-editor-content] [data-suggestion-id="${new URL(page.url()).searchParams.get('suggestion')}"]`)
+      await expect(page.locator('[data-review-dock]')).toContainText('9')
+      await steady(() => asked.boundingBox(), 1_000)
+      await expect(asked).toBeInViewport({ ratio: 1 })
     })
   })
 
@@ -791,6 +820,11 @@ test.describe('the map of a system', () => {
         expect(await small()).toEqual([])
         await phone.goBack()
         await expect(sheet(phone)).toHaveCount(0)
+        // the name of the page has its room: the switch is in the menu
+        expect(await phone.locator('[data-map-bar] h1').evaluate((h1) => h1.clientWidth >= (window.innerWidth > 350 ? h1.scrollWidth : 64))).toBe(true)
+        await phone.locator('[data-map-take-button]').tap()
+        await expect(view(phone, 'list')).toHaveAttribute('aria-checked', 'true')
+        expect(await view(phone, 'map').evaluate((one) => one.getBoundingClientRect().height)).toBeGreaterThanOrEqual(43.5)
         await view(phone, 'map').tap()
         await expect(map(phone)).toBeVisible()
         expect(await faults(phone)).toEqual([])

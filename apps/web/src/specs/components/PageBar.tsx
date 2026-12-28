@@ -24,8 +24,9 @@ import { initialsOf } from '../../initials'
 import { holdsWords } from '../../shell/find-words'
 import { navigateShell } from '../../shell/router'
 import { PlaceWordContext } from '../help/place-word'
-import { fitBar, wholeBar, type BarFit } from './page-bar-fit'
+import { fitBar, mainFirst, wholeBar, type BarFit } from './page-bar-fit'
 import { RingAround } from './RingAround'
+import { textScale } from './text-scale'
 import { WordTipButton } from './WordTip'
 import './page-bar.css'
 
@@ -130,6 +131,8 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
   /** The part that had the focus when it left the line. */
   const left = useRef<string | null>(null)
   const buttons = actions.filter(isThere)
+  /** Which leaves last: the main button, wherever in the line it stands. */
+  const byWeight = mainFirst(buttons, action => action.primary === true)
   const hasMenu = groupsOf(menu).length > 0
   const [fit, setFit] = useState<BarFit>(() => wholeBar(buttons.length, hasMenu))
   const measure = useCallback(() => {
@@ -142,7 +145,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
   const faces = people.slice(0, people.length > PAGE_BAR_FACES ? PAGE_BAR_FACES : undefined)
   const more = people.length - faces.length
   // Everything that has a width: what stands in the bar changed, so it is measured again before the page is painted
-  const drawn = JSON.stringify([title, word?.words.question, state?.label, !!state?.icon, fact, faces.map(p => p.name), more, buttons.map(b => [b.id, b.label, !!b.icon])])
+  const drawn = JSON.stringify([title, word?.words.question, state?.label, !!state?.icon, fact, faces.map(p => p.name), more, buttons.map(b => [b.id, b.label, !!b.icon, !!b.primary])])
   useBeforePaint(measure, [measure, drawn])
   useEffect(() => {
     if (!bar.current || typeof ResizeObserver === 'undefined') return
@@ -164,7 +167,8 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
     if (part && bar.current?.querySelector<HTMLElement>(`[data-bar-part="${CSS.escape(part)}"]`)?.dataset.out === '') dots.current?.focus({ preventScroll: true })
   }, [fit])
 
-  const inMenu = buttons.slice(fit.actions)
+  const leaving = byWeight.slice(fit.actions)
+  const inMenu = buttons.filter(action => leaving.includes(action))
   /** What goes on behind a button that is in the menu now: the button of the menu says it for it. */
   const goesOn = inMenu.find(action => action.goesOn)?.goesOn
   const menuWords = goesOn ? `${t('specs.pageBar.more')}. ${goesOn}` : t('specs.pageBar.more')
@@ -205,7 +209,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
             )}
           </ul>
         )}
-        {buttons.map((action, index) => <BarButton key={action.id} action={action} isOut={index >= fit.actions} />)}
+        {buttons.map(action => <BarButton key={action.id} action={action} isOut={leaving.includes(action)} />)}
         {fit.menu && (
           <MoreMenu dots={dots} menu={menu} first={inMenu} isOfPage kept={menuOpen} label={menuWords} goesOn={goesOn !== undefined} data={{ 'data-bar-part': 'menu', 'data-page-bar-menu': '' }}>
             {about.length > 0 && (
@@ -248,11 +252,17 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
   const words = label ?? t('specs.pageBar.more')
   const own = useRef<HTMLButtonElement>(null)
   const button = dots ?? own
+  const box = useRef<HTMLDivElement>(null)
   const [isOpen, setIsOpen] = useState(() => kept?.current ?? false)
   const setOpen = useCallback((next: boolean) => {
     if (kept) kept.current = next
     setIsOpen(next)
   }, [kept])
+  // before what was chosen draws another page: a bar that takes this one's place there does not open the menu again
+  const onChosen = useCallback((isLink: boolean) => {
+    if (isLink) setOpen(false)
+    else if (kept) kept.current = false
+  }, [kept, setOpen])
   const [query, setQuery] = useState('')
   /** The menu was opened from the name of the page: the focus goes back there. */
   const openedFrom = useRef<HTMLElement | null>(null)
@@ -283,12 +293,20 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content
+          ref={box}
           align="end"
           sideOffset={6}
           collisionPadding={12}
           loop
           className="page-bar-menu"
           data-page-bar-entries=""
+          // While the page loads its name takes the focus as it arrives (`usePageHeadingFocus`). The person is in this menu by then.
+          onFocusOutside={event => {
+            const to = event.detail.originalEvent.target
+            if (!kept?.current || !(to instanceof Element) || !to.hasAttribute('data-names-page')) return
+            event.preventDefault()
+            box.current?.focus({ preventScroll: true })
+          }}
           // A menu holds nothing but its entries: with a field over them it is a box with a menu in it
           {...(hasSearch ? { role: 'dialog', 'aria-orientation': undefined, onKeyDownCapture: searchKeys } : {})}
           onCloseAutoFocus={event => {
@@ -313,13 +331,13 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
           <div className="page-bar-groups" role={hasSearch ? 'menu' : 'none'} aria-label={hasSearch ? words : undefined}>
             {foundFirst.length > 0 && (
               <Menu.Group data-bar-group="bar">
-                {foundFirst.map(action => <BarEntry key={action.id} entry={action} from={button.current} />)}
+                {foundFirst.map(action => <BarEntry key={action.id} entry={action} from={button.current} onChosen={onChosen} />)}
               </Menu.Group>
             )}
             {foundGroups.map(group => (
               <Menu.Group key={group.id} aria-label={group.label} data-bar-group={group.id}>
                 {group.label && <div aria-hidden="true" className="page-bar-group">{group.label}</div>}
-                {group.entries.map(entry => <BarEntry key={entry.id} entry={entry} from={button.current} />)}
+                {group.entries.map(entry => <BarEntry key={entry.id} entry={entry} from={button.current} onChosen={onChosen} />)}
               </Menu.Group>
             ))}
           </div>
@@ -366,6 +384,7 @@ function searchKeys(event: ReactKeyboardEvent<HTMLElement>): void {
 function widthsOf(bar: HTMLElement) {
   const part = (name: string) => bar.querySelector<HTMLElement>(`[data-bar-part="${name}"]`)?.getBoundingClientRect().width ?? 0
   const style = getComputedStyle(bar)
+  const letters = textScale()
   const room = bar.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd)
   bar.dataset.measuring = ''
   try {
@@ -377,9 +396,10 @@ function widthsOf(bar: HTMLElement) {
       state: Math.ceil(part('state')),
       fact: Math.ceil(part('fact')),
       people: Math.ceil(part('people')),
-      actions: [...bar.querySelectorAll<HTMLElement>('[data-bar-action]')].map(button => Math.ceil(button.getBoundingClientRect().width)),
-      // as wide as the buttons are high, also while it is not there
-      menu: Math.ceil(part('menu')) || parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.75,
+      actions: mainFirst([...bar.querySelectorAll<HTMLElement>('[data-bar-action]')], button => button.dataset.primary !== undefined).map(button => Math.ceil(button.getBoundingClientRect().width)),
+      // also while it is not there; wider for a finger (page-bar.css)
+      menu: Math.ceil(part('menu')) || 16 * letters * (window.matchMedia('(pointer: coarse)').matches ? 2.25 : 1.75),
+      letters,
     }
   } finally {
     delete bar.dataset.measuring
@@ -440,13 +460,14 @@ function BarButton({ action, isOut }: { action: PageBarAction; isOut: boolean })
   )
 }
 
-function BarEntry({ entry, from }: { entry: PageBarEntry | PageBarAction; from: HTMLElement | null }) {
+function BarEntry({ entry, from, onChosen }: { entry: PageBarEntry | PageBarAction; from: HTMLElement | null; onChosen(isLink: boolean): void }) {
   const Icon = entry.icon
   const isLocked = Boolean(entry.notNow) || entry.busy === true
   const checked = 'checked' in entry ? entry.checked : undefined
   const select = (event: Event) => {
     if (isLocked) return event.preventDefault()
     if (entry.href !== undefined) return
+    onChosen(false)
     // What it opens gives the focus back to where it was, and this entry is gone by then
     from?.focus({ preventScroll: true })
     entry.onSelect(from)
@@ -481,6 +502,7 @@ function BarEntry({ entry, from }: { entry: PageBarEntry | PageBarAction; from: 
       <a href={href} onClick={event => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
         event.preventDefault()
+        onChosen(true)
         navigateShell(href)
       }}>
         {words}

@@ -9,7 +9,8 @@ import type { z } from 'zod'
 import type { Person } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { createProject } from '../../specs/store.ts'
-import { mergedInWindow } from '../differences/checks.ts'
+import type { MergeHosts } from '../../feedback/alarms/merges.ts'
+import { keptHosts, mergedInWindow } from '../differences/checks.ts'
 import { A, actor, app, deps, failure, gh, git, GITHUB, headOf, nextTest, off, org, P, path, repo, scene, sctx, startWorld, stopWorld, w, type Host, type Scene } from './differences-world.ts'
 
 setDefaultTimeout(60_000)
@@ -115,6 +116,18 @@ describe('an answer', () => {
     expect([events!.n, runs]).toEqual([1, [{ type: 'first_run', documents: 1 }]])
   })
 
+  test('each check by itself: only what was ticked is switched on', async () => {
+    const s = await scene()
+    await w.t.admin`update spec_projects set drift_checks = 'off' where id = ${s.projectId}`
+    // after a merge only: the check of pull requests stays off, and is offered from the list
+    expect((await answer(s, { pullRequests: false, merges: true })).body).toMatchObject({ pullRequests: false, merges: true, offer: { repositories: [GITHUB], isNew: false } })
+    expect([(await setting(s)).checks, (await automations(s)).length]).toEqual(['off', 1])
+    const other = await scene()
+    await w.t.admin`update spec_projects set drift_checks = 'off' where id = ${other.projectId}`
+    expect((await answer(other, { pullRequests: true, merges: false })).body).toMatchObject({ pullRequests: true, merges: false, offer: { repositories: [GITHUB], isNew: false } })
+    expect([(await setting(other)).checks, await automations(other)]).toEqual(['linked_prs', []])
+  })
+
   test('a repository that no document links yet is checked from now on, with nothing to read first', async () => {
     const s = await scene()
     expect((await answer(s, { pullRequests: false, merges: true })).body).toMatchObject({ merges: true, offer: null })
@@ -167,6 +180,11 @@ describe('an answer', () => {
 
 describe('what it costs', () => {
   let branches = 0
+  /** Until the hosts are asked again: what they said is kept for ten minutes. */
+  const later = () => {
+    w.clock.now += 601_000
+  }
+  beforeEach(later)
   /** A pull request that changed these files and was merged so many days ago. */
   const merged = (s: Scene, days: number, ...files: string[]) => {
     const branch = `dfo-${++branches}`
@@ -193,13 +211,18 @@ describe('what it costs', () => {
     const other = await scene()
     merged(other, 29, other.file)
     merged(other, 2, `${other.dir}/readme.txt`)
+    later()
     expect(await cost(other)).toEqual({ ...unknown, merged: 1, merges: { usd: null, perMonth: 1 }, pullRequests: { usd: 0, perMonth: 0 }, first: null })
 
     // the host is down: nothing is known, and the page still answers
     const down = await scene()
     await links(down, down.design, down.file)
+    later()
     gh.fault({ path: /graphql/, status: 503 })
     expect(await cost(down)).toEqual({ ...unknown, first: { documents: 1, usd: 0.05 } })
+    // that is not kept: it is there again, and answers at once
+    gh.clearFaults()
+    expect(await cost(down)).toMatchObject({ merged: 1 })
   })
 
   test('from the project\'s own merged pull requests, and from what its checks cost once they ran', async () => {
@@ -224,7 +247,7 @@ describe('what it costs', () => {
     // what was shown before, for as many merges, is near what these runs cost
     const forTen = (shown.merges.usd! / shown.merged) * 10
     expect(Math.abs(forTen - spent) / spent).toBeLessThan(0.5)
-    w.clock.now += 601_000
+    later()
     const now = await cost(s)
     expect(now.basis).toBe('runs')
     expect(now.merges.usd!).toBeCloseTo((spent / 10) * now.merged, 1)
@@ -257,20 +280,45 @@ describe('what it costs', () => {
       const [job] = (await w.t.admin`insert into agent_jobs (id, org_id, project_id, kind, status, base_versions, source, max_cost_usd, cost_usd, created_at, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, 'drift_check', 'succeeded', '[]'::jsonb, 'person', 1, ${usd}, now(), now()) returning id`) as Array<{ id: string }>
       await w.t.admin`insert into drift_checks (id, org_id, project_id, repository_id, pr_number, head_sha, base_ref, status, repository_private, delivery_id, job_id, completed_at) values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${git.github}, ${number}, ${crypto.randomUUID().replaceAll('-', '').padEnd(40, '0')}, 'main', 'completed', true, 'dft-6', ${job!.id}, now())`
     }
-    w.clock.now += 601_000
     expect((await cost(s)).pullRequests).toEqual({ usd: 0.4, perMonth: 2 })
   })
 
-  test('it is asked of the host once in ten minutes', async () => {
+  test('the hosts are asked once in ten minutes; a document that gets its first link counts at once', async () => {
     const s = await scene()
-    await links(s, s.design, s.file)
     merged(s, 1, s.file)
     const first = await Promise.all([cost(s), cost(s, P.admin)])
     expect(first[0]).toEqual(first[1]!)
+    expect(first[0]!.first).toBeNull()
     merged(s, 1, s.file)
     expect(await cost(s)).toEqual(first[0]!)
-    w.clock.now += 601_000
+    // the offer is there before the design links any code: once it does, what it says is of now
+    await links(s, s.design, s.file)
+    const linked = await cost(s)
+    expect(linked).toMatchObject({ merged: first[0]!.merged, basis: 'estimate', first: { documents: 1, usd: 0.05 } })
+    expect(linked.merges.usd!).toBeGreaterThan(0)
+    later()
     expect((await cost(s)).merged).toBe(first[0]!.merged + 1)
+  })
+
+  test('a host that may not be read, or fails, is asked again the next time; what it said is kept for its ten minutes', async () => {
+    let at = Date.UTC(2026, 11, 28)
+    const asked: string[] = []
+    const say: Array<string[] | null | Error> = [null, new Error('down'), ['a.ts'], ['b.ts'], ['c.ts']]
+    const files: MergeHosts['files'] = async (orgId, r, number) => {
+      asked.push(`${orgId} ${r.id} ${number}`)
+      const said = say.shift()!
+      if (said instanceof Error) throw said
+      return said
+    }
+    const hosts = keptHosts({ isOn: () => true, merged: async () => null, files }, () => at)
+    const of = { id: 'r1', installationId: 1, fullName: GITHUB, provider: 'github' } as unknown as Parameters<MergeHosts['files']>[1]
+    expect(await hosts.files('o1', of, 7)).toBeNull()
+    await expect(hosts.files('o1', of, 7)).rejects.toThrow('down')
+    expect([await hosts.files('o1', of, 7), await hosts.files('o1', of, 7), asked.length]).toEqual([['a.ts'], ['a.ts'], 3])
+    // another organisation is another question, whatever the repository is called
+    expect(await hosts.files('o2', of, 7)).toEqual(['b.ts'])
+    at += 600_000
+    expect([await hosts.files('o1', of, 7), asked.at(-1)]).toEqual([['c.ts'], 'o1 r1 7'])
   })
 
   test('with more merges than a host lists, as many as there would be at the same pace', () => {

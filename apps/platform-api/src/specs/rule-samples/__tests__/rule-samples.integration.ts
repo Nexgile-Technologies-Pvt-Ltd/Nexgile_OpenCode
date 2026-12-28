@@ -416,6 +416,13 @@ describe('grading together', () => {
         const wrong = isSecond && !disagreed
         if (wrong) disagreed = true
         await grade(s, id, who, rule.id, { answer: wrong ? 'wrong' : 'right' })
+        if (wrong) {
+          // the one who was first says something else, and is still the first
+          const other = who === first ? second : first
+          const { sample: now } = await grade(s, id, other, rule.id, { answer: 'handbook', right: `${rule.text} At once.` })
+          expect(now.answers).toMatchObject({ handbook: 1, wrong: 0 })
+          await grade(s, id, other, rule.id, { answer: 'right' })
+        }
         seen.set(rule.id, (seen.get(rule.id) ?? 0) + 1)
         if (++turn % 50 === 49) w.clock.now += 61_000
       }
@@ -428,7 +435,8 @@ describe('grading together', () => {
     // the first answer counts: the figure says that all are right
     expect(sample).toMatchObject({ state: 'all', graded: 40, answers: { right: 40, wrong: 0 }, figure: { share: 1, from: 1, to: 1 }, stand: 'met' })
     expect((await rules(s, id, 'differ')).items).toHaveLength(1)
-    expect((await rules(s, id, 'differ')).items[0]!.answers.map((a) => [a.answer, a.counts])).toEqual([['wrong', false], ['right', true]])
+    const said = (await rules(s, id, 'differ')).items[0]!.answers.filter((a) => a.replacedAt === null)
+    expect(said.map((a) => [a.answer, a.counts])).toEqual([['right', true], ['wrong', false]])
   })
 
   test('a rule that somebody was not given is not graded: nobody chooses', async () => {

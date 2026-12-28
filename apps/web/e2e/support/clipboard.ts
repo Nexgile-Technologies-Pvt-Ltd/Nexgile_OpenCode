@@ -4,6 +4,16 @@
  */
 import type { Locator, Page } from '@playwright/test'
 
+/**
+ * Lets the page read and write the clipboard by itself, where a test can give that right: false in Firefox and Safari, whose names for it
+ * Playwright refuses. Both let a page write what a person copies with a press.
+ */
+export async function allowClipboard(page: Page): Promise<boolean> {
+  if (page.context().browser()?.browserType().name() !== 'chromium') return false
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  return true
+}
+
 async function inAnotherWindow<T>(page: Page, use: (box: Locator) => Promise<T>): Promise<T> {
   const other = await page.context().newPage()
   try {

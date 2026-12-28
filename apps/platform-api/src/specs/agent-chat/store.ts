@@ -275,13 +275,18 @@ export function storedMessageAttachments(raw: unknown): AgentChatMessageAttachme
   return out
 }
 
-/** A chat of the transaction's organisation (deleted ones too; `lock` takes its row lock), or null. */
+/**
+ * A chat of the transaction's organisation (deleted ones too; `lock` takes its row lock), or null. The lock is `no key
+ * update`: whoever writes an answer, or a row that names the chat, meanwhile takes a key share of the chat only, which goes
+ * together with it. With `for update` that writer, who holds the answer's row, and whoever holds the chat and waits for that
+ * row (`lockMessageAndChat`) wait for each other: an agent that read two skills in one moment got one of them.
+ */
 export async function readChat(tx: OrgTx, chatId: string, opts: { lock?: boolean } = {}): Promise<AgentChatRow | null> {
   const rows = opts.lock
     ? await tx.named('specs.agent_chat.read_lock')<RawChat>`
         select ${chatColumns(tx)}
         from spec_agent_chats c where c.id = ${chatId} and c.org_id = ${tx.orgId}
-        for update of c`
+        for no key update of c`
     : await tx.named('specs.agent_chat.read')<RawChat>`
         select ${chatColumns(tx)}
         from spec_agent_chats c where c.id = ${chatId} and c.org_id = ${tx.orgId}`
@@ -371,14 +376,14 @@ export async function readMessage(tx: OrgTx, messageId: string, opts: { lock?: b
  * One message of the organisation with its row lock, its chat's row locked first (null when gone). A transaction that
  * ends an answer and then touches its chat takes the two in this order, the order a question's send takes them in:
  * the other way round, it deadlocks with a send that holds the chat and waits for the answer's row (SEC-025, a burst
- * of questions on one chat).
+ * of questions on one chat). The chat's lock is the one of `readChat`.
  */
 export async function lockMessageAndChat(tx: OrgTx, messageId: string): Promise<AgentChatMessageRow | null> {
   const chats = await tx.named('specs.agent_chat.message_chat_lock')<{ id: string }>`
     select c.id from spec_agent_chats c
     where c.org_id = ${tx.orgId}
       and c.id = (select m.chat_id from spec_agent_chat_messages m where m.id = ${messageId} and m.org_id = ${tx.orgId})
-    for update of c`
+    for no key update of c`
   if (chats.length === 0) return null
   return readMessage(tx, messageId, { lock: true })
 }
@@ -450,13 +455,14 @@ export function chatJson(c: AgentChatRow): AgentChat {
 
 /**
  * An answer's proposals as the API and a person's export show them: a proposed document says how many sources it has
- * (`sourceCount`), without their quotes (TRC-1: proposals.ts `ProposalSource`).
+ * (`sourceCount`), without their quotes (TRC-1: proposals.ts `ProposalSource`), and a one-page summary what it is about.
  */
 export function shownProposals(proposals: readonly AgentChatProposal[]): AgentChatProposal[] {
   return proposals.map((p) => {
-    if (p.kind !== 'document' || !('sources' in p)) return p
+    if (p.kind !== 'document') return p
     const { sources: _sources, ...shown } = p as typeof p & { sources?: unknown }
-    return shown
+    // PGE-7: what a summary was made from is kept for Create
+    return shown.onePage ? { ...shown, onePage: { of: shown.onePage.of, words: shown.onePage.words, sources: shown.onePage.sources } } : shown
   })
 }
 

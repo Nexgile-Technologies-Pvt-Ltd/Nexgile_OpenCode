@@ -18,7 +18,7 @@ import { UrgentFix } from '@nexgile/platform-client'
 import { addWorkingDays } from '@nexgile/spec-model/urgent-fix'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -27,6 +27,12 @@ const FOLLOW_MS = 30_000
 
 const fixesUrl = (team: SpecsTeam, rest = '') => `${specsPaths.project(team.orgSlug, KEY)}/urgent-fixes${rest}`
 const openButton = (page: Page) => page.locator('[data-urgent-fix-open]')
+/** What stands on the page of the work and of an item once it can record one: its button, or on the new screens the menu that has it. */
+const opener = (page: Page) => (HAS_NEW_SCREENS ? page.locator('[data-page-bar-menu]') : openButton(page))
+async function startRecording(page: Page): Promise<void> {
+  if (HAS_NEW_SCREENS) await opener(page).click()
+  await openButton(page).click()
+}
 const rows = (page: Page) => page.locator('[data-urgent-row]')
 const thePage = (page: Page) => page.locator('[data-urgent-fix]')
 const today = () => new Date().toISOString().slice(0, 10)
@@ -49,9 +55,9 @@ test('IMP-5: recorded in seconds, merged, written by hand and done with a test c
 
   // from the first click to the recorded fix
   const number = await specsPrs.openPullRequest(repo.fullName, { title: 'Take cards over 100 euros', head: 'card-limit' })
-  await openShown(editor, team, `${specsPaths.project(team.orgSlug, KEY)}/items`, openButton(editor))
+  await openShown(editor, team, `${specsPaths.project(team.orgSlug, KEY)}/items`, opener(editor))
   const started = Date.now()
-  await openButton(editor).click()
+  await startRecording(editor)
   await expect(editor.locator('[data-urgent-text]')).toBeFocused()
   await editor.keyboard.type('Card payments over 100 euros failed')
   await editor.locator('[data-urgent-pr]').fill(`https://github.com/${repo.fullName}/pull/${number}`)
@@ -174,8 +180,8 @@ test('IMP-5: who may do what, the date, the settings and their limit, a work ite
 
   // an existing work item is marked, not made a second time
   const item = await client.call('specs.workItems.create', { params: at, body: { title: 'The invoice shows no tax', type: 'bug' } })
-  await openShown(editor, team, specsPaths.item(team.orgSlug, KEY, item.key), openButton(editor))
-  await openButton(editor).click()
+  await openShown(editor, team, specsPaths.item(team.orgSlug, KEY, item.key), opener(editor))
+  await startRecording(editor)
   await expect(editor.locator('[data-urgent-text]')).toHaveValue('The invoice shows no tax')
   await expectNoSeriousViolations(editor)
   await editor.locator('[data-urgent-record]').click()
@@ -213,6 +219,7 @@ test('IMP-5: who may do what, the date, the settings and their limit, a work ite
   expect((await client.call('specs.urgentFixes.list', { params: at, query: {} })).settings).toEqual({ label: 'hotfix', workingDays: 5, blockAt: 1 })
   await openShown(editor, team, fixesUrl(team), rows(editor).first())
   await expect(editor.locator('[data-urgent-blocked]').first()).toBeVisible()
+  // the page of the urgent fixes has the button on both looks
   await openButton(editor).click()
   await editor.locator('[data-urgent-text]').fill('One more')
   await expect(editor.locator('[data-urgent-record]')).toBeDisabled()

@@ -14,7 +14,7 @@ setupI18n()
 const { t } = i18n
 
 describe('the address', () => {
-  const NO_JUDGE = { judge: null, file: null, isProject: false }
+  const NO_JUDGE = { judge: null, file: null, isProject: false, proposal: null, report: null, round: null, talk: null, workflow: null, step: null, measure: null, span: 12 as const }
   const search = (place: Parameters<typeof queryOf>[0]) => `?${new URLSearchParams(Object.entries(queryOf(place)).filter((one): one is [string, string] => one[1] !== null))}`
   test('names the set, a page of it and a list, and comes back the same', () => {
     for (const place of [
@@ -31,6 +31,62 @@ describe('the address', () => {
         expect(placeOf(search(place))).toEqual(place)
       }
     }
+  })
+  test('names a test from a real case', () => {
+    for (const proposal of [null, SET]) {
+      const place = { ...NO_JUDGE, set: null, page: 'proposed' as const, list: null, search: '', proposal }
+      expect(placeOf(search(place))).toEqual(place)
+    }
+    // its id, and nothing that somebody typed; and it belongs to its own page
+    const nothing = { set: null, page: null, list: null, search: '', ...NO_JUDGE }
+    expect(placeOf('?page=proposed&proposal=../../versions&judge=new&cases=open')).toEqual({ ...nothing, page: 'proposed' })
+    expect(placeOf(`?page=proposed&proposal=${SET.toUpperCase()}`).proposal).toBe(SET)
+    expect(placeOf(`?page=judges&proposal=${SET}`)).toEqual({ ...nothing, page: 'judges' })
+    expect(placeOf(`?proposal=${SET}`)).toEqual(nothing)
+    expect(placeOf(`?set=${SET}&page=proposed&proposal=${SET}`)).toEqual({ ...nothing, set: SET })
+  })
+  test('names a test report, and what the chart of all of them shows', () => {
+    for (const report of [null, SET]) {
+      const place = { ...NO_JUDGE, set: null, page: 'report' as const, list: null, search: '', report }
+      expect(placeOf(search(place))).toEqual(place)
+    }
+    for (const page of [null, 'judges' as const]) {
+      for (const measure of [null, 'right', 'judges', 'cost', 'time'] as const) {
+        for (const span of [12, 50, null] as const) {
+          const place = { ...NO_JUDGE, set: null, page, list: null, search: '', measure, span }
+          expect(placeOf(search(place))).toEqual(place)
+        }
+      }
+    }
+    const nothing = { set: null, page: null, list: null, search: '', ...NO_JUDGE }
+    expect(search(nothing)).toBe('?')
+    for (const typed of ['?trend=money&last=13', '?trend=&last=', '?last=toString&trend=__proto__', `?report=${SET}`]) expect(placeOf(typed)).toEqual(nothing)
+    // a set of cases, a new one and a report have no chart
+    expect(placeOf(`?set=${SET}&trend=cost&last=all`)).toEqual({ ...nothing, set: SET })
+    expect(placeOf(`?page=report&report=${SET}&trend=cost&last=50`)).toEqual({ ...nothing, page: 'report', report: SET })
+  })
+  test('names a round of simulated users, and one of its conversations', () => {
+    for (const [round, talk] of [[null, null], [SET, null], [SET, 0], [SET, 199]] as const) {
+      const place = { ...NO_JUDGE, set: null, page: 'simulate' as const, list: null, search: '', round, talk }
+      expect(placeOf(search(place))).toEqual(place)
+    }
+    const nothing = { set: null, page: null, list: null, search: '', ...NO_JUDGE }
+    // a conversation without its round is none, and its place is a number
+    expect(placeOf('?page=simulate&talk=3')).toEqual({ ...nothing, page: 'simulate' })
+    for (const talk of ['-1', '1.5', '1e2', '1000', 'x', '']) expect(placeOf(`?page=simulate&round=${SET}&talk=${talk}`), talk).toEqual({ ...nothing, page: 'simulate', round: SET })
+    for (const typed of [`?round=${SET}&talk=1`, '?talk=1']) expect(placeOf(typed)).toEqual(nothing)
+    expect(placeOf(`?set=${SET}&page=simulate&round=${SET}`)).toEqual({ ...nothing, set: SET })
+  })
+  test('names the step whose scores are looked at, with its workflow', () => {
+    const nothing = { set: null, page: null, list: null, search: '', ...NO_JUDGE }
+    for (const [workflow, step] of [[null, null], ['mailbox', 'what-is-it']] as const) {
+      const place = { ...nothing, page: 'scores' as const, workflow, step }
+      expect(placeOf(search(place))).toEqual(place)
+    }
+    // the one without the other is none, and other pages have no step
+    for (const typed of ['workflow=mailbox', 'step=about', 'workflow=mailbox&step=', 'workflow=../x&step=about', 'workflow=mailbox&step=A%20b']) expect(placeOf(`?page=scores&${typed}`), typed).toEqual({ ...nothing, page: 'scores' })
+    expect(placeOf('?workflow=mailbox&step=about')).toEqual(nothing)
+    expect(placeOf(`?set=${SET}&page=scores&workflow=mailbox&step=about`)).toEqual({ ...nothing, set: SET })
   })
   test('what it cannot say is left out', () => {
     const nothing = { set: null, page: null, list: null, search: '', ...NO_JUDGE }

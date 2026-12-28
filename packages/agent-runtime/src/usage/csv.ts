@@ -1,0 +1,106 @@
+/**
+ * A report of the use as a file with commas (CSV), as RFC 4180 describes it. For a program: names of columns that never change, a comma between
+ * two cells and a point in a number. For a person, in their language: headings to read, and in German a semicolon and a decimal comma, so that a
+ * spreadsheet opens it with numbers in it. Every number is written to its last digit, and there is no line with the sum.
+ */
+import type { UsageBy, UsageLine } from '../store/index.ts'
+
+export const CSV_LANGUAGES = ['en', 'de'] as const
+export type CsvLanguage = (typeof CSV_LANGUAGES)[number]
+
+/** What the record does not know: how the packages and the settings name something now. Null: nothing has this name now. */
+export interface UsageTitles {
+  agent(packageName: string, id: string): string | null
+  workflow(packageName: string, id: string): string | null
+  centre(id: string): string | null
+}
+
+type Cell = string | number | { readonly decimal: string }
+interface Column {
+  /** For a program. */
+  id: string
+  en: string
+  de: string
+  cell(line: UsageLine, words: Words, titles: UsageTitles): Cell
+}
+
+interface Words {
+  person: string
+  key: string
+  gone: string
+  people: string
+  nobody: string
+  /** Of somebody who has left. */
+  number(n: string): string
+  all: string
+  itself: string
+}
+const WORDS: Record<CsvLanguage, Words> = {
+  en: { person: 'Person', key: 'Program', gone: 'Gone', people: 'People', nobody: 'Nobody', number: (n) => `Gone: person ${n}`, all: 'All people', itself: 'Times, events and tests' },
+  de: { person: 'Person', key: 'Programm', gone: 'Nicht mehr da', people: 'Personen', nobody: 'Niemand', number: (n) => `Nicht mehr da: Person ${n}`, all: 'Alle Personen', itself: 'Zeiten, Ereignisse und Tests' },
+}
+
+const text = (id: string, en: string, de: string, cell: Column['cell']): Column => ({ id, en, de, cell })
+const PACKAGE = text('package', 'Package', 'Paket', (line) => line.package!)
+const AGENT = [text('agent', 'Agent', 'Agent', (line) => line.agent!), text('agent_title', 'Name of the agent', 'Name des Agenten', (line, _, titles) => (line.agent === '' ? '' : (titles.agent(line.package!, line.agent!) ?? '')))]
+const WORKFLOW = [text('workflow', 'Workflow', 'Workflow', (line) => line.workflow!), text('workflow_title', 'Name of the workflow', 'Name des Workflows', (line, _, titles) => titles.workflow(line.package!, line.workflow!) ?? '')]
+const RELEASE = text('release', 'Release', 'Release', (line) => line.release!.version ?? line.release!.id)
+const MODEL = [text('connection', 'Connection', 'Verbindung', (line) => line.connection!), text('model', 'Model', 'Modell', (line) => line.model!)]
+const DAY = text('day', 'Day', 'Tag', (line) => line.day!)
+const PAYER = [
+  text('payer_kind', 'For', 'Für', ({ payer }, words) => words[payer!.kind]),
+  text('payer_id', 'ID', 'ID', ({ payer }) => payer!.id),
+  text('payer', 'Person or program', 'Person oder Programm', ({ payer }, words) =>
+    payer!.kind === 'gone' ? words.number(payer!.id) : payer!.kind === 'people' ? words.all : payer!.kind === 'nobody' ? words.itself : (payer!.name ?? '')),
+  text('email', 'Email', 'E-Mail', ({ payer }) => payer!.email ?? ''),
+]
+const CENTRES = [
+  // of a person with two, both: the report by everything has a line for each
+  text('cost_centre', 'Cost centre', 'Kostenstelle', ({ centres }) => centres.filter((id) => id !== '').join(' + ')),
+  text('cost_centre_title', 'Name of the cost centre', 'Name der Kostenstelle', ({ centres }, _, titles) => centres.map((id) => (id === '' ? '' : (titles.centre(id) ?? ''))).filter((title) => title !== '').join(' + ')),
+]
+const COLUMNS: Record<UsageBy, readonly Column[]> = {
+  agent: [PACKAGE, ...AGENT],
+  workflow: [PACKAGE, ...WORKFLOW],
+  release: [PACKAGE, RELEASE],
+  model: MODEL,
+  person: [...PAYER, ...CENTRES],
+  cost_centre: CENTRES,
+  day: [DAY],
+  all: [...PAYER, ...CENTRES, PACKAGE, ...WORKFLOW, RELEASE, ...AGENT, ...MODEL],
+}
+const NUMBERS: readonly Column[] = [
+  { id: 'runs', en: 'Runs', de: 'Läufe', cell: ({ runs }) => runs },
+  { id: 'model_calls', en: 'Calls of models', de: 'Modellaufrufe', cell: ({ calls }) => calls },
+  { id: 'model_calls_without_price', en: 'Calls without a price', de: 'Aufrufe ohne Preis', cell: ({ callsWithoutPrice }) => callsWithoutPrice },
+  { id: 'tokens_in', en: 'Tokens in', de: 'Tokens hinein', cell: ({ tokensIn }) => tokensIn },
+  { id: 'tokens_cached', en: 'Of these, from the cache', de: 'Davon aus dem Cache', cell: ({ tokensCached }) => tokensCached },
+  { id: 'tokens_out', en: 'Tokens out', de: 'Tokens heraus', cell: ({ tokensOut }) => tokensOut },
+  { id: 'tool_calls', en: 'Calls of tools', de: 'Werkzeugaufrufe', cell: ({ tools }) => tools },
+  { id: 'cost_usd', en: 'Cost in USD', de: 'Kosten in USD', cell: ({ costUsd }) => ({ decimal: costUsd }) },
+]
+
+export const usageColumns = (by: UsageBy): string[] => ['month', ...COLUMNS[by].map(({ id }) => id), ...NUMBERS.map(({ id }) => id)]
+
+/** Spreadsheets take a cell for a formula when it begins with one of these, also in quotation marks. */
+const IS_FORMULA = /^[\s'"]*[=+\-@\t\r\n＝＋－＠]/
+
+function cellOf(cell: Cell, { comma, decimal }: { comma: string; decimal: string }): string {
+  if (typeof cell === 'number') return String(cell)
+  if (typeof cell === 'object') return cell.decimal.replace('.', decimal)
+  const safe = IS_FORMULA.test(cell) ? `'${cell}` : cell
+  return safe.includes(comma) || /["\r\n]/.test(safe) || safe !== safe.trim() ? `"${safe.replaceAll('"', '""')}"` : safe
+}
+
+/** The file, a line at a time. `language` null: for a program. */
+export function* usageCsv({ month, by, lines }: { month: string; by: UsageBy; lines: Iterable<UsageLine> }, titles: UsageTitles, language: CsvLanguage | null): Generator<string> {
+  const words = WORDS[language ?? 'en']
+  const form = language === 'de' ? { comma: ';', decimal: ',' } : { comma: ',', decimal: '.' }
+  const columns = [...COLUMNS[by], ...NUMBERS]
+  const row = (cells: Cell[]): string => `${cells.map((cell) => cellOf(cell, form)).join(form.comma)}\r\n`
+  const head = language === null ? usageColumns(by) : [language === 'de' ? 'Monat' : 'Month', ...columns.map((column) => column[language])]
+  // without this mark, Excel takes the letters of a file for those of its own country
+  yield `${language === null ? '' : '\ufeff'}${row(head)}`
+  // for a program, what kind of payer it is has a name of its own that never changes
+  for (const line of lines) yield row([month, ...columns.map(({ id, cell }) => (language === null && id === 'payer_kind' ? line.payer!.kind : cell(line, words, titles)))])
+}

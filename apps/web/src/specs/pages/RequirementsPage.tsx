@@ -23,9 +23,17 @@ function Requirements({ org, project, client }: { org: CurrentOrg; project: Spec
   useProjectEvents(org.orgId, project.id, refresh)
   usePeriodicRefresh(refresh, PROJECT_REFRESH_MS)
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="specs" word="requirement-page">
-      <SpecsSection org={org} project={project} client={client} specs={specs} creating={creating} onCreating={setCreating} changes={changes} onChanged={refresh} />
-    </ProjectFrame>
+    <SpecsSection
+      org={org}
+      project={project}
+      client={client}
+      specs={specs}
+      creating={creating}
+      onCreating={setCreating}
+      changes={changes}
+      onChanged={refresh}
+      frame={(own, beside, content) => <ProjectFrame orgSlug={org.slug} project={project} current="specs" word="requirement-page" own={own} besideTabs={beside}>{content}</ProjectFrame>}
+    />
   )
 }
 

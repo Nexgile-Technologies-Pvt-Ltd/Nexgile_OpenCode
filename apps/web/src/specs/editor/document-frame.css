@@ -174,10 +174,19 @@
 }
 
 /* Four words and what is open behind them. Where they have no room, only the open tab has its word, and the others are pictures with
-   the word as a hint: a word that is cut off says nothing */
+   the word as a hint: a word that is cut off says nothing. At the first width there is room for the words and two marks, close together. */
 .frame-panel > .frame-head { container: panel-head / inline-size; }
+.frame-panel .frame-tabs:not([data-marked='0'], [data-marked='1']) > button { padding-inline: .25rem; }
 @container panel-head (width < 21.5rem) {
   .frame-panel .frame-tabs > button[aria-selected=false] {
+    padding-inline: .5rem;
+
+    & > svg { display: block; }
+    & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
+  }
+}
+@container panel-head (width < 24.5rem) {
+  .frame-panel .frame-tabs:is([data-marked='3'], [data-marked='4']) > button[aria-selected=false] {
     padding-inline: .5rem;
 
     & > svg { display: block; }
@@ -221,12 +230,12 @@
   @media (forced-colors: active) { background: Highlight; }
 }
 
-/* On a button of an icon it stands at the corner */
+/* On a button of an icon it stands at the corner of the icon, also where the button is larger for a finger */
 .frame-button { position: relative; }
 .frame-button > .frame-mark {
   position: absolute;
-  inset-block-start: -.0625rem;
-  inset-inline-end: -.0625rem;
+  inset-block-start: max(-.0625rem, calc(50% - .9375rem));
+  inset-inline-end: max(-.0625rem, calc(50% - .9375rem));
 
   & > .frame-mark-count { min-width: .9375rem; padding-inline: .1875rem; background: var(--accent-tint); color: var(--accent-text); line-height: .9375rem; }
 }
@@ -298,7 +307,7 @@
   & > h2 > button {
     display: flex;
     width: 100%;
-    min-height: 1.75rem;
+    min-height: var(--control, 1.75rem);
     align-items: center;
     gap: .375rem;
     margin-inline-start: -.25rem;
@@ -335,8 +344,11 @@
 .frame-agent-seat { min-height: 0; flex: 1; }
 .frame-agent > [data-frame-slot] { max-height: 50%; flex: none; overflow: auto; scrollbar-width: thin; }
 .frame-agent > [data-frame-slot]:empty { display: none; }
-/* What a meeting decided is what the person came for (KNW-4); a chat about it keeps its box */
-.frame-agent > [data-frame-slot]:has(> .meeting-panel) { max-height: 68%; }
+/* Whoever fills in what the agent has to do sees the whole form with its button */
+.frame-agent > [data-frame-slot]:has(> .frame-agent-job form) { max-height: none; flex: 1; }
+.frame-agent > [data-frame-slot]:has(> .frame-agent-job form) ~ .frame-agent-seat { display: none; }
+/* What a meeting decided is what the person came for (KNW-4); the box for a question stays whole under it (`agent-seat` in agent-drawer.css: 17rem and the edge) */
+.frame-agent > [data-frame-slot]:has(> .meeting-panel) { max-height: max(50%, min(68%, 100% - 18.5rem)); }
 
 .frame-agent-job {
   position: relative;
@@ -400,7 +412,7 @@
   & > li > .spec-step-more { display: flex; padding: 0 0 0 1.875rem; }
 }
 
-/* A name that leads somewhere, such as Build, looks as the names do that do not */
+/* A name that leads somewhere, such as Build, looks as the names do that do not, and is as high as a thumb */
 .spec-step-name,
 .frame-page .spec-steps > li > a {
   display: flex;
@@ -435,6 +447,7 @@
   &[aria-current] > span:first-child { border-color: var(--border-control); background: none; color: inherit; }
   [data-done] > & > span:first-child { border-color: transparent; background: var(--success-tint); color: var(--success-text); }
 }
+.frame-page .spec-steps > li > a { min-height: var(--control, 1.75rem); }
 
 /* What waits for the person, over every tab (DocumentAlerts.tsx) */
 .frame-alerts {
@@ -456,7 +469,7 @@
   align-items: center;
   gap: .25rem;
   align-self: start;
-  min-height: 1.75rem;
+  min-height: var(--control, 1.75rem);
   padding-inline: .5rem;
   border-radius: .4375rem;
   color: var(--accent-text);
@@ -493,7 +506,6 @@
 
   & > .frame-bar-slot { min-width: 0; flex: 1; }
   & .page-bar { height: calc(var(--head) - 1px); border: 0; padding-inline: .8125rem; }
-  @media (pointer: coarse) { & .page-bar-button::before { inset-block: -.5rem; } }
 }
 
 /* What a press in the bar has to say (PGE-2). It hangs under the bar over the text, so that nothing moves */
@@ -520,8 +532,8 @@
   & > svg { width: 1rem; height: 1rem; flex: none; }
   & > button {
     display: grid;
-    width: 1.75rem;
-    height: 1.75rem;
+    width: var(--control, 1.75rem);
+    height: var(--control, 1.75rem);
     flex: none;
     margin-inline-end: -.375rem;
     place-items: center;
@@ -565,9 +577,10 @@
     border-radius: .375rem;
     color: var(--text-secondary);
     font-size: var(--fs-caption);
-    text-overflow: ellipsis;
     white-space: nowrap;
 
+    /* The name is cut with three dots: a text beside a mark, without a box of its own, would only lose its end */
+    & > span:not(.sr-only) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     &:hover { color: var(--foreground); }
     &:is(a, button):hover { background: var(--fill-hover); }
     &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
@@ -607,7 +620,7 @@
   margin-inline: max(0px, calc((100% - 48rem) / 2)) auto;
   padding: 1.25rem 1.5rem 4rem;
 
-  &[data-wide] { max-width: none; }
+  &[data-wide] { max-width: none; margin-inline: 0; }
   @media (prefers-reduced-motion: no-preference) { transition: margin-inline-start .15s; }
 }
 
@@ -840,22 +853,90 @@
   & > :first-child { margin-block-start: 0; }
   & :is(h1, h2, h3) { letter-spacing: -.02em; line-height: 1.35; }
 }
+/* What stands below a page follows its text soon, also when that is short (KNW-2) */
+.frame-column:has(section[data-knowledge-pages-below]) .spec-editor .spec-editor-content { min-height: 10rem; }
 
 /* The same words are the first line of the text: that one is the name */
-.document-name.sr-only ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1) {
-  margin-block-end: 1rem;
+[data-document-name].sr-only ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1, .spec-front-matter:first-child + h1, .spec-under-title:first-child + .spec-front-matter + h1) {
+  margin-block: 0 1rem;
   font-size: 1.75rem;
   font-weight: 650;
   line-height: 1.2;
 }
 
 /* Under the name of the document, `# Requirements Document` only says which one of its texts this is */
-.document-name:not(.sr-only) ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1) {
+.document-name:not(.sr-only) ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1, .spec-front-matter:first-child + h1, .spec-under-title:first-child + .spec-front-matter + h1) {
   color: var(--text-secondary);
   font-size: var(--fs-label);
   font-weight: 500;
   letter-spacing: 0;
 }
+
+/* What the front matter says stands beside the text and is changed there. A change of it that waits for an answer is shown (PGE-5) */
+.document-frame [data-live-editor-area] .spec-editor-content > .spec-front-matter:not(.spec-suggest-block, .spec-change-framed, :has(.spec-suggest-part, .spec-review-current)) { display: none; }
+
+/* The facts under the name: one line that opens (FactsLine.tsx) */
+.facts-line {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .5rem;
+
+  & > button, & > .facts-wait {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 1.75rem;
+    align-items: center;
+    align-self: flex-start;
+    gap: .25rem;
+    margin-inline-start: -.375rem;
+    padding: .125rem .375rem;
+    border-radius: .375rem;
+    color: var(--text-secondary);
+    text-align: start;
+    @media (pointer: coarse) { min-height: 2.75rem; }
+  }
+  & > button {
+    &:hover { background: var(--fill-hover); color: var(--foreground); }
+    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    & > svg { width: .875rem; height: .875rem; flex: none; transition: rotate .12s; }
+    &[aria-expanded=true] > svg { rotate: 90deg; }
+    &:dir(rtl) > svg { scale: -1 1; }
+    @media (prefers-reduced-motion: reduce) { & > svg { transition: none; } }
+  }
+  & .facts-words { display: flex; min-width: 0; flex-wrap: wrap; }
+  & .facts-words > span {
+    overflow: hidden;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:not(:last-child)::after { white-space: pre; content: " · "; content: " · " / ", "; }
+    &[data-tone=warning] { color: var(--info-text); font-weight: 600; }
+  }
+  & > .facts-wait { animation: facts-wait 0s .6s both; }
+  & > dl {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: .75rem;
+    padding: .75rem .875rem;
+    border: 1px solid var(--border);
+    border-radius: .625rem;
+
+    & > div { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: .125rem 1rem; }
+    & dt {
+      flex: 0 0 8.5rem;
+      color: var(--text-secondary);
+      @media (width < 40rem) { flex-basis: 100%; }
+    }
+    & dd { min-width: min(100%, 14rem); flex: 1 1 14rem; margin: 0; overflow-wrap: anywhere; }
+    & dd a { display: inline-block; max-width: 100%; min-height: 1.5rem; }
+  }
+}
+/* Nobody reads that something is read while it takes no time */
+@keyframes facts-wait { from { visibility: hidden; } }
 
 /* What stands under the name (under-title.ts): no part of the text, though it stands in it */
 .spec-editor .spec-editor-content > .spec-under-title {
@@ -1007,7 +1088,7 @@
   }
 }
 
-/* A file or a connected source needs somebody (`bad`, `wait`), or is on its way (`quiet`): the words stand in its title */
+/* A file or a connected source needs somebody (`bad`, `wait`), is on its way (`quiet`) or nobody else's (`lock`): the words stand in its title */
 .tree-sign {
   position: relative;
   z-index: 1;

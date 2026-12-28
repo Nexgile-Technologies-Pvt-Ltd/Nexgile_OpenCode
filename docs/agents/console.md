@@ -1,13 +1,13 @@
 # The Console
 
-The Console is the web page of the Runtime: people sign in there, choose an area and see what their roles allow. The Runtime serves it at its own address (`address` in the [settings](runtime.md#settings)), so there is nothing else to install, and it loads nothing from another host. It works in the [supported browsers](../cloud/supported-browsers.md), in English and German.
+The Console is the web page of the Runtime: people sign in there, choose an area and see what their roles allow. The Runtime serves it at its own address (`address` in the [settings](runtime.md#settings)), so there is nothing else to install, and it loads nothing from another host. It works in the [supported browsers](../cloud/supported-browsers.md), in English and German. Whoever only talks with agents, sends forms and looks at their own cases has [pages of their own](work.md) at `/work`.
 
 `apps/agent-console` holds its code: React, Tailwind and the design tokens of `packages/ui`. It is built into `apps/agent-console/dist`, which the Runtime reads once when it starts. Without that folder the Runtime works and its log says `no_console`.
 
 ```sh
 bun run agents:dev --detach                      # the whole stack; open http://127.0.0.1:5182 and pick a person
 cd apps/agent-console
-bun run build                                    # fails when a start needs more than 200 KB, compressed
+bun run build                                    # fails when a start needs more than 200 KB, or the page for employees more than 250 KB, compressed
 bun run test                                     # units
 TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e --project=chromium   # the built Console on the real Runtime
 ```
@@ -33,6 +33,10 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 
 The address says which area and which page are open, `<address>/areas/<area>/<page>`, so each tab can have another area. Only the language and the last area are kept in the browser. The page shows what a person's roles allow; what they may do, the Runtime decides with each request.
 
+### Short tours
+
+The first time somebody opens Knowledge bases, Cost, Quality or the pages for employees, a card offers to show the page in a few steps. It comes once, and stands under **Help** at the top of the page afterwards ([Short tours](tours.md)). An area has them with the switch `tours`.
+
 ## Runs
 
 The page **Runs** (`areas/<area>/runs`) lists the runs of the area, the newest first (for somebody who has only a role that a package names, the runs in their own name, and the page says so): the case, its state, whom or what it waits for, when it began and what its models cost. Beside a person this can be an event of another system, a time, or an action worker that does not take its call, with the time at which the wait ends. The key of an event is there for the roles `operator` and `auditor`, and for nobody when the area hides it. The search finds the beginning of a case, a whole receipt, or the whole number of a run. Beside it stand the state, and when a run ended: in the last 24 hours or 7 days, however long ago it began. All of it stands in the address, so a link comes to the same list.
@@ -47,7 +51,7 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 | --- | --- |
 | What happened | Sentences that code makes from the record, never a model (`src/runs/story.ts`), with the values beside them: for a decision the rule with its version, the data as it was then, and the person. The items of an `each`, branches side by side and the helpers of an agent stand together and can be opened |
 | Steps (`/steps`) | Every step with its state, how long it took, and what its models cost. What is inside of another step is set in |
-| Files (`/files/<file>/<page>`) | In an area with the part `files`: what came in with the case, and beside it the pages of a scan or a photo, with the words that a person has to check and the places where the values of the agents stand ([files](files.md#a-person-says-what-a-word-is)) |
+| Files (`/files/<file>/<page>`) | In an area with the part `files` or `sealed_box`: what came in with the case, [what the agents made](calculate.md#charts-and-tables), and beside it a chart, the first rows of a table, or the pages of a scan or a photo, with the words that a person has to check and the places where the values of the agents stand ([files](files.md#a-person-says-what-a-word-is)) |
 | Agents and costs (`/agents`) | Who asked whom: each agent below the workflow or the agent that asked it, also in the runs inside, with how often it was asked, how that ended, and what its models cost, alone and with those it asked |
 | Everything (`/events`) | Every event as it stands in the record: input, output, model, tokens |
 
@@ -56,6 +60,7 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 - **Very large values**: an answer of a business system with more than 250 KB is not on the pages, because a browser would stand still over it. Its line says how large it is, and has a link to the event under **Everything**. There it can be saved as a file. The page for paper leaves it out too, with its size.
 - **Check the record** reads every event again and says whether it is as it was written ([record.md](record.md)). **Save as a file** gives the whole record as JSON with this check. **For paper or PDF** opens everything on one page, checks the record, and prints.
 - **Stop**: for operators, while the run is open. It holds or ends this one run; its workflow and the whole area are in the same list. What holds the run now stands above everything. It works as [on the pages about agents](#agents).
+- **Run it once more**: below each program that [an agent wrote](calculate.md#run-it-again). It runs again with the same files, and the page says whether the same comes out. The run stays as it is.
 - **Decision record**: a run that decided about a person has a link to a page for that person, in English and in German ([telemetry.md](telemetry.md#the-decision-record)). It shows for whoever may read it.
 - **How good was it?** With the part [`quality`](quality.md), the page of a run that is over asks everybody who sees it: a thumb up or down, and one line why. What the judges said about the run stands beside it. An operator [makes a test of the case](case-tests.md#in-the-console) there.
 - **Times** are those of the person's own time zone. Where a page is about what holds in an area, such as the last day of a certificate or a change of its settings, they are those of the area. When the clocks change during a run, each time says how far it is from UTC.
@@ -131,6 +136,22 @@ There is no button where it would not help, and the page says why:
 
 Two operators at the same moment: the step runs once more, and the second one reads that somebody was faster.
 
+### Repeating a run from a step
+
+Where the part `flows` is on, an operator repeats a run that is over from one of its steps ([repeat a run](repeat.md)): from the card "Repeat"
+beside the picture, from the list of steps, or from the card "Do it again from here" beside two runs. All of them lead to
+`runs/<run>/repeat?step=<step>`.
+
+- **The page asks nothing twice.** It shows what the Runtime found out: the results that stay, one line for each action, message and question that
+  comes again, and at each action what became of it. "Look in the system" asks the business system now, and changes nothing there.
+- **Other values** are behind a switch. The fields begin with what the step got. What nobody writes in goes as it was, with the seconds of a time
+  that a field does not show. Files cannot be changed.
+- **The release** is the one of the run, or the active one when it does the same before this step. When it does not, the page names the first step
+  that differs.
+- **When no answer comes**, the form stays with everything in it, and a second press begins no second run.
+- **The head of a run** names the run that it repeats, and those that repeat it. A failed run that somebody has repeated has no button "Try the step
+  again" any more, and says where it went on.
+
 ### Many failed runs at once
 
 When a business system was away for two hours, a hundred runs fail for the same reason. The page `areas/<area>/problems/failed` (`src/runs/pages/FailedTogether.tsx`) puts them together: one part for each step of a workflow and each kind of error, with how many there are, from when to when, and their names. **Problems** and the list of the runs that failed lead there. An operator presses **Let 100 runs go on**, writes one reason, and each of them goes on as it does from its own page: with the same checks, and with the name and the reason in its own record.
@@ -197,6 +218,14 @@ The page **Cost** (`areas/<area>/cost`), for the same people, says what the call
 - **Calls without a price** stand there loudly, because the real cost is higher than the sum. Put the price into the settings ([models.md](models.md)). It counts from then on.
 - Agents that have used at least 80 % of a limit stand above everything, each with the way to its page. These are the limits of actions. A step of an agent has a budget of its own. What an area, a package, an agent or a person may use in a day, a week or a month is said by a [budget](budgets.md).
 - **Budgets** stand below the lists when the area has the part [`budgets`](budgets.md#the-page): for whom, how much, how much is used and what happens at the end. A budget at its end stands beside the page, with what waits and a way to give more. `cost/budgets` opens the page there.
+
+In an area with the part [`usage`](usage.md) the page shows **a month** instead, beside the month before, by agent, workflow, model, person or cost centre: `?month=2026-12&by=person`. Months that are over stay there for years, also when their runs are deleted.
+
+- **Save as CSV** gives finance what the page shows, with every line and every digit, in the language of the reader. It waits until the runs from before the part was switched on are counted.
+- **For programs** has the address of the same report for the program of finance, and the way to an [access key](runtime.md#access-keys) that can only read costs.
+- A person sees by whom only as an administrator or an auditor of the area. The others have no choice **Person**, and an address with it says why.
+- A list with more than 20 lines shows the 20 dearest, with a field to find another one and a button for all.
+- **The cost day by day** leads to the page with the days, `?days=30`. An address with days that somebody has kept opens it as before.
 
 ## Problems
 
@@ -269,17 +298,21 @@ When a system did not say whether an action happened, and the Runtime cannot ask
 
 ## A conversation
 
-`areas/<area>/conversations/<id>` shows a [conversation](conversations.md) to the person whose it is, in an area with the part `chat`. For everybody else it does not exist. There is no list of them yet: that comes with the [page for employees](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986).
+`areas/<area>/conversations/<id>` shows a [conversation](conversations.md) to the person whose it is, in an area with the part `chat`. For everybody else it does not exist. The [page for employees](work.md) has all conversations of the person, and shows each of them with the same parts.
 
 | What | How |
 | --- | --- |
-| An answer | Its words appear while the agent writes them. The page stays at its end, unless the person has gone up to read or is filling in a card |
+| An answer | Its words appear while the agent writes them, with lists, tables and code. It is a text and nothing else: HTML, pictures and links in it are only their letters. The page stays at its end, unless the person has gone up to read or is filling in a card |
 | What the agent used | One line, such as "looked up 2 things, did 1 thing". Behind it a line for each tool, with how long it worked, and behind that what it was asked and what came back, for whoever may see that |
+| Charts and tables | What a program of the agent [has made](calculate.md) stands below the answer: a picture, and of a table the first rows, with a link that saves the file |
 | A card | Where the agent asked, between its words. The person who may say yes sees the values that will be used, whether it can be undone, and until when. **More about it** has what the page of [an approval](#an-approval) shows besides. A question has its form there, with the same fields as in the inbox |
 | Somebody else has to decide | The card says who, and nothing of the values. The person goes on writing. What becomes of it stands behind that, with the message to which it belongs |
 | **Stop** | Ends what is being written. **Stop this answer** ends one that waits for somebody, and takes back what they were asked |
 | Nothing was done after a yes | The card says why, for example that others have used up a limit meanwhile |
 | An answer that failed | Why, in one sentence, and **Try again** when that can help |
+| A source | Opens beside the text, at the place that the agent has read |
+| Below an answer | Copy it, a thumb up or down ([quality.md](quality.md#what-people-think)), and one line why |
+| At the top | How long it is kept, **Rename**, **Export** and **Delete**. Above a long conversation, its summary, which the person can correct |
 
 - **It is one approval, in two places.** An answer in the conversation is in the inbox within two seconds, and the other way round, also when an entry is open there.
 - **Before a yes goes out**, the page asks the business system once more. When something is different from what the card shows, the yes is not sent, and the card shows what is different. The Runtime asks a system at most every 10 seconds; if something changes in between, the gateway sees it right before the action, does nothing, and the agent asks anew.
@@ -331,11 +364,25 @@ The page of a document shows what is approved now, and the text as an agent gets
 
 On the page of a run, a read of documents names each document with its owner and its date, and what was found and not used, with the reason.
 
+## Knowledge bases
+
+The page **Knowledge bases** (`areas/<area>/knowledge-bases`) is there where the area has the part `knowledge`, for whoever sees at least one of them or may make one. [Knowledge bases of an area](knowledge-bases.md#on-the-page) says what each part of it does. How it is built (`src/knowledge`):
+
+- `adding.ts` holds the files on their way. It belongs to the Console and not to a page, so it goes on while the person is elsewhere. Up to 200 files are one change of the base. What has arrived is written down in the tab, for the case that the page is loaded anew.
+- What this person may do comes with the base (`may`). `e2e/knowledge-bases.e2e.ts` compares for nine roles what the pages offer with what the routes let them do.
+- What a person does there can take the page itself away, such as the base that they delete. Its dialog stays until it is known how it went, also when the answer got lost (`kept.ts`).
+- Each tab but the first loads its own code and texts when somebody opens it (`BasePage.tsx`), so that a new one does not make the others slower.
+- **Test a search** keeps the question out of the address and out of the storage of the browser, because it can hold a name. It is remembered while the Console is open, and no longer (`TestSearch.tsx`). The numbers of a measurement are said in `testing.ts`, whose tests count them against lists made by hand.
+
 ## Memory
 
 The page **Memory** (`areas/<area>/memory`) shows operators and auditors [what agents remember](memory.md) from one case for the next one. They search by the subject, such as the number of a customer, or by words of an entry. An operator corrects an entry, deletes it, or deletes everything that an agent remembers about a subject, each with a reason. Somebody who was slower than another person or than an agent hears so, and nothing is written over.
 
-Where the area has the part [`memory`](kept-values.md), the page has a second part, **Values of workflows**: what each workflow keeps from one run for the next one, when it changed last, and its history. An operator puts a value right, deletes it, or takes one entry out of a long list.
+Where the area has the part [`memory`](kept-values.md), a search on this page finds [entries that say the same in other words](memory.md#found-by-its-meaning), with how each was found. It also shows [how the memory grows](memory.md#how-it-grows-and-what-nobody-uses) by month and agent, with a list of what nobody has used for a year, to delete together. An operator deletes everything about a subject with every agent at once, and says what [has to stay for a legal case](memory.md#what-has-to-stay-for-a-legal-case).
+
+**What is kept about me** (`areas/<area>/memory/me`) is for everybody who signs in, also without a role: [the entries about themselves](memory.md#what-is-kept-about-me), to correct, delete and save as a file. Whoever has no role anywhere finds the way there on the first page of the Console.
+
+There is one more part, **Values of workflows**: what each workflow keeps from one run for the next one, when it changed last, and its history. An operator puts a value right, deletes it, or takes one entry out of a long list.
 
 ## Models
 
@@ -351,13 +398,13 @@ The page **Channels** (`areas/<area>/channels`) is there when the area has the p
 
 ## Connections
 
-The page **Connections** (`areas/<area>/connections`) is there when the area has the part `connections`, `a2a` or `mcp`. With more than one, each has its list: **Ready connections**, **Agents of other platforms** and **MCP servers**.
+The page **Connections** (`areas/<area>/connections`) is there when the area has the part `connections`, `a2a` or `mcp`. With more than one, each has its list: **All**, **Ready connections**, **Agents of other platforms** and **MCP servers**.
 
-With `connections`, administrators, operators, builders and auditors find the [systems with which agents can work](ready-connections.md#the-pages-in-the-console), by their name or by a task such as "send a mail", and see for each of them what it can do, which connections of the area lead to it, whose account they have, and who works with them. Administrators connect an account and take it back, and test it, which operators do too.
+With `connections`, administrators, operators, builders and auditors see [every connection of the area](connections.md#the-page), those of the settings file included, with its kind, its state and who uses it. `connections/all/<name>` is one of them. Administrators and operators test it. Administrators also give and replace its secret, change it, copy it to another area, take it over from the settings file and remove it, with the part `settings` too. **Add a connection** (`connections/new-connection`) has a form for each kind; `connections/new-http` and `connections/new-database` lead to two of them.
 
-Below it stand the connections of this area, those of the settings file included. **Connect a service** (`connections/new-http`) is for a system with an HTTP service, with the part `settings` too: where it is, how the Runtime signs in, and the secret, which is held to the settings before anything is saved. `connections/http/<name>` is the page of such a connection ([sign-ins.md](sign-ins.md#connect-a-service-on-a-page)).
+**Ready connections** (`connections?list=ready`) are the [systems with which agents can work](ready-connections.md#the-pages-in-the-console), found by their name or by a task such as "send a mail". For each of them stands what it can do, which connections of the area lead to it, whose account they have, and who works with them. Administrators connect an account and take it back.
 
-With `a2a`, the same people see the agents of other platforms that agents of the area may ask (`connections?list=agents`), how ours sign in there, and how much of it may be used. With the part `settings` too, administrators add one (`connections/new-a2a`) and change it (`connections/a2a/<name>`): the page reads the card of the other agent and shows whether its signature is right ([other-agents.md](other-agents.md#add-an-agent-on-the-page)).
+With `a2a`, the same people see the agents of other platforms that agents of the area may ask (`connections?list=agents`), how ours sign in there, and how much of it may be used. With the part `settings` too, administrators add one (`connections/new-a2a`) and change it (`connections/a2a/<name>`): the page reads the card of the other agent and shows whether its signature is right ([other-agents.md](other-agents.md#add-an-agent-on-the-page)). Beside it, **They ask ours** shows which of our workflows and agents others may ask, who may, how often that happened and what was refused. Administrators switch them on and off there, and send the address of a card to the other side ([asked-by-others.md](asked-by-others.md#switch-one-on)).
 
 With `mcp`, the same people see the MCP servers that agents of the area use (`connections?list=mcp`): the address, how the Runtime signs in, and how many tools, texts and prompts are open. With the part `settings` too, administrators add one there and change what is open ([mcp.md](mcp.md#add-a-server-on-the-page)). A connection of the settings file is shown and not changed. When a change waits for a second administrator, the list says for which connection, and the page [Changes](#changes) has it.
 
@@ -396,6 +443,8 @@ Both lists have 50 at a time. An area with more has a search above each: for peo
 | **Action worker** ([workers.md](workers.md#let-it-in)) | The connection, and the functions that the worker may offer. The page lists those that the active packages call and those that the settings name, with the secrets that each one gets. Others are written, one in each line |
 | **Agent of another kit** ([open-door.md](open-door.md#set-it-up)) | The agent of an active package, and the workflow whose cases it works on. When some tools of the agent need a person for whom they are used, the page names them: such an agent [does not get them](open-door.md#what-this-level-does-not-give) |
 
+The role **Program of finance** is there in an area with [reports of what agents cost](usage.md#for-finance-programs). Its key reads them and nothing else.
+
 **The key is shown once**, until the administrator says that they have kept it. It is not in the list, not in the address and not in the storage of the browser. When no answer came, nobody has seen the key: the page says whether it was made, and then it is taken back.
 
 **Take a key back.** The next request of the program is refused. The key stays in the list with the day on which it ended. An [action worker](workers.md) ends, and what it had begun counts as lost.
@@ -413,7 +462,8 @@ When two administrators change the same agent, the second is told and sees what 
 1. Write `src/pages/<Name>.tsx`, a component that takes `ConsolePageProps` (`area` with the person's roles in it, `me`, and `rest`, the parts of the address after the page) and begins with `<Page title={…} known={…}>`.
 2. Add a line to `PAGES` in `src/pages/index.ts`: its `path`, its title, and in `needs` the route whose callers see it. Its code is loaded when somebody opens it.
 3. Put its texts into `src/i18n/locales/en.json` and `de.json`. A browser loads only the one that is read, so a unit test takes `textsOf` and `LOCALES` from `src/i18n/all.ts`, which has both. A text whose key ends with a word of the Runtime is found with `keyNamed`.
-   A start loads less than 200 KB, and the texts are a third of it. When only this page and a few others show the texts of its beginning (`budgets.…`, `runs.find.…`), add the beginning to `LATE` in `src/i18n/late.ts` with its files in `late-files.ts`, and write `withLateTexts(import(…), 'budgets')` in `PAGES`, with each beginning that the page shows: they then come with the page, and no others. The title (`budgets.title`) stays with the start. A large part of a page, such as the pages of a scan, can do the same for itself with `OpenPage` (`src/inbox/pages/GivenFiles.tsx`). `late.test.ts` follows the imports and says what is missing.
+   A start loads less than 200 KB, and the texts are a third of it. When only this page and a few others show the texts of its beginning (`budgets.…`, `runs.find.…`), add the beginning to `LATE` in `src/i18n/late.ts`, and write `withLateTexts(import(…), 'budgets')` in `PAGES`, with each beginning that the page shows: they then come with the page, and no others. The title (`budgets.title`) stays with the start. A large part of a page, such as the pages of a scan, can do the same for itself with `OpenPage` (`src/inbox/pages/GivenFiles.tsx`). `late.test.ts` follows the imports and says what is missing.
+   Whatever says that the page still reads or could not has `data-not-yet`, as `Waiting`, `KnownPart` and `ErrorNotice` with `isPage` have it: a [short tour](tours.md#for-whoever-writes-one) waits for that. The first page of a larger part gets a tour of its own.
 4. Add a test in `e2e/`, with `expectAccessible(page)` on each state of the page. `bench.signInAs(context, 'Ada', { finance: ['auditor'] })` signs a person in.
 5. Put each button that changes something into `e2e/support/buttons.ts`. `e2e/buttons.e2e.ts` presses all of them while the answer goes wrong, and fails when a request of the Console that changes something is not in this table.
 

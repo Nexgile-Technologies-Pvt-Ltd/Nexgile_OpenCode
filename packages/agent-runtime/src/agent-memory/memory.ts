@@ -12,10 +12,13 @@ import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import type { Clock, ContentChecks, RunScope } from '../contracts/index.ts'
 import { spelled } from '../ledger/key.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
+import { type FoundBy, indexWords } from '../search/index.ts'
 import {
-  addMemoryEntry, type AreaTx, findMemoryEntryOfCall, forgetHiddenValues, holdMemory, isRunMarked, isSaveable, isTryCase, listMemoryEntries, type MemoryEntryRow, type MemoryOwner, restsOnPerson, sha256, type Store,
+  addMemoryEntry, addMemoryWords, type AreaTx, findMemoryEntryOfCall, forgetHiddenValues, holdMemory, isRunMarked, isSaveable, isTryCase, listMemoryEntries, type MemoryEntryRow, type MemoryOwner, noteMemoryUse, releaseOfRun, restsOnPerson, sha256, type Store,
 } from '../store/index.ts'
 import { chosenEntries } from './choose.ts'
+import { type KnownBefore, Proposals, type ProposedAs, type ProposeFacts } from './propose.ts'
+import type { MemorySearch, OnlyWords } from './search.ts'
 
 /** The most that one look gives. */
 export const MOST_RECALLED = 20
@@ -50,6 +53,17 @@ export interface Recalled {
   entries: MemoryEntry[]
   /** How many there are. */
   all: number
+  /** With words, in an area that finds entries by their meaning: how these were found. */
+  how?: HowFound
+}
+
+export interface HowFound {
+  /** How many of the entries, the best ones first. The rest of them are what comes next. */
+  found: Record<FoundBy, number>
+  /** Why only words were compared. Null: the meaning was, too. */
+  without: OnlyWords | null
+  /** Whose vectors were compared, or would have been. */
+  model: string | null
 }
 
 export interface Remember {
@@ -73,9 +87,19 @@ export type Remembered =
 /** What an agent step needs. */
 export interface AgentMemory {
   /** Reads. Without words, the newest entries. */
-  recall(place: MemoryPlace, words: string | null): Promise<Recalled>
+  recall(place: MemoryPlace, words: string | null, signal?: AbortSignal): Promise<Recalled>
   /** The same call writes once, however often it comes. */
   remember(place: MemoryPlace, what: Remember): Promise<Remembered>
+  /** What a model has to know before it proposes something out of the case. */
+  knownBefore(place: MemoryPlace, seen: Pick<Remember, 'observationIds' | 'personalReads'>): Promise<KnownBefore>
+  /** The same call proposes once. */
+  propose(place: MemoryPlace, what: ProposeFacts): Promise<{ memory: string | null; done: ProposedAs[] }>
+}
+
+/** Says whose memory it is. */
+export interface OwnerFinder {
+  ownerOf(tx: AreaTx, place: MemoryPlace, subject: Subject | null): Promise<MemoryOwner>
+  subjectOf(place: MemoryPlace): Promise<Subject | null>
 }
 
 export interface AgentMemoryOptions {
@@ -83,6 +107,10 @@ export interface AgentMemoryOptions {
   clock: Pick<Clock, 'now'>
   content: Pick<ContentChecks, 'check' | 'reveal'>
   keys: RuntimeKeys
+  /** Finds entries by their meaning. Without it, by their words alone. */
+  search?: MemorySearch
+  /** Hears that something new stands in the memory of this area. */
+  onWritten?(areaId: string): void
 }
 
 /** Whom a memory is about. A hidden value has one spelling here, however the case has written it. */
@@ -104,14 +132,16 @@ export function standInsOf(sealer: Sealer, place: readonly string[], { value, is
 
 export const entryOf = ({ number, version, text, at }: MemoryEntryRow): MemoryEntry => ({ number, version, text, at: at.toISOString() })
 
-export class StoredAgentMemory implements AgentMemory {
+export class StoredAgentMemory implements AgentMemory, OwnerFinder {
   private readonly sealer: Sealer
+  private readonly proposals: Proposals
 
   constructor(private readonly options: AgentMemoryOptions) {
     this.sealer = createSealer(options.keys)
+    this.proposals = new Proposals(options, this)
   }
 
-  private async ownerOf(tx: AreaTx, { scope, package: name, agent, about }: MemoryPlace, subject: Subject | null): Promise<MemoryOwner> {
+  async ownerOf(tx: AreaTx, { scope, package: name, agent, about }: MemoryPlace, subject: Subject | null): Promise<MemoryOwner> {
     return {
       package: name,
       agent,
@@ -121,22 +151,36 @@ export class StoredAgentMemory implements AgentMemory {
     }
   }
 
-  private async subjectOf({ scope, about }: MemoryPlace): Promise<Subject | null> {
+  async subjectOf({ scope, about }: MemoryPlace): Promise<Subject | null> {
     if (about === null) return null
     const subject = await trueSubject(this.options.content, { areaId: scope.areaId, caseId: scope.caseId, value: about.value })
     if (subject === null) throw new TypeError(`The field "${about.field}" holds a sign whose value is not known, so nobody can say whose memory it is.`)
     return subject
   }
 
-  async recall(place: MemoryPlace, words: string | null): Promise<Recalled> {
-    const { store, clock } = this.options
+  async recall(place: MemoryPlace, words: string | null, signal?: AbortSignal): Promise<Recalled> {
+    const { store, clock, search } = this.options
+    const { areaId } = place.scope
     const subject = await this.subjectOf(place)
-    const found = await store.inArea(place.scope.areaId, async (tx) => {
+    // a model can take seconds, so it is asked before the memory is held, and not at all for an empty one or for the few entries of a try
+    const asker = words !== null && search?.isOn(areaId) === true ? await store.inArea(areaId, async (tx) => {
+      const owner = await this.ownerOf(tx, place, subject)
+      const memory = owner.tryCase === null ? await holdMemory(tx, owner, null) : null
+      if (memory === null || (await listMemoryEntries(tx, memory.id, clock.now())).length === 0) return null
+      return { areaId, forRelease: (await releaseOfRun(tx, place.scope.runId)) ?? undefined }
+    }, 'memory.has_some') : null
+    const asked = asker && search && words !== null ? await search.asked(asker, words, signal) : null
+    const found = await store.inArea(areaId, async (tx) => {
       const memory = await holdMemory(tx, await this.ownerOf(tx, place, subject), null)
-      return memory && { id: memory.id, rows: await listMemoryEntries(tx, memory.id, clock.now()) }
+      if (!memory) return null
+      const now = clock.now()
+      const rows = await listMemoryEntries(tx, memory.id, now)
+      const meanings = asked && search ? await search.meaningsIn(tx, memory.id, asked) : null
+      const chosen = chosenEntries(rows, words, MOST_RECALLED, meanings !== null && 'likeness' in meanings ? meanings : null)
+      await noteMemoryUse(tx, memory.id, chosen.map(({ entry }) => entry.number), now)
+      return { memory: memory.id, entries: chosen.map(({ entry }) => entryOf(entry)), all: rows.length, ...(asked && meanings && { how: howFound(chosen, asked, meanings) }) }
     }, 'memory.recall')
-    if (!found) return { memory: null, entries: [], all: 0 }
-    return { memory: found.id, entries: chosenEntries(found.rows, words, MOST_RECALLED).map(entryOf), all: found.rows.length }
+    return found ?? { memory: null, entries: [], all: 0 }
   }
 
   async remember(place: MemoryPlace, { text, replaces, keepMs, requestKey, observationIds, personalReads }: Remember): Promise<Remembered> {
@@ -150,7 +194,7 @@ export class StoredAgentMemory implements AgentMemory {
     if (checked.raisesApproval) return { kind: 'refused', why: 'marked' }
     if (checked.verdict !== 'pass' || checked.value !== text) return { kind: 'refused', why: 'hidden' }
     const subject = await this.subjectOf(place)
-    return store.inArea(areaId, async (tx): Promise<Remembered> => {
+    const done = await store.inArea(areaId, async (tx): Promise<Remembered> => {
       const before = await findMemoryEntryOfCall(tx, runId, requestKey)
       if (before) return { kind: 'kept', memory: before.memoryId, number: before.number, version: before.version }
       if (await isRunMarked(tx, runId)) return { kind: 'refused', why: 'marked' }
@@ -163,14 +207,37 @@ export class StoredAgentMemory implements AgentMemory {
         const same = rows.find((row) => spelled(row.text) === spelled(text))
         if (same) return { kind: 'known', memory: id, number: same.number, version: same.version }
         if (rows.length >= MOST_ENTRIES) return { kind: 'refused', why: 'full' }
-        return { kind: 'kept', memory: id, ...(await addMemoryEntry(tx, id, entry, null)) }
+        return { kind: 'kept', memory: id, ...(await writeEntry(tx, id, entry, null)) }
       }
       const old = rows.find(({ number }) => number === replaces.number)
       if (!old) return { kind: 'refused', why: 'not_there' }
       if (old.version !== replaces.version) return { kind: 'changed', memory: id, now: entryOf(old) }
-      return { kind: 'kept', memory: id, ...(await addMemoryEntry(tx, id, entry, old)) }
+      return { kind: 'kept', memory: id, ...(await writeEntry(tx, id, entry, old)) }
     }, 'memory.remember')
+    if (done.kind === 'kept') this.options.onWritten?.(areaId)
+    return done
   }
+
+  knownBefore(...[place, seen]: Parameters<AgentMemory['knownBefore']>): Promise<KnownBefore> {
+    return this.proposals.knownBefore(place, seen)
+  }
+
+  propose(place: MemoryPlace, what: ProposeFacts): ReturnType<AgentMemory['propose']> {
+    return this.proposals.propose(place, what)
+  }
+}
+
+/** An entry, with the words by which it is found from this moment on. Its vector comes later (`MemoryReader`). */
+export async function writeEntry(tx: AreaTx, memoryId: string, entry: Parameters<typeof addMemoryEntry>[2], after: Parameters<typeof addMemoryEntry>[3]): Promise<{ number: number; version: number }> {
+  const place = await addMemoryEntry(tx, memoryId, entry, after)
+  await addMemoryWords(tx, [{ memory: memoryId, ...place, words: indexWords(entry.text) }])
+  return place
+}
+
+function howFound(chosen: ReadonlyArray<{ by: FoundBy | null }>, asked: Awaited<ReturnType<MemorySearch['asked']>>, meanings: Awaited<ReturnType<MemorySearch['meaningsIn']>>): HowFound {
+  const found = { words: 0, meaning: 0, both: 0 }
+  for (const { by } of chosen) if (by !== null) found[by]++
+  return { found, without: 'without' in meanings ? meanings.without : null, model: 'model' in asked ? asked.model.name : asked.named }
 }
 
 /** Puts entries into the memory of an area for a test, as runs before would have done it. */
@@ -181,7 +248,7 @@ export async function fillMemory({ store, clock, content, keys }: AgentMemoryOpt
     const subjects = about === null ? [''] : subjectsOf(sealer, areaId, about.field, await subjectOutside({ store, content }, areaId, about.value))
     await store.inArea(areaId, async (tx) => {
       const { id } = (await holdMemory(tx, { package: name, agent, field: about?.field ?? null, subjects, tryCase: null }, newMemoryId()))!
-      await addMemoryEntry(tx, id, { text, by: { person: 'test', reason: 'It stands in the test.' }, at, until: new Date(at.getTime() + keepMs) }, null)
+      await writeEntry(tx, id, { text, by: { person: 'test', reason: 'It stands in the test.' }, at, until: new Date(at.getTime() + keepMs) }, null)
     }, 'memory.fill')
   }
 }
@@ -208,4 +275,4 @@ export async function subjectOutside({ store, content }: Pick<AgentMemoryOptions
   }
 }
 
-const newMemoryId = (): string => `memory-${Bun.randomUUIDv7()}`
+export const newMemoryId = (): string => `memory-${Bun.randomUUIDv7()}`

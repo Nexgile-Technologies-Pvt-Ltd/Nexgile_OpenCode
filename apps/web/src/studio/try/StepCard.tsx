@@ -1,11 +1,12 @@
 /** One step of a try (STU-10): what it got and gave, which rule decided, what was looked up and done, what it cost, and whom it asks. */
-import { memo, useId, useState } from 'react'
+import { memo, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { Brain, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, Hourglass, LoaderCircle, Redo2, type LucideIcon } from 'lucide-react'
+import { Brain, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, Hourglass, LoaderCircle, Pin, Redo2, type LucideIcon } from 'lucide-react'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { STEP_KINDS, type ObjectData, type StepKind } from '@nexgile/agent-spec/schema'
-import type { TryMemory, TryStep, TryTool } from '@nexgile/agent-spec/studio-link'
+import type { TryMemory, TryProposed, TryStep, TryTool } from '@nexgile/agent-spec/studio-link'
+import type { StudioTryStart } from '@nexgile/platform-client'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import { iconOf } from '@nexgile/agent-picture/page'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -23,12 +24,14 @@ import { CodeRuns } from './CodeRuns'
 import { draftOf, isKeptInput, isToKeep, readInput, type FilesHere, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
 import { Refused, Shown } from './parts'
+import { Answers, hasScores, ScoredOutput, scoreLine } from './Scores'
 import { fieldsOfStep, isOfInterest, needsSomebody, tookMs, wordsOfRule, wordsOfTool, type StepName } from './steps'
 import type { SaidToTry } from './try-store'
+import { PinHere } from './Pins'
 import { useSaying, type Say } from './use-saying'
-import { lineOf, memoryWhy, modelWords, STEP_STATES, stepTitle, TOOL_STATES, tookWords } from './words'
+import { lineOf, memoryWhy, modelWords, proposedWhy, ranWords, STEP_STATES, stepTitle, TOOL_STATES, tookWords } from './words'
 
-const ICONS: Readonly<Record<TryStep['state'], LucideIcon>> = { running: LoaderCircle, waiting: Hourglass, done: CircleCheck, failed: CircleAlert, skipped: CircleSlash, canceled: CircleSlash, taken_over: Redo2 }
+const ICONS: Readonly<Record<TryStep['state'], LucideIcon>> = { running: LoaderCircle, waiting: Hourglass, done: CircleCheck, failed: CircleAlert, skipped: CircleSlash, canceled: CircleSlash, taken_over: Redo2, pinned: Pin }
 
 export interface StepCardProps {
   tryId: string
@@ -41,8 +44,20 @@ export interface StepCardProps {
   onSay: Say | null
   /** Starts another try at this step. Null where nobody can. */
   againHref: string | null
+  /** What was tried. Null while the try runs: then nothing of it can be pinned. */
+  start: StudioTryStart | null
   onMove(): void
 }
+
+/** How a tool and a look into the memory are shown: as a box on the page of a case, and as a quiet line below an answer. */
+export interface Look { all: string; head: string }
+const BOX: Look = { all: 'rounded-md bg-sunken px-2 py-1.5', head: SUMMARY }
+export const QUIET: Look = {
+  all: 'group min-w-0',
+  head: `flex w-fit max-w-full min-h-6 cursor-pointer list-none items-center gap-1 rounded-sm text-label-sm text-secondary hover:text-foreground [&::-webkit-details-marker]:hidden ${FOCUS}`,
+}
+/** What opens a quiet line. A box has its own sign, behind its words. */
+export const Opens = ({ look }: { look: Look }) => (look === QUIET ? <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 group-open:rotate-90 rtl:rotate-180 rtl:group-open:rotate-90" /> : null)
 
 const kindWord = (t: TFunction, kind: string): string => ((STEP_KINDS as readonly string[]).includes(kind) ? t(KIND_WORDS[kind as StepKind]) : kind)
 
@@ -51,10 +66,12 @@ function lineOfStep(t: TFunction, { step, name, model }: Pick<StepCardProps, 'st
   if (step.problem) return step.problem.message
   const rule = step.kind === 'rule' ? step.rules.at(-1) : undefined
   if (rule) return lineOf(t, rule.output, wordsOfRule(model, rule.rule).output)
+  const scored = step.state === 'skipped' ? null : scoreLine(t, step, name.step)
+  if (scored !== null) return scored
   return step.output && step.state !== 'skipped' ? lineOf(t, 'value' in step.output ? { value: withNames(step.output.value, step.files) } : step.output, fieldsOfStep(model, name).output) : null
 }
 
-export const StepCard = memo(function StepCard({ tryId, step, name, model, now, said, onSay, againHref, onMove }: StepCardProps) {
+export const StepCard = memo(function StepCard({ tryId, step, name, model, now, said, onSay, againHref, start, onMove }: StepCardProps) {
   const { t } = useTranslation()
   const id = useId()
   /** Null: the person has not said, and the page opens what is of interest. */
@@ -87,13 +104,13 @@ export const StepCard = memo(function StepCard({ tryId, step, name, model, now, 
             </span>
           </button>
         </h3>
-        {isShown && <Details {...{ tryId, step, name, model, said, onSay, againHref, onMove, id }} />}
+        {isShown && <Details {...{ tryId, step, name, model, said, onSay, againHref, start, onMove, id }} />}
       </div>
     </li>
   )
 })
 
-function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id }: Omit<StepCardProps, 'now'> & { id: string }) {
+function Details({ tryId, step, name, model, said, onSay, againHref, start, onMove, id }: Omit<StepCardProps, 'now'> & { id: string }) {
   const { t } = useTranslation()
   const fields = fieldsOfStep(model, name)
   const isOne = step.kind === 'read' || step.kind === 'action'
@@ -103,10 +120,12 @@ function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id 
   // an approval says what the action would get
   const isInputInAsk = step.kind === 'action' && step.asks.some(({ about }) => about.kind === 'approval')
   const memory = step.memory ?? []
-  const nothing = !step.problem && step.input === null && step.output === null && step.tools.length + step.models.length + step.rules.length + step.asks.length + memory.length === 0 && step.waits === null
+  const answers = step.answers ?? []
+  const nothing = !step.problem && step.input === null && step.output === null && step.tools.length + step.models.length + step.rules.length + step.asks.length + memory.length + answers.length === 0 && !step.proposed && step.waits === null
   return (
     <div id={id} className="flex min-w-0 flex-col gap-3 border-t border-border p-3" data-step-details="">
       {step.state === 'taken_over' && <p className="text-secondary">{t('studio.try.step.takenOverAbout')}</p>}
+      {step.state === 'pinned' && <p className="text-secondary" data-step-pinned="">{t('studio.try.step.pinnedAbout')}</p>}
       {step.problem && <p dir="auto" className="text-destructive wrap-anywhere" data-step-problem={step.problem.code}>{step.problem.message}</p>}
       {open.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={onSay} />)}
       {step.waits && <Wait unsent={`try.event.${tryId}.${step.key}`} step={step} waits={step.waits} said={said} onSay={onSay} />}
@@ -122,7 +141,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id 
       })}
       {tools.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col gap-1.5" aria-label={t('studio.try.step.tools')}>
-          {tools.map((tool) => <Tool key={tool.key} tool={tool} model={model} files={step.files} />)}
+          {tools.map((tool) => <Tool key={tool.key} tool={tool} model={model} files={step.files} pin={start && <PinHere tryId={tryId} start={start} step={step} tool={tool} model={model} />} />)}
         </ul>
       )}
       {memory.length > 0 && (
@@ -135,30 +154,41 @@ function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id 
       )}
       {step.models.length > 0 && <p className="text-secondary" data-step-models={step.models.length}>{modelWords(t, step.models)}{step.models.some(({ failure }) => failure !== null) && ` ${t('studio.try.step.modelFailures', { count: step.models.filter(({ failure }) => failure !== null).length })}`}</p>}
       <CodeRuns runs={step.code ?? []} />
-      <Shown label={t('studio.try.step.output')} value={step.output} fields={fields.output} name="output" files={step.files} />
+      <Answers answers={answers} fields={fields.output} />
+      {hasScores(step)
+        ? <ScoredOutput step={step} inPackage={name.step} fields={fields.output} />
+        : <Shown label={t('studio.try.step.output')} value={step.output} fields={fields.output} name="output" files={step.files} />}
+      {step.proposed && <Proposed found={step.proposed} />}
       {over.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={null} />)}
       {step.leftOut > 0 && <p className="text-secondary" data-left-out={step.leftOut}>{t('studio.try.step.leftOut', { count: step.leftOut })}</p>}
       {nothing && <p className="text-secondary">{t('studio.try.step.nothing')}</p>}
+      {start && <PinHere tryId={tryId} start={start} step={step} model={model} />}
       {againHref && <p><ShellLink href={againHref} onClick={onMove} className={LINK} data-again-from={step.key}>{t('studio.try.step.againFrom')}</ShellLink></p>}
     </div>
   )
 }
 
-function Tool({ tool, model, files }: { tool: TryTool; model: PackageModel; files: TryStep['files'] }) {
+export function Tool({ tool, model, files, pin, look = BOX }: { tool: TryTool; model: PackageModel; files: TryStep['files']; pin?: ReactNode; look?: Look }) {
   const { t } = useTranslation()
   const words = wordsOfTool(model, tool)
   const Icon = iconOf(tool.kind)
   const isBad = tool.state === 'refused' || tool.state === 'failed' || tool.state === 'unknown'
   return (
-    <li className="min-w-0" data-try-tool={tool.id} data-tool-state={tool.state}>
-      <details open={isBad || undefined} className="rounded-md bg-sunken px-2 py-1.5">
-        <summary className={SUMMARY}>
-          <Icon aria-hidden="true" className="me-1 inline size-3.5 text-secondary" /><span dir="auto" className="wrap-anywhere">{words.title}</span> <span className={`text-label-sm font-normal ${isBad ? 'text-destructive' : 'text-secondary'}`}>{t(TOOL_STATES[tool.state])}</span>
+    <li className="min-w-0" data-try-tool={tool.id} data-tool-state={tool.state} data-tool-pinned={tool.pinned && ''}>
+      <details open={isBad || undefined} className={look.all}>
+        <summary className={look.head}>
+          <Opens look={look} />
+          <span className="min-w-0 grow text-start">
+            <Icon aria-hidden="true" className="me-1 inline size-3.5 text-secondary" />
+            <span dir="auto" className="wrap-anywhere">{words.title}</span>
+            <span className={`font-normal ${isBad ? 'text-destructive' : 'text-secondary'}`}> · {tool.pinned ? t('studio.try.tool.pinned') : tool.ms === undefined ? t(TOOL_STATES[tool.state]) : isBad ? `${t(TOOL_STATES[tool.state])} · ${ranWords(t, tool.ms)}` : ranWords(t, tool.ms)}</span>
+          </span>
         </summary>
         <div className="mt-2 flex min-w-0 flex-col gap-2">
           {tool.problem && <p dir="auto" className="text-destructive wrap-anywhere">{tool.problem.message}</p>}
           <Shown label={t('studio.try.step.input')} value={tool.input} fields={words.input} name="tool-input" files={files} />
           <Shown label={t('studio.try.step.output')} value={tool.output} fields={words.output} name="tool-output" files={files} />
+          {pin}
         </div>
       </details>
     </li>
@@ -166,7 +196,7 @@ function Tool({ tool, model, files }: { tool: TryTool; model: PackageModel; file
 }
 
 /** What an agent looked for in its memory, or kept in it. */
-function Memory({ used }: { used: TryMemory }) {
+export function Memory({ used, look = BOX }: { used: TryMemory; look?: Look }) {
   const { t } = useTranslation()
   const isRefused = used.refused !== null && used.refused !== 'known'
   const title = used.does === 'recall'
@@ -174,8 +204,11 @@ function Memory({ used }: { used: TryMemory }) {
     : used.refused === null ? t('studio.try.step.memory.kept') : used.refused === 'known' ? t('studio.try.step.memory.known') : t('studio.try.step.memory.refused')
   return (
     <li className="min-w-0" data-try-memory={used.does} data-memory-refused={used.refused ?? undefined}>
-      <details open={isRefused || undefined} className="rounded-md bg-sunken px-2 py-1.5">
-        <summary className={SUMMARY}><Brain aria-hidden="true" className="me-1 inline size-3.5 text-secondary" /><span className="wrap-anywhere">{title}</span></summary>
+      <details open={isRefused || undefined} className={look.all}>
+        <summary className={look.head}>
+          <Opens look={look} />
+          <span className="min-w-0 grow text-start wrap-anywhere"><Brain aria-hidden="true" className="me-1 inline size-3.5 text-secondary" />{title}</span>
+        </summary>
         <div className="mt-2 flex min-w-0 flex-col gap-2">
           {isRefused && <p className="wrap-anywhere">{memoryWhy(t, used.refused!)}</p>}
           <Shown label={t('studio.try.step.input')} value={used.input} fields={[]} name="memory-input" />
@@ -183,6 +216,26 @@ function Memory({ used }: { used: TryMemory }) {
         </div>
       </details>
     </li>
+  )
+}
+
+/** What a model found in the case that is worth keeping. Real work would ask a person, or keep it. */
+function Proposed({ found: { without, facts } }: { found: TryProposed }) {
+  const { t } = useTranslation()
+  if (facts.length === 0) return <p className="text-secondary wrap-anywhere" data-try-proposed="0">{without === null ? t('studio.try.step.proposed.nothing') : t('studio.try.step.proposed.without', { why: proposedWhy(t, without) })}</p>
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5" data-try-proposed={facts.length}>
+      <ul role="list" className="flex min-w-0 flex-col gap-1.5" aria-label={t('studio.try.step.proposed.label')}>
+        {facts.map(({ kind, text, sentence, as, why }, index) => (
+          <li key={index} className="flex min-w-0 flex-col gap-0.5 rounded-md bg-sunken px-2 py-1.5" data-proposed-as={as} data-proposed-why={why ?? undefined}>
+            <p dir="auto" className="wrap-anywhere"><Brain aria-hidden="true" className="me-1 inline size-3.5 text-secondary" />{as === 'left_out' ? t('studio.try.step.proposed.leftOut', { text }) : t('studio.try.step.proposed.fact', { text })}</p>
+            {why !== null && <p className="wrap-anywhere">{proposedWhy(t, why)}</p>}
+            {sentence !== '' && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t(why === 'no_sentence' ? 'studio.try.step.proposed.quote' : 'studio.try.step.proposed.sentence', { kind, sentence })}</p>}
+          </li>
+        ))}
+      </ul>
+      <p className="text-label-sm text-secondary">{t('studio.try.step.proposed.ofTry')}</p>
+    </div>
   )
 }
 

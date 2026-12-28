@@ -12,7 +12,7 @@ export class MemoryBook implements TalkBook {
   async begin(_area: string, talk: NewTalk): Promise<{ talk: Talk; isNew: boolean }> {
     const there = this.talks.find((one) => one.work === talk.work)
     if (there) return { talk: structuredClone(there), isNew: false }
-    const row = { ...talk, state: 'sending' as const, turn: 1, taskId: null, contextId: null, isGivenUp: false }
+    const row = { ...talk, state: 'sending' as const, turn: 1, taskId: null, contextId: null, question: null, isGivenUp: false }
     this.talks.push(row)
     return { talk: structuredClone(row), isNew: true }
   }
@@ -23,9 +23,9 @@ export class MemoryBook implements TalkBook {
     Object.assign(row, { state: 'sending', turn: row.turn + 1, work, messageId })
     return structuredClone(row)
   }
-  async became(_area: string, { id, turn }: Pick<Talk, 'id' | 'turn'>, { state, taskId, contextId }: Parameters<TalkBook['became']>[2]): Promise<void> {
+  async became(_area: string, { id, turn }: Pick<Talk, 'id' | 'turn'>, { state, taskId, contextId, question }: Parameters<TalkBook['became']>[2]): Promise<void> {
     const row = this.talks.find((one) => one.id === id && one.turn === turn)
-    if (row) Object.assign(row, { state, taskId, contextId })
+    if (row) Object.assign(row, { state, taskId, contextId, ...(question && { question }) })
   }
   async forget(_area: string, id: string): Promise<void> {
     const at = this.talks.findIndex((one) => one.id === id)

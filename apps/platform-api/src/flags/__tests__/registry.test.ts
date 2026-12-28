@@ -25,12 +25,13 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and cloud.git_relay (RPO-9, off until its steps outside are done) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.new_screens (UIK-1, off until every new screen is there) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic)', () => {
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and cloud.git_relay (RPO-9, off until its steps outside are done) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.new_screens (UIK-1, off until every new screen is there) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       ['cloud.git_relay', false, '2027-06-20'],
       ['specs.knowledge_mail', false, '2027-06-20'],
       ['specs.knowledge_threads', false, '2027-06-20'],
+      ['specs.arriving_meetings', false, '2027-06-25'],
       ['specs.hosted_model', false, '2027-06-17'],
       ['specs.knowledge_relay', false, '2027-06-20'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
@@ -680,6 +681,7 @@ describe('the registry', () => {
       'specs.ruleSamples.next': 'specs.rule_samples',
       'specs.ruleSamples.grade': 'specs.rule_samples',
       'specs.ruleSamples.rules': 'specs.rule_samples',
+      'specs.oldSystemFiles.publish': 'specs.old_system_files',
       'specs.wordChanges.look': 'specs.word_changes',
       'specs.wordChanges.create': 'specs.word_changes',
       'specs.wordChanges.make': 'specs.word_changes',
@@ -730,14 +732,13 @@ describe('the registry', () => {
       'specs.testData.keep': 'specs.test_data',
       'specs.testData.update': 'specs.test_data',
       'specs.testData.setOfCase': 'specs.test_data',
-      'specs.summaries.right': 'specs.summaries',
-      'specs.summaries.later': 'specs.summaries',
       'specs.drawings.create': 'specs.drawings',
       'specs.drawings.update': 'specs.drawings',
       'specs.drawings.addVersion': 'specs.drawings',
       'specs.drawings.keep': 'specs.drawings',
       'specs.drawings.comment': 'specs.drawings',
       'specs.drawings.changeComment': 'specs.drawings',
+      'specs.summaries.confirm': 'specs.one_page_summaries',
       'specs.returnedFiles.read': 'specs.returned_files',
       'specs.returnedFiles.add': 'specs.returned_files',
       // DRD-8: changing what is known of a file's pictures (reading it is not behind it)

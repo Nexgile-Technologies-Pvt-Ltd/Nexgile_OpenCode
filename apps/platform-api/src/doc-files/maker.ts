@@ -5,13 +5,15 @@
  * its memory or time, ends this process and never the service.
  *
  * - `make`: makes `out` from `job.json` (`DocFileJob`) and the files it names, and prints a `DocFileMade`, or `no_font`
- *   for a PDF with letters no font here has;
+ *   for a PDF with letters no font here has, or `not_one_page` for a file of one page with more text than that;
  * - `returned`: reads the uploaded `in`, a Word file that came back with comments, and writes what it says to `out`
  *   (`ReturnedFile`, `word-returned.ts`), or prints why the file is refused;
  * - `pages` (SRC-17): makes a page of Confluence of each document that `job.json` names (`PagesJob`), into files of the
  *   folder that it prints the names of (`PagesMade`);
  * - `edits` (SRC-18): compares the page of Confluence in `published` with the one in `now`, both in storage format, and writes
  *   what somebody changed to `out` (`PageEdits`, `page-edits.ts`);
+ * - `old_system` (OLD-7): writes what an old system does, `data.json`, as Excel and as pages, and the jobs of `make` for its PDF
+ *   (`specs/old-system-files/writer.ts`);
  * - `template`: makes a clean `out` from the uploaded `in` (`word-template.ts`), and prints what it found or why the
  *   file is refused.
  *
@@ -23,11 +25,12 @@ import { acceptedOffset, acceptedTree, documentTree, inlineByPlace, parseSpecMar
 import type { DocFileComment, DocFileDocument, DocFileItem, DocFileJob, DocFileMade, PagesJob, PagesMade } from './content.ts'
 import { DiagramDrawer, type Diagram } from './diagrams.ts'
 import { NoFont } from './fonts.ts'
+import { NotOnePage } from './one-page.ts'
 import { pictureOf, type Picture } from './pictures.ts'
 import { WordRefused, type WordRefusal } from './word-package.ts'
 import type { TemplateFound } from './word-template.ts'
 
-export type MakerOperation = 'make' | 'pages' | 'edits' | 'template' | 'returned'
+export type MakerOperation = 'make' | 'pages' | 'edits' | 'template' | 'returned' | 'old_system'
 
 /** A comment's words where they are once the suggestions' insertions are left out. */
 export function acceptedComments(blocks: readonly TreeBlock[], comments: readonly DocFileComment[]): DocFileComment[] {
@@ -85,7 +88,7 @@ function diagramsOf(blocks: readonly TreeBlock[]): string[] {
   })
 }
 
-async function make(folder: string): Promise<{ ok: DocFileMade } | { refused: 'no_font' }> {
+async function make(folder: string): Promise<{ ok: DocFileMade } | { refused: 'no_font' | 'not_one_page' }> {
   const job = JSON.parse(await Bun.file(join(folder, 'job.json')).text()) as DocFileJob
   const drawer = new DiagramDrawer()
   try {
@@ -101,6 +104,7 @@ async function make(folder: string): Promise<{ ok: DocFileMade } | { refused: 'n
     return { ok: { headings, comments } }
   } catch (err) {
     if (err instanceof NoFont) return { refused: 'no_font' }
+    if (err instanceof NotOnePage) return { refused: 'not_one_page' }
     throw err
   } finally {
     drawer.close()
@@ -164,7 +168,9 @@ async function template(folder: string): Promise<{ ok: TemplateFound } | { refus
   }
 }
 
-const OPERATIONS: Record<MakerOperation, (folder: string) => Promise<{ ok: unknown } | { refused: string }>> = { make, pages, edits, template, returned }
+const old_system = async (folder: string) => (await import('../specs/old-system-files/writer.ts')).writeOldSystem(folder)
+
+const OPERATIONS: Record<MakerOperation, (folder: string) => Promise<{ ok: unknown } | { refused: string }>> = { make, pages, edits, template, returned, old_system }
 
 if (import.meta.main) {
   const [folder, operation] = process.argv.slice(2)

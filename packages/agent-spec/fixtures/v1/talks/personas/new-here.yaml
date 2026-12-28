@@ -1,0 +1,8 @@
+id: new-here
+title: New here, unsure what to ask
+who: It is their second day in the shop. They do not know the words that the others use.
+writes: In German and in English, in long sentences, and with two questions at once.
+knows:
+  - They sit in the shop in the old town.
+never_says:
+  - That they have asked a colleague before, who did not know it either.

@@ -1,40 +1,22 @@
 /**
- * The words of the content checks (docs/agents/content-checks.md): what a Runtime finds in texts, on which way they are, and what it does then. They
- * stand here because Studio writes them too, for a unit of the organisation (ORG-3). The checks themselves are in `packages/agent-runtime/src/content-checks`.
- * The Runtime's own list is in `packages/agent-runtime/src/contracts/content.ts`, which imports nothing; a test there says when the two are not the same.
+ * The words of the content checks (docs/agents/content-checks.md) for whoever shows or writes them: the page of a unit and the content rules in Studio
+ * (ORG-3, SAF-1), and the Console. Nothing here needs a library. The rules as people write them, with their checks, are in `content-rules`. The
+ * Runtime's own list is in `packages/agent-runtime/src/contracts/content.ts`, which imports nothing; a test there says when the two are not the same.
  */
+import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentRule, type ContentShape } from '../content-rules/words.ts'
 
-/**
- * Where a value is on its way.
- *
- * - `input`: what starts a case, and what a person types into an answer
- * - `from_outside`: a document, and what a business system or a tool gave back
- * - `to_model`: everything that is about to go to a model, whatever it was made of
- * - `to_system`: what leaves the Runtime: the input of an action, an answer, an email
- */
-export const CONTENT_PLACES = ['input', 'from_outside', 'to_model', 'to_system'] as const
-export type ContentPlace = (typeof CONTENT_PLACES)[number]
+export {
+  AWAY_RULES, type AwayRule, CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, type ContentRule, type ContentShape, FOUND_RULES, type FoundRule, HARM_ANSWERS, HARM_LEVELS,
+  HARM_RULES, type HarmAnswer, type HarmLevel, type HarmLevels, type HarmRule, LONGEST_OWN, LONGEST_READABLE, MARK_RULES, type MarkRule, ORDER_MARKS, type OrderMark, OUTSIDE_FAILS, type OutsideFails, READABLE_MOST,
+  SHAPES_FOR_PEOPLE, TOPIC_RULES, type TopicRule, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES,
+} from '../content-rules/words.ts'
+export * from './harm-choices.ts'
 
-/** What the Runtime finds by itself, in the order in which it is listed to people: by its shape, its check digits, the words beside it, or by what it means. */
-export const CONTENT_SHAPES = [
-  'card', 'iban', 'us_ssn', 'email', 'phone', 'secret',
-  'name', 'address', 'birth_date', 'user_name',
-  'tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'number_plate', 'bank_code',
-  'ip_address', 'mac_address', 'location',
-] as const
-export type ContentShape = (typeof CONTENT_SHAPES)[number]
-
-/**
- * What is done with a kind in a place, from what lets the most through to what lets the least.
- *
- * - `let_through`: nothing, and it is not counted
- * - `note`: it goes on, and the record says how many there were and where
- * - `hide`: a sign such as `[card 1 kfzqt]` takes its place
- * - `ask`: a person decides; until then the value is hidden
- * - `refuse`: the text does not go on, whatever a person says
- */
-export const CONTENT_RULES = ['let_through', 'note', 'hide', 'ask', 'refuse'] as const
-export type ContentRule = (typeof CONTENT_RULES)[number]
+/** The kinds that are personal data, in the order in which people ask for them. A key or a token is none. */
+export const PERSONAL_SHAPES = [
+  'name', 'address', 'birth_date', 'user_name', 'passport', 'national_id', 'tax_id', 'health_id', 'us_ssn', 'driving_licence', 'number_plate',
+  'card', 'iban', 'bank_code', 'email', 'phone', 'ip_address', 'mac_address', 'location',
+] as const satisfies readonly ContentShape[]
 
 /** What somebody can write on top of the rules of a Runtime. To let something through adds nothing. */
 export const STRICTER_RULES = ['note', 'hide', 'ask', 'refuse'] as const satisfies readonly ContentRule[]

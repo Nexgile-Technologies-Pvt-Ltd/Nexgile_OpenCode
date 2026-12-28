@@ -1,6 +1,6 @@
 /** The actions and starts of a system as a list, and the chosen one in full: its fields, its limits, what a second request does, and an example. */
 import { CatalogueSearch } from '@nexgile/agent-connectors/search'
-import { type ShownExample, type ShownExamples, loadExamples, SUMMARIES } from '@nexgile/agent-connectors/catalogue'
+import { type ShownExample, type ShownExamples, loadExamples, summaryOf } from '@nexgile/agent-connectors/late'
 import { type ActionDescription, type AppDescription, isList, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { type ComponentType, type ReactNode, useMemo, useRef, useState } from 'react'
@@ -18,6 +18,7 @@ import { systemPath } from '../address.ts'
 import { linesOf } from '../fields.ts'
 import { Right } from '../parts.tsx'
 import { askedBefore, isAllowed, type PackageUse } from '../state.ts'
+import { Lacks } from './Lacks.tsx'
 import type { OfSystemProps } from './SystemPage.tsx'
 
 /** With fewer, everybody sees all of them at once. */
@@ -39,7 +40,7 @@ function Listed({ area, app, chosen: connection, uses }: OfSystemProps & { uses:
   const { t, language } = useTexts()
   const { address } = useConsole()
   const [text, setText] = useState('')
-  const search = useMemo(() => new CatalogueSearch(SUMMARIES.filter(({ id }) => id === app.id)), [app.id])
+  const search = useMemo(() => new CatalogueSearch([summaryOf(app)]), [app])
   const found = text.trim() === '' ? null : new Set(search.find(text, { most: Infinity }).map(({ kind, id }) => `${kind}/${id}`))
   const [actions, starts] = [Object.entries(app.actions), Object.entries(app.starts ?? {})]
   const isShown = (kind: string, id: string): boolean => found === null || found.has(`${kind}/${id}`)
@@ -72,7 +73,7 @@ function Listed({ area, app, chosen: connection, uses }: OfSystemProps & { uses:
         {isNothing && <p>{t('connections.actions.find.none')}</p>}
         {shown.length > 0 && (
           <Table
-            title={t('connections.actions')}
+            title={t('connections.actions.title')}
             columns={[...(connection ? [t('connections.actions.allowed')] : []), t('connections.actions.name'), t('connections.actions.changes'), ...(connection ? [t('connections.actions.before')] : []), t('connections.actions.system')]}
             rows={shown.map(([id, one]) => {
               const isHere = !connection || isAllowed(allows!.actions, id)
@@ -203,17 +204,6 @@ function Rights({ app, one, missing }: { app: AppDescription; one: Pick<ActionDe
         </span>
       ))}
     </>
-  )
-}
-
-export function Lacks({ app, connection, lacks }: { app: Pick<AppDescription, 'name'>; connection: string; lacks: NonNullable<NonNullable<OfSystemProps['chosen']>['ready']['lacks']> }) {
-  const { t, language } = useTexts()
-  return (
-    <section aria-label={t('connections.lacks')} className="space-y-3 rounded-lg border border-destructive/40 bg-destructive-tint px-4 py-4 text-label">
-      <h2 className="text-label-lg font-semibold">{t('connections.lacks')}</h2>
-      <p className="break-words">{t('connections.lacks.more', { connection, system: app.name, rights: lacks.rights.map(({ title }) => `“${title[language]}”`).join(', ') })}</p>
-      <CopyText text={lacks.page} name={t('connections.lacks')} label={t('connections.lacks.copy')} copied="connections.lacks.copied" notCopied="connections.lacks.copied.not" />
-    </section>
   )
 }
 

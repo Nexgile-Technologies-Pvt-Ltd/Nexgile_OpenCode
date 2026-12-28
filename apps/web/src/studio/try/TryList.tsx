@@ -40,6 +40,7 @@ export function TryList({ tries, model, hrefOf, onMove }: { tries: Pick<Pages<St
                 <p className="text-label-sm">
                   {group.map(({ id, state, model: role }) => (group.length === 1 ? t(TRY_STATES[state]) : t('studio.tests.value.named', { name: role ?? t('studio.try.models.asPackage'), value: t(TRY_STATES[state]) }))).join(', ')}
                   {cost > 0 && <span className="text-secondary"> {t('studio.try.list.cost', { cost: dollars(cost) })}</span>}
+                  {first.pins > 0 && <span className="text-secondary" data-line-pins={first.pins}> {t('studio.try.pins.beganWith', { count: first.pins })}</span>}
                 </p>
               </li>
             )

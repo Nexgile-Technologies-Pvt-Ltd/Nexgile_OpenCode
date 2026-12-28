@@ -20,7 +20,7 @@ import { Fact, Facts } from './Facts'
 type Numbers = NonNullable<OldSystemStepOf<'check'>['numbers']>
 
 /** What is counted beside the rules that agree, in this order; what is nothing is left out. */
-const FACTS = ['again', 'toAccept', 'person', 'decided', 'left', 'hidden'] as const
+const FACTS = ['again', 'toAccept', 'person', 'decided', 'left', 'hidden', 'noCode'] as const
 const FACT_KEYS = {
   again: 'specs.oldSystem.check.rules.again',
   toAccept: 'specs.oldSystem.check.rules.toAccept',
@@ -28,6 +28,7 @@ const FACT_KEYS = {
   decided: 'specs.oldSystem.check.rules.decided',
   left: 'specs.oldSystem.check.rules.left',
   hidden: 'specs.oldSystem.check.rules.hidden',
+  noCode: 'specs.oldSystem.check.rules.noCode',
 } as const satisfies Record<(typeof FACTS)[number], string>
 
 /** What came of reading each rule beside its code, and the way to those that wait for a person in a run that is not shown here. */
@@ -78,7 +79,7 @@ export function SecondLooks({ numbers, featuresHref, under }: { numbers: Numbers
   )
 }
 
-export function CheckStep({ org, project, client, numbers, seq, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; numbers: OldSystemStepOf<'check'>['numbers']; seq: number; onChanged(): void }) {
+export function CheckStep({ org, project, client, numbers, seq, starting, onStarting, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; numbers: OldSystemStepOf<'check'>['numbers']; seq: number; starting: string | null; onStarting(id: string | null): void; onChanged(): void }) {
   const { session } = useSession()
   const { query, onQuery } = useRunQuery()
   if (!numbers) return null
@@ -88,7 +89,7 @@ export function CheckStep({ org, project, client, numbers, seq, onChanged }: { o
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <CheckedRules rules={rules} shownRun={runId} runHref={(id) => recoveryPath(org.slug, project.key, id)} />
-      {runId && session && <RunView key={runId} org={org} project={project} client={client} runId={runId} userId={session.user.id} seq={seq} query={query} onQuery={onQuery} onChanged={onChanged} />}
+      {runId && session && <RunView key={runId} org={org} project={project} client={client} runId={runId} userId={session.user.id} seq={seq} query={query} isStarting={starting === runId} onStarted={() => onStarting(null)} onQuery={onQuery} onChanged={onChanged} />}
       {looks}
     </div>
   )

@@ -9,6 +9,7 @@ import type { Json } from '../contracts/json.ts'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { ToldFile } from './files.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { ASKING, CARD_COMES_MS, touchCards, wantCards } from './channel-cards.ts'
 import { tellOfRun } from './conversation-events.ts'
 import { runFamily } from './run-family.ts'
 import { FINAL_RUN_STATES, type RunState } from './runs.ts'
@@ -246,14 +247,16 @@ export async function endApproval(tx: AreaTx, id: string, end: { state: 'given' 
   await sql`
     update approvals set state = ${end.state}, ended_at = coalesce(ended_at, ${end.at}), ended_reason = ${end.reason}, next_at = null, signal_due = ${end.state !== 'withdrawn'}
     where area_id = ${tx.area} and id = ${id} and (state = 'open' or (state = 'given' and ${end.state}::text = 'withdrawn'))`
-  await sql`
+  const askedBack = await sql<{ id: string }>`
     update questions set state = 'withdrawn', ended_at = ${end.at}, ended_reason = 'The approval is closed.', next_at = null
-    where area_id = ${tx.area} and about_approval = ${id} and state = 'open'`
+    where area_id = ${tx.area} and about_approval = ${id} and state = 'open' returning id`
+  await touchCards(tx, askedBack.map((row) => row.id))
   await tellOfAsked(tx, 'approval', id)
 }
 
-/** The window hears it that shows the conversation for which somebody was asked. */
+/** The window hears it that shows the conversation for which somebody was asked, and so do the cards of whoever was asked in a chat program. */
 export async function tellOfAsked(tx: AreaTx, kind: InboxKind, id: string): Promise<void> {
+  await touchCards(tx, [id])
   const part = partOf(tx)
   const [found] = await sqlOf(tx)<{ runId: string }>`select run_id as "runId" from ${kind === 'approval' ? part`approvals` : part`questions`} where area_id = ${tx.area} and id = ${id}`
   if (found) await tellOfRun(tx, found.runId)
@@ -307,6 +310,8 @@ export interface QuestionRow extends NewQuestion, OfRun {
   state: QuestionRowState
   answer: Kept | undefined
   answeredBy: { id: string; name: string } | null
+  /** The chat program in which they did, `teams`. Null: in the Console, or nobody has. */
+  answeredIn: string | null
   /** The answer was looked at before it was kept. */
   isLookedAt: boolean
   askedByName: string | null
@@ -386,7 +391,7 @@ async function listQuestionsWhere(tx: AreaTx, by: { id?: string; approvalId?: st
     select q.id, q.run_id as "runId", r.case_id as "caseId", rel.digest as "releaseDigest", q.request_key as "requestKey", q.title,
       q.request::text as "requestJson", q.request_digest as "requestDigest", q.request_size as "requestSize", q.role, q.to_people as "toPeople", q.stand_in_role as "standIn",
       q.about_approval as "aboutApproval", q.asked_by as "askedBy", asker.name as "askedByName", q.state, q.answer::text as "answerJson", q.answer_digest as "answerDigest", q.is_looked_at as "isLookedAt",
-      q.answer_size as "answerSize", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", answerer.name as "answeredByName", q.created_at as "askedAt", q.remind_at as "remindAt",
+      q.answer_size as "answerSize", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", answerer.name as "answeredByName", d.channel as "answeredIn", q.created_at as "askedAt", q.remind_at as "remindAt",
       q.due_at as "deadlineAt", q.remind_stand_in_at as "remindStandInAt", q.ends_at as "endsAt", q.last_step as "lastStep", q.stand_in_asked_at as "standInAskedAt",
       q.ended_at as "endedAt", q.ended_reason as "endedReason", q.signal_due as "signalDue"
     from questions q
@@ -437,6 +442,7 @@ export async function endQuestion(tx: AreaTx, q: Pick<QuestionRow, 'id' | 'runId
     update questions set state = ${end.state}, ended_at = ${end.at}, ended_reason = ${end.reason}, answer = ${answer.json}::text::jsonb, answer_digest = ${answer.digest}, answer_size = ${answer.size}, is_looked_at = ${end.answer !== undefined},
       next_at = null, signal_due = ${end.state !== 'withdrawn' && q.about === null}
     where area_id = ${tx.area} and id = ${q.id} and state = 'open'`
+  await touchCards(tx, [q.id, ...(q.about ? [q.about.approvalId] : [])])
   await tellOfRun(tx, q.runId)
 }
 
@@ -500,6 +506,14 @@ export async function listNamingFile(tx: AreaTx, file: { id: string; caseId: str
   return { approvals: of('approval'), questions: of('question') }
 }
 
+/** The approvals of a case that somebody still has to give and that name one of these files, the oldest first. One whose values lie in the object store names none. */
+export async function listAsksForFiles(tx: AreaTx, { caseId, files }: { caseId: string; files: readonly string[] }): Promise<Array<{ id: string; role: string; file: string }>> {
+  return all(await sqlOf(tx)<{ id: string; role: string; file: string }>`
+    select a.id, a.role, f.id as file from runs r join approvals a on a.area_id = ${tx.area} and a.run_id = r.id and a.state = 'open'
+      cross join lateral jsonb_array_elements_text(${JSON.stringify(files)}::text::jsonb) as f(id)
+    where r.area_id = ${tx.area} and r.case_id = ${caseId} and strpos(a.request::text, f.id) > 0 order by a.created_at, a.id, f.id limit 100`)
+}
+
 /**
  * Who is asked for an approval that shows this file (`listFilesBehind`). `runId`: the run that began with it. `isStandInAsked`: the stand-in too,
  * also when the clockwork is late.
@@ -527,10 +541,13 @@ export interface DecisionRow {
   role: string | null
   ownReason: string | null
   saw: string
+  /** The chat program in which they said it. Null: in the Console, or on the page for somebody outside. */
+  channel: string | null
   at: Date
 }
 
-export interface NewDecision extends Omit<DecisionRow, 'personName'> {
+export interface NewDecision extends Omit<DecisionRow, 'personName' | 'channel'> {
+  channel?: string | null
   approvalId?: string
   questionId?: string
   seenDigest: string
@@ -540,16 +557,16 @@ export interface NewDecision extends Omit<DecisionRow, 'personName'> {
 export async function addDecision(tx: AreaTx, d: NewDecision): Promise<void> {
   const outsideId = outsideIdOf(d.person)
   await sqlOf(tx)`
-    insert into decisions (area_id, id, approval_id, question_id, person_id, outside_id, answer, reason, wanted, role, own_reason, saw, seen_digest, as_stand_in, at)
+    insert into decisions (area_id, id, approval_id, question_id, person_id, outside_id, answer, reason, wanted, role, own_reason, saw, seen_digest, as_stand_in, channel, at)
     values (${tx.area}, ${d.id}, ${d.approvalId ?? null}, ${d.questionId ?? null}, ${outsideId === null ? d.person : OUTSIDE}, ${outsideId}, ${d.answer}, ${d.reason}, ${d.wanted === null ? null : JSON.stringify(d.wanted)}::text::jsonb,
-      ${d.role}, ${d.ownReason}, ${d.saw}, ${d.seenDigest}, ${d.asStandIn}, ${d.at})`
+      ${d.role}, ${d.ownReason}, ${d.saw}, ${d.seenDigest}, ${d.asStandIn}, ${d.channel ?? null}, ${d.at})`
   if (d.approvalId) await tellOfAsked(tx, 'approval', d.approvalId)
 }
 
 /** Everything that was said about an approval, in the order of time. */
 export async function listDecisions(tx: AreaTx, approvalId: string): Promise<DecisionRow[]> {
   return all(await sqlOf(tx)<DecisionRow>`
-    select d.id, coalesce('outside:' || d.outside_id, d.person_id) as person, p.name as "personName", d.answer, d.reason, d.wanted, d.role, d.own_reason as "ownReason", d.saw, d.at
+    select d.id, coalesce('outside:' || d.outside_id, d.person_id) as person, p.name as "personName", d.answer, d.reason, d.wanted, d.role, d.own_reason as "ownReason", d.saw, d.channel, d.at
     from decisions d join people p on p.id = d.person_id where d.area_id = ${tx.area} and d.approval_id = ${approvalId} order by d.at, d.id`)
 }
 
@@ -723,9 +740,10 @@ export async function countInbox(tx: AreaTx, q: Pick<InboxQuestion, 'personId' |
 export type NoticeKind = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else' | 'still_stopped' | 'not_done' | 'changed' | 'no_look'
 /** What an email is about: what waits in the inbox, a stop that still holds, entries of the business map whose source has changed, approved pages that have a new version, a text that can hurt somebody, or a knowledge base whose new version waits. */
 export type NoticeAbout = InboxKind | 'stop' | 'map' | 'page' | 'harm' | 'base'
-export type NoticeResult = 'sent' | 'not_needed' | 'no_address' | 'refused' | 'given_up'
+/** `in_chat`: the person has a card for it in their chat program. */
+export type NoticeResult = 'sent' | 'not_needed' | 'no_address' | 'refused' | 'given_up' | 'in_chat'
 
-/** One notice of a kind for a person and a thing, however often it is asked for. */
+/** One notice of a kind for a person and a thing, however often it is asked for. Whoever is asked in a chat program gets a card there too. */
 export async function addNotices(tx: AreaTx, on: { about: NoticeAbout; id: string }, kind: NoticeKind, people: ReadonlyArray<string>, at: Date): Promise<void> {
   await addManyNotices(tx, [...new Set(people)].map(person => ({ ...on, kind, person })), at)
 }
@@ -744,7 +762,8 @@ export async function addManyNotices(tx: AreaTx, notices: ReadonlyArray<NewNotic
   const sql = sqlOf(tx)
   for (let from = 0; from < notices.length; from += NOTICES_AT_ONCE) {
     const rows = notices.slice(from, from + NOTICES_AT_ONCE).map(({ about, id, kind, person }) => ({ area_id: tx.area, id: Bun.randomUUIDv7(), person_id: person, about, about_id: id, kind, created_at: at, next_at: at }))
-    await sql`insert into notices ${sql(rows)} on conflict (area_id, about_id, person_id, kind) do nothing`
+    const added = await sql<Pick<NoticeRow, 'person' | 'about' | 'kind'> & { id: string }>`insert into notices ${sql(rows)} on conflict (area_id, about_id, person_id, kind) do nothing returning about, about_id as id, person_id as person, kind`
+    await wantCards(tx, added.flatMap(({ about, id, person, kind }) => ((about === 'approval' || about === 'question') && ASKING.includes(kind) ? [{ about, id, person }] : [])), at)
   }
 }
 
@@ -771,17 +790,24 @@ export async function takeNotices(tx: AreaTx, now: Date, quietSince: Date, lease
   // one program after the other, or two would share what waits for a person, and send two emails
   await sql`select pg_advisory_xact_lock(hashtextextended(${`notices:${tx.area}`}, 0))`
   // Who has just got one is asked once. Asked for each notice, thousands that wait would be compared with thousands that were sent
+  const part = partOf(tx)
+  // a card that comes in a moment is no reason for an email
+  const isDue = part`n.area_id = ${tx.area} and n.next_at <= ${now} and not (n.about in ('approval', 'question') and exists (
+    select 1 from channel_cards c join channels h on h.area_id = c.area_id and h.kind = c.kind and h.asks and h.gone_at is null
+      left join channel_messages m on m.area_id = c.area_id and m.key = 'card:' || c.id || ':' || c.round
+    where c.area_id = n.area_id and c.about_id = n.about_id and c.person_id = n.person_id and c.state = 'open' and c.asked_at > ${new Date(now.getTime() - CARD_COMES_MS)}
+      and (c.wanted > c.round or (m.outside_id is null and m.state in ('waits', 'sending')))))`
   const [next] = await sql<{ person: string }>`
-    select person_id as person from notices
-    where area_id = ${tx.area} and next_at <= ${now}
+    select person_id as person from notices n
+    where ${isDue}
       and case when about = 'harm'
         then person_id not in (select s.person_id from notices s where s.area_id = ${tx.area} and s.ended_at > ${quietForHarmSince} and s.result = 'sent')
         else person_id not in (select s.person_id from notices s where s.area_id = ${tx.area} and s.ended_at > ${quietSince} and s.result = 'sent') end
-    order by about = 'harm' desc, next_at, id limit 1`
+    order by about = 'harm' desc, next_at, n.id limit 1`
   if (!next) return null
   const notices = await sql<NoticeRow>`
     update notices set next_at = ${leaseUntil}, tries = tries + 1
-    where area_id = ${tx.area} and id in (select id from notices where area_id = ${tx.area} and person_id = ${next.person} and next_at <= ${now} order by created_at, id limit ${MOST_NOTICES})
+    where area_id = ${tx.area} and id in (select n.id from notices n where n.person_id = ${next.person} and ${isDue} order by n.created_at, n.id limit ${MOST_NOTICES})
     returning id, person_id as person, about, about_id as "aboutId", kind, created_at as "createdAt", tries`
   return { person: next.person, notices: notices.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1)) }
 }

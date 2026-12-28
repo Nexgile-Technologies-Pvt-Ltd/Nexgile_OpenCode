@@ -15,13 +15,16 @@ const ADMINS_ONLY = new Set([
   'studio.signing.setKey', 'studio.signing.update', 'studio.git.connect', 'studio.git.disconnect',
   'studio.runtimes.create', 'studio.runtimes.rename', 'studio.runtimes.delete', 'studio.runtimes.newCode', 'studio.runtimes.takeBack',
   'studio.map.settings', 'studio.map.approve', 'studio.tests.updateSet', 'studio.tests.deleteSet',
+  'studio.contentRules.file', 'studio.contentRules.save', 'studio.contentRules.goBack', 'studio.contentRules.discard', 'studio.contentRules.ask', 'studio.contentRules.withdraw',
+  'studio.contentRules.approve', 'studio.contentRules.refuse', 'studio.contentRules.statement', 'studio.contentRules.sign',
+  'studio.contentRules.addExample', 'studio.contentRules.changeExample', 'studio.contentRules.deleteExample', 'studio.contentRules.begin',
   'studio.store.decide', 'studio.store.withdraw', 'studio.store.bringBack', 'studio.store.delete',
 ])
 /** Reads that a viewer has no use for: only who may change something talks to the assistant. */
-const NOT_FOR_VIEWERS = (id: string) => id.startsWith('studio.assistant.') || id === 'studio.releases.statement'
+const NOT_FOR_VIEWERS = (id: string) => id.startsWith('studio.assistant.') || id === 'studio.releases.statement' || id === 'studio.contentRules.statement' || id === 'studio.contentRules.file'
 
 /** Routes that take a file as it is. */
-const UPLOADS = new Set(['studio.assistant.addDocument', 'studio.documents.read'])
+const UPLOADS = new Set(['studio.assistant.addDocument', 'studio.documents.read', 'studio.contentRules.tryFile'])
 
 const NONE = '01a2b336-7bb1-76a8-b5a0-000000000000'
 const DIGEST = `sha256:${'0'.repeat(64)}`
@@ -66,16 +69,41 @@ const BODIES: Record<string, unknown> = {
   'studio.store.use': { from: { ready: 'offer' }, title: 'Should not be there' },
   'studio.store.decide': { decision: 'approve' },
   'studio.store.take': { base: 1, number: 1 },
+  'studio.contentRules.save': { draft: null, newest: null, rules: { models: { names: ['should-not-be-there'] } } },
+  'studio.contentRules.goBack': { to: 1 },
+  'studio.contentRules.discard': { id: NONE, revision: 1 },
+  'studio.contentRules.ask': { id: NONE, revision: 1, words: 'x' },
+  'studio.contentRules.withdraw': { id: NONE, revision: 1 },
+  'studio.contentRules.approve': { id: NONE, revision: 1, words: 'x' },
+  'studio.contentRules.refuse': { id: NONE, revision: 1, words: 'x' },
+  'studio.contentRules.sign': { id: NONE, keyId: NONE },
+  'studio.contentRules.try': { rules: 'newest', place: 'input', projectId: null, text: 'x' },
+  'studio.contentRules.tryInRuntime': { rules: 'newest', place: 'input', projectId: NONE, runtimeId: NONE, area: 'finance', text: 'x' },
+  'studio.contentRules.addExample': { place: 'input', text: 'Should not be there', then: 'pass', waits: false, hidden: [], note: '' },
+  'studio.contentRules.changeExample': { revision: 1, example: { place: 'input', text: 'Should not be there', then: 'pass', waits: false, hidden: [], note: '' } },
+  'studio.contentRules.runExamples': { rules: 'newest', after: null },
+  'studio.contentRules.begin': { draft: null, newest: null },
+  'studio.classes.add': { cases: [{ of: 'Should not be there' }] },
+  'studio.classes.mark': { class: 'order', was: null },
+  'studio.classes.delete': { cases: [NONE] },
+  'studio.classes.take': { workflow: 'mailbox', step: 'other' },
+  'studio.classes.measure': { of: `sha256:${'0'.repeat(64)}`, runtimeId: NONE, area: 'finance' },
   'studio.judges.create': { file: { title: 'Should not be there', question: 'x', scale: 'yes_no' } },
   'studio.judges.write': { base: 1, file: { title: 'Should not be there', question: 'x', scale: 'yes_no' } },
   'studio.judges.addAnswers': { answers: [{ name: 'Should not be there', text: 'x' }] },
   'studio.judges.mark': { mark: 1, was: null, version: 1 },
   'studio.judges.use': { name: 'tone', on: true, base: 1 },
   'studio.judges.measure': { version: 1, runtimeId: NONE, area: 'finance' },
+  'studio.systems.ask': { do: 'kinds', runtimeId: NONE, area: 'finance', connection: 'crm' },
   'studio.tables.ask': { do: 'list', runtimeId: NONE, area: 'finance', connection: 'warehouse' },
   'studio.texts.create': { title: 'Should not be there', description: 'x', body: 'x' },
   'studio.texts.write': { base: 1, title: 'Should not be there', description: 'x', body: 'x' },
   'studio.texts.take': { textId: NONE, version: 1, base: 1 },
+  'studio.skills.create': { title: 'Should not be there', given: { kind: 'hand', files: [{ path: 'SKILL.md', content: '---\nname: x\ndescription: x\n---\n\nx\n' }] } },
+  'studio.skills.look': { repositoryId: NONE },
+  'studio.skills.write': { base: 1, given: { kind: 'hand', files: [{ path: 'x.md', content: 'x' }] } },
+  'studio.skills.change': { audience: 'everybody' },
+  'studio.skills.decide': { decision: 'approve' },
 }
 const QUERIES: Record<string, string> = {
   'studio.versions.file': '?path=agent-package.yaml',
@@ -83,17 +111,19 @@ const QUERIES: Record<string, string> = {
   'studio.map.history': `?before=${NONE}`,
   'studio.assistant.addDocument': '?name=a.txt',
   'studio.documents.read': '?name=a.txt',
+  'studio.contentRules.tryFile': '?name=a.txt',
   'studio.store.compare': '?from=1&to=1',
+  'studio.skills.file': '?path=SKILL.md',
 }
 
 async function call(route: Route, who: Person, projectId: string, more: Ask = {}, orgId?: string) {
   const org = orgId ?? (await owner()).org(ORG).orgId
   const path = route.path
-    .replace(':orgId', org).replace(':projectId', projectId).replace(':version', '1').replace(':kind', 'rule').replace(':number', '1').replace(':caseId', '0'.repeat(16)).replace(':entryId', route.id.startsWith('studio.store.') ? NONE : 'refund-limit').replace(/:[a-zA-Z]+/g, NONE)
+    .replace(':orgId', org).replace(':projectId', projectId).replace(':version', '1').replace(':kind', 'rule').replace(':number', '1').replace(':caseId', '0'.repeat(16)).replace(':entryId', route.id.startsWith('studio.store.') ? NONE : 'refund-limit').replace(':beginning', 'bank').replace(/:[a-zA-Z]+/g, NONE)
   const isUpload = UPLOADS.has(route.id)
   return who.ask(`${path}${QUERIES[route.id] ?? ''}`, {
     method: route.method,
-    ...(isUpload ? { raw: 'text', headers: { 'content-type': 'text/plain' } } : route.method === 'GET' || route.method === 'DELETE' ? {} : { body: BODIES[route.id] ?? {} }),
+    ...(isUpload ? { raw: 'text', headers: { 'content-type': route.id === 'studio.contentRules.tryFile' ? 'application/octet-stream' : 'text/plain' } } : route.method === 'GET' || route.method === 'DELETE' ? {} : { body: BODIES[route.id] ?? {} }),
     timeoutMs: 20_000,
     ...more,
   })

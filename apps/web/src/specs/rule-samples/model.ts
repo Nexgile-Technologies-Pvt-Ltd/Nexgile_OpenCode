@@ -16,6 +16,7 @@ import {
   type RuleSampleStand,
   type RuleToGrade,
 } from '@nexgile/platform-client'
+import { figurePercents } from '@nexgile/spec-model/rule-samples'
 import { ruleWords } from '@nexgile/spec-model/rule-values'
 import { formatNumber, formatPercent } from '../../format'
 import { codeOf, reasonOf } from '../../shell/errors'
@@ -76,19 +77,15 @@ export function effectKey({ answer, effect }: { answer: RuleGrade; effect: Grade
 
 // ---- shares ----
 
-/** In whole percent. One that is not all is never said to be all, and one that is something never nothing. */
-export const wholePercent = (share: number): number => (share <= 0 ? 0 : share >= 1 ? 100 : Math.min(99, Math.max(1, Math.round(share * 100))))
-
 export interface FigureWords {
   share: string
   from: string
   to: string
 }
-/** The range is rounded outwards: it never says more than is known. */
-export function figureWords({ share, from, to }: RuleSampleFigure, locale?: string): FigureWords {
+export function figureWords(figure: RuleSampleFigure, locale?: string): FigureWords {
   const at = (percent: number) => formatPercent(percent, locale ? { locale } : {})
-  // what a computer calls 0.9400000000000001 is 94 %
-  return { share: at(wholePercent(share)), from: at(Math.floor(from * 100 + 1e-6)), to: at(Math.ceil(to * 100 - 1e-6)) }
+  const { share, from, to } = figurePercents(figure)
+  return { share: at(share), from: at(from), to: at(to) }
 }
 /** Every rule was graded: there is no doubt left. */
 export const isCertain = ({ from, to }: RuleSampleFigure): boolean => to - from < 1e-9
@@ -109,7 +106,10 @@ export function sureWords(s: Pick<RuleSample, 'state' | 'goal' | 'graded' | 'siz
   if (s.state === 'enough') out.push({ key: 'specs.ruleSamples.sure.enough' })
   if (s.state === 'all') out.push({ key: 'specs.ruleSamples.sure.all' })
   if (s.state === 'ended') out.push({ key: 'specs.ruleSamples.sure.ended', values: { count: s.graded, number: formatNumber(s.graded, locale ? { locale } : {}) } })
-  if (s.stand !== null && s.figure !== null && s.state !== 'open') out.push({ key: STAND_KEYS[s.stand], values: { goal, to: figureWords(s.figure, locale).to } })
+  const count = (n: number) => formatNumber(n, locale ? { locale } : {})
+  // 29 of 30 are 97 % and miss a goal of 97 %: the rules themselves say it
+  if (s.stand === 'missed' && s.state === 'all' && isCertain(s.figure!)) out.push({ key: 'specs.ruleSamples.sure.missedAll', values: { goal, right: count(Math.round(s.figure!.share * s.graded)), all: count(s.graded) } })
+  else if (s.stand !== null && s.figure !== null && s.state !== 'open') out.push({ key: STAND_KEYS[s.stand], values: { goal, to: figureWords(s.figure, locale).to } })
   if (s.state === 'open') {
     out.push({ key: 'specs.ruleSamples.sure.goal', values: { goal } })
     if (s.more > 0) out.push({ key: s.moreOfMoney ? 'specs.ruleSamples.sure.moreOfMoney' : 'specs.ruleSamples.sure.more', values: { count: s.more, number } })

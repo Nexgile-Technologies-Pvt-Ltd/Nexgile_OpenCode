@@ -3,7 +3,7 @@
  * parts as in the pictures of the task, who sees what, what each end says, and what a screen reader is told.
  */
 import { describe, expect, test } from 'bun:test'
-import type { CloudRun, CloudRunStepModel, SpecsAction } from '@nexgile/platform-client'
+import type { CloudRun, CloudRunStepModel, SpecsAction, WorkItemDetail } from '@nexgile/platform-client'
 import { ALLOWED, en, project, render, textOf } from '../../../__tests__/fixtures'
 import type { SpecsClient } from '../../../hooks/useSpecsProject'
 import { ME, OTHER, workItem } from '../../__tests__/fixtures'
@@ -20,13 +20,13 @@ const client = { call: () => { throw new Error('not here') } } as unknown as Spe
 const box = (runs: CloudRun | readonly CloudRun[], more: Partial<CloudRunBoxProps> = {}) =>
   render(<CloudRunBox orgId="o" client={client} onRetry={noop} orgSlug="acme-dev" projectKey="SHOP" itemKey="SHOP-2" runs={Array.isArray(runs) ? runs : [runs as CloudRun]} me={ME} allowed={ALLOWED.editor} pullRequest={null} now={NOW} onStop={noop} {...more} />)
 
-const page = (run: CloudRun, more: { me?: string; allowed?: readonly SpecsAction[]; links?: unknown[]; isStopping?: boolean } = {}) =>
+const page = (run: CloudRun, more: { me?: string; allowed?: readonly SpecsAction[]; links?: unknown[]; isStopping?: boolean; status?: WorkItemDetail['status'] } = {}) =>
   render(
     <RunOnPage
       org={{ orgId: 'o', slug: 'acme-dev', name: 'Acme' } as never}
       project={{ ...project(), key: 'SHOP', allowed: [...(more.allowed ?? ALLOWED.editor)] }}
       itemKey="SHOP-2"
-      item={workItem({ key: 'SHOP-2', title: 'Keep the basket for thirty days', ...(more.links ? { links: more.links as never } : {}) })}
+      item={workItem({ key: 'SHOP-2', title: 'Keep the basket for thirty days', ...(more.links ? { links: more.links as never } : {}), ...(more.status ? { status: more.status } : {}) })}
       run={run}
       now={NOW}
       client={client}
@@ -80,6 +80,25 @@ describe('the box in the item', () => {
     expect(asks).toContain('data-run-open-thread')
     // whose workspace it is not reads the state, without a link that would not open
     expect(box(cloudRun({ status: 'needs_you', mayOpen: false }))).not.toContain('data-run-open-thread')
+  })
+  test('a run whose AI model did not answer says so with the words of the provider, and not that it works', () => {
+    const waiting = cloudRun({ errorCode: 'ai_limit', errorMessage: 'Too many requests. Try again in an hour.' })
+    for (const shown of [box(waiting), page(waiting)]) {
+      expect(shown).toContain('data-run-tries-again="ai_limit"')
+      expect(text(shown)).toContain(en('specs.cloudRun.waits.aiLimit'))
+      expect(text(shown)).toContain('Too many requests. Try again in an hour.')
+      expect(shown).not.toContain('data-run-now')
+      expect(shown).not.toContain('data-run-end')
+    }
+    expect(text(box(cloudRun({ errorCode: 'ai_failed', errorMessage: null })))).toContain(en('specs.cloudRun.waits.aiFailed'))
+    // it goes on: the words are gone, and what it does now stands there again
+    for (const shown of [box(cloudRun()), page(cloudRun())]) {
+      expect(shown).not.toContain('data-run-tries-again')
+      expect(shown).toContain('data-run-now')
+    }
+    // the code of a run that ended, or one that nobody knows, is no such wait
+    expect(box(cloudRun({ status: 'failed', errorCode: 'ai_limit' }))).not.toContain('data-run-tries-again')
+    expect(box(cloudRun({ errorCode: 'a_code_of_next_year' }))).not.toContain('data-run-tries-again')
   })
   test('each end says what happened', () => {
     expect(text(box(finishedRun()))).toContain('Cowork built this')
@@ -158,6 +177,15 @@ describe('the page of a run', () => {
     expect(text(viewer)).not.toContain('$')
     expect(text(viewer)).toContain('Readers: Recommended model Builder: Strong model')
   })
+  test('a model without a price: the page and the box say that the cost is not known, never "$0 of $5"', () => {
+    for (const html of [page(finishedRun({ spentUsd: 0 })), box(finishedRun({ spentUsd: 0 }))]) {
+      expect(text(html)).toContain('cost not known')
+      expect(text(html)).not.toContain('$0 of')
+    }
+    expect(page(finishedRun({ spentUsd: 0 }))).toContain('data-run-cost="unknown"')
+    expect(text(page(finishedRun({ spentUsd: 0 })))).toContain('Not known: nobody entered a price for this model, so the limit does not stop the run.')
+    expect(page(finishedRun())).toContain('data-run-cost=""')
+  })
   test('CWK-7: a model that is gone is said once for the run, before a step ran and after; a run that names none is as it was', () => {
     const replacedModels = [{ model: 'gpt-5.5', insteadOf: 'gpt-5.5-pro' }]
     const html = page(cloudRun({ replacedModels }))
@@ -218,6 +246,26 @@ describe('the page of a run', () => {
   })
   test('the address of a pull request that has no number still opens it', () => {
     expect(text(page(finishedRun({ prUrl: 'https://git.example.test/a/b/changes/9' })))).toContain('Read the pull request')
+  })
+})
+
+describe('Try again on the page of a run', () => {
+  const ofItem = (status: WorkItemDetail['status'], run: Partial<CloudRun>, allowed: readonly SpecsAction[] = ALLOWED.editor) => page(cloudRun(run), { allowed, status })
+  test('leads to the dialog of the item, for a run that did not get to its end', () => {
+    for (const status of ['failed', 'stopped', 'refused'] as const) {
+      const shown = ofItem('ready', { status, errorCode: 'internal' })
+      expect(shown).toContain('data-run-try-again')
+      expect(shown).toContain('href="/o/acme-dev/specs/SHOP/items/SHOP-2?runInCloud=1"')
+    }
+  })
+  test('is not there while it works, after it built the item, and for who only reads', () => {
+    for (const status of ['queued', 'starting', 'running', 'needs_you', 'finished'] as const) expect([status, ofItem('ready', { status }).includes('data-run-try-again')]).toEqual([status, false])
+    expect(ofItem('ready', { status: 'failed' }, ALLOWED.viewer)).not.toContain('data-run-try-again')
+  })
+  test('is not there when nothing is left to do, nor for the run of a whole story', () => {
+    for (const status of ['done', 'canceled', 'in_review'] as const) expect([status, ofItem(status, { status: 'failed' }).includes('data-run-try-again')]).toEqual([status, false])
+    expect(ofItem('in_progress', { status: 'failed' })).toContain('data-run-try-again')
+    expect(ofItem('ready', { status: 'failed', itemKeys: ['SHOP-2', 'SHOP-3'] })).not.toContain('data-run-try-again')
   })
 })
 

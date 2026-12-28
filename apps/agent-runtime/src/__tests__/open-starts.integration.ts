@@ -213,6 +213,23 @@ describe('the runs', () => {
     expect(JSON.stringify(body)).not.toContain(emil.id)
   })
 
+  test('"own=cases" gives everybody the cases in their own name, also an operator, and no run that another one has started', async () => {
+    const tour = await done(anna, 'R-anna', { trigger: 'desk' })
+    for (const query of ['?own=cases', '?own=cases&search=R-', '?own=cases&search=R-&state=done']) {
+      expect([query, (await cases(emil, query)).filter((key) => key.startsWith('R-')).sort()]).toEqual([query, ['R-emil', 'R-trip']])
+      expect([query, (await cases(emma, query)).filter((key) => key.startsWith('R-'))]).toEqual([query, ['R-emma']])
+      expect([query, (await cases(anna, query)).filter((key) => key.startsWith('R-'))]).toEqual([query, ['R-anna']])
+      // whoever looks after the area has none of their own, and their own list is not the one of the area
+      expect([query, (await cases(olga, query)).filter((key) => key.startsWith('R-'))]).toEqual([query, []])
+    }
+    expect(await cases(anna, `?own=cases&search=${ofEmma}`)).toEqual([])
+    expect(await cases(anna, `?own=cases&search=${tour}`)).toEqual(['R-anna'])
+    // a key is nobody, so nothing is in its name
+    expect((await get(await addKey(program, 'finance', 'operator'), '/runs?own=cases')).body.runs).toEqual([])
+    expect((await get(emma, '/runs?own=all')).status).toBe(400)
+    expect((await get(emma, '/runs?own=')).status).toBe(400)
+  })
+
   test('page by page, no run of others makes a page short or says that there is more', async () => {
     const ella = await addPerson(program, 'Ella', { finance: ['employee'] })
     for (const n of [1, 2, 3]) {

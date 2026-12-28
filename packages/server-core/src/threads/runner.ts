@@ -3697,7 +3697,8 @@ export class ThreadRunner {
     // THR-24: a failed request is tried again by itself (a provider limit waits for its reset). A refused turn is not:
     // it would be refused again until the person changes something.
     if (evt.reason === 'error' && !evt.refused && this.host.retries !== false && !stoppedByPerson && !live.report && !thread.resolvedAt) {
-      const retry = nextRetry(thread.retry, evt.finalText, Date.now(), this.host.retryDelays)
+      // What the provider said is the turn's error row; the last words of the agent say nothing of a limit
+      const retry = nextRetry(thread.retry, evt.errorText || evt.finalText, Date.now(), this.host.retryDelays)
       if (retry) {
         this.waitToRetry(live.workspaceId, project, thread.id, evt.sessionId, retry)
         return

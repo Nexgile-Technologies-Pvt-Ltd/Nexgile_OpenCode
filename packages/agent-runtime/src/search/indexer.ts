@@ -11,6 +11,7 @@ import {
   addShelfModel, addVectors, copyVectors, deleteOldVectors, endSearchWork, giveUpSearchWork, holdSearchWork, letGoSearchWork, listShelfModels, listShelfStates, listShelves, partsWithoutVector, type SearchWork, setModelUses, settleTroubles, type ShelfState, type Store, takeSearchWork, takeShelf,
 } from '../store/index.ts'
 import type { VectorModels } from './models.ts'
+import { passageVectors } from './passages.ts'
 import { type ShelvedDocument, Shelves } from './shelves.ts'
 import { type VectorModel, VectorProblem } from './vectors.ts'
 
@@ -52,8 +53,12 @@ export interface SearchIndexerParts {
   /** Whether PostgreSQL finds the nearest vectors itself. */
   hasPgvector(areaId: string): Promise<boolean>
   log: SearchLog
+  /** Areas without documents to search: nothing is read for them here, and only whether their model answers again is asked. Without it, all have some. */
+  hasDocuments?(areaId: string): boolean
   /** Hears what a vendor counted. */
   onTokens?(areaId: string, model: string, tokens: number): void
+  /** The model of this area answers again. */
+  onAnswers?(areaId: string): void
 }
 
 export interface SearchLog {
@@ -94,6 +99,15 @@ export class SearchIndexer {
     this.bell.resolve()
   }
 
+  /** Whether the model of this area did not answer, and nobody should ask it for more than a question until it does. */
+  isPaused(areaId: string): boolean {
+    return this.paused.has(areaId)
+  }
+
+  private hasDocuments(areaId: string): boolean {
+    return this.parts.hasDocuments?.(areaId) ?? true
+  }
+
   /** Goes on until the signal ends it, and gives back what it held. */
   async run(signal: AbortSignal): Promise<void> {
     const { areas, clock, store } = this.parts
@@ -128,6 +142,7 @@ export class SearchIndexer {
 
   /** The shelves that there have to be, and the model with which each of them is read. */
   private async look(areaId: string, signal: AbortSignal): Promise<void> {
+    if (!this.hasDocuments(areaId)) return this.tell(areaId)
     const { store, clock, models, releases, log } = this.parts
     const wanted = await releases(areaId)
     const there = await store.inArea(areaId, (tx) => listShelves(tx, 'release'), 'search.shelves')
@@ -151,7 +166,7 @@ export class SearchIndexer {
   private async work(areaId: string, signal: AbortSignal): Promise<void> {
     await this.readAll(areaId, signal)
     if (signal.aborted) return
-    await this.clean(areaId)
+    if (this.hasDocuments(areaId)) await this.clean(areaId)
     await this.tell(areaId)
   }
 
@@ -187,7 +202,7 @@ export class SearchIndexer {
     }
     // several documents at once, because most of them have few parts. What ends one of them ends all, and nobody goes on behind the back of the next round
     const ends = await Promise.allSettled(
-      Array.from({ length: Math.max(2, model.sideBySide) }, () =>
+      Array.from({ length: this.hasDocuments(areaId) ? Math.max(2, model.sideBySide) : 0 }, () =>
         next().catch((err: unknown) => {
           over.abort()
           throw err
@@ -199,7 +214,7 @@ export class SearchIndexer {
     const problem = problems.find((one) => one instanceof VectorProblem)
     if (!problem) {
       if (problems.length > 0) throw problems[0]
-      this.paused.delete(areaId)
+      if (this.paused.delete(areaId)) this.parts.onAnswers?.(areaId)
       return
     }
     this.wait(areaId, model, problem)
@@ -269,37 +284,9 @@ export class SearchIndexer {
 
   /** `refused`: parts that the model does not take, however often it is asked. They are found by their words. */
   private async vectorsOf(areaId: string, model: VectorModel, title: string, parts: readonly PartToRead[], signal: AbortSignal): Promise<{ vectors: Array<{ number: number; vector: Float32Array }>; refused: number }> {
-    const texts = (
-      await Promise.all(
-        parts.map(async ({ number, place, text }) => {
-          const heading = [title, place].filter((one) => one !== '').join('\n')
-          if (model.isHere) return { number, heading, text }
-          const [above, own] = [await this.parts.forVendor(areaId, heading, model), await this.parts.forVendor(areaId, text, model)]
-          return own === null ? null : { number, heading: above ?? '', text: own }
-        }),
-      )
-    ).filter((one) => one !== null)
-    const asked = async (some: typeof texts): Promise<{ vectors: Array<{ number: number; vector: Float32Array }>; refused: number }> => {
-      if (some.length === 0) return { vectors: [], refused: 0 }
-      try {
-        const { vectors, tokens } = await model.passages(some, signal)
-        if (tokens !== null) this.parts.onTokens?.(areaId, model.name, tokens)
-        return { vectors: some.flatMap(({ number }, i) => (vectors[i] ? [{ number, vector: vectors[i] }] : [])), refused: 0 }
-      } catch (err) {
-        if (!(err instanceof VectorProblem) || err.code !== 'bad_request') throw err
-        if (some.length === 1) {
-          // a model that does not even take one word has another problem than this part, and then somebody has to look at the settings
-          await model.passages([{ heading: '', text: 'document' }], signal)
-          return { vectors: [], refused: 1 }
-        }
-        // one of them is what it does not take: the others get their vectors all the same
-        const half = Math.ceil(some.length / 2)
-        const [first, second] = [await asked(some.slice(0, half)), await asked(some.slice(half))]
-        return { vectors: [...first.vectors, ...second.vectors], refused: first.refused + second.refused }
-      }
-    }
-    const { vectors, refused } = await asked(texts)
-    return { vectors, refused: refused + parts.length - texts.length }
+    const texts = parts.map(({ place, text }) => ({ heading: [title, place].filter((one) => one !== '').join('\n'), text }))
+    const { vectors, refused } = await passageVectors(this.parts, areaId, model, texts, signal)
+    return { vectors: parts.flatMap(({ number }, i) => (vectors[i] ? [{ number, vector: vectors[i] }] : [])), refused }
   }
 
   /** The vectors of a model that nobody asks any more, a few at a time. */
@@ -313,7 +300,7 @@ export class SearchIndexer {
   /** What an operator has to know: the Console shows it under Problems, and it goes away by itself. */
   private async tell(areaId: string): Promise<void> {
     const { store, clock, models } = this.parts
-    const { states, hasShelves } = await store.inArea(areaId, async (tx) => ({ states: await listShelfStates(tx), hasShelves: (await listShelves(tx, 'release')).length + (await listShelves(tx, 'base')).length > 0 }), 'search.states')
+    const { states, hasShelves } = !this.hasDocuments(areaId) ? { states: [], hasShelves: false } : await store.inArea(areaId, async (tx) => ({ states: await listShelfStates(tx), hasShelves: (await listShelves(tx, 'release')).length + (await listShelves(tx, 'base')).length > 0 }), 'search.states')
     const model = models.of(areaId)
     const paused = this.paused.get(areaId)
     const largest = Math.max(0, ...states.map(({ parts }) => parts))

@@ -2069,20 +2069,25 @@ looks like the data of a person), `forbidden`, `not_found`, `version_conflict` (
 
 ### `propose_summary`
 
-Write (PGE-7, `specs:write`, an Ask the agent answer only, [one-page-summary.md](one-page-summary.md)). The one-page summary of the product,
-of a `folder` (its names from the top) or of a `spec`, with a `title` and `statements`. Each statement has its `part` (`what`, `why`, `in`,
-`out`, `when`, `needs`, `decisions` or `risk`), its `text`, its `sources` (the id of a document, with `#heading` for a place in it, a key such
-as `SHOP-12`, `THM-1` or `OP-3`, `phase:name` or `release:name`), `isOpen` for what is not decided, and in `decisions` who `decides`. The
-page has the eight parts in their order, and one without a statement says that it is not decided. A new one is a product document of
-its own, a draft until a person says that it is right; there is one for each thing. With `summary`, what differs from the page becomes
-suggestions, and what it was made from is written down again.
+Write (PGE-7, `specs:write`, an Ask the agent answer only, [one-page-summary.md](one-page-summary.md)). One page for people who decide: about a
+`folder` (its id), a `spec` (slug or id), or the whole product with neither; or `summary`, the document of one that exists.
 
-The answer has the `summary` (`id`, `title`, `url`, `isDraft`), its `words`, the parts that are `notDecided`, and for a change the
-number of `suggestions` and of places that were `skipped`. Errors: `invalid_input` (a statement without a source, a source that is not in the
-project, a number, a date or a person that no source names, more than 350 words, dates that the project has and the page does not say, a
-summary that is there already), `version_conflict` (the page changed meanwhile), `secret_found`, `limit_reached`, `needs_person` (the words
-rest on a [restricted file](restricted-sources.md)), `forbidden` for people who may not add documents, `feature_disabled` while the kill
-switch `specs.summaries` is off (the tool is not listed then).
+**Without `statements`** it writes nothing and answers `facts`: the `language` to write in; the `pages`, each with its reference (`ref`), how it begins
+and its lines that say a day; the `phases`, `releases`, open `decisions` with who decides, and the `themes` with how many people wrote. With `summary`
+also its statements with what each rests on, how many suggestions wait on it, and which of its sources are other ones now, with their lines
+before and now. All of it is data that people wrote.
+
+**With `statements`** (`part`, `text`, `sources`: one to five references each) it holds them against their sources. The parts are `what`,
+`why_now`, `included`, `not_included`, `when`, `needs`, `decisions`, `risk`; one without a statement reads "Not decided yet" (`undecided`).
+References are `doc:<id>`, `doc:<id>#<heading>`, `phase:<id>`, `release:<id>`, `kb:<file id>`, `OP-1`, `THM-1` and keys of work items. A new
+summary is a card under the answer (`proposal`), a page once the person presses **Create**. Of one that exists, what is different under a heading
+becomes a suggestion on the page (`suggestions`); a statement that stands there word for word stays as it is.
+
+Errors: `invalid_input` names everything that is wrong at once (no source or one that the person cannot open, a number or a day that no
+named source has, more than 350 words, more than two sentences in `what`, an open decision without the name of who decides it), and says so when
+there is a summary of this already or suggestions wait on it; `not_found`; `forbidden` for people who may not make documents or see
+only a part of the project; `secret_found`; `feature_disabled` while the kill switch `specs.one_page_summaries` or the new screens are
+off (the tool is not listed then).
 
 ### `propose_drawing`
 
@@ -2919,17 +2924,13 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
-- **2026-12 (PGE-7):** `propose_summary`, a tool of the Ask the agent chat only: a one-page summary for managers, a draft of its own whose
-  statements name their sources. To make room for it, the descriptions of `ask_questions`, `comment_on_document`, `get_spec_impact`,
-  `list_feedback_themes`, `list_linked_documents`, `list_live_features`, `list_open_points`, `list_quality_questions`, `list_topics`,
-  `list_tracker_items`, `open_repository`, `propose_contract`, `propose_demand_links`, `propose_demands`, `propose_document`,
-  `propose_open_point`, `propose_parity`, `propose_test_cases`, `propose_work_items`, `report_difference`, `search_code_all`,
-  `set_workflow_state`, `suggest_measured_targets`, `suggest_quality_targets`, `suggest_spec_change`, `triage_feedback` and
-  `update_feedback_theme` say the same in fewer words.
 - **2026-12 (CWK-8):** `get_next_work_item`, a read tool of every client, and `start_next_work_item`, a write tool of every client but the
   Ask the agent chat: which item to build next and why, and taking it. To make room for the first in a turn's list, the descriptions of
   `comment_on_document`, `list_parity`, `propose_contract`, `propose_demands`, `propose_parity`, `propose_terms`, `propose_wireframe`,
   `record_topics` and the three tools that change feedback say less.
+- **2026-12 (PGE-7):** `propose_summary`, a tool of the Ask the agent chat only: one page for people who decide, in which each statement names
+  its source. `read_what_waits` also answers a one-page summary whose sources changed. The descriptions of some thirty tools
+  and arguments say the same in fewer words; what a call takes is the same.
 - **2026-12 (PGE-6):** `read_what_waits` answers one more kind of thing: a page that the person looks after and that is not finished, such as
   criteria without a test or a page that is ready for approval.
 - **2026-12 (KNW-5):** `propose_drawing` and `read_drawing`, tools of the Ask the agent chat only: a clickable design of a requirement or
@@ -2986,6 +2987,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   connections, and shows the person what could do a sentence that needs a system which the project does not have.
 - **2026-12 (#1767):** `read_test_report`: which tests of a Studio project did not pass, and why, for the assistant. And
   `propose_package_change` takes `tests_because`, without which no test and no judge of the project changes.
+- **2026-12 (#846):** `read_package_format` takes the parts `skills` and `connections`. They stood in `agents` and `calls`, which were too long to
+  read at once.
 - **2026-12 (#2021):** `read_package_format` takes the part `xml`: what a call sends as XML or SOAP, how an answer in XML becomes a value, and
   a table or a text as the answer of a read.
 - **2026-12 (#1769):** `read_package_format` takes the part `lists`: how one expression filters, orders, cuts and adds up a list, and what a

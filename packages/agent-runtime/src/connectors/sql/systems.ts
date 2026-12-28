@@ -2,8 +2,9 @@
  * Every database that a connection can lead to. A further one needs a file with its `Session`, its settings (settings.ts), readers for the map
  * (`@nexgile/agent-ontology/from-sql` and `/checks`) and a place in this list. Nothing else knows which systems there are.
  */
-import { bigqueryRows, databricksRows, mysqlRows, oracleRows, postgresRows, snowflakeRows, sqlServerRows, type RowQuestions } from '@nexgile/agent-ontology/checks'
-import { bigqueryReader, databricksReader, mysqlReader, oracleReader, postgresReader, snowflakeReader, sqlServerReader, type DatabaseReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
+import { HOST_OF_BIGQUERY } from '@nexgile/agent-connectors/secrets'
+import { bigqueryRows, databricksRows, mysqlRows, oracleRows, postgresRows, redshiftRows, snowflakeRows, sqlServerRows, type RowQuestions } from '@nexgile/agent-ontology/checks'
+import { bigqueryReader, databricksReader, mysqlReader, oracleReader, postgresReader, redshiftReader, snowflakeReader, sqlServerReader, type DatabaseReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
 import type { AccountReport, Around, Session } from './driver.ts'
 import { openMysql } from './mysql.ts'
 import { openOracle } from './oracle.ts'
@@ -11,8 +12,9 @@ import { openPostgres } from './postgres.ts'
 import type { DatabaseSecret } from './secret.ts'
 import { MOST_SECONDS, type SettingsOf, type SqlSettings, type SystemName } from './settings.ts'
 import { openSqlServer } from './sqlserver.ts'
-import { accountForBigQuery, HOST_OF_BIGQUERY, openBigQuery } from './warehouse/bigquery.ts'
+import { accountForBigQuery, openBigQuery } from './warehouse/bigquery.ts'
 import { openDatabricks } from './warehouse/databricks.ts'
+import { accountForRedshift, openRedshift } from './warehouse/redshift.ts'
 import { openSnowflake } from './warehouse/snowflake.ts'
 
 export interface DatabaseSystem<Name extends SystemName = SystemName> {
@@ -21,12 +23,12 @@ export interface DatabaseSystem<Name extends SystemName = SystemName> {
   portOf(settings: SettingsOf<Name>): number
   /** Opens one connection, or rejects with a `SqlFailure`. */
   open(settings: SettingsOf<Name>, secret: DatabaseSecret, signal: AbortSignal, around: Around): Promise<Session>
-  /** Of a warehouse in the cloud, which is asked over HTTPS, takes longer and can sleep. */
+  /** Of a warehouse in the cloud, which takes longer and can sleep. */
   inCloud?: {
     /** So long it works on one question. */
     readMs(settings: SettingsOf<Name>): number
-    /** Where it answers, whether somebody is signed in or not: `https://acme-eu1.example.test`. */
-    addressOf(settings: SettingsOf<Name>): string
+    /** Where it answers over HTTPS, whether somebody is signed in or not: `https://acme-eu1.example.test`. Absent: it has a line of its own, like a database on a machine. */
+    addressOf?(settings: SettingsOf<Name>): string
   }
   /** For the drafts of the business map and the watch over it. */
   reader(connection: SqlConnection, name: string): DatabaseReader
@@ -129,6 +131,16 @@ export const SYSTEMS: { readonly [Name in SystemName]: DatabaseSystem<Name> } = 
     rows: bigqueryRows,
     whyOnlyReading: NO_TRANSACTION,
     accountForReading: accountForBigQuery,
+  },
+  redshift: {
+    title: 'Redshift',
+    portOf: ({ port }) => port ?? 5439,
+    open: openRedshift,
+    inCloud: { readMs: inCloud.readMs },
+    reader: redshiftReader,
+    rows: redshiftRows,
+    whyOnlyReading: 'A statement such as "truncate" ends a transaction of Redshift, also one that may only read, so the account must have no right to change.',
+    accountForReading: accountForRedshift,
   },
 }
 

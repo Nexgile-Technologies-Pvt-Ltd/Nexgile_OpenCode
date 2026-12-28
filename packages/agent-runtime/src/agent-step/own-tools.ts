@@ -1,6 +1,6 @@
 /**
- * The tools that a package answers itself, without a business system (RTM-4): a rule of the business map and the
- * know-how of a skill. They change nothing outside, so they do not go through the gateway.
+ * The tool that a package answers itself, without a business system (RTM-4): a rule of the business map. It changes nothing outside, so it
+ * does not go through the gateway. ./skills.ts has the know-how of a skill.
  */
 
 import { createHash } from 'node:crypto'
@@ -42,13 +42,6 @@ export interface StepRule {
   standing: RuleStanding
   /** Why it cannot be asked in any run of this release, such as "Nobody has approved it yet.", or null. Whether it holds today is asked at each call. */
   closed: string | null
-}
-
-/** Know-how that the agent reads when it needs it. */
-export interface StepSkill {
-  name: string
-  description: string
-  body: string
 }
 
 /** What the expressions of a rule know about the run. */
@@ -186,13 +179,6 @@ async function answerOf(call: RuleCall, role: string): Promise<{ output: JsonObj
 
 const write = ({ record, scope, actor, key }: RuleCall, event: RunEvent) =>
   record.append({ scope, eventKey: `${key}/${event.type}`, actor, event })
-
-export function readSkill(skills: readonly StepSkill[], name: unknown): ToolOutcome {
-  const skill = skills.find((candidate) => candidate.name === name)
-  // It is a part of the signed package, like the instructions, so it is not marked as data.
-  if (skill) return { kind: 'told', text: skill.body, isError: false, receipt: null, ms: 0 }
-  return refused(`There is no know-how ${JSON.stringify(name)}. There is: ${skills.map((candidate) => candidate.name).join(', ')}.`)
-}
 
 const told = (rule: StepRule, output: Json): ToolOutcome => ({
   kind: 'told',

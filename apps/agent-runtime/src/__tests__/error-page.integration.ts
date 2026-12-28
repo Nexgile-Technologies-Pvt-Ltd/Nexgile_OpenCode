@@ -9,7 +9,7 @@ import { HttpError } from '../http/errors.ts'
 import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
-import { ROUTE_FIXTURES } from './route-fixtures.ts'
+import { ROUTE_FIXTURES, withPeopleInMemory } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
 setDefaultTimeout(60_000)
@@ -28,7 +28,7 @@ let program: Program
 let people: Record<'nobody' | 'a session that is over' | 'without a role' | 'builder' | 'approver' | 'key that never was' | 'worker', TestCaller>
 beforeAll(async () => {
   // what the requests of these routes need before they can be asked
-  t = await createInstallation(withFeatures('memory', 'flows'))
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures('memory', 'flows')(text)))
   program = await t.start({ connectionsIn: 'database' })
   people = {
     nobody: NOBODY,
@@ -63,7 +63,8 @@ describe('every address that a browser can open', () => {
         expect(page.text).toContain(opened.headers.get('x-request-id')!)
         // a page of the sign-in says it itself, for a program too
         if (asProgram.headers.get('content-type')?.startsWith('text/html')) continue
-        expect(asProgram.body).toMatchObject({ error: { code: expect.any(String), message: expect.any(String) } })
+        // the protocol for agents of other platforms has numbers for its errors
+        expect(asProgram.body).toMatchObject({ error: { code: id.startsWith('a2a.') && id !== 'a2a.keys' ? expect.any(Number) : expect.any(String), message: expect.any(String) } })
         const isSignIn = opened.status === 401
         expect(page.links).toEqual([isSignIn ? ['Sign in', `/agents/sign-in?to=${encodeURIComponent(to)}`] : ['Go to the first page', '/agents/']])
         expect([to, page.text.includes(asProgram.body.error.message)]).toEqual([to, !isSignIn && asProgram.body.error.message.length <= 500])

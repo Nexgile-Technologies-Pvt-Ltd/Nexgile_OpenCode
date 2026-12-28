@@ -43,6 +43,20 @@ exports[`every event has a sentence in every language en 1`] = `
     File: Papers of Ada Example.pdf"
 ,
   
+"database.asked: The database “warehouse” got a query that can only read, with the rows of Mia Member.
+    (plain)
+    The query, written by a program: select count(*) from "orders" as t0 where t0."customer" = $1
+    Its values: Ada Example
+    Tables: order
+    May read at most: 500.0 MB"
+,
+  
+"database.asked: The database “warehouse” got a query that can only read, with the rows of Mia Member.
+    (plain)
+    The query, written by a program: select count(*) from "orders" as t0 where t0."customer" = $1
+    Tables: order"
+,
+  
 "other_agent.told: “Freight agent” at freight.partner.test was asked for “find-shipment”. It works for another company.
     (waiting)
     What it was told: Where is the parcel of Ada Example?
@@ -58,7 +72,7 @@ exports[`every event has a sentence in every language en 1`] = `
 "other_agent.answered: “Freight agent” answered.
     (plain)
     What it said: Ada Example has it.
-    Data: 1.status delivered
+    Data: status delivered
     Files: Ada Example.pdf"
 ,
   
@@ -109,6 +123,60 @@ exports[`every event has a sentence in every language en 1`] = `
 "file.given: The run began with a file: PDF, 1.4 MB. Nobody looked for viruses in it.
     (plain)
     File: letter Letter of Ada Example.pdf"
+,
+  
+"file.made: A program of the agent “Letter reader” made a file: Picture, 23 kB. ClamAV found no virus in it.
+    (good)
+    File: Spend of Ada Example.png"
+,
+  
+"file.made: A program of the agent “Letter reader” made a file: Picture, 23 kB. Nobody looked for viruses in it.
+    (good)
+    File: Spend of Ada Example.png
+    In place of: the file with the same name that it made before"
+,
+  
+"file.written: “Read the letter” wrote a file: Word document, 34 kB, version 1. ClamAV found no virus in it.
+    (good)
+    File: Letter to Ada Example.docx
+    Template: claim.docx"
+,
+  
+"file.written: “Read the letter” wrote a file: Word document, 34 kB, version 2. Nobody looked for viruses in it.
+    (good)
+    File: Letter to Ada Example.docx"
+,
+  
+"file.written: “Read the letter” wrote the file again, and nothing in it changed. Version 2 stays the newest.
+    (good)
+    File: Letter to Ada Example.docx
+    Template: claim.docx"
+,
+  
+"answer.scored: Answer 1 of the step “Read the letter” has a score of 3.85 of 5.
+    (plain)
+    Answer: letter Dear Ada Example
+    Why this score: It greets Ada Example.
+    Round: 1"
+,
+  
+"answer.scored: Answer 2 of the step “Read the letter” has a score of 3.85 of 5.
+    (plain)
+    Answer: letter Dear Ada Example
+    Why this score: It greets Ada Example.
+    What the judges said: judge-1 4 of 5: Judge 1 on Ada Example. · judge-2 3 of 5: Judge 2 on Ada Example.
+    Round: 1"
+,
+  
+"answer.scored: Answer 3 of the step “Read the letter” has a score of 3.85.
+    (plain)
+    Answer: letter Dear Ada Example
+    Why this score: It greets Ada Example.
+    Round: 1"
+,
+  
+"code.kept: What this program of the agent “Letter reader” gave is kept, so that a decision can rest on it.
+    (plain)"
 ,
   
 "file.read: The text in a picture was recognised. Words: 245, not sure: 0.
@@ -279,6 +347,14 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"answers.pinned: Somebody tries a draft here, with a pinned answer: “Read the letter”. Nobody was asked for it.
+    (plain)"
+,
+  
+"answers.pinned: Somebody tries a draft here, with 2 pinned answers: “Book the refund” and “Invoice”. Nobody was asked for them.
+    (plain)"
+,
+  
 "step.retried: Olivia Owner let “Read the letter” try again.
     (plain)
     Reason: Ada Example has called."
@@ -335,6 +411,211 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: words letters
     Result: texts Ada Example 3.1, Ada Example 4.2"
+,
+  
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by meaning, 1 by words
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by words alone: no model for meanings is set
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by words alone: the entries were not read for their meaning yet
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by words alone: the model for meanings did not answer
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by words alone: the model for meanings did not answer
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by words alone: the rules of the area kept the question from the model for meanings
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by words alone: the model for meanings did not answer
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by words alone: the question had only numbers
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
+"memory.proposed: A model found 1 thing in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Not kept, because this is a try: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place "
+,
+  
+"memory.proposed: A model looked through this case, and found nothing that “Letter reader” could keep for later cases.
+    (plain)"
+,
+  
+"memory.proposed: Nothing was found in this case that “Letter reader” could keep for later cases: a text in this case looks like a hidden order.
+    (plain)"
+,
+  
+"memory.proposed: Nothing was found in this case that “Letter reader” could keep for later cases: something in this case was read with the own access of a person.
+    (plain)"
+,
+  
+"memory.proposed: Nothing was found in this case that “Letter reader” could keep for later cases: the input does not say whose memory it is.
+    (plain)"
+,
+  
+"memory.proposed: Nothing was found in this case that “Letter reader” could keep for later cases: the answer of the model was too long.
+    (plain)"
+,
+  
+"memory.proposed: Nothing was found in this case that “Letter reader” could keep for later cases: the answer of the model could not be read.
+    (plain)"
+,
+  
+"memory.proposed: Nothing was found in this case that “Letter reader” could keep for later cases: the agent had used up what it may spend.
+    (plain)"
+,
+  
+"memory.proposed: Nothing was found in this case that “Letter reader” could keep for later cases: the rules of the area did not let the model see the case.
+    (plain)"
+,
+  
+"memory.proposed: Nothing was found in this case that “Letter reader” could keep for later cases: the model did not answer.
+    (plain)"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (waiting)
+    Waits for a yes: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Waits for a yes: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (waiting)
+    Waits for a yes, because entry 3.1 says something else: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Waits for a yes, because entry 3.1 says something else: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Kept, as entry 4.1: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Kept, as entry 4.1: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Entry 3.1 says it already: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Entry 3.1 says it already: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Waits for a yes already: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Waits for a yes already: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Not kept, because this is a try: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Not kept, because this is a try: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: no sentence of the case says it: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: no sentence of the case says it: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: it has a number that the sentence does not have: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: it has a number that the sentence does not have: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: the package does not name this kind: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: the package does not name this kind: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: it has no text, or a very long one: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: it has no text, or a very long one: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: the text holds a value that this area hides: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: the text holds a value that this area hides: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: the text holds what this area stops as harmful: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: the text holds what this area stops as harmful: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: a text in this case looks like a hidden order: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: a text in this case looks like a hidden order: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: something in this case was read with the own access of a person: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: something in this case was read with the own access of a person: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: the day is over until which it holds: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: the day is over until which it holds: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: somebody has said no to this sentence before: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: somebody has said no to this sentence before: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: the memory is full: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: the memory is full: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: too many wait for a yes already: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: too many wait for a yes already: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
 ,
   
 "conversation.heard: The agent read the messages of the conversation word for word from message 5 on. Of those before, up to message 4, it read summary 2, which was made for this answer.
@@ -603,6 +884,398 @@ exports[`every event has a sentence in every language en 1`] = `
     (bad)"
 ,
   
+"model.called: The model model-a, which is there for easy requests, answered.
+    (plain)"
+,
+  
+"model.called: The model model-a gave no answer (server_error).
+    (bad)"
+,
+  
+"model.called: The model model-a, which is there for hard requests, answered.
+    (plain)"
+,
+  
+"model.called: The model model-a gave no answer (server_error).
+    (bad)"
+,
+  
+"model.called: The model model-a said how hard the request is.
+    (plain)"
+,
+  
+"model.called: The model model-a gave no answer (server_error).
+    (bad)"
+,
+  
+"model.level: “refund” works with the model of its role, because numbers or dates have to be worked out.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because numbers or dates have to be worked out (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because numbers or dates have to be worked out (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because numbers or dates have to be worked out.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because numbers or dates have to be worked out.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because something is to be done or changed.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because something is to be done or changed (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because something is to be done or changed (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because something is to be done or changed.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because something is to be done or changed.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because something is to be changed, and the model for easy requests never does that.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because something is to be changed, and the model for easy requests never does that (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because something is to be changed, and the model for easy requests never does that (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because something is to be changed, and the model for easy requests never does that.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because something is to be changed, and the model for easy requests never does that.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because it is a complaint, or things contradict each other.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because it is a complaint, or things contradict each other (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because it is a complaint, or things contradict each other (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because it is a complaint, or things contradict each other.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because it is a complaint, or things contradict each other.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because an action uses the answer.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because an action uses the answer (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because an action uses the answer (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because an action uses the answer.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because an action uses the answer.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the usual rules do not cover it.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the usual rules do not cover it (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the usual rules do not cover it (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the usual rules do not cover it.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the usual rules do not cover it.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the request has files.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the request has files (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the request has files (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the request has files.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the request has files.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the request is long.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the request is long (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the request is long (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the request is long.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the request is long.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the model for easy requests did not answer.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the model for easy requests did not answer (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the model for easy requests did not answer (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the model for easy requests did not answer.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the model for easy requests did not answer.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the small model could not say how hard the request is.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the small model could not say how hard the request is (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the small model could not say how hard the request is (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the small model could not say how hard the request is.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the small model could not say how hard the request is.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because one fact is asked for.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because one fact is asked for (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because one fact is asked for (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because one fact is asked for.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because one fact is asked for.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the last answer is to be said again.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the last answer is to be said again (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the last answer is to be said again (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the last answer is to be said again.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the last answer is to be said again.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because facts from several places belong together.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because facts from several places belong together (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because facts from several places belong together (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because facts from several places belong together.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because facts from several places belong together.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the model for easy requests gave an answer of the wrong shape twice.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the model for easy requests gave an answer of the wrong shape twice (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the model for easy requests gave an answer of the wrong shape twice (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the model for easy requests gave an answer of the wrong shape twice.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the model for easy requests gave an answer of the wrong shape twice.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because it is a greeting, thanks or a yes.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because it is a greeting, thanks or a yes (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because it is a greeting, thanks or a yes (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because it is a greeting, thanks or a yes.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because it is a greeting, thanks or a yes.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the agent has many tools, or helpers.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the agent has many tools, or helpers (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the agent has many tools, or helpers (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the agent has many tools, or helpers.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the agent has many tools, or helpers.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the request can mean more than one thing.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because the request can mean more than one thing (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because the request can mean more than one thing (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because the request can mean more than one thing.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because the request can mean more than one thing.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because nobody was sure enough that the request is easy.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for easy requests, because nobody was sure enough that the request is easy (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” works with the model for hard requests, because nobody was sure enough that the request is easy (92% sure).
+    (plain)"
+,
+  
+"model.level: “refund” goes on with the model of its role, because nobody was sure enough that the request is easy.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because nobody was sure enough that the request is easy.
+    (plain)"
+,
+  
+"model.level: The model for easy requests writes its answer once more, because the last one had the wrong shape.
+    (plain)"
+,
+  
+"model.level: “refund” works with the model of its role, because a-newer-reason.
+    (plain)"
+,
+  
 "model.called: The model model-a answered, because model-b has not answered since 4 Dec 2026, 09:12.
     (plain)"
 ,
@@ -692,7 +1365,12 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: customer Ada Example · amount 300.00
     Result: Ada Example
-    What it used: Said before unknown · Read unknown · Time 0.1 s"
+    What it used: Said before unknown · Read unknown · Time 0.08 s"
+,
+  
+"action.done: “Refund to the customer” had been done already and was not done a second time. Receipt: R-1.
+    (good)
+    With: customer Ada Example · amount 300.00"
 ,
   
 "action.done: “Invoice” was read.
@@ -1213,6 +1891,44 @@ exports[`every event has a sentence in every language en 1`] = `
     Version: refund 1.4.0"
 ,
   
+"approval.said: Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.
+    (plain)
+    Answered in: Slack
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.
+    (plain)
+    Answered in: Microsoft Teams
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.
+    (plain)
+    Answered in: another-one
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.
+    (plain)
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"question.answered: Eddie Editor answered the question.
+    (good)
+    Answer: address Ada Example, 1 Example Street
+    Answered in: Microsoft Teams"
+,
+  
+"question.answered: Eddie Editor answered the question.
+    (good)
+    Answer: address Ada Example, 1 Example Street"
+,
+  
 "step.finished: The run goes back, reads again what “Book the refund” rests on, and decides anew.
     (plain)
     Details: This has changed since it was read: INV-1 status.
@@ -1293,6 +2009,20 @@ exports[`every event has a sentence in every language de 1`] = `
     Datei: Papers of Ada Example.pdf"
 ,
   
+"database.asked: Die Datenbank „warehouse“ bekam eine Abfrage, die nur lesen kann, mit den Zeilen von Mia Member.
+    (plain)
+    Die Abfrage, von einem Programm geschrieben: select count(*) from "orders" as t0 where t0."customer" = $1
+    Ihre Werte: Ada Example
+    Tabellen: order
+    Darf höchstens lesen: 500,0 MB"
+,
+  
+"database.asked: Die Datenbank „warehouse“ bekam eine Abfrage, die nur lesen kann, mit den Zeilen von Mia Member.
+    (plain)
+    Die Abfrage, von einem Programm geschrieben: select count(*) from "orders" as t0 where t0."customer" = $1
+    Tabellen: order"
+,
+  
 "other_agent.told: „Freight agent“ auf freight.partner.test wurde nach „find-shipment“ gefragt. Er arbeitet für ein anderes Unternehmen.
     (waiting)
     Was ihm gesagt wurde: Where is the parcel of Ada Example?
@@ -1308,7 +2038,7 @@ exports[`every event has a sentence in every language de 1`] = `
 "other_agent.answered: „Freight agent“ hat geantwortet.
     (plain)
     Was er gesagt hat: Ada Example has it.
-    Daten: 1.status delivered
+    Daten: status delivered
     Dateien: Ada Example.pdf"
 ,
   
@@ -1359,6 +2089,60 @@ exports[`every event has a sentence in every language de 1`] = `
 "file.given: Der Lauf hat mit einer Datei begonnen: PDF, 1,4 MB. Niemand hat darin nach Viren gesucht.
     (plain)
     Datei: letter Letter of Ada Example.pdf"
+,
+  
+"file.made: Ein Programm des Agenten „Letter reader“ hat eine Datei erstellt: Bild, 23 kB. ClamAV hat keinen Virus darin gefunden.
+    (good)
+    Datei: Spend of Ada Example.png"
+,
+  
+"file.made: Ein Programm des Agenten „Letter reader“ hat eine Datei erstellt: Bild, 23 kB. Niemand hat darin nach Viren gesucht.
+    (good)
+    Datei: Spend of Ada Example.png
+    Ersetzt: die gleichnamige Datei, die es vorher erstellt hat"
+,
+  
+"file.written: „Read the letter“ hat eine Datei geschrieben: Word-Dokument, 34 kB, Version 1. ClamAV hat keinen Virus darin gefunden.
+    (good)
+    Datei: Letter to Ada Example.docx
+    Vorlage: claim.docx"
+,
+  
+"file.written: „Read the letter“ hat eine Datei geschrieben: Word-Dokument, 34 kB, Version 2. Niemand hat darin nach Viren gesucht.
+    (good)
+    Datei: Letter to Ada Example.docx"
+,
+  
+"file.written: „Read the letter“ hat die Datei noch einmal geschrieben, und nichts darin ist anders. Version 2 bleibt die neueste.
+    (good)
+    Datei: Letter to Ada Example.docx
+    Vorlage: claim.docx"
+,
+  
+"answer.scored: Antwort 1 des Schritts „Read the letter“ hat die Punktzahl 3,85 von 5.
+    (plain)
+    Antwort: letter Dear Ada Example
+    Warum diese Punktzahl: It greets Ada Example.
+    Runde: 1"
+,
+  
+"answer.scored: Antwort 2 des Schritts „Read the letter“ hat die Punktzahl 3,85 von 5.
+    (plain)
+    Antwort: letter Dear Ada Example
+    Warum diese Punktzahl: It greets Ada Example.
+    Was die Bewerter sagen: judge-1 4 von 5: Judge 1 on Ada Example. · judge-2 3 von 5: Judge 2 on Ada Example.
+    Runde: 1"
+,
+  
+"answer.scored: Antwort 3 des Schritts „Read the letter“ hat die Punktzahl 3,85.
+    (plain)
+    Antwort: letter Dear Ada Example
+    Warum diese Punktzahl: It greets Ada Example.
+    Runde: 1"
+,
+  
+"code.kept: Was dieses Programm des Agenten „Letter reader“ ergeben hat, wird aufbewahrt, damit eine Entscheidung darauf beruhen kann.
+    (plain)"
 ,
   
 "file.read: Der Text in einem Bild wurde erkannt. Wörter: 245, unsicher: 0.
@@ -1529,6 +2313,14 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)"
 ,
   
+"answers.pinned: Hier probiert jemand einen Entwurf aus, mit einer festen Antwort: „Read the letter“. Niemand wurde danach gefragt.
+    (plain)"
+,
+  
+"answers.pinned: Hier probiert jemand einen Entwurf aus, mit 2 festen Antworten: „Book the refund“ und „Invoice“. Niemand wurde danach gefragt.
+    (plain)"
+,
+  
 "step.retried: Olivia Owner hat „Read the letter“ noch einmal versuchen lassen.
     (plain)
     Begründung: Ada Example has called."
@@ -1585,6 +2377,211 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: words letters
     Ergebnis: texts Ada Example 3.1, Ada Example 4.2"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nach Bedeutung, 1 nach Wörtern
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nur nach Wörtern: es ist kein Modell für Bedeutungen eingestellt
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nur nach Wörtern: die Einträge waren noch nicht nach Bedeutung gelesen
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nur nach Wörtern: das Modell für Bedeutungen hat nicht geantwortet
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nur nach Wörtern: das Modell für Bedeutungen hat nicht geantwortet
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nur nach Wörtern: die Regeln des Bereichs gaben die Frage nicht an das Modell für Bedeutungen
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nur nach Wörtern: das Modell für Bedeutungen hat nicht geantwortet
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nur nach Wörtern: die Frage hatte nur Nummern
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 1 Sache gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Nicht behalten, weil dies ein Versuch ist: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place "
+,
+  
+"memory.proposed: Ein Modell hat diesen Fall durchgesehen und nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)"
+,
+  
+"memory.proposed: In diesem Fall wurde nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte: ein Text in diesem Fall sieht wie ein versteckter Befehl aus.
+    (plain)"
+,
+  
+"memory.proposed: In diesem Fall wurde nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte: etwas in diesem Fall wurde mit dem eigenen Zugang einer Person gelesen.
+    (plain)"
+,
+  
+"memory.proposed: In diesem Fall wurde nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte: die Eingabe sagt nicht, wessen Gedächtnis es ist.
+    (plain)"
+,
+  
+"memory.proposed: In diesem Fall wurde nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte: die Antwort des Modells war zu lang.
+    (plain)"
+,
+  
+"memory.proposed: In diesem Fall wurde nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte: die Antwort des Modells war nicht zu lesen.
+    (plain)"
+,
+  
+"memory.proposed: In diesem Fall wurde nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte: der Agent hatte verbraucht, was er ausgeben darf.
+    (plain)"
+,
+  
+"memory.proposed: In diesem Fall wurde nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte: die Regeln des Bereichs ließen das Modell den Fall nicht sehen.
+    (plain)"
+,
+  
+"memory.proposed: In diesem Fall wurde nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte: das Modell hat nicht geantwortet.
+    (plain)"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (waiting)
+    Wartet auf ein Ja: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Wartet auf ein Ja: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (waiting)
+    Wartet auf ein Ja, weil Eintrag 3.1 etwas anderes sagt: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Wartet auf ein Ja, weil Eintrag 3.1 etwas anderes sagt: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Behalten, als Eintrag 4.1: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Behalten, als Eintrag 4.1: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Eintrag 3.1 sagt es schon: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Eintrag 3.1 sagt es schon: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Wartet schon auf ein Ja: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Wartet schon auf ein Ja: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Nicht behalten, weil dies ein Versuch ist: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Nicht behalten, weil dies ein Versuch ist: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: kein Satz des Falls sagt es: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: kein Satz des Falls sagt es: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: es hat eine Zahl, die nicht im Satz steht: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: es hat eine Zahl, die nicht im Satz steht: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: das Paket nennt diese Art nicht: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: das Paket nennt diese Art nicht: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: es hat keinen Text oder einen sehr langen: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: es hat keinen Text oder einen sehr langen: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: der Text enthält einen Wert, den dieser Bereich verbirgt: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: der Text enthält einen Wert, den dieser Bereich verbirgt: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: der Text enthält, was dieser Bereich als verletzend stoppt: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: der Text enthält, was dieser Bereich als verletzend stoppt: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: ein Text in diesem Fall sieht wie ein versteckter Befehl aus: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: ein Text in diesem Fall sieht wie ein versteckter Befehl aus: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: etwas in diesem Fall wurde mit dem eigenen Zugang einer Person gelesen: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: etwas in diesem Fall wurde mit dem eigenen Zugang einer Person gelesen: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: der Tag ist vorbei, bis zu dem es gilt: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: der Tag ist vorbei, bis zu dem es gilt: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: jemand hat zu diesem Satz schon Nein gesagt: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: jemand hat zu diesem Satz schon Nein gesagt: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: das Gedächtnis ist voll: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: das Gedächtnis ist voll: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: es warten schon zu viele auf ein Ja: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: es warten schon zu viele auf ein Ja: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
 ,
   
 "conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von denen davor, bis Nachricht 4, hat er die Zusammenfassung 2 gelesen, die für diese Antwort gemacht wurde.
@@ -1853,6 +2850,398 @@ exports[`every event has a sentence in every language de 1`] = `
     (bad)"
 ,
   
+"model.called: Das Modell model-a für einfache Anfragen hat geantwortet.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a hat nicht geantwortet (server_error).
+    (bad)"
+,
+  
+"model.called: Das Modell model-a für schwere Anfragen hat geantwortet.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a hat nicht geantwortet (server_error).
+    (bad)"
+,
+  
+"model.called: Das Modell model-a hat gesagt, wie schwer die Anfrage ist.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a hat nicht geantwortet (server_error).
+    (bad)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil mit Zahlen oder Tagen gerechnet werden muss.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil mit Zahlen oder Tagen gerechnet werden muss (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil mit Zahlen oder Tagen gerechnet werden muss (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil mit Zahlen oder Tagen gerechnet werden muss.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil mit Zahlen oder Tagen gerechnet werden muss.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil etwas getan oder geändert werden soll.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil etwas getan oder geändert werden soll (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil etwas getan oder geändert werden soll (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil etwas getan oder geändert werden soll.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil etwas getan oder geändert werden soll.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil etwas geändert werden soll und das Modell für einfache Anfragen das nie tut.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil etwas geändert werden soll und das Modell für einfache Anfragen das nie tut (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil etwas geändert werden soll und das Modell für einfache Anfragen das nie tut (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil etwas geändert werden soll und das Modell für einfache Anfragen das nie tut.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil etwas geändert werden soll und das Modell für einfache Anfragen das nie tut.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil es eine Beschwerde ist oder sich etwas widerspricht.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil es eine Beschwerde ist oder sich etwas widerspricht (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil es eine Beschwerde ist oder sich etwas widerspricht (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil es eine Beschwerde ist oder sich etwas widerspricht.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil es eine Beschwerde ist oder sich etwas widerspricht.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil eine Aktion die Antwort verwendet.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil eine Aktion die Antwort verwendet (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil eine Aktion die Antwort verwendet (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil eine Aktion die Antwort verwendet.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil eine Aktion die Antwort verwendet.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil die üblichen Regeln dafür nicht reichen.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil die üblichen Regeln dafür nicht reichen (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil die üblichen Regeln dafür nicht reichen (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil die üblichen Regeln dafür nicht reichen.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil die üblichen Regeln dafür nicht reichen.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil Dateien dabei sind.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil Dateien dabei sind (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil Dateien dabei sind (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil Dateien dabei sind.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil Dateien dabei sind.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil die Anfrage lang ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil die Anfrage lang ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil die Anfrage lang ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil die Anfrage lang ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil die Anfrage lang ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil das Modell für einfache Anfragen nicht geantwortet hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil das Modell für einfache Anfragen nicht geantwortet hat (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil das Modell für einfache Anfragen nicht geantwortet hat (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil das Modell für einfache Anfragen nicht geantwortet hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil das Modell für einfache Anfragen nicht geantwortet hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil das kleine Modell nicht sagen konnte, wie schwer die Anfrage ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil das kleine Modell nicht sagen konnte, wie schwer die Anfrage ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil das kleine Modell nicht sagen konnte, wie schwer die Anfrage ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil das kleine Modell nicht sagen konnte, wie schwer die Anfrage ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil das kleine Modell nicht sagen konnte, wie schwer die Anfrage ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil nur eine Angabe gefragt ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil nur eine Angabe gefragt ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil nur eine Angabe gefragt ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil nur eine Angabe gefragt ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil nur eine Angabe gefragt ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil die letzte Antwort noch einmal gesagt werden soll.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil die letzte Antwort noch einmal gesagt werden soll (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil die letzte Antwort noch einmal gesagt werden soll (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil die letzte Antwort noch einmal gesagt werden soll.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil die letzte Antwort noch einmal gesagt werden soll.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil Angaben aus mehreren Stellen zusammengehören.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil Angaben aus mehreren Stellen zusammengehören (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil Angaben aus mehreren Stellen zusammengehören (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil Angaben aus mehreren Stellen zusammengehören.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil Angaben aus mehreren Stellen zusammengehören.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil das Modell für einfache Anfragen zweimal in der falschen Form geantwortet hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil das Modell für einfache Anfragen zweimal in der falschen Form geantwortet hat (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil das Modell für einfache Anfragen zweimal in der falschen Form geantwortet hat (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil das Modell für einfache Anfragen zweimal in der falschen Form geantwortet hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil das Modell für einfache Anfragen zweimal in der falschen Form geantwortet hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil es ein Gruß, ein Dank oder ein Ja ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil es ein Gruß, ein Dank oder ein Ja ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil es ein Gruß, ein Dank oder ein Ja ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil es ein Gruß, ein Dank oder ein Ja ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil es ein Gruß, ein Dank oder ein Ja ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil der Agent viele Werkzeuge oder Helfer hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil der Agent viele Werkzeuge oder Helfer hat (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil der Agent viele Werkzeuge oder Helfer hat (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil der Agent viele Werkzeuge oder Helfer hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil der Agent viele Werkzeuge oder Helfer hat.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil die Anfrage mehr als eine Bedeutung haben kann.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil die Anfrage mehr als eine Bedeutung haben kann (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil die Anfrage mehr als eine Bedeutung haben kann (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil die Anfrage mehr als eine Bedeutung haben kann.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil die Anfrage mehr als eine Bedeutung haben kann.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil nicht sicher genug ist, dass die Anfrage einfach ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für einfache Anfragen, weil nicht sicher genug ist, dass die Anfrage einfach ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell für schwere Anfragen, weil nicht sicher genug ist, dass die Anfrage einfach ist (zu 92 % sicher).
+    (plain)"
+,
+  
+"model.level: „refund“ macht mit dem Modell seiner Rolle weiter, weil nicht sicher genug ist, dass die Anfrage einfach ist.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil nicht sicher genug ist, dass die Anfrage einfach ist.
+    (plain)"
+,
+  
+"model.level: Das Modell für einfache Anfragen schreibt seine Antwort noch einmal, weil die letzte die falsche Form hatte.
+    (plain)"
+,
+  
+"model.level: „refund“ arbeitet mit dem Modell seiner Rolle, weil a-newer-reason.
+    (plain)"
+,
+  
 "model.called: Das Modell model-a hat geantwortet, weil model-b seit 4. Dez. 2026, 09:12 nicht mehr antwortet.
     (plain)"
 ,
@@ -1942,7 +3331,12 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example · amount 300.00
     Ergebnis: Ada Example
-    Was es verbraucht hat: Vorher angegeben unbekannt · Gelesen unbekannt · Zeit 0,1 s"
+    Was es verbraucht hat: Vorher angegeben unbekannt · Gelesen unbekannt · Zeit 0,08 s"
+,
+  
+"action.done: „Refund to the customer“ war schon ausgeführt worden und geschah kein zweites Mal. Beleg: R-1.
+    (good)
+    Mit: customer Ada Example · amount 300.00"
 ,
   
 "action.done: „Invoice“ wurde gelesen.
@@ -2461,6 +3855,44 @@ exports[`every event has a sentence in every language de 1`] = `
     Begründung von Eddie Editor: Ada Example was paid
     Was auf der Seite stand: Pay back 300 EUR to Ada Example
     Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
+    (plain)
+    Beantwortet in: Slack
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
+    (plain)
+    Beantwortet in: Microsoft Teams
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
+    (plain)
+    Beantwortet in: another-one
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
+    (plain)
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"question.answered: Eddie Editor hat die Frage beantwortet.
+    (good)
+    Antwort: address Ada Example, 1 Example Street
+    Beantwortet in: Microsoft Teams"
+,
+  
+"question.answered: Eddie Editor hat die Frage beantwortet.
+    (good)
+    Antwort: address Ada Example, 1 Example Street"
 ,
   
 "step.finished: Der Lauf geht zurück, liest noch einmal, worauf „Book the refund“ beruht, und entscheidet neu.

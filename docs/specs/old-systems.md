@@ -14,10 +14,10 @@ switch `specs.new_screens`). Without them the same address shows [the recovery r
 | **Read** | The code is read and cut into pieces | Programs and jobs | [Business or technical](business-or-technical.md#the-pieces) |
 | **Sort** | Agents say which code is about the business, and which only serves the machine | The part that is about the business, in percent of the lines | [Business or technical](business-or-technical.md) |
 | **Write** | An agent writes the rules down, area by area | Rules in plain words | [Long recovery runs](recovery-runs.md) |
-| **Check** | An agent that did not write a rule reads it beside its code. What is wrong is written again | Rules that agree with the code, and how many of them were written again or wait for a person | [Each rule checked](rule-verdicts.md), [Second look](second-look.md) |
+| **Check** | An agent that did not write a rule reads it beside its code. What is wrong is written again | Rules that agree with the code, and how many of them were written again, wait for a person or name no lines of code | [Each rule checked](rule-verdicts.md), [Second look](second-look.md) |
 | **Compare** | The old handbook is compared with the rules, and the rules are looked for in it | The differences that wait for a decision | [Where code and handbook differ](old-specs.md#where-code-and-handbook-differ) |
 | **Experts** | People who know the business grade rules that chance picked | How much of the sample is graded, then the share of right rules with its range. Without a sample: rules that they confirmed | [How sure can we be](rule-checks.md#how-sure-can-we-be) |
-| **Publish** | The result is handed on | | is still to come |
+| **Publish** | The rules leave as pages, Excel, PDF and data, each with its proof | The rules of the last publishing, and its day | [Publish what an old system does](publish-old-system.md) |
 
 Each step says where it stands:
 
@@ -70,7 +70,7 @@ such as Java there are no programs in that sense, only files and lines.
 ## Starting the steps
 
 When one step ends, the page offers the next one, with what it will cost. **No step that costs money starts by itself**, unless somebody
-who manages the project says **Go on by yourself up to $…** Then:
+who manages the project presses **Go on by itself…** and says what all steps together may cost. Then:
 
 - The steps start one after the other: the sorting, the recovery run and, once people have created the proposed documents and accepted or declined
   their text, the check of the rules that no run checked yet, and the comparison with the handbook.

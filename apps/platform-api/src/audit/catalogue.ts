@@ -87,7 +87,7 @@ import {
   CODE_SORT_CHANGES,
   CODE_SORT_KINDS,
   CODE_SORT_PAUSES,
-  OLD_SYSTEM_CHANGES, RULE_GRADES, RULE_SAMPLE_CHANGES, WORD_CHANGE_EVENTS, WORD_CHANGE_PAUSES, WORD_TEXT_KINDS,
+  OLD_SYSTEM_CHANGES, OLD_SYSTEM_FILE_RULES, OLD_SYSTEM_FORMS, RULE_GRADES, RULE_SAMPLE_CHANGES, WORD_CHANGE_EVENTS, WORD_CHANGE_PAUSES, WORD_TEXT_KINDS,
   OLD_SPEC_PAUSES,
   RECHECK_CHANGES,
   FORK_CHANGES,
@@ -127,7 +127,6 @@ import {
   TEST_DATA_WAYS,
   THEME_LIVE_SOURCES,
   DRAWING_KINDS,
-  SUMMARY_OF_KINDS,
   THEME_VERDICT_SOURCES,
   THEME_VERDICT_ANSWERS,
   THEME_VERDICTS,
@@ -147,6 +146,7 @@ import {
   STUDIO_LOCK_PARTS,
   STUDIO_UNIT_RIGHTS, STUDIO_UNIT_RULE_FIELDS, STUDIO_UNIT_RULE_LAYERS,
   STUDIO_REPORT_SOURCES,
+  STUDIO_TREND_FORMATS,
   STUDIO_TEST_RULES,
   STUDIO_WHO_WAS_RIGHT,
   STUDIO_FILE_KINDS,
@@ -256,6 +256,7 @@ const LabelOrigin = z.enum(['own', 'microsoft', 'confluence'])
 const RestrictedWay = z.enum(RESTRICTED_WAYS)
 /** Fields of a work item that a ticket sets, or gets (JSY-2). */
 /** PGE-6: which alert beside a page, and the number of its causes. */
+const ONE_PAGE_SUMMARY = { project_id: Uuid, document_id: Uuid, sources: z.number().int().min(0) }
 const PAGE_ALERT = { project_id: Uuid, document_id: Uuid, kind: z.enum(PAGE_ALERT_KINDS), count: z.number().int().min(1) }
 /** DFT-1: which difference an entry is about. */
 const DIFFERENCE = { project_id: Uuid, difference_id: Uuid, number: z.number().int().min(1) }
@@ -493,6 +494,8 @@ const OAuthDetails = z.strictObject({
   resources: z.array(z.enum(OAUTH_RESOURCE_PATHS)).max(OAUTH_RESOURCE_PATHS.length).optional(),
   reason: Code.optional(),
 })
+/** What a workflow or a step is called in the files of a package. */
+const IdInPackage = z.string().max(100).regex(/^[a-z0-9][a-z0-9-]*$/)
 const PlanId = z.string().max(40).regex(/^[a-z0-9-]{1,40}$/)
 const BILLING_STATUSES = ['trialing', 'active', 'past_due', 'canceled', 'incomplete'] as const
 /** A size in bytes (objects of up to 5 GiB and more). */
@@ -1901,7 +1904,7 @@ export const AUDIT_ACTIONS = {
     targetType: 'old_system',
     details: z.strictObject({ project_id: Uuid, change: z.enum(OLD_SYSTEM_CHANGES), repositories: Count.optional(), budget_usd: z.number().min(0).optional(), step: z.enum(['sort', 'write', 'check', 'compare']).optional() }),
     description:
-      'An old system of a project, a group of its repositories (OLD-1): somebody named it (`created`), changed its name, its repositories or what it is compared with (`changed`), or took the group away; let its paid steps go on by themselves for at most `budget_usd` from then on (`auto_on`), or no more (`auto_off`); or one of them did, as the person who allowed it (`auto_started`, with what the `step` may cost). The entry holds no name.',
+      'An old system of a project, a group of its repositories (OLD-1): somebody named it (`created`), changed its name, its repositories or what it is compared with (`changed`), or took the group away; let its paid steps go on by themselves for at most `budget_usd` from then on (`auto_on`), or no more (`auto_off`); or one of them did, as the person who allowed it (`auto_started`, with what the `step` may cost); or said that published files name the people who confirmed, graded and decided (`names_shown`), or do not (`names_hidden`, OLD-7). The entry holds no name.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'auto_on', budget_usd: 200 },
   },
   'specs.rule_sample.changed': {
@@ -1910,6 +1913,13 @@ export const AUDIT_ACTIONS = {
     description:
       'A sample of the rules of an old system (OLD-5): somebody had the server draw it (`drawn`, with how many `rules` its goal asks for and how many `people` grade it), said who grades it (`people`) or ended it (`ended`); an expert graded a rule (`graded`, the `answer`, and the `place` of the rule in the draw); or the sample was finished with that grade, because it is `enough` for its goal or `all` rules are graded. `sample`: its number in the project. The entry holds nothing of a rule.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'graded', sample: 1, place: 12, answer: 'right' },
+  },
+  'specs.old_system.published': {
+    targetType: 'old_system_publication',
+    details: z.strictObject({ project_id: Uuid, number: z.int().min(1), forms: z.array(z.enum(OLD_SYSTEM_FORMS)).min(1).max(OLD_SYSTEM_FORMS.length), choice: z.enum(OLD_SYSTEM_FILE_RULES), areas: z.boolean(), rules: Count, confirmed: Count, left_out: Count, names: z.boolean(), bytes: Bytes }),
+    description:
+      'What an old system does was published as files (OLD-7), for the person who asked: in which `forms`; every rule, only what people `confirmed` or only what `differs` from the handbook (`choice`), of all areas or of some (`areas`); how many `rules` are in it and how many of them people confirmed; how many passages of the handbook are left out because the person may not open their files (`left_out`); and whether the files name people (`names`). Never a rule, a name or the name of a file.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 2, forms: ['pages', 'excel', 'pdf', 'json'], choice: 'all', areas: false, rules: 8420, confirmed: 5210, left_out: 0, names: false, bytes: 9_184_213 },
   },
   'specs.word_change.changed': {
     targetType: 'word_change',
@@ -3610,19 +3620,6 @@ export const AUDIT_ACTIONS = {
     description: 'Someone downloaded test data, a whole set or the rows of a test case, as CSV or SQL. For rows of several sets `way` is `real` when one of them is.',
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', way: 'made_up', format: 'csv', tables: 1, rows: 6 },
   },
-  // PGE-7: the one-page summary, beside the events of its document. Never a word of it.
-  'specs.summary.right': {
-    targetType: 'spec_document',
-    details: z.strictObject({ of: z.enum(SUMMARY_OF_KINDS), sources: Count }),
-    description: 'Someone said that a one-page summary is right; it is a draft again when its text changes.',
-    sample: { of: 'product', sources: 9 },
-  },
-  'specs.summary.put_off': {
-    targetType: 'spec_document',
-    details: z.strictObject({ of: z.enum(SUMMARY_OF_KINDS), sources: Count }),
-    description: 'Someone said that a one-page summary does not have to follow what changed in its sources for now.',
-    sample: { of: 'spec', sources: 2 },
-  },
   // KNW-5: clickable designs and slides. Never a title, a word of the page or of a comment.
   'specs.drawing.created': {
     targetType: 'spec_drawing',
@@ -4534,6 +4531,19 @@ export const AUDIT_ACTIONS = {
     description: 'An editor had an alert beside a page shown again that was hidden for everybody (PGE-6).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'untested', count: 3 },
   },
+  // PGE-7: the one-page summary for people who decide. Never a title or a word of it.
+  'specs.summary.confirmed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ ...ONE_PAGE_SUMMARY }),
+    description: 'An editor said that a one-page summary is right as it stands (PGE-7), and what it rests on. It is a draft again once its text changes.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', sources: 9 },
+  },
+  'specs.summary.taken_back': {
+    targetType: 'spec_document',
+    details: z.strictObject({ ...ONE_PAGE_SUMMARY }),
+    description: 'An editor made a one-page summary a draft again that somebody had called right (PGE-7).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', sources: 9 },
+  },
   'specs.looked_after.changed': {
     targetType: 'spec_document',
     details: z.strictObject({ project_id: Uuid, document_id: Uuid, of: z.enum(['spec', 'feature', 'design']), from: Uuid.nullable(), to: Uuid.nullable() }),
@@ -5379,6 +5389,21 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ kind: Code, reason: z.enum(['invalid']) }),
     description: 'SRC-13: a message that named the workspace or tenant of a connection was refused with 401, because it was not signed with the signing secret of the Slack app, or its token was not one of Microsoft (at most one row per connection a minute).',
     sample: { kind: 'slack', reason: 'invalid' },
+  },
+  // KNW-6: meetings that arrive by themselves (never a name of a meeting, a series or a person, nor the words somebody looks for).
+  'specs.knowledge.meetings_chosen': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ project_id: Uuid, kind: Code, what: z.enum(['chosen', 'changed', 'stopped']), by: z.enum(['series', 'words', 'ask']), private: z.boolean(), everyone_knows: z.boolean(), outside_know: z.boolean() }),
+    description:
+      'KNW-6: a person chose which of their own meetings at a place (`kind`) come to a project, changed that or stopped it. `by`: a series, words in the name, or a question after each. `private`: for themselves alone. `everyone_knows`: they said that everybody in these meetings knows it; `outside_know`: people from outside the organisation too.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'teams_meetings', what: 'chosen', by: 'series', private: false, everyone_knows: true, outside_know: false },
+  },
+  'specs.knowledge.meeting_arrived': {
+    targetType: null,
+    details: z.strictObject({ project_id: Uuid, kind: Code, agreed_at: z.iso.datetime(), outside: Count.nullable(), private: z.boolean() }),
+    description:
+      'KNW-6: a meeting of the person came by itself. `agreed_at`: when they said that everybody in it knows. `outside`: how many people from outside the organisation were in it or invited; null: the place does not say. The target is the source of the project for that place, or with `private` the file that only they have.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'zoom_meetings', agreed_at: '2027-01-02T10:00:00.000Z', outside: 0, private: false },
   },
   // SRC-13: the address of a project for forwarded emails (never the address).
   'specs.knowledge.mail_address_made': {
@@ -6972,6 +6997,25 @@ export const AUDIT_ACTIONS = {
     description: 'A person took all locked cases of a project as tests.',
     sample: { cases: 60 },
   },
+  // QUA-3: tests out of real cases. No row holds a word of one, its title included
+  'studio.case_test.came': {
+    targetType: 'studio_project',
+    details: z.strictObject({ proposalId: Uuid, runtimeId: Uuid, version: z.string().max(200) }),
+    description: 'A Runtime proposed a test out of a real case, to which two of its people agreed. `version`: the release with which the case ran.',
+    sample: { proposalId: '01a2273d-97a2-7000-9e62-918f72541c97', runtimeId: '01a2273d-97a2-7000-9e62-918f72541c98', version: '1.4.0' },
+  },
+  'studio.case_test.taken': {
+    targetType: 'studio_project',
+    details: z.strictObject({ proposalId: Uuid, version: Count }),
+    description: 'A person took a test out of a real case over into the project. `version`: the version of the project that has it.',
+    sample: { proposalId: '01a2273d-97a2-7000-9e62-918f72541c97', version: 13 },
+  },
+  'studio.case_test.declined': {
+    targetType: 'studio_project',
+    details: z.strictObject({ proposalId: Uuid }),
+    description: 'A person declined a test out of a real case. It can still be taken over.',
+    sample: { proposalId: '01a2273d-97a2-7000-9e62-918f72541c97' },
+  },
   // STU-8: releases. No row holds what somebody wrote, a file or a key: a key is its public id alone.
   'studio.release.asked': {
     targetType: 'studio_project',
@@ -7015,11 +7059,65 @@ export const AUDIT_ACTIONS = {
     description: 'A test report about the newest version of a project was added: a file by a person (`file`), or the answer of a connected Runtime that ran the tests (`runtime`).',
     sample: { reportId: '01a2273d-97a2-7000-9e62-918f72541c98', projectVersion: 12, digest: SAMPLE_RELEASE_DIGEST, source: 'file', result: 'passed' },
   },
+  'studio.test_reports.exported': {
+    targetType: 'studio_project',
+    details: z.strictObject({ reports: Count, format: z.enum(STUDIO_TREND_FORMATS) }),
+    description: 'A person, or a program with their API token, saved the numbers of all test reports of a project as a file. `reports`: how many are in it.',
+    sample: { reports: 12, format: 'csv' },
+  },
   'studio.test_report.exception_given': {
     targetType: 'studio_project',
     details: z.strictObject({ reportId: Uuid, insteadOf: Uuid, rule: z.enum(STUDIO_TEST_RULES), until: z.iso.date() }),
     description: 'A person with the right to release allowed that the tests broke a rule, until a day. `insteadOf`: the report without the exception. The reason stands in the report.',
     sample: { reportId: '01a2273d-97a2-7000-9e62-918f72541c99', insteadOf: '01a2273d-97a2-7000-9e62-918f72541c98', rule: 'cost', until: '2027-03-31' },
+  },
+  'studio.rules.saved': {
+    targetType: 'organization',
+    details: z.strictObject({ number: Count, revision: Count, backTo: Count.nullable() }),
+    description: 'A person began a version of the content rules of the organisation, or changed it. It holds nowhere before somebody else approves it. `revision`: which change of it. `backTo`: the older version with whose content it began.',
+    sample: { number: 9, revision: 2, backTo: null },
+  },
+  'studio.rules.discarded': {
+    targetType: 'organization',
+    details: z.strictObject({ number: Count, revision: Count }),
+    description: 'A person threw a version of the content rules away that was not finished. Its number is free again.',
+    sample: { number: 9, revision: 2 },
+  },
+  'studio.rules.asked': {
+    targetType: 'organization',
+    details: z.strictObject({ number: Count, revision: Count }),
+    description: 'A person asked for the approval of a version of the content rules.',
+    sample: { number: 9, revision: 2 },
+  },
+  'studio.rules.withdrawn': {
+    targetType: 'organization',
+    details: z.strictObject({ number: Count, revision: Count, wasApproved: z.boolean() }),
+    description: 'A person took the request for an approval of content rules back, to change them. `wasApproved`: somebody had approved the version, and it was not signed yet.',
+    sample: { number: 9, revision: 2, wasApproved: false },
+  },
+  'studio.rules.approved': {
+    targetType: 'organization',
+    details: z.strictObject({ number: Count, revision: Count, ofOneUnknown: z.boolean(), examples: Count.optional(), examplesBroken: Count.optional(), examplesNotRun: Count.optional() }),
+    description: 'A second person, who wrote nothing in it, approved a version of the content rules. `ofOneUnknown`: somebody whose account is deleted wrote in it. `examples`: so many examples had to stay right, of which so many were broken or could not be tried. Why it was approved all the same stands with the version. Absent before examples were there.',
+    sample: { number: 9, revision: 2, ofOneUnknown: false, examples: 42, examplesBroken: 1, examplesNotRun: 0 },
+  },
+  'studio.rules.examples_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ added: Count, changed: Count, deleted: Count, of: Count, beginning: z.string().max(40).nullable() }),
+    description: 'A person changed the examples that must stay right when somebody changes the content rules. `of`: so many there are now. `beginning`: the ready beginning with which they came. Their texts stand in no row.',
+    sample: { added: 20, changed: 0, deleted: 0, of: 62, beginning: 'bank' },
+  },
+  'studio.rules.refused': {
+    targetType: 'organization',
+    details: z.strictObject({ number: Count, revision: Count, wasApproved: z.boolean() }),
+    description: 'A person with the right to approve refused a version of the content rules. `wasApproved`: somebody had approved it, and it was not signed yet.',
+    sample: { number: 9, revision: 2, wasApproved: false },
+  },
+  'studio.rules.signed': {
+    targetType: 'organization',
+    details: z.strictObject({ number: Count, digest: ReleaseDigest, fingerprint: ReleaseDigest }),
+    description: 'A version of the content rules was signed: every connected Runtime hears of it, and its file can be taken. `digest`: the SHA-256 of what was signed. `fingerprint`: the SHA-256 of the public key.',
+    sample: { number: 9, digest: SAMPLE_RELEASE_DIGEST, fingerprint: SAMPLE_RELEASE_DIGEST },
   },
   'studio.signing.key_set': {
     targetType: 'organization',
@@ -7072,14 +7170,14 @@ export const AUDIT_ACTIONS = {
   },
   'studio.runtime.ordered': {
     targetType: 'studio_runtime',
-    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables']), orderId: Uuid, projectId: Uuid, version: Count }),
-    description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests, a judge that looks at marked answers, or a look into a test database (`tables`).',
+    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables', 'fields', 'text', 'simulate', 'classify']), orderId: Uuid, projectId: Uuid, version: Count }),
+    description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests, a judge that looks at marked answers, a model that says how sure it is of marked cases (`classify`), a look into a test database (`tables`), the question which fields the company has in a system (`fields`), or a round of simulated users (`simulate`).',
     sample: { kind: 'try', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01', projectId: '01934f5e-7a1b-7c3d-8e9f-000000000f02', version: 7 },
   },
   'studio.runtime.order_stopped': {
     targetType: 'studio_runtime',
-    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables']), orderId: Uuid }),
-    description: 'A person stopped a try, a test run, the measuring of a judge or a look into a test database that a Runtime had not ended.',
+    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables', 'fields', 'text', 'simulate', 'classify']), orderId: Uuid }),
+    description: 'A person stopped a try, a test run, the measuring of a judge or of the scores of a step, a look into a test database or a round of simulated users that a Runtime had not ended.',
     sample: { kind: 'tests', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01' },
   },
 
@@ -7176,12 +7274,56 @@ export const AUDIT_ACTIONS = {
     description: 'A person let a connected Runtime ask a judge about the answers that people have marked, to see whether it finds the same. `times`: how often it looks at each of them.',
     sample: { measurementId: '0192f0c1-1111-7000-8000-000000000004', projectId: '0192f0c1-1111-7000-8000-000000000002', version: 2, answers: 20, times: 1 },
   },
+  // FLW-6: the marked cases of a step (names of the package, ids and numbers; never a word of a case, and never which class is right)
+  'studio.classes.cases_added': {
+    targetType: 'studio_project',
+    details: z.strictObject({ workflow: IdInPackage, step: IdInPackage, cases: Count, marked: Count }),
+    description: 'A person added cases to a step that decides between classes, to see whether its scores are right. `marked`: those that came with the class that is right.',
+    sample: { workflow: 'mailbox', step: 'sort', cases: 60, marked: 60 },
+  },
+  'studio.classes.case_marked': {
+    targetType: 'studio_project',
+    details: z.strictObject({ workflow: IdInPackage, step: IdInPackage, caseId: Uuid, marked: z.boolean() }),
+    description: 'A person said which class is right for a case, or took that back (`marked` is false).',
+    sample: { workflow: 'mailbox', step: 'sort', caseId: '0192f0c1-1111-7000-8000-000000000003', marked: true },
+  },
+  'studio.classes.cases_deleted': {
+    targetType: 'studio_project',
+    details: z.strictObject({ workflow: IdInPackage, step: IdInPackage, cases: Count }),
+    description: 'A person deleted marked cases of a step.',
+    sample: { workflow: 'mailbox', step: 'sort', cases: 3 },
+  },
+  'studio.classes.cases_moved': {
+    targetType: 'studio_project',
+    details: z.strictObject({ workflow: IdInPackage, step: IdInPackage, fromWorkflow: IdInPackage, fromStep: IdInPackage, cases: Count }),
+    description: 'A person let a step have the marked cases of another one (`fromWorkflow`, `fromStep`), because the step was renamed.',
+    sample: { workflow: 'mailbox', step: 'sort', fromWorkflow: 'mailbox', fromStep: 'kind', cases: 60 },
+  },
+  'studio.classes.measured': {
+    targetType: 'studio_project',
+    details: z.strictObject({ workflow: IdInPackage, step: IdInPackage, measurementId: Uuid, version: Count, cases: Count }),
+    description: 'A person let a connected Runtime say how sure its model is of the marked cases of a step. `version`: that of the project.',
+    sample: { workflow: 'mailbox', step: 'sort', measurementId: '0192f0c1-1111-7000-8000-000000000004', version: 7, cases: 60 },
+  },
   // #1771: the shared texts (ids and numbers; never a title or a text).
   'studio.text.written': {
     targetType: 'studio_text',
-    details: z.strictObject({ version: Count, characters: Count }),
-    description: 'A person wrote a shared text of the organisation, or a new version of it. No project has it before somebody takes it there.',
-    sample: { version: 2, characters: 1_840 },
+    // LIB-2: with the library of skills also how many files and programs it has, how it came, and that it waits for its approval
+    details: z.strictObject({ version: Count, characters: Count, files: Count.optional(), programs: Count.optional(), from: z.enum(['hand', 'zip', 'git']).optional(), waits: z.boolean().optional() }),
+    description: 'A person wrote a shared text of the organisation or a skill with files, or a new version of it, or took one in from a zip or a repository (`from`). No project has it before somebody takes it there, and while it `waits` for its approval none can.',
+    sample: { version: 2, characters: 1_840, files: 4, programs: 1, from: 'zip', waits: true },
+  },
+  'studio.skill.decided': {
+    targetType: 'studio_text',
+    details: z.strictObject({ number: Count, decision: z.enum(['approve', 'refuse']), own: z.boolean(), marked: Count }),
+    description: 'A person approved a version of a skill (LIB-2), so that projects can take it, or refused it. `own`: they wrote it themselves, which only somebody who is alone in the organisation can approve. `marked`: how many kinds of things the look had marked, such as a key or a hidden order; the person said to have seen each.',
+    sample: { number: 2, decision: 'approve', own: false, marked: 1 },
+  },
+  'studio.skill.shared': {
+    targetType: 'studio_text',
+    details: z.strictObject({ owner: z.enum(['person', 'role', 'nobody']).optional(), audience: z.enum(['everybody', 'projects']).optional(), projects: Count.optional() }),
+    description: 'A person said who answers for a skill (`owner`), or which projects may take it: everybody, or the named ones (`projects`: how many).',
+    sample: { owner: 'person', audience: 'projects', projects: 2 },
   },
   'studio.text.deleted': {
     targetType: 'studio_text',

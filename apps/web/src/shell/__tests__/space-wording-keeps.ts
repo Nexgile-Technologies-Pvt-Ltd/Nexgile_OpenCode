@@ -142,6 +142,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // An email that only somebody who leaves an organisation can cause
   'web.notifications.email.studio.agents.nobody.body_one': 'team',
   'web.notifications.email.studio.agents.nobody.body_other': 'team',
+  // The library of skills: what somebody below admin or editor is told, and somebody who has left
+  'studio.skills.decide.noRight': 'team',
+  'studio.skills.noneTextView': 'team',
+  'studio.skills.refused.noMember': 'team',
   // The tests of a project: what somebody below admin is told, and a set whose owner has left
   'studio.tests.case.whoDecides': 'team',
   'studio.tests.refused.owner': 'team',
@@ -202,6 +206,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.differences.answers.mayNotCode': 'team',
   'specs.differences.answers.mayNotText': 'team',
   'specs.differences.whoCan.roles': 'team',
+  // the person who reads it is no Owner or Admin of the project
+  'specs.differences.offer.adminsCan': 'team',
   // DFT-5: nobody else to ask when the only member does not answer, so neither the settings nor these lines are shown
   'specs.differences.askedNext.admins_one': 'team',
   'specs.differences.askedNext.admins_other': 'team',
@@ -225,6 +231,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.codeAreas.whoCan': 'team',
   'specs.codeOwners.whoCan': 'team',
   'specs.feedback.connect.whoCan': 'team',
+  'specs.knowledge.private.about': 'team',
   'specs.members.addTitle': 'team',
   'specs.members.descriptionProgrammeReadOnly': 'team',
   'specs.members.invite': 'team',
@@ -242,7 +249,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.project.form.visibilityOrganisationHint': 'team',
   'specs.project.form.visibilityPrivateHint': 'team',
   'specs.project.home.emptyAskAdmin': 'team',
+  'specs.project.repositories.missingWho': 'team',
   'specs.project.new.notAllowed': 'team',
+  'specs.project.repositories.connectGitWho': 'team',
   'specs.skillsLibrary.publish.forbidden': 'team',
   'specs.tests.bugs.errors.assigneeNotAWriter': 'team',
   'specs.tests.errors.testerNotAWriter': 'team',
@@ -595,4 +604,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.email.role_request.accepted.subject': 'team',
   'web.notifications.email.role_request.made.subject': 'team',
   'web.notifications.email.role_request.made.subject_anonymous': 'team',
+  // The content rules of an organisation: a personal space has nobody who could approve one, and its page says so in place of them
+  'studio.contentRules.lacks.approver': 'team',
+  'studio.contentRules.note.nothing': 'team',
+  'studio.contentRules.own.makeSecretMore': 'team',
+  'studio.contentRules.refused.nobodyElse': 'team',
+  'studio.contentRules.review.not.role': 'team',
+  'studio.contentRules.sign.others': 'team',
 }

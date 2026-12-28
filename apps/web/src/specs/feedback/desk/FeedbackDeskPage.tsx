@@ -357,7 +357,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
                   {shown.kind === 'theme' ? (
                     <ThemePane key={shown.key} org={org} project={project} client={client} themeKey={shown.key} canTriage={canTriage} moves={moves} chosen={chosen} onChoose={choose} onMove={setMoving} onChanged={refresh} onTitle={setTitle} takesFocus={!showsList} />
                   ) : (
-                    <FeedbackItemPane key={shown.key} org={org} project={project} client={client} itemKey={shown.key} onChanged={refresh} onTitle={setTitle} takesFocus={!showsList} round={moves.result} />
+                    <FeedbackItemPane key={shown.key} org={org} project={project} client={client} itemKey={shown.key} onMove={setMoving} onChanged={refresh} onTitle={setTitle} takesFocus={!showsList} round={moves.result} />
                   )}
                 </div>
               )}

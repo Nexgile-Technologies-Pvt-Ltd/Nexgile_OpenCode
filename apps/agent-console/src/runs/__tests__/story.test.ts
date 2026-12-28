@@ -75,6 +75,21 @@ test('when another model steps in, the story says it once with the reason, and o
   expect(tell(views([started, begin('read-letter', 'agent'), model('read-letter'), end('read-letter'), finished])).join()).not.toContain('model')
 })
 
+test('with models for easy and hard requests, the story says which one works on each step and why, and that the other one goes on', () => {
+  const level = (step: string, more: object): RunEvent => ({ type: 'model.level', v: 1, step, role: 'reasoning', level: 'easy', by: 'model', why: 'one_fact', sure: '0.92', lostUsd: null, ...more }) as RunEvent
+  const small = (step: string, of: 'easy' | 'decides', more: object = {}): RunEvent => ({ ...model(step), v: 3, level: of, normalUsd: '0.04', ...more }) as RunEvent
+  const events = views([
+    started, begin('read-letter', 'agent'), small('read-letter', 'decides'), level('read-letter', {}), small('read-letter', 'easy'), level('read-letter', { by: 'again', why: 'shape', sure: null }), small('read-letter', 'easy'),
+    level('read-letter', { level: 'normal', by: 'moved', why: 'shape', sure: null }), model('read-letter'), end('read-letter'), finished,
+  ])
+  expect(tell(events).filter((line) => line.includes('model'))).toEqual([
+    '  “refund” works with the model for easy requests, because one fact is asked for (92% sure).',
+    '  “refund” goes on with the model of its role, because the model for easy requests gave an answer of the wrong shape twice.',
+  ])
+  // every one of its calls is counted
+  expect(stepLines(events, wordsFor('en', events))[0]).toMatchObject({ modelCalls: 4 })
+})
+
 describe('a run from its start to its end', () => {
   test('is told in the order in which it happened, and nothing is told twice', () => {
     expect(tell(views(REFUND))).toEqual([
@@ -113,6 +128,19 @@ describe('a run from its start to its end', () => {
     expect(ofTwo(said('person-2', 'yes', 1))).toEqual([wanted.replace('  ', '… '), first])
     expect(ofTwo(said('person-2', 'yes', 1), said('person-3', 'yes', 0), { ...approvalGiven, v: 2, people: ['person-2', 'person-3'] } as RunEvent)).toEqual([wanted, first, expect.stringMatching(/^\+ Olivia Owner and .+ approved “Refund to the customer”\.$/)])
     expect(ofTwo(said('person-2', 'yes', 1), said('person-3', 'no', 0), { ...approvalGiven, v: 2, result: 'refused', people: ['person-2', 'person-3'] } as RunEvent)).toEqual([wanted, first, expect.stringContaining('said no to')])
+  })
+
+  test('what was decided says in which chat programs people did that, each once, and nothing of the Console', () => {
+    const said = (person: string, channel: string | null, approvalId = 'approval-1'): RunEvent => ({ type: 'approval.said', v: 2, approvalId, requestKey: 'book', person, answer: 'yes', role: 'finance-lead', moreNeeded: 0, reason: null, saw: 'Pay back 300 EUR', channel })
+    const where = (...events: RunEvent[]) => {
+      const seen = views([started, begin('book', 'action'), asked('book', 'book'), approvalAsked, ...events, { ...approvalGiven, v: 2 } as RunEvent])
+      return storyOf(seen, wordsFor('en', seen)).flatMap((item) => (item.kind === 'line' ? item.facts : [])).filter(({ label }) => label === 'Answered in').map(({ values }) => values.map(({ value }) => value))
+    }
+    expect(where(said('person-2', null))).toEqual([])
+    expect(where(said('person-2', 'slack'))).toEqual([['Slack']])
+    expect(where(said('person-2', 'slack'), said('person-3', 'teams'), said('person-1', 'slack'), said('person-4', null))).toEqual([['Slack and Microsoft Teams']])
+    // what was said about another approval says nothing here
+    expect(where(said('person-2', 'teams', 'approval-2'), said('person-2', null))).toEqual([])
   })
 
   test('at every moment of it the story has a sentence for what goes on now, and what was told stays', () => {

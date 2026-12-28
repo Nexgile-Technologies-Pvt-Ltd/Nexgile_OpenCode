@@ -108,6 +108,28 @@ export function blocksProblem(blocks: unknown, home = false): string | null {
       if (value.style !== undefined && value.style !== 'primary' && value.style !== 'danger') return at(`${path}/style`, 'must be one of primary, danger')
       return text(value.text, `${path}/text`, 75, true)
     }
+    // https://docs.slack.dev/reference/block-kit/block-elements: checkboxes take ten, a menu takes a hundred
+    const most = { static_select: 100, multi_static_select: 100, checkboxes: 10, radio_buttons: 10 }[value.type]
+    if (most !== undefined && value.option_groups === undefined) {
+      if (!Array.isArray(value.options) || value.options.length < 1 || value.options.length > most) return at(`${path}/options`, `must have 1 to ${most} items`)
+      const values = new Set<unknown>()
+      for (const [n, option] of value.options.entries()) {
+        if (!isRecord(option) || typeof option.value !== 'string' || option.value === '' || option.value.length > 150) return at(`${path}/options/${n}/value`, 'must have 1 to 150 characters')
+        if (values.has(option.value)) return at(`${path}/options/${n}/value`, 'must be unique')
+        values.add(option.value)
+        const wrong = text(option.text, `${path}/options/${n}/text`, 75, value.type.endsWith('select'))
+        if (wrong) return wrong
+      }
+      const first = [value.initial_option, ...(Array.isArray(value.initial_options) ? value.initial_options : [])].filter((one) => one !== undefined)
+      if (Array.isArray(value.initial_options) && value.initial_options.length === 0) return at(`${path}/initial_options`, 'must have at least 1 item')
+      if (first.some((one) => !(value.options as unknown[]).some((option) => JSON.stringify(option) === JSON.stringify(one)))) return at(path, 'an initial option must exactly match one of the options')
+    }
+    if (value.type === 'plain_text_input') {
+      if (value.max_length !== undefined && (!Number.isInteger(value.max_length) || Number(value.max_length) < 1 || Number(value.max_length) > 3000)) return at(`${path}/max_length`, 'must be 1 to 3000')
+      if (value.initial_value !== undefined && (typeof value.initial_value !== 'string' || value.initial_value.length > Number(value.max_length ?? 3000))) return at(`${path}/initial_value`, 'must be a text that is not longer than max_length')
+    }
+    if (value.type === 'datepicker' && value.initial_date !== undefined && !/^\d{4}-\d\d-\d\d$/.test(String(value.initial_date))) return at(`${path}/initial_date`, 'must be a date such as 2030-12-31')
+    if (value.type === 'timepicker' && value.initial_time !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(value.initial_time))) return at(`${path}/initial_time`, 'must be a time such as 14:30')
     return /^(static_select|multi_static_select|users_select|multi_users_select|conversations_select|channels_select|external_select|overflow|datepicker|timepicker|datetimepicker|checkboxes|radio_buttons|plain_text_input|email_text_input|url_text_input|number_input|rich_text_input|file_input|image|workflow_button|feedback_buttons|icon_button)$/.test(value.type) ? null : at(`${path}/type`, `unsupported type: ${value.type.slice(0, 40)}`)
   }
   let markdown = 0
@@ -169,7 +191,8 @@ export function blocksProblem(blocks: unknown, home = false): string | null {
         break
       case 'input':
         if (block.element === undefined || block.label === undefined) return at(`${i}`, 'missing required field: element or label')
-        problem = text(block.label, `${i}/label`, 2000, true) ?? element(block.element, `${i}/element`)
+        problem = text(block.label, `${i}/label`, 2000, true) ?? (block.hint === undefined ? null : text(block.hint, `${i}/hint`, 2000, true)) ?? element(block.element, `${i}/element`)
+        if (isRecord(block.element) && block.element.type === 'button') problem ??= at(`${i}/element/type`, 'unsupported type: button')
         break
       case 'divider':
       case 'rich_text':
@@ -977,8 +1000,34 @@ export function createSlack(around: Around): AppService {
     return outcome((await event(kindOfMessage(channel), { type: 'message', subtype: 'message_deleted', previous_message: before, channel: channel.id, hidden: true, deleted_ts: message.ts, ts, event_ts: ts, channel_type: channel.type }, channel.shared)) ?? null)
   }
 
+  /**
+   * What stands in the fields of a message when a button of it is pressed: `state.values` has every one, by its block and its action, also those that
+   * nobody has touched. https://docs.slack.dev/reference/interaction-payloads/block_actions-payload
+   */
+  function valuesOf(blocks: ReadonlyArray<Record<string, unknown>>, typed: Args): Args {
+    const values: Record<string, Args> = {}
+    const left = new Set(Object.keys(typed))
+    for (const { type, block_id: block, element } of blocks) {
+      if (type !== 'input' || !isRecord(element) || typeof element.action_id !== 'string') continue
+      const { action_id: id, type: kind } = element
+      const has = left.delete(id)
+      const given = typed[id]
+      const options = (element.options ?? []) as Args[]
+      const chosen = (one: unknown): Args => options.find(({ value }) => value === one) ?? (() => { throw new BadCommand(`the field ${id} has no choice ${String(one)}`) })()
+      const now = kind === 'static_select' || kind === 'radio_buttons' ? { selected_option: has ? (given === null ? null : chosen(given)) : (element.initial_option ?? null) }
+        : kind === 'multi_static_select' || kind === 'checkboxes' ? { selected_options: has ? (given as unknown[]).map(chosen) : (element.initial_options ?? []) }
+        : kind === 'datepicker' ? { selected_date: has ? given : (element.initial_date ?? null) }
+        : kind === 'timepicker' ? { selected_time: has ? given : (element.initial_time ?? null) }
+        : { value: has ? given : (element.initial_value ?? null) }
+      if (typeof given === 'string' && kind === 'plain_text_input' && given.length > Number(element.max_length ?? 3000)) throw new BadCommand(`the field ${id} takes ${String(element.max_length)} characters`)
+      values[String(block)] = { [id]: { type: kind, ...now } }
+    }
+    if (left.size > 0) throw new BadCommand(`the message has no field ${[...left].join(', ')}`)
+    return values
+  }
+
   async function press(input: Input): Promise<unknown> {
-    onlyFields(input, 'person', 'channel', 'ts', 'action_id', 'value')
+    onlyFields(input, 'person', 'channel', 'ts', 'action_id', 'value', 'inputs')
     const person = personOf(input.person)
     const user = slackUser(person)
     const id = textIn(input, 'action_id')
@@ -995,7 +1044,7 @@ export function createSlack(around: Around): AppService {
       ...(message && channel
         ? { container: { type: 'message', message_ts: message.ts, channel_id: channel.id, is_ephemeral: message.only !== null, ...(message.thread ? { thread_ts: message.thread } : {}) }, channel: { id: channel.id, name: channel.name || 'directmessage' }, message: messageShown(message, channel), response_url: answerUrl('actions', channel, user, message) }
         : { container: { type: 'view', view_id: idOf('V0', user) }, view: { id: idOf('V0', user), team_id: TEAM.id, hash: view!.hash, ...view!.view } }),
-      state: { values: {} }, actions: [{ action_id: id, block_id: found.block.block_id, text: found.element.text, value: found.element.value, type: found.element.type, action_ts: stamp() }],
+      state: { values: valuesOf(blocks, isRecord(input.inputs) ? input.inputs : {}) }, actions: [{ action_id: id, block_id: found.block.block_id, text: found.element.text, value: found.element.value, type: found.element.type, action_ts: stamp() }],
     }
     const answer = await post('block_actions', app.interactivityUrl, payload, new URLSearchParams({ payload: JSON.stringify(payload) }).toString(), 'interactive', [])
     if (answer && (answer.status < 200 || answer.status > 299)) problems.push(`${person.name} pressed ${id} and saw: "This app responded with Status Code ${answer.status}"`)
@@ -1131,7 +1180,7 @@ export function createSlack(around: Around): AppService {
     commands: {
       app: { takes: '{ request_url?, interactivity_url?, commands_url?, commands?, scopes?, events?, socket_mode? } is the page of the app in Slack. request_url has to answer the challenge', run: settings },
       say: { takes: '{ person, text, channel?, thread_ts?, files?, mention? } a person writes to the app: directly, or in a channel with a mention (mention: false leaves it out). otto is from another company, which shares the channel with-northwind', run: say },
-      press: { takes: '{ person, action_id, channel?, ts?, value? } a person presses a button of a message, or of the Home tab when ts is left out', run: press },
+      press: { takes: '{ person, action_id, channel?, ts?, value?, inputs? } a person presses a button of a message, or of the Home tab when ts is left out. inputs: what stands in the fields, by action_id', run: press },
       command: { takes: '{ person, command, text?, channel? } a person writes a slash command', run: command },
       edit: { takes: '{ person, ts, text, channel? } a person changes a message of their own', run: edit },
       remove: { takes: '{ person, ts, channel? } a person deletes a message of their own', run: remove },

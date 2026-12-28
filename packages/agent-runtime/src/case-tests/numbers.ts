@@ -71,6 +71,17 @@ export interface NumberAt {
   end: number
 }
 
+/** `0170 5551234`, `(030) 1234-567` and `07911123456`: written as people write them inside of a country. */
+const PHONE_OF_COUNTRY = /(?<![\p{L}\p{N}_+./=:#-]|\p{N},)(?:\(0\d{1,4}\) ?|0\d{1,4}(?: ?[\/–-] ?| ))\d(?:[ \/–-]?\d){4,9}(?![\p{L}\p{N}_]|[.,:-]\p{N})|(?<![\p{L}\p{N}_+./=:#-]|\p{N},)0(?:1[567]|[67])\d{8,9}(?![\p{L}\p{N}_]|[.,:-]\p{N})/gu
+/**
+ * Phones that say neither their country nor that they are one, as in `Ms Klein called, 0170 5551234`. The content checks let them stand, because
+ * the number of an order can look so too. Here nothing is lost when it was one: it gets a made-up number that is the same everywhere.
+ */
+export function phonesIn(text: string): string[] {
+  return [...text.matchAll(PHONE_OF_COUNTRY)].map(([phone]) => phone).filter((phone) => phone.replace(/\D/g, '').length >= 8 && !DAY_WITH_BLANKS.test(phone))
+}
+const DAY_WITH_BLANKS = /^\d\d \d\d (?:19|20)\d\d$/
+
 /** The numbers in a text that has no fields of its own. */
 export function numbersIn(text: string): NumberAt[] {
   if (!/\d{2}/.test(text)) return []

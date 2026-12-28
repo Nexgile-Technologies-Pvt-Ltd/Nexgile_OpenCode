@@ -1,5 +1,6 @@
 /** The page "Channels" (CHN-1): where people talk with the agents of an area outside the Console, and who is who there. */
 import type { Page } from '@playwright/test'
+import { momentIn } from '../src/ui/time.ts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { saidIn } from './support/said.ts'
@@ -43,7 +44,9 @@ test('an administrator sees how each channel is, who answers there, and who is w
   await expect(row(mia)).toContainText('(Microsoft Teams)')
   await expect(row(mia)).toContainText('Mia Member')
   await expect(row(mia)).toContainText('Linked')
-  await expect(row(mia)).toContainText('Mia Member made this link on')
+  // by the clock of the area, and not of the browser
+  const { links } = await (await page.request.get(`${bench.address}/api/v1/areas/lagoon/channel-links?${new URLSearchParams({ search: mia })}`)).json()
+  await expect(row(mia)).toContainText(`Mia Member made this link on ${momentIn('en', Date.parse(links[0].linkedAt), 'Asia/Tokyo')}.`)
   await expect(row(olivia)).toContainText('(Slack)')
   await expect(row(weber)).toContainText('Nobody yet')
   await expect(row(weber)).toContainText('Gets no answers')
@@ -159,7 +162,8 @@ test('among a thousand people, somebody is found by name and by state, in less t
   }
   console.log(`[CHN-1] the page with 1,000 people: ${took.toSorted((a, b) => a - b).join(', ')} ms`)
   expect(took.toSorted((a, b) => a - b)[8]).toBeLessThan(1000)
-  await expect(rows(page, ALL)).toContainText('60 of 61')
+  // other tests of this installation may have people there too
+  await expect(rows(page, ALL)).toContainText(/60 of \d\d(?!\d)/)
   await expect(rows(page, WHO).first()).toContainText('person.1000')
   const search = region(page, WHO).getByRole('searchbox', { name: 'Name or address' })
   await search.fill(' PERSON.0007 ')

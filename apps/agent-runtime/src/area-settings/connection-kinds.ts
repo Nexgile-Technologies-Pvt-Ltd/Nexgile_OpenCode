@@ -6,6 +6,7 @@ import { isIP } from 'node:net'
 import { openApp } from '@nexgile/agent-runtime/connectors/app'
 import { signInAddresses } from '@nexgile/agent-runtime/connectors/mcp'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { wayOfDatabase } from '@nexgile/agent-connectors/secrets'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import type { AreaFeature } from '../features.ts'
 
@@ -24,6 +25,8 @@ export interface KindOfPages {
   addresses(settings: JsonObject): NamedAddress[]
   /** Where a secret and the texts of runs go, and how that is protected: without the number of a client, which is no secret and leads nowhere. */
   way(settings: JsonObject): Way
+  /** The host at which the Runtime signs in as its own machine. Null: it does not. */
+  machineAt?(settings: JsonObject): string | null
   /** What else a second administrator has to agree to, although it leads to the same place: it lets more happen there, or tells the other side more. */
   allowsMore?(from: JsonObject, to: JsonObject): Problem[]
 }
@@ -32,11 +35,26 @@ interface Problem {
   message: string
 }
 
-/** `{ oauth: { client_id: … } }` without the client. */
+/** `{ oauth: { client_id: … } }` without the client, and a service account without the people in whose names it works (`appAllowsMore`). */
 function signInWay(signIn: unknown): unknown {
   const [way, given] = typeof signIn === 'object' && signIn !== null ? Object.entries(signIn)[0]! : [signIn, null]
-  const { client_id: _, ...client } = (typeof given === 'object' && given !== null ? given : { given }) as JsonObject
+  const { client_id: _, acts_for: __, ...client } = (typeof given === 'object' && given !== null ? given : { given }) as JsonObject
   return [way, client]
+}
+
+/** In whose names it works. A service account stays the same one, and keeps its key, whoever stands here. */
+const peopleOf = ({ sign_in: signIn }: JsonObject): string[] => ((signIn as { service_account?: { acts_for: string[] } } | undefined)?.service_account?.acts_for ?? [])
+/** Its key reaches everybody over there, so one administrator alone names nobody else. */
+function appAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
+  const before = new Set(peopleOf(from).map((one) => one.toLowerCase()))
+  const added = peopleOf(to).filter((one) => !before.has(one.toLowerCase()))
+  if (before.size === 0 || added.length === 0) return []
+  return [{ path: ['settings', 'sign_in', 'service_account', 'acts_for'], message: `has more in it: it would work in the name of ${added.slice(0, 3).join(', ')}${added.length > 3 ? ` and ${added.length - 3} more` : ''}, too` }]
+}
+/** Who it is over there: the secret of one is never given to another. */
+export function identityOf({ sign_in: signIn }: JsonObject): string {
+  const { service_account: account } = (typeof signIn === 'object' ? signIn : null) as { service_account?: JsonObject } ?? {}
+  return account ? 'service_account' : JSON.stringify(signIn)
 }
 
 /** A service with an address of its own. */
@@ -57,13 +75,18 @@ const service = (own: KindOfPages['switch']): KindOfPages => ({
 
 /** What may be the name of one machine. A driver reads more into other signs, such as a second machine behind a comma. */
 const MACHINE = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/i
+const ofWay = (settings: JsonObject, name: string): string => String(wayOfDatabase(settings).find(([field]) => field === name)![1])
 /** Of a database: `https:` stands for an encrypted line, because the rules for addresses speak of that. */
-function databaseAddress({ host, port, tls }: JsonObject): string | null {
-  const name = String(host)
+function databaseAddress(settings: JsonObject): string | null {
+  const { port, tls } = settings
+  const name = ofWay(settings, 'host')
   if (isIP(name) === 0 && !MACHINE.test(name)) return null
   const address = `${tls === 'off' ? 'http' : 'https'}://${isIP(name) === 6 ? `[${name}]` : name}${port === undefined ? '' : `:${String(port)}`}`
   return URL.canParse(address) ? address : null
 }
+
+/** Beside the host: where a warehouse in the cloud asks for its token or its password. */
+const SIGN_IN_OF_DATABASE = ['token_url', 'credentials_url', 'sts_url']
 
 /** More skills are none of it: each one has its rules in the package that uses it. */
 function agentAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
@@ -103,6 +126,7 @@ const KINDS = {
     way: ({ app, sign_in: signIn, fields, made_up, tls }) => [
       [['settings', 'app'], app], [['settings', 'sign_in'], signInWay(signIn)], [['settings', 'fields'], fields ?? {}], [['settings', 'made_up'], made_up ?? null], [['settings', 'tls'], tls ?? 'verify'],
     ],
+    allowsMore: appAllowsMore,
   },
   http,
   mcp: service('mcp'),
@@ -111,12 +135,12 @@ const KINDS = {
   sharepoint: http,
   sql: {
     switch: 'connections',
-    addresses: (settings) => [{ path: ['settings', 'host'], address: databaseAddress(settings), encryptedBy: ['settings', 'tls'] }],
-    // under `person_setting` the database hears for whom it reads, and it may show each person other rows
-    way: ({ system, host, port, database, user, sign_in: signIn, tls, ca, person_setting: person }) => [
-      [['settings', 'system'], system], [['settings', 'host'], host], [['settings', 'port'], port ?? null], [['settings', 'database'], database], [['settings', 'user'], user],
-      [['settings', 'sign_in'], signIn ?? 'password'], [['settings', 'tls'], tls ?? 'verify'], [['settings', 'ca'], ca ?? null], [['settings', 'person_setting'], person ?? null],
+    addresses: (settings) => [
+      { path: ['settings', 'host'], address: databaseAddress(settings), encryptedBy: ['settings', 'tls'] },
+      ...SIGN_IN_OF_DATABASE.flatMap((field) => (typeof settings[field] === 'string' ? [{ path: ['settings', field], address: settings[field] }] : [])),
     ],
+    way: (settings) => wayOfDatabase(settings).map(([field, value]) => [['settings', field], value]),
+    machineAt: (settings) => (ofWay(settings, 'sign_in') === 'machine' ? ofWay(settings, 'host') : null),
   },
   // it comes to the Runtime itself, with an access key
   worker: { switch: 'connections', addresses: () => [], way: () => [] },

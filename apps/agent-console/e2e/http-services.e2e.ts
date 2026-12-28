@@ -6,11 +6,13 @@ import { settled } from './support/settled.ts'
 
 const REASON = 'Reason, for the record'
 const main = (page: Page) => page.getByRole('main')
-const where = (page: Page) => main(page).getByRole('region', { name: 'Where it is' })
+/** Beside the list, the card has the name of the connection as its heading. */
+const where = (page: Page) => main(page).getByRole('region', { name: /^(Where it is|yard|yardly)$/ })
 const signIn = (page: Page) => main(page).getByRole('region', { name: 'How it signs in' })
 const way = (page: Page, name: string) => signIn(page).getByRole('radio', { name, exact: true })
 const button = (page: Page, name: string) => main(page).getByRole('button', { name, exact: true })
-const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
+const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
+const listed = (page: Page, name: string) => main(page).getByRole('table', { name: 'Connections' }).getByRole('link', { name, exact: true })
 const dialog = (page: Page) => page.getByRole('dialog')
 const hears = (page: Page, words: string) => expect(page.getByRole('status').first()).toContainText(words)
 const secret = (page: Page, part: string) => signIn(page).getByLabel(`${part}, never shown again`, { exact: true })
@@ -67,8 +69,9 @@ const more = (page: Page) => signIn(page).getByText('More, for systems that ask 
 
 test('an administrator connects a service with a certificate, with the keyboard alone, and an agent reads over it at once', async ({ context, bench }) => {
   const { page, yardly, delivery, get } = await open(bench, context, 'hopyard', 'connections')
-  await expect(heading(page, 'Ready connections')).toBeVisible()
-  await main(page).getByRole('link', { name: 'Connect a service' }).press('Enter')
+  await expect(heading(page, 'Connections')).toBeVisible()
+  await main(page).getByRole('link', { name: 'Add a connection' }).press('Enter')
+  await main(page).getByRole('link', { name: 'Service over HTTP' }).press('Enter')
   await expect(heading(page, 'Connect a service')).toBeFocused()
   await settled(page)
   await expectAccessible(page)
@@ -114,7 +117,7 @@ test('an administrator connects a service with a certificate, with the keyboard 
   for (const text of [answer, await page.content()]) for (const lost of [...[yardly.client.key, yardly.client.certificate].map((text) => text.trim().split('\n').at(-3)!)]) expect(text).not.toContain(lost)
   await expect(button(page, 'Save')).toHaveCount(0)
   await page.goto(`${bench.address}/areas/hopyard/connections`)
-  await main(page).getByRole('region', { name: 'Connections of this area' }).getByRole('link', { name: 'yardly' }).click()
+  await listed(page, 'yardly').click()
   await expect(way(page, 'Certificate')).toBeChecked()
   await expect(where(page).getByLabel('Address', { exact: true })).toHaveValue(yardly.encrypted)
 })
@@ -300,7 +303,7 @@ test('another address waits for a second administrator, a change of somebody els
   const max = await open(bench, second, 'ropewalk', 'connections/http/yardly', { name: 'Max Meier' })
   // Max is faster, and Adam sees it before anything is written over
   await where(page).getByLabel('Most requests in a second').fill('7')
-  await where(max.page).getByText('Its own authority, a description and limits').or(where(max.page).getByLabel('Most requests in a second')).first().waitFor()
+  await where(max.page).getByText('Its own authority, a description and limits').click()
   await where(max.page).getByLabel('Most requests in a second').fill('9')
   await confirm(max.page, 'Save', 'Nine are enough')
   await hears(max.page, 'It is saved, and holds within five seconds.')
@@ -342,8 +345,9 @@ test('another address waits for a second administrator, a change of somebody els
   await expect(dialog(page)).toContainText('No package in use works with it. Its secret is deleted.')
   await dialog(page).getByLabel(REASON).fill('Nobody needs it')
   await dialog(page).getByRole('button', { name: 'Remove it now' }).click()
-  await expect(heading(page, 'Ready connections')).toBeVisible()
-  await expect(main(page).getByRole('link', { name: 'yardly' })).toHaveCount(0)
+  await expect(heading(page, 'Connections')).toBeVisible()
+  await expect(listed(page, 'ledgerly')).toBeVisible()
+  await expect(listed(page, 'yardly')).toHaveCount(0)
   expect(await delivery('yardly')).toBe('no connection')
   await page.goto(`${bench.address}/areas/ropewalk/connections/http/yardly`)
   await expect(main(page).getByRole('alert')).toBeVisible()
@@ -383,14 +387,15 @@ test('who sees what: operators and auditors read, others and other areas find no
   const saves = (page: Page) => page.request.put(route, { headers: { origin }, data: { kind: 'http', settings: { url: 'https://example.com', sign_in: 'none' }, secret: null, test: false, replaces: 1, reason: 'x' } })
   for (const role of ['auditor', 'operator']) {
     const { page } = await open(bench, context, 'apiary', 'connections', { name: `Some ${role}`, roles: [role] })
-    await expect(main(page).getByRole('link', { name: 'Connect a service' })).toHaveCount(0)
-    await main(page).getByRole('link', { name: 'yard', exact: true }).click()
+    await listed(page, 'yard').click()
+    await expect(main(page).getByRole('link', { name: 'Add a connection' })).toHaveCount(0)
     await expect(heading(page, 'yard')).toBeVisible()
     await expect(main(page)).toContainText('An administrator of the area changes this.')
     await expect(where(page)).toContainText(yardly.plain)
     await expect(signIn(page)).toContainText('Password in a SOAP message')
     await expect(main(page).getByRole('textbox')).toHaveCount(0)
-    await expect(main(page).getByRole('button')).toHaveCount(0)
+    // a test changes nothing, so an operator may start one
+    await expect(main(page).getByRole('button')).toHaveText([...(role === 'operator' ? ['Test now'] : []), 'All changes'])
     await expectAccessible(page)
     expect((await saves(page)).status()).toBe(403)
     await page.goto(`${bench.address}/areas/apiary/connections/new-http`)
@@ -405,8 +410,8 @@ test('who sees what: operators and auditors read, others and other areas find no
 
 test('where pages change no settings, the page says who can, and shows what the settings file has', async ({ context, bench }) => {
   const { page } = await open(bench, context, 'creamery', 'connections')
-  await expect(main(page).getByRole('link', { name: 'Connect a service' })).toHaveCount(0)
-  await main(page).getByRole('link', { name: 'ledgerly' }).click()
+  await listed(page, 'ledgerly').click()
+  await expect(main(page).getByRole('link', { name: 'Add a connection' })).toHaveCount(0)
   await expect(main(page)).toContainText('It stands in the settings file of the Runtime.')
   await expect(signIn(page)).toContainText('Nothing')
   await expect(main(page).getByRole('textbox')).toHaveCount(0)
@@ -425,7 +430,7 @@ test('1,000 connections are there within a second and can be searched', async ({
       await link.evaluate(async (one: HTMLElement) => {
         const began = performance.now()
         one.click()
-        while (document.querySelectorAll('main section li').length < 1000) await new Promise((done) => requestAnimationFrame(done))
+        while (document.querySelectorAll('main [role=rowheader]').length < 1000) await new Promise((done) => requestAnimationFrame(done))
         return performance.now() - began
       }),
     )
@@ -433,9 +438,9 @@ test('1,000 connections are there within a second and can be searched', async ({
   took.sort((a, b) => a - b)
   // 95 of 100
   expect(took[18]).toBeLessThan(1000)
-  await main(page).getByRole('searchbox', { name: 'Find a system or a task' }).fill('service-777')
-  await expect(main(page).getByRole('region', { name: 'Connections of this area' }).getByRole('listitem')).toHaveCount(1)
-  await main(page).getByRole('link', { name: 'service-777' }).click()
+  await main(page).getByRole('searchbox', { name: 'Find a connection' }).fill('service-777')
+  await expect(main(page).getByRole('rowheader')).toHaveCount(1)
+  await listed(page, 'service-777').click()
   await expect(heading(page, 'service-777')).toBeVisible()
 })
 

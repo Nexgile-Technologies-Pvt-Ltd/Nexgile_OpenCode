@@ -913,7 +913,7 @@
         "late": {
           "type": "string",
           "pattern": "^([1-9][0-9]{0,6})([smhd])$",
-          "description": "How long the system may need until the read shows the change. 5 minutes when nothing is written."
+          "description": "How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it."
         }
       },
       "required": [

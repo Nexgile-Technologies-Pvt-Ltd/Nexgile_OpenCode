@@ -20,6 +20,7 @@ import {
   FeatureRuleList,
   MyRuleChecks,
   OLD_SYSTEM_LIMITS,
+  OLD_SYSTEM_STEPS,
   OldSpecDifferences,
   OldSpecPlan,
   OldSystemView,
@@ -242,7 +243,7 @@ async function runEnds(s: Scene, id: string, o: { spentUsd: number; failed?: num
     for (const [i, a] of areas.entries()) await writeArea(tx, { ...a, state: i < (o.failed ?? 0) ? 'failed' : 'done', reason: null, lastError: i < (o.failed ?? 0) ? 'turn_failed' : null, startedAt: at, finishedAt: at }, at)
     for (const [i, name] of (o.documents ?? []).entries()) await claimDocument(tx, { runId: id, areaId: areas[i % areas.length]!.id, kind: 'feature', name, title: `Feature ${name}`, parent: null, messageId: id, proposalId: name.slice(0, 20) }, at)
     const run = (await readRun(tx, id))!
-    const spent = { ...run, spentUsd: o.spentUsd }
+    const spent = { ...run, startedBy: P.editor.userId, spentUsd: o.spentUsd }
     await writeRun(tx, spent, at)
     await endRun(w.t.db, tx, sctx, null, spent, 'done', at)
   })
@@ -397,7 +398,7 @@ describe('one page with the seven steps', () => {
     const system = await create(s, { name: '  Policy administration ' })
     expect(system).toMatchObject({ name: 'Policy administration', createdBy: { id: P.editor.userId, name: 'editor' }, repositories: [{ fullName: 'acme/alpha' }, { fullName: 'acme/beta' }], spentUsd: 0, auto: null, next: null })
     expect(system.steps.map((x) => x.step)).toEqual(['read', 'sort', 'write', 'check', 'compare', 'experts', 'publish'])
-    expect(says(system)).toEqual({ read: 'going', sort: 'not_begun', write: 'not_begun: planning', check: 'not_begun', compare: 'not_begun: no_handbook', experts: 'not_begun', publish: 'coming' })
+    expect(says(system)).toEqual({ read: 'going', sort: 'not_begun', write: 'not_begun: planning', check: 'not_begun', compare: 'not_begun: no_handbook', experts: 'not_begun', publish: 'not_begun' })
     expect(numbers(system, 'read')).toMatchObject({ files: 0, repositories: { all: 2, read: 0, failed: 0 } })
     const { sortIds } = numbers(system, 'sort')
     expect(sortIds).toHaveLength(1)
@@ -441,13 +442,14 @@ describe('one page with the seven steps', () => {
     const run = RecoveryRun.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/recovery-runs/${runId}`)).body)
     const counts = await inOrg((tx) => projectRuleCounts(tx, s.projectId))
     const lists = await Promise.all(docs.map(async (id) => FeatureRuleList.parse((await app.call(P.viewer, 'GET', `${org()}/documents/${id}/rules`)).body).items.filter((r) => !r.retired).length))
-    expect(numbers(now, 'write')).toEqual({ rules: lists.reduce((a, b) => a + b, 0), features: counts.features, runId, areas: { all: 40, done: run.areas.done, failed: run.areas.failed }, toReview: run.toReview.documents, toAccept: 0, firstToAccept: null })
+    expect(numbers(now, 'write')).toEqual({ rules: lists.reduce((a, b) => a + b, 0), features: counts.features, runId, areas: { all: 40, done: run.areas.done, failed: run.areas.failed }, toReview: run.toReview.documents, toReviewBy: run.startedBy, toAccept: 0, firstToAccept: null })
+    expect(run.startedBy).toMatchObject({ id: P.editor.userId })
     expect(numbers(now, 'write')).toMatchObject({ rules: 5, features: 2, areas: { done: 37, failed: 3 }, toReview: 2 })
 
     const looks = await Promise.all(docs.map(async (id) => SecondLook.parse((await app.call(P.editor, 'GET', `${org()}/documents/${id}/second-look`)).body).result?.pairs ?? null))
     const sum = (is: (p: SecondLookPair) => boolean) => looks.reduce((n, l) => n + (l?.filter(is).length ?? 0), 0)
     // no line of code is named for these rules (rule-verdicts.integration.ts has the step with some)
-    expect(numbers(now, 'check')).toEqual({ rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0 }, runId: null, features: 2, looked: looks.filter((l) => l !== null).length, same: sum((p) => p.first !== null && p.second !== null && p.difference === null), different: sum((p) => p.difference !== null), onlyDocument: sum((p) => p.second === null), onlyCode: sum((p) => p.first === null) })
+    expect(numbers(now, 'check')).toEqual({ rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 5 }, runId: null, features: 2, looked: looks.filter((l) => l !== null).length, same: sum((p) => p.first !== null && p.second !== null && p.difference === null), different: sum((p) => p.difference !== null), onlyDocument: sum((p) => p.second === null), onlyCode: sum((p) => p.first === null) })
     expect(numbers(now, 'check')).toMatchObject({ looked: 2, same: 3, different: 1, onlyDocument: 1, onlyCode: 2 })
 
     const plan = OldSpecPlan.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs/${planId}`)).body)
@@ -460,7 +462,7 @@ describe('one page with the seven steps', () => {
     expect(numbers(now, 'experts')).toEqual({ asked: progress.rules, confirmed: progress.confirmed, waiting: 3, toRead: progress.attention.nobody + progress.attention.wrong + progress.attention.disagree, sample: null })
     expect(numbers(now, 'experts')).toMatchObject({ asked: 5, confirmed: 1, toRead: 1 })
 
-    expect(says(now)).toEqual({ read: 'done', sort: 'not_begun', write: 'needs_you: documents_to_review', check: 'done', compare: 'needs_you: differences_to_decide', experts: 'needs_you: answers_to_read', publish: 'coming' })
+    expect(says(now)).toEqual({ read: 'done', sort: 'not_begun', write: 'needs_you: documents_to_review', check: 'done', compare: 'needs_you: differences_to_decide', experts: 'needs_you: answers_to_read', publish: 'not_begun' })
     // 3.21 for the run, 1.50 for the comparison and four looks at 0.40; its own page says the same of the sorting that is next
     expect([now.spentUsd, nextOf(now), now.next!.id, now.next!.money]).toEqual([6.31, 'sort start', sortId, { budgetUsd: null, spentUsd: 0, estimate: sort.estimate }])
   })
@@ -653,7 +655,7 @@ describe('one page with the seven steps', () => {
     const before = await inOrg((tx) => viewOf(env, tx, s.projectId, viewer))
     expect(before.system).toEqual((await get(s)).system)
     expect(nextOf(before.system!)).toBe('sort start')
-    for (const broken of ['read', 'sort', 'write', 'check', 'compare', 'experts'] as const) {
+    for (const broken of OLD_SYSTEM_STEPS) {
       const { system: now } = await inOrg((tx) =>
         viewOf(
           {
@@ -668,9 +670,9 @@ describe('one page with the seven steps', () => {
         ),
       )
       for (const [i, x] of now!.steps.entries()) expect(x).toEqual(x.step === broken ? ({ step: broken, state: 'unavailable', reason: null, numbers: null } as never) : before.system!.steps[i]!)
-      expect(nextOf(now!)).toBe(broken === 'check' || broken === 'experts' ? 'sort start' : null)
+      expect(nextOf(now!)).toBe(broken === 'check' || broken === 'experts' || broken === 'publish' ? 'sort start' : null)
     }
-    expect(log.lines.filter((l) => l.includes('specs.old_system.step_failed') && l.includes(system.id))).toHaveLength(6)
+    expect(log.lines.filter((l) => l.includes('specs.old_system.step_failed') && l.includes(system.id))).toHaveLength(OLD_SYSTEM_STEPS.length)
     // also when it is the database that refuses: what comes after asks it again
     const { system: refused } = await inOrg((tx) => {
       const broken = new Proxy(tx, { get: (of, key) => (key === 'named' ? (name: string) => (name === 'specs.old_system.languages' ? () => tx.named('broken')`select 1 / 0` : tx.named(name)) : Reflect.get(of, key)) })
@@ -681,10 +683,10 @@ describe('one page with the seven steps', () => {
   })
 
   test('a switch that is off: its step says so, and the system can be made all the same', async () => {
-    for (const key of ['specs.code_sorts', 'specs.recovery_runs', 'specs.second_look', 'specs.old_specs', 'specs.rule_checks']) on[key] = false
+    for (const key of ['specs.code_sorts', 'specs.recovery_runs', 'specs.second_look', 'specs.old_specs', 'specs.rule_checks', 'specs.old_system_files']) on[key] = false
     const s = await scene('alpha')
     const system = await create(s)
-    expect(says(system)).toEqual({ read: 'not_begun: switched_off', sort: 'not_begun: switched_off', write: 'not_begun: switched_off', check: 'not_begun: switched_off', compare: 'not_begun: switched_off', experts: 'not_begun: switched_off', publish: 'coming' })
+    expect(says(system)).toEqual({ read: 'not_begun: switched_off', sort: 'not_begun: switched_off', write: 'not_begun: switched_off', check: 'not_begun: switched_off', compare: 'not_begun: switched_off', experts: 'not_begun: switched_off', publish: 'not_begun: switched_off' })
     expect([system.next, numbers(system, 'write').runId, numbers(system, 'sort').sortIds]).toEqual([null, null, []])
     // back on: what is missing can be made
     delete on['specs.code_sorts']

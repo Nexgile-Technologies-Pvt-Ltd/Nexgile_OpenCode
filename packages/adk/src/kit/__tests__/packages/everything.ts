@@ -4,7 +4,9 @@
  * Two things differ from the YAML on purpose, and the test that compares both names them: the kit takes an entry where the format takes a
  * name, so the object "person" that the link names is here although the YAML does not have it, and what the types rightly refuse is marked.
  */
-import { action, agent, agentPackage, boolean, decimal, document, facts, fields, file, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { action, agent, agentPackage, askTables, boolean, decimal, document, facts, fields, file, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, template, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
 
 const DIGEST = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 const [LEAD, HEAD, MIA] = [role('shop-lead'), role('shop-head'), person('mia@acme.test')] as const
@@ -36,6 +38,7 @@ export const order = object('order', {
   columns: { orderId: 'ORDER_NO', line: 'LINE_NO', open: 'OPEN', tags: 'TAGS', scan: 'SCAN', buyer: 'BUYER' },
   personal: { orderId: false, line: false, open: false, tags: false, scan: true, buyer: true },
   ignoreChanges: { orderId: false, line: false, open: true, tags: true, scan: false, buyer: false },
+  questions: { connection: 'warehouse', columns: {}, rows: [{ who: LEAD, all: true }] },
   ...OF_2028,
   source: [
     { kind: 'document', ref: 'handbook.pdf', place: 'page 4', quote: 'An order has a number.', digest: DIGEST, readAt: '2027-01-31T14:30:00+01:00', foundBy: { method: 'model', model: 'maker/model-large-1', prompt: 'v3' } },
@@ -98,6 +101,8 @@ export const byQuery = read('by-query', {
   output: list(ORDER_ID),
   ...TESTED,
 })
+
+export const byQuestion = askTables('by-question', { title: 'By a question in plain language', connection: 'warehouse', about: [order], person: 'row_rules', limit: 100, behind: '10m', ...TESTED })
 
 export const byOwnDocuments = read('by-own-documents', {
   title: 'By the documents of the package',
@@ -274,7 +279,8 @@ export const helper = agent('helper', {
   tools: [oneOrder, closeOrder, mayClose],
   knows: [order, mayClose],
   skills: [tidyDesk],
-  memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d' },
+  memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d', propose: { kinds: ['How the order is packed', 'Who takes it at the door'], ask: false, model: 'small' } }, calculate: { seconds: 60, memoryMb: 512 },
+  writeFiles: { kinds: ['docx', 'csv'], templates: ({ input, run }) => [{ template: letter, name: `Order ${input.orderId} in ${run.caseId}`, with: { orderId: input.orderId, lines: ['a', 'b'] }, as: 'pdf' }], language: 'de' },
   input: fields(
     {
       orderId: text({ title: 'Number', description: 'The number of the order.', minLength: 1, maxLength: 20 }),
@@ -319,6 +325,8 @@ const THEN = { description: 'Then.', when: 'true' } as const
 const COUNTS = { input: { a: optional('integer') }, output: 'integer' } as const
 export const count = script('count', { ...COUNTS, language: 'python', text: 'def run(input):\n    return input.get("a", 0) + 1\n', limits: { seconds: 5, memoryMb: 128 } })
 export const countAgain = script('count-again', { ...COUNTS, language: 'javascript', text: 'export const run = ({ a = 0 }) => a + 1\n' })
+
+const letter = template('everything.docx', readFileSync(resolve(import.meta.dir, '../../../../../agent-spec/fixtures/v1/everything/templates/everything.docx')))
 
 export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
   'everything',
@@ -379,7 +387,23 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     const news = w.wait('news', { event: 'order-paid', key: w.input.orderId, deadline: '2d', output: {} })
     const compute = w.code('compute', { ...THEN, after: [news], connection: 'own', function: 'sum', version: '1', with: { a: 1 }, output: 'integer', retry: { attempts: 1, wait: '1s' }, timeout: '5s', onFailure: 'stop' })
     const counted = w.script('counted', count, { a: 1 }, { ...THEN, title: 'Count again', after: [compute], retry: { attempts: 1, wait: '1s' }, onFailure: 'stop' })
-    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [counted], onFailure: 'stop' })
+    w.writeFile('letter', { ...THEN, after: [counted], name: 'Letter', template: letter, with: { orderId: 'a', lines: look.output.lines }, as: 'pdf', language: 'de', retry: { attempts: 2, wait: '1s' }, onFailure: 'stop' })
+    w.writeFile('words', { name: 'Words', content: 'Order {{orderId}}', with: { orderId: 'a' }, as: 'txt' })
+    const table = w.writeFile('table', { name: 'Table', rows: every.output, columns: [{ field: 'status', heading: 'Status' }], as: 'csv' })
+    const sorted = w.classify('sort', w.input.orderId, {
+      ...THEN, after: [table], question: 'Which one is it?',
+      classes: { near: { title: 'Near', description: 'The first one.', examples: ['One'] }, far: { title: 'Far', description: 'The second one.' } },
+      model: 'small', votes: 3, setRight: { cases: 200, of: 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', points: [{ said: 60, right: 50 }, { said: 95, right: 90 }] },
+      budget: { money: money('0.05', 'EUR'), tokens: 10_000 }, retry: { attempts: 2, wait: '1s' }, timeout: '1m', onFailure: 'stop',
+    })
+    const best = w.rank('best', look.output.lines, {
+      ...THEN, after: [sorted], by: 'The shortest one first.', max: 9, model: 'small', atOnce: 2, budget: { money: money('0.05', 'EUR'), tokens: 10_000 }, retry: { attempts: 2, wait: '1s' }, timeout: '1m', onFailure: 'stop',
+    })
+    const better = w.improve('better', helper, { orderId: 'a' }, {
+      ...THEN, after: [best], score: { rule: mayClose, with: ({ output }) => ({ country: output.text }), field: 'who' }, goodFrom: '4.5', atOnce: 2, max: 6, withoutGain: 2,
+      budget: { money: money('1.00', 'EUR'), tokens: 200_000 }, timeout: '10m', onFailure: 'stop',
+    })
+    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [better], onFailure: 'stop' })
     w.end('closed', { id: 'over', description: 'Last.', after: [more], when: 'true', state: 'done', message: `Closed ${w.input.orderId}.` })
     return { text: think.output.text }
   },
@@ -428,6 +452,13 @@ export default agentPackage({
   title: 'كل شيء · 一切 · Everything 🧰',
   description: 'Every field of the format at least once.\nIt is no sensible process.\n',
   owner: MIA,
+  contentRules: {
+    data: [{ kinds: ['name', 'birth_date'], places: ['from_outside', 'to_model'], then: 'hide' }, { kinds: ['iban'], then: 'refuse' }],
+    own: [{ name: 'Price list', words: ['Preisliste 2027', 'price list 2027'], pattern: 'K-[0-9]{6}', places: ['to_system'], then: 'ask' }],
+    topics: [{ name: 'Legal advice', about: 'Whether somebody has a right, how a lawsuit would end, or what to write to a court.', places: ['input', 'to_system'], then: 'approval' }],
+    harm: [{ kinds: ['threats', 'hate'], level: 'medium', places: ['input'], then: 'note' }],
+    ordersWait: true,
+  },
   connections: {
     finance: { kind: 'http', title: 'Finance', description: 'Invoices and refunds.', access: 'itself' },
     tools: { kind: 'mcp', access: 'person' },
@@ -439,5 +470,5 @@ export default agentPackage({
     rules: { kind: 'knowledge', base: 'shop-rules', access: 'person' },
   },
   models: { main: { description: 'Does the work.', testedWith: 'maker/model-large-1', reserve: 'small' }, small: { testedWith: 'maker/model-small-1' } },
-  contents: [everything, countAgain, aboutAPerson, orderBuyer, byTable, byQuery, bySearch, byOwnDocuments, byKnowledge, byFacts, closingOrders, closingFacts, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
+  contents: [everything, countAgain, aboutAPerson, orderBuyer, byTable, byQuery, byQuestion, bySearch, byOwnDocuments, byKnowledge, byFacts, closingOrders, closingFacts, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
 })

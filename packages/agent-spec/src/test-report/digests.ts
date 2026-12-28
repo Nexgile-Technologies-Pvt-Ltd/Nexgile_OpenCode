@@ -1,5 +1,6 @@
 /** What a report names by a digest: the test set, and what the tools say. */
 import { sha256 } from '../release/index.ts'
+import { rolesOfSteps } from '../scores/index.ts'
 import type { AgentPackage, PackageTest } from '../schema/index.ts'
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
@@ -39,5 +40,5 @@ export async function toolDigests(pkg: Pick<AgentPackage, 'agents' | 'reads' | '
   )
 }
 
-/** The roles whose models do the work of this package. A model that only judges tests is none of them. */
-export const rolesAtWork = (pkg: Pick<AgentPackage, 'agents'>): string[] => [...new Set(Object.values(pkg.agents).map(({ model }) => model))].sort(byText)
+/** The roles whose models do the work of this package, those that a step asks by itself too. A model that only judges tests is none of them. */
+export const rolesAtWork = (pkg: Pick<AgentPackage, 'agents' | 'workflows' | 'judges'>): string[] => [...new Set([...Object.values(pkg.agents).map(({ model }) => model), ...rolesOfSteps(pkg)])].sort(byText)

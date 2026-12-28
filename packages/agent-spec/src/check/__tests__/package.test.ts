@@ -12,9 +12,11 @@ const BOOK = 'ontology/actions/book-refund.yaml'
 
 describe('good packages', () => {
   test('the example packages have no finding', () => {
-    for (const name of ['smallest', 'refund', 'claims', 'complaints', 'credit', 'deliveries', 'helpdesk', 'letters', 'notes', 'offer', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'freight', 'parcels'] as const) expect(checkPackage(good(name))).toEqual({ ok: true, findings: [], rest: 0, errors: 0, warnings: 0 })
+    for (const name of ['smallest', 'refund', 'claims', 'complaints', 'credit', 'deliveries', 'helpdesk', 'incoming-letters', 'letters', 'notes', 'offer', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'freight', 'parcels', 'supplier-claims'] as const) expect(checkPackage(good(name))).toEqual({ ok: true, findings: [], rest: 0, errors: 0, warnings: 0 })
+    // how many pieces were sold changes each day, so nobody can say one right answer
+    expect(checkPackage(good('figures'))).toMatchObject({ ok: true, errors: 0, warnings: 1, findings: [{ code: 'NUMBER_WITHOUT_ANSWER', file: 'ontology/numbers/pieces-sold.yaml' }] })
     // the last one holds every field of the format, and makes no sense as a process
-    expect(fixtureNames.sort()).toEqual(['bulk-order', 'claims', 'complaints', 'credit', 'deliveries', 'everything', 'freight', 'helpdesk', 'judges', 'knowledge', 'letters', 'notes', 'offer', 'orders', 'parcels', 'refund', 'region', 'sales', 'servers', 'smallest', 'tasks'])
+    expect(fixtureNames.sort()).toEqual(['bulk-order', 'claims', 'complaints', 'credit', 'deliveries', 'everything', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judges', 'knowledge', 'letters', 'notes', 'offer', 'orders', 'parcels', 'refund', 'region', 'sales', 'servers', 'smallest', 'supplier-claims', 'talks', 'tasks'])
   })
 
   test('it takes what was read already', () => {

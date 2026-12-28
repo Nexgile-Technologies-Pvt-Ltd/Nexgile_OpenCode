@@ -8,6 +8,7 @@ import { agentsSay, type AgentSays } from '../agents/says.ts'
 import { propose, type Proposed, type ProposeTask } from '../assistant/propose.ts'
 import { keepApprovals, type KeepApprovalsTask } from '../programs/keep-approvals.ts'
 import { receive, type Received, type ReceiveTask } from '../programs/receive.ts'
+import { templateWords } from '../assistant/template-words.ts'
 import { shelve, type Shelved, type ShelveTask } from '../store/shelve.ts'
 import { letRead, type LetRead, type LetReadTask } from '../texts/let-read.ts'
 import { compareVersions, type Compared, type ComparisonTask } from '../comparison/compare.ts'
@@ -21,6 +22,8 @@ export type ReadingTask =
   | { task: 'values'; files: Texts }
   /** What the list of agents says about each of these files of agents; null for one that nobody can read (#1770). */
   | { task: 'agents'; files: Texts }
+  /** What each of these templates needs, in words for the assistant; null for a file that is none (FIL-4). */
+  | { task: 'templates'; files: Texts }
   /** Two changes of the same files in one. */
   | { task: 'join'; base: Texts; theirs: Texts; mine: Texts; prefer?: 'mine' | 'theirs' }
   /** What is different between two versions (STU-7). */
@@ -62,6 +65,8 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
             ? Shelved
             : T extends { task: 'agents' }
               ? Array<AgentSays | null>
+              : T extends { task: 'templates' }
+              ? Array<string | null>
               : T extends { task: 'named' }
                 ? NewlyNamed[]
                 : T extends { task: 'letRead' }
@@ -77,6 +82,8 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
       return task.files.map(([path, content]) => valueOfFile(path, bytesOfWords(content)) ?? null)
     case 'agents':
       return agentsSay(task.files)
+    case 'templates':
+      return templateWords(task.files)
     case 'join':
       return joinPackages(new Map(task.base), new Map(task.theirs), new Map(task.mine), task.prefer)
     case 'compare':

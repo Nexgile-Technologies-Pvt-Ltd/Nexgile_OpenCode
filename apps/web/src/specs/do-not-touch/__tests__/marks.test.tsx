@@ -27,7 +27,7 @@ describe('the words of one', () => {
   })
   test('where it stands: nothing for one that stays, else what is open', () => {
     expect(standingWords(t, mark())).toEqual([])
-    expect(standingWords(t, mark({ verdict: null }))).toEqual(['Nobody has decided yet whether it stays.'])
+    expect(standingWords(t, mark({ verdict: null }))).toEqual(['Leave it as it is until somebody decides whether it stays.'])
     expect(standingWords(t, mark({ until: '2027-03-01' }))).toEqual(['It stays until Mar 1, 2027.'])
     expect(standingWords(t, mark({ until: '2026-12-01', question: 'date_over' }))).toEqual(['It was to stay until Dec 1, 2026. Open the entry again to decide what happens now.'])
     expect(standingWords(t, mark({ until: '2027-03-01', question: 'code_gone' }))).toEqual(['It stays until Mar 1, 2027.', 'Its code is not there any more: look whether this still holds.'])

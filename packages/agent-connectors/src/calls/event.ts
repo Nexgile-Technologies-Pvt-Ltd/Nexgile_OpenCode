@@ -1,24 +1,29 @@
 /**
  * Something that has happened in a system, as it tells it by itself or as an answer has it: whether an event means a start, which bytes are
- * signed, and how an entry is called, so that an event and an answer about the same thing give one run. Whether the signature is right, the
- * Runtime says: it has the secrets and the clock.
+ * signed, and how an entry is called, so that an event and an answer about the same thing give one run. Whether the signature or the token is
+ * right, the Runtime says: it has the secrets and the clock.
  */
 import { type Json, type JsonObject, isObject } from '../json.ts'
-import type { AppDescription, AppEvent, StartDescription } from '../schema/index.ts'
+import type { AppDescription, AppEvent, AppSignature, StartDescription } from '../schema/index.ts'
 import { entryFrom, valueAt } from './answer.ts'
+import { withSettings } from './fill.ts'
 
-/** The start in the version that a package was tested with. */
-export function startIn(app: Pick<AppDescription, 'starts' | 'older_starts'>, { start, version }: { start: string; version: string }): StartDescription | null {
+/** The start in the version that a package was tested with. `settings`: what its links and the page for its events need of them. */
+export function startIn(app: Pick<AppDescription, 'starts' | 'older_starts'>, { start, version }: { start: string; version: string }, settings: Readonly<Record<string, string>> = {}): StartDescription | null {
   const now = Object.hasOwn(app.starts ?? {}, start) ? app.starts![start]! : null
   const before = now && Object.hasOwn(app.older_starts ?? {}, start) ? app.older_starts![start]! : []
-  return (now ? [now, ...before] : []).find((one) => one.version === version) ?? null
+  const found = (now ? [now, ...before] : []).find((one) => one.version === version)
+  if (!found) return null
+  const { event, fields, ask } = found
+  return { ...found, ...(event && { event: { ...event, page: withSettings(event.page, settings) } }), ...(fields && { fields: withSettings(fields, settings) }), ask: { ...ask, ...(ask.answer && { answer: withSettings(ask.answer, settings) }) } }
 }
 
-/** The bytes under a signature. Null: a header is missing that is signed too. */
-export function signedBytes({ of }: Pick<AppEvent['signature'], 'of'>, headerOf: (name: string) => string | null, body: Uint8Array): Uint8Array | null {
+/** The bytes under a signature. `address`: ours, as the system knows it. Null: a header is missing that is signed too. */
+export function signedBytes({ of }: Pick<AppSignature, 'of'>, headerOf: (name: string) => string | null, body: Uint8Array, address: string): Uint8Array | null {
   const parts: Uint8Array[] = []
-  for (const piece of of.split(/(\{body\}|\{header:[^{}]+\})/)) {
+  for (const piece of of.split(/(\{body\}|\{address\}|\{header:[^{}]+\})/)) {
     if (piece === '{body}') parts.push(body)
+    else if (piece === '{address}') parts.push(new TextEncoder().encode(address))
     else if (!piece.startsWith('{header:')) parts.push(new TextEncoder().encode(piece))
     else {
       const value = headerOf(piece.slice('{header:'.length, -1))
@@ -35,8 +40,25 @@ export function signedBytes({ of }: Pick<AppEvent['signature'], 'of'>, headerOf:
   return all
 }
 
+/** What a body tells: one event, or each of a list, or what another service has packed into its message. Nothing: there is none in it. */
+export function eventsIn({ list, inside }: Pick<AppEvent, 'list' | 'inside'>, body: Json): Json[] {
+  const event = inside === undefined ? body : unpacked(valueAt(body, inside))
+  if (event === undefined) return []
+  return list ? (Array.isArray(event) ? event : []) : [event]
+}
+function unpacked(coded: Json | undefined): Json | undefined {
+  if (typeof coded !== 'string') return undefined
+  try {
+    const bytes = Uint8Array.from(atob(coded.replaceAll('-', '+').replaceAll('_', '/')), (sign) => sign.charCodeAt(0))
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as Json
+  } catch {
+    return undefined
+  }
+}
+
 /** Whether this event is about what a start waits for. */
 export function isMeant({ is }: Pick<AppEvent, 'is'>, event: Json): boolean {
+  if (is === undefined) return true
   const found = valueAt(event, is.at)
   return (typeof found === 'string' || typeof found === 'number') && is.one_of.includes(String(found))
 }

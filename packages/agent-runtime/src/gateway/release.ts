@@ -15,6 +15,7 @@ import { baseAccount, createStandIn, KNOWLEDGE } from '../connectors/knowledge/i
 import { createOwnDocuments, OWN_DOCUMENTS, type OwnIndex } from '../connectors/own-documents/index.ts'
 import { basesIn } from '../knowledge-bases/users.ts'
 import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/index.ts'
+import { type Asks, asksOf } from './asked.ts'
 import { whyNotToday } from './later-days.ts'
 import { limitNames } from './limit-names.ts'
 import type { NamedEntry } from './parts.ts'
@@ -46,6 +47,8 @@ export interface PreparedRead extends Tool {
   use: DocumentUse | null
   /** It reads what the package itself holds: no connection of the area is asked, and nobody needs an access. */
   own: ToolConnector | null
+  /** The model writes the question, over the names of these tables (DAT-5). Null: the package has written what is asked. */
+  asks: Asks | null
   /** For the try of a draft: the documents of the package that stand in for a knowledge base of the area. Null: the package names none. */
   inTries: ToolConnector | null
 }
@@ -197,7 +200,7 @@ export class PreparedRelease {
     return [...new Set(ids)].map((id) => this.entry('rule', id, own(this.pkg.rules, id)))
   }
 
-  private entry(kind: 'object' | 'read' | 'rule' | 'action', id: string, file: Pick<Action, 'state' | 'valid' | 'approved'> | null): Entry {
+  private entry(kind: 'object' | 'link' | 'number' | 'read' | 'rule' | 'action', id: string, file: Pick<Action, 'state' | 'valid' | 'approved'> | null): Entry {
     if (!file) throw new BrokenPackage(`There is no ${kind} "${id}" in the package.`)
     return { entry: `${kind}/${id}`, digest: file.approved?.digest ?? null, isApproved: file.state === 'approved', valid: file.valid }
   }
@@ -239,6 +242,7 @@ export class PreparedRelease {
       connection: this.connection(read.connection),
       own: this.ownConnections.includes(read.connection) ? this.ownDocuments : null,
       inTries: this.standIn(read.connection),
+      asks: asksOf(read, this.pkg, (kind, name) => this.entry(kind, name, this.pkg[({ object: 'objects', link: 'links', number: 'numbers' } as const)[kind]][name] ?? null)),
       operation: operationFor(this.connection(read.connection), read.call as Read['call'] & JsonObject),
       entries: [this.entry('read', id, read), ...(read.object === undefined ? [] : [this.entry('object', read.object, own(this.pkg.objects, read.object))])],
     }
@@ -255,7 +259,7 @@ export class PreparedRelease {
     const isList = Array.isArray(action.limit)
     const names = limitNames(this.name, id, limitsOf(action))
     const limits = limitsOf(action).map((limit, index): PreparedLimit => ({ limit, name: names[index]!, amount: 'sum_of' in limit ? at(isList ? `limit.${index}.sum_of` : 'limit.sum_of', 'expression') : null }))
-    const late = action.check.late === undefined ? null : durationMs(action.check.late)
+    const late = action.check.late ?? factsOfCall(action.call, this.connection(action.connection))?.late
     return {
       kind: 'action',
       id,
@@ -277,7 +281,7 @@ export class PreparedRelease {
             words: new Map([...places.keys()].flatMap((path) => (/^approval\.(?:mail|outside)\./.test(path) ? [[path.slice('approval.'.length), at(path, 'template')] as const] : []))),
           }
         : null,
-      check: { read: look, with: action.check.with ? at('check.with', 'value') : null, expect: at('check.expect', 'expression'), times: action.check.times === undefined ? null : at('check.times', 'expression'), lateMs: late },
+      check: { read: look, with: action.check.with ? at('check.with', 'value') : null, expect: at('check.expect', 'expression'), times: action.check.times === undefined ? null : at('check.times', 'expression'), lateMs: late === undefined ? null : durationMs(late) },
     }
   }
 }
@@ -286,10 +290,12 @@ export class PreparedRelease {
 const operationFor = ({ app }: Tool['connection'], call: JsonObject): JsonObject => (app === undefined ? call : { ...call, app })
 
 /** The system can tell a repeat by our key. A function of a worker always gets it, and one attempt is one call of it. Of a ready connection the catalogue knows it. */
-function takesKey({ call, key_sent_as }: Action, { kind, app }: Tool['connection']): boolean {
-  if (kind === 'worker') return true
-  return kind === 'app' ? isAppCall(call) && actionOf(appOf(ALL_FACTS, app), call)?.takesKey === true : key_sent_as !== 'none'
+function takesKey({ call, key_sent_as }: Action, connection: Tool['connection']): boolean {
+  if (connection.kind === 'worker') return true
+  return connection.kind === 'app' ? factsOfCall(call, connection)?.takesKey === true : key_sent_as !== 'none'
 }
+/** What the catalogue knows of the action behind a call. Nothing for any other kind of connection. */
+const factsOfCall = (call: Action['call'], { kind, app }: Tool['connection']) => (kind === 'app' && isAppCall(call) ? actionOf(appOf(ALL_FACTS, app), call) : undefined)
 
 /** Whether an answer of this shape can have a field with this name, however deep. */
 function hasField(shape: DataSchema, name: string): boolean {

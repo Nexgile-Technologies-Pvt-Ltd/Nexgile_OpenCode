@@ -38,7 +38,6 @@ import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { usePageHeadingFocus } from '../../shell/page-heading'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { forgetRecentHref } from '../home/recent'
@@ -48,11 +47,11 @@ import { ConnectedHere } from '../connections/ConnectedHere'
 import { useConnectionsAction } from '../connections/useConnectionsAction'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
+import { useNameWords } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { approverNames, documentStateWords, headerPhaseWords, stepsOf } from '../approvals/model'
-import { nameWords } from '../approvals/name-words'
 import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
 import { PlainSteps, SpecLine } from '../approvals/SpecSteps'
 import { PartPlace } from '../contents/PartPlace'
@@ -74,12 +73,13 @@ import { RepoSyncStatus, SpecDownload } from '../repo/RepoSyncStatus'
 import { SpecPublicationLine } from '../publishing/SpecPublicationLine'
 import { SpecRequestsField } from '../requests/SpecRequestsField'
 import { useSpecApprovals } from '../approvals/store'
-import { isDocumentKind, projectPath, scopePath, sourcesToCheckPath, specContractPath, specImpactPath, specPath, specPlanPath } from '../paths'
+import { isDocumentKind, projectPath, requirementsPath, scopePath, sourcesToCheckPath, specContractPath, specImpactPath, specPath, specPlanPath } from '../paths'
 import { specWorkItemsPath } from '../views/model/query-url'
 import { DOCUMENT_NAME_KEYS, flowWords, phaseOf, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
 import { useCurrentTabInSight, useOpenAtText } from './open-at-text'
 import { CopyLinkEntry } from './CopyLinkEntry'
+import { DocumentName, isSameName } from './DocumentName'
 import { DocumentFrame, InFrame } from './DocumentFrame'
 import { InDocumentMenu, type DocumentMenuEntry } from './document-menu'
 import { DocumentPageBar, type DocumentBar } from './DocumentPageBar'
@@ -109,10 +109,12 @@ export function defaultDocumentKind(spec: Pick<Spec, 'workflow' | 'documents'>):
 /**
  * The document the page shows without a kind in its address, after the spec was read again: the one it opened on, so that
  * somebody else's approval does not take a person away from what they read or write. `moveOn`: they approved or reopened
- * a phase themselves, and go to what waits now.
+ * a phase themselves, and go to what waits now. After the last one no document waits: they stay, and the page says what comes next.
  */
 export function shownDocumentKind(shown: SpecDocKind | null, spec: Pick<Spec, 'workflow' | 'documents'>, moveOn: boolean): SpecDocKind | null {
-  return shown !== null && !moveOn && specDocumentKinds(spec).includes(shown) ? shown : defaultDocumentKind(spec)
+  const kinds = specDocumentKinds(spec)
+  const goes = moveOn && kinds.some(kind => kind === phaseOf(spec))
+  return shown !== null && !goes && kinds.includes(shown) ? shown : defaultDocumentKind(spec)
 }
 
 /** The `thread` of the address, when it is an id (SPC-05). */
@@ -132,6 +134,7 @@ export default function SpecPage({ projectKey, specSlug, documentKind, contractI
 
 function SpecView({ org, project, specSlug, documentKind, contractId, impact, plan, client, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; specSlug: string; documentKind: SpecDocKind | null; contractId: string | null; impact: boolean; plan: boolean; client: SpecsClient; onRightsChanged?: () => void }) {
   const { t, i18n } = useTranslation()
+  const words = useNameWords()
   const { session } = useSession()
   // SGN-7: with a role on a part of the project, what the page reads from all of it is not there
   const part = seesLess(project)
@@ -255,7 +258,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   // SPC-07: the bar's answer, shared with the bar and the Approvals tab (who approved this document, for the banner)
   const { state: approvals, reload: reloadApprovals } = useSpecApprovals(client, org.orgId, part ? null : ready?.id ?? null)
   const phaseStatus = approvals?.status === 'ready' && kind ? approvals.value.phases.find(p => p.phase === kind) : undefined
-  const approvedBy = phaseStatus?.state === 'approved' ? approverNames(phaseStatus.approvals, nameWords(t)) : []
+  const approvedBy = phaseStatus?.state === 'approved' ? approverNames(phaseStatus.approvals, words) : []
   /** An API contract cannot be added only because the design, which it belongs to, is approved. */
   const addLocked = contractsOn && !part && projectAllows(project, 'document.edit')
     && contracts.status === 'ready' && !contracts.value.mayEdit
@@ -303,11 +306,11 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   if (ready && documentKind && !summary) return <NotFoundPage />
   if (contractGone && !deletedHere) return <NotFoundPage />
 
-  const phase = ready && headerPhaseWords(ready, part ? { status: 'error' } : approvals)
-  const approvalSteps = !part && approvals?.status === 'ready' ? stepsOf(approvals.value, nameWords(t), session?.user.id) : []
+  const phase = ready && headerPhaseWords(ready, part ? { status: 'error' } : approvals, words.document)
+  const approvalSteps = !part && approvals?.status === 'ready' ? stepsOf(approvals.value, words, session?.user.id) : []
   // somebody with a part of the project does not read the approvals; the spec itself says whether tasks.md is approved
   const tasksStep = part
-    ? { state: ready?.workflow.approvals.tasks ? 'approved' as const : 'waiting' as const, actions: [], file: SPEC_DOC_FILE_NAMES.tasks }
+    ? { state: ready?.workflow.approvals.tasks ? 'approved' as const : 'waiting' as const, actions: [], file: words.document('tasks') }
     : approvalSteps.find(step => step.phase === 'tasks') ?? null
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.project.spec.loading')
   const flow = ready && flowWords(ready)
@@ -473,7 +476,11 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
               project={project}
               item={{ of: 'spec', id: ready.id, title: ready.title }}
               onRenamed={() => void loadSpec(true)}
-              onDeleted={() => navigateShell(projectPath(org.slug, project.key), { replace: true })}
+              onDeleted={() => {
+                if (userId) forgetRecentHref({ userId, orgId: org.orgId, projectId: project.id }, specPath(org.slug, project.key, specSlug))
+                // to the list that has it under "Deleted specs" now, from where it can be restored
+                navigateShell((isNew ? requirementsPath : projectPath)(org.slug, project.key), { replace: true })
+              }}
             />
             <SpecDownload orgId={org.orgId} projectId={project.id} specId={ready.id} />
           </div>
@@ -653,12 +660,4 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
       </WithFeatureNavigator>
     </ProjectFrame>
   )
-}
-
-const isSameName = (one: string, other: string): boolean => one.trim().toLowerCase() === other.trim().toLowerCase()
-
-/** PGE-1: the name of the document over its text. A text that begins with the same words shows them itself; a screen reader finds the page's heading here all the same. */
-function DocumentName({ title, isInText }: { title: string; isInText: boolean }) {
-  const heading = usePageHeadingFocus()
-  return <h1 ref={heading} tabIndex={-1} className={isInText ? 'sr-only' : 'document-name'} data-document-name="" data-names-page=""><span {...nameProps(title, 200)} /></h1>
 }

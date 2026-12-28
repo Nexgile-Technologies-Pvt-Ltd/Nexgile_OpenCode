@@ -6,6 +6,7 @@ export type Role = ModelsOfArea['roles'][number]
 export type ModelOfRole = Role['models'][number]
 export type Connection = ModelsOfArea['connections'][number]
 export type StepInReason = NonNullable<ModelOfRole['when']>[number]
+export type LevelsOfRole = NonNullable<Role['levels']>
 export type Test = NonNullable<ModelOfRole['test']>
 export type Tested = NonNullable<CallInput<'models.test'>>['body']
 
@@ -16,12 +17,15 @@ export const MOST_MODELS = 10
 const OF_ONE_MODEL = ['connection', 'model', 'knownAs', 'prices', 'contextTokens', 'maxOutputTokens'] as const
 
 type Fields = Readonly<Record<string, unknown>>
-export interface OneModel extends Fields {
+/** A model of a role, or one for its easy or hard requests, or the one that says how hard a request is. */
+export interface OneLevel extends Fields {
   connection: string
   model: string
   /** The vendor's own name of the model, when `model` is the name of a deployment. */
   knownAs?: string
   prices?: { input: string; output: string }
+}
+export interface OneModel extends OneLevel {
   /** Of the first one, it counts only when it moves down. */
   when: readonly StepInReason[]
 }
@@ -29,7 +33,20 @@ export interface Range {
   from: number
   to: number
 }
+/** Easy requests go to another model than the one of the role. */
+export interface Levels extends Fields {
+  /** Left out: yes. */
+  on?: boolean
+  easy: OneLevel
+  hard?: OneLevel
+  decides?: OneLevel
+  sureFrom?: number
+  mayFall?: number
+  /** Agents whose requests all stay with the model of the role. */
+  notFor?: readonly string[]
+}
 export interface Values extends Fields {
+  levels?: Levels
   thinking?: Role['thinking']
   temperature?: number
   topP?: number
@@ -52,11 +69,15 @@ export function draftOf(value: unknown): Draft {
 }
 
 /** What the page shows of a role that nobody can change here, in the form of a change. */
-const asValue = ({ models, thinking, temperature, topP, agentsMaySet, slowAfter }: Role): unknown => {
+export const asValue = ({ models, thinking, temperature, topP, agentsMaySet, slowAfter, levels }: Role): unknown => {
   if (models.length === 0) return null
   const [first, ...next] = models.map(({ connection, model, knownAs, when, price }) => ({ connection, model, ...(knownAs !== null && { knownAs }), ...(when && { when }), ...(price?.from === 'settings' && { prices: { input: price.input, output: price.output } }) }))
   const range = { ...(agentsMaySet.temperature && { temperature: agentsMaySet.temperature }), ...(agentsMaySet.topP && { topP: agentsMaySet.topP }) }
-  return { ...first, thinking, slowAfter, ...(temperature !== null && { temperature }), ...(topP !== null && { topP }), ...(Object.keys(range).length > 0 && { agentsMaySet: range }), ...(next.length > 0 && { next }) }
+  return { ...first, thinking, slowAfter, ...(temperature !== null && { temperature }), ...(topP !== null && { topP }), ...(Object.keys(range).length > 0 && { agentsMaySet: range }), ...(next.length > 0 && { next }), ...(levels && { levels: asLevels(levels) }) }
+}
+function asLevels({ on, easy, hard, decides, sureFrom, mayFall, notFor }: LevelsOfRole): Levels {
+  const one = ({ connection, model, knownAs, price }: typeof easy): OneLevel => ({ connection, model, ...(knownAs !== null && { knownAs }), ...(price?.from === 'settings' && { prices: { input: price.input, output: price.output } }) })
+  return { on, easy: one(easy), ...(hard && { hard: one(hard) }), ...(decides && { decides: one(decides) }), sureFrom, mayFall, ...(notFor.length > 0 && { notFor }) }
 }
 
 /** What holds for a role now. */
@@ -76,7 +97,14 @@ const inOrder = (value: unknown): unknown => {
   return Object.fromEntries(fields.toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([name, inner]) => [name, inOrder(inner)]))
 }
 const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(inOrder(a)) === JSON.stringify(inOrder(b))
-export const isChanged = (draft: Draft, value: unknown): boolean => draft.models.length > 0 && !isSame(valueOf(draft), value)
+/** What holds when nothing is written. */
+export const LEVELS_AS_USUAL = { on: true, sureFrom: 0.8, mayFall: 1 } as const
+/** Without the values that say what holds anyway. */
+function plain(value: unknown): unknown {
+  const { levels, ...rest } = (value ?? {}) as Values
+  return levels ? { ...rest, levels: Object.fromEntries(Object.entries(levels).filter(([name, one]) => LEVELS_AS_USUAL[name as keyof typeof LEVELS_AS_USUAL] !== one)) } : value
+}
+export const isChanged = (draft: Draft, value: unknown): boolean => draft.models.length > 0 && !isSame(plain(valueOf(draft)), plain(value))
 
 export const keyOf = ({ connection, model }: { connection: string; model: string }): string => JSON.stringify([connection, model])
 
@@ -91,9 +119,9 @@ export const withoutModel = ({ models, values }: Draft, at: number): Draft => ({
 export const withValue = <Name extends keyof Values>({ models, values }: Draft, name: Name, value: Values[Name] | undefined): Draft => ({ models, values: without({ ...values, [name]: value }, []) })
 
 /** The body of a test of this model, with the values of its role. */
-export function testOf({ models, values }: Draft, at: number): Tested {
-  const { thinking = 'off', temperature, topP } = values
-  return { ...without(models[at]!, ['when']), thinking, ...(temperature !== undefined && { temperature }), ...(topP !== undefined && { topP }) } as Tested
+export const testOf = ({ models, values }: Draft, at: number): Tested => testOfOne(models[at]!, values)
+export function testOfOne(one: OneLevel, { thinking = 'off', temperature, topP }: Values): Tested {
+  return { ...without(one, ['when']), thinking, ...(temperature !== undefined && { temperature }), ...(topP !== undefined && { topP }) } as Tested
 }
 /** What a test says something about: after another price it still holds, and after another temperature it does not. */
 export const testKey = ({ connection, model, knownAs = null, thinking = 'off', temperature = null, topP = null }: { connection: string; model: string; knownAs?: string | null | undefined; thinking?: string | undefined; temperature?: number | null | undefined; topP?: number | null | undefined }): string =>

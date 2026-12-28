@@ -4,7 +4,7 @@ import type { DataSchema, ObjectData } from '../../schema/data.ts'
 import type { AgentPackage } from '../../schema/package.ts'
 import { IdSchema } from '../../schema/text.ts'
 import { DateSchema, JsonSchema } from '../../schema/values.ts'
-import { walkSteps } from '../../schema/workflows.ts'
+import { agentOfStep, walkSteps } from '../../schema/workflows.ts'
 import { PERSONAL_COLUMNS } from './personal.ts'
 import type { PastFile } from './read-file.ts'
 
@@ -93,7 +93,8 @@ export function rulesOf(pkg: AgentPackage, { kind, id }: PastReading['tests']): 
   if (workflow) {
     walkSteps(workflow, (step) => {
       if (step.kind === 'rule') rules.add(step.rule)
-      if (step.kind === 'agent') agents.add(step.agent)
+      const agent = agentOfStep(step)
+      if (agent !== null) agents.add(agent)
     })
   }
   // what its helpers ask, belongs to its answer too

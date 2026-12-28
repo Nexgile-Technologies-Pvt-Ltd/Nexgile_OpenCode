@@ -3,12 +3,14 @@
  * history can be told apart. The organisation and the product follow (`shell/titles.ts`).
  */
 import { en } from '../support/session-checks.ts'
-import { clientOf, createProject, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, HAS_NEW_SCREENS, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
 
 test('a list, a work item and a page outside of a project each name themselves in the tab', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Fahrgastrechte 車', key: 'FGR' })
   const item = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Pay half of the price <b>' } })
+  // the names of the tabs; the names in the side menu are the test below
+  if (HAS_NEW_SCREENS) await setNewScreens(team, false)
   const { page } = team.owner
   const titled = (...parts: string[]) => expect(page).toHaveTitle([...parts, team.org.name, en('web.shell.productName')].join(' · '))
   const list = specsPaths.project(team.orgSlug, project.key)

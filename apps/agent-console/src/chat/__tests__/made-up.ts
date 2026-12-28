@@ -10,7 +10,7 @@ export const answer = (turn: number, more: Partial<AnswerMessage> = {}): AnswerM
   release: { package: 'helpdesk', version: '1.0.0' }, isNewer: false, canTryAgain: false, waitsFor: null, ...more,
 } as AnswerMessage)
 
-export const tool = (more: Partial<Part<'tool'>> = {}): Part<'tool'> => ({ kind: 'tool', id: 'o1', call: 'c1', tool: { kind: 'read', id: 'get-invoice' }, title: 'Read an invoice', state: 'read', at: at(1), ms: 40, ...more })
+export const tool = (more: Partial<Part<'tool'>> = {}): Part<'tool'> => ({ kind: 'tool', id: 'o1', call: 'c1', tool: { kind: 'read', id: 'get-invoice' }, title: 'Read an invoice', state: 'read', ofTables: false, at: at(1), ms: 40, ...more })
 
 export const source = (number: number, more: Partial<Part<'source'>> = {}): Part<'source'> => ({ kind: 'source', number, title: `Source ${number}`, tool: 'find-rules', receipt: `o${number}`, document: null, ...more })
 

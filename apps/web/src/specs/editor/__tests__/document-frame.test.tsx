@@ -198,6 +198,12 @@ describe('the frame', () => {
     expect(files).not.toContain(en('specs.frame.closeTree'))
   })
 
+  test('opens at Comments; at Connections where nobody can comment', () => {
+    const open = (html: string) => html.match(/<button[^>]*aria-selected="true"[^>]*>/)?.[0].match(/(?<=data-frame-tab=")\w+/)?.[0]
+    expect(open(draw())).toBe('comments')
+    expect(open(render(<DocumentFrame label="Prices" tree={<p>files</p>} isWithoutComments><p>the text</p></DocumentFrame>))).toBe('connections')
+  })
+
   test('each edge is a separator with its limits', () => {
     const html = draw()
     expect(html).toMatch(new RegExp(`role="separator" aria-orientation="vertical" aria-label="${en('specs.frame.treeWidth')}" aria-valuemin="180" aria-valuemax="400" aria-valuenow="206" tabindex="0"`))
@@ -266,6 +272,7 @@ describe('the heading a text begins with', () => {
       doc: { content: 'block+' },
       heading: { group: 'block', content: 'text*', attrs: { level: { default: 1 } } },
       paragraph: { group: 'block', content: 'text*' },
+      frontMatter: { group: 'block', content: 'text*' },
       text: {},
     },
   })
@@ -285,6 +292,17 @@ describe('the heading a text begins with', () => {
     expect(place(false, heading('Requirements Document'), paragraph('Text'))).toBe(0)
     // somebody took the heading away, or made another one of it, while they wrote
     expect([place(true, paragraph('Text')), place(true, heading('Saved basket', 2)), place(true, paragraph())]).toEqual([0, 0, 0])
+  })
+
+  test('front matter is no part of the text: the name is what comes after it, and what belongs to the name stands below that', () => {
+    const front = schema.node('frontMatter', null, [schema.text('inclusion: always')])
+    expect(first(front, heading('How we test'), paragraph('Text'))).toBe('How we test')
+    expect(first(front, paragraph('Text'), heading('How we test'))).toBeNull()
+    expect(first(front)).toBeNull()
+    const place = (isInText: boolean, ...blocks: ReturnType<typeof heading>[]) => placeUnderTitle(schema.node('doc', null, blocks), isInText)
+    expect(place(true, front, heading('How we test'), paragraph('Text'))).toBe(front.nodeSize + 'How we test'.length + 2)
+    // where the page writes the name, it stands above the front matter too
+    expect([place(false, front, paragraph('Text')), place(true, front, paragraph('Text')), place(true, front)]).toEqual([0, 0, 0])
   })
 
   test('is not known while there is no text', () => {

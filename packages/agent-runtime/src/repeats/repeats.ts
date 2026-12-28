@@ -166,10 +166,10 @@ export class Repeats {
     const pkg = (await this.options.releases.load(areaId, wanted.digest))!
     const checked = (await this.workflow(areaId, wanted.digest, outer.workflow))!
     const before = (await store.load(areaId, outer.input)) as JsonObject
-    // the rules of the area may be others by now
-    const { value: input, ...note } = await this.check(areaId, outer, checked.workflow.input, before)
+    // the rules of the area may be others by now, and another release has its own
+    const { value: input, ...note } = await this.check(areaId, outer, checked.workflow.input, before, wanted.digest)
     if (note.verdict === 'refuse') return refused('content_refused', 'The rules of the area do not let the input of this run in any more.')
-    const change = asked.input === undefined ? null : await this.changed(areaId, found, asked.input)
+    const change = asked.input === undefined ? null : await this.changed(areaId, found, asked.input, wanted.digest)
     if (change && 'kind' in change) return change
 
     const at = clock.now()
@@ -193,7 +193,7 @@ export class Repeats {
       const isInLine = trigger !== undefined && hasLimit(trigger)
       waits = isInLine
       await addRun(tx, {
-        id: runId, caseId: outer.caseId, releaseId: release.id, package: outer.package, workflow: outer.workflow, state: 'queued', startedBy: { kind: 'person', id: by }, isTest: outer.isTest, input: kept,
+        id: runId, caseId: outer.caseId, releaseId: release.id, package: outer.package, workflow: outer.workflow, state: 'queued', startedBy: { kind: 'person', id: by }, isTest: outer.isTest, input: kept, whole: input, forPerson: start.forPerson,
         ...(outer.passOn && { passOn: outer.passOn }), at, deadlineAt, repeats,
       })
       await addStart(tx, { runId, triggerId: start.triggerId, forPerson: start.forPerson, accessKey: null, content: (saysSomething(note) ? note : null) as unknown as Json, at, waits: isInLine || (budgets?.stops(areaId) ?? false) })
@@ -330,7 +330,7 @@ export class Repeats {
   }
 
   /** What a person wrote in place of what the step got before. Null: it is the same. */
-  private async changed(areaId: string, { outer, look: { values: { form, input: before, whyNot } } }: Found, input: JsonObject): Promise<{ input: JsonObject; changed: string[]; note: ContentNote } | RepeatRefused | null> {
+  private async changed(areaId: string, { outer, look: { values: { form, input: before, whyNot } } }: Found, input: JsonObject, release: string): Promise<{ input: JsonObject; changed: string[]; note: ContentNote } | RepeatRefused | null> {
     if (whyNot === 'in_their_name') return refused('in_their_name', 'This run works in the name of a person, so nobody else changes what it asks for.')
     if (!form || whyNot) return refused('no_values', 'This step has no values that can be changed.')
     const changed = Object.keys({ ...before, ...input }).filter((name) => !Bun.deepEquals(before?.[name], input[name], true)).toSorted()
@@ -339,7 +339,7 @@ export class Repeats {
     if (wrong.length > 0) return { ...refused('input_wrong', 'These values do not fit the step.'), fields: fieldsOf(wrong) }
     const known = new Set(fileIdsIn(before))
     if (fileIdsIn(input).some((id) => !known.has(id))) return refused('input_wrong', 'A step can only get files that it had before.')
-    const { value, ...note } = await this.check(areaId, outer, form, input)
+    const { value, ...note } = await this.check(areaId, outer, form, input, release)
     const harms = heldHarms(note)
     if (note.verdict === 'refuse' || harms.length > 0) return refused('content_refused', `The rules of the area do not let these values in${harms.length > 0 ? `, because they have ${wordsForHarms(harms)}` : ''}.`)
     const left = checkData(form, value)
@@ -348,9 +348,9 @@ export class Repeats {
   }
 
   /** As every input that comes in. The number of a file says nothing about anybody. */
-  private async check(areaId: string, { caseId, workflow }: RunRow, form: ObjectData, input: JsonObject): Promise<ContentNote & { value: JsonObject }> {
+  private async check(areaId: string, { caseId, workflow }: RunRow, form: ObjectData, input: JsonObject, release: string): Promise<ContentNote & { value: JsonObject }> {
     const ids = new Map(filePlaces(form, input).map(({ path, id }) => [JSON.stringify(path), id]))
-    const { value, ...note } = await this.options.content.check({ areaId, caseId, place: 'input', value: ids.size === 0 ? input : withFilesAs(form, input, () => 'file'), about: { workflow } })
+    const { value, ...note } = await this.options.content.check({ areaId, caseId, release, place: 'input', value: ids.size === 0 ? input : withFilesAs(form, input, () => 'file'), about: { workflow } })
     return { ...note, value: (ids.size === 0 ? value : withFilesAs(form, value, (word, path) => ids.get(JSON.stringify(path)) ?? word)) as JsonObject }
   }
 

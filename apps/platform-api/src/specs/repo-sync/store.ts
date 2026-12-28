@@ -29,6 +29,7 @@ import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } f
 import { specsResolver } from '../authz.ts'
 import { attachmentIdsIn, documentImages, toAssetLinks } from './assets.ts'
 import { deciderName } from '../decider-names.ts'
+import { NO_PAGES, pagesForExport, type ExportedPages } from '../../knowledge/tree/export-pages.ts'
 import { readFolders, readItems } from '../folders/store.ts'
 import { registerExportedDocumentCheck } from '../project-docs.ts'
 import { loadSignatureFiles } from '../signatures/print.ts'
@@ -99,6 +100,8 @@ export interface Selection {
   featureSources: string | null
   /** DOC-7: the folders of the specification; null without any, or when not asked for. */
   contents: LayoutContents | null
+  /** KNW-2: the pages of Knowledge that everybody of the project may open; none when not asked for. */
+  knowledge: ExportedPages
 }
 
 const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
@@ -110,8 +113,9 @@ const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
  * With `projectDocuments` and `terms` (the kill switch `specs.terms`), its agreed terms as `glossary.md` too (DSI-4).
  * With `sources` (the kill switch `specs.requirement_sources`), each spec with its `sources.json` (TRC-1), and with
  * `projectDocuments` the features' (RUL-1) and the folders of the specification (DOC-7). A spec with signed approvals has its `signatures.md` (SGN-11).
+ * With `knowledge`, the pages of Knowledge (KNW-2).
  */
-export async function loadSelection(tx: OrgTx, projectId: string, opts: { specIds?: readonly string[] | null; projectDocuments: boolean; repositoryId?: string | null; terms?: TermsEnv; sources?: SourcesFileEnv}): Promise<Selection> {
+export async function loadSelection(tx: OrgTx, projectId: string, opts: { specIds?: readonly string[] | null; projectDocuments: boolean; knowledge?: boolean; repositoryId?: string | null; terms?: TermsEnv; sources?: SourcesFileEnv}): Promise<Selection> {
   const projects = await tx.named('specs.repo_sync.project')<{ id: string; key: string; name: string; orgSlug: string }>`
     select p.id, p.key, p.name, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
     where p.org_id = ${tx.orgId} and p.id = ${projectId} and p.archived_at is null`
@@ -151,6 +155,7 @@ export async function loadSelection(tx: OrgTx, projectId: string, opts: { specId
     projectDocs: docs.filter((d) => d.specId === null).map(({ specId: _s, ...d }) => d),
     contents: opts.projectDocuments ? await loadContents(tx, projectId, repositoryId) : null,
     featureSources: withSources && opts.projectDocuments ? await loadFeatureSources(tx, projectId, opts.sources?.confirmations?.keys[0] ?? null) : null,
+    knowledge: opts.knowledge ? await pagesForExport(tx, projectId) : NO_PAGES,
     glossary: opts.projectDocuments && opts.terms ? glossaryMarkdown(await usableTerms(tx, opts.terms, projectId)) : null,
   }
 }
@@ -229,6 +234,7 @@ export interface ExportRow {
   repositoryId: string
   specIds: string[]
   includeProjectDocuments: boolean
+  includeKnowledge: boolean
   overwriteRepositoryChanges: boolean
   title: string | null
   baseBranch: string
@@ -251,7 +257,7 @@ export interface ExportRow {
 }
 
 const EXPORT_COLUMNS = (tx: OrgTx) => tx.fragment`
-  id, project_id as "projectId", repository_id as "repositoryId", spec_ids::text[] as "specIds", include_project_documents as "includeProjectDocuments",
+  id, project_id as "projectId", repository_id as "repositoryId", spec_ids::text[] as "specIds", include_project_documents as "includeProjectDocuments", include_knowledge as "includeKnowledge",
   overwrite_repository_changes as "overwriteRepositoryChanges", title, base_branch as "baseBranch", branch, pr_number as "prNumber", pr_url as "prUrl",
   commit_sha as "commitSha", parent_sha as "parentSha", reused_branch as "reusedBranch", status, step, files, findings, error, error_details as "errorDetails",
   created_by as "createdBy", created_at as "createdAt", updated_at as "updatedAt", finished_at as "finishedAt"`
@@ -269,6 +275,7 @@ export interface NewExport {
   repositoryId: string
   specIds: readonly string[]
   includeProjectDocuments: boolean
+  includeKnowledge: boolean
   overwriteRepositoryChanges: boolean
   title: string | null
   baseBranch: string
@@ -279,8 +286,8 @@ export interface NewExport {
 /** Inserts a running export, or answers 409 `export_running` naming the export running for the project and repository. */
 export async function insertExport(tx: OrgTx, e: NewExport): Promise<void> {
   const rows = await tx.named('specs.repo_sync.export.insert')<{ id: string }>`
-    insert into spec_exports (id, org_id, project_id, repository_id, spec_ids, include_project_documents, overwrite_repository_changes, title, base_branch, created_by, created_at, updated_at)
-    values (${e.id}, ${tx.orgId}, ${e.projectId}, ${e.repositoryId}, ${uuidArray(e.specIds)}::uuid[], ${e.includeProjectDocuments}, ${e.overwriteRepositoryChanges}, ${e.title},
+    insert into spec_exports (id, org_id, project_id, repository_id, spec_ids, include_project_documents, include_knowledge, overwrite_repository_changes, title, base_branch, created_by, created_at, updated_at)
+    values (${e.id}, ${tx.orgId}, ${e.projectId}, ${e.repositoryId}, ${uuidArray(e.specIds)}::uuid[], ${e.includeProjectDocuments}, ${e.includeKnowledge}, ${e.overwriteRepositoryChanges}, ${e.title},
             ${e.baseBranch}, ${e.createdBy}::uuid, ${e.at}, ${e.at})
     on conflict (org_id, project_id, repository_id) where status = 'running' do nothing
     returning id`
@@ -426,6 +433,7 @@ export function exportJson(e: ExportRow, repository: string): SpecExport {
     repository,
     specIds: e.specIds,
     includeProjectDocuments: e.includeProjectDocuments,
+    includeKnowledge: e.includeKnowledge,
     baseBranch: e.baseBranch,
     branch: e.branch,
     pullRequest: e.prNumber !== null ? { number: e.prNumber, url: e.prUrl ?? '' } : null,

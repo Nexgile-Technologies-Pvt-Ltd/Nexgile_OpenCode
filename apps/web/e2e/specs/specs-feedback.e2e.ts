@@ -49,7 +49,8 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { otherSite } from './support/other-site.ts'
-import { addProjectMember, clientOf, createProject, expect, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { allFeedbackPath, createWorkItemOfTheme, openThemeMore } from './support/feedback-page.ts'
+import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const SECOND = 'member@acme.test'
@@ -149,7 +150,7 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
   // an Editor sends one as a member
   const editor = team.people[EDITOR]!.page
   editor.on('dialog', d => void d.dismiss().then(() => dialogs++))
-  await editor.goto(feedbackPath(team, project.key))
+  await editor.goto(allFeedbackPath(team, project.key))
   await editor.locator('[data-new-feedback-open]').click()
   await editor.locator('[data-new-feedback] input[name="title"]').fill('Dark mode please')
   await editor.locator('[data-new-feedback] textarea[name="body"]').fill('My eyes.')
@@ -177,7 +178,7 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
   await expect(viewer.locator('[data-feedback-history]')).toContainText(en('specs.feedback.item.external'))
   await expect(viewer.locator('[data-feedback-item]')).not.toContainText('zoe+feedback@example.com')
   await expect(viewer.locator('[data-feedback-item] select')).toHaveCount(0)
-  await viewer.goto(feedbackPath(team, project.key))
+  await viewer.goto(allFeedbackPath(team, project.key))
   await expect(row(viewer, 'FB-1')).toBeVisible()
   await expect(viewer.locator('[data-suggest-themes]')).toHaveCount(0)
   await expect(viewer.locator('[data-feedback-tick]')).toHaveCount(0)
@@ -208,7 +209,7 @@ test('Files: the sender and an Editor add files to an item on its page; refusals
   const project = await newProject(team, 'FBF', { [EDITOR]: 'editor', [SECOND]: 'viewer', [VIEWER]: 'viewer' })
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
   const viewer = team.people[VIEWER]!.page
-  await viewer.goto(feedbackPath(team, project.key))
+  await viewer.goto(allFeedbackPath(team, project.key))
   await viewer.locator('[data-new-feedback-open]').click()
   await viewer.locator('[data-new-feedback] input[name="title"]').fill('The refund list is wrong')
   await viewer.locator('[data-new-feedback] textarea[name="body"]').fill('See the files.')
@@ -330,6 +331,7 @@ test('WI-7: an item and a theme link a web address with its host; http is refuse
   // a theme takes one too
   const theme = await clientOf(team).call('specs.themes.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Speed' } })
   await editor.goto(`${themesPath(team, project.key)}/${theme.theme.key}`)
+  await openThemeMore(editor)
   const themeForm = editor.locator('[data-feedback-link-add]')
   await themeForm.getByLabel(en('specs.feedback.links.kind')).selectOption('external')
   await themeForm.locator('[data-feedback-link-url-input]').fill('https://www.figma.com/file/abc')
@@ -365,7 +367,7 @@ test('A10: a theme groups items set in bulk; Create work item lists their keys a
   await expect(editor.locator('[data-theme-row="THM-1"] [data-theme-counts]')).toHaveText(en('specs.feedback.themes.noItems'))
 
   // the inbox's bulk change: three items get the theme
-  await editor.goto(feedbackPath(team, project.key))
+  await editor.goto(allFeedbackPath(team, project.key))
   for (const key of ['FB-1', 'FB-2', 'FB-3']) await row(editor, key).locator('[data-feedback-tick]').check()
   const theme = (await clientOf(team).call('specs.themes.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })).items[0]!
   await editor.locator('[data-bulk-theme]').selectOption(theme.id)
@@ -385,9 +387,10 @@ test('A10: a theme groups items set in bulk; Create work item lists their keys a
   await editor.setViewportSize({ width: 1280, height: 900 })
 
   await editor.goto(`${themesPath(team, project.key)}/THM-1`)
+  await openThemeMore(editor)
   // a New item given a theme is Triaged (platform-api's feedback service)
   await expect(editor.locator('[data-theme-counts]').first()).toContainText(en('specs.feedback.themes.counts_other', { count: 3, parts: en('specs.feedback.themes.countOf', { count: 3, status: en('specs.feedback.status.triaged') }) }))
-  await editor.locator('[data-theme-create-work-item]').click()
+  await createWorkItemOfTheme(editor)
   const made = editor.locator('[data-feedback-link="work_item"]')
   await expect(made).toHaveCount(1)
   const workItemKey = (await made.getAttribute('data-link-key'))!
@@ -479,7 +482,7 @@ function allowNetworkChanges(team: SpecsTeam, owner: ConsoleGuard): void {
 }
 
 async function openInbox(page: Page, team: SpecsTeam, key: string): Promise<void> {
-  await page.goto(feedbackPath(team, key))
+  await page.goto(allFeedbackPath(team, key))
   await expect(page.locator('[data-feedback-inbox]')).toBeVisible()
 }
 
@@ -859,7 +862,7 @@ test('FB-1: quote a selected sentence in a theme; typed words by keyboard; refus
       ({ from, to }) => {
         const parts = [...document.querySelector('[data-feedback-body]')!.children]
         const range = document.createRange()
-        if (from === 'title') range.setStart(document.querySelector('[data-feedback-key]')!.firstChild!, 0)
+        if (from === 'title') range.setStart((document.querySelector('[data-feedback-key]') ?? document.querySelector('h1'))!.firstChild!, 0)
         else range.setStart(parts[from.part]!.firstChild!, from.at)
         range.setEnd(parts[to.part]!.firstChild!, to.at)
         document.getSelection()!.removeAllRanges()
@@ -892,12 +895,22 @@ test('FB-1: quote a selected sentence in a theme; typed words by keyboard; refus
 
   // the theme's page: its quotes, newest first, each linking back to its item
   await editor.goto(`${themesPath(team, project.key)}/${bulk.key}`)
-  const quotes = editor.locator('[data-quotes-list="theme"] [data-quote]')
-  await expect(quotes).toHaveCount(2)
-  await expect(quotes.locator('[data-quote-text]')).toHaveText(['Dark mode', 'we need bulk export to CSV every Friday.'])
-  await expect(editor.locator('[data-theme-quote-count]')).toHaveText(en('specs.feedback.quotes.count_other', { count: 2 }))
-  await expectNoSeriousViolations(editor)
-  await quotes.nth(1).locator('[data-quote-source]').click()
+  if (HAS_NEW_SCREENS) {
+    // each message stands there with the words that were quoted from it
+    const report = (key: string) => editor.locator(`[data-desk-report="${key}"]`)
+    await expect(editor.locator('[data-desk-report]')).toHaveCount(2)
+    await expect(report('FB-2').locator('[data-desk-words]')).toHaveText(en('specs.feedback.desk.said.quote', { words: 'Dark mode' }))
+    await expect(report('FB-1').locator('[data-desk-words]')).toHaveText(en('specs.feedback.desk.said.quote', { words: 'we need bulk export to CSV every Friday.' }))
+    await expectNoSeriousViolations(editor)
+    await report('FB-1').getByRole('link', { name: 'FB-1', exact: true }).click()
+  } else {
+    const quotes = editor.locator('[data-quotes-list="theme"] [data-quote]')
+    await expect(quotes).toHaveCount(2)
+    await expect(quotes.locator('[data-quote-text]')).toHaveText(['Dark mode', 'we need bulk export to CSV every Friday.'])
+    await expect(editor.locator('[data-theme-quote-count]')).toHaveText(en('specs.feedback.quotes.count_other', { count: 2 }))
+    await expectNoSeriousViolations(editor)
+    await quotes.nth(1).locator('[data-quote-source]').click()
+  }
   await expect(editor).toHaveURL(new RegExp(`${itemPath(team, project.key, 'FB-1')}$`))
   await expect(editor.locator('[data-feedback-body]')).toBeVisible()
 
@@ -908,14 +921,28 @@ test('FB-1: quote a selected sentence in a theme; typed words by keyboard; refus
   await expect(viewer.locator('[data-quote-form]')).toHaveCount(0)
   await expect(viewer.locator('[data-quote-remove]')).toHaveCount(0)
   await viewer.goto(`${themesPath(team, project.key)}/${bulk.key}`)
-  await expect(viewer.locator('[data-quotes-list="theme"] [data-quote]')).toHaveCount(2)
-  await expect(viewer.locator('[data-quote-remove]')).toHaveCount(0)
+  if (HAS_NEW_SCREENS) {
+    await expect(viewer.locator('[data-desk-report]')).toHaveCount(2)
+    await viewer.locator('[data-desk-report-menu="FB-1"]').click()
+    await expect(viewer.locator('[data-desk-action]')).toHaveCount(1)
+    await expect(viewer.locator('[data-desk-action="open"]')).toBeVisible()
+  } else {
+    await expect(viewer.locator('[data-quotes-list="theme"] [data-quote]')).toHaveCount(2)
+    await expect(viewer.locator('[data-quote-remove]')).toHaveCount(0)
+  }
 
   // Remove on the theme page
   await editor.goto(`${themesPath(team, project.key)}/${bulk.key}`)
-  await editor.locator('[data-quotes-list="theme"] [data-quote]').first().locator('[data-quote-remove]').click()
-  await expect(editor.locator('[data-quotes-list="theme"] [data-quote]')).toHaveCount(1)
-  await expect(editor.locator('[data-theme-quote-count]')).toHaveText(en('specs.feedback.quotes.count_one', { count: 1 }))
+  if (HAS_NEW_SCREENS) {
+    await editor.locator('[data-desk-report-menu="FB-2"]').click()
+    await editor.locator('[data-desk-action="remove-quotes"]').click()
+    await expect(editor.locator('[data-desk-report]')).toHaveCount(1)
+    await expect(editor.locator('[data-desk-report="FB-1"]')).toBeVisible()
+  } else {
+    await editor.locator('[data-quotes-list="theme"] [data-quote]').first().locator('[data-quote-remove]').click()
+    await expect(editor.locator('[data-quotes-list="theme"] [data-quote]')).toHaveCount(1)
+    await expect(editor.locator('[data-theme-quote-count]')).toHaveText(en('specs.feedback.quotes.count_one', { count: 1 }))
+  }
   const left = (await client.call('specs.themeQuotes.list', { params: { orgId: team.orgId, themeId: bulk.id } })).quotes
   expect(left.map(q => q.item.key)).toEqual(['FB-1'])
   expect(dialogs).toBe(0)

@@ -179,6 +179,8 @@ describe('the states', () => {
       [{ status: 'queued', heldBy: 'active_runs' }, { state: 'waits', step: null, waitsFor: 'place', waitsForItems: null }],
       [{ status: 'queued', heldBy: 'daily_budget' }, { state: 'waits', waitsFor: 'budget' }],
       [{ status: 'running', threadState: 'queued' }, { state: 'waits', waitsFor: 'turn' }],
+      [{ status: 'running', threadState: 'working', errorCode: 'ai_limit', steps: ['build:running'] }, { state: 'waits', step: null, waitsFor: 'ai', errorCode: null, mayRetry: false }],
+      [{ status: 'running', threadState: 'queued', errorCode: 'ai_failed' }, { state: 'waits', waitsFor: 'turn' }],
       [{ status: 'needs_you', steps: ['build:running'] }, { state: 'needs_you', step: null, waitsFor: 'answer' }],
       [{ status: 'finished', prUrl: 'https://github.com/shop/shop/pull/211' }, { state: 'done', pullRequest: { url: 'https://github.com/shop/shop/pull/211', number: 211 }, failedStep: null }],
       [{ status: 'finished', prUrl: 'https://gitlab.com/shop/shop/-/merge_requests/7' }, { state: 'done', pullRequest: { url: 'https://gitlab.com/shop/shop/-/merge_requests/7', number: 7 } }],
@@ -354,7 +356,11 @@ describe('what is told, and what is not', () => {
     for (const who of [P.mia, P.owner, P.viewer]) {
       for (const path of ['/agents-at-work', '/home']) {
         const res = await w.call(who, 'GET', at(p, path))
-        expect([res.status, path, res.text.includes(SECRET)]).toEqual([200, path, false])
+        // One thing has it: the name of a chat of the person's own, on their own home, when its answer asks them something (QAL-1)
+        const own = ((res.body.waits?.items ?? []) as { kind: string; title: string | null }[]).filter((wait) => wait.kind === 'chat_question')
+        expect([path, own.length]).toEqual([path, who === P.mia && path === '/home' ? 1 : 0])
+        for (const wait of own) wait.title = null
+        expect([res.status, path, JSON.stringify(res.body).includes(SECRET)]).toEqual([200, path, false])
       }
     }
   })

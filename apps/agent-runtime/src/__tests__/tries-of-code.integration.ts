@@ -12,7 +12,9 @@ import { packPackage } from '@nexgile/agent-spec/release'
 import { TryProgress, TryResult, type TryStep } from '@nexgile/agent-spec/studio-link'
 import type { Program } from '../program.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
+import { chartAndTable, withCalculating } from './calculating-desk.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
+import { HelpdeskWorld } from './helpdesk.ts'
 import { answeringBoxes } from './made-up-boxes.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -53,6 +55,7 @@ let studio: MadeUpStudio
 let server: ReturnType<MadeUpStudio['serve']>
 let boxes: Awaited<ReturnType<typeof answeringBoxes>>
 const processes = new ProcessBoxes()
+const world = new HelpdeskWorld()
 let program: Program
 let admin: TestCaller
 beforeAll(async () => {
@@ -60,7 +63,7 @@ beforeAll(async () => {
   server = studio.serve()
   boxes = await answeringBoxes((call) => processes.run(call))
   const area = (id: string, more = '') => `  ${id}:\n    name: ${id}\n    timeZone: Europe/Berlin\n    forTests: true\n    roles: { administrator: { people: [owner@acme.test] } }\n${more}`
-  t = await createInstallation((text) => `${text.replace('https://studio.example.com', `${server.url}\n  orders: [releases, try]`)}\n${area('try-out', '    features: [sealed_box]\n')}${area('half', '    features: [sealed_box]\n')}${area('without')}${boxes.settings}`)
+  t = await createInstallation((text) => `${text.replace('https://studio.example.com', `${server.url}\n  orders: [releases, try]`)}\n${area('try-out', '    features: [sealed_box]\n')}${area('half', '    features: [sealed_box]\n')}${area('without')}${boxes.settings}models:\n  exchangeRates: { EUR: "1.10" }\n  connections:\n    made-up: { kind: openai-compatible, address: "${world.origin}/v1", key: none }\n  areas:\n    try-out: { main: { connection: made-up, model: made-up, prices: { input: "1.00", output: "5.00" } }, reserve: { connection: made-up, model: made-up-too, prices: { input: "1.00", output: "5.00" } } }\n`)
   Object.assign(t.env, boxes.env)
   program = await t.start({ env: t.env })
   admin = await addPerson(program, 'Adam', { 'try-out': ['administrator'], half: ['administrator'] })
@@ -73,6 +76,7 @@ afterAll(async () => {
   await t?.drop()
   await server?.stop()
   await boxes?.stop()
+  await world.stop()
 })
 
 const allow = async (area: string, isOn: boolean) => expect((await call(program, admin, 'PUT', `/api/v1/areas/${area}/box`, { isOn, reason: 'For the sums.' })).status).toBe(200)
@@ -136,6 +140,24 @@ describe('one step with code alone', () => {
     expect(processes.seen.length).toBe(before)
   }, 30_000)
 })
+
+test('an agent that calculates with code: the person who tries it sees each program, what it printed, its errors and its files', async () => {
+  const wrong = 'print("one")\nprint({}["amount"])\n'
+  const programs = [wrong, chartAndTable(4)]
+  world.script = ({ answers }) => (answers.length < 2 ? { tool: 'calculate', input: { code: programs[answers.length]! } } : JSON.stringify({ answer: 'It is 8.00.' }))
+  const { files } = withCalculating()!
+  const packed = packPackage(files!)
+  if (!packed.ok) throw new Error(JSON.stringify(packed.problems))
+  const { result, steps } = await over(order({ start: { workflow: 'figures' }, input: { question: 'What did we spend?' } }, packed.archive))
+  expect(result).toMatchObject({ state: 'done', output: { value: { answer: 'It is 8.00.' } } })
+  expect(steps.get('figures')!.code).toMatchObject([
+    { language: 'python', state: 'failed', program: { text: wrong, bytes: wrong.length }, output: { text: 'one\n' }, line: 2, files: [] },
+    { state: 'done', program: { text: programs[1]! }, line: null, files: [{ name: 'spend.csv', bytes: expect.any(Number) }, { name: 'spend.png', bytes: expect.any(Number) }] },
+  ])
+  // a script of the package stands in the package
+  const alone = await over(order())
+  expect(alone.steps.get('days-late')!.code).toMatchObject([{ program: null, files: [] }])
+}, 30_000)
 
 test('Studio hears where code runs, and no more where an administrator turns it off', async () => {
   const says = () => studio.asked.at(-1)!.areas.map(({ id, code }) => [id, code])

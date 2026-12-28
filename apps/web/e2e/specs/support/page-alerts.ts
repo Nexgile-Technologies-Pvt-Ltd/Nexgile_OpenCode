@@ -6,6 +6,7 @@
 import type { Page } from '@playwright/test'
 import type { PageAlertKind } from '@nexgile/platform-client'
 import { platformScript } from '../../support/admin.ts'
+import { shareConnection } from './chat-turns.ts'
 import { seedDocuments } from './spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, setNewScreens, specsPaths, userIdOf, type SpecsTeam } from './specs-fixtures.ts'
 
@@ -44,9 +45,15 @@ export interface AlertPages {
   url(page?: AlertedPage, query?: string): string
 }
 
+/** The box of the chat is there only with a connection to a model: this one is never asked. */
+const NEVER_ASKED = { baseUrl: 'https://models.example.com/v1', model: 'never-asked' }
+const connected = new WeakSet<SpecsTeam>()
+
 /** A spec with its requirements and its design, with the new screens on. The Owner of the team looks after it. */
-export async function alertPages(team: SpecsTeam, roles: Record<string, 'editor' | 'commenter' | 'viewer'>, key = 'ALR'): Promise<AlertPages> {
+export async function alertPages(team: SpecsTeam, roles: Record<string, 'editor' | 'commenter' | 'viewer'>, { key = 'ALR', model = NEVER_ASKED }: { key?: string; model?: Parameters<typeof shareConnection>[1] } = {}): Promise<AlertPages> {
   await setNewScreens(team, true)
+  if (!connected.has(team)) await shareConnection(team, model)
+  connected.add(team)
   const project = await createProject(team, { name: 'Web shop', key })
   for (const [email, role] of Object.entries(roles)) await addProjectMember(team, project.id, email, role)
   const spec = await createSpec(team, project.id, { name: 'Saved basket', type: 'feature' })

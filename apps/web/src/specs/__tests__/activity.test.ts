@@ -57,6 +57,31 @@ describe('activityWords', () => {
     ])
   })
 
+  test('QAL-1: what an agent does in turn is a line for each kind, with its number; somebody else, or a later hour, begins new lines', () => {
+    const minutes = (n: number) => new Date(Date.parse('2026-12-01T10:00:00.000Z') + n * 60_000).toISOString()
+    const suggested = (id: string, at: number, over: Partial<SpecActivityEntry> = {}) => entry({ id, verb: 'specs.suggestion.created', objectType: 'suggestion', specId: SPEC, source: 'agent', at: minutes(at), ...over })
+    const accepted = (id: string, at: number, over: Partial<SpecActivityEntry> = {}) => suggested(id, at, { verb: 'specs.suggestion.accepted', ...over })
+    const rowsOf = (entries: SpecActivityEntry[]) => activityRows(entries, lookup, (key, values) => en(key, values)).map((row) => [row.entry.id, row.count])
+    expect(rowsOf([suggested('8', 3), accepted('7', 3), suggested('6', 2), accepted('5', 2), suggested('4', 1), accepted('3', 1)])).toEqual([['8', 3], ['7', 3]])
+    // each is soon after the one before, however long the work takes
+    expect(rowsOf([suggested('8', 24), accepted('7', 16), suggested('6', 15), accepted('5', 8), suggested('4', 7)])).toEqual([['8', 3], ['7', 2]])
+    // what somebody else did stands between them, and so does the person's own work between an agent's
+    expect(rowsOf([suggested('8', 3), accepted('7', 3, { actorUserId: BOB }), suggested('6', 2)])).toEqual([['8', 1], ['7', 1], ['6', 1]])
+    expect(rowsOf([suggested('8', 3), accepted('7', 3, { source: 'person' }), suggested('6', 2)])).toEqual([['8', 1], ['7', 1], ['6', 1]])
+    // ten minutes later it is another piece of work; without anything between them it is still one line
+    expect(rowsOf([suggested('8', 30), accepted('7', 29), suggested('6', 18)])).toEqual([['8', 1], ['7', 1], ['6', 1]])
+    expect(rowsOf([suggested('8', 90), suggested('6', 1)])).toEqual([['8', 2]])
+  })
+
+  test('a long name is cut, and the whole one can be asked for: it is the tip of the sentence', () => {
+    const long = 'Refunds for customers who send a parcel back from abroad and wait for their money since the end of the holidays'
+    const names: ActivityLookup = { ...lookup, spec: () => long, person: () => `${long} (Alice)` }
+    const words = (cut?: (name: string) => string) => activityWords(entry({ verb: 'specs.suggestion.created', objectType: 'spec_suggestion', specId: SPEC }), names, (key, values) => en(key, values), cut)
+    expect(en(words().key, words().values)).toBe(`${long.slice(0, 79)}… suggested a change to ${long.slice(0, 79)}…`)
+    const whole = words((name) => name)
+    expect(en(whole.key, whole.values)).toBe(`${long} (Alice) suggested a change to ${long}`)
+  })
+
   test('SGN-2: somebody in no list of the project (a guest, a person who left) reads by the name in the entry; a guest as one', () => {
     const approved = { verb: 'specs.phase.approval_added', objectType: 'spec', objectId: SPEC, data: { phase: 'requirements' }, actorUserId: '00000000-0000-4000-8000-0000000000e9' }
     expect(say(entry({ ...approved, actorName: 'Cora Customer', guest: { domain: 'client.test' } }))).toBe('Cora Customer (guest, client.test) approved requirements.md of Dark mode toggle')

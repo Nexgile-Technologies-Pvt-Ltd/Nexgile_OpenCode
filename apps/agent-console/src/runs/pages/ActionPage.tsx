@@ -72,7 +72,7 @@ function Standing({ area, view, times }: { area: string; view: Action; times: Ti
   )
   const stand = () => {
     if (undone) {
-      const who = undone.person === null ? t('undo.somebody') : visible(undone.person)
+      const who = undone.person === null ? t('shell.somebody') : visible(undone.person)
       if (undone.state === 'done') return <Notice kind="good" title={t('undo.undone', { who, at: times.moment(undone.at) })} />
       if (undone.state !== 'unknown')
         return (

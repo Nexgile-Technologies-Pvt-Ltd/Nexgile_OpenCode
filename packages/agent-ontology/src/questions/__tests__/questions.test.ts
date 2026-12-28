@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { parseExpression, type Expr } from '@nexgile/agent-spec/expr'
 import { checkNumber, type Columns } from '@nexgile/agent-spec/meanings'
 import { table } from '../../from-sql/__tests__/memory-database.ts'
-import { beginOf, shiftsOf } from '../clock.ts'
+import { beginOf, shiftsOf, shiftsWithin } from '../clock.ts'
 import { exactOf, isAsWritten, minus, NotWritten, QUESTION_SQL, RowsWriter, written, writeNumber, writtenWith, type AskedRows, type Asking } from '../index.ts'
 
 const fields = {
@@ -83,5 +83,17 @@ describe('the clock of the company', () => {
     expect([shiftsOf({ from: 'UTC', to: 'UTC' }, '2027-03-31'), shiftsOf({ from: 'UTC', to: 'Asia/Kolkata' }, '2027-03-31')]).toEqual([[{ since: null, minutes: 0 }], [{ since: null, minutes: 330 }]])
     // the clocks of New York and Berlin change on other days, so for some weeks the difference is another one
     expect(new Set(shiftsOf({ from: 'America/New_York', to: 'Europe/Berlin' }, '2027-03-31').map(({ minutes }) => minutes))).toEqual(new Set([300, 360, 420]))
+  })
+  test('needs only the changes between the first and the last day that somebody asks for', () => {
+    const clocks = { from: 'UTC', to: 'Europe/Berlin' }
+    const all = shiftsOf(clocks, '2027-03-31')
+    const within = (first: string, last: string) => shiftsWithin(all, { first, last }, clocks)
+    expect(within('2026-01-01', '2026-12-31')).toEqual([{ since: '2026-10-25 01:00:00', minutes: 60 }, { since: '2026-03-29 01:00:00', minutes: 120 }, { since: null, minutes: 60 }])
+    expect(within('2026-07-01', '2026-07-31')).toEqual([{ since: null, minutes: 120 }])
+    // the day of the change has both
+    expect(within('2026-03-29', '2026-03-29')).toEqual([{ since: '2026-03-29 01:00:00', minutes: 120 }, { since: null, minutes: 60 }])
+    expect([within('2026-03-28', '2026-03-28'), within('2026-03-30', '2026-03-30'), within('2026-02-01', '2026-01-01')]).toEqual([[{ since: null, minutes: 60 }], [{ since: null, minutes: 120 }], [{ since: null, minutes: 0 }]])
+    expect(within('0001-01-01', '9999-12-31')).toEqual(all)
+    expect(within('2027-01-01', '9999-12-31').length).toBe(7)
   })
 })

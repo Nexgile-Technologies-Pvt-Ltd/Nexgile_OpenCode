@@ -1,0 +1,43 @@
+/* SHL-6: on a screen that a finger presses, everything of the new screens that can be pressed is at least 44 pixels high and wide
+   (Apple's guideline, WCAG 2.5.5). One rule for every page, so that a page does not have to think of it; `specs-every-page.e2e.ts` presses
+   above, below and beside each control. `min-height` does nothing to a link in a line of text (`display: inline`), which is right.
+
+   The windows and menus over a page are at the end of `<body>`, outside of it: `SpecsPageBoundary` marks the body with `specs-over` while one
+   of these screens is open.
+
+   `--control` is how high the fields and buttons are whose own style says it (2.25rem, where it is not set).
+
+   Not here: what is drawn small and has a larger area around it. That is the page bar (page-bar.css), the marks in a written text (editor.css),
+   the ticks and the switches (below), and the bars of the roadmap, whose size says how long something takes. `:where()` keeps the weight of the rule at the one class: a component can say otherwise. */
+@media (pointer: coarse) {
+  :is(.specs-thumb, :where(.specs-over > :not(#root))) {
+    --control: 2.75rem;
+
+    & :where(
+      button, summary, select, textarea, a[href], [role="button"],
+      input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"]),
+      label:has(> input[type="checkbox"], > input[type="radio"])
+    ):where(:not(.page-bar *, .spec-editor-content *, p > *, [role="switch"], [data-roadmap-bar])) { min-height: 2.75rem; }
+
+    & :where(button, a[href], [role="button"], label:has(> input[type="checkbox"], > input[type="radio"])):where(:not(.page-bar *, .spec-editor-content *, p > *, [role="switch"], [data-roadmap-bar])) { min-width: 2.75rem; }
+
+    & :where([role^="menuitem"], [role="option"]):where(:not(.spec-editor-content *)) { min-height: 2.75rem; }
+
+    /* A link that is a block of its own has its words in the middle of its height, as a button has */
+    & :where(a[href]) { align-content: center; }
+
+    /* A link that is all there is in its cell, in a heading or in a row of links, as the name of a record and the way back, is one too */
+    & :is(:where(th, td, h2, h3, nav, .spec-record-title, .item-rest > span, [data-spec-features] > span, [data-desk-connected-row] > span) > a:only-child, :where([data-feedback-link]) > a) { display: inline-grid; min-height: 2.75rem; align-content: center; }
+
+    /* A tick without words beside it, and a switch (36 by 20). In a label the words are the larger area, and the control beside it keeps its own */
+    & :where(input[type="checkbox"], input[type="radio"]):where(:not(label > *))::after { position: absolute; inset: -.875rem; content: ""; }
+    & :where([role="switch"])::after { position: absolute; inset: -.875rem -.25rem; content: ""; }
+  }
+}
+
+/* In a layer, so that one that is placed by itself (`absolute`) stays where it is */
+@layer base {
+  @media (pointer: coarse) {
+    :is(.specs-thumb, :where(.specs-over > :not(#root))) :where(input[type="checkbox"], input[type="radio"], [role="switch"]) { position: relative; }
+  }
+}

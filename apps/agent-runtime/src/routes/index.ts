@@ -1,12 +1,16 @@
 /** All routes of the Runtime. What is not here is not served. */
 import type { Route } from '../http/routes.ts'
+import { a2aRoutes } from './a2a.ts'
 import { accessKeyRoutes } from './access-keys.ts'
 import { actionRoutes } from './actions.ts'
 import { agentRoutes } from './agents.ts'
+import { alertRoutes } from './alerts.ts'
 import { apiFileRoute } from './api-file.ts'
 import { areaAccountRoutes } from './area-accounts.ts'
 import { areaSettingRoutes } from './area-settings.ts'
+import { askedRoutes } from './asked.ts'
 import { boxRoutes } from './box.ts'
+import { calculationRoutes } from './calculations.ts'
 import { budgetRoutes } from './budgets.ts'
 import { channelSettingRoutes } from './channel-settings.ts'
 import { channelRoutes } from './channels.ts'
@@ -19,6 +23,7 @@ import { conversationRoutes } from './conversations.ts'
 import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
 import { filePageRoutes } from './file-pages.ts'
+import { fileVersionRoutes } from './file-versions.ts'
 import { fileRoutes } from './files.ts'
 import { findRunRoutes } from './find-runs.ts'
 import { healthRoutes } from './health.ts'
@@ -26,8 +31,10 @@ import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
 import { meRoutes } from './me.ts'
 import { knowledgeBaseRoutes } from './knowledge-bases.ts'
+import { knowledgeQuestionRoutes } from './knowledge-questions.ts'
 import { keptValueRoutes } from './kept-values.ts'
 import { memoryRoutes } from './memory.ts'
+import { memoryProposalRoutes } from './memory-proposals.ts'
 import { modelConnectionRoutes } from './model-connections.ts'
 import { modelRoutes } from './models.ts'
 import { myConnectionRoutes } from './my-connections.ts'
@@ -52,6 +59,9 @@ import { studioRoutes } from './studio.ts'
 import { telemetryRoutes } from './telemetry.ts'
 import { toolRoutes } from './tools.ts'
 import { troubleRoutes } from './troubles.ts'
+import { toursRoutes } from './tours.ts'
+import { usageRoutes } from './usage.ts'
+import { workRoutes } from './work.ts'
 import { workerRoutes } from './worker.ts'
 
 export const ROUTES: readonly Route[] = [
@@ -62,6 +72,8 @@ export const ROUTES: readonly Route[] = [
   ...connectionRoutes,
   ...mcpServerRoutes,
   ...otherAgentRoutes,
+  ...askedRoutes,
+  ...a2aRoutes,
   ...myConnectionRoutes,
   ...areaAccountRoutes,
   ...connectRoutes,
@@ -72,6 +84,8 @@ export const ROUTES: readonly Route[] = [
   ...identityRoutes,
   ...agentRoutes,
   ...budgetRoutes,
+  ...alertRoutes,
+  ...usageRoutes,
   ...qualityRoutes,
   ...caseTestRoutes,
   ...releaseRoutes,
@@ -85,9 +99,12 @@ export const ROUTES: readonly Route[] = [
   ...sourceRoutes,
   ...pageRoutes,
   ...knowledgeBaseRoutes,
+  ...knowledgeQuestionRoutes,
   ...memoryRoutes,
+  ...memoryProposalRoutes,
   ...keptValueRoutes,
   ...boxRoutes,
+  ...calculationRoutes,
   ...areaSettingRoutes,
   ...modelRoutes,
   ...modelConnectionRoutes,
@@ -96,7 +113,10 @@ export const ROUTES: readonly Route[] = [
   ...startRoutes,
   ...fileRoutes,
   ...filePageRoutes,
+  ...fileVersionRoutes,
   ...conversationRoutes,
+  ...workRoutes,
+  ...toursRoutes,
   ...runRoutes,
   ...findRunRoutes,
   ...runPictureRoutes,

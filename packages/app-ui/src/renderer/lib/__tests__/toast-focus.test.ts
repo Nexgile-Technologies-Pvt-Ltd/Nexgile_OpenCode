@@ -6,6 +6,7 @@ class FakeElement extends EventTarget {
   constructor(readonly inList: boolean) { super() }
   closest() { return this.inList ? this : null }
   focus() { doc.activeElement = this }
+  blur() { doc.activeElement = null }
 }
 
 let doc: EventTarget & { activeElement: unknown }
@@ -45,9 +46,33 @@ describe('watchToastFocus', () => {
     }
   })
 
+  const key = (type: string, name: string) => doc.dispatchEvent(Object.assign(new Event(type), { key: name }))
+
+  it('Tab from the last notice goes on, not back to the place before it', () => {
+    key('keydown', 'Tab')
+    leave(notice, null)
+    expect(doc.activeElement).toBeNull()
+  })
+
+  it('leaves the place before the notice alone after another key, after the key came up, after a click, and where the focus was not in a notice', () => {
+    const ways = [() => key('keydown', 'Enter'), () => key('keyup', 'Tab'), () => doc.dispatchEvent(new Event('pointerdown'))]
+    for (const way of ways) {
+      key('keydown', 'Tab')
+      way()
+      leave(notice, null)
+      expect(doc.activeElement).toBe(before)
+    }
+    key('keydown', 'Tab')
+    leave(next, null)
+    expect(doc.activeElement).toBe(before)
+  })
+
   it('stops with the page that asked for it', () => {
     stop()
     leave(notice, next)
+    expect(doc.activeElement).toBe(before)
+    key('keydown', 'Tab')
+    leave(notice, null)
     expect(doc.activeElement).toBe(before)
   })
 })

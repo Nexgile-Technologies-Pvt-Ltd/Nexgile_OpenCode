@@ -523,7 +523,7 @@ describe('the rules of a project', () => {
       [f.ref(4)]: undefined,
     })
     expect(Object.values(await marks(P.viewer, off))).toEqual([undefined, undefined, undefined, undefined])
-    expect(await numbers(s, f.id)).toEqual({ withCode: 3, agree: 3, again: 1, toAccept: 1, person: 0, personIn: [], decided: 0, hidden: 0, left: 0 })
+    expect(await numbers(s, f.id)).toEqual({ withCode: 3, agree: 3, again: 1, toAccept: 1, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 1 })
     // agents have no reason to look again, neither before nor after
     expect(answered(await createCheck(s))).toEqual([409, 'conflict', 'recovery_no_rules'])
     expect((await app.call(P.editor, 'POST', `${org()}/suggestions/${waiting!.id}/accept`, {})).status).toBe(200)

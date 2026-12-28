@@ -5,13 +5,18 @@
   align-items: flex-start;
 }
 
-.project-title-row:has(> h1 > .case-heading) > h1 {
+/* The row has the measure, and not `:has(…) > h1`: for that each element added anywhere styles every heading again */
+.project-title-row:has(> h1 > .case-heading) {
+  --case-badge-start: 0.5rem;
+}
+
+.project-title-row > h1:has(> .case-heading) {
   flex: 1 1 11rem;
   min-width: 0;
 }
 
-.project-title-row:has(> h1 > .case-heading) > :is(h1, [data-project-key], [data-role]) {
-  margin-block-start: 0.5rem;
+.project-title-row > :is(h1, [data-project-key], [data-role]) {
+  margin-block-start: var(--case-badge-start, 0);
 }
 
 .case-heading [data-case-status] {
@@ -90,7 +95,7 @@
 }
 
 [data-test-case] :is(input:not([type="file"]), select, button[type="submit"], [data-case-mention-add]) {
-  min-height: 2.375rem;
+  min-height: var(--control, 2.375rem);
 }
 
 [data-test-case] textarea {
@@ -189,5 +194,66 @@
   [data-test-case] .case-pair > section + section {
     border-block-start: 0;
     border-inline-start: 1px solid var(--border);
+  }
+}
+
+/* The new screens: what is done in the test on the left, and what is known about it beside it. */
+[data-test-case] :is(.case-columns, .case-main) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1rem;
+}
+
+[data-test-case] :is(.case-main, .case-aside) {
+  container: test-case / inline-size;
+}
+
+[data-test-case] .case-step-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.5rem;
+  padding-inline: var(--case-inset);
+  border-block-end: 1px solid var(--border);
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+  background: var(--surface-sunken);
+
+  & > button {
+    margin-inline-start: auto;
+  }
+}
+
+@container test-case (min-width: 38rem) {
+  [data-test-case] .case-step-head {
+    padding-inline: 0;
+
+    /* The names of the columns say what the list is. */
+    & > h2 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    & > button {
+      position: absolute;
+      inset-inline-end: var(--case-inset);
+    }
+  }
+}
+
+@container test-case (min-width: 60rem) {
+  [data-test-case] .case-columns {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    grid-template-rows: auto 1fr;
+  }
+
+  [data-test-case] .case-aside {
+    grid-column: 2;
+    grid-row: 1 / span 2;
   }
 }

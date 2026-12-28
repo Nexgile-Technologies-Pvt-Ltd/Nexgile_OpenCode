@@ -13,6 +13,9 @@ chat:
   max_turns: 100
   budget: { money: { amount: "2.00", currency: EUR } }
   history: { last: 8, older: summary }   # can be left out: this is what holds then
+  examples:                              # can be left out
+    - Has the invoice inv-1001 been paid?
+    - A customer sends something back. What are the rules?
 ```
 
 | Field | Means |
@@ -23,6 +26,7 @@ chat:
 | `max_turns` | The most messages of the person in one conversation. After them, a new one begins |
 | `budget` | What one conversation may cost, from its first message to its last. The `budget` of the agent holds for each answer beside it |
 | `history` | What the agent [still knows of a long conversation](#a-long-conversation). `last`: so many messages before the new one it hears word for word (1 to 50, 8 without it). `older`: it hears a `summary` of those before them, or they are `left_out`. `model`: the role of the model that writes the summary; without it, the one of the agent. The [labels](models.md#labels) that the agent asks for hold for it too |
+| `examples` | Up to three questions with which people can begin, of 200 characters at most. The [page for employees](work.md) shows them beside the name and the `description` of the agent. A press puts one into the message, where the person can still change it |
 
 - **Nobody gives an input.** An agent with `input` can be talked with too. It has to ask for what it needs. Only a [memory](memory.md) that is about a field of the input is not possible there: nobody could say whose memory it is.
 - **It answers in words.** The shape in `output` holds in a workflow, not in a conversation.
@@ -30,6 +34,8 @@ chat:
 - **Something has to hold it up.** In a workflow, the steps decide when an action comes. In a conversation only the words of a person and of a model do. So the check refuses the package when the agent, or a helper of it, can use an action that has neither a limit nor an approval ([`CHAT_ACTS_FREELY`](checks.md#chat_acts_freely)).
 
 `packages/agent-spec/fixtures/v1/helpdesk` is a whole package with such an agent and no workflow.
+
+**Before a release:** [talk with the draft](try-a-draft.md#talk-with-an-agent) in Studio, with two models side by side, and keep a good conversation as a [test](tests.md#talk-with-an-agent).
 
 ## Switch it on
 
@@ -110,7 +116,7 @@ An action goes through [the same twelve checks](gateway.md#the-twelve-checks) as
 - **A yes counts once**, also from two windows, or from the conversation and the inbox at the same moment. The second one hears `late`.
 - **What was approved is what happens**, to the cent. When the data behind it has changed since, the action does not happen, and somebody is asked anew with what has changed.
 - **When a system does not say what became of an action**, its line stays `sent` while the Runtime looks whether it happened, and then `unknown`. The answer ends with the problem `result_unknown` and cannot be tried again, so that nothing happens twice. An [operator says](gateway.md#what-comes-back) what happened.
-- **Emails.** Whoever talks with the agent has the card before their eyes. So they get the email that something waits only when they have not answered for ten minutes. When their answer alone is enough, everybody else who may answer gets it only then too. When somebody else has to answer, that person gets it at once.
+- **Emails.** Whoever talks with the agent in the Console has the card before their eyes. So they get the email that something waits only when they have not answered for ten minutes. When their answer alone is enough, everybody else who may answer gets it only then too. When somebody else has to answer, that person gets it at once. So does everybody when the message came over [a chat program](channels.md): there, nobody sees the card before it is sent to them.
 
 `GET /conversations/<id>/tools/<tool>` gives what stands behind a line: what the agent asked, and the documents that it was given. What the system answered is there only for whoever may see it in [the run](database.md#who-reads-what-was-read) too: for data that was read with the own access of the person, and for operators and auditors in their own conversations.
 
@@ -151,6 +157,8 @@ Somebody can ask an agent in a thread of a [chat program](channels.md), below wh
 - **They belong to the message.** They are encrypted, shown and deleted with it. The person sees in the Console what the agent has read, folded below their question, and it stands in the file that they take along.
 - `GET /conversations/<id>/messages` gives them as a part `before` of the message. No route takes them from a person: only a channel can hand them over.
 
+An agent that [calculates with code](calculate.md) gives files too: its charts and tables stand below its answer, and belong to the conversation in the same way. Its programs find the files of the messages that it still hears word for word in their folder.
+
 ## Which version answers
 
 A conversation keeps the release with which it began, for `releaseDays` at most. After that, or when the release is retired, the next message is answered by the active one, and that answer has `isNewer: true`. When nobody can talk with the agent any more, the next message is refused in one sentence (`no_such_agent`), and what was said stays.
@@ -179,15 +187,21 @@ For `keep` after the last message, or for the `recordDays` of the area when they
 - When nothing is left of a conversation, neither a message nor a summary, it is deleted.
 - An answer that has read a file that is deleted now cannot be tried again.
 
+## Find a conversation again
+
+`GET /conversations?search=never came` gives the conversations of the person in which all of these words stand, in any order: in the title, in what they wrote, in an answer, or in the name of a file. Small and capital letters and accents do not count, so `muller` finds "Müller". Each answer has an `excerpt` with some words around the place, or null when the title has them all.
+
+What was said is encrypted with the key of its case, so no index holds a word of it. The Runtime opens the conversations of this one person, the newest first, and looks. After a second and a half it answers with what it has found and a `next` from which the next request goes on. So a page can have few entries or none and still a `next`: only `next: null` means that nobody has to look any more. What the area hides is found as the person reads it, and the words of a search stand in no log.
+
 ## Over HTTP
 
 For people who are signed in, below `/api/v1/areas/<area>`. An access key cannot talk with an agent, because nobody would be there whose rights count. [`runtime-openapi.json`](runtime-openapi.json) has every field with an example.
 
 | Request | Does |
 | --- | --- |
-| `GET /chat-agents` | The agents with which I can talk |
+| `GET /chat-agents` | The agents with which I can talk, with the questions of their files and how long a conversation is kept |
 | `POST /conversations` `{ package, agent, text, files }` | Begins one with its first message |
-| `GET /conversations` | Mine, the newest first |
+| `GET /conversations` | Mine, the newest first. With `search=…` those in which [all of these words](#find-a-conversation-again) stand |
 | `GET /conversations/<id>` | One of mine, without its messages |
 | `PATCH /conversations/<id>` `{ title }` | Another title. The first one is made from the first message, by no model |
 | `POST /conversations/<id>/messages` `{ text, files }` | The next message, at most 100,000 characters. `files` can be left out, and `text` when there are files |
@@ -263,7 +277,7 @@ One person can have 20 streams open, and one program 2,000. Whoever wants more g
 - `apps/agent-runtime/src/__tests__/helpdesk.ts` is the example `helpdesk` for tests: a made-up model that follows a script, a made-up finance system, and `Talker`, a person who writes.
 - `conversations-killed.integration.ts` stops and kills the real program while people write. Run it after a change of what begins or ends an answer.
 
-What is not there yet: the page for employees ([#1986](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986)), on which they begin a conversation, find their earlier ones, hand in files, and read and correct the summary. The Console shows [one conversation](console.md#a-conversation) under its address.
+People begin a conversation, find their earlier ones, hand in files, and read and correct the summary on the [page for employees](work.md). The Console shows [one conversation](console.md#a-conversation) under its address.
 
 ## In code
 

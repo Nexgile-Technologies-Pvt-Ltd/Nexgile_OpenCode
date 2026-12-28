@@ -173,9 +173,10 @@ async function send(): Promise<void> {
 describe('the example packages', () => {
   test('are those that this test runs', () => {
     // These add nothing that is sent: a chat, judges, which only the tests ask, a ready connection, which is one over HTTP by then, notes, which
-    // no Runtime gets, skills with files, a table in a file, what tables mean, a region for models, which is a line of the settings, MCP servers and an agent of another platform, which are connections, and freight, whose systems speak XML over HTTP. `knowledge` reads documents of a knowledge base and `orders` gives data another
+    // no Runtime gets, skills with files, a table in a file, letters and tables that are written as files, what tables mean, a region for models, which is a line of the settings, MCP servers and an agent of another platform, which are connections, and freight, whose systems speak XML over HTTP. `knowledge` reads documents of a knowledge base and `orders` gives data another
     // form: both are reads and steps like those here, and the script of `deliveries` is one like that of `everything`. `offer` asks somebody outside: people/__tests__/outside.integration.ts has that
-    const others = ['bulk-order', 'claims', 'deliveries', 'freight', 'helpdesk', 'judges', 'knowledge', 'notes', 'offer', 'orders', 'parcels', 'region', 'sales', 'servers', 'tasks']
+    // `figures` asks a database, which is a read, simulated users talk with `talks` before it is used, and the steps with a score of `incoming-letters` are told as that of `everything` is
+    const others = ['bulk-order', 'claims', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judges', 'knowledge', 'notes', 'offer', 'orders', 'parcels', 'region', 'sales', 'servers', 'supplier-claims', 'talks', 'tasks']
     expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'letters', 'refund', 'smallest', ...others].sort())
   })
 
@@ -291,7 +292,7 @@ describe('the example packages', () => {
     // and it is not empty: each kind of step of the examples has its span
     const spans = collector.lines().flatMap((body) => (body.resourceSpans?.[0].scopeSpans[0].spans ?? []) as Array<{ name: string; attributes: Array<{ key: string; value: { stringValue?: string } }> }>)
     const kinds = new Set(spans.flatMap(({ attributes }) => attributes.filter(({ key }) => key === 'nexgile.step.kind').map(({ value }) => value.stringValue)))
-    expect([...kinds].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'code', 'data', 'each', 'end', 'helper', 'parallel', 'read', 'remember', 'repeat', 'rule', 'script', 'wait', 'workflow'])
+    expect([...kinds].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'classify', 'code', 'data', 'each', 'end', 'helper', 'parallel', 'read', 'remember', 'repeat', 'rule', 'script', 'wait', 'workflow', 'write-file'])
     expect([...new Set(spans.map(({ name }) => name.split(' ')[0]))].sort()).toEqual(['approval', 'chat', 'code', 'execute_tool', 'invoke_agent', 'question', 'run', 'step'])
   }, 60_000)
 })

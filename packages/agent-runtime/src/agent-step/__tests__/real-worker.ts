@@ -9,20 +9,27 @@ import { SQL } from 'bun'
 import { resolve } from 'node:path'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { readPackage } from '@nexgile/agent-spec/files'
+import { ProcessBoxes } from '../../box/testing/index.ts'
+import { StoredCalculations } from '../../calculations/index.ts'
+import { CodeDesk } from '../../code/index.ts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
 import type { DurableContext, Json, RunScope, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import type { Printer } from '../../documents/index.ts'
 import { PostgresEngine } from '../../engine/index.ts'
+import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { attemptEvents, Gateway, StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
 import { createModelClient, dollarsFor, localSecrets, readModelSettings } from '../../models/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles } from '../../people/index.ts'
 import { StoredRunRecord } from '../../record/index.ts'
-import { FolderObjects, openStore } from '../../store/index.ts'
+import { StoredStops } from '../../stops/index.ts'
+import { FolderObjects, openStore, sha256 } from '../../store/index.ts'
 import { StoredAgentMemory } from '../../agent-memory/index.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
 import { letsAllThrough } from '../../testing/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
+import { StoredWrittenFiles } from '../../written-files/index.ts'
 import { agentRequests, runAgentStep } from '../index.ts'
 
 export interface RealWorkerSettings {
@@ -33,6 +40,10 @@ export interface RealWorkerSettings {
   workerId: string
   /** When the test began. The clock of all processes starts there, on the day of `STARTED_AT`. */
   began: number
+  /** The agent may also calculate with code. Its programs run as processes of this machine. */
+  calculates?: boolean
+  /** The agent may also write files. */
+  writesFiles?: boolean
 }
 
 export const ALL_RUNS_ENDED = 'ended'
@@ -121,7 +132,13 @@ async function work(settings: RealWorkerSettings): Promise<void> {
     rights,
     content, stops, approvals, record, clock, log: { warn: () => {} },
   })
-  const services = { models, record, questions, content, stops, gateway, rules, rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }) }
+  const boxes = new ProcessBoxes()
+  const desk = new CodeDesk({ store, clock, record, content, stops: new StoredStops({ store, record, clock }), boxes, isHere: () => true })
+  const files = new Files({ store, keys: KEYS, clock, rulesOf: () => USUAL_FILE_RULES, onError: (error) => console.error(error) })
+  if (settings.calculates) pkg.agents['letter-reader']!.calculate = { seconds: 20 }
+  if (settings.writesFiles) pkg.agents['letter-reader']!.write_files = { kinds: ['md', 'pdf'] }
+  const writtenFiles = new StoredWrittenFiles({ store, keys: KEYS, clock, files, isOn: () => true, office: null, printer: printsItsDigest })
+  const services = { writtenFiles, calculations: new StoredCalculations({ desk, store, keys: KEYS, clock, files, observations: new StoredObservations({ store, keys: KEYS }) }), models, record, questions, content, stops, gateway, rules, rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }) }
   const { requestFor } = agentRequests({ dollarsFor: dollarsFor(reading.settings) })
 
   engine.register(PROGRAM, async (ctx, input) => {
@@ -151,6 +168,9 @@ async function work(settings: RealWorkerSettings): Promise<void> {
   await store.close()
   await sql.close()
 }
+
+/** A program that prints, as far as a run sees it. */
+const printsItsDigest: Printer = { print: async (_type, bytes) => ({ ok: true, pdf: new TextEncoder().encode(`%PDF-1.7 of ${sha256(bytes)}`) }) }
 
 /** Keeps each refund under the key of the call, and how often it was asked for it. It holds its data beside the process, as a real one does. */
 function madeUpFinance(sql: SQL, now: () => Date): ToolConnector {

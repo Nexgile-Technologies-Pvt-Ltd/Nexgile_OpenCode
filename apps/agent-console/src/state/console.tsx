@@ -111,6 +111,13 @@ export function InLanguage({ language: first, children }: { language: Language; 
   return own && <Context.Provider value={own}>{children}</Context.Provider>
 }
 
+/** A part of the page that says some things in other words. `words` stays the same function. */
+export function InOtherWords({ words, children }: { words(texts: Texts): Texts; children: ReactNode }) {
+  const shared = useConsole()
+  const own = useMemo<Shared>(() => ({ ...shared, texts: words(shared.texts) }), [shared, words])
+  return <Context.Provider value={own}>{children}</Context.Provider>
+}
+
 export function useConsole(): Shared {
   const shared = useContext(Context)
   if (!shared) throw new Error('A page of the Console stands outside of its ConsoleProvider')

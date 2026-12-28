@@ -4,6 +4,7 @@
  * folder each is in, so an agent can propose a reorganisation (`propose_move` with `knowledgeFile` or
  * `knowledgeFolder`). A project's list says how many files of the organisation count there too, so that an agent does not
  * take a project without files of its own for one without knowledge. The person's `knowledge.read` applies, as in the web app: a project without it is not found.
+ * KNW-2: a page that has others below it is told with its folder (`pageId`), and is listed where it stands, not in itself.
  * While the kill switch `specs.knowledge` is off, nothing is found. Names are people's text: the tool's description
  * tells the client to treat them as data.
  */
@@ -61,13 +62,17 @@ export const listKnowledgeFoldersTool = defineSpecsTool('list_knowledge_folders'
     }
     return path
   }
-  const folders = listed.folders.map((f) => ({ id: f.id, name: f.name, parentId: f.parentId, path: pathOf(f.id), fileCount: f.fileCount, folderCount: f.folderCount }))
-  const files = listed.files.slice(0, SPECS_MCP_LIMITS.knowledgeFolderFiles)
+  // the page itself is not one of those below it
+  const folders = listed.folders.map((f) => ({ id: f.id, name: f.name, parentId: f.parentId, ...(f.pageId ? { pageId: f.pageId } : {}), path: pathOf(f.id), fileCount: f.fileCount - (f.pageId ? 1 : 0), folderCount: f.folderCount }))
+  const files = listed.files.slice(0, SPECS_MCP_LIMITS.knowledgeFolderFiles).map((f) => {
+    const own = f.folderId === null ? undefined : byId.get(f.folderId)
+    return own?.pageId === f.id ? { ...f, folderId: own.parentId } : f
+  })
   const moreFiles = listed.files.length > SPECS_MCP_LIMITS.knowledgeFolderFiles
   const { organisationFiles } = listed
   const result = { project: place.project, folders, files, moreFiles, organisationFiles }
   const of = place.project ? place.project.key : `the organisation ${place.org.slug}`
-  const folderLines = folders.map((f) => `${'  '.repeat(f.path.length - 1)}- **${flat(f.name)}** (folder ${f.id}; ${f.fileCount} file${f.fileCount === 1 ? '' : 's'}, ${f.folderCount} folder${f.folderCount === 1 ? '' : 's'})`)
+  const folderLines = folders.map((f) => `${'  '.repeat(f.path.length - 1)}- **${flat(f.name)}** (folder ${f.id}${f.pageId ? `, with the page ${f.pageId}` : ''}; ${f.fileCount} file${f.fileCount === 1 ? '' : 's'}, ${f.folderCount} folder${f.folderCount === 1 ? '' : 's'})`)
   const fileLines = files.map((f) => `- ${flat(f.name)} (file ${f.id})${f.folderId && byId.has(f.folderId) ? ` in ${flat(pathOf(f.folderId).join(' / '))}` : ''}`)
   const text = [
     folders.length > 0 ? `Knowledge folders of ${of}:\n${folderLines.join('\n')}` : `${of} has no knowledge folders yet.`,

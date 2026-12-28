@@ -11,14 +11,14 @@ test('every part of the guide is there, short enough to be read, without links a
   for (const part of FORMAT_PARTS) {
     const text = formatHelp(part)
     expect([part, text.length > 1_000 && text.length < 15_000, /\]\([^)]*\.md|\]\(#|<!--/.test(text)]).toEqual([part, true, false])
-    expect(formatPartsAbout(true).filter((about) => about.startsWith(`${part}: `))).toHaveLength(1)
+    expect(formatPartsAbout({ hasScripts: true, hasFiles: true }).filter((about) => about.startsWith(`${part}: `))).toHaveLength(1)
   }
 })
 
 test('the examples in it are whole, with their references', () => {
   const example = /```yaml\n([\s\S]*?)\n```/.exec(formatHelp('workflows'))![1]!
   expect(parse(example)).toMatchObject({ id: 'refund', case: { key: '${input.invoiceId}' } })
-  expect(formatHelp('calls')).toContain('principal == Workflow::"refund"')
+  expect(formatHelp('connections')).toContain('principal == Workflow::"refund"')
   expect(formatHelp('steps')).toContain('| Field | Needed |')
 })
 
@@ -27,10 +27,18 @@ test('a step with code stands apart: its fields, its file and what it can use, a
   expect(scripts).toStartWith('**`kind: script`**\n')
   for (const words of ['| `limits.memory_mb` |', 'def run(input):', 'script: days-late', '| `Decimal("1200.50")` |', '`code_memory`', 'pandas']) expect([words, scripts.includes(words), steps.includes(words)]).toEqual([words, true, false])
   expect(scripts).not.toContain('kind: code')
-  const kinds = (text: string) => [...text.matchAll(/^\*\*`kind: (\w+)`\*\*$/gm)].map(([, kind]) => kind)
+  const kinds = (text: string) => [...text.matchAll(/^\*\*`kind: ([\w-]+)`\*\*$/gm)].map(([, kind]) => kind)
   expect(kinds(steps).slice(kinds(steps).indexOf('wait'), kinds(steps).indexOf('wait') + 3)).toEqual(['wait', 'code', 'workflow'])
   expect(kinds(formatHelp('data'))).toEqual(['data', 'remember'])
-  expect(formatPartsAbout(false)).toEqual(formatPartsAbout(true).filter((about) => !about.startsWith('scripts: ')))
+  expect(kinds(formatHelp('templates'))).toEqual(['write-file'])
+  const all = formatPartsAbout({ hasScripts: true, hasFiles: true })
+  expect(formatPartsAbout({ hasFiles: true })).toEqual(all.filter((about) => !about.startsWith('scripts: ')))
+  expect(formatPartsAbout({ hasScripts: true })).toEqual(all.filter((about) => !about.startsWith('templates: ')))
+})
+
+test('the steps with a score stand apart, with what a score means', () => {
+  const [steps, scores] = [formatHelp('steps'), formatHelp('scores')]
+  for (const words of ['**`kind: classify`**', '**`kind: rank`**', '**`kind: improve`**', '| `good_from` |', '| `set_right.cases` |', 'What comes first?']) expect([words, scores.includes(words), steps.includes(words)]).toEqual([words, true, false])
 })
 
 test('a system that speaks XML or SOAP has a part of its own, with an example of each and the rule of a list with one entry', () => {
@@ -52,6 +60,6 @@ test('the image of the service has the pages', () => {
   const dockerfile = readFileSync(join(root, 'infra/Dockerfile.api'), 'utf8')
   const ignored = readFileSync(join(root, '.dockerignore'), 'utf8').split('\n')
   const copied = /^COPY ((?:docs\/agents\/\S+\.md )+)docs\/agents\/$/m.exec(dockerfile)![1]!.trim().split(' ')
-  expect(copied).toEqual(['docs/agents/package-format.md', 'docs/agents/expressions.md', 'docs/agents/questions.md', 'docs/agents/scripts.md', 'docs/agents/xml.md'])
+  expect(copied).toEqual(['docs/agents/package-format.md', 'docs/agents/expressions.md', 'docs/agents/questions.md', 'docs/agents/scripts.md', 'docs/agents/scores.md', 'docs/agents/xml.md'])
   for (const page of copied) expect(ignored.indexOf(`!/${page}`)).toBeGreaterThan(ignored.indexOf('/docs/'))
 })

@@ -19,9 +19,10 @@ interface Common<Value> {
    * What a page may do beside the file. `free`: any value holds in its place. `stricter`: the two are joined, and what allows more than the file is
    * refused, now and when the file changes later. `than` says what counts as the file: `written`, only what stands there; `always`, also what the
    * program takes by itself when nothing stands there. `beside`: a page adds others beside those of the file, which stay with the file. The Console
-   * never shows what the file says of them, because it can name places on the machine.
+   * never shows what the file says of them, because it can name places on the machine. `isInstead`: a value that says of itself that it takes the
+   * place of what the file says there. Nobody does that by the way, such as when the file names something later that a page had made before.
    */
-  readonly console: { how: 'free' } | { how: 'beside' } | { how: 'stricter'; than: 'written' | 'always'; join(file: Value, own: Value): Value }
+  readonly console: { how: 'free' } | { how: 'beside'; isInstead?(value: Json): boolean } | { how: 'stricter'; than: 'written' | 'always'; join(file: Value, own: Value): Value }
   /** Where `to` allows more than `from`. Without it, nothing of this kind is stricter or looser. */
   looser?(from: Value, to: Value): SettingProblem[]
   /** When a second administrator has to agree: never, when the new value allows more than the one that holds, or always. The settings file can ask for one always (`twoPeople`). */
@@ -48,6 +49,15 @@ interface Common<Value> {
   isThere?(areaId: string): boolean
   /** What only a question outside can tell, such as where a name leads. Asked when somebody changes it or agrees, and not later. */
   look?(areaId: string, value: Value): Promise<SettingProblem[]>
+}
+
+/**
+ * Who works with a setting of a kind and cannot go on after a change, such as a release that needs a connection. Both are asked in the transaction of
+ * the change: `hold` first of all, so that nobody can begin to need it from then on, and `problems` before anything is written.
+ */
+export interface SettingUsers<Value> {
+  hold(tx: AreaTx): Promise<void>
+  problems(tx: AreaTx, change: Pick<SettingApplied<Value>, 'key' | 'before' | 'after'>): Promise<SettingProblem[]>
 }
 
 /** A change on its way into the database. `before`: what held until now, as far as the Runtime can say. Undefined: nothing did, or does then. */
@@ -80,6 +90,13 @@ export interface KeyedKind<Value> extends Common<Value> {
   ofFile(areaId: string): Readonly<Record<string, Value>>
   /** As above. `would` has all of them, with the change of `key` in it. */
   needs?(areaId: string, would: Readonly<Record<string, Value>>, now: (name: string) => unknown, key: string): SettingProblem[]
+  /** Asked before the database is held, because what it looks at can lie outside of it. A change that takes something away from a user is refused with what `problems` says. */
+  users?(areaId: string): Promise<SettingUsers<Value>>
+  /**
+   * What a value brings along when it takes the place of what the file says: its secrets, which the file has elsewhere. It is asked before the
+   * database is held, and `write` is done together with the change.
+   */
+  bring?(areaId: string, key: string, value: Value): Promise<{ problems: SettingProblem[] } | { write(tx: AreaTx, by: string): Promise<void> }>
   /** What else stands in the database for it. It is written together with the change, so none of the two is ever there alone. */
   apply?(tx: AreaTx, change: SettingApplied<Value>): Promise<void>
 }
@@ -116,8 +133,12 @@ export function inFile({ kind, key }: Pick<NamedKind, 'kind' | 'key'>, areaId: s
   return Object.hasOwn(all, key!) ? { value: all[key!] } : undefined
 }
 
-/** The page adds only what the file does not name: this name is the file's. */
-export const isOfFileAlone = (named: Pick<NamedKind, 'kind' | 'key'>, areaId: string): boolean => named.kind.console.how === 'beside' && inFile(named, areaId) !== undefined
+/** A value of a page that takes the place of what the file says under the same name. */
+export const isInstead = ({ kind }: Pick<NamedKind, 'kind'>, own: Json | null): boolean => own !== null && kind.console.how === 'beside' && kind.console.isInstead?.(own) === true
+
+/** The page adds only what the file does not name: this name is the file's. `own`: the value of the page, which can say that it takes its place. */
+export const isOfFileAlone = (named: Pick<NamedKind, 'kind' | 'key'>, areaId: string, own: Json | null): boolean =>
+  named.kind.console.how === 'beside' && inFile(named, areaId) !== undefined && !isInstead(named, own)
 
 /** What holds without any change: what the file says, or what the program takes when it says nothing. Undefined: nothing. */
 export function withoutChange({ kind, key }: Pick<NamedKind, 'kind' | 'key'>, areaId: string): { value: unknown } | undefined {

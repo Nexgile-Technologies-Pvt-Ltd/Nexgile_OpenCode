@@ -1966,10 +1966,58 @@ The base tables:
   words Recommended, Strong and Quick (`org_ai_policies.model_words`, with a version of its own), the word of a work item, of a cloud run
   and of an automation's agent job (`model_word`), the models that a run was started with (`work_item_runs.models`) and those that did
   each of its steps, with what each cost (`work_item_run_steps.models`). Expand only.
-- `0504_summaries.sql` (PGE-7, [one-page-summary.md](../specs/one-page-summary.md)) adds one table on the tenant convention, with
-  `area_limit` and `private_area`: `spec_summaries` (which product page is the one-page summary of the product, a folder or a spec, the ids
-  and hashes of what it was made from, and the text that a person said is right). It goes with its document, its folder or its spec.
-  Expand only.
+- `0504_spec_export_knowledge.sql` (KNW-2, [../specs/knowledge.md](../specs/knowledge.md#knowledge-in-an-export)) adds `include_knowledge` to
+  `spec_exports`: whether the pages of Knowledge go with an export to a repository. False for every export of before. Expand only.
+- `0505_studio_content_rules.sql` (SAF-1, [content-rules.md](../agents/content-rules.md#in-studio)) adds
+  `studio_content_rules`, on the tenant convention: one row for each version of the content rules of an organisation, with who wrote, asked for,
+  approved and signed it. The rules and the signed file are encrypted with the organisation's key. At most one version is open. Expand only.
+- `0506_old_system_files.sql` (OLD-7, [../specs/publish-old-system.md](../specs/publish-old-system.md)) adds two tables on the tenant convention with
+  `area_limit`. `old_system_publications`: one publishing of an old system, with what was chosen, how much is in it, its number and what is different
+  from the one before; ids and counts, never a rule's words. `file_ids` has the handbook files that are quoted, and with one of them its files go.
+  `old_system_publication_files`: its files (objects of class `old_system_file`), for 30 days. Both go with the system and the project; who asked is set
+  to null. `old_systems.names_in_files` says whether files name people. Expand only.
+- `0507_studio_case_tests.sql` (QUA-3, [case tests](../agents/case-tests.md)) adds `studio_case_tests` on the tenant convention, with `project_access`:
+  the tests out of real cases that the connected Runtimes propose for a project, each with its file, the release with which the case ran, and what a
+  person decided about it. The id is the Runtime's own, so that the same one can come twice. Expand only.
+- `0508_studio_try_pins.sql` (FLW-10, [try a draft](../agents/try-a-draft.md#pinned-answers)) adds `studio_try_pins`, on the tenant convention with
+  `project_access`: an answer that a step or a system gave in a try, for the next tries of a person or of everybody in the project, encrypted
+  with the organisation's key. One's own go with the membership, and all of them 90 days after the last try that had them. `studio_tries.pins`: with
+  how many of them a try began. Expand only.
+- `0509_document_summaries.sql` (PGE-7, [../specs/one-page-summary.md](../specs/one-page-summary.md)) adds `document_summaries` on the tenant
+  convention, with `area_limit` and `private_area`: which product documents are one-page summaries, of what, the ids of what their statements rest
+  on with a hash of each as it was, and who said that the page is right, of which text. It goes with its document. Expand only.
+- `0510_studio_test_numbers.sql` (QUA-6, [the trend over all versions](../agents/test-report.md#over-all-versions)) adds `studio_test_numbers` on the tenant
+  convention, with `project_access`: what every test report of a project comes down to, and which tests began to fail or to pass with it. The rows
+  stay when `studio_test_reports` lets go of the report, so nothing refers to it. Studio fills in the reports of before when somebody looks at the
+  trend. Expand only.
+- `0511_arriving_meetings.sql` (KNW-6, [../specs/meetings-arrive.md](../specs/meetings-arrive.md)) adds three tables on the tenant convention.
+  `meeting_choices`: which meetings of a person come to a project, and when they said that everybody in them knows it. `meeting_arrivals`: what
+  became of each meeting that a choice was for. Both show the app only the rows of the person who asks (`own_rows`, with the setting of the private
+  areas). `knowledge_meetings`: the meetings of a source, with `area_limit`, as `knowledge_threads` has the threads. New columns of
+  `connected_system_people` say when somebody's meetings are looked for. Expand only.
+- `0512_studio_skills.sql` (LIB-2, [../agents/skills.md](../agents/skills.md)) makes the library of skills out of the shared texts of 0393: a version can
+  have files beside its text (`studio_text_files`) and waits until a second person approved it, a skill has somebody who answers for it, and can be for some
+  projects only (`studio_text_shares`). Expand only.
+- `0513_studio_try_chats.sql` (CHT-6, [try a draft](../agents/try-a-draft.md#talk-with-an-agent)) adds to `studio_tries` which conversation a message
+  to an agent belongs to (`chat_id`, the id of the first try of its first message), the number of the message in it (`chat_turn`) and the first
+  words for the list (`chat_title_encrypted`, with the organisation's key). Empty for every other try. Expand only.
+- `0514_studio_try_chats_index.sql` adds the index `studio_tries_chat_idx` for them, built while the table is in use.
+- `0515_studio_rounds.sql` (QUA-4, [simulated users](../agents/simulated-users.md#start-a-round-in-studio)) adds `studio_rounds` and `studio_round_talks` on the
+  tenant convention, with `project_access`: rounds of simulated users with an agent of a draft, each beside its row in `studio_runtime_orders`, and
+  the conversations of each round, encrypted with the organisation's key, with what a person says of one in place of the judge. They go with the
+  order after 30 days. `studio_runtime_orders.kind` takes `simulate`. Expand only.
+- `0516_studio_rule_examples.sql` (SAF-2, [../agents/content-rules.md](../agents/content-rules.md#examples-that-must-stay-right)) adds `studio_rule_examples`, on the
+  tenant convention: a text that must stay right when somebody changes the content rules, and what has to become of it, encrypted with the organisation's key.
+  `studio_content_rules.examples_*`: how they were when a version was approved, and why it was approved all the same. The orders for a Runtime get the kind
+  `text`. Expand only.
+- `0518_studio_class_cases.sql` (FLW-6, [Are the scores right?](../agents/scores.md#are-the-scores-right)) adds, on the tenant convention,
+  `studio_class_cases`: cases of a step that decides between classes, with the class that a person called right, their texts encrypted with the
+  organisation's key; and `studio_class_measurements`: which class and which score a model gave them in a connected Runtime, with the reasons
+  encrypted. Both go with their project. `studio_runtime_orders` takes the kind `classify`. Expand only.
+- `0519_studio_fields_orders.sql` (CNX-8, [../agents/connect-studio.md](../agents/connect-studio.md#the-fields-of-the-company)) adds the order `fields`:
+  a connected Runtime says which fields the records of the company have in one of its systems. Expand only.
+- `0520_user_tours.sql` (LIB-5, [../agents/tours.md](../agents/tours.md)) adds `user_tours`, a person's table: which short tours of Studio they were
+  offered, and where they left one. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

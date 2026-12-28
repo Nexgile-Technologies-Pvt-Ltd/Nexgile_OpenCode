@@ -26,6 +26,16 @@ test('what is no address of a program is refused, and says why', () => {
   for (const text of ['https://erp.acme.test/?key=1', 'https://erp.acme.test/?', 'https://erp.acme.test/#a']) expect(read(text)).toBe('has_question')
 })
 
+test('what follows a "?" is taken where it is kept as a secret, and what follows a "#" never is', () => {
+  const kept = (text: string) => {
+    const url = webhookAddress(text, { takesQuestion: true })
+    return typeof url === 'string' ? url : url.href
+  }
+  expect(kept('https://erp.acme.test/a?code=1&b=%20')).toBe('https://erp.acme.test/a?code=1&b=%20')
+  for (const text of ['https://erp.acme.test/a#b', 'https://erp.acme.test/a?code=1#b', 'https://erp.acme.test/a#']) expect([text, kept(text)]).toEqual([text, 'has_mark'])
+  expect(kept('https://user:word@erp.acme.test/a?code=1')).toBe('has_login')
+})
+
 test('a host is its name alone, and its port when it is another one', () => {
   expect(webhookHost(' ERP.acme.test ')).toBe('erp.acme.test')
   expect(webhookHost('erp.acme.test:443')).toBe('erp.acme.test')

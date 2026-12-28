@@ -1,8 +1,8 @@
 /**
  * Studio's tables in an organisation's export: every project with all its versions and files (STU-2), its business map with every
- * decision about it (ONT-6), its sets of settled cases (EVL-4), the connected Runtimes with their numbers (STU-12), and a project's folder
+ * decision about it (ONT-6), its sets of settled cases (EVL-4), the tests that Runtimes proposed for it (QUA-3), the connected Runtimes with their numbers (STU-12), and a project's folder
  * in a repository with the commits of its versions (STU-11), its releases with the reports of their tests and the public keys (STU-8), and the
- * app store of the organisation with what each project was made from (#1775), its shared texts (#1771), its judges (QUA-1), and what it noted about its agents
+ * app store of the organisation with what each project was made from (#1775), its shared texts and skills (#1771, LIB-2), its judges (QUA-1), and what it noted about its agents
  * (LIB-1), as `tables/studio_*.jsonl`. A private key is in none of them, and a signed file is what the files, the report and the statement make.
  *
  * They are read for the person who asked: a project that only some people see (ORG-1) and what hangs on it is left out when they are none of
@@ -167,9 +167,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // STU-10: the same. The steps of a try and what was said to it are encrypted, and are in no export
   studio_tries: {
-    columns: ['id', 'org_id', 'project_id', 'group_id', 'start_kind', 'start_id', 'start_step', 'model', 'from_try', 'from_step', 'ended', 'cost_usd'],
+    columns: ['id', 'org_id', 'project_id', 'group_id', 'start_kind', 'start_id', 'start_step', 'model', 'from_try', 'from_step', 'chat_id', 'chat_turn', 'ended', 'cost_usd', 'pins'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_tries')<Row>`
-      select id, org_id, project_id, group_id, start_kind, start_id, start_step, model, from_try, from_step, ended, trim_scale(cost_usd)::text as cost_usd
+      select id, org_id, project_id, group_id, start_kind, start_id, start_step, model, from_try, from_step, chat_id, chat_turn, ended, trim_scale(cost_usd)::text as cost_usd, pins
       from studio_tries where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
@@ -179,6 +179,29 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, try_id, number, said_by, said_at, heard_at
       from studio_try_said where org_id = ${tx.orgId} and (${id(after, 'try_id')}::uuid is null or (try_id, number) > (${id(after, 'try_id')}::uuid, ${id(after, 'number')}::int))
       order by try_id, number limit ${limit}`,
+  },
+  // FLW-10: who pinned an answer of a try, and when. The answer is encrypted, and is in no export, as that of the try
+  studio_try_pins: {
+    columns: ['org_id', 'id', 'project_id', 'user_id', 'bytes', 'from_try', 'answered_at', 'pinned_by', 'pinned_at', 'used_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_try_pins')<Row>`
+      select org_id, id, project_id, user_id, bytes, from_try, answered_at, pinned_by, pinned_at, used_at
+      from studio_try_pins where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  // QUA-4: the same. What was said in a conversation is encrypted, and is in no export
+  studio_rounds: {
+    columns: ['id', 'org_id', 'project_id', 'users', 'wishes', 'turns', 'at_once', 'seed', 'usd', 'expected_usd', 'cost_usd', 'ended'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_rounds')<Row>`
+      select id, org_id, project_id, users, wishes, turns, at_once, seed, trim_scale(usd)::text as usd, trim_scale(expected_usd)::text as expected_usd, trim_scale(cost_usd)::text as cost_usd, ended
+      from studio_rounds where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  studio_round_talks: {
+    columns: ['org_id', 'round_id', 'place', 'result', 'ended', 'turns', 'reached', 'cost_usd', 'verdict', 'verdict_by', 'verdict_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_round_talks')<Row>`
+      select org_id, round_id, place, result, ended, turns, reached, trim_scale(cost_usd)::text as cost_usd, verdict, verdict_by, verdict_at
+      from studio_round_talks where org_id = ${tx.orgId} and (${id(after, 'round_id')}::uuid is null or (round_id, place) > (${id(after, 'round_id')}::uuid, ${id(after, 'place')}::int))
+      order by round_id, place limit ${limit}`,
   },
   // EVL-4: without the secret that the ids of the cases are made with
   studio_test_sets: {
@@ -201,6 +224,15 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       from studio_test_cases where org_id = ${tx.orgId}
         and (${id(after, 'set_id')}::uuid is null or (set_id, case_id) > (${id(after, 'set_id')}::uuid, ${id(after, 'case_id')}::text collate "C"))
       order by set_id, case_id limit ${limit}`,
+  },
+  // QUA-3: the file as it came. Whoever sees the project reads it there
+  studio_case_tests: {
+    columns: ['org_id', 'id', 'project_id', 'runtime_id', 'runtime', 'package', 'version', 'digest', 'title', 'test', 'came_at', 'state', 'decided_by', 'decided_at', 'path', 'project_version'],
+    exact: ['test'],
+    pageRows: 20,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_case_tests')<Row>`
+      select org_id, id, project_id, runtime_id, runtime, package, version, digest, title, test, came_at, state, decided_by, decided_at, path, project_version from studio_case_tests
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_runtime_numbers: {
     columns: ['org_id', 'runtime_id', 'day', 'area', 'package', 'started', 'done', 'failed', 'canceled', 'overdue', 'cost_usd', 'told_at'],
@@ -264,6 +296,14 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_release_settings')<Row>`
       select org_id, report_days, owners_needed from studio_release_settings where org_id = ${tx.orgId} and ${after === null} limit ${limit}`,
   },
+  // QUA-6: the numbers of every report, also of those that Studio does not keep any more
+  studio_test_numbers: {
+    columns: ['org_id', 'id', 'project_id', 'project_version', 'digest', 'source', 'added_at', 'problem', 'test_set', 'result', 'tested_at', 'numbers', 'outcomes', 'changes'],
+    pageRows: 20,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_test_numbers')<Row>`
+      select org_id, id, project_id, project_version, digest, source, added_at, problem, test_set, result, tested_at, numbers, outcomes, changes from studio_test_numbers
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
   studio_test_reports: {
     columns: ['id', 'org_id', 'project_id', 'project_version', 'digest', 'source', 'order_id', 'report', 'added_by', 'token_id', 'added_at'],
     // the statement of a release holds its digest
@@ -310,20 +350,39 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid) order by project_id limit ${limit}`,
   },
   studio_texts: {
-    columns: ['id', 'org_id', 'name', 'version', 'created_by', 'created_at', 'unit_id'],
+    columns: ['id', 'org_id', 'name', 'version', 'created_by', 'created_at', 'unit_id', 'owner_id', 'owner_role', 'audience'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_texts')<Row>`
-      select id, org_id, name, version, created_by, created_at, unit_id from studio_texts
+      select id, org_id, name, version, created_by, created_at, unit_id, owner_id, owner_role, audience from studio_texts
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_text_versions: {
-    columns: ['org_id', 'text_id', 'version', 'title', 'description', 'file', 'sha256', 'characters', 'note', 'written_by', 'written_at'],
+    columns: ['org_id', 'text_id', 'version', 'title', 'description', 'file', 'sha256', 'characters', 'note', 'written_by', 'written_at', 'state', 'folder_sha256', 'files', 'size_bytes', 'programs', 'notices', 'source', 'decided_by', 'decided_at', 'reason'],
     // the sum beside it is about these very bytes. A text with a password or a key is refused, and every member reads all of them
     exact: ['file'],
     pageRows: 50,
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_text_versions')<Row>`
-      select org_id, text_id, version, title, description, file, sha256, characters, note, written_by, written_at from studio_text_versions
+      select org_id, text_id, version, title, description, file, sha256, characters, note, written_by, written_at, state, folder_sha256, files, size_bytes, programs, notices, source, decided_by, decided_at, reason
+      from studio_text_versions
       where org_id = ${tx.orgId} and (${id(after, 'text_id')}::uuid is null or (text_id, version) > (${id(after, 'text_id')}::uuid, ${number(after, 'version')}::int))
       order by text_id, version limit ${limit}`,
+  },
+  // LIB-2: the other files of a skill, each with the versions it stood in
+  studio_text_files: {
+    columns: ['id', 'org_id', 'text_id', 'path', 'from_version', 'to_version', 'content', 'sha256', 'size_bytes'],
+    // the sum beside it is about these very bytes, and somebody has looked at what the search for keys marked
+    exact: ['content'],
+    // each has up to a megabyte
+    pageRows: 10,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_text_files')<Row>`
+      select id, org_id, text_id, path, from_version, to_version, content, sha256, size_bytes from studio_text_files
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_text_shares: {
+    columns: ['org_id', 'text_id', 'project_id', 'shared_by', 'shared_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_text_shares')<Row>`
+      select org_id, text_id, project_id, shared_by, shared_at from studio_text_shares
+      where org_id = ${tx.orgId} and (${id(after, 'text_id')}::uuid is null or (text_id, project_id) > (${id(after, 'text_id')}::uuid, ${id(after, 'project_id')}::uuid))
+      order by text_id, project_id limit ${limit}`,
   },
   studio_judges: {
     columns: ['id', 'org_id', 'name', 'version', 'created_by', 'created_at'],
@@ -341,6 +400,24 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId} and (${id(after, 'judge_id')}::uuid is null or (judge_id, version) > (${id(after, 'judge_id')}::uuid, ${number(after, 'version')}::int))
       order by judge_id, version limit ${limit}`,
   },
+  // the rules themselves are encrypted: studio-content-rules.jsonl has them (studio/content-rules/privacy.ts). The signed file says the same once more
+  studio_content_rules: {
+    columns: [
+      'org_id', 'id', 'number', 'state', 'revision', 'back_to', 'written_by', 'changed_by', 'changed_at', 'asked_by', 'asked_at', 'asked_words', 'refused_by', 'refused_at', 'refused_words',
+      'approved_by', 'approved_at', 'approved_words', 'examples_of', 'examples_broken', 'examples_not_run', 'examples_words', 'signed_by', 'signed_at', 'signed_with', 'digest', 'file_bytes',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_content_rules')<Row>`
+      select org_id, id, number, state, revision, back_to, to_jsonb(written_by) as written_by, changed_by, changed_at, asked_by, asked_at, asked_words, refused_by, refused_at, refused_words,
+        approved_by, approved_at, approved_words, examples_of, examples_broken, examples_not_run, examples_words, signed_by, signed_at, signed_with, digest, file_bytes from studio_content_rules
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  // the texts of the examples are encrypted: studio-rule-examples.jsonl has them (studio/content-rules/privacy.ts)
+  studio_rule_examples: {
+    columns: ['org_id', 'id', 'revision', 'chars', 'beginning', 'beginning_number', 'added_by', 'added_at', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_rule_examples')<Row>`
+      select org_id, id, revision, chars, beginning, beginning_number, added_by, added_at, changed_by, changed_at from studio_rule_examples
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
   // the texts of the answers and the reasons of the judge are encrypted: studio-judge-answers.jsonl has them (studio/judges/privacy.ts)
   studio_judge_answers: {
     columns: ['org_id', 'id', 'judge_id', 'ready', 'bytes', 'mark', 'marked_on', 'marked_by', 'marked_at', 'added_by', 'created_at'],
@@ -354,6 +431,20 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_judge_measurements')<Row>`
       select org_id, id, judge_id, ready, version, (select p.id from studio_projects p where p.org_id = m.org_id and p.id = m.project_id) as project_id, runtime, area, times, answers, created_by, created_at, state, message, ended_at, model, trim_scale(cost_usd)::text as cost_usd, results, compared, agreed
       from studio_judge_measurements m where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  // what the step looks at and the reasons of the model are encrypted: studio-class-cases.jsonl has them (studio/classes/privacy.ts)
+  studio_class_cases: {
+    columns: ['org_id', 'id', 'project_id', 'workflow', 'step', 'bytes', 'class', 'marked_by', 'marked_at', 'added_by', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_class_cases')<Row>`
+      select org_id, id, project_id, workflow, step, bytes, class, marked_by, marked_at, added_by, created_at from studio_class_cases
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_class_measurements: {
+    columns: ['org_id', 'id', 'project_id', 'workflow', 'step', 'classes_digest', 'runtime', 'area', 'cases', 'created_by', 'created_at', 'state', 'message', 'ended_at', 'model', 'cost_usd', 'results'],
+    pageRows: 50,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_class_measurements')<Row>`
+      select org_id, id, project_id, workflow, step, classes_digest, runtime, area, cases, created_by, created_at, state, message, ended_at, model, trim_scale(cost_usd)::text as cost_usd, results
+      from studio_class_measurements where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_text_uses: {
     columns: ['org_id', 'project_id', 'text_id', 'version', 'at'],

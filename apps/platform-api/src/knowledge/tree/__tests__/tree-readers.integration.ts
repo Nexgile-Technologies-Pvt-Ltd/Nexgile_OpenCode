@@ -10,9 +10,9 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import type { KnowledgeTreePage } from '@nexgile/platform-client'
+import type { KnowledgeTreePage, KnowledgeTreeRef } from '@nexgile/platform-client'
 import { insertToken } from '../../../modules/api-tokens/store.ts'
-import { treeWorld, type TreeWorld } from './world.ts'
+import { treeWorld, type Ref, type TreeWorld } from './world.ts'
 import type { Who } from '../../../specs/private-areas/__tests__/world.ts'
 
 setDefaultTimeout(60_000)
@@ -115,7 +115,7 @@ describe('readers', () => {
     expect([pias.items, pias.hidden]).toEqual([[], 1])
   })
 
-  test('moving below such a page closes, moving out opens, and nobody moves to where they do not see', async () => {
+  test('moving below such a page closes, moving out opens once somebody said so, and nobody moves to where they do not see', async () => {
     const [closed, page, neighbour] = [await t.page('Numbat closed'), await t.page('Numbat page'), await t.page('Numbat neighbour')]
     await t.page('Numbat below', at(page))
     const shut = (await t.page('Numbat inside', at(closed))).folderId!
@@ -132,10 +132,55 @@ describe('readers', () => {
     expect((await t.call('eddie', 'PUT', t.tree(shop, `/folders/${folder}/page`), {})).status).toBe(404)
     // others go on putting things in an order around it
     expect((await t.move(at(neighbour), null, null, 'eddie')).status).toBe(200)
-    expect((await t.move(at(page), null, at(neighbour))).status).toBe(200)
+    const asked = await t.move(at(page), null, at(neighbour))
+    expect([asked.status, asked.code, asked.reason]).toEqual([409, 'conflict', 'would_open'])
+    expect((await t.call('eddie', 'GET', t.org(`/knowledge/${page.file.id}`))).status).toBe(404)
+    expect((await t.move(at(page), null, at(neighbour), 'pia', shop, true)).status).toBe(200)
     expect((await t.call('eddie', 'GET', t.org(`/knowledge/${page.file.id}`))).status).toBe(200)
     const top = await t.names(null, 'eddie')
     expect(top.slice(0, 2)).toEqual(['Numbat neighbour', 'Numbat page (1)'])
+  })
+
+  test('a move asks whether others may open it only when one of the closed pages above is not above it any more', async () => {
+    const [outer, second, open] = [await t.page('Potoroo outer'), await t.page('Potoroo second'), await t.page('Potoroo open')]
+    const inner = await t.page('Potoroo inner', at(outer))
+    const [page, empty] = [await t.page('Potoroo page', at(inner)), await t.page('Potoroo empty', at(inner))]
+    const inside = (await t.folderOf(inner.file.id))!
+    const [box, file] = [await t.folder('Potoroo box', inside), await t.upload(t.P.pia, shop, 'potoroo.txt', 'Potoroo', inside, 'text/plain')]
+    await onlyFor(outer, 'pia', 'lead')
+    await onlyFor(inner, 'pia')
+    await onlyFor(second, 'pia', 'lead')
+    const answerOf = async (item: KnowledgeTreeRef, under: Ref, openToAll?: boolean) => {
+      const got = await t.move(item, under, undefined, 'pia', shop, openToAll)
+      return got.status === 200 ? 'moved' : got.reason
+    }
+    const inFolder = async (id: string) => ((await t.w.t.admin`select folder_id as at from knowledge_files where id = ${id}`) as Array<{ at: string }>)[0]!.at
+    const before = await inFolder(page.file.id)
+    // each kind, out of both pages, out of one of the two, and below another one that is for some people only
+    for (const item of [at(page), { fileId: file.id }, { folderId: box }] as KnowledgeTreeRef[]) {
+      for (const under of [null, at(outer), at(second), at(open)]) expect([item, under, await answerOf(item, under)]).toEqual([item, under, 'would_open'])
+      expect(await answerOf(item, null, false)).toBe('would_open')
+    }
+    expect(await inFolder(page.file.id)).toBe(before)
+    // a page that was asked for as the place got no folder either
+    expect(await t.folderOf(open.file.id)).toBeNull()
+    // staying below both of them needs no word: another place there, a page that holds nothing yet, and the closed page itself
+    for (const under of [{ folderId: box }, at(empty), at(inner)]) expect([under, await answerOf(at(page), under)]).toEqual([under, 'moved'])
+    // the closed page itself takes its readers along; who may open the page above it is asked
+    expect(await answerOf(at(second), at(open))).toBe('moved')
+    // out of an open page, also of one on a list that everybody may read, nobody is asked
+    const list = crypto.randomUUID()
+    await t.w.t.admin`insert into demand_lists (id, org_id, project_id, name, kind, is_limited, file_ids) values (${list}, ${t.A}, ${shop}, ${`Tender ${list}`}, 'tender', false, ${`{${open.file.id}}`}::uuid[])`
+    expect(await answerOf(at(second), null)).toBe('moved')
+    expect(await answerOf(at(second), at(open))).toBe('moved')
+    expect(await answerOf(at(inner), null)).toBe('would_open')
+    expect(await answerOf(at(inner), null, true)).toBe('moved')
+    expect((await t.call('lead', 'GET', t.org(`/knowledge/${page.file.id}`))).status).toBe(404)
+    // saying it where nothing opens changes nothing
+    expect(await answerOf(at(open), null, true)).toBe('moved')
+    expect(await answerOf(at(page), null, true)).toBe('moved')
+    expect((await t.call('vic', 'GET', t.org(`/knowledge/${page.file.id}`))).status).toBe(200)
+    expect(await t.broken()).toEqual([])
   })
 
   test('who has a page open in the editor when it goes below such a page is let out of it, and may not be mentioned there', async () => {
@@ -154,7 +199,7 @@ describe('readers', () => {
     const refused = await mention()
     expect([refused.status, refused.body.error?.code]).toEqual([422, 'mention_not_member'])
     // and in again when it leaves
-    expect((await t.move(at(page), null)).status).toBe(200)
+    expect((await t.move(at(page), null, undefined, 'pia', shop, true)).status).toBe(200)
     expect((await mention()).status).toBe(201)
   })
 

@@ -10,6 +10,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart } from '../../ui/Page.tsx'
 import { Said } from '../../ui/Voice.tsx'
 import { amountIn, partsOf, stoppedParts, subjectName, waitingIn } from '../words.ts'
+import { Beside } from './Beside.tsx'
 import { BudgetList } from './BudgetList.tsx'
 import { type BudgetSettings, NewBudget } from './BudgetDialogs.tsx'
 import { GiveMore, type Sent } from './GiveMore.tsx'
@@ -26,6 +27,8 @@ interface AroundProps extends Pick<ConsolePageProps, 'me'> {
   children: ReactNode
   /** Below the budgets. */
   end: ReactNode
+  /** Beside the page, below what is at its end. On a narrow page it comes last. */
+  beside?: ReactNode
 }
 type Budgets = Shown<Answer<'budgets.list'>>
 
@@ -41,7 +44,7 @@ function WithSettings({ known, ...props }: AroundProps & { known: Budgets }) {
   return <Around {...props} known={known} settings={ofSettings.data ? { ...shared, settings: settings.filter(({ name }) => name.startsWith('budgets.')), proposals: shared.proposals.filter(({ name }) => name.startsWith('budgets.')) } : null} />
 }
 
-function Around({ area, me, isWanted, children, end, known, settings }: AroundProps & { known: Budgets; settings: BudgetSettings | null }) {
+function Around({ area, me, isWanted, children, end, beside, known, settings }: AroundProps & { known: Budgets; settings: BudgetSettings | null }) {
   const texts = useTexts()
   const { t } = texts
   const heading = useRef<HTMLHeadingElement>(null)
@@ -74,74 +77,75 @@ function Around({ area, me, isWanted, children, end, known, settings }: AroundPr
   const stopped = budgets.filter((budget) => stoppedParts(budget).length > 0).toSorted((a, b) => waitingIn(b) - waitingIn(a))
   const chosen = budgets.find((budget) => budget.id === (picked?.budget ?? tried))
   const cards = [...(chosen ? [chosen] : []), ...stopped.filter((budget) => budget !== chosen)].slice(0, MOST_CARDS)
-  const hasAside = cards.length > 0 || given !== null
   const isWaitingNew = settings?.proposals.filter(({ name }) => !budgets.some((budget) => name === `budgets.${budget.id}`)).length ?? 0
   return (
-    <div className={hasAside ? 'max-w-6xl gap-8 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem]' : 'max-w-3xl'}>
-      {/* the first thing that somebody has to know, so it comes first on a narrow page and for a screen reader */}
-      <div className={hasAside ? 'mb-8 space-y-4 xl:col-start-2 xl:row-start-1' : ''}>
-        <Said isAnswer>{given && <Notice kind="good">{givenText(texts, given)}</Notice>}</Said>
-        {data &&
-          cards.map((budget) => (
-            <GiveMore
-              key={budget.id}
-              area={area}
-              budget={budget}
-              timeZone={data.timeZone}
-              mayGive={mayGive}
-              picked={picked?.budget === budget.id ? picked : null}
-              at={known.at}
-              refresh={refresh}
-              onSend={(one) => {
-                sent.current = one
-                if (one === null) return
-                setGiven(null)
-                setTried(one.budget.id)
-              }}
-              onGiven={wasGiven}
-            />
-          ))}
-        {stopped.length > MOST_CARDS && (
-          <p className="text-label">
-            <Link to={areaPath(area.id, 'cost', 'budgets')} className="underline underline-offset-2">
-              {t('budgets.moreStopped', { count: stopped.length - cards.filter((budget) => stopped.includes(budget)).length })}
-            </Link>
-          </p>
-        )}
-      </div>
-      <div className="min-w-0 space-y-8 xl:row-start-1">
-        {children}
-        <section aria-labelledby={BUDGETS_ID}>
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-            <h2 id={BUDGETS_ID} ref={heading} tabIndex={-1} className="text-label-lg font-semibold">
-              {t('budgets.title')}
-            </h2>
-            {data && settings && !data.locked && <NewBudget {...settings} area={area} isTwo={data.twoPeople} />}
-          </div>
-          <KnownPart known={known} isSecond>
-            {data && (
-              <>
-                {isWaitingNew > 0 && (
-                  <p className="mb-3 text-label">
-                    <Link to={areaPath(area.id, 'changes')} className="underline underline-offset-2">
-                      {t('budgets.new.waits', { count: isWaitingNew })}
-                    </Link>
-                  </p>
-                )}
-                {budgets.length === 0 ? (
-                  <Notice title={t('budgets.none')}>
-                    <p>{t(settings && !data.locked ? 'budgets.none.you' : 'budgets.none.other')}</p>
-                  </Notice>
-                ) : (
-                  <BudgetList area={area} budgets={budgets} timeZone={data.timeZone} settings={settings} onPick={mayGive ? (budget, subject) => setPicked({ budget, subject }) : null} />
-                )}
-              </>
-            )}
-          </KnownPart>
-        </section>
-        {end}
-      </div>
-    </div>
+    <Beside
+      hasFirst={cards.length > 0 || given !== null}
+      first={
+        <>
+          <Said isAnswer className="empty:hidden">{given && <Notice kind="good">{givenText(texts, given)}</Notice>}</Said>
+          {data &&
+            cards.map((budget) => (
+              <GiveMore
+                key={budget.id}
+                area={area}
+                budget={budget}
+                timeZone={data.timeZone}
+                mayGive={mayGive}
+                picked={picked?.budget === budget.id ? picked : null}
+                at={known.at}
+                refresh={refresh}
+                onSend={(one) => {
+                  sent.current = one
+                  if (one === null) return
+                  setGiven(null)
+                  setTried(one.budget.id)
+                }}
+                onGiven={wasGiven}
+              />
+            ))}
+          {stopped.length > MOST_CARDS && (
+            <p className="text-label">
+              <Link to={areaPath(area.id, 'cost', 'budgets')} className="underline underline-offset-2">
+                {t('budgets.moreStopped', { count: stopped.length - cards.filter((budget) => stopped.includes(budget)).length })}
+              </Link>
+            </p>
+          )}
+        </>
+      }
+      after={beside}
+    >
+      {children}
+      <section aria-labelledby={BUDGETS_ID}>
+        <div data-tour-at="budgets-line" className="mb-2 flex flex-wrap items-center justify-between gap-3">
+          <h2 id={BUDGETS_ID} ref={heading} tabIndex={-1} className="text-label-lg font-semibold">
+            {t('budgets.title')}
+          </h2>
+          {data && settings && !data.locked && <NewBudget {...settings} area={area} isTwo={data.twoPeople} />}
+        </div>
+        <KnownPart known={known} isSecond>
+          {data && (
+            <>
+              {isWaitingNew > 0 && (
+                <p className="mb-3 text-label">
+                  <Link to={areaPath(area.id, 'changes')} className="underline underline-offset-2">
+                    {t('budgets.new.waits', { count: isWaitingNew })}
+                  </Link>
+                </p>
+              )}
+              {budgets.length === 0 ? (
+                <Notice title={t('budgets.none')} data-tour-at="no-budgets">
+                  <p>{t(settings && !data.locked ? 'budgets.none.you' : 'budgets.none.other')}</p>
+                </Notice>
+              ) : (
+                <BudgetList area={area} budgets={budgets} timeZone={data.timeZone} settings={settings} onPick={mayGive ? (budget, subject) => setPicked({ budget, subject }) : null} />
+              )}
+            </>
+          )}
+        </KnownPart>
+      </section>
+      {end}
+    </Beside>
   )
 }
 

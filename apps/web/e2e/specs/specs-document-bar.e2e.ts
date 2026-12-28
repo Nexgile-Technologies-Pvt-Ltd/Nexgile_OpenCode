@@ -17,8 +17,10 @@
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { allowClipboard, pasteElsewhere } from '../support/clipboard.ts'
 import { signInNew } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { chooseMode, documentActions, runDocumentAction, runSelectionAction, selectionActions } from './support/document-actions.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -116,12 +118,12 @@ test('the bar says what is open, and the line of the phases leads from one docum
   await expect(fold).toHaveCSS('opacity', '1')
 })
 
-test('from the menu alone: a version, compare, history, outline, Word, the link, another name, another folder, suggesting', async ({ page, browser, context, specsTeam }) => {
+test('from the menu alone: a version, compare, history, outline, Word, the link, another name, another folder, suggesting', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, TEAM)
   const { url, project, spec, requirements } = await shop(team)
   await clientOf(team).call('specs.contents.addFolder', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'Checkout', parentId: null } })
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await allowClipboard(page)
   await openShown(page, team, url(), ready(page))
 
   // more than twelve entries: what is typed goes into its search, and Enter takes the first one that is left
@@ -164,7 +166,7 @@ test('from the menu alone: a version, compare, history, outline, Word, the link,
   // the address, without what only this visit asked for
   await press(page, '[data-copy-link]')
   await expect(bar(page).locator('[data-action-said]')).toHaveText(en('specs.pageBar.settings.copied'))
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(new RegExp(`${url()}$`))
+  expect(await pasteElsewhere(page)).toMatch(new RegExp(`${url()}$`))
   await bar(page).locator('[data-action-said] button').click()
   await expect(bar(page).locator('[data-action-said]')).toHaveCount(0)
 
@@ -369,7 +371,8 @@ test('selected text has one small bar: bold, a link, a comment, the agent, a wor
   // the agent is asked about the words beside the text; without a key it says there what it needs
   await selectText(page, 'ninety days')
   await runSelectionAction(page, 'agent.ask')
-  await expect(page.locator('.frame-panel').locator('[data-agent-setup], [data-agent-selection]').first()).toBeVisible()
+  await expect(page.locator('[data-agent-setup]')).toHaveCount(1)
+  await expect(page.locator('[data-agent-setup]')).toBeInViewport({ ratio: 1 })
 
   // a suggestion holds no looks: neither bold nor a link
   await chooseMode(page, 'suggesting')
@@ -411,6 +414,89 @@ test('the bar at selected text leaves the buttons of a change free: above the wo
   await change.locator('[data-change-decision="accept"]').click()
   await expect(change).toHaveCount(0)
   await expect(line).toContainText('for thirty days.')
+})
+
+test('the bar never lies on the change that has to be decided: not on its first line, and not after the one before it was decided', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, TEAM)
+  const LONG = 'The basket of a customer is kept for ninety days, on every device that they sign in with, also when they were away for a long time and come back.'
+  const { url, requirements } = await shop(team, TEXT.replace('## Introduction\n', `## Introduction\n\n${LONG}\n`))
+  for (const [exact, text] of [['come back', 'return'], ['The shop keeps the basket of a customer for', 'Every shop keeps it for']] as const) await clientOf(team).call('specs.suggestions.create', { params: { orgId: team.orgId, documentId: requirements }, body: { kind: 'replace', anchor: { quote: { exact } }, text } })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openShown(page, team, url(), ready(page))
+  const change = page.locator('[data-change-card]')
+  const framed = editorContent(page).locator('.spec-change-framed')
+  await expect(framed).toContainText('The basket of a customer is kept', { timeout: 20_000 })
+  await expect.poll(async () => (await framed.boundingBox())!.height, 'the change is in the last of several lines').toBeGreaterThan(50)
+  /** Whether the bar is off the paragraph and off the card. */
+  const isFree = async () => {
+    const [own, card, words] = await Promise.all([atText(page).boundingBox(), change.boundingBox(), framed.boundingBox()])
+    return !!own && !!card && !!words && (own.y + own.height <= words.y + 1 || own.y >= card.y + card.height)
+  }
+  await selectText(page, 'return')
+  await expect(atText(page)).toBeVisible()
+  await expect.poll(isFree).toBe(true)
+
+  // the next change stands lower or higher than the words that are still selected: what stood above it is shorter now
+  await change.locator('[data-change-decision="accept"]').click()
+  await expect(framed).toContainText('Every shop keeps it for')
+  await expect(atText(page)).toBeVisible()
+  await expect.poll(isFree).toBe(true)
+  await holds(isFree, true, 500, 'the bar beside the next change')
+})
+
+test('a change that is opened covers nothing: the bar at selected text comes when the person selects words, or with Alt+F10', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, TEAM)
+  const { url, requirements } = await shop(team)
+  const params = { orgId: team.orgId, documentId: requirements }
+  await clientOf(team).call('specs.suggestions.create', { params, body: { kind: 'replace', anchor: { quote: { exact: 'ninety days' } }, text: 'thirty days' } })
+  const { items } = await clientOf(team).call('specs.suggestions.list', { params, query: { status: 'pending' } })
+  const change = page.locator('[data-change-card]')
+  const selected = () => page.evaluate(() => getSelection()?.toString() ?? '')
+  for (const [viewport, exact] of [[{ width: 1280, height: 800 }, 'signs in'], [{ width: 390, height: 780 }, 'fill it']] as const) {
+    await page.setViewportSize(viewport)
+    await openShown(page, team, `${url()}?suggestion=${items[0]!.id}`, ready(page))
+    await expect(change).toBeInViewport({ timeout: 20_000 })
+    await holds(() => atText(page).isVisible(), false, 1_000, `the bar at ${viewport.width} pixels`)
+    await expect(change).toBeInViewport()
+    await expectNoSeriousViolations(page)
+    // somebody else writes: still nobody selected anything
+    await clientOf(team).call('specs.suggestions.create', { params, body: { kind: 'insert', anchor: { quote: { exact } }, text: ' once more' } })
+    await holds(() => atText(page).isVisible(), false, 1_000, 'the bar after a change of somebody else')
+    // the keyboard comes into the text, where the change is selected
+    await editorContent(page).focus()
+    await expect.poll(selected).toContain('days')
+    await holds(() => atText(page).isVisible(), false, 500, 'the bar once the text has the focus')
+    await page.keyboard.press('Alt+F10')
+    await expect(atText(page).getByRole('button').first()).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(editorContent(page)).toBeFocused()
+    // the person's own words, also when they are a part of the change
+    await selectText(page, 'The shop')
+    await expect(atText(page)).toBeVisible()
+    await expectNoSeriousViolations(page)
+  }
+})
+
+test('on a phone a link to a suggestion shows it in the text, and the list over the text only once it is decided', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, TEAM)
+  const { url, requirements } = await shop(team)
+  const params = { orgId: team.orgId, documentId: requirements }
+  await clientOf(team).call('specs.suggestions.create', { params, body: { kind: 'replace', anchor: { quote: { exact: 'ninety days' } }, text: 'thirty days' } })
+  const { items } = await clientOf(team).call('specs.suggestions.list', { params, query: { status: 'pending' } })
+  const change = page.locator('[data-change-card]')
+  const panel = page.locator('[data-frame-part="panel"]')
+  await page.setViewportSize({ width: 390, height: 780 })
+  // the text and the panel come in another order each time
+  for (let load = 1; load <= 4; load++) {
+    await openShown(page, team, `${url()}?suggestion=${items[0]!.id}&load=${load}`, ready(page))
+    await expect(change).toBeInViewport({ timeout: 20_000 })
+    await holds(async () => (await panel.isVisible()) ? 'over the text' : 'away', 'away', 1_500, `the panel, load ${load}`)
+  }
+  await change.locator('[data-change-decision="accept"]').click()
+  await expect(change).toHaveCount(0)
+  await openShown(page, team, `${url()}?suggestion=${items[0]!.id}&load=5`, ready(page))
+  await expect(page.locator(`[data-suggestions-decided] [data-suggestion-id="${items[0]!.id}"]`)).toBeInViewport({ timeout: 20_000 })
+  await expectNoSeriousViolations(page)
 })
 
 test('"/" in the text opens the list of what can be added', async ({ page, browser, specsTeam }) => {
@@ -456,6 +542,15 @@ test('"/" in the text opens the list of what can be added', async ({ page, brows
   // with the mouse
   for (let i = 0; i < 'zebra'.length; i++) await page.keyboard.press('Backspace')
   await expect(slash(page)).toBeVisible()
+  // it stays while the text is stored and while somebody else writes above it
+  const eddie = team.people[EDDIE]!.page
+  await openShown(eddie, team, url(), ready(eddie))
+  await caretAtEndOf(eddie, SENTENCE)
+  await eddie.keyboard.type(' Longer for a guest.')
+  await expect(editorContent(page)).toContainText('Longer for a guest.')
+  await holds(() => slash(page).isVisible(), true, 1_000, 'the list')
+  const [own, line] = (await Promise.all([slash(page).boundingBox(), editorContent(page).locator('p', { hasText: 'I need not fill it again.' }).boundingBox()])).map((box) => box!)
+  expect(Math.min(Math.abs(own!.y + own!.height - line!.y), Math.abs(own!.y - line!.y - line!.height)), 'the list is at its line, above or below').toBeLessThan(12)
   await slash(page).locator('[data-document-action="design-docs.mention"]').click()
   await expect(slash(page)).toHaveCount(0)
   await expect(page.getByRole('combobox')).toBeFocused()

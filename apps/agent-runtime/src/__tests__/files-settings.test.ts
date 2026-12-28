@@ -3,6 +3,9 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { bytesOfWords } from '@nexgile/agent-spec/files'
+import { writeText } from '@nexgile/agent-spec/file-templates'
+import { p, wordFile } from '@nexgile/file-readers/testing/word-file'
 import { rulesOf, USUAL_FILES } from '../files-settings.ts'
 import { parseSettings, SettingsError } from '../settings.ts'
 import { ENV, SOUND } from './sound-settings.ts'
@@ -21,7 +24,7 @@ function problemOf(files: string): string {
 test('nobody looks for viruses unless the settings name who does, and a file that no run begins with stays for a day', () => {
   expect(parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.files).toEqual(USUAL_FILES)
   for (const nothing of ['{}', '', 'null', '{ viruses: null }', '{ keepUnusedHours: 24 }']) expect([nothing, read(nothing)]).toEqual([nothing, USUAL_FILES])
-  expect(USUAL_FILES).toEqual({ from: [], keepUnusedHours: 24, viruses: null, pictures: { languages: { codes: ['eng', 'deu'], folder: null }, toModels: 'off' } })
+  expect(USUAL_FILES).toEqual({ from: [], keepUnusedHours: 24, viruses: null, look: {}, pictures: { languages: { codes: ['eng', 'deu'], folder: null }, toModels: 'off' } })
   expect(rulesOf(USUAL_FILES)).toEqual({ keepUnusedMs: 86_400_000, scanner: null, whenAway: 'wait' })
 })
 
@@ -88,5 +91,26 @@ test('the languages of scans and photos: English and German come with the progra
     expect(problemOf('{ pictures: { language: eng } }')).toContain('files.pictures')
   } finally {
     rmSync(folder, { recursive: true })
+  }
+})
+
+test('the letter head and the slides of the company are files of this machine, and one that has no place for a text is told at once', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'look-'))
+  const write = (name: string, bytes: Uint8Array): string => (writeFileSync(join(folder, name), bytes), join(folder, name))
+  try {
+    const slides = writeText('pptx', '# Example', { timeZone: 'UTC' })
+    if (!slides.ok) throw new Error(slides.message)
+    const [word, powerPoint] = [write('letter.docx', wordFile({ body: p('Acme') + p('{{free text}}') })), write('slides.pptx', slides.bytes)]
+    const { look } = read(`{ look: { word: "${word}", powerPoint: "${powerPoint}" } }`)
+    expect(Object.values(look).map((words) => bytesOfWords(words).length)).toEqual([wordFile({ body: p('Acme') + p('{{free text}}') }).length, slides.bytes.length])
+    expect(Object.keys(read(`{ look: { powerPoint: "${powerPoint}" } }`).look)).toEqual(['pptx'])
+    expect(read('{ look: {} }').look).toEqual({})
+    expect(problemOf(`{ look: { word: "${join(folder, 'nothing.docx')}" } }`)).toBe(`files.look.word cannot be read: "${join(folder, 'nothing.docx')}" (ENOENT)`)
+    expect(problemOf(`{ look: { word: "${write('plain.docx', wordFile({ body: p('Acme') }))}" } }`)).toBe('files.look.word cannot be used: A letter head has one place, {{free text}}, alone in a line where the text begins, and no other one. This file has none.')
+    expect(problemOf(`{ look: { powerPoint: "${word}" } }`)).toStartWith('files.look.powerPoint cannot be used: This is no presentation of PowerPoint')
+    expect(problemOf(`{ look: { word: "${write('large.docx', new Uint8Array(10 * 1024 * 1024 + 1))}" } }`)).toBe('files.look.word has 11 MB, and at most 10 MB can be used: make its pictures smaller')
+    expect(problemOf('{ look: { excel: a.xlsx } }')).toContain('excel')
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
   }
 })

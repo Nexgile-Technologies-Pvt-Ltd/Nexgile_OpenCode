@@ -3,14 +3,14 @@
  * one ended, and which of them do not answer now. An administrator changes them as every other setting (`area-settings.ts`), under `models.<role>`.
  * An area without the part `models` has none of this. (docs/agents/models.md)
  */
-import { modelChoice, modelsInOrder, roleProblem, STEP_IN_REASONS } from '@nexgile/agent-runtime/models'
+import { everyModel, modelChoice, modelsInOrder, roleProblem, STEP_IN_REASONS } from '@nexgile/agent-runtime/models'
 import type { ModelTestRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { actorOf } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
-import { MOST_NOT_FOR, rolesOfArea } from '../models-of-area.ts'
+import { type ModelOfRole, MOST_NOT_FOR, rolesOfArea } from '../models-of-area.ts'
 import { KEY_STATES, WAYS_IN } from '../model-connections.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
@@ -64,6 +64,50 @@ const RoleModel = z.object({
   moreNotFor: z.boolean(),
 })
 
+const Numbers = z.object({
+  tests: z.number(),
+  /** Those that passed in every run. */
+  right: z.number(),
+  runs: z.number(),
+  /** US dollars of a run on average. Null: there is no price. */
+  costUsd: z.number().nullable(),
+  /** The time of the run in the middle. */
+  ms: z.number().nullable(),
+})
+const Steps = z.object({ easy: z.number(), normal: z.number(), hard: z.number() })
+const LevelModel = RoleModel.pick({ connection: true, model: true, knownAs: true, price: true, test: true, isTesting: true, stopped: true, notFor: true, moreNotFor: true }).extend({
+  /** Why no request goes to it. Then all of them stay with the model of the role. */
+  staysOut: z.enum(['no_price', 'not_allowed']).nullable(),
+})
+/** Easy requests go to a cheaper model (MDL-3). */
+const Levels = z.object({
+  on: z.boolean(),
+  easy: LevelModel,
+  hard: LevelModel.nullable(),
+  /** It says how hard a request is when no rule does. Null: the one for easy requests says it. */
+  decides: LevelModel.nullable(),
+  /** So sure it has to be, from 0.5 to 1. */
+  sureFrom: z.number(),
+  /** So many percent of the tests may be right with the model of the role alone and not with the levels. */
+  mayFall: z.number(),
+  /** The agents whose requests all stay with the model of the role. */
+  notFor: z.array(z.string()),
+  /** What the calls of this month cost in US dollars and what the same work costs with the model of the role, from the prices of the calls. `savedUsd` is below zero when the levels cost more than they saved. */
+  month: z.object({ steps: Steps, usd: z.string(), decidesUsd: z.string(), normalUsd: z.string(), savedUsd: z.string() }),
+  /** False in an area for tests: there it works at once. */
+  needsTests: z.boolean(),
+  /** What the tests of each active release say. Only those without a `why` send their easy requests to the other model. */
+  releases: z.array(
+    z.object({
+      package: z.string(),
+      version: z.string(),
+      why: z.enum(['not_tested', 'other_model', 'less_sure', 'nothing_easy', 'failed', 'fell']).nullable(),
+      message: z.string().nullable(),
+      compared: z.object({ without: Numbers, with: Numbers, /** How many steps of the tests each model did. */ steps: Steps }).nullable(),
+    }),
+  ),
+})
+
 const Connection = z.object({
   name: z.string(),
   kind: z.string(),
@@ -95,6 +139,8 @@ const Role = z.object({
   writes: z.boolean(),
   /** The agents of the active releases that work with this role, and their packages. */
   agents: z.number(),
+  /** Their ids, up to 200. Two packages can have one of the same name. */
+  agentIds: z.array(z.string()),
   packages: z.array(z.string()),
   /** What these agents ask for together: the first model needs all of them. */
   labels: z.array(z.string()),
@@ -108,6 +154,8 @@ const Role = z.object({
   slowAfter: z.number(),
   /** In their order. Empty: an agent asks for this role, and the settings name no model for it. */
   models: z.array(RoleModel),
+  /** Null: every request goes to the model of the role. */
+  levels: Levels.nullable(),
   /** For a change with `PUT …/settings/models.<role>`. Null: the area has the part `settings` switched off, so that only the settings file says it. */
   setting: z
     .object({
@@ -130,7 +178,7 @@ const shownTest = ({ problem, at, ms, version, costUsd, byId }: ModelTestRow, na
 
 function isInSettings(runtime: Runtime, area: string, digest: string): boolean {
   const connections = runtime.areaSettings.of(area, 'modelConnections')
-  return Object.values(runtime.areaSettings.of(area, 'models')).some((choice) => modelsInOrder(choice).some((one) => runtime.modelTests.digestOf(one, connections) === digest))
+  return Object.values(runtime.areaSettings.of(area, 'models')).some((choice) => everyModel(choice).some((one) => runtime.modelTests.digestOf(one, connections) === digest))
 }
 
 export const modelRoutes = [
@@ -157,16 +205,18 @@ export const modelRoutes = [
       // another copy of the Runtime may have made a change a moment ago
       await runtime.areaSettings.look()
       const { roles, connections, newOnes, ...found } = await rolesOfArea(runtime, area)
-      const names = await namesIn(runtime, area, [...new Set([...newOnes.map(({ by }) => by), ...connections.flatMap(({ change, waits }) => [change?.by ?? [], waits?.by ?? []].flat()), ...roles.flatMap(({ models, setting }) => [...models.flatMap(({ test }) => test?.byId ?? []), setting?.change?.by ?? [], setting?.waits?.by ?? []].flat())])])
+      const names = await namesIn(runtime, area, [...new Set([...newOnes.map(({ by }) => by), ...connections.flatMap(({ change, waits }) => [change?.by ?? [], waits?.by ?? []].flat()), ...roles.flatMap(({ models, levels, setting }) => [...[...models, ...(levels ? [levels.easy, levels.hard, levels.decides] : [])].flatMap((one) => one?.test?.byId ?? []), setting?.change?.by ?? [], setting?.waits?.by ?? []].flat())])])
       const said = <T extends { by: string }>(one: T | null | undefined) => (one ? { ...one, by: { id: one.by, name: names.get(one.by) ?? null } } : null)
+      const shownModel = <T extends Pick<ModelOfRole, 'test' | 'notFor'>>({ test, notFor, ...model }: T) => ({ ...model, test: test && shownTest(test, names), notFor: notFor.slice(0, MOST_NOT_FOR), moreNotFor: notFor.length > MOST_NOT_FOR })
       return {
         ...found,
         connections: connections.map(({ change, waits, ...one }) => ({ ...one, change: said(change), waits: said(waits) })),
         newOnes: newOnes.map((one) => said(one)!),
-        roles: roles.map(({ models, setting, ...role }) => ({
+        roles: roles.map(({ models, levels, setting, ...role }) => ({
           ...role,
           setting: setting && { ...setting, change: said(setting.change), waits: said(setting.waits) },
-          models: models.map(({ test, notFor, ...model }) => ({ ...model, test: test && shownTest(test, names), notFor: notFor.slice(0, MOST_NOT_FOR), moreNotFor: notFor.length > MOST_NOT_FOR })),
+          models: models.map(shownModel),
+          levels: levels && { ...levels, easy: shownModel(levels.easy), hard: levels.hard && shownModel(levels.hard), decides: levels.decides && shownModel(levels.decides) },
         })),
       }
     },

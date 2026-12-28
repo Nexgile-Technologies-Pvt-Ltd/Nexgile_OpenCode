@@ -45,6 +45,7 @@ import { LABEL_COLUMNS, labelsJson, type LabelRow } from './labels/read.ts'
 import { TRUST_COLUMNS, trustJson, type TrustRow } from './trust/read.ts'
 import { OWNER_COLUMNS, ownerJson, UNOWNED, type OwnerRow } from './owners/store.ts'
 import { VALIDITY_COLUMNS, validityJson, type ValidityRow } from './validity/store.ts'
+import { forgetMeeting, MEETING_COLUMN, type MeetingColumn, meetingJson } from './meetings/store.ts'
 import { forgetThread } from './threads/store.ts'
 import { NEEDS, replacesIt, UPLOAD_LOST } from './needs.ts'
 import { comesBack, forgotten, WITHDRAWN_COLUMNS, withdrawnJson, type WithdrawnRow } from './withdrawals/store.ts'
@@ -109,7 +110,7 @@ export interface KnowledgeContext {
   recordings?: RecordingUploads
 }
 
-export interface FileRow extends RecordingColumn, StateRow, WithdrawnRow, ValidityRow, OwnerRow, TrustRow, LabelRow {
+export interface FileRow extends RecordingColumn, MeetingColumn, StateRow, WithdrawnRow, ValidityRow, OwnerRow, TrustRow, LabelRow {
   id: string
   projectId: string | null
   name: string
@@ -221,6 +222,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
   const owner = ownerJson(r)
   const trust = trustJson(r)
   const recording = recordingJson(r)
+  const meeting = meetingJson(r)
   const labels = labelsJson(r)
   return {
     id: r.id,
@@ -258,6 +260,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
     ...(owner ? { owner } : {}),
     ...(trust ? { trust } : {}),
     ...(recording ? { recording } : {}),
+    ...(meeting ? { meeting } : {}),
     ...(labels ? { labels } : {}),
     ...(r.privateIn ? { private: { projectId: r.privateIn } } : {}),
   }
@@ -287,7 +290,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_decision as "personalDataDecision", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       v.original_ref is not null as "isAtSource", coalesce(f.source_url, m.source_url) as "atSourceUrl",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
-      w.id as "replacedBy", w.name as "replacedByName", ${PRIVATE_IN(tx)} as "privateIn", f.only_opened_by as "onlyOpenedBy", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}, ${TRUST_COLUMNS(tx)}, ${RECORDING_COLUMN(tx)}, ${LABEL_COLUMNS(tx)}
+      w.id as "replacedBy", w.name as "replacedByName", ${PRIVATE_IN(tx)} as "privateIn", f.only_opened_by as "onlyOpenedBy", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}, ${TRUST_COLUMNS(tx)}, ${RECORDING_COLUMN(tx)}, ${MEETING_COLUMN(tx)}, ${LABEL_COLUMNS(tx)}
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
@@ -710,7 +713,7 @@ const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
  * `sourceId` keeps the files of one source, in a project also of one of the organisation's that is shared with it; `inProject`
  * keeps those of the organisation's own that count in this project, or with `every` in all of them.
  */
-export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?: string; limit: number; cursor?: string; folderId?: string; personalData?: 'undecided'; owner?: 'none'; needs?: KnowledgeFileNeed; sourceId?: string; inProject?: string }): Promise<{ items: KnowledgeFile[]; nextCursor: string | null }> {
+export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?: string; limit: number; cursor?: string; folderId?: string; personalData?: 'undecided'; owner?: 'none'; needs?: KnowledgeFileNeed; kind?: KnowledgeFile['kind']; sourceId?: string; inProject?: string }): Promise<{ items: KnowledgeFile[]; nextCursor: string | null }> {
   const after = decodeCursor(q.cursor)
   // only the filters somebody asked for: with all of them in the statement, PostgreSQL plans for any and reads every file
   const place = projectId === null ? tx.fragment`f.project_id is null` : q.sourceId === undefined ? tx.fragment`f.project_id = ${projectId}` : ofProject(tx, projectId)
@@ -725,6 +728,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
   const undecided = q.personalData === undefined ? tx.fragment`` : tx.fragment`and v.personal_data in ('held', 'listed')`
   const unowned = q.owner === undefined ? tx.fragment`` : tx.fragment`and ${UNOWNED(tx)}`
   const needing = q.needs === undefined ? tx.fragment`` : tx.fragment`and ${NEEDS(tx)} = ${q.needs}`
+  const ofKind = q.kind === undefined ? tx.fragment`` : tx.fragment`and f.kind = ${q.kind}`
   const further = after ? tx.fragment`and (f.name, f.id) > (${after.name}, ${after.id}::uuid)` : tx.fragment``
   const rows = await tx.named('knowledge.files.list')<FileRow>`
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
@@ -744,13 +748,13 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_decision as "personalDataDecision", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       v.original_ref is not null as "isAtSource", coalesce(f.source_url, m.source_url) as "atSourceUrl",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
-      w.id as "replacedBy", w.name as "replacedByName", ${PRIVATE_IN(tx)} as "privateIn", f.only_opened_by as "onlyOpenedBy", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}, ${TRUST_COLUMNS(tx)}, ${RECORDING_COLUMN(tx)}, ${LABEL_COLUMNS(tx)}
+      w.id as "replacedBy", w.name as "replacedByName", ${PRIVATE_IN(tx)} as "privateIn", f.only_opened_by as "onlyOpenedBy", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}, ${TRUST_COLUMNS(tx)}, ${RECORDING_COLUMN(tx)}, ${MEETING_COLUMN(tx)}, ${LABEL_COLUMNS(tx)}
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
       left join knowledge_files w on ${replacesIt(tx)}
       left join knowledge_connections c on c.id = s.connection_id and c.org_id = f.org_id
-    where f.org_id = ${tx.orgId} and ${place} and f.status <> 'deleted' ${named} ${inFolder} ${undecided} ${unowned} ${needing} ${ofSource} ${counted} ${further}
+    where f.org_id = ${tx.orgId} and ${place} and f.status <> 'deleted' ${named} ${inFolder} ${undecided} ${unowned} ${needing} ${ofKind} ${ofSource} ${counted} ${further}
     order by f.name, f.id
     limit ${q.limit + 1}`
   const page = rows.slice(0, q.limit)
@@ -1000,6 +1004,7 @@ export async function deleteFile(tx: OrgTx, fileId: string, how: { required?: bo
   if (entries > 0) throw new ApiError('file_is_proof', undefined, { details: { entries } })
   await forgetProposalsOf(tx, fileId)
   await forgetThread(tx, fileId)
+  await forgetMeeting(tx, fileId)
   // KNW-2: deleted alone, it leaves its folder, and what is below it, where they are
   await leaveFolder(tx, fileId)
   await tx.named('knowledge.files.delete')`

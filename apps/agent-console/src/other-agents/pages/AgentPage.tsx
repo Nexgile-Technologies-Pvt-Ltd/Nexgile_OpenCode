@@ -1,5 +1,7 @@
 /** `connections/a2a/<name>`: one agent of another platform that is saved. Administrators change it here; everybody else sees what holds, and what its card says now. */
 import { type ReactNode, useEffect, useState } from 'react'
+import { useWithChanges } from '../../connections/pages/ChangesStrip.tsx'
+import { SecretTimes } from '../../connections/pages/SecretTimes.tsx'
 import { ReadPage, SavedPage, Shown } from '../../http-services/pages/SavedPage.tsx'
 import { CertificateLine } from '../../http-services/pages/Secret.tsx'
 import { SettingsShown } from '../../http-services/pages/Settings.tsx'
@@ -17,20 +19,22 @@ import { ForPackage } from './ForPackage.tsx'
 type Props = Pick<ConsolePageProps, 'area' | 'me'> & { name: string; all: Asked<Agents>; above: ReactNode }
 
 export function SavedAgent({ area, me, name, all, above }: Props) {
-  const known = useAnswer('other_agents.get', { params: { area: area.id, connection: name } })
+  const { t } = useTexts()
+  const known = useWithChanges(area.id, name, useAnswer('other_agents.get', { params: { area: area.id, connection: name } }))
   return (
-    <SavedPage area={area} me={me} name={name} known={known} above={above} list={agentsPath(area.id)}>
+    <SavedPage area={area} me={me} name={name} known={known} above={above} about={t('connect.kind.a2a')} list={agentsPath(area.id)}>
       {(data, now) =>
         data.from === 'page' ? (
           <KnownPart known={all} isSecond>
             {all.data && (
               <AgentForm {...now} form={formOfAgents(all.data)} hosts={all.data.hosts} held={data}>
                 <CertificateLine {...data} />
+                {data.certificate === null && data.secret === 'kept' && <SecretTimes area={area} name={name} times={data} part={null} timeZone={data.timeZone} mayChange at={known.at} refresh={known.refresh} />}
               </AgentForm>
             )}
           </KnownPart>
         ) : (
-          <WhatHolds area={area} name={name} data={data} />
+          <WhatHolds area={area} name={name} data={data} now={now} />
         )
       }
     </SavedPage>
@@ -38,21 +42,22 @@ export function SavedAgent({ area, me, name, all, above }: Props) {
 }
 
 export function ReadAgent({ area, name, above }: Props) {
+  const { t } = useTexts()
   const known = useAnswer('other_agents.get', { params: { area: area.id, connection: name } })
   return (
-    <ReadPage area={area} name={name} known={known} above={above}>
-      {(data) => <WhatHolds area={area} name={name} data={data} />}
+    <ReadPage area={area} name={name} known={known} above={above} about={t('connect.kind.a2a')}>
+      {(data) => <WhatHolds area={area} name={name} data={data} now={null} />}
     </ReadPage>
   )
 }
 
-function WhatHolds({ area, name, data }: { area: AreaOfMe; name: string; data: Held }) {
+function WhatHolds({ area, name, data, now }: { area: AreaOfMe; name: string; data: Held; now: Parameters<typeof Shown>[0]['now'] }) {
   const { t } = useTexts()
   const { skills: _, hide: __, ...settings } = data.settings
   const hidden = hiddenOf(data.settings)
   const mayLook = maySee({ needs: 'other_agents.look_again' }, area.roles)
   return (
-    <Shown area={area} data={data}>
+    <Shown area={area} name={name} data={data} now={now}>
       {mayLook ? <CardNow area={area.id} name={name} data={data} /> : <div className="rounded-lg border bg-paper p-4"><SkillList card={null} chosen={skillsOf(data.settings)} /></div>}
       <section className="rounded-lg border bg-paper p-4" aria-labelledby="told">
         <h2 id="told" className="mb-3 text-title">

@@ -11,21 +11,21 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatDate as formatDateIn } from '../../format'
-import { WORK_ITEM_STATUSES, type SpecPhase, type WorkItemStatus } from '@nexgile/platform-client'
+import { WORK_ITEM_STATUSES, type SpecApprovals, type SpecPhase, type SpecPhaseApprovalResult, type WorkItemStatus } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
 import { Settings2 } from 'lucide-react'
 import { SpecsProblemNotice } from '../components/parts'
 import { useDocumentAlerts } from '../editor/DocumentAlerts'
+import { Said } from '../editor/DocumentFrame'
 import { useInDocumentMenu } from '../editor/document-menu'
+import { useNameWords } from '../hooks/useDocumentNames'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { ApprovalPolicyDialog } from './ApprovalPolicyDialog'
-import { ApproveDialog, PhaseConfirmDialog, type ApprovalCallTarget } from './ApproveDialog'
-import { isMyTurn, nameOf, rehearsalOf, stepsOf, textChangeShows, type SpecItems, type StepAction, type StepView } from './model'
-import { nameWords } from './name-words'
+import { ApproveDialog, PhaseConfirmDialog, type ApprovalCallTarget, type PointsOfSpec } from './ApproveDialog'
+import { isMyTurn, nameOf, rehearsalOf, stepsOf, textChangeShows, unwritten, type SpecItems, type StepAction, type StepView } from './model'
 import { alsoReopened, contractsReopened, ReopenDialog } from './ReopenDialog'
 import { RequestReviewDialog } from './RequestReviewDialog'
-import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { dayWords } from '../deputies/model'
 import { SignReturn } from '../signatures/SignReturn'
 import { SendBackDialog } from './SendBackDialog'
@@ -34,6 +34,14 @@ import type { PlanPlace } from './SpecSteps'
 import { stepEntry, WorkflowBar } from './WorkflowBar'
 
 type Open = { action: StepAction; step: StepView } | { action: 'policy' } | null
+
+const SAID = {
+  approved: 'specs.approvals.said.approved',
+  withdrawn: 'specs.approvals.said.withdrawn',
+  sentBack: 'specs.approvals.said.sentBack',
+  reopened: 'specs.approvals.said.reopened',
+  asked: 'specs.approvals.said.asked',
+} as const
 
 /** The project events that change the bar: approvals and reopens, and the counts the Approve dialog shows. */
 const WATCHED = new Set(['approval.changed', 'suggestion.changed', 'comment.changed', 'spec.changed', 'open_point.changed', 'requirement_source.changed'])
@@ -97,8 +105,11 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   subscribe?: typeof subscribeProjectEvents
 }) {
   const { t, i18n } = useTranslation()
+  const words = useNameWords()
   const { state, reload } = useSpecApprovals(client, orgId, specId)
   const [open, setOpen] = useState<Open>(null)
+  /** What became of it, for who only hears the page: the button that opened the dialog is mostly gone. */
+  const [said, setSaid] = useState('')
   /** Whether a changed text of this document changes what the bar says about the approvals given so far. */
   const holdsText = (documentId: string | undefined) => state?.status === 'ready' && textChangeShows(state.value, documentId)
   const latest = useRef({ reload, onChanged, holdsText })
@@ -145,26 +156,35 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
     if (!request || request.seq <= seenRequest.current) return
     seenRequest.current = request.seq
     const now = stateNow.current
-    const step = request.specId === specId && now?.status === 'ready' ? stepsOf(now.value, nameWords(t)).find(s => s.phase === request.phase) : undefined
+    const step = request.specId === specId && now?.status === 'ready' ? stepsOf(now.value, words).find(s => s.phase === request.phase) : undefined
     if (!step?.actions.includes('approve')) return
     setOpen({ action: 'approve', step })
     void latest.current.reload()
-  }, [request, specId, t])
+  }, [request, specId, words])
   const bar = useRef<HTMLDivElement>(null)
   const items = useSpecItems(client, { orgId, projectId, specId }, buildHref !== undefined && state?.status === 'ready' && state.value.gated && !state.value.currentPhase, refreshKey)
   const target: ApprovalCallTarget = { client, orgId, specId }
   const formatDate = (iso: string) => formatDateIn(iso, { locale: i18n.language || 'en' })
   const act = (action: StepAction, step: StepView) => {
+    setSaid('')
     setOpen({ action, step })
     if (action === 'approve') void reload()
   }
-  const steps = state?.status === 'ready' ? stepsOf(state.value, nameWords(t), userId) : []
+  const openPolicy = () => {
+    setSaid('')
+    setOpen({ action: 'policy' })
+  }
+  const steps = state?.status === 'ready' ? stepsOf(state.value, words, userId) : []
   const isManager = state?.status === 'ready' && state.value.gated && state.value.mayManagePolicy
   const isInMenu = useInDocumentMenu('approvals', [
     ...steps.flatMap((step) => step.actions.map((action) => stepEntry(action, step, step.phase === shown, t, () => act(action, step)))),
-    isManager && { id: 'approval-settings', group: 'work', order: 130, icon: Settings2, label: t('specs.approvals.policy.open'), data: { 'data-approval-policy-open': '' }, onSelect: () => setOpen({ action: 'policy' }) },
+    isManager && { id: 'approval-settings', group: 'work', order: 130, icon: Settings2, label: t('specs.approvals.policy.open'), data: { 'data-approval-policy-open': '' }, onSelect: openPolicy },
   ])
   const short = state?.status === 'ready' ? (state.value.shortSteps ?? []) : []
+  // the work items are made from the tasks a moment after the last approval; who only skipped the tasks gets none
+  const [hasApproved, setHasApproved] = useState(false)
+  const last = steps.at(-1)
+  const isAgreed = hasApproved && state?.status === 'ready' && state.value.gated && !state.value.currentPhase && last?.phase === 'tasks' && !unwritten(last)
   useDocumentAlerts('approvals', [
     ...steps.filter((step) => state?.status === 'ready' && isMyTurn(state.value, step, userId)).map((step) => ({
       id: `approve-${step.phase}`,
@@ -183,30 +203,45 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
       text: t('specs.approvals.step.sentBack', { name: step.sentBack!.name, date: formatDate(step.sentBack!.at) }),
       main: { label: t('specs.approvals.actions.requestReview'), onPress: () => act('requestReview', step) },
     })),
+    isAgreed && buildHref !== undefined && {
+      id: 'approval-last',
+      weight: 60,
+      kind: 'done',
+      title: t('specs.frame.alert.agreed.title'),
+      text: items && items.total > 0 ? t('specs.frame.alert.agreed.text', { count: items.total }) : t('specs.frame.alert.agreed.soon'),
+      main: { label: t('specs.approvals.build.open'), href: buildHref },
+      quiet: { label: t('specs.frame.alert.understood'), onPress: () => setHasApproved(false) },
+    },
     isManager && short[0] && {
       id: 'approval-short',
       weight: 80,
       kind: 'warning',
       title: t('specs.frame.alert.short.title'),
-      text: t(short[0].people >= short[0].required ? 'specs.approvals.bar.stepShared' : 'specs.approvals.bar.stepShort', { file: SPEC_DOC_FILE_NAMES[short[0].phase], step: short[0].name, people: short[0].people, required: short[0].required }),
-      main: { label: t('specs.approvals.policy.open'), onPress: () => setOpen({ action: 'policy' }) },
+      text: t(short[0].people >= short[0].required ? 'specs.approvals.bar.stepShared' : 'specs.approvals.bar.stepShort', { file: words.document(short[0].phase), step: short[0].name, people: short[0].people, required: short[0].required }),
+      main: { label: t('specs.approvals.policy.open'), onPress: openPolicy },
     },
   ])
   if (!state || state.status === 'loading') return <>{plain}<span role="status" className="sr-only">{t('specs.approvals.bar.loading')}</span></>
   if (state.status === 'error') return <><SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void reload()} />{plain}</>
   const approvals = state.value
-  const done = () => {
+  const pointsOf = (points: SpecApprovals['openPoints']): PointsOfSpec | null => points ? { ...points, at: { orgSlug, projectKey, specId } } : null
+  const done = (what: string) => {
     setOpen(null)
+    setSaid(what)
     void reload()
     onChanged(true)
   }
-  const approved = () => {
-    done()
+  const doneTo = (step: StepView, what: keyof typeof SAID) => () => done(t(SAID[what], { file: step.file }))
+  const approved = (result: Pick<SpecPhaseApprovalResult, 'phase' | 'approved' | 'count' | 'required'>) => {
+    const file = words.document(result.phase)
+    done(result.approved ? t(SAID.approved, { file }) : t('specs.approvals.said.counted', { file, given: result.count, required: result.required }))
+    setHasApproved(true)
     // the page may be far down the document that was just approved
     bar.current?.scrollIntoView({ block: 'start' })
   }
   return (
     <div ref={bar} className="scroll-mt-4">
+      <Said>{said}</Said>
       <WorkflowBar
         approvals={approvals}
         userId={userId}
@@ -223,16 +258,16 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
         formatDate={formatDate}
         isInMenu={isInMenu}
         onAction={act}
-        onManagePolicy={() => setOpen({ action: 'policy' })}
+        onManagePolicy={openPolicy}
       />
-      {open?.action === 'approve' && <ApproveDialog target={target} at={{ projectId, orgSlug, projectKey }} step={stepsOf(approvals, nameWords(t), userId).find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} points={approvals.openPoints ? { ...approvals.openPoints, at: { orgSlug, projectKey, specId } } : null} assumptions={approvals.assumptions ? { ...approvals.assumptions, at: { orgSlug, projectKey, specId } } : null} onClose={() => setOpen(null)} onDone={approved} impactHref={impactHref} contractHref={contractHref} onStale={() => void reload()} />}
+      {open?.action === 'approve' && <ApproveDialog target={target} at={{ projectId, orgSlug, projectKey }} step={stepsOf(approvals, words, userId).find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} points={pointsOf(approvals.openPoints)} assumptions={pointsOf(approvals.assumptions)} proposed={pointsOf(approvals.proposedPoints)} onClose={() => setOpen(null)} onDone={approved} impactHref={impactHref} contractHref={contractHref} onStale={() => void reload()} />}
       {/* SGN-11: back from the sign-in of a signature */}
       <SignReturn client={client} orgId={orgId} onSigned={approved} />
-      {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} step={open.step} kind={open.action} onClose={() => setOpen(null)} onDone={done} />}
-      {open?.action === 'sendBack' && <SendBackDialog target={target} step={open.step} earlier={approvals.policy.earlierApprovals ?? 'again_if_changed'} onClose={() => setOpen(null)} onDone={done} />}
-      {open?.action === 'reopen' && <ReopenDialog target={target} step={open.step} also={alsoReopened(stepsOf(approvals, nameWords(t)), open.step)} contracts={contractsReopened(stepsOf(approvals, nameWords(t)), open.step)} onClose={() => setOpen(null)} onDone={done} />}
-      {open?.action === 'requestReview' && <RequestReviewDialog target={target} step={open.step} approvers={approvals.approvers} selfId={userId} onClose={() => setOpen(null)} onDone={done} />}
-      {open?.action === 'policy' && <ApprovalPolicyDialog target={target} policy={approvals.policy} phases={approvals.phases.map((p) => p.phase)} approvers={approvals.approvers} movesData={approvals.rehearsal !== null} hasContracts={approvals.phases.some((p) => (p.contracts?.length ?? 0) > 0)} onClose={() => setOpen(null)} onDone={done} />}
+      {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} step={open.step} kind={open.action} onClose={() => setOpen(null)} onDone={doneTo(open.step, open.action === 'finish' ? 'approved' : 'withdrawn')} />}
+      {open?.action === 'sendBack' && <SendBackDialog target={target} step={open.step} earlier={approvals.policy.earlierApprovals ?? 'again_if_changed'} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'sentBack')} />}
+      {open?.action === 'reopen' && <ReopenDialog target={target} step={open.step} also={alsoReopened(stepsOf(approvals, words), open.step)} contracts={contractsReopened(stepsOf(approvals, words), open.step)} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'reopened')} />}
+      {open?.action === 'requestReview' && <RequestReviewDialog target={target} step={open.step} approvers={approvals.approvers} selfId={userId} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'asked')} />}
+      {open?.action === 'policy' && <ApprovalPolicyDialog target={target} policy={approvals.policy} phases={approvals.phases.map((p) => p.phase)} approvers={approvals.approvers} movesData={approvals.rehearsal !== null} hasContracts={approvals.phases.some((p) => (p.contracts?.length ?? 0) > 0)} onClose={() => setOpen(null)} onDone={() => done(t('specs.approvals.said.policy'))} />}
     </div>
   )
 }

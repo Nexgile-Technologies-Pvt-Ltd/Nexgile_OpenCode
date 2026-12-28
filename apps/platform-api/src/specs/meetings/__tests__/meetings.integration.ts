@@ -27,6 +27,7 @@ import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsC
 import { createPhase } from '../../work-items/views.ts'
 import { secondOf } from '../passages.ts'
 import { MEETINGS_FINISHED_SUBSCRIBER, meetingsEnv, startMeetings } from '../env.ts'
+import { readArrived } from '../service.ts'
 import { MEETING_POINTS_KIND } from '../store.ts'
 
 setDefaultTimeout(180_000)
@@ -212,7 +213,7 @@ describe('a meeting that was read', () => {
     expect(made.map((s) => [s.documentId === merge, s.status, s.source, s.author === P.eddie.userId])).toEqual(Array(3).fill([true, 'pending', 'agent', true]))
     // the time is a note of the phase, and never a statement
     const [phase] = (await w.t.admin`select note from spec_project_phases where id = ${shop.phases['Spring release']}`) as Array<{ note: string }>
-    expect(phase!.note).toBe('Invoice payment: not before February (00:03:20)')
+    expect(phase!.note).toBe('Invoice payment: not before February (from a meeting, at 3:20)')
     // the new page is a draft with its title, in its folder
     const page = by(after, 'not before February').result!.id
     const [spec] = (await w.t.admin`
@@ -277,18 +278,25 @@ describe('a meeting that was read', () => {
       other: { type: 'file', fileId: file, quote: 'The customer pays for the shipping, we do not pay it back any more.' },
     })
     expect(threads.body.items.length).toBe(1)
-    expect(thread.comments[0].body).toBe('A meeting decided something else (00:03:22): THE SYSTEM SHALL not pay back the shipping costs')
+    expect(thread.comments[0].body).toBe('A meeting decided something else (at 3:22): THE SYSTEM SHALL not pay back the shipping costs')
 
     // nothing is gone until somebody accepts it, and the suggestion says where it was decided
     const returns = shop.pages['Return an order']!
     expect(await markdownOf(returns)).toContain('ask for a reason')
     const gone = (await suggestionsOf(shop)).find((s) => s.id === by(after, 'nobody is asked for a reason').result!.id)!
-    expect([gone.after, gone.note]).toEqual(['', 'Decided in a meeting (00:06:33).'])
+    expect([gone.after, gone.note]).toEqual(['', 'Decided in a meeting (at 6:33).'])
     for (const s of await suggestionsOf(shop)) await accept(P.owner, s.id)
     // the others keep their numbers
     expect(await markdownOf(returns)).toMatch(/1\. WHEN a parcel was delivered less than 30 days ago .*\n3\. WHEN a return is registered THE SYSTEM SHALL send a label by email at once\n/)
     expect(await markdownOf(returns)).not.toContain('reason')
     expect(await markdownOf(shop.pages.Refunds!)).toMatch(/2\. THE SYSTEM SHALL pay back the shipping costs\n+3\. IF the item is broken THEN THE SYSTEM SHALL pay back the shipping costs\n/)
+
+    // one press takes what was decided, and the statement keeps the minute in which it was said
+    const taken = await w.call(P.eddie, 'POST', `/api/v1/orgs/${A}/documents/${shop.pages.Refunds}/comment-threads/take-offers`, { threadIds: [thread.id], accept: true })
+    expect([taken.status, taken.body.items?.[0]?.state]).toEqual([200, 'accepted'])
+    expect(await markdownOf(shop.pages.Refunds!)).toMatch(/2\. THE SYSTEM SHALL not pay back the shipping costs\n/)
+    const sources = await w.call(P.victor, 'GET', `/api/v1/orgs/${A}/documents/${shop.pages.Refunds}/sources`)
+    expect(sources.body.items.find((s: { anchorText: string }) => s.anchorText === 'THE SYSTEM SHALL not pay back the shipping costs')).toMatchObject({ fileId: file, quote: 'The customer pays for the shipping, we do not pay it back any more.', spoken: { second: 202 } })
   })
 
   test('two languages and nobody named: the pages keep their language, the quotes stay as they were said, and no name is made up', async () => {
@@ -348,7 +356,7 @@ describe('ticks and places', () => {
 
     const after = good(await suggest(P.eddie, shop, file, [fresh.id, onPage.id]))
     expect([by(after, higher!.short), by(after, invoice!.short)].map((p) => [p.state, p.result?.type, p.problem])).toEqual([['done', 'page', null], ['done', 'phase', null]])
-    expect(((await w.t.admin`select note from spec_project_phases where id = ${shop.phases['Spring release']}`)[0] as { note: string }).note).toBe('Pay by card: not before February (00:03:20)')
+    expect(((await w.t.admin`select note from spec_project_phases where id = ${shop.phases['Spring release']}`)[0] as { note: string }).note).toBe('Pay by card: not before February (from a meeting, at 3:20)')
     expect(by(after, greyed!.short)).toMatchObject({ state: 'open', ticked: false, result: null })
   })
 
@@ -410,7 +418,7 @@ describe('ticks and places', () => {
     await agent.settle()
     const card = by(good(await suggest(P.eddie, bare, file, [by(await seen(P.eddie, bare, file), time.short).id])), time.short)
     expect(card.result).toMatchObject({ type: 'comment', status: 'open' })
-    expect((await w.t.admin`select body from spec_comments where thread_id = ${card.result!.id}`)[0]).toEqual({ body: 'Decided in a meeting (00:03:20): not before February' })
+    expect((await w.t.admin`select body from spec_comments where thread_id = ${card.result!.id}`)[0]).toEqual({ body: 'Decided in a meeting (at 3:20): not before February' })
 
     const shop = await newShop()
     await w.t.admin`update spec_project_phases set note = 'The bank is asked first.' where id = ${shop.phases['Spring release']!}`
@@ -423,7 +431,7 @@ describe('ticks and places', () => {
       expect([point.kind, whereIs(point), point.maySuggest]).toEqual(['add', 'Spring release', true])
       expect(by(good(await suggest(P.eddie, shop, f, [point.id])), time.short).result).toMatchObject({ type: 'phase', id: shop.phases['Spring release'] })
     }
-    expect((await w.t.admin`select note from spec_project_phases where id = ${shop.phases['Spring release']!}`)[0]).toEqual({ note: 'The bank is asked first.\nnot before February (00:03:20)' })
+    expect((await w.t.admin`select note from spec_project_phases where id = ${shop.phases['Spring release']!}`)[0]).toEqual({ note: 'The bank is asked first.\nnot before February (from a meeting, at 3:20)' })
     // who may not write in the plan asks somebody
     expect((await written(shop)).comments).toBe(0)
   })
@@ -663,6 +671,28 @@ describe('how a reading goes', () => {
     expect(all.map((r) => r.status)).toEqual([200, 200, 200, 200])
     expect(decisions(await seen(P.eddie, shop, file)).map((p) => [p.state, p.problem])).toEqual(cards.map(() => ['done', null]))
     expect(await written(shop)).toEqual({ suggestions: 3, comments: 0, specs: SHOP_PAGES.length + 1, items: 0, notes: 1 })
+  })
+
+  test('KNW-6: one that came by itself is read once, also when two people brought it, and never against what its person may', async () => {
+    const shop = await newShop()
+    const file = await addMeeting(shop, WEEKLY_MEETING)
+    agent.script = answers(WEEKLY_MEETING)
+    const env = meetingsEnv(agent.deps)
+    const arrived = (who: Person, fileId = file) => readArrived(env, { orgId: A, projectId: shop.id, fileId, userId: who.userId })
+    // who only reads, who is not in the project, and somebody of another organisation start nothing
+    expect([await arrived(P.victor), await arrived(P.sam), await arrived(P.outsider), await arrived(P.eddie, crypto.randomUUID())]).toEqual(['refused', 'refused', 'refused', 'refused'])
+    expect(await jobsOf(file)).toEqual([])
+    agent.isOn = false
+    expect(await arrived(P.eddie)).toBe('refused')
+    agent.isOn = true
+
+    expect(await Promise.all([arrived(P.eddie), arrived(P.owner)])).toEqual(['started', 'started'])
+    await agent.settle()
+    expect(await arrived(P.eddie)).toBe('started')
+    await agent.settle()
+    expect(await jobsOf(file)).toHaveLength(1)
+    expect((await seen(P.eddie, shop, file)).reading).toMatchObject({ state: 'done' })
+    expect(decisions(await seen(P.owner, shop, file))).toHaveLength(4)
   })
 
   test('a new version of the text: the cards say that they are of the old one, and the next reading keeps what became something; a voice that gets a name changes nothing else', async () => {

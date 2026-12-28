@@ -1,11 +1,11 @@
 /** What the pages of the inbox say about an approval, in the words of the person. */
+import { calculate, type Money, moneyIn } from '@nexgile/agent-spec/values'
 import type { Answer } from '../api/client.ts'
 import { kindName } from '../files/words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { nameIn } from '../runs/types.ts'
 import { sizeOf } from '../ui/FormField.tsx'
 import { visible } from '../ui/outside.ts'
-import { calculate, moneyIn, type Money } from './money.ts'
 
 export type Approval = Answer<'approvals.get'>
 export type Question = Answer<'questions.get'>
@@ -30,20 +30,34 @@ export const deedOf = ({ t, language }: Texts, { title, amount }: { title: strin
 
 export const toolName = ({ tools }: PackageNames, kind: string, id: string): string => visible(nameIn(tools, `${kind}:${id}`) ?? id)
 
+/** `given by Mia`, `made by a program of the agent "analyst"`, `written by the agent "clerk"`, `written by the workflow from the template "claim.docx"`. `agentOf`: how an agent is called, where its title is known. */
+export const fromWhom = ({ t }: Pick<Texts, 't'>, { givenBy, madeBy, version }: Pick<Approval['files'][number], 'givenBy' | 'madeBy' | 'version'>, agentOf: (id: string) => string = (id) => t('runs.quoted', { text: visible(id) })): string => {
+  if (madeBy === null) return t('inbox.files.by', { who: visible(givenBy ?? '') || t('inbox.somebody') })
+  const { agent, template } = madeBy
+  // only what the Runtime has written has a version. What a program of the agent has made has none
+  if (agent !== null && version === null) return t('inbox.files.madeBy', { agent: agentOf(agent) })
+  const who = agent === null ? t('inbox.files.written') : t('inbox.files.writtenBy', { agent: agentOf(agent) })
+  return template === null ? who : t('inbox.files.writtenFrom', { who, template: t('runs.quoted', { text: visible(template) }) })
+}
+
+/** What files stand above them: those with which the run began, or also some that an agent or the workflow has made. */
+export const titleOfFiles = ({ t }: Pick<Texts, 't'>, files: Approval['files']): string => t(files.some(({ madeBy }) => madeBy !== null) ? 'inbox.files.ofCase' : 'inbox.files')
+
 /** `PDF · 1.8 MB · given by Mia · nobody looked for viruses in it`: what a person knows of a file before opening it. */
-export const aboutFile = ({ t, language }: Texts, { type, size, givenBy, lookedBy }: Approval['files'][number]): string =>
+export const aboutFile = ({ t, language }: Texts, { type, size, lookedBy, ...from }: Approval['files'][number], agents: PackageNames['agents'] = {}): string =>
   [
     kindName(t, type),
     sizeOf(language, size),
-    t('inbox.files.by', { who: visible(givenBy ?? '') || t('inbox.somebody') }),
+    fromWhom({ t }, from, (id) => t('runs.quoted', { text: visible(nameIn(agents, id) ?? id) })),
     lookedBy === null ? t('inbox.files.notLooked') : t('inbox.files.clean', { program: visible(lookedBy) }),
   ].join(' · ')
 
-/** `action:book-refund`, `rule:who-approves`, `content-check`, `documents-check`, `taken-back-check`, `company-check`: who wanted that a person looks. */
+/** `action:book-refund`, `rule:who-approves`, `content-check`, `calculation-check`, `documents-check`, `taken-back-check`, `company-check`: who wanted that a person looks. */
 export function askerOf({ t }: Texts, askedBy: string, names: PackageNames): string {
   if (askedBy === 'content-check') return t('inbox.why.content')
   if (askedBy === 'documents-check') return t('inbox.why.documents')
   if (askedBy === 'taken-back-check') return t('inbox.why.takenBack')
+  if (askedBy === 'calculation-check') return t('inbox.why.calculated')
   if (askedBy === 'company-check') return t('inbox.why.company')
   const [kind = '', id = ''] = askedBy.split(/:(.*)/s)
   if (kind === 'action') return t('inbox.why.action', { action: toolName(names, 'action', id) })

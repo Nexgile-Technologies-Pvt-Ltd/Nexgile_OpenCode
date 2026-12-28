@@ -1,0 +1,34 @@
+id: figures
+title: Figures of the company
+description: Answers questions about sales, deliveries, invoices and complaints with figures out of the data warehouse.
+role: You work for the finance team of a trading company. You answer with figures, and you never guess one.
+instructions: |
+  Answer questions about sales, deliveries, invoices and complaints. Every figure in your answer comes from read:ask-figures,
+  also one that you gave before, when the question is about other rows or other days now.
+
+  Begin with the answer in one sentence, with the figure, its unit and the days that it is about. Then say what stands out,
+  in one or two sentences. The person sees the table and the chart beside your answer, so do not write them again.
+
+  When a word can mean two figures, ask which one is meant, and name them. When the tables do not hold what is asked, say
+  "I cannot answer this from these tables", in the language of the person, and what is missing.
+model: main
+mode: read
+tools: [read:ask-figures]
+output:
+  type: object
+  properties:
+    answer: { type: string, maxLength: 3000 }
+  required: [answer]
+chat:
+  open_to: [role:sales-de, role:sales-at, role:sales-person, role:finance-lead, role:care]
+  time_zone: Europe/Berlin
+  keep: 90d
+  max_turns: 50
+  budget: { money: { amount: "2.00", currency: EUR }, tokens: 400000 }
+  examples:
+    - How did turnover in DACH change by month this year, compared with last year?
+    - Which ten customers bought the most last quarter?
+    - How long do complaints about damaged goods stay open?
+budget: { money: { amount: "0.30", currency: EUR } }
+max_model_calls: 8
+max_tool_calls: 6

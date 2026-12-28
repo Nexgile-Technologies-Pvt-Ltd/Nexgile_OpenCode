@@ -6,7 +6,7 @@ import { hasFeature } from '../features.ts'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 import { MAX_BODY, type Places, readFile, readJson, readPieces } from './body.ts'
-import { authorize, type Caller, noSuchArea } from './caller.ts'
+import { authorize, type Caller, noSuchArea, notedCaller } from './caller.ts'
 import { errorPage, isOpenedByPerson } from './error-page.ts'
 import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
 import { featuresOf, type Route, type RouteTable } from './routes.ts'
@@ -72,6 +72,12 @@ function pathBelow(pathname: string, base: string): string {
 }
 
 /**
+ * How the clients of a protocol write the same address: with a slash at its end, or with a sign of the path in its other form. Only below /a2a,
+ * where the protocol says what the addresses are.
+ */
+const asOfProtocol = (path: string): string => (path.startsWith('/a2a/') ? path.replace(/%3a/gi, ':').replace(/(.)\/$/, '$1') : path)
+
+/**
  * A browser sends the session with requests that another site has made, too. So a request that changes something with a session
  * has to come from a page of this Runtime. Programs with an access key are no browser.
  */
@@ -98,7 +104,7 @@ function admit(route: Route, runtime: Runtime, caller: Caller, area: string): vo
     if (route.who.kind === 'own' && !runtime.settings.areas.some(({ id }) => id === area)) throw noSuchArea()
     return
   }
-  authorize({ ...route, who: { kind: 'any_role' } }, caller, area)
+  authorize({ ...route, who: { kind: 'any_role', ...('costsKey' in route.who && { costsKey: route.who.costsKey }) } }, caller, area)
   throw nothingHere()
 }
 const NO_PIECES: AsyncIterable<Uint8Array> = { [Symbol.asyncIterator]: async function* () {} }
@@ -115,7 +121,7 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
   if (caller.kind === 'person' && route.method !== 'GET') assertOwnPage(request, runtime)
   const places: Places = []
   try {
-    const ctx = {
+    const read = async () => ({
       runtime,
       request,
       requestId,
@@ -126,7 +132,11 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
       body: route.body ? check(route.body, await readJson(request, route.maxBody ?? MAX_BODY, places), 'body', route.anyText !== undefined) : undefined,
       file: route.file ? await readFile(request, { type: route.file.type, max: route.file.maxHere?.(runtime, decoded) ?? route.file.max }, places) : new Uint8Array(),
       pieces: route.pieces ? readPieces(request, route.pieces, places) : NO_PIECES,
-    }
+    })
+    const ctx = await read().catch((error: unknown) => {
+      // a request that is not right would say to whoever has no role here that there is such an area
+      throw route.who.kind === 'own' && error instanceof HttpError && caller.kind === 'person' && !caller.areas.has(area) ? noSuchArea() : error
+    })
     const result = await route.handle(ctx as Parameters<Route['handle']>[0])
     if (route.answer === null) return new Response(null, { status: 204 })
     if ('own' in route.answer) return result as Response
@@ -150,7 +160,7 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
     let wanted = '/'
     try {
       const url = new URL(request.url)
-      const path = pathBelow(url.pathname, base)
+      const path = asOfProtocol(pathBelow(url.pathname, base))
       wanted = `${path}${url.search}`
       const method = request.method === 'HEAD' ? 'GET' : request.method
       const found = table.find(method, path)
@@ -171,7 +181,8 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
     }
     // a health check comes every few seconds, and says itself when it is bad
     if (!routeId.startsWith('health.')) {
-      runtime.log.info('request', { request: requestId, route: routeId, method: request.method, status: response.status, ms: Math.round(performance.now() - began), caller: caller.kind, ...(caller.kind === 'nobody' ? {} : { callerId: caller.id }) })
+      const who = notedCaller(request) ?? caller
+      runtime.log.info('request', { request: requestId, route: routeId, method: request.method, status: response.status, ms: Math.round(performance.now() - began), caller: who.kind, ...(who.kind === 'nobody' ? {} : { callerId: who.id }) })
     }
     return finish(response, runtime, requestId, caller.kind === 'nobody' ? null : build)
   }

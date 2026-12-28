@@ -9,7 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import { DIFFERENCE_LIMITS, type DifferenceDocument, type DifferenceGroup, type DifferenceLine, type DifferenceOverview, type DifferenceOverviewQuery, type DifferencePlaceKind, type DifferencesAtWork } from '@nexgile/platform-client'
 import { DETECT_CODE_DRIFT_ENTRY } from '@nexgile/spec-model/automations/recommended/detect-code-drift'
 import type { z } from 'zod'
-import { askedMonth } from '../../automations/overview.ts'
+import { startOfUtcMonth } from '../../automations/rules.ts'
 import { pointDocuments } from '../../specs/open-points/store.ts'
 import { commitPage } from '../../specs/repo-sync/host-pages.ts'
 import { pendingDocuments } from '../../specs/suggestions.ts'
@@ -36,12 +36,13 @@ type Line = z.input<typeof DifferenceLine>
 type Reader = Pick<DifferenceReader, 'actions' | 'me' | 'repositories' | 'isForParts' | 'isGuest'>
 
 /** A page of the list, in short lines. */
-async function linesOf(tx: OrgTx, projectId: string, query: z.output<typeof DifferenceOverviewQuery>, reader: Reader, now: number): Promise<{ items: Line[]; nextCursor: string | null }> {
-  const month = query.foundIn === undefined ? null : askedMonth(query.foundIn, now)
+async function linesOf(tx: OrgTx, projectId: string, query: z.output<typeof DifferenceOverviewQuery>, reader: Reader): Promise<{ items: Line[]; nextCursor: string | null }> {
+  // any month: a link to one stays right for as long as the differences are kept
+  const month = query.foundIn === undefined ? null : new Date(`${query.foundIn}-01T00:00:00.000Z`)
   const { rows, nextCursor } = await listDifferences(
     tx,
     projectId,
-    { state: query.show === 'mine' ? 'waiting' : query.show, ...(query.show === 'mine' ? { mine: 'true' as const } : {}), limit: query.limit, cursor: query.cursor, ...(month ? { found: { from: month.start, to: month.end } } : {}) },
+    { state: query.show === 'mine' ? 'waiting' : query.show, ...(query.show === 'mine' ? { mine: 'true' as const } : {}), limit: query.limit, cursor: query.cursor, ...(month ? { found: { from: month, to: startOfUtcMonth(month, 1) } } : {}) },
     reader.me,
   )
   const ids = rows.map((r) => r.id)
@@ -93,7 +94,8 @@ async function linesOf(tx: OrgTx, projectId: string, query: z.output<typeof Diff
 
 /**
  * The last check that looked at the code of the project: a run of the automation **Detect code drift** (or of one that follows its skill),
- * also one that found no page linked to what was pushed, or the check of a pull request.
+ * also one that found no page linked to what was pushed, or the check of a pull request. What a check found while it still runs, or whose
+ * run is not kept any more, says it too.
  */
 async function lastCheck(tx: OrgTx, projectId: string, mayOpen: (repositoryId: string | null) => boolean): Promise<z.input<typeof DifferenceOverview>['checked']> {
   const [last] = await tx.named('drift.differences.last_check')<{ at: Date; commit: string | null; repositoryId: string | null; pullRequest: number | null }>`
@@ -106,7 +108,10 @@ async function lastCheck(tx: OrgTx, projectId: string, mayOpen: (repositoryId: s
         order by coalesce(r.finished_at, r.created_at) desc limit 1)
       union all
       (select c.completed_at, c.head_sha, c.repository_id::text, c.pr_number from drift_checks c join agent_jobs j on j.org_id = c.org_id and j.id = c.job_id and j.status = 'succeeded'
-        where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.completed_at is not null order by c.completed_at desc limit 1)) x
+        where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.completed_at is not null order by c.completed_at desc limit 1)
+      union all
+      (select f.found_at, f.commit_sha, f.repository_id::text, f.pr_number from drift_difference_findings f
+        where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.found_by in ('automation', 'pull_request') order by f.found_at desc limit 1)) x
     order by at desc limit 1`
   if (!last) return null
   const isSeen = mayOpen(last.repositoryId)
@@ -168,10 +173,10 @@ async function costPerDesign(tx: OrgTx): Promise<number> {
 export const mayTogether = (reader: Pick<Reader, 'actions' | 'isForParts' | 'isGuest'>, answer: 'text_wrong' | 'code_wrong'): boolean =>
   !reader.isForParts && !reader.isGuest && RIGHT_FOR[answer].some((a) => reader.actions.has(a))
 
-export async function differenceOverview(tx: OrgTx, projectId: string, query: z.output<typeof DifferenceOverviewQuery>, reader: Reader, now: number): Promise<z.input<typeof DifferenceOverview>> {
+export async function differenceOverview(tx: OrgTx, projectId: string, query: z.output<typeof DifferenceOverviewQuery>, reader: Reader): Promise<z.input<typeof DifferenceOverview>> {
   const { mine, waiting, decided, gone } = await countDifferences(tx, projectId, reader.me)
   return {
-    ...(await linesOf(tx, projectId, query, reader, now)),
+    ...(await linesOf(tx, projectId, query, reader)),
     counts: { mine, waiting, decided, gone },
     checked: await lastCheck(tx, projectId, (id) => reader.repositories === null || (id !== null && reader.repositories.has(id.toLowerCase()))),
     atWork: await atWork(tx, projectId),

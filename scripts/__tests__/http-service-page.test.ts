@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import {
-  CERTIFICATE, claimOf, claimText, type Draft, draftOf, emptyDraft, ENTRA, fieldsOfPlace, fieldsOfWay, type Form, type FormField, formOf, inOrder, leadsElsewhere, NAME, partsIn, placeOf, problemsOf, settingsOf, SHOWS_CERTIFICATE, waysOf, YES,
+  CERTIFICATE, claimOf, claimText, type Draft, draftOf, emptyDraft, ENTRA, fieldsOfPlace, fieldsOfWay, type Form, type FormField, formOf, inOrder, isOtherClient, leadsElsewhere, NAME, partsIn, placeOf, problemsOf, settingsOf, SHOWS_CERTIFICATE, waysOf, YES,
 } from '../../apps/agent-console/src/http-services/form.ts'
 import { choiceWords, fieldWords, partWords, wayWords } from '../../apps/agent-console/src/http-services/words.ts'
 import { LOCALES } from '../../apps/agent-console/src/i18n/all.ts'
@@ -23,11 +23,12 @@ const ENTRA_OF = 'https://login.microsoftonline.com/house.example/oauth2/v2.0/to
 const FULL: Record<string, Settings> = {
   basic: { url: URL, sign_in: { basic: { user: 'agents' } } },
   entra: { url: URL, sign_in: { oauth: { token_url: ENTRA_OF, client_id: '7d1', scope: 'api://yard/.default', signed: { as: 'client', algorithm: 'PS256', certificate_as: 'x5t#S256' } } } },
-  certificate: { url: URL, sign_in: 'none', client_certificate: true },
+  [CERTIFICATE]: { url: URL, sign_in: 'none', client_certificate: true },
   signed_token: { url: URL, sign_in: { signed_token: { ...TOKEN, claims: { tier: 3, live: true, number: '3', word: 'three', quoted: '"3"', groups: ['a', 'b'], empty: '' } } } },
   aws: { url: URL, sign_in: { aws: { service: 'execute-api', region: 'eu-central-1', role: 'arn:aws:iam::123456789012:role/agents', external_id: 'house-7', sts_url: 'https://sts.eu-central-1.amazonaws.com' } } },
   bearer: { url: URL, sign_in: 'bearer' },
   header: { url: URL, sign_in: { header: 'X-Api-Key' }, client_certificate: true },
+  key_as_user: { url: URL, sign_in: 'key_as_user' },
   oauth: { url: URL, sign_in: { oauth: { token_url: 'https://id.yardly.example/token', client_id: 'agents', scope: 'orders', audience: 'yard', client_in: 'body', signed: { ...TOKEN, as: 'grant', claims: { a: 'b' } } } } },
   person: { url: URL, sign_in: { person: { token_url: 'https://id.yardly.example/token', authorize_url: 'https://id.yardly.example/authorize', client_id: 'agents', scope: 'orders' } } },
   signed_body: {
@@ -177,6 +178,19 @@ describe('the secret', () => {
     expect(leadsElsewhere(before, { ...before, at_once: 9, per_second: 1, openapi: 'x' })).toBe(false)
     expect(leadsElsewhere(before, Object.fromEntries(Object.entries(before).reverse()))).toBe(false)
     for (const change of [{ url: 'https://other.example/' }, { sign_in: { basic: { user: 'x' } } }, { tls: 'off' }, { ca: 'x' }, { client_certificate: true }]) expect([change, leadsElsewhere(before, { ...before, ...change })]).toEqual([change, true])
+  })
+
+  test('is needed again for another client too, to which nobody else has to agree', () => {
+    for (const way of ['oauth', 'entra']) {
+      const before = { url: URL, ...FULL[way]! }
+      const { oauth } = before.sign_in as { oauth: object }
+      const other = { ...before, sign_in: { oauth: { ...oauth, client_id: 'somebody-else' } } }
+      expect([way, leadsElsewhere(before, other), isOtherClient(before, other), isOtherClient(before, { ...before, at_once: 9 })]).toEqual([way, false, true, false])
+      const elsewhere = { ...before, sign_in: { oauth: { ...oauth, client_id: 'somebody-else', token_url: 'https://other.example/token' } } }
+      expect([way, leadsElsewhere(before, elsewhere), isOtherClient(before, elsewhere)]).toEqual([way, true, false])
+    }
+    const person = { url: URL, sign_in: { person: { issuer: 'https://id.example', client_id: 'one' } } }
+    expect(isOtherClient(person, { ...person, sign_in: { person: { issuer: 'https://id.example', client_id: 'two' } } })).toBe(true)
   })
 })
 

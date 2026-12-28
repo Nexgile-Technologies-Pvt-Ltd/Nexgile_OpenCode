@@ -233,7 +233,9 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
     await shot(page, 'connection-dialog')
     await add.locator('[data-ai-connection-save]').click()
     await expect(add).toHaveCount(0, { timeout: 30_000 })
-    await expect(page.getByText(en('web.settings.ai.added', { name: 'Acme OpenAI' }))).toBeVisible()
+    // the first one is used from here on, without another choice (#1954)
+    await expect(page.getByText(en('web.settings.ai.addedAsDefault', { name: 'Acme OpenAI' }))).toBeVisible()
+    await expect(page.locator('[data-ai-policy-field="defaultConnectionSlug"]')).toHaveValue('acme-openai')
 
     const row = tableRow(page, 'Acme OpenAI')
     await expect(row.locator('[data-ai-connection-key]')).toHaveText(`••••${key.slice(-4)}`)
@@ -501,7 +503,8 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
       policy: (await client.call('ai.policy.get', { params: { orgId } })).policy,
     }))
     expect(after.connections.map(c => [c.name, c.version, c.keyLast4])).toEqual([['Acme OpenAI', 1, created.keyLast4]])
-    expect(after.policy).toMatchObject({ version: 1, allowedModels: ['gpt-4.1*'] })
+    // the connection was the organisation's first, so it became the default (1); then the owner chose the policies (2)
+    expect(after.policy).toMatchObject({ version: 2, allowedModels: ['gpt-4.1*'] })
 
     // admin@acme.test, an admin of Acme Dev and not a member here: 404 on reads and writes
     const { request } = await signedInRequestContext('admin@acme.test')

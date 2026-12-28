@@ -1,19 +1,19 @@
 /** The frame around every page: the areas, the pages that the roles allow, the language and the way out. */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { ApiError } from '../api/client.ts'
+import { useId, useRef, type ReactNode } from 'react'
 import { LANGUAGE_NAMES, LANGUAGES, type Language } from '../i18n/index.ts'
-import { isInNavigation, PAGES, type AreaOfMe } from '../pages/index.ts'
-import { areaPath } from '../state/address.ts'
-import { useAnswer, useConnection, useConsole, useTexts } from '../state/console.tsx'
-import { Lost } from '../state/lost.ts'
+import { hasWork, isInNavigation, PAGES, type AreaOfMe } from '../pages/index.ts'
+import { areaPath, workPath } from '../state/address.ts'
+import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
 import { Link } from '../ui/Link.tsx'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { PRODUCT } from '../ui/product.ts'
 import { AfterRestore } from './AfterRestore.tsx'
+import { Help } from './Help.tsx'
 import { Notices } from './Notices.tsx'
+import { useSignOut } from './use-sign-out.ts'
 
-const SELECT = 'min-h-9 pointer-coarse:min-h-11 max-w-full min-w-0 truncate rounded-lg border border-control bg-paper px-3 text-label-sm'
+export const SELECT = 'min-h-9 pointer-coarse:min-h-11 max-w-full min-w-0 truncate rounded-lg border border-control bg-paper px-3 text-label-sm'
 
 export function LanguageChoice() {
   const { texts, setLanguage } = useConsole()
@@ -51,7 +51,7 @@ function AreaChoice({ areas, area, page }: { areas: readonly AreaOfMe[]; area: A
 }
 
 export interface FrameProps {
-  me: { name: string; areas: readonly AreaOfMe[] }
+  me: { id: string; name: string; areas: readonly AreaOfMe[] }
   area: AreaOfMe | null
   /** The page that is open, or an empty text. */
   page: string
@@ -59,27 +59,10 @@ export interface FrameProps {
 }
 
 export function Frame({ me, area, page, children }: FrameProps) {
-  const { client, address } = useConsole()
   const { t } = useTexts()
   const main = useRef<HTMLElement>(null)
   const known = useAnswer('me.get')
-  const { signedOut } = useConnection()
-  const [leaving, setLeaving] = useState<'no' | 'sends' | Lost>('no')
-  const toFirstPage = (): void => location.assign(address.base)
-  const signOut = async () => {
-    setLeaving('sends')
-    try {
-      await client('sign_in.end')
-    } catch (error) {
-      // whoever leaves a computer to others has to know that they are still signed in. A no says that they were not
-      if (!(error instanceof ApiError)) return setLeaving(new Lost())
-    }
-    toFirstPage()
-  }
-  const isOut = leaving instanceof Lost && signedOut
-  useEffect(() => {
-    if (isOut) toFirstPage()
-  }, [isOut])
+  const { signOut, isLeaving, lost } = useSignOut()
   return (
     <div className="flex min-h-dvh flex-col">
       <button type="button" onClick={() => main.current?.focus()} className="sr-only focus:not-sr-only focus:absolute focus:z-floating-menu focus:m-2 focus:rounded-md focus:bg-floating focus:px-3 focus:py-2">
@@ -92,12 +75,13 @@ export function Frame({ me, area, page, children }: FrameProps) {
         {me.areas.length > 0 && <AreaChoice areas={me.areas} area={area} page={page} />}
         <div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">
           <span className="min-w-0 truncate text-label text-secondary">{me.name}</span>
+          {area && <Help key={area.id} area={area} me={me.id} isAtWork={false} />}
           <LanguageChoice />
-          <Button disabled={leaving === 'sends'} onClick={() => void signOut()}>{t('shell.signOut')}</Button>
+          <Button disabled={isLeaving} onClick={signOut}>{t('shell.signOut')}</Button>
         </div>
       </header>
       <div className="print:hidden">
-        <Notices>{leaving instanceof Lost && <NoAnswer text="shell.signOut.unsure" at={known.at} lost={leaving} />}</Notices>
+        <Notices>{lost && <NoAnswer text="shell.signOut.unsure" at={known.at} lost={lost} />}</Notices>
       </div>
       {area && <AfterRestore key={area.id} area={area} />}
       <div className="flex flex-1 flex-col md:flex-row">
@@ -115,10 +99,17 @@ export function Frame({ me, area, page, children }: FrameProps) {
                   </Link>
                 </li>
               ))}
+              {hasWork(area) && (
+                <li className="md:mt-3 md:border-t md:border-subtle md:pt-3">
+                  <Link to={workPath(area.id)} className="flex min-h-9 pointer-coarse:min-h-11 items-center rounded-lg px-3 py-2 text-label-sm font-medium text-secondary break-words hover:bg-fill-hover hover:text-foreground">
+                    {t('shell.work')}
+                  </Link>
+                </li>
+              )}
             </ul>
           </nav>
         )}
-        <main ref={main} tabIndex={-1} className="min-w-0 max-w-full flex-1 bg-paper px-4 pt-3 pb-4 sm:px-8 sm:pt-6 sm:pb-10">
+        <main ref={main} tabIndex={-1} data-tour-room="" className="min-w-0 max-w-full flex-1 bg-paper px-4 pt-3 pb-4 sm:px-8 sm:pt-6 sm:pb-10">
           {children}
         </main>
       </div>

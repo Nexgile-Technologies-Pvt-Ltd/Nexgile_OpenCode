@@ -7,7 +7,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Check, CircleAlert, CircleHelp, Copy, Download, ExternalLink, TriangleAlert } from 'lucide-react'
-import { KNOWLEDGE_COMPANY_RIGHTS, isChatKind, isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, writesNeedlessly, SYSTEM_CALLBACK_PATH, TEAMS_WEBHOOK_PATH, type ConnectionToolKind, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionTool, type KnowledgeRelay, type PublishTarget } from '@nexgile/platform-client'
+import { KNOWLEDGE_COMPANY_RIGHTS, isChatKind, isMeetingKind, isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, writesNeedlessly, SYSTEM_CALLBACK_PATH, TEAMS_WEBHOOK_PATH, type ConnectionToolKind, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionTool, type KnowledgeRelay, type MeetingConnectionKind, type PublishTarget } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -457,7 +457,7 @@ function ExcessWords({ kind, excess }: { kind: KnowledgeConnectionKind; excess: 
   const { t } = useTranslation()
   return (
     <>
-      {excess.rights.length > 0 && <p>{t(kind === 'sharepoint' || kind === 'teams' ? 'web.settings.connections.excess.appRights' : 'web.settings.connections.excess.tokenRights', { rights: excess.rights.join(', ') })}</p>}
+      {excess.rights.length > 0 && <p>{t(kind === 'sharepoint' || kind === 'teams' || kind === 'teams_meetings' ? 'web.settings.connections.excess.appRights' : 'web.settings.connections.excess.tokenRights', { rights: excess.rights.join(', ') })}</p>}
       {excess.places.length > 0 && <p>{t(FAMILY_KEYS[familyOf(kind)].writes, { places: excess.places.join(', ') })}</p>}
     </>
   )
@@ -592,7 +592,7 @@ export function RightsExplained({ kind: system, origin, rights, section: part, t
           <RightRows rights={forCompany} />
         </div>
       )}
-      {KNOWLEDGE_KINDS_WITHOUT_READERS.includes(system) && <p data-connection-readers="">{t('web.settings.connections.readersNotTold', { system: t(KIND_KEYS[system]) })}</p>}
+      {KNOWLEDGE_KINDS_WITHOUT_READERS.includes(system) && <p data-connection-readers="">{isMeetingKind(system) ? t('web.settings.connections.meetings.readers') : t('web.settings.connections.readersNotTold', { system: t(KIND_KEYS[system]) })}</p>}
       <p>{t(kind === 'relay' ? 'web.settings.connections.relay.guideHelp' : 'web.settings.connections.guideHelp')}</p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <a href={path} target="_blank" rel="noopener" className="inline-flex min-h-6 items-center gap-1.5 font-medium text-accent underline underline-offset-4" data-connection-guide="">
@@ -687,15 +687,32 @@ export function TeamsAppParts({ origin, clientId, again = false }: { origin: str
   )
 }
 
+/** Where the company's IT has Teams, Zoom or Google send people back to after they signed in there. */
+export function MeetingsRedirect({ origin }: { origin: string }) {
+  const { t } = useTranslation()
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col items-start gap-2 text-label-sm" data-meetings-redirect="">
+      <h3 id={id} className="font-semibold">{t('web.settings.connections.meetings.app')}</h3>
+      <p className="text-secondary">{t('web.settings.connections.meetings.appHelp')}</p>
+      <div className="w-full min-w-0">
+        <ToldValues>
+          <ToldValue name="redirect" label={t('web.settings.connections.mcp.redirect')} value={`${origin}${SYSTEM_CALLBACK_PATH}`} copy />
+        </ToldValues>
+      </div>
+    </section>
+  )
+}
+
 // ── the form ─────────────────────────────────────────────────────────────────
 
 /** The form's state, as `useCheckedForm` gives it. */
 export type FormFieldsProps = FieldsOf<ConnectionForm, ConnectionField>
 
-/** `relays`: whether a relay can be connected (SRC-10), `chats`: whether threads can be saved from a chat (SRC-13), `systems`: whether another system can be asked over MCP; false while that is switched off. */
-export function KindChoice({ kind, busy, relays, chats, systems, onPick }: { kind: KnowledgeConnectionKind; busy: boolean; relays: boolean; chats: boolean; systems: boolean; onPick(kind: KnowledgeConnectionKind): void }) {
+/** `relays`: whether a relay can be connected (SRC-10), `chats`: whether threads can be saved from a chat (SRC-13), `systems`: whether another system can be asked over MCP, `meetings`: whether meetings can arrive (KNW-6); false while that is switched off. */
+export function KindChoice({ kind, busy, relays, chats, systems, meetings, onPick }: { kind: KnowledgeConnectionKind; busy: boolean; relays: boolean; chats: boolean; systems: boolean; meetings: boolean; onPick(kind: KnowledgeConnectionKind): void }) {
   const { t } = useTranslation()
-  return <Choice legend={t('web.settings.connections.form.kind')} name="kind" value={kind} busy={busy} onPick={onPick} options={KNOWLEDGE_CONNECTION_KINDS.filter(value => (value !== 'relay' || relays) && (!isChatKind(value) || chats) && (value !== 'mcp' || systems)).map(value => ({ value, label: t(KIND_KEYS[value]) }))} />
+  return <Choice legend={t('web.settings.connections.form.kind')} name="kind" value={kind} busy={busy} onPick={onPick} options={KNOWLEDGE_CONNECTION_KINDS.filter(value => (value !== 'relay' || relays) && (!isChatKind(value) || chats) && (value !== 'mcp' || systems) && (!isMeetingKind(value) || meetings)).map(value => ({ value, label: t(KIND_KEYS[value]) }))} />
 }
 
 export function NameField(props: FormFieldsProps) {
@@ -704,7 +721,7 @@ export function NameField(props: FormFieldsProps) {
   return field('name', t('web.settings.connections.form.name'), { hint: t(props.form.kind === 'mcp' ? 'web.settings.connections.mcp.nameHint' : isTrackerKind(props.form.kind) ? 'web.settings.connections.form.nameHintTickets' : 'web.settings.connections.form.nameHint'), maxLength: KNOWLEDGE_CONNECTION_LIMITS.nameChars })
 }
 
-/** Where the system is, and for SharePoint and Teams the app in it; nothing for Google Drive, Notion, Figma and Slack, which have one address, and for a relay, which knows its own. In Azure DevOps the app is one of the ways to sign in, so it stands with them (`CredentialFields`). */
+/** Where the system is, and for SharePoint and Teams the app in it; nothing for Google Drive, Notion, Figma and Slack, which have one address, and for a relay, which knows its own; for the meetings of Teams the tenant. In Azure DevOps the app is one of the ways to sign in, so it stands with them (`CredentialFields`). */
 export function AddressFields(props: FormFieldsProps) {
   const { t } = useTranslation()
   const field = useLine(props)
@@ -718,17 +735,47 @@ export function AddressFields(props: FormFieldsProps) {
       maxLength: KNOWLEDGE_CONNECTION_LIMITS.addressChars,
     })
   }
+  if (props.form.kind === 'teams_meetings') return <TenantField {...props} />
   return props.form.kind === 'sharepoint' || props.form.kind === 'teams' ? <AppFields {...props} /> : null
+}
+
+function TenantField(props: FormFieldsProps) {
+  const { t } = useTranslation()
+  const field = useLine(props)
+  return field('tenant', t('web.settings.connections.form.tenant'), { hint: t('web.settings.connections.form.tenantHint'), mono: true })
 }
 
 /** The tenant of an app of Microsoft Entra ID, and its id there. */
 function AppFields(props: FormFieldsProps) {
+  return (
+    <>
+      <TenantField {...props} />
+      <ClientIdField {...props} />
+    </>
+  )
+}
+
+/** What the client that people sign in with is called where it was made. */
+export const MEETINGS_LABELS: Readonly<Record<MeetingConnectionKind, { clientId: string; secret: string }>> = {
+  teams_meetings: { clientId: 'web.settings.connections.form.clientId', secret: 'web.settings.connections.form.secret' },
+  zoom_meetings: { clientId: 'web.settings.connections.meetings.clientId', secret: 'web.settings.connections.meetings.clientSecret' },
+  google_meet: { clientId: 'web.settings.connections.meetings.clientId', secret: 'web.settings.connections.meetings.clientSecret' },
+}
+/** The same with where IT finds it, for the form. */
+const MEETINGS_HINTS: Readonly<Record<MeetingConnectionKind, { clientId: string; secret: string }>> = {
+  teams_meetings: { clientId: 'web.settings.connections.form.clientIdHint', secret: 'web.settings.connections.form.secretHint' },
+  zoom_meetings: { clientId: 'web.settings.connections.meetings.zoomIdHint', secret: 'web.settings.connections.meetings.zoomSecretHint' },
+  google_meet: { clientId: 'web.settings.connections.meetings.googleIdHint', secret: 'web.settings.connections.meetings.googleSecretHint' },
+}
+
+/** The client that people sign in with where their meetings are: the company's IT made it. */
+function MeetingsClient({ kind, ...props }: FormFieldsProps & { kind: MeetingConnectionKind }) {
   const { t } = useTranslation()
   const field = useLine(props)
   return (
     <>
-      {field('tenant', t('web.settings.connections.form.tenant'), { hint: t('web.settings.connections.form.tenantHint'), mono: true })}
-      <ClientIdField {...props} />
+      {field('clientId', t(MEETINGS_LABELS[kind].clientId), { mono: true, maxLength: 500, hint: t(MEETINGS_HINTS[kind].clientId) })}
+      {field('secret', t(MEETINGS_LABELS[kind].secret), { type: 'password', mono: true, hint: t(MEETINGS_HINTS[kind].secret) })}
     </>
   )
 }
@@ -843,7 +890,8 @@ export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; 
         />
       )}
       {form.kind === 'azure_devops' && isApp(form) && (keeps === undefined ? <AppFields {...props} /> : <ClientIdField {...props} />)}
-      {way === 'people' && <RegisteredClient {...props} origin={props.origin ?? ''} />}
+      {isMeetingKind(form.kind) && <MeetingsClient {...props} kind={form.kind} />}
+      {isMcp && way === 'people' && <RegisteredClient {...props} origin={props.origin ?? ''} />}
       {way === 'key' && <KeyFileField {...props} />}
       {way === 'token' && field('token', t('web.settings.connections.form.token'), { type: 'password', mono: true, hint: props.tokenHint ?? t(tokenHint(form.kind)) })}
       {form.kind === 'slack' && field('signingSecret', t('web.settings.connections.slack.signingSecret'), { type: 'password', mono: true, hint: t('web.settings.connections.slack.signingSecretHint') })}
@@ -857,7 +905,7 @@ export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; 
           <TextArea {...props} field="privateKey" rows={4} label={t('web.settings.connections.form.privateKey')} hint={t('web.settings.connections.form.privateKeyHint')} />
         </>
       )}
-      {way !== 'certificate' && way !== 'open' && way !== 'people' && field('ends', t('web.settings.connections.form.ends'), { type: 'date', hint: props.endsHint ?? t(endsHint(form.kind)), min: firstExpiryDay(new Date()) })}
+      {way !== 'certificate' && way !== 'open' && (way !== 'people' || isMeetingKind(form.kind)) && field('ends', t('web.settings.connections.form.ends'), { type: 'date', hint: props.endsHint ?? t(endsHint(form.kind)), min: firstExpiryDay(new Date()) })}
     </>
   )
 }

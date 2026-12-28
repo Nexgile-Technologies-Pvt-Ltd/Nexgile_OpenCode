@@ -3,7 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import type { NoteCode, Unreadable } from '@nexgile/agent-runtime/documents'
 import { textsOf } from '../../i18n/all.ts'
 import type { FileProblem } from '../sending.ts'
-import { aboutFileOfCase, holdsText, iconOf, limitsText, noticedTexts, problemOfCode, problemOfFile, recognisedText, standingOf, whyText } from '../words.ts'
+import { aboutFileOfCase, holdsText, noticedTexts, standingOf, whyText } from '../holds.ts'
+import { problemOfCode } from '../sending.ts'
+import { limitsText, problemOfFile } from '../sending-words.ts'
+import { iconOf, recognisedText } from '../words.ts'
 
 const MB = 1024 * 1024
 const EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'

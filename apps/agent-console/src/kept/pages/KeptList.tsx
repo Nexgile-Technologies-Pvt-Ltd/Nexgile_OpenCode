@@ -40,7 +40,7 @@ export function KeptList({ area }: { area: AreaOfMe }) {
   options.sort((a, b) => a.words.localeCompare(b.words, language))
   return (
     <Page title={t('memory.title')}>
-      <MemoryTabs area={area} isOfWorkflows />
+      <MemoryTabs area={area} shown="values" />
       <p className="mb-4 max-w-prose text-secondary">{t('keeps.explained')}</p>
       <ListForm values={{ search, workflow }} from={after} found={data ? { count: data.values.length, hasMore: data.next !== null, nothing } : null} send={t('runs.list.find')} onSend={go} className="max-w-4xl">
         <ListField label={t('keeps.search')} className="min-w-0 flex-1 basis-64">

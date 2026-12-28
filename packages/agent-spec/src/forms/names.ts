@@ -6,11 +6,13 @@ const TOOLS: PartName[] = ['reads', 'actions', 'rules']
 
 /** By the kind of the file, and the path with "*" for every place of a list and every free name. */
 const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
-  ['agents', /^model$/, ['models']],
+  ['agents', /^(?:memory\.propose\.)?model$/, ['models']],
   ['agents', /^(?:team\.)?tools\.\*$/, TOOLS],
+  ['agents', /^chat\.history\.model$/, ['models']],
   ['agents', /^knows\.\*$/, ['objects', 'rules']],
   ['agents', /^skills\.\*$/, ['skills']],
   ['agents', /^prompts\.\*\.read$/, ['reads']],
+  ['agents', /^write_files\.templates\.\*\.template$/, ['templates']],
   ['agents', /^team\.helpers\.\*\.agent$/, ['agents']],
   ['agents', /^team\.helpers\.\*\.hands_over\.\*$/, ['objects']],
   ['workflows', /steps\.\*\.agent$/, ['agents']],
@@ -20,14 +22,18 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['workflows', /steps\.\*\.workflow$/, ['workflows']],
   // which of the two, the field "language" beside it says
   ['workflows', /steps\.\*\.script$/, ['python', 'javascript']],
+  ['workflows', /steps\.\*\.template$/, ['templates']],
   ['workflows', /steps\.\*\.connection$/, ['connections']],
+  ['workflows', /steps\.\*\.model$/, ['models']],
+  ['workflows', /steps\.\*\.score\.judges\.\*$/, ['judges']],
+  ['workflows', /steps\.\*\.score\.rule$/, ['rules']],
   ['workflows', /^triggers\.\*\.connection$/, ['connections']],
   ['links', /^(?:from|to)\.object$/, ['objects']],
   ['facts', /^things\.[^.]+\.kind$/, ['objects']],
   ['facts', /^facts\.\*\.link$/, ['links']],
   ['objects', /^questions\.connection$/, ['connections']],
   ['numbers', /^object$/, ['objects']],
-  ['reads', /^object$/, ['objects']],
+  ['reads', /^(?:object|call\.question\.\*)$/, ['objects']],
   ['reads', /^connection$/, ['connections']],
   ['actions', /^object$/, ['objects']],
   ['actions', /^connection$/, ['connections']],
@@ -38,6 +44,7 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['tests', /^workflow$/, ['workflows']],
   ['tests', /^(?:memory\.\*\.)?agent$/, ['agents']],
   ['tests', /^(?:expect\.)?kept\.\*\.workflow$/, ['workflows']],
+  ['tests', /^talk\.\*\.answer\.sources\.\*$/, ['reads']],
   ['tests', /^rule$/, ['rules']],
   ['tests', /^action$/, ['actions']],
   ['tests', /^faults\.\*\.connection$/, ['connections']],
@@ -51,6 +58,9 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['tests', /^expect\.judges\.\*\.check\.(?:tool|tools\.\*)$/, TOOLS],
   ['judges', /^model$/, ['models']],
   ['judges', /^check\.(?:tool|tools\.\*)$/, TOOLS],
+  ['wishes', /^with\.agent$/, ['agents']],
+  ['wishes', /^with\.workflow$/, ['workflows']],
+  ['wishes', /^must_not\.do\.\*$/, ['actions']],
   ['notes', /^at\.workflow$/, ['workflows']],
 ]
 /** These name it with its kind before it: `read:get-invoice`. */
@@ -62,5 +72,5 @@ const patternOf = (part: PartName, path: StepPath) => path.map((name, index) => 
 export function namedAt(part: PartName, path: StepPath): { part: PartName; before: string }[] {
   const where = patternOf(part, path)
   const found = NAMES.find(([of, pattern]) => of === part && pattern.test(where))
-  return (found?.[2] ?? []).map((named) => ({ part: named, before: part === 'agents' && /(?:tools|knows)\.\*$/.test(where) ? `${WITH_KIND[named]}:` : '' }))
+  return (found?.[2] ?? []).map((named) => ({ part: named, before: (part === 'agents' && /(?:tools|knows)\.\*$/.test(where)) || where === 'talk.*.answer.sources.*' ? `${WITH_KIND[named]}:` : '' }))
 }

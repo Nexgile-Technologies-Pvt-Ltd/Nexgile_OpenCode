@@ -7,7 +7,8 @@ ready, and add it to the teams you choose. It takes about 30 minutes. You do not
 The bot and the app belong to you. You choose the teams they are in, and you can take them away at any time.
 
 **Before you agree:** the app reads nothing by itself. A person chooses **Save to Specs** in the menu of a message in a channel, and
-picks a project. Only the thread of this message is read then, and only in a team that has the app. Chats and meetings are never read.
+picks a project. Only the thread of this message is read then, and only in a team that has the app. This app never reads chats and meetings. For the
+transcripts of meetings that people choose there is another app, with a guide of its own, **Connect the meetings of Microsoft Teams**.
 
 ## What the app may do
 

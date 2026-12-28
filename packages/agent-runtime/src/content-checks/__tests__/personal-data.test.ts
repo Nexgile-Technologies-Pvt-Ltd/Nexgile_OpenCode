@@ -187,8 +187,8 @@ describe('in the checks', () => {
 
   test('the id of a case and the name of a request that show a person', async () => {
     const hides = hidesInNames(() => parseContentPolicy({ places: { input: HIDDEN }, readable: ['Clara Schwarz'] }), finder)
-    expect(await Promise.all(['order-4711', 'Petra Ziegenhals', 'Reisepass C01X00T47', 'Clara Schwarz'].map((name) => hides('a', name)))).toEqual([false, true, true, false])
-    expect(await hidesInNames(() => parseContentPolicy({}))('a', 'Petra Ziegenhals')).toBe(false)
+    expect(await Promise.all(['order-4711', 'Petra Ziegenhals', 'Reisepass C01X00T47', 'Clara Schwarz'].map((name) => hides('a', name, null)))).toEqual([false, true, true, false])
+    expect(await hidesInNames(() => parseContentPolicy({}))('a', 'Petra Ziegenhals', null)).toBe(false)
   })
 
   test('nothing of 1,000 texts that a person would look for is left, and each text comes back as it was', async () => {

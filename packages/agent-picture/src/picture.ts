@@ -47,6 +47,8 @@ export interface PictureStep {
 export interface StepMarks {
   /** Stands on the card and in the list, and the search finds it. */
   wordOf(step: PictureStep): string | null
+  /** Stands in place of the sentence about what the step does, which is `what`: what it came to in the newest try (FLW-6). Null: the sentence stays. */
+  cameTo?(step: PictureStep, what: string): ReactNode
   /** More about it, with everything else about the step. */
   about(step: PictureStep): ReactNode
 }

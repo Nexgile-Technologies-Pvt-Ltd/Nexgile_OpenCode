@@ -3,7 +3,8 @@
  * and saves it is `WorkItemContent`; the unit tests render this with `react-dom/server`.
  *
  * - The main part: title, purpose, **Done when**, "Not part of this", the run, the sub-tasks, **Talk**, and under it the folded sections,
- *   each with its number and only while something is in it. What is kept on purpose in the code stands open: the builder must see it.
+ *   each with its number and only while something is in it. What is kept on purpose in the code stands open, and so does an assumption that
+ *   turned out wrong: the builder must see it.
  * - At the right: the fields that have a value (`ItemFields`), what the item rests on (`ItemRestsOn`), its code (`ItemCode`). Where the item has
  *   less than 640 pixels, the fields are one line of chips under the title, and the rest follows the run (`item-screen.css`).
  * - In the page itself the order is the one in which it is read aloud: title, purpose, criteria, run, fields, talk.
@@ -402,7 +403,7 @@ export function ItemScreen(props: ItemScreenProps) {
                 </ItemFold>
               )}
               {(item.assumptions?.length ?? 0) > 0 && (
-                <ItemFold name="assumptions" title={t('specs.workItems.fold.assumptions')} count={item.assumptions!.length}>
+                <ItemFold name="assumptions" isOpen={item.assumptions!.some((one) => one.state === 'wrong')} title={t('specs.workItems.fold.assumptions')} count={item.assumptions!.length}>
                   <div data-item-assumptions={item.assumptions!.length}><AssumptionList orgSlug={orgSlug} projectKey={project.key} assumptions={item.assumptions!} /></div>
                 </ItemFold>
               )}
@@ -420,16 +421,30 @@ function Talk({ comments, person, now, locale, canComment, saving, onComment }: 
   const { t } = useTranslation()
   const id = useId()
   const [comment, setComment] = useKept('comment', '')
+  const list = useRef<HTMLOListElement>(null)
+  /** Only its own comment stops the button: another change that is on its way takes neither the button nor the next Tab from the person. */
+  const [isSending, setSending] = useState(false)
+  useEffect(() => {
+    if (!saving) setSending(false)
+  }, [saving])
+  /** How many comments there were when this person sent one that is not in the list yet. */
+  const sentAfter = useRef<number | null>(null)
+  // The button goes with the text that was sent, and the focus with the button: it goes on to the new comment
+  useEffect(() => {
+    if (sentAfter.current === null || comments.length <= sentAfter.current) return
+    sentAfter.current = null
+    if (isFocusLost()) (list.current?.lastElementChild as HTMLElement | null)?.focus()
+  }, [comments.length])
   if (comments.length === 0 && !canComment) return null
   return (
     <section aria-labelledby={`${id}-h`} className="flex min-w-0 flex-col gap-2.5" data-item-discussion="">
       <SectionHeading id={`${id}-h`}>{t('specs.workItems.fields.talk')}</SectionHeading>
-      <ol className="flex min-w-0 flex-col gap-3 empty:hidden">
+      <ol ref={list} className="flex min-w-0 flex-col gap-3 empty:hidden">
         {comments.map((one) => {
           const name = one.authorName ?? (one.authorUserId ? person(one.authorUserId) : null) ?? t('specs.workItems.formerMember')
           const source = sourceWords(one)
           return (
-            <li key={one.id} className="flex min-w-0 items-start gap-2.5" data-item-comment={one.id}>
+            <li key={one.id} tabIndex={-1} className="flex min-w-0 items-start gap-2.5" data-item-comment={one.id}>
               <span aria-hidden="true" className="item-face">{initialsOf(name)}</span>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <p className="flex flex-wrap items-baseline gap-x-1.5 text-label-sm text-secondary">
@@ -448,14 +463,16 @@ function Talk({ comments, person, now, locale, canComment, saving, onComment }: 
           className="flex min-w-0 flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            if (saving || !comment.trim()) return
+            if (isSending || !comment.trim()) return
+            setSending(true)
+            sentAfter.current = comments.length
             onComment(comment.trim(), () => setComment(emptied(comment)))
           }}
         >
           <label htmlFor={`${id}-comment`} className="sr-only">{t('specs.workItems.page.addComment')}</label>
           <textarea id={`${id}-comment`} rows={1} className={`${SPECS_AREA} field-sizing-content max-h-80 resize-none`} value={comment} placeholder={t('specs.workItems.fields.comment')} onChange={(event) => setComment(event.target.value)} data-item-comment-input="" />
           <PersonalDataHint text={comment} onHide={setComment} />
-          {comment.trim() !== '' && <div><PrimaryButton type="submit" className="h-8 !px-3 text-label-sm" disabled={saving}>{t('specs.workItems.page.postComment')}</PrimaryButton></div>}
+          {comment.trim() !== '' && <div><PrimaryButton type="submit" className="h-8 !px-3 text-label-sm" aria-disabled={isSending || undefined}>{t('specs.workItems.page.postComment')}</PrimaryButton></div>}
         </form>
       )}
     </section>

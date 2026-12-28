@@ -53,6 +53,73 @@ describe('the number of each criterion', () => {
     expect(shown(without)).toEqual([])
     expect([showsNumbers(without, numbersOf(without)), showsNumbers(without, [])]).toEqual([false, true])
   })
+  test('after every edit the same is drawn as from the start, and what stands apart from it is not drawn again', () => {
+    // a list of the same length each time (mulberry32)
+    let seed = 7
+    const random = (below: number) => {
+      seed = (seed + 0x6d2b79f5) | 0
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+      return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * below)
+    }
+    const drawnIn = (state: EditorState) => placeNumbersKey.getState(state)!.decorations.find().map((one) => [one.from, one.to, one.spec.placeAnchor as string, one.spec.placeNumber as string | undefined, (one as unknown as { type: { attrs?: { class?: string } } }).type.attrs?.class ?? '']).sort((a, b) => Number(a[0]) - Number(b[0]) || String(a[4]).localeCompare(String(b[4])))
+    const texts: [string, SpecDocumentKind][] = [
+      [`${REQUIREMENTS(A, B, A)}\n### Requirement 2: Empty\n\n**User Story:** As a buyer, I want it.\n\n#### Acceptance Criteria\n\n1. ${A}\n2. ${B}\n\n   - A line below.\n\n3. ${A}\n`, 'requirements'],
+      ['# Billing\n\n## Requirements\n\n- REQ-BIL-001: Refunds over 500 need approval.\n- No id yet.\n- REQ-BIL-002: A refund has a reason.\n\nREQ-BIL-003: A line of its own.\n\nREQ-BIL-002: Said twice.\n', 'feature'],
+    ]
+    for (const [markdown, kind] of texts) {
+      for (let round = 0; round < 60; round++) {
+        let { drawn: state } = opened(markdown, kind)
+        for (let step = 0; step < 6; step++) {
+          const { doc } = state
+          const from = 1 + random(doc.content.size - 2)
+          const to = Math.min(doc.content.size - 1, from + random(random(3) === 0 ? 120 : 4))
+          const what = random(5)
+          let { tr } = state
+          try {
+            if (what === 0) tr = tr.insertText('words', from)
+            else if (what === 1) tr = tr.delete(from, to)
+            else if (what === 2) tr = tr.split(from, 1 + random(2))
+            else if (what === 3) tr = tr.replaceWith(from, to, doc.slice(random(from), from).content).insertText('!', 1)
+            else tr = tr.replace(from, to, doc.slice(from, Math.min(doc.content.size, to + random(60))))
+          } catch {
+            // an edit that this text does not take
+            continue
+          }
+          state = state.apply(tr)
+          const { numbers, label, open } = placeNumbersKey.getState(state)!
+          const anew = state.apply(setPlaceNumbers(state.tr, { numbers, label, open }))
+          expect([round, step, what, drawnIn(state)]).toEqual([round, step, what, drawnIn(anew)])
+        }
+      }
+    }
+  })
+  test('a key in one of five hundred criteria draws only this one again; an edit of many steps draws all', () => {
+    const { drawn } = opened(REQUIREMENTS(...Array.from({ length: 500 }, (_, i) => (i % 2 ? A : B))))
+    let asked = 0
+    const label = (place: string) => (asked++, `Connections of ${place}`)
+    const { numbers, open } = placeNumbersKey.getState(drawn)!
+    const counted = drawn.apply(setPlaceNumbers(drawn.tr, { numbers, open, label }))
+    expect([numbers.length, asked]).toEqual([500, 500])
+    const typesAt = (state: EditorState, pos: number) => placeNumbersKey.getState(state)!.decorations.find(pos, pos + 1).map((one) => (one as unknown as { type: object }).type)
+
+    asked = 0
+    const typed = counted.apply(counted.tr.insertText('x', numbers[250]!.pos + 10))
+    expect(asked).toBe(1)
+    // the same objects elsewhere, before and behind it: the editor sees at once that nothing has changed there
+    for (const [before, after] of [[numbers[5]!.pos, numbers[5]!.pos], [numbers[400]!.pos, numbers[400]!.pos + 1]] as const) {
+      const [was, is] = [typesAt(counted, before), typesAt(typed, after)]
+      expect(is.length).toBeGreaterThan(1)
+      expect(is.every((type, i) => type === was[i])).toBe(true)
+    }
+
+    asked = 0
+    const many = typed.tr
+    for (const { pos } of placeNumbersKey.getState(typed)!.numbers.slice(0, 60)) many.insertText('x', many.mapping.map(pos) + 10)
+    const after = typed.apply(many)
+    expect(asked).toBe(500)
+    expect(shown(after).length).toBe(500)
+  })
   test('texts that have requirements', () => {
     expect((['requirements', 'bugfix', 'feature', 'design', 'tasks', 'knowledge', 'product'] as const).filter(hasPlaceNumbers)).toEqual(['requirements', 'bugfix', 'feature'])
   })

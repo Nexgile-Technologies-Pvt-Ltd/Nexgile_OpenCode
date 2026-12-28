@@ -17,15 +17,16 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AGENT_WORKSPACE_REPOSITORIES, DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, SpecRepositoryRoot, steeringInSpecs, type AgentReads, type Repository, type SpecProjectDetail, type SpecProjectRepository } from '@nexgile/platform-client'
+import { AGENT_WORKSPACE_REPOSITORIES, DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, roleAllows, SpecRepositoryRoot, steeringInSpecs, type AgentReads, type Repository, type SpecProjectDetail, type SpecProjectRepository } from '@nexgile/platform-client'
 import { FolderGit2 } from 'lucide-react'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useShellSearch } from '../../shell/router'
 import { relayProblem } from '../../shell/relay-state'
 import { placeOf, repositoryChoices } from '../../shell/repository-choices'
 import { formatList } from '../../format'
@@ -39,11 +40,12 @@ import { useCodeReads } from '../code/use-code-reads'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { useStaysInSight } from '../hooks/useStaysInSight'
-import { orgGitSettingsPath } from '../paths'
+import { isForOldSystem, oldSystemPath, orgGitSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { NewRepository } from '../new-repository/NewRepository'
 import { CodeOwnersSetting } from '../code-owners/CodeOwnersSetting'
+import { NewChecksOffer } from '../differences/ChecksOffer'
 import { CodeAreasSetting } from './CodeAreas'
 import { CodeFolders } from './CodeFolders'
 import { CodePagesSetting } from './CodePages'
@@ -51,6 +53,7 @@ import { RepositoryFolders } from './ConnectedRepositories'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
 import { ProjectEmpty } from './ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
+import { SPECS_LINK_WRAP } from './specs-styles'
 
 /** 100 a page. */
 export const REPOSITORY_PAGES_MAX = 10
@@ -258,6 +261,8 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const withCodePage = useMemo(() => connected.items.filter(r => r.provider !== 'import' || isUploadedCode(r)), [connected.items])
   const connectedIds = useMemo(() => new Set(connected.items.map(r => r.gitRepositoryId)), [connected.items])
   const noInstallation = choices.status === 'ready' && choices.installations === 0
+  // who came from "What the old system does" for its code finds the way back beside what was connected
+  const goOn = isForOldSystem(useShellSearch()) && <ShellLink href={oldSystemPath(org.slug, project.key)} className={`w-fit ${SPECS_LINK_WRAP}`} data-old-system-go-on="">{t('specs.oldSystem.first.goOn')}</ShellLink>
 
   return (
     <div ref={pageRef} className="flex min-w-0 flex-col gap-5" data-repositories-settings="">
@@ -270,10 +275,17 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           <h3 className="text-label-lg font-semibold">{t('specs.project.repositories.emptyTitle')}</h3>
           {noInstallation
             ? (
-                <p className="text-label-sm text-foreground/70">
-                  {t('specs.project.repositories.noInstallation')}{' '}
-                  <ShellLink href={orgGitSettingsPath(org.slug)} className="font-medium text-accent underline underline-offset-4" data-git-settings-link="">{t('specs.project.repositories.gitSettings')}</ShellLink>
-                </p>
+                <>
+                  <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.noInstallation')}</p>
+                  {roleAllows(org.role, 'git.installation.manage')
+                    ? <ShellLink href={orgGitSettingsPath(org.slug)} className={PRIMARY_BUTTON_CLASS} data-git-settings-link="">{t('specs.project.repositories.connectGit')}</ShellLink>
+                    : (
+                        <p className="text-label-sm text-foreground/70">
+                          {t('specs.project.repositories.connectGitWho')}{' '}
+                          <ShellLink href={orgGitSettingsPath(org.slug)} className="font-medium text-accent underline underline-offset-4" data-git-settings-link="">{t('specs.project.repositories.gitSettings')}</ShellLink>
+                        </p>
+                      )}
+                </>
               )
             : <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.emptyConnect')}</p>}
         </ProjectEmpty>
@@ -319,9 +331,11 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
       {connectedName && (
         // the sections of a connected repository come in above it, one after the other
         <div ref={connectedRef}>
-          <Notice tone="info">{t('specs.project.repositories.connected', { name: connectedName })}</Notice>
+          <Notice tone="info">{t('specs.project.repositories.connected', { name: connectedName })} {goOn}</Notice>
         </div>
       )}
+      {/* DFT-6: whether somebody should be told when it and the documents say different things */}
+      <NewChecksOffer client={client} org={org} project={project} at="repositories" level={3} of={connected.items.map(r => r.id).join(' ')} />
       {/* SCP-9: a new repository, made from one of the organisation's templates */}
       {choices.status === 'ready' && !noInstallation && (
         <NewRepository
@@ -335,6 +349,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
         />
       )}
       <UploadedCode orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} onChanged={() => void connectedList.refresh()} />
+      {connected.items.some(isUploadedCode) && goOn}
       <DatabaseImports orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} onChanged={() => void connectedList.refresh()} />
       {disconnecting && (
         <ConfirmDialog
@@ -453,7 +468,12 @@ export function RepositoryPicker({ org, project, client, repositories, connected
   }
 
   if (offered.length === 0 && !truncated) {
-    return <p className="text-label-sm text-foreground/70" data-no-repositories-left="">{repositories.length === 0 ? t('specs.project.repositories.noneInOrg') : t('specs.project.repositories.allConnected')}</p>
+    return (
+      <div className="flex flex-col gap-1.5">
+        <p className="text-label-sm text-foreground/70" data-no-repositories-left="">{repositories.length === 0 ? t('specs.project.repositories.noneInOrg') : t('specs.project.repositories.allConnected')}</p>
+        <NotInTheList org={org} />
+      </div>
+    )
   }
   return (
     <form noValidate onSubmit={event => void submit(event)} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-4`} aria-labelledby={`${id}-title`} data-connect-repository="">
@@ -500,6 +520,7 @@ export function RepositoryPicker({ org, project, client, repositories, connected
         </select>
         {touched && !chosen && <p id={`${id}-repository-error`} className="text-label-sm text-destructive">{t('specs.project.repositories.chooseRequired')}</p>}
         {sharedWith.length > 0 && <p id={`${id}-shared`} className="text-label-sm text-foreground/70" data-shared-note="">{t('specs.project.repositories.sharedNote', { projects: sharedWith.join(', ') })}</p>}
+        <NotInTheList org={org} />
       </div>
       <div className="grid gap-4 @lg:grid-cols-2">
         <RootField id={`${id}-specs`} label={t('specs.project.repositories.specsFolder')} hint={t('specs.project.repositories.specsFolderHint')} value={specsRoot} onChange={setSpecsRoot} fault={specsFault} disabled={busy} />
@@ -512,6 +533,17 @@ export function RepositoryPicker({ org, project, client, repositories, connected
         </PrimaryButton>
       </div>
     </form>
+  )
+}
+
+/** Where a repository comes from that this list does not have, and who can bring it. */
+function NotInTheList({ org }: { org: CurrentOrg }) {
+  const { t } = useTranslation()
+  return (
+    <p className="text-label-sm text-foreground/70" data-repository-missing="">
+      {t(roleAllows(org.role, 'git.installation.manage') ? 'specs.project.repositories.missing' : 'specs.project.repositories.missingWho')}{' '}
+      <ShellLink href={orgGitSettingsPath(org.slug)} className="font-medium text-accent underline underline-offset-4">{t('specs.project.repositories.gitSettings')}</ShellLink>
+    </p>
   )
 }
 

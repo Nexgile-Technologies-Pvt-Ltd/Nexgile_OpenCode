@@ -22,6 +22,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useSpecApprovals } from '../approvals/store'
 import { useDocumentAlerts } from '../editor/DocumentAlerts'
 import type { SpecDocumentContext } from '../editor/registries'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { statusLine } from './AgentJobPanel'
 import { useDraftedInChat } from './chat/AgentWorks'
@@ -79,8 +80,10 @@ export function notWritten(approvals: Pick<SpecApprovals, 'phases' | 'nextToWrit
   return phase?.state === 'current' && phase.starter === true && phase.pendingSuggestions === 0
 }
 
-export function DocumentAgentBar({ ctx, client, onDraft, onShowJob }: { ctx: SpecDocumentContext; client: SpecsClient; onDraft(): void; onShowJob(): void }) {
+/** `onAsk`: the card's own way to a draft, in the chat that stands below it. */
+export function DocumentAgentBar({ ctx, client, onDraft, onAsk, onShowJob }: { ctx: SpecDocumentContext; client: SpecsClient; onDraft(): void; onAsk(): void; onShowJob(): void }) {
   const { t } = useTranslation()
+  const documentName = useDocumentNames()
   const { orgId, projectId, documentId, editor } = ctx
   const { state: approvals, reload } = useSpecApprovals(client, orgId, ctx.specId)
   const store = useMemo(() => agentJobStoreFor(client, { orgId, projectId, documentId }), [client, documentId, orgId, projectId])
@@ -107,12 +110,12 @@ export function DocumentAgentBar({ ctx, client, onDraft, onShowJob }: { ctx: Spe
   }, [typed, starter, reload])
 
   const active = isActive(job ?? null)
-  const file = Object.hasOwn(SPEC_DOC_FILE_NAMES, ctx.kind) ? SPEC_DOC_FILE_NAMES[ctx.kind as SpecDocKind] : null
+  const file = Object.hasOwn(SPEC_DOC_FILE_NAMES, ctx.kind) ? documentName(ctx.kind as SpecDocKind) : null
   const drafted = useDraftedInChat(ctx)
   const emptyFile = starter && !typed && !composing && !drafted ? file : null
   const areCards = useDocumentAlerts('agent', active || emptyFile === null ? [] : [job?.textWaits === true
     ? { id: 'draft-waits', weight: 50, kind: 'question', title: t('specs.frame.alert.draftWaits.title'), text: t('specs.agent.bar.waits', { file: emptyFile }), main: { label: t('specs.agent.bar.showDraft'), onPress: onShowJob } }
-    : { id: 'start-draft', weight: 30, kind: 'info', title: t('specs.frame.alert.empty.title'), text: t('specs.agent.bar.empty', { file: emptyFile }), main: { label: t('specs.agent.actions.draft'), onPress: onDraft } }])
+    : { id: 'start-draft', weight: 30, kind: 'info', title: t('specs.frame.alert.empty.title'), text: t('specs.frame.alert.empty.text'), main: { label: t('specs.agent.actions.draft'), onPress: onAsk } }])
   if (areCards) return null
   return (
     <DocumentAgentBarView

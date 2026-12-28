@@ -11,11 +11,12 @@ import type { AroundCalls } from '@nexgile/agent-runtime/gateway'
 import { settingsAt } from '@nexgile/agent-runtime/connectors'
 import type { FollowTimes } from '@nexgile/agent-runtime/connectors/a2a'
 import { type Bench, CannotTest, givenKept, type GivenFiles, type Judge, type JudgingPrices, modelJudge, RECORDED_AS, recordedConnections, RecordedSystems, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
-import { connectionsIn, pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
+import { connectionsIn, modelsOfLevels, pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
 import type { Functions } from '@nexgile/agent-runtime/interpreter'
 import { InboxClockwork, OPERATOR_ROLE } from '@nexgile/agent-runtime/people'
 import { giveRole, putApprovedPage, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
+import type { LevelsPart } from '@nexgile/agent-spec/test-report'
 import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, TestDocumentsSchema } from '@nexgile/agent-spec/schema'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import { enginePart } from '../engine-part.ts'
@@ -39,6 +40,8 @@ export interface ProgramBenchOptions extends Pick<ProgramOptions, 'log' | 'env' 
   rooms?: number
   /** Where the action workers for the tests come to. Several benches can have the same. Without it, no test can call a function of one. */
   workers?: TestWorkers | null
+  /** Around every model that this program asks, such as the limit of money of a round (QUA-4). */
+  around?(client: ModelClient): ModelClient
 }
 
 const ROOMS = 100
@@ -97,6 +100,14 @@ const isNamed = (pkg: AgentPackage, name: string): boolean => Object.hasOwn(pkg.
 /** Whether it has an action of a connection. */
 const actsIn = (pkg: AgentPackage) => (name: string): boolean => Object.values(pkg.actions).some(({ connection }) => connection === name)
 
+/** With whom the person of a test talks, and as whom: one who has a role with which people may. */
+function talkOf(pkg: AgentPackage, { agent, person }: PackageTest): { agent: string; person: string; roles: string[] } {
+  const chat = Object.hasOwn(pkg.agents, agent!) ? pkg.agents[agent!]!.chat : undefined
+  if (!chat) throw new CannotTest('bad_test', `Nobody can talk with the agent "${agent}": it has no "chat".`)
+  const roles = (person?.roles ?? chat.open_to.slice(0, 1)).map((one) => one.slice('role:'.length))
+  return { agent: agent!, person: person?.account ?? peopleWith(roles[0]!)[0]!, roles }
+}
+
 /** What the test says that agents remember, as runs before it would have left it. */
 const memoryOf = (pkg: AgentPackage, { memory = [] }: PackageTest) =>
   memory.map(({ agent, about, text }) => {
@@ -138,8 +149,16 @@ async function assertDatabaseForTests({ database: { ownerUrl } }: Settings): Pro
 }
 
 export class ProgramBench implements Bench {
+  /** The models of the area, for whoever judges or plays beside the agents. A request names no area. */
+  readonly asked: Pick<ModelClient, 'call'> = {
+    call: async (request, signal, watch) => {
+      if (!this.running) await this.inTurn(async () => this.running ?? (await this.begin(null)))
+      const { program, judgeArea } = this.running!
+      return await program.runtime.models.call({ ...request, areaId: judgeArea }, signal, watch)
+    },
+  }
   /** The model of the role `judge`, in the program that has the test. */
-  readonly judge: Judge = modelJudge({ call: (request, signal) => this.running!.program.runtime.models.call(request, signal) }, () => this.running!.judgeArea, (role) => this.settings.models.areas[this.area.id]?.[role]?.model ?? null)
+  readonly judge: Judge = modelJudge(this.asked, () => '', (role) => this.modelOf(role))
   private readonly area: AreaSettings
   /** What a test may reach. The others are not even known in its area. */
   private readonly connections: ConnectionSettings[]
@@ -154,7 +173,7 @@ export class ProgramBench implements Bench {
   private readonly recorded = new Map<string, RecordedSystems>()
   /** The areas whose tests are over. */
   private readonly over = new Set<string>()
-  /** What the vendors called their models, by the role that asked. */
+  /** What the vendors called their models, by the role that asked, and by its level where it has some: `main easy`. */
   private readonly versions = new Map<string, string>()
   private last: Promise<unknown> = Promise.resolve()
   /** The areas of an earlier bench stay in the database, with everything that happened in them. */
@@ -201,11 +220,27 @@ export class ProgramBench implements Bench {
     return new Map(read.map(({ connection, documents }) => [connection, this.documents.shelf({ areaId, connection, documents, sites: sitesOf(connection), now })]))
   }
 
+  /** The first model of a role here. Null: the area has none. */
+  modelOf(role: string): string | null {
+    const chosen = this.settings.models.areas[this.area.id]
+    return chosen && Object.hasOwn(chosen, role) ? chosen[role]!.model : null
+  }
+
   /** The models that worked, as a test report names them. */
   models(roles: readonly string[]): ReturnType<ReleaseBench['models']> {
     const chosen = this.settings.models.areas[this.area.id] ?? {}
     const hasValues = hasFeature(this.settings, this.area.id, 'models')
     return Object.fromEntries(roles.flatMap((role) => (Object.hasOwn(chosen, role) ? [[role, { name: chosen[role]!.model, version: this.versions.get(role) ?? null, ...(hasValues && { values: reportValuesOf(chosen[role]!) }) }]] : [])))
+  }
+
+  /** The models of the levels of a role, as a test report names them (MDL-3). */
+  levelModels(role: string): LevelsPart['models'] {
+    const { levels, ...normal } = this.settings.models.areas[this.area.id]![role]!
+    const of = (name: string, model: string) => ({ name: model, version: this.versions.get(name) ?? null, values: reportValuesOf(normal) })
+    return {
+      normal: of(role, normal.model),
+      ...(Object.fromEntries(modelsOfLevels(levels!).map(([level, { model }]) => [level, of(`${role} ${level}`, model)])) as { easy: LevelsPart['models']['easy'] }),
+    }
   }
 
   /** What a model that judges costs here. */
@@ -216,9 +251,8 @@ export class ProgramBench implements Bench {
   }
 
   async open(pkg: AgentPackage, test: PackageTest, files: GivenFiles): Promise<Room> {
-    this.key ??= throwawayKey().then((key) => ({ key, releases: new TestReleases(key) }))
     // before it has a room: the time of the others would stand still
-    const prepared = this.prepare(this.key, pkg, test)
+    const prepared = this.prepare(this.ownKey(), pkg, test)
     // whoever takes the turn hears of it
     prepared.catch(() => {})
     // in the order in which the tests come: one with a time of its own must not overtake those for which it is now
@@ -236,7 +270,7 @@ export class ProgramBench implements Bench {
         this.writes.set(areaId, writes)
         const { person } = test
         await this.furnish(runtime, areaId, { roles: rolesFor(pkg, test.start), person, people, urls: systems.urls, shelves, pkg, bases, answered })
-        await fillMemory({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, memoryOf(pkg, test))
+        await fillMemory({ ...runtime, keys: runtime.settings.encryptionKeys, search: runtime.search.memory }, areaId, memoryOf(pkg, test))
         await fillKept({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, givenKept(pkg, test))
         if (person) for (const [name, given] of await systems.accountsOf(person.account)) await runtime.personAccess.give(areaId, name, person.account, given)
         if (person) for (const name of answered) if (withPerson(pkg, name)) await runtime.personAccess.give(areaId, name, person.account, { access: 'nothing', refresh: null, seconds: null })
@@ -251,9 +285,10 @@ export class ProgramBench implements Bench {
         if (active.kind === 'refused') throw new CannotTest('not_active', `The package cannot be active: ${active.message}`)
         const { store, clock } = runtime
         const workers = functions.length === 0 ? null : new RoomWorkers(this.options.workers!, { areaId, exchange: runtime.workers, needs: functions, now: () => clock.now(), inArea: (work) => store.inArea(areaId, work, 'tests.worker'), madeBy: STARTER })
+        const talk = test.talk ? talkOf(pkg, test) : null
         return new ProgramRoom({
-          areaId, runtime, time, pkg, workflow, outputOf, agentAlone: test.agent ?? null, systems, recorded, writes, workers, files,
-          inbox, starter: person?.account ?? STARTER, isForStarter: person !== undefined,
+          areaId, runtime, time, pkg, workflow, outputOf, agentAlone: test.agent ?? null, systems, recorded, writes, workers, files, talk,
+          inbox, starter: person?.account ?? talk?.person ?? STARTER, isForStarter: person !== undefined || talk !== null,
           peopleOf: (role) => peopleWith(role),
           close: async () => {
             this.over.add(areaId)
@@ -274,6 +309,11 @@ export class ProgramBench implements Bench {
       leave()
       throw error
     }
+  }
+
+  /** Made once, for all releases of this bench. */
+  private ownKey(): NonNullable<ProgramBench['key']> {
+    return (this.key ??= throwawayKey().then((key) => ({ key, releases: new TestReleases(key) })))
   }
 
   /** The release that the test installs. When the package uses own functions, their worker is there. */
@@ -355,14 +395,14 @@ export class ProgramBench implements Bench {
 
   private async begin(at: Date | null): Promise<void> {
     await this.stop()
-    const { rooms = ROOMS, workers, ...options } = this.options
+    const { rooms = ROOMS, workers, around: _, ...options } = this.options
     const { settings, area } = this
     const areas = Array.from({ length: rooms + 1 }, () => `${this.prefix}${++this.areas}`)
     const [judgeArea, ...free] = areas as [string, ...string[]]
     const clock = new TestClock(at ?? undefined)
     await assertDatabaseForTests(settings)
-    // a test can begin with a file, and says what stands in a knowledge base, whatever the area itself has. A script fails by itself where there is no box
-    const features = [...new Set([...area.features, 'files' as const, 'knowledge' as const, 'sealed_box' as const])]
+    // a test can talk with an agent and begin with a file, and says what stands in a knowledge base, whatever the area itself has. A script fails by itself where there is no box
+    const features = [...new Set([...area.features, 'chat' as const, 'files' as const, 'knowledge' as const, 'sealed_box' as const])]
     const own: Settings = {
       ...settings,
       listen: { host: '127.0.0.1', port: 0 },
@@ -370,7 +410,7 @@ export class ProgramBench implements Bench {
       mail: null,
       studio: null,
       telemetry: { record: null, openTelemetry: null },
-      releases: { keys: [(await this.key!).key.trust] },
+      releases: { keys: [(await this.ownKey()).key.trust] },
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])), areaConnections: Object.fromEntries(areas.map((id) => [id, settings.models.areaConnections?.[area.id] ?? {}])) },
       areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
@@ -398,17 +438,21 @@ export class ProgramBench implements Bench {
     },
   })
 
-  private readonly aroundModels = (client: ModelClient): ModelClient => ({
-    highestCost: (request) => client.highestCost(request),
-    ...(client.takesPictures && { takesPictures: (request) => client.takesPictures!(request) }),
-    call: async (request, signal, watch) => {
-      // a run that is still open would hear so from its tools, and ask what to do now
-      if (this.over.has(request.areaId)) return { kind: 'failed', code: 'bad_request', message: 'The test is over.', retryAfterMs: null, model: null, usage: null, costUsd: '0', tries: [] }
-      const answer = await client.call(request, signal, watch)
-      if (answer.kind === 'answer' && answer.model.version !== null) this.versions.set(request.role, answer.model.version)
-      return answer
-    },
-  })
+  private readonly aroundModels = (vendors: ModelClient): ModelClient => {
+    const client = this.options.around?.(vendors) ?? vendors
+    return {
+      highestCost: (request) => client.highestCost(request),
+      ...(client.takesPictures && { takesPictures: (request) => client.takesPictures!(request) }),
+      ...(client.levelsFor && { levelsFor: (request) => client.levelsFor!(request) }),
+      call: async (request, signal, watch) => {
+        // a run that is still open would hear so from its tools, and ask what to do now
+        if (this.over.has(request.areaId)) return { kind: 'failed', code: 'bad_request', message: 'The test is over.', retryAfterMs: null, model: null, usage: null, costUsd: '0', tries: [] }
+        const answer = await client.call(request, signal, watch)
+        if (answer.kind === 'answer' && answer.model.version !== null) this.versions.set(request.level ? `${request.role} ${request.level}` : request.role, answer.model.version)
+        return answer
+      },
+    }
+  }
 
   private async stop(): Promise<void> {
     const { running } = this

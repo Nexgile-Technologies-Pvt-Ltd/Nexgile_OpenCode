@@ -47,7 +47,7 @@ describe('whose sign-in it was', () => {
     expect(doneSignIn('?result=ok&source=docs')).toMatchObject({ channel: SOURCE_OAUTH_CHANNEL, message: { type: SOURCE_OAUTH_DONE, result: 'ok', source: 'docs' } })
     const system = '019b0000-0000-7000-8000-000000000001'
     expect(doneSignIn(`?kind=system&result=ok&system=${system}`)).toMatchObject({ channel: SYSTEM_SIGN_IN_CHANNEL, message: { type: SYSTEM_SIGN_IN_DONE, result: 'ok', system } })
-    expect(words('?kind=system&result=ok')).toEqual(['You are signed in', 'You are signed in there. The agent can now look there for you.'])
+    expect(words('?kind=system&result=ok')).toEqual(['You are signed in', 'You are signed in there. Nexgile can now look there for you.'])
     // a system that is no id is not passed on, and a result nobody knows is a failure
     expect(doneSignIn('?kind=system&result=made-up&system=%3Cb%3E').message).toEqual({ type: SYSTEM_SIGN_IN_DONE, result: 'error' })
     for (const result of OAUTH_DONE_RESULTS) {

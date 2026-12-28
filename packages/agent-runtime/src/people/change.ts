@@ -54,7 +54,7 @@ export const needsInside = ({ effect, peopleNeeded }: { effect: ApprovalRow['eff
 export const insideNeeded = (row: { effect: ApprovalRow['effect'] | null; peopleNeeded: number; saidYes: readonly string[]; isOutsideOpen: boolean }): number =>
   Math.max(row.peopleNeeded - row.saidYes.length - (row.isOutsideOpen ? 1 : 0), needsInside(row) && row.saidYes.every((person) => outsideIdOf(person) !== null) ? 1 : 0)
 
-/** For so long somebody who talks with an agent is taken to be there. */
+/** For so long somebody who talks with an agent in the Console is taken to be there. */
 const LEFT_THE_TALK_MS = 10 * 60_000
 
 /** The people hear that it waits. With fewer than are needed, waiting for the deadline changes nothing: the operators hear it at once. */
@@ -64,9 +64,10 @@ export async function askFirst(tx: AreaTx, kind: InboxKind, row: ApprovalRow | Q
   const on = { about: kind, id: row.id }
   const people = 'peopleNeeded' in row ? await canDecide(tx, row, [row.role]) : await answerers(tx, row, row.role === null ? [] : [row.role])
   const needed = await stillNeeded(tx, row)
-  // it stands before the eyes of whoever talks with the agent. The email comes when they have gone away, and so it does to the others whom nobody
-  // needs while they are there
-  const talker = (await findConversationOfRun(tx, row.runId))?.personId
+  // it stands before the eyes of whoever talks with the agent in the Console. The email comes when they have gone away, and so it does to the others
+  // whom nobody needs while they are there. In a chat program nobody sees it before this tells them
+  const talk = await findConversationOfRun(tx, row.runId)
+  const talker = talk?.channel === null ? talk.personId : undefined
   const [there, others] = [people.filter(({ id }) => id === talker), people.filter(({ id }) => id !== talker)]
   const later = new Date(now.getTime() + LEFT_THE_TALK_MS)
   await addNotices(tx, on, 'asked', others.map(p => p.id), there.length >= Math.max(1, needed) ? later : now)
@@ -132,7 +133,7 @@ export async function tellYes(tx: AreaTx, row: ApprovalRow, now: Date): Promise<
   await addNotices(tx, { about: 'approval', id: row.id }, 'not_done', people, now)
 }
 
-export async function finishQuestion(deps: PeopleDeps, tx: AreaTx, row: QuestionRow, end: { state: 'answered' | 'over' | 'withdrawn'; reason: string | null; answer?: Kept; value?: Json; person?: Pick<PersonInArea, 'id' | 'name'> }, now: Date): Promise<QuestionRow> {
+export async function finishQuestion(deps: PeopleDeps, tx: AreaTx, row: QuestionRow, end: { state: 'answered' | 'over' | 'withdrawn'; reason: string | null; answer?: Kept; value?: Json; person?: Pick<PersonInArea, 'id' | 'name'>; /** Of the chat program in which they answered. */ channel?: string }, now: Date): Promise<QuestionRow> {
   await endQuestion(tx, row, { state: end.state, reason: end.reason, answer: end.answer, at: now })
   if (row.about === null) await closeOutside(deps, tx, row, leftOf(end.state), now)
   // What an approver asked back is a part of the approval, and its event has the whole of it
@@ -141,7 +142,7 @@ export async function finishQuestion(deps: PeopleDeps, tx: AreaTx, row: Question
       scope: scopeOf(tx, row),
       eventKey: `question.answered:${row.id}`,
       actor: end.person ? { kind: 'person', id: end.person.id } : { kind: 'system' },
-      event: { type: 'question.answered', v: 1, questionId: row.id, result: end.state, answer: end.value ?? null, person: end.person?.id ?? null },
+      event: { type: 'question.answered', v: 2, questionId: row.id, result: end.state, answer: end.value ?? null, person: end.person?.id ?? null, channel: end.channel ?? null },
     })
   }
   return {

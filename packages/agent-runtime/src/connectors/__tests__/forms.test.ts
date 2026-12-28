@@ -25,7 +25,7 @@ const filled = (fields: readonly FormField[], leaveOut: string[] = []) => Object
 
 test('over HTTP there is every way to sign in, and one that is filled in is right', () => {
   const { fields, signIn } = httpForm()
-  expect(signIn.map(({ way }) => way)).toEqual(['none', 'bearer', 'header', 'basic', 'oauth', 'person', 'signed_token', 'aws', 'signed_body', 'soap_header'])
+  expect(signIn.map(({ way }) => way)).toEqual(['none', 'bearer', 'key_as_user', 'header', 'basic', 'oauth', 'person', 'signed_token', 'aws', 'signed_body', 'soap_header'])
   for (const { way, isOne, fields: own } of signIn) {
     const settingsWith = (some: readonly FormField[], every: readonly FormField[]) => {
       // a signed token stands for the secret of the client, so nobody says where that one is sent
@@ -143,12 +143,13 @@ describe('a form that is filled in is right', () => {
     }
   })
   /** Of the secret of a way, where it is not called like the way. */
-  const FIRST_PART: Record<string, string> = { oauth: 'client_secret', key_pair: 'private_key' }
+  const FIRST_PART: Record<string, string> = { oauth: 'client_secret', key_pair: 'private_key', access_key: 'access_key_id' }
   test('databases: the certificate is a way of its own, and the usual way is not written', () => {
     const values = { host: 'db.acme.test', port: 5000, database: 'orders', user: 'reads', tls: 'verify', time_zone: 'Europe/Berlin', person_setting: 'app.person' }
+    const own: Record<string, object> = { redshift: { role: 'arn:aws:iam::123456789012:role/asks', region: 'eu-central-1', credentials_url: 'https://redshift.acme.test', sts_url: 'https://sts.acme.test' } }
     for (const form of formsOf('sql')) {
       for (const way of form.signIn) {
-        const settings: Record<string, unknown> = { system: form.system!.id, ...some(form, values, way, true) }
+        const { workgroup: _, ...settings }: Record<string, unknown> = { system: form.system!.id, ...some(form, { ...values, ...own[form.system!.id] }, way, true) }
         expect([form.system!.id, way.way, settingsProblem(settings)]).toEqual([form.system!.id, way.way, null])
         expect(settings.sign_in).toBe(way.isUsual ? undefined : way.way)
         // the machine of the Runtime has its account by itself, and nothing is stored
@@ -158,7 +159,7 @@ describe('a form that is filled in is right', () => {
   })
   test('a ready connection with what its description asks for, and a worker with the secrets of its functions', () => {
     const [app] = formsOf('app')
-    expect(app!.signIn.map(({ way }) => way)).toEqual(['key', 'program', 'area', 'person'])
+    expect(app!.signIn.map(({ way }) => way)).toEqual(['key', 'program', 'certificate', 'area', 'person', 'service_account'])
     expect(app!.fields.map(({ name, type }) => `${name} ${type}`)).toEqual(['actions list', 'starts list', 'at_once number', 'per_second number', 'made_up text', 'tls choice'])
     expect(appSettingsProblem({ app: 'todoist', ...some(app!, { actions: ['find-tasks'], starts: ['task-finished'], made_up: 'http://127.0.0.1:4154' }, app!.signIn[0]!, true) })).toBeNull()
     const [worker] = formsOf('worker')

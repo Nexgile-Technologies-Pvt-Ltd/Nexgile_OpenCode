@@ -155,6 +155,8 @@ describe('all runs of a key', () => {
     expect([...mine.events, ...all.events].every(({ id }) => /^[A-Za-z0-9-]+\.\d+$/.test(id))).toBe(true)
     expect([doubles(mine.events), doubles(all.events)]).toEqual([[], []])
     await answer(c.run)
+    // its end belongs to none of the tests after this one
+    await until('it is over', () => mine.events.some(({ type, data }) => type === 'run.done' && data.run === c.run))
   })
 
   test('can be fewer: by package, workflow and event, and the place goes on over what does not fit', async () => {

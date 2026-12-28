@@ -53,7 +53,7 @@ export function BudgetList({ area, budgets, timeZone, settings, onPick }: Budget
         <p className="text-label">{t('budgets.found', { count: 0 })}</p>
       ) : (
         // a phone is too narrow for four columns: they stand below each other there, and the roles say that it is a table all the same
-        <div className="overflow-hidden rounded-lg border bg-paper">
+        <div data-tour-at="budgets" className="overflow-hidden rounded-lg border bg-paper">
           <table role="table" aria-label={t('budgets.title')} className="w-full table-fixed border-collapse text-start text-label max-sm:block">
             <thead role="rowgroup" className="max-sm:sr-only">
               <tr role="row" className="text-secondary">
@@ -198,7 +198,7 @@ function Given({ budget, part: { given, subject }, timeZone }: { budget: Budget;
     <ul className="list-disc space-y-1 ps-5">
       {given.map((one) => (
         <li key={one.id} className="wrap-anywhere">
-          {t(subject === null || one.forAll ? 'budgets.given' : 'budgets.given.one', { amount: amountIn(texts, budget.what, one.amount), who: one.by.name === null ? t('undo.somebody') : visible(one.by.name), at: moment.format(Date.parse(one.at)), reason: visible(one.reason), ...(subject !== null && { name: subjectName(texts, { subject }) }) })}
+          {t(subject === null || one.forAll ? 'budgets.given' : 'budgets.given.one', { amount: amountIn(texts, budget.what, one.amount), who: one.by.name === null ? t('shell.somebody') : visible(one.by.name), at: moment.format(Date.parse(one.at)), reason: visible(one.reason), ...(subject !== null && { name: subjectName(texts, { subject }) }) })}
         </li>
       ))}
     </ul>

@@ -1,0 +1,235 @@
+# Systems for customers and tickets
+
+This page says how an administrator connects each system for customers and tickets of the [ready connections](ready-connections.md), what a package can do there, and what the system does not say by itself. All of them were tried with [made-up copies](made-up-apps.md) only. The checks with real accounts are on the list in [#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960).
+
+## What holds for all of them
+
+- **An answer to the customer and a note for colleagues are two actions.** So one can need an approval while the other is free, and nobody can turn a note into an answer with a value in a field.
+- **One case, once.** Each new record carries the number of its attempt. When an answer gets lost, the Runtime looks for this number and does not send it again. Where the system can tell, a change that was lost is found in the same way.
+- **What somebody writes stays a value.** Quotes, wildcards and words such as `status:open` in a search field are looked for as they stand there. They are never a command.
+- **The fields that your company has added** come in the field `more`, by their names. A package gets those that it names. One that the account may not see is missing, with a sentence about it in the record of the run, and is never empty. How a package names them: [fields that a company has added](ready-connections.md#fields-that-a-company-has-added).
+- **A choice that does not exist** is refused before anything leaves, with the choices that do.
+- **Nobody overwrites a colleague.** When an action follows a read, it can carry the version that was read. When somebody was faster, nothing is changed and the step says so.
+
+## Zendesk
+
+```yaml
+desk:
+  kind: app
+  settings:
+    app: zendesk
+    sign_in: { program: { client_id: nexgile_agents } }    # or key, area, person
+    fields: { site: acme }                                 # acme in acme.zendesk.com
+  secret: { env: DESK_SECRET }
+```
+
+**Signing in.** Zendesk takes its API tokens away, and one of them can be any person of the account. So this connection knows only OAuth. In the Admin Center, open "Apps and integrations", "APIs", "OAuth clients", and make a confidential client.
+
+| `sign_in` | The secret | Whose work it is |
+| --- | --- | --- |
+| `{ program: { client_id } }` | The secret of the client | The person who is written down at the client. Give the agents a person of their own |
+| `{ area: { client_id } }`, `{ person: { client_id } }` | The secret of the client | Whoever agrees on the page of Zendesk: one administrator for the area, or each person |
+| `key` | An access token that somebody made with this client | The person who made it |
+
+**Its rights** are the scopes `tickets:read`, `tickets:write`, `users:read`, `macros:read`, `hc:read`, and `account_settings:read` for the list of fields. The connection asks for those that its actions need.
+
+**What to know**
+
+- The search needs a few minutes until it knows a new or changed ticket. To read a ticket that was just made, use its number.
+- The first message of a ticket and every public answer go to the customer as a mail, when your Zendesk has the usual triggers. Whoever makes a ticket for colleagues writes `isNote: true`.
+- **A macro** is not run by Zendesk itself: it says how the ticket would look, and the update writes that. "Use a macro for internal work" refuses a macro that writes to the customer, also when somebody has changed it since the package was tested. A macro that does something which nobody here knows, such as adding a follower, is refused whole.
+- **Starts** ask the export of changed tickets, which only an administrator of Zendesk may read, ten times a minute at most. What has changed in the last minute comes with the next look. For events at once, make a webhook in the Admin Center with the events of tickets, write down the address that the Console shows, and give its signing secret to the connection.
+- A deleted ticket can be brought back for 30 days, by an administrator on the page "Deleted tickets".
+
+## HubSpot
+
+```yaml
+crm:
+  kind: app
+  settings:
+    app: hubspot
+    sign_in: key                                           # or area, person
+  secret: { env: CRM_SECRET }
+```
+
+**First, a property for the mark.** HubSpot has no place where a program can write the number of its attempt. So an administrator of HubSpot makes one property, once for each kind of record that the agents make: contacts, companies, deals, tickets. Until it is there, an action that makes a record is refused before anything leaves, and says this. Everything else works without it.
+
+1. In HubSpot, open "Settings", "Properties", and choose the kind of record.
+2. Make a property with the type "Single-line text". Its internal name has to be `nexgile_attempt`.
+3. Turn on "Require unique values for this property". This cannot be turned on later. HubSpot allows ten such properties for each kind of record.
+4. The Runtime sees the new property after a minute at the latest.
+
+Nobody has to look at this property, and nobody has to fill it in. Take it off the forms for colleagues.
+
+**Signing in**
+
+| `sign_in` | The secret | Whose work it is |
+| --- | --- | --- |
+| `key` | The access token of a private app | The app. It sees what its scopes allow, in the whole account |
+| `{ area: { client_id } }` | The client secret of an app with OAuth | The app, after one administrator has agreed |
+| `{ person: { client_id } }` | The client secret of an app with OAuth | Each person, with the rights that they have in HubSpot, when the app has `isUserLevel: true` in the `config` of its `app-hsmeta.json`. **Without this line everybody who agrees can see and change what the app may in the whole account.** An app that is there already cannot be changed to it: make a new one |
+
+**Its rights** are the scopes `crm.objects.<contacts, companies, deals, tickets>.read` and `.write`, `crm.objects.owners.read` for the list of colleagues, and `conversations.read` and `conversations.write` for the conversation of a ticket. Notes need the scopes of contacts too. Choose those that the chosen actions need: the page of the connection lists them.
+
+**What to know**
+
+- **An answer to a customer goes out in the name of a colleague.** HubSpot takes no message from a program. It is the colleague who has the conversation, or the one whose number stands in `user`. "Find colleagues" gives this number. The answer goes to the customer who wrote last, in the same way as they wrote. A ticket in which no customer has written has no conversation, so nothing is sent.
+- **Stages have numbers.** "List stages of tickets" and "List stages of deals" give them with their names. A stage of another pipeline is refused.
+- The search needs some moments until it knows a new or changed record. To read a record that was just made, use its number.
+- **Two people at once.** HubSpot has no way to change a record only when nobody else has changed it. So a change writes its fields, whatever a colleague wrote into the same ones a moment before. Fields that the change does not name stay as they are.
+- A change that was lost is found by looking whether its values stand there. When they do, it counts as done, whoever wrote them.
+- A second contact with the same mail address is refused, and the answer has the number of the first one.
+- **Starts** ask the search every five minutes. For events at once, add webhooks for `ticket.creation`, `ticket.propertyChange` and the same of deals and contacts to the app with OAuth, with the address that the Console shows. HubSpot signs them with the client secret, so the connection needs no other one. A connection with `key` does not know this secret, so its starts only ask.
+- HubSpot takes 100 calls in ten seconds, five searches in a second, and a number of calls each day that depends on the plan. All programs of the account share the last one.
+- A deleted record can be brought back for 90 days, on the page of its kind under "Actions", "Restore records".
+
+## Freshdesk
+
+```yaml
+desk:
+  kind: app
+  settings:
+    app: freshdesk
+    sign_in: key
+    fields: { site: acme }                                 # acme in acme.freshdesk.com
+  secret: { env: DESK_SECRET }
+```
+
+**First, a field for the mark.** Freshdesk has no place where a program can write the number of its attempt. So an administrator of Freshdesk makes one ticket field, once. Until it is there, "Make a ticket" is refused before anything leaves, and says this. Everything else works without it.
+
+1. In Freshdesk, open "Admin", "Ticket Fields", and add a field of the type "Single-line text".
+2. Its label for agents has to be `nexgile_attempt`. Freshdesk then calls it `cf_nexgile_attempt`.
+3. Do not make it required, and do not show it to customers.
+4. The Runtime sees the new field after a minute at the latest.
+
+**Signing in.** Freshdesk knows only a key. It belongs to one agent and may do what the roles of this agent allow. Make a [service account](https://developers.freshdesk.com/api/#service-accounts) for the agents: it needs no paid seat, nobody can sign in with it on the website, and it holds two keys while you replace one. Its scope of tickets and its groups say which tickets it sees.
+
+**Its rights** are the ones of its roles. Give it a role with the rights that the page of the connection lists, and no role of an administrator. "Delete a company" and "Delete a customer" need rights of their own there.
+
+**What to know**
+
+- **Its search does not know words.** "Find tickets" looks by status, priority, type, tag, colleague, group and day, needs a few minutes until it knows a new or changed ticket, and gives at most 300. "Find the tickets of a customer" knows a new one at once.
+- A ticket that is older than 30 days is left out by Freshdesk when nobody names a time. The actions here always name one, so nothing is left out without a word.
+- **Prepared answers have gaps**, such as `{{ticket.requester.name}}`. Freshdesk fills them in only on its own pages. An answer that still has one in it is refused before it goes out.
+- **An answer that was lost** is found by its text. When the account of the connection has written another text to the ticket since then, nobody can say whether it is the same one, so a person is asked and nothing is sent once more. Give the agents an account of their own, and this stays rare.
+- A status that your company has made has a number. It stands in the output of a ticket, and goes into the same field of a change.
+- **Two people at once.** Freshdesk has no way to change a record only when nobody else has changed it. So a change writes its fields, whatever a colleague wrote into the same ones a moment before. Fields that the change does not name stay as they are.
+- A mail address and the name of a company are there once. A second one is refused.
+- A deleted ticket or customer can be brought back, also by an action. A deleted company cannot.
+- **Starts** ask every five minutes. The automations of Freshdesk can call an address, but they sign nothing, so nobody could tell who has called.
+- Freshdesk takes 100 to 700 calls in a minute, by the plan, for all programs of the account together.
+
+## Intercom
+
+```yaml
+desk:
+  kind: app
+  settings:
+    app: intercom
+    sign_in: key
+    fields: { region: api.eu }                             # api (USA), api.eu (Europe) or api.au (Australia)
+  secret: { env: DESK_SECRET }
+```
+
+**Signing in.** Make an app of your own in the [Developer Hub](https://app.intercom.com/a/apps/_/developer-hub) of your workspace and take its access token. Intercom's sign-in on a page is for programs that reach the workspaces of other companies, so it is not here. The token belongs to the colleague who installed the app or who last made a new token: it reaches the conversations that this colleague may see, and answers go out in this name. Give the agents a colleague of their own.
+
+**Another name.** An answer, a note and a change take `colleague`, the number of another colleague. The package says which, so whoever checks it sees it.
+
+**Its rights** are chosen in the app under "Authentication". The page of the connection lists what each action needs.
+
+**What to know**
+
+- **The search needs minutes.** Intercom says so for customers, and does not say it for conversations and tickets. "Find …" may not know what was made a moment ago. "Read …" always does.
+- **An answer that was lost.** Intercom takes no number of ours. A message is found by its text, a ticket by its kind, its words and the second in which the attempt began, and a customer by the mail address. A ticket and a customer without a number of your own are looked for with the search: for ten minutes after the attempt nobody can say that they were not made, so the step waits. When the account has written another text into the same conversation since then, a person is asked.
+- **Two tickets of the same kind with the same title and the same text**, begun in the same second, look like one. Write something into the title that tells them apart, such as the number of the case.
+- **Every kind of ticket has fields and states of its own.** "List the kinds of tickets" gives the numbers of both. "Read a ticket" and "Change a ticket" need the number of the kind, and refuse another one before anything is changed.
+- **Words of a conversation.** Every word has to stand in the first message, as a whole word. At most 15 conditions fit into one question.
+- **An answer opens a closed conversation again.** A note does not, and neither does assigning it.
+- **Prepared answers have gaps**, such as `{{user.name}}`. Intercom fills them in only on its own pages. An answer that still has one in it is refused before it goes out.
+- **Making a company that is there** would change it over there, without a word. So the action looks first and refuses. Intercom's search and its pages show a company only once a customer belongs to it. "Read a company by your own number" always finds it.
+- **Two people at once.** Intercom has no way to change a record only when nobody else has changed it. So a change writes its fields, whatever a colleague wrote into the same ones a moment before.
+- A deleted customer, company or ticket cannot be brought back.
+- **Starts** ask every five minutes. Intercom can call an address too, but signs its calls with SHA-1 only. An answer or a note of an agent changes a conversation as well: a workflow that starts with "A conversation was changed" and writes into the same conversation would start itself again. Let it start only for a state, a team or a colleague that its own work changes.
+
+## Salesforce
+
+```yaml
+crm:
+  kind: app
+  settings:
+    app: salesforce
+    sign_in: { program: { client_id: the-consumer-key } }  # or area, person
+    fields: { site: acme }                                 # acme in acme.my.salesforce.com, acme--test.sandbox for a sandbox
+  secret: { env: CRM_SECRET }
+```
+
+**Signing in.** An administrator of Salesforce makes an [external client app](https://trailhead.salesforce.com/content/learn/projects/build-integrations-with-external-client-apps/create-and-configure-an-external-client-app): in "Setup", "App Manager", "New External Client App". New "connected apps", which older guides describe, are turned off by Salesforce. The consumer key is the `client_id`, the consumer secret is the secret.
+
+| `sign_in` | Turn on in the app | Whose work it is |
+| --- | --- | --- |
+| `{ program: { client_id } }` | "Enable Client Credentials Flow". Then choose the account in its policies, under "Run As" | The account under "Run As". Give the agents one of their own, with the licence for integrations |
+| `{ certificate: { client_id, user } }`, with the private key as the secret | "JWT Bearer Flow", with the certificate. In its policies, "Admin approved users are pre-authorized", and a permission set for the account | The account whose user name stands in `user` |
+| `{ area: { client_id } }`, `{ person: { client_id } }` | The address that the Console shows as the callback, "Require Secret for the Web Server Flow", and PKCE, which the Runtime always sends | Whoever agrees on the page of Salesforce: one administrator for the area, or each person |
+
+With the policies that Salesforce asks for since Winter '27, an agreement ends when nobody has used it for 30 days. Then the person agrees again.
+
+**Its rights.** The app needs the scope `api`, and for the second way also `refresh_token`. This scope opens everything that the account may do. So the account itself says what the agents see and change: its profile and its permission sets name the kinds of records, the records and each field. Give it what the chosen actions need, "API Enabled", and nothing for administrators.
+
+**What to know**
+
+- **A field that the account may not see** is missing in the answer, and the record of the run says so. A field that it may see and not change is refused before anything leaves. Somebody who takes a field away from the account needs to do nothing here: the Runtime asks for the list of fields again when Salesforce refuses a call.
+- **Your own rules hold.** Salesforce checks its validation rules, its required fields and its rules for doubles, also for the agents. The step says in the words of your rule what is wrong. With `allowDouble: true` a new record is made although another one looks the same. With `byRules: true` your rules for assignment say who gets a new case or lead.
+- **Forms (record types)** have choices and required fields of their own. `form` takes the name of one, and "List the forms of a kind of record" gives them. A name that is not there is refused, with those that are.
+- **Any kind of record**, also one that your company has made, has the five actions "… of any kind", with its API name, such as `Machine__c`. The field `only` in the settings of the connection holds a package to those that you name.
+- **An answer goes to the customer of the case**, or to the address from which the case came. The package cannot name another one. Salesforce keeps the mail at the case, and what the customer writes back comes there too when your company uses "Email-to-Case".
+- **A comment is no mail.** "Write a note" is for colleagues. "Write a comment for the customer" shows on your pages for customers, and sends something only when your company has set this up.
+- **An answer that was lost.** New records, files and tasks carry a key, and Salesforce makes only one record for it. A mail and a comment are found by their text. When the account has written another one to the same case since then, a person is asked and nothing is sent once more.
+- **Two people at once.** A change that follows a read is refused when somebody else was faster. Salesforce compares times to the second, so two changes in the same second are not noticed.
+- **The search** looks for words in the title or the name of a record, and for conditions on every field that can be searched. Long texts cannot. It knows a new record at once.
+- Files have at most 20 MB.
+- **A deleted record** lies in the recycle bin for 15 days. What belongs to it goes with it.
+- **Starts** ask every five minutes, and see only what the account may see.
+- **All programs of your company share the calls of a day.** How many there are goes by your edition and your licences, and stands in "Setup", "Company Information". When they are used up, the runs wait, and the operators hear it once. A start asks 288 times a day, and each action needs one to four calls.
+
+## Dynamics 365
+
+```yaml
+crm:
+  kind: app
+  settings:
+    app: dynamics
+    sign_in: { program: { client_id: the-application-id } }  # or certificate, area, person
+    fields:
+      environment: acme.crm4                                 # acme.crm4 in acme.crm4.dynamics.com
+      tenant: acme.onmicrosoft.com                           # your tenant in Microsoft Entra ID
+  secret: { env: CRM_SECRET }
+```
+
+**Signing in.** An administrator registers a program in [Microsoft Entra ID](https://entra.microsoft.com): "App registrations", "New registration", for accounts of your organisation only. Its "Application (client) ID" is the `client_id`.
+
+| `sign_in` | What else to set up | Whose work it is |
+| --- | --- | --- |
+| `{ program: { client_id } }` | A client secret under "Certificates & secrets", and an [application user](https://learn.microsoft.com/en-us/power-platform/admin/manage-application-users): in the Power Platform admin center, "Environments", your environment, "Settings", "Users + permissions", "Application users", "New app user" | The application user. It needs no licence |
+| `{ certificate: { client_id } }`, with the private key and its certificate as the secret | The certificate under "Certificates & secrets", and the same application user | The application user |
+| `{ area: { client_id } }`, `{ person: { client_id } }` | The address that the Console shows as a redirect address of the kind "Web", a client secret, and under "API permissions" the delegated permission `user_impersonation` of "Dynamics CRM" (look for "Dataverse") | Whoever agrees on the page of Microsoft: one administrator for the area, or each person |
+
+**Its rights.** Microsoft knows one right for all data here. So the security roles of the account say what the agents see and change. Make a role of its own with the tables that the chosen actions need, and give it to the application user. The role "System Administrator" is too much.
+
+**What to know**
+
+- **The names of fields and tables** are the ones that programs use: `new_serialnumber`, and for a table the one in its address, such as `new_machines`. "List the kinds of records" gives the tables. The names of the columns stand in [Power Apps](https://make.powerapps.com) under "Tables", as "Logical name".
+- **A secured column that the account may not see** is missing in the answer, and the record of the run says so. Dynamics 365 itself only shows it as empty. One that it may not change is refused before anything leaves.
+- **A choice** comes as its number, and its words come in a field beside it: `new_level: "100000000"` and `new_levelname: Gold`. An input takes either. When two choices have the same words, the number is needed.
+- **A field that can lead to several kinds of records** needs the kind in front of the number: `accounts/3f2504e0-…`.
+- **The customer of a case** is a person (`customer`) or a company (`company`), never both. The person to ask at the company is its `contact`.
+- **Your own rules hold.** Business rules, flows, required fields and the search for doubles work for the agents too. With `allowDouble: true` a new record is made although another one looks the same.
+- **A case is resolved, and an opportunity is won or lost, with an action of its own.** A plain change to such a status is refused, because Dynamics 365 would not write down how it ended.
+- **An answer goes to the customer of the case.** The package cannot name another address. For a case of a company it goes to the contact of the case, or to the company when it has none. It leaves from the queue to which the customer wrote last, or from the queue in `from`. The account needs the right to send mails as this queue, and the mailbox of the queue has to be set up. A customer with "Do not allow emails" gets nothing.
+- **A note is for colleagues.** Dynamics 365 shows a note to customers when its text has `*WEB*` or `*PUBLIC*` in it and your company has a portal. So the action refuses such a text.
+- **An answer that was lost.** Each new record gets a number that the Runtime has made, so the same call makes one record, however often it is sent. A mail is made as a draft with such a number, and then sent. When nobody knows whether it has left, the mail itself says so.
+- **Two people at once.** A change that follows a read is refused when somebody else was faster, to the single change.
+- **The search** looks for words in the title or the name of a record, and for conditions on every field that can be searched. It knows a new record at once.
+- **Files** stand in notes. Without a setting of your company, Dynamics 365 takes about 3.7 MB. More than 20 MB do not go from here. "List the files" also gives those that came with a mail.
+- **A deleted record** is gone, and what belongs to it goes with it. An administrator can have deleted records [kept for up to 90 days](https://learn.microsoft.com/en-us/power-platform/admin/restore-deleted-table-records).
+- **Starts** ask every five minutes, and see only what the account may see. Dynamics 365 could also call an address, but it does not sign such a call, so nobody could know from whom it is.
+- **The limits** count for each account: 6,000 calls in five minutes. When they are used up, the Runtime waits for as long as Dynamics 365 says. An action needs one to five calls.

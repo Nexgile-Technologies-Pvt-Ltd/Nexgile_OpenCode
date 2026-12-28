@@ -3,7 +3,7 @@ import { LiveSettings, SettingsDesk } from '@nexgile/agent-runtime/area-settings
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
-import type { ServerRules } from './area-settings/connections.ts'
+import type { AroundConnections, ServerRules } from './area-settings/connections.ts'
 import { areaSettingKinds, type AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasName, SETTINGS_OF_THE_FILE } from './area-settings/names.ts'
 import { hasFeature } from './features.ts'
@@ -20,8 +20,8 @@ export interface AreaSettingsInProgram {
   part: Part
 }
 
-export async function createAreaSettings({ settings, store, clock, log, serverRules, studioRules, above }: { settings: Settings; store: Store; clock: Clock; log: Log; /** Which addresses a page may name. */ serverRules?: ServerRules; /** What the units in Studio say about the content checks (ORG-3). */ studioRules?: Pick<StudioRules, 'contentOf' | 'onChange'>; /** The rules of the organisation (SAF-1). */ above?: (name: string, value: unknown) => unknown }, everyMs = LOOK_EVERY_MS): Promise<AreaSettingsInProgram> {
-  const kinds = areaSettingKinds(settings, clock, serverRules, studioRules)
+export async function createAreaSettings({ settings, store, clock, log, serverRules, studioRules, above, connections }: { settings: Settings; store: Store; clock: Clock; log: Log; /** Which addresses a page may name. */ serverRules?: ServerRules; /** What the units in Studio say about the content checks (ORG-3). */ studioRules?: Pick<StudioRules, 'contentOf' | 'onChange'>; /** The rules of the organisation (SAF-1). */ above?: (name: string, value: unknown) => unknown; /** What is around the connections. */ connections?: AroundConnections }, everyMs = LOOK_EVERY_MS): Promise<AreaSettingsInProgram> {
+  const kinds = areaSettingKinds(settings, clock, serverRules, studioRules, connections)
   const byId = new Map(settings.areas.map((area) => [area.id, area]))
   const isLocked = (area: string, name: string): boolean => hasName(byId.get(area)?.locked ?? [], name)
   const areaSettings: AreaSettingsNow = new LiveSettings({ store, keys: settings.encryptionKeys, clock, kinds, isOn: (area) => hasFeature(settings, area, 'settings'), isLocked, ...(above && { above }), log })

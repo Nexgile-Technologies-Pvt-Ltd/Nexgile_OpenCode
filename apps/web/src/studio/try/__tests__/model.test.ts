@@ -14,21 +14,27 @@ import { areasFor, inputOfStep, stepToBeginAt, thingOf, thingsOf } from '../star
 import { fieldsOfStep, endedWith, isOfInterest, namesOf, needsSomebody, tookMs, wordsOfTool } from '../steps'
 import { approval, area, AT, DONE, EVERYTHING, INPUT, LATER, MODEL, OTHER, ours, question, REFUND, runtime, said, seen, START, step, tried, TRY } from './made-up'
 
+const NONE = { open: null, again: null, step: null, chat: null }
 describe('the address', () => {
   test('names the open try, or the one before the next with the step at which that begins', () => {
-    expect(placeOf('')).toEqual({ open: null, again: null, step: null })
-    expect(placeOf(`?open=${TRY.toUpperCase()}`)).toEqual({ open: TRY, again: null, step: null })
-    expect(placeOf(`?again=${TRY}&step=decide`)).toEqual({ open: null, again: TRY, step: 'decide' })
+    expect(placeOf('')).toEqual(NONE)
+    expect(placeOf(`?open=${TRY.toUpperCase()}`)).toEqual({ ...NONE, open: TRY })
+    expect(placeOf(`?again=${TRY}&step=decide`)).toEqual({ ...NONE, again: TRY, step: 'decide' })
     // an open try wins, and a step belongs to a try before it
-    expect(placeOf(`?open=${TRY}&again=${OTHER}&step=decide`)).toEqual({ open: TRY, again: null, step: null })
-    expect(placeOf('?step=decide')).toEqual({ open: null, again: null, step: null })
+    expect(placeOf(`?open=${TRY}&again=${OTHER}&step=decide`)).toEqual({ ...NONE, open: TRY })
+    expect(placeOf('?step=decide')).toEqual(NONE)
   })
   test('what somebody typed wrong is left out', () => {
-    for (const wrong of ['?open=1', '?open=../../x', `?open=${TRY}x`, '?again=']) expect(placeOf(wrong), wrong).toEqual({ open: null, again: null, step: null })
-    for (const step of ['pay>look', 'look/2', '<b>', 'x'.repeat(101)]) expect(placeOf(`?again=${TRY}&step=${encodeURIComponent(step)}`), step).toEqual({ open: null, again: TRY, step: null })
+    for (const wrong of ['?open=1', '?open=../../x', `?open=${TRY}x`, '?again=']) expect(placeOf(wrong), wrong).toEqual(NONE)
+    for (const step of ['pay>look', 'look/2', '<b>', 'x'.repeat(101)]) expect(placeOf(`?again=${TRY}&step=${encodeURIComponent(step)}`), step).toEqual({ ...NONE, again: TRY })
+  })
+  test('names a conversation, or the start of one, and then nothing else', () => {
+    expect(placeOf(`?chat=${TRY}`)).toEqual({ ...NONE, chat: TRY })
+    expect(placeOf(`?chat=new&open=${TRY}&again=${OTHER}&step=decide`)).toEqual({ ...NONE, chat: 'new' })
+    for (const wrong of ['?chat=', '?chat=NEW', '?chat=1', `?chat=${TRY}x`]) expect(placeOf(wrong), wrong).toEqual(NONE)
   })
   test('comes back as it was', () => {
-    for (const place of [{ open: TRY, again: null, step: null }, { open: null, again: TRY, step: 'decide' }, { open: null, again: null, step: null }]) {
+    for (const place of [{ ...NONE, open: TRY }, { ...NONE, again: TRY, step: 'decide' }, NONE, { ...NONE, chat: TRY }, { ...NONE, chat: 'new' }]) {
       const path = studioProjectPath('acme-dev', TRY, 'try', queryOf(place))
       expect(placeOf(path.includes('?') ? path.slice(path.indexOf('?')) : '')).toEqual(place)
     }

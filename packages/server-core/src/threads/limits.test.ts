@@ -19,7 +19,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
+import { getThreadReportCallbacks, forgetThreadSessions, parseError } from '@nexgile/shared/agent'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
 import { createProject, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
@@ -83,8 +83,8 @@ class FakeSessions {
     setSessionThinkingLevel: () => {},
   }
 
-  end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText?: string) {
-    for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
+  end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText?: string, errorText?: string) {
+    for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText, ...(errorText ? { errorText } : {}) })
     this.turns.get(sessionId)?.()
   }
 
@@ -264,6 +264,20 @@ describe('Trying again', () => {
     const done = record(project.slug, th.id)
     expect(threadState(done)).toBe('finished')
     expect(done.retry).toBeUndefined()
+  })
+
+  it('what the provider said is the error row of the turn: a limit is a limit, whatever the agent wrote before', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const th = addThread(root, project.slug)
+    ;(service.runner as unknown as { host: { retryDelays: unknown } }).host.retryDelays = { failed: () => 60_000, providerLimit: () => 60_000 }
+    await service.runner.schedule('ws', project.id)
+    const sessionId = record(project.slug, th.id).sessionId!
+    const tooMany = parseError(new Error('429 {"error":{"type":"rate_limit_error"}}')).message
+    sessions.end(sessionId, 'error', undefined, tooMany)
+    expect(record(project.slug, th.id).retry).toMatchObject({ kind: 'provider_limit', attempt: 1, detail: tooMany })
+    // an agent that wrote about a quota did not run into one
+    sessions.end(sessionId, 'error', 'I added the quota of 429 orders.', 'socket hang up')
+    expect(record(project.slug, th.id).retry).toMatchObject({ kind: 'failed', attempt: 1, detail: 'socket hang up' })
   })
 
   it('Stop ends the wait', async () => {

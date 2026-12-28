@@ -40,7 +40,7 @@ import {
 import { runLeft } from '@nexgile/shared/threads/run-left'
 import { usedSince, type GivenRunModel, type RunModelUse } from '@nexgile/shared/threads/run-models'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
-import { cutText } from '@nexgile/shared/threads'
+import { cutForPeople, cutText } from '@nexgile/shared/threads'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
 import { RUN_FILES_FOLDER } from './run-files'
 import { folderChanges } from './verify'
@@ -478,7 +478,8 @@ export class RunStepsKeeper {
 
   // ─── What is true of a step ───────────────────────────────────────────────
 
-  private async facts(thread: ThreadRecord): Promise<RunStepFacts> {
+  /** `over`: the round has ended, and what its pull request does not have is not part of it. */
+  private async facts(thread: ThreadRecord, over = false): Promise<RunStepFacts> {
     const { runSteps } = thread
     const place = this.host.checkout(thread)
     const readers = thread.sessionId ? this.readers(thread, thread.sessionId) : { count: 0, numbers: {} }
@@ -493,9 +494,9 @@ export class RunStepsKeeper {
       folderChanges(folder, base),
       pr ? this.pushed(thread, folder) : false,
     ])
-    // What the pull request has is what counts once it is there. Notes that the builder keeps of its work alone are no change
+    // What the pull request has is what counts once it is there; while a later round builds, that is the round before. Notes that the builder keeps of its work alone are no change
     const onlyNotes = !!diff?.files.length && diff.files.every(file => isBuildersNote(file.path))
-    facts.changes = (onlyNotes ? null : await branchChanges(folder, base, pr)) ?? NO_CHANGES
+    facts.changes = (onlyNotes ? null : await branchChanges(folder, base, pr && (over || pushed))) ?? NO_CHANGES
     facts.pushed = pushed
     facts.newTests = countNewTests(diff?.diff ?? '')
     if (runSteps.fromTree) facts.changedInRound = now === undefined || now !== runSteps.fromTree
@@ -544,10 +545,10 @@ export class RunStepsKeeper {
       const step = REPORTED_RUN_STEPS.find(name => name === input.step)
       if (!step) return `There is no step "${cutText(String(input.step), 40)}" to report. The steps are: ${REPORTED_RUN_STEPS.join(', ')}. The app finds the pull request itself.`
       if (input.state !== 'done' && input.state !== 'not_possible') return 'A step is reported with state "done" or "not_possible".'
-      const summary = cutText(redactSecretsInText(textOf(input.summary).replace(/\s+/g, ' ').trim()), RUN_STEP_LIMITS.summaryChars)
+      const summary = cutForPeople(redactSecretsInText(textOf(input.summary).replace(/\s+/g, ' ').trim()), RUN_STEP_LIMITS.summaryChars)
       if (!summary) return 'Not recorded: say in one or two sentences, for people who do not read code, what came of the step (summary).'
       if (!runStepOf(thread.runSteps, step)) return 'This round has no plan of its own: the change is what is asked. Go on with the build.'
-      const plan = step === 'plan' && textOf(input.plan).trim() ? cutText(redactSecretsInText(textOf(input.plan).trim()), RUN_STEP_LIMITS.planChars) : undefined
+      const plan = step === 'plan' && textOf(input.plan).trim() ? cutForPeople(redactSecretsInText(textOf(input.plan).trim()), RUN_STEP_LIMITS.planChars) : undefined
       if (step === 'plan' && input.state === 'done' && !plan) return 'Not recorded: give the plan itself too (plan): what you will change and where, and how you will check it. It is posted on the item.'
       const answers = Array.isArray(input.answers) ? input.answers : []
       const told = thread.runSteps.check
@@ -625,6 +626,22 @@ export class RunStepsKeeper {
   }
 
   /**
+   * The check that the thread's agent waited for ended without a result, because that agent's process did, and it begins again. The agent
+   * that goes on does not know of it: it would have its change tried out before anybody read it.
+   */
+  private async checkBrokeOff(threadId: string): Promise<boolean> {
+    return await this.queue(threadId, async () => {
+      const thread = this.host.thread(threadId)
+      if (!thread?.runSteps || this.checking.has(threadId) || runStepOf(thread.runSteps, 'check')?.state !== 'running') return false
+      if (REPORTED_RUN_STEPS.some(step => { const row = runStepOf(thread.runSteps!, step); return row && isOpen(row) })) return false
+      if (!this.checkDue(thread, await this.facts(thread))) return false
+      const at = this.host.now().toISOString()
+      this.host.change(threadId, record => { beginCheck(record, at); return true })
+      return true
+    }) ?? false
+  }
+
+  /**
    * The thread reported that it is finished: its change is checked first when no second agent read it as it is. Returns the message that
    * sends the thread back, when something was found that stops it.
    */
@@ -651,8 +668,8 @@ export class RunStepsKeeper {
    * Asks a second agent for the change as it is now, and records what it found. `sentBack`: what stops goes to the builder, whose build
    * begins again; `said`: the run goes on, and this is what the builder is told.
    */
-  private async checkNow(threadId: string): Promise<{ sentBack?: string; said: string }> {
-    const over = { said: 'The check was stopped, because the run was.' }
+  private async checkNow(threadId: string): Promise<{ sentBack?: string; said: string; stopped?: true }> {
+    const over = { said: 'The check was stopped, because the run was.', stopped: true } as const
     const thread = this.host.thread(threadId)
     const place = thread?.runSteps && this.host.checkout(thread)
     if (!thread?.runSteps || !place || !this.host.check) return { said: nextWords(undefined) }
@@ -714,6 +731,10 @@ export class RunStepsKeeper {
    * the thread's agent has to have reported them first. Answers why it cannot begin, for that agent.
    */
   async tryBegins(threadId: string, by: 'agent' | 'app'): Promise<string | undefined> {
+    if (by === 'agent' && await this.checkBrokeOff(threadId)) {
+      const checked = await this.checkNow(threadId)
+      if (checked.sentBack || checked.stopped) return `Not started. ${checked.sentBack ?? checked.said}`
+    }
     const answer = await this.queue(threadId, async () => {
       const thread = this.host.thread(threadId)
       if (!thread?.runSteps || !runStepOf(thread.runSteps, 'try')) return { refused: 'Nothing is tried out in this run. Go on with the next step.' }
@@ -754,7 +775,7 @@ export class RunStepsKeeper {
         if (wrong) record.sentBack = (record.sentBack ?? 0) + 1
         more = Math.max(0, Math.min(TRY_OUT_LIMITS.sendBacks + 1 - (record.sentBack ?? 0), TRY_OUT_LIMITS.tries - record.tries))
         const { held, total } = countTry(tryOut.lines)
-        const summary = cutText(tryOut.state === 'tried' && held === total && tried.summary ? tried.summary : trySummary(tryOut), RUN_STEP_LIMITS.summaryChars)
+        const summary = cutForPeople(tryOut.state === 'tried' && held === total && tried.summary ? tried.summary : trySummary(tryOut), RUN_STEP_LIMITS.summaryChars)
         endRunStep(record, 'try', { ...verdict, summary, numbers: tryNumbers(tryOut) }, at)
         const next = record.steps.slice(record.steps.findIndex(row => row.step === 'try') + 1).find(row => row.state === 'waits')
         if (wrong && more > 0) {
@@ -780,7 +801,7 @@ export class RunStepsKeeper {
       const thread = this.host.thread(threadId)
       if (!thread?.runSteps) return
       if (outcome === 'blocked') return this.host.change(threadId, record => restRunSteps(record, at))
-      const seen = outcome === 'finished' ? await this.facts(thread) : await this.facts(thread).catch(() => undefined)
+      const seen = outcome === 'finished' ? await this.facts(thread, true) : await this.facts(thread, true).catch(() => undefined)
       const facts = outcome === 'finished' ? seen : undefined
       this.host.change(threadId, record => {
         if (record.ended) return false
@@ -818,7 +839,7 @@ export class RunStepsKeeper {
       const thread = this.host.thread(threadId)
       const row = thread?.runSteps?.ended ? runStepOf(thread.runSteps, 'pull_request') : undefined
       if (!thread || !row || row.reason === 'not_wanted' || row.state === 'done' || row.state === 'stopped' || (!thread.pr && !final)) return
-      const facts = await this.facts(thread)
+      const facts = await this.facts(thread, true)
       const verdict = judgeRunStep('pull_request', facts)
       const summary = verdict.state === 'done' && !row.summary ? await this.summarized(thread) : undefined
       const at = this.host.now().toISOString()

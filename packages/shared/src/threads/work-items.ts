@@ -29,7 +29,7 @@
 import { redactSecretsInText } from '../utils/redaction.ts'
 import type { RunModels } from './run-models.ts'
 import { threadState, type ThreadState } from './state.ts'
-import { THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, THREADS_TITLE_MAX, type ThreadPr, type ThreadRecord, type ThreadStopReason } from './types.ts'
+import { THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, THREADS_TITLE_MAX, type ThreadPr, type ThreadRecord, type ThreadRetry, type ThreadStopReason } from './types.ts'
 
 /** The work item a thread works on, and the cloud run (or desktop run) that started it. */
 export interface WorkItemRef {
@@ -567,6 +567,14 @@ export type StartWorkItemThreadResult =
 
 // ─── What the runner tells the platform (`work_item_thread.changed`) ────────
 
+/**
+ * Why a thread at work does nothing for a while: its AI model did not answer, and it asks again by itself (THR-24). `ai_limit`: the
+ * provider takes no more requests for now, which can last hours. `ai_failed`: another failure, tried again three times at most.
+ */
+export const WORK_ITEM_WAIT_REASONS = { provider_limit: 'ai_limit', failed: 'ai_failed' } as const satisfies Record<ThreadRetry['kind'], string>
+export type WorkItemWaitReason = (typeof WORK_ITEM_WAIT_REASONS)[keyof typeof WORK_ITEM_WAIT_REASONS]
+export const isWorkItemWaitReason = (reason: string | null | undefined): reason is WorkItemWaitReason => Object.values<string | null | undefined>(WORK_ITEM_WAIT_REASONS).includes(reason)
+
 /** A work item thread's state as PLT-15's event `work_item_thread.changed` sends it. */
 export interface WorkItemThreadChange {
   runId: string
@@ -577,10 +585,13 @@ export interface WorkItemThreadChange {
   pr?: { url: string; number: number; state: ThreadPr['state'] }
   /** Its branch, once its worktree was made. */
   branch?: string
-  /** Its last report's summary, secrets masked, cut to `WORK_ITEM_SYNC_TEXT_MAX` (a run that only reads: `WORK_ITEM_ANSWER_MAX`). */
+  /**
+   * Its last report's summary, secrets masked, cut to `WORK_ITEM_SYNC_TEXT_MAX` (a run that only reads: `WORK_ITEM_ANSWER_MAX`); while it
+   * waits to ask its AI model again, what the provider said.
+   */
   summary?: string
-  /** `ThreadRecord.stopped.reason`, while it is stopped. */
-  stopReason?: ThreadStopReason
+  /** `ThreadRecord.stopped.reason`, while it is stopped; while it waits to ask its AI model again, why. */
+  stopReason?: ThreadStopReason | WorkItemWaitReason
   /** What its session has spent, in USD. */
   spentUsd: number
   /** What it may spend now, in USD, once a person approved more than the budget it was started with. */
@@ -595,13 +606,14 @@ export function threadCloudRunId(thread: Pick<ThreadRecord, 'workItem' | 'cloudT
 
 /** The event a cloud run's thread (a work item's or a cloud task's) gives now, or null for any other thread. */
 export function workItemThreadChange(
-  thread: Pick<ThreadRecord, 'id' | 'mode' | 'workItem' | 'cloudTask' | 'pr' | 'branch' | 'lastReport' | 'stopped' | 'budget' | 'resolvedAt' | 'needsYou' | 'running' | 'sessionId' | 'setup' | 'waitFailed' | 'folderRequest'> & Partial<Pick<ThreadRecord, 'runSteps'>>,
+  thread: Pick<ThreadRecord, 'id' | 'mode' | 'workItem' | 'cloudTask' | 'pr' | 'branch' | 'lastReport' | 'stopped' | 'budget' | 'resolvedAt' | 'needsYou' | 'running' | 'sessionId' | 'setup' | 'waitFailed' | 'folderRequest'> & Partial<Pick<ThreadRecord, 'runSteps' | 'retry'>>,
   at: Date,
 ): WorkItemThreadChange | null {
   const runId = threadCloudRunId(thread)
   if (!runId) return null
   const state = threadState(thread)
-  const summary = thread.lastReport?.report.summary.trim()
+  const waits = state === 'working' ? thread.retry : undefined
+  const summary = (waits ? waits.detail : thread.lastReport?.report.summary)?.trim()
   // Until the words of a change are in its chat, how the thread stands is still the end of the round before
   const round = thread.runSteps ? thread.runSteps.round - (thread.runSteps.round > 1 && !thread.runSteps.asked ? 1 : 0) : 1
   return {
@@ -614,7 +626,7 @@ export function workItemThreadChange(
     ...(thread.branch && thread.mode !== 'chat' ? { branch: thread.branch } : {}),
     // Model text: secrets masked before it leaves the runner (the platform stores the event)
     ...(summary ? { summary: workItemSyncText(summary, thread.mode === 'chat' ? WORK_ITEM_ANSWER_MAX : WORK_ITEM_SYNC_TEXT_MAX) } : {}),
-    ...(thread.stopped && state === 'stopped' ? { stopReason: thread.stopped.reason } : {}),
+    ...(thread.stopped && state === 'stopped' ? { stopReason: thread.stopped.reason } : waits ? { stopReason: WORK_ITEM_WAIT_REASONS[waits.kind] } : {}),
     spentUsd: Math.round((thread.budget?.spentUsd ?? 0) * 10_000) / 10_000,
     ...(thread.budget && thread.budget.usd > thread.budget.base ? { budgetUsd: Math.round(thread.budget.usd * 100) / 100 } : {}),
     at: at.toISOString(),

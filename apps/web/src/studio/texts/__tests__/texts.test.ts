@@ -58,6 +58,7 @@ describe('why something was refused', () => {
     expect(refused(400, 'validation_failed', { reason: 'secret', field: 'title', line: 1 })).toMatchObject({ key: 'studio.texts.refused.secret' })
     expect(refused(422, 'limit_reached', { limit: 'studio_texts', max: 100 })).toMatchObject({ key: 'studio.texts.refused.tooMany', values: { max: '100' } })
     expect(refused(404, 'not_found')).toMatchObject({ key: 'studio.texts.refused.gone', isRefusal: true })
+    expect(refused(400, 'validation_failed', { reason: 'which_unit', field: 'unitId', units: [] })).toEqual({ key: 'studio.unit.refused.which', isRefusal: true })
   })
   test('and what can happen everywhere has the words that it has everywhere', () => {
     expect(refused(403, 'forbidden')).toEqual({ key: 'studio.errors.notAllowed' })

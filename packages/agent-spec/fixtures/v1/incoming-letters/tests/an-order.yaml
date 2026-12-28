@@ -1,0 +1,15 @@
+id: an-order
+title: An order is answered with the earlier answer about orders
+workflow: letter
+input:
+  number: L-1
+  letter: Please send us 200 pieces of the screw M8x40 by Friday. Can you do that?
+  earlier:
+    - { id: A-1, text: "Thank you for your order. We send screws within two working days." }
+    - { id: A-2, text: "We are sorry that the lamp came broken. We send you a new one." }
+expect:
+  result: written
+  output:
+    - ${output.about} == "order"
+  judges:
+    - { judge: good-answer, of: "${output.answer}" }

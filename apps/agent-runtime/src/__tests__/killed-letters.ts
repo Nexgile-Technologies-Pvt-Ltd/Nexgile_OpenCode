@@ -195,17 +195,8 @@ ${more}`),
     return program
   }
 
-  /** Every row of every table as text, also what stands in bytes. */
-  async *rows(): AsyncGenerator<{ table: string; text: string }> {
-    const tables = (await this.t.owner`
-      select n.nspname as schema, c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
-      where c.relkind = 'r' and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg_%'`) as Array<{ schema: string; name: string }>
-    for (const { schema, name } of tables) {
-      for (const { row } of (await this.t.owner.unsafe(`select to_jsonb(x)::text as row from "${schema}"."${name}" x`)) as Array<{ row: string }>) {
-        yield { table: name, text: row }
-        for (const [bytes] of row.matchAll(/(?<=\\\\x)[0-9a-f]{20,}/g)) yield { table: name, text: Buffer.from(bytes, 'hex').toString('utf8') }
-      }
-    }
+  rows(): AsyncGenerator<{ table: string; text: string }> {
+    return everyRow(this.t.owner)
   }
 
   /** Nothing stays behind of a program that was killed, and of one that ends. */
@@ -213,6 +204,19 @@ ${more}`),
     program.child.kill('SIGTERM')
     await program.child.exited
     await until('no process that looks at texts is left', () => ![...this.finders].some(isThere), 10_000)
+  }
+}
+
+/** Every row of every table as text, also what stands in bytes. */
+export async function* everyRow(owner: TestInstallation['owner']): AsyncGenerator<{ table: string; text: string }> {
+  const tables = (await owner`
+    select n.nspname as schema, c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where c.relkind = 'r' and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg_%'`) as Array<{ schema: string; name: string }>
+  for (const { schema, name } of tables) {
+    for (const { row } of (await owner.unsafe(`select to_jsonb(x)::text as row from "${schema}"."${name}" x`)) as Array<{ row: string }>) {
+      yield { table: name, text: row }
+      for (const [bytes] of row.matchAll(/(?<=\\\\x)[0-9a-f]{20,}/g)) yield { table: name, text: Buffer.from(bytes, 'hex').toString('utf8') }
+    }
   }
 }
 

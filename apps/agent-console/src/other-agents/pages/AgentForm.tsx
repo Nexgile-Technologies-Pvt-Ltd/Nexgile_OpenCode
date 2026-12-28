@@ -40,7 +40,7 @@ export function AgentForm({ hosts, children, ...props }: AgentFormProps) {
   const { form, held, area, name: ofPage, settings } = props
   const { look: { isAsking, seen, failed }, lookAt, lookAgain } = useLook(area.id)
   /** Whoever has chosen a way to sign in, or written into its fields, keeps that, whatever the next card says. */
-  const [isOwnWay, setOwnWay] = useState(held !== null)
+  const [isOwnWay, setOwnWay] = useState(held !== null || props.start !== undefined)
   const [forWhat, setForWhat] = useState<string | null>(null)
   const [isChoosing, setChoosing] = useState(false)
   const taken = settings.filter((one) => one.name.startsWith('connections.') && (one.value !== null || one.file !== null)).map((one) => one.name.slice('connections.'.length))
@@ -59,7 +59,7 @@ export function AgentForm({ hosts, children, ...props }: AgentFormProps) {
     kind: 'a2a',
     save: (params, body) => client('other_agents.save', { params, body }),
     create: 'a2a.create',
-    proposed: card ? nameFor(card, looked!.address, taken) : '',
+    proposed: props.start?.name ?? (card ? nameFor(card, looked!.address, taken) : ''),
     looser: (before, now) => (allowsMore(before, now) ? 'a2a.save.second' : null),
     lacks(draft) {
       const lacks = new Map<string, ReactNode>()
@@ -213,7 +213,7 @@ export function AgentForm({ hosts, children, ...props }: AgentFormProps) {
             </Field>
           </div>
           <p className="max-w-prose text-label text-secondary">
-            {t('a2a.limits.more')} {told === 'names' && t('a2a.told.more')}
+            {t('a2a.limits.more')} {told === 'names' && `${t('a2a.told.kinds')} ${t('a2a.told.more')}`}
           </p>
           {told === 'chosen' && (
             <Choices field="hide" label={t('a2a.told.which')} hint={t('a2a.told.more')} error={null}>

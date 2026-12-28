@@ -1,7 +1,7 @@
 /**
  * PGE-6 on PostgreSQL, through the real routes: what is open on a page, said beside it.
  *
- * - Each of the seven kinds is there with its cause and gone without it, on 50 pages; the heaviest first, five at most.
+ * - Each of the eight kinds is there with its cause and gone without it, on 50 pages; the heaviest first, five at most.
  * - "Not now": for the person, for 14 days, or for everybody when an editor says that it is no problem; again when something new comes.
  * - Who sees what: roles, a part of the project, a guest, another organisation. An alert never holds a word of a page that somebody may
  *   not open.
@@ -54,6 +54,8 @@ beforeAll(async () => {
     await w.t.admin`update users set display_name = ${name} where id = ${P[who].userId}`
   }
   await w.t.admin`update users set display_name = 'Olivia Owner' where id = ${P.owner.userId}`
+  // where the pages have their cards, and a one-page summary its bar
+  await flag('specs.new_screens', true)
   P.guest = await w.signIn(uniqueEmail('gail', 'partner.test'))
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1000, maxSpecsPerProject: 1000, maxDocumentsPerProject: 5000 }, now: () => w.clock.now }
 }, 120_000)
@@ -111,16 +113,16 @@ const failsWith = async (call: ReturnType<OrgsWorld['call']>) => {
 
 // ── the kinds ───────────────────────────────────────────────────────────────
 
-describe('the seven kinds', () => {
+describe('the eight kinds', () => {
   test('on 50 pages each is there with its cause and gone without it: no alert is wrong, and none is on another page', async () => {
     const p = await newProject()
     const pages: Array<{ page: AlertPage; kinds: PageAlertKind[]; settle: Array<() => Promise<void>> }> = []
     for (let i = 0; i < 50; i++) {
       const page = await newPage(p, `Page ${i}`)
-      // one kind for each of the first 35, two that can be together for the others
-      const first = PAGE_ALERT_KINDS[i % 7]!
-      const second = PAGE_ALERT_KINDS[(i + 1 + (i % 3)) % 5]!
-      const kinds = i < 35 || first === 'ready' || first === 'design_behind' || second === first ? [first] : [first, second]
+      // one kind for each of the first 32, two that can be together for the others
+      const first = PAGE_ALERT_KINDS[i % 8]!
+      const second = PAGE_ALERT_KINDS[(i + 1 + (i % 3)) % 6]!
+      const kinds = i < 32 || first === 'ready' || first === 'design_behind' || second === first ? [first] : [first, second]
       const settle: Array<() => Promise<void>> = []
       for (const kind of kinds) settle.push(await cause(w.t.admin, forMia(page), page, kind))
       pages.push({ page, kinds, settle })
@@ -278,24 +280,19 @@ describe('the seven kinds', () => {
       return [items.flatMap((x) => (x.kind === 'page_alert' ? [`${x.document.specSlug} ${x.alert}`] : [])).sort(), missing]
     }
     const both = [`${page.slug} ready`, `${quiet.slug} ready`].sort()
-    await flag('specs.new_screens', true)
+    expect(await onHome()).toEqual([both, []])
+    for (const kind of ['difference', 'contradiction', 'flags'] as const) {
+      const settle = await cause(w.t.admin, o, page, kind)
+      expect([kind, await onHome()]).toEqual([kind, [[`${quiet.slug} ready`], []]])
+      await settle()
+    }
+    expect(await onHome()).toEqual([both, []])
+    // while nobody knows whether a page has a difference, none is called ready
+    await w.t.admin`revoke select on drift_differences from nexgile_app`
     try {
-      expect(await onHome()).toEqual([both, []])
-      for (const kind of ['difference', 'contradiction', 'flags'] as const) {
-        const settle = await cause(w.t.admin, o, page, kind)
-        expect([kind, await onHome()]).toEqual([kind, [[`${quiet.slug} ready`], []]])
-        await settle()
-      }
-      expect(await onHome()).toEqual([both, []])
-      // while nobody knows whether a page has a difference, none is called ready
-      await w.t.admin`revoke select on drift_differences from nexgile_app`
-      try {
-        expect(await onHome()).toEqual([[], ['difference']])
-      } finally {
-        await w.t.admin`grant select on drift_differences to nexgile_app`
-      }
+      expect(await onHome()).toEqual([[], ['difference']])
     } finally {
-      await flag('specs.new_screens', false)
+      await w.t.admin`grant select on drift_differences to nexgile_app`
     }
   })
 
@@ -483,8 +480,10 @@ describe('telling the person who looks after the page', () => {
     for (const kind of ['difference', 'contradiction', 'flags', 'untested', 'source_changed'] as const) await cause(w.t.admin, forMia(page), page, kind)
     const other = await newPage(p, 'Other')
     for (const kind of ['design_behind', 'ready'] as const) await cause(w.t.admin, forMia(other), other, kind)
+    const summary = await newPage(p, 'On one page')
+    await cause(w.t.admin, forMia(summary), summary, 'summary_behind')
     const may = async (who: Person) => {
-      const lists = await Promise.all([page.requirements, other.requirements, other.design].map((d) => alertsOf(d, who)))
+      const lists = await Promise.all([page.requirements, other.requirements, other.design, summary.requirements].map((d) => alertsOf(d, who)))
       return Object.fromEntries(lists.flatMap((l) => l.items.map((a) => [a.kind, a.mayAct])))
     }
     const everything = Object.fromEntries(PAGE_ALERT_KINDS.map((kind) => [kind, true]))

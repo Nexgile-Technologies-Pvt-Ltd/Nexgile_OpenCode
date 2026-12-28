@@ -6,6 +6,7 @@
  */
 import { canonical, digestOf, isObject, type JsonObject } from '../mcp/canonical.ts'
 import { bytesOf } from '../release/bytes.ts'
+import { readOf } from './signed.ts'
 import type { Json } from '../schema/values.ts'
 
 export const CARD_PATH = '/.well-known/agent-card.json'
@@ -77,11 +78,12 @@ const textsIn = (value: unknown): string[] => (Array.isArray(value) ? value.filt
 const objectsIn = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isObject) : [])
 
 /** The card, or why this is none that can be used, for a person. */
-export function readCard(said: unknown): { ok: true; card: AgentCard } | { ok: false; problem: string } {
+export function readCard(whole: unknown): { ok: true; card: AgentCard } | { ok: false; problem: string } {
   const no = (problem: string) => ({ ok: false as const, problem })
-  if (!isObject(said)) return no('This is no card of an agent: it is no JSON object.')
-  if (isDeeper(said, MOST_LEVELS)) return no(`The card has more than ${MOST_LEVELS} levels.`)
-  if (bytesOf(canonical(said)).length > MAX_CARD_BYTES) return no(`The card has more than ${MAX_CARD_BYTES / 1024} KB.`)
+  if (!isObject(whole)) return no('This is no card of an agent: it is no JSON object.')
+  if (isDeeper(whole, MOST_LEVELS)) return no(`The card has more than ${MOST_LEVELS} levels.`)
+  if (bytesOf(canonical(whole)).length > MAX_CARD_BYTES) return no(`The card has more than ${MAX_CARD_BYTES / 1024} KB.`)
+  const said = readOf(whole)
   const name = textIn(said.name)
   const addresses = addressesIn(said)
   if (name === '' || addresses.length === 0) return no(`This is no card of an agent: it has no ${name === '' ? 'name' : 'address at which the agent takes work'}.`)
@@ -107,7 +109,7 @@ export function readCard(said: unknown): { ok: true; card: AgentCard } | { ok: f
       signIns: signInsOf(said),
       skills,
       signatures: objectsIn(said.signatures).map((one) => ({ protected: textIn(one.protected), signature: textIn(one.signature) })),
-      whole: said,
+      whole,
     },
   }
 }

@@ -25,6 +25,9 @@ export const TEXT_BLOCK_LABELS: Record<TextBlockKind, string> = {
   'language-front-matter': 'specs.productDocs.checks.language.frontMatterLabel',
 }
 
+/** Whether a block is one HTML comment: what a template or a person says to whoever writes the document. */
+export const isComment = (text: string): boolean => /^<!--(?:(?!-->)[\s\S])*-->$/.test(text.trim())
+
 export function createTextBlockView(kind: TextBlockKind, node: ProseMirrorNode, view: EditorView, t: Translate): NodeView {
   const doc = view.dom.ownerDocument
   const dom = doc.createElement('div')
@@ -35,21 +38,32 @@ export function createTextBlockView(kind: TextBlockKind, node: ProseMirrorNode, 
   const label = doc.createElement('span')
   label.className = 'spec-text-block-label'
   label.contentEditable = 'false'
-  label.textContent = t(TEXT_BLOCK_LABELS[kind])
 
   // front matter is changed through its panel: the browser offers no caret in it
   if (frontMatter) dom.contentEditable = 'false'
 
   const pre = doc.createElement('pre')
-  pre.setAttribute('aria-label', t(TEXT_BLOCK_LABELS[kind]))
   const code = doc.createElement('code')
   pre.append(code)
   dom.append(label, pre)
 
+  const name = (of: ProseMirrorNode) => {
+    const comment = kind === 'raw-block' && isComment(of.textContent)
+    const words = t(comment ? 'specs.editor.rawBlock.comment' : TEXT_BLOCK_LABELS[kind])
+    if (label.textContent !== words) label.textContent = words
+    pre.setAttribute('aria-label', words)
+    dom.setAttribute('data-comment', String(comment))
+  }
+  name(node)
+
   return {
     dom,
     contentDOM: code,
-    update: next => next.type === node.type,
+    update: next => {
+      if (next.type !== node.type) return false
+      name(next)
+      return true
+    },
     ignoreMutation: (mutation: ViewMutationRecord) => mutation.type !== 'selection' && label.contains(mutation.target as globalThis.Node),
   }
 }

@@ -88,8 +88,14 @@ select.item-state {
   text-overflow: ellipsis;
   cursor: pointer;
 
-  /* A finger meets the whole height of the line */
-  @media (pointer: coarse) { height: 1.75rem; line-height: 1.75rem; }
+  /* A finger meets the whole height of the line; what is drawn stays a chip */
+  @media (pointer: coarse) {
+    height: 2.75rem;
+    border: 0 solid transparent;
+    border-block-width: .6875rem;
+    border-radius: .4375rem / 1.125rem;
+    &, &[data-tone] { background-clip: padding-box; }
+  }
 }
 /* The bar draws the chip itself where there is no control in it */
 .page-bar-state:has(> select.item-state, > .item-state) { padding: 0; background: none; }
@@ -143,7 +149,7 @@ button.item-value, select.item-value {
 
   &:hover { background: var(--fill-hover); }
   &:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
-  @media (pointer: coarse) { min-height: 2.5rem; }
+  @media (pointer: coarse) { min-height: 2.75rem; }
 }
 /* The arrow says that there is a list as soon as somebody is there */
 select.item-value:not(:hover, :focus-visible, :open)::picker-icon, select.item-state::picker-icon { display: none; }
@@ -162,7 +168,7 @@ select.item-value:not(:hover, :focus-visible, :open)::picker-icon, select.item-s
 
   &:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
   &[aria-invalid=true] { border-color: var(--destructive); }
-  @media (pointer: coarse) { height: 2.5rem; }
+  @media (pointer: coarse) { height: 2.75rem; }
 }
 .item-title .item-value-box { height: auto; padding-block: .25rem; }
 
@@ -180,7 +186,7 @@ select.item-value:not(:hover, :focus-visible, :open)::picker-icon, select.item-s
   &:hover { background: var(--fill-hover); color: var(--foreground); }
   &:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
   &:disabled { opacity: .5; }
-  @media (pointer: coarse) { width: 2.5rem; height: 2.5rem; }
+  @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; }
 }
 
 .item-there { display: inline-flex; flex: none; color: var(--text-secondary); }
@@ -201,13 +207,15 @@ select.item-value:not(:hover, :focus-visible, :open)::picker-icon, select.item-s
   & > svg { width: .875rem; height: .875rem; flex: none; }
   &:hover, &[data-state=open] { background: var(--fill-hover); color: var(--foreground); }
   &:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
-  @media (pointer: coarse) { min-height: 2.5rem; }
+  @media (pointer: coarse) { min-height: 2.75rem; }
 }
 .item-say { width: 100%; padding-block: .5rem; border: 1px dashed var(--border-control); text-align: start; cursor: text; }
 
 .item-rest { display: flex; min-width: 0; align-items: flex-start; gap: .375rem; }
 .item-rest > .item-small { margin-block: -.125rem; }
 .item-rest > span > .item-small { vertical-align: middle; }
+/* A link that is all there is on its line is as high as a thumb (thumb.css) */
+@media (pointer: coarse) { .item-rest { align-items: center; } }
 
 /* ── The text ────────────────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -279,7 +287,7 @@ button.item-tick {
   &:is(button):hover { box-shadow: inset 0 0 0 1px currentColor; }
   &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   @media (forced-colors: active) { border: 1px solid; }
-  @media (pointer: coarse) { &:is(button) { min-height: 2.5rem; } }
+  @media (pointer: coarse) { &:is(button) { min-height: 2.75rem; } }
 }
 .item-link {
   color: var(--accent-text);
@@ -287,7 +295,7 @@ button.item-tick {
 
   &:hover, &:focus-visible { text-decoration-line: underline; }
   &:disabled { opacity: .5; }
-  @media (pointer: coarse) { display: inline-flex; min-height: 2.5rem; align-items: center; }
+  @media (pointer: coarse) { display: inline-flex; min-height: 2.75rem; align-items: center; }
 }
 
 .item-line-tests {
@@ -311,7 +319,7 @@ button.item-tick {
   & button {
     display: flex;
     width: 100%;
-    min-height: 2rem;
+    min-height: var(--control, 2rem);
     align-items: baseline;
     gap: .5rem;
     padding: .375rem .5rem;
@@ -321,7 +329,7 @@ button.item-tick {
     &:hover { background: var(--fill-hover); }
     &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     &[aria-disabled] { opacity: .5; }
-    @media (pointer: coarse) { min-height: 2.5rem; }
+    @media (pointer: coarse) { min-height: 2.75rem; }
   }
 }
 /* On a phone the chip stands under the words of its line, and the list of tests has the whole width */
@@ -417,7 +425,8 @@ button.item-tick {
     [data-item-sheet-text] > .item-screen > .item-grid > & { margin-block-end: -1.25rem; }
     [data-item-sheet-text] > .item-screen:first-child > .item-grid:first-child > & { margin-block-start: -1.25rem; padding-block-start: 1.25rem; }
 
-    & > * { order: 0; }
+    /* The order in which they are written: the fields first */
+    & > *, & > .item-fields { order: 0; }
     & > * + * { padding-block-start: .875rem; border-block-start: 1px solid var(--border); }
   }
   .item-fields { flex-flow: column nowrap; align-items: stretch; gap: .125rem; }

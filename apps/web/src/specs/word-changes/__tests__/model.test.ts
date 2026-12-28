@@ -137,7 +137,8 @@ describe('one change', () => {
     expect(at({ state: 'done', rules: counts({ all: 1, changed: 1 }) })).toBe('1 rule has its new words.')
     expect(at({ state: 'going_back', rules: counts({ changed: 3 }), names: counts({ changed: 1 }), tests: counts({ changed: 1 }) })).toBe('The old words come back. 5 are left.')
     expect(at({ state: 'back', rules: counts({ back: 8, kept: 1 }) })).toBe('The old words are back in 8 rules. 1 text stays as it is, because somebody changed it since.')
-    expect(at({ state: 'back', rules: counts({ back: 8 }) })).toBe('The old words are back in 8 rules.')
+    expect(at({ state: 'back', rules: counts({ back: 8 }), terms: 'back' })).toBe('The old words are back in 8 rules.')
+    expect(at({ state: 'back', rules: counts({ back: 8 }), terms: 'kept' })).toBe('The old words are back in 8 rules. The new word stays on the list of terms, because somebody changed the list since.')
     expect(at({ state: 'stopped' })).toBe('Stopped. No document was changed.')
     // stopped half way: what is in the documents is said
     expect(at({ state: 'stopped', rules: counts({ all: 9, changed: 4, proposed: 1, made: 4 }) })).toBe('Stopped. 5 rules have their new words already.')

@@ -43,7 +43,7 @@ areas:
 | Setting | What it says |
 | --- | --- |
 | `app` | The system, by its id in the catalogue. The package names the same one. Otherwise nothing is called |
-| `sign_in` | `key`: with a key or a token, which is the `secret`. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ area: { client_id } }`: [an administrator agrees once for the area](#one-account-for-the-area) on a page of the system. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once. For these two the `secret` is again the one of the program |
+| `sign_in` | `key`: with a key or a token, which is the `secret`. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ certificate: { client_id } }`: [the same with a certificate](#a-certificate-in-place-of-a-secret), and the `secret` is its private key. `{ area: { client_id } }`: [an administrator agrees once for the area](#one-account-for-the-area) on a page of the system. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once. For these two the `secret` is again the one of the program. `{ service_account: { acts_for: [...] } }`: [a service account that works for the people on a list](#a-service-account-for-the-people-on-a-list), and the `secret` is the file with its key |
 | `actions` | The only actions that this area allows, whatever a package wants. Persons are asked for the rights of these actions and no others. Without it, all are allowed |
 | `starts` | The only starts that this area allows. When `actions` is there and `starts` is not, none is allowed |
 | `only` | Which values a field may have, for the fields of an action that the description names under `bounds`, and for those of a start that it names under `only` |
@@ -68,12 +68,45 @@ With `sign_in: { area: … }` everything that the area does over there happens w
 | What happens | Then |
 | --- | --- |
 | A token is near its end, or the system does not take it any more | It is renewed by itself. Several programs on one database renew it once |
-| The access is over: somebody ended it over there, or the service does not renew it | The steps fail with `sign_in_needed`, and the operators get the entry `connection.account` until an administrator connects it again |
+| The access is over: somebody ended it over there, or the service does not renew it | The runs that need it [wait](connections.md#runs-wait-until-it-is-repaired), and the operators get the entry `connection.account` until an administrator connects it again. Then the runs go on by themselves |
 | An administrator takes it back: `DELETE …/connections/<connection>/account` | The tokens are deleted here, and the next call is refused with `no_secret`. On its own page, the system usually lists the programs that may use the account. There you end it too |
 | The administrator who agreed leaves | Nothing: the account is the one of the area |
 | The system or the `client_id` in the settings is another one | Somebody agreed to something else, so the account has to be connected again |
 
 The tokens lie encrypted in the table `area_access`, bound to the area and the connection. No route, no log and no record has them. The record of the area says who connected the account and who took it back (`connection.account_connected`, `connection.account_taken_back`).
+
+### A certificate in place of a secret
+
+With `sign_in: { certificate: … }` the area signs in as a program too. The Runtime signs a statement with its own key, and the system checks it with the certificate that an administrator has entered over there (RFC 7523). So nothing goes over the line that somebody could use again.
+
+```yaml
+sign_in:
+  certificate:
+    client_id: the-id-of-your-program
+    user: agents@example.com               # only where the program works as one account, such as Salesforce
+secret: { file: /run/secrets/crm-key }     # or { env: CRM_KEY }
+```
+
+1. Make a key and its certificate: `openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 365 -subj "/CN=agents" -keyout key.pem -out certificate.pem`.
+2. Give the certificate to the program over there. The key stays with the Runtime.
+3. Before the certificate ends, make the next pair, enter its certificate beside the first one, and then give the Runtime the new key. A system that knows the key by its certificate needs both files as the `secret`, one behind the other. The page of the system in the Console says so.
+
+Each statement holds for some minutes and is used once. The access that it brings is kept in the memory of the Runtime, used for many calls, and asked for again before it ends.
+
+### A service account for the people on a list
+
+Some systems, such as [Google Workspace](google-workspace.md), let an administrator of the organisation give a program its own account that works in the name of people, without asking each of them. A shared mailbox or a calendar of a team is reached like this, and nobody has to sign in again when a person leaves.
+
+```yaml
+sign_in:
+  service_account:
+    acts_for: [service-desk@example.com, bookings@example.com]
+```
+
+- **Over there, its key opens the account of everybody** in the organisation, for the rights that an administrator has entered. The system does not hold it to a few people. The Runtime does: it asks for access only in the name of an address in `acts_for`, whatever a package, an agent or a text from outside wants. Every other name is refused with `value_not_allowed`, before anything is sent. Keep the key like the password of an administrator.
+- Every action of such a system has a field that says in whose name it happens, such as `person`. Without it, the first address of the list is meant. A connection of another kind works with one account, so there the field may only name this account.
+- Each call asks for the rights of its own action and no others. The page **Accounts** has the list of rights to copy for the administrator over there. An access lasts an hour and is asked for again by itself.
+- A test asks for each right, and tries up to 100 addresses of the list. It finds a right that is missing, a mailbox that is gone and a key that was taken back.
 
 ### What is missing, before the first run
 
@@ -96,6 +129,7 @@ Nobody has to write these lines. On the picture of a workflow, **All parts**, **
 - **Title and name** in the project.
 - **What goes in.** What the system needs is ticked and stays so. Whoever uses the action can fill in the fields with a check mark, and no others.
 - **What comes back.** A field without a check mark never reaches the project. A list also has a longest length.
+- **Fields of your company.** For systems in which every company adds its own ([below](#fields-that-a-company-has-added)). A [connected Runtime](connect-studio.md#the-fields-of-the-company) looks up which there are, and a new record gets those that the company needs in it. An action for any kind of record asks for the kind first, and is for that one alone afterwards. Without a Runtime, or for a field that the list does not have, **Write a field yourself** takes its name and what it holds. A read or an action that is there already has the same choice: **Fields of your company** on its page.
 - **Also add …, which takes it back.** An action that another one undoes comes with that one.
 
 **Add to the project** writes all of it as one change, so one undo takes it away. A read is ready then. An action is a draft: how much it may do, who approves it, which record it is about and how one sees that it has happened are decisions, so nobody fills them in, and the check asks for them. A start goes to the workflow on the page.
@@ -117,7 +151,7 @@ The forms and [the editor](code-editor.md) know what the systems of the project 
 | Part | What it shows |
 | --- | --- |
 | **Actions** | Each action: whether the area allows it, whether it changes something and can be undone, whether a person is asked before it, and which right it needs over there. The chosen one in full: its fields, its limits, what happens after a lost answer, an example with made-up data, and the page of the vendor. Below stand the [starts](#a-start). A right that is missing stands beside, with the link for whoever gives it |
-| **Accounts** | Each connection: how it stands, whose account it is, who agreed and when. An administrator connects an account, connects it again and takes it back. Where each person has an account of their own, everybody does this for themselves. **Set up a connection** has the lines for the settings file to copy |
+| **Accounts** | Each connection: how it stands, whose account it is, who agreed and when. An administrator connects an account, connects it again and takes it back. Where each person has an account of their own, everybody does this for themselves. Of a service account, it lists the addresses for which it works. **Set up a connection** has the lines for the settings file to copy |
 | **Test** | What the last test found: whether the sign-in works, whose account it is, and whether it may do everything that the area allows. Administrators and operators test one or all |
 | **Used by** | The agents and workflows of every package in use, what they do there, which action only takes another one back, and what begins when something happens there |
 | **Changes** | Who connected the account, took it back, or gave another secret, as the record of the area says it |
@@ -154,7 +188,7 @@ When an account is connected on a page (`area` or `person`), the secret in this 
 | `packages/agent-connectors/apps/<system>/examples.yaml` | What the system gets for each action and what it answers, and sentences with which people look for the actions |
 | `packages/agent-connectors/apps/versions.json` | A checksum of each version of each action. A version that was changed is found by it |
 | `packages/agent-connectors/apps/app.schema.json` | The form of a description, for the editor: it completes names and marks mistakes |
-| `packages/agent-connectors/src/catalogue/files/` | The descriptions and their examples as modules, one for each system, so a page loads only what it shows (`loadApp`, `loadExamples`). `bun run catalogue` writes them |
+| `packages/agent-connectors/src/catalogue/files/` | The descriptions and their examples as modules, one for each system, so a page loads only what it shows (`loadSummaries`, `loadApp` and `loadExamples` of `src/late`). `bun run catalogue` writes them |
 | `packages/agent-connectors/src/schema/` | The form, with the words for each mistake. `parts.ts` has what a page needs of it, without the library of the checks |
 | `packages/agent-connectors/src/calls/` | How a request is made from a description, and an answer is read. Pure functions: nothing here calls anybody |
 | `packages/agent-connectors/src/run/` | Functions for the few actions that HTTP alone cannot say |
@@ -170,7 +204,7 @@ When an account is connected on a page (`area` or `person`), the secret in this 
 
 1. **Read the documents of the vendor today**, not a page from memory. Write the day into `docs.read`. For each call that changes something, find out what the vendor does when the same call comes twice, because an answer can get lost.
 2. **Write `apps/<system>/app.yaml`.** Take [Todoist](../../packages/agent-connectors/apps/todoist/app.yaml) as the example. An editor that knows YAML shows the form.
-3. **Write `examples.yaml`**: at least one example for each action, with the request and the answer from the vendor's documents and made-up people (addresses that end in `.test`). When a function makes several requests, the others stand in `then`. An example is the test of its action.
+3. **Write `examples.yaml`**: at least one example for each action, with the request and the answer from the vendor's documents and made-up people (addresses that end in `.test`). When a function makes several requests, the others stand in `then`. What is asked for the fields of a company stands in `fields_of`, and for further kinds of records in `others` there. An example is the test of its action.
 4. **Run it:**
 
    ```sh
@@ -202,13 +236,15 @@ An address can hold a field that an administrator fills in: `https://${settings.
 
 ### Sign-in and rights
 
-`sign_in` has one or more of three ways:
+`sign_in` has one or more of five ways:
 
 | Way | When |
 | --- | --- |
-| `key` | An administrator pastes a key or a token |
-| `consent` | A person agrees on a page of the system (OAuth 2.0 with PKCE). This connects each person, and also one account that belongs to the area |
-| `program` | The area signs in as a program, without a person (client credentials) |
+| `key` | An administrator pastes a key or a token. `as` says how it goes over the line: `bearer`, `{ header: X-Api-Key }`, `{ basic: "${settings.mail}" }` for a key that is the password, or `user` for a key that stands in the place of the name |
+| `consent` | A person agrees on a page of the system (OAuth 2.0 with PKCE). This connects each person, and also one account that belongs to the area. It asks for the rights of the chosen actions. A system with one right for everything has it in `scope`, which can name a setting: `https://${settings.site}.example.com/use offline_access` |
+| `program` | The area signs in as a program, without a person (client credentials). `asks_rights: true`: the rights of the actions are asked for with the token; without it, whoever registers the program gives them to it |
+| `certificate` | The same, with a statement that the key of the program has signed (RFC 7523). `as: client`: it stands for the secret of the program. `as: grant`: it is the permission itself, for one `account`, which the settings call `user`. `algorithm`, `certificate_as`, `audience` and `seconds` say what the system wants to read in it |
+| `service_account` | A program works in the name of people whom the settings list (a signed grant, RFC 7523). `person` names the field that says in whose name: every action and every start has it, as a text with `format: email` that can be left out. `from` is the page about making its key, and `page` the one where an administrator enters its rights |
 
 `rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too.
 
@@ -232,27 +268,134 @@ finish-task:
 
 **Each field has a `title`**, because people choose the fields by it, in Studio and in the Console.
 
-**What a request can name.** `${input.x}` is a field of the input, `${settings.x}` one of the settings, and `{x}` in a path a field of the input, written so that it cannot climb out of its part. `${run.key}` is our key against repeats, `${run.uuid}` the same as a UUID, `${run.attempt}` the number of the attempt, and `${run.version}` the version that the record must still have. A field whose value is only a reference to something missing is left out. Nothing that comes from an input or a model can stand in a header.
+**What a request can name.** `${input.x}` is a field of the input, `${settings.x}` one of the settings, and `{x}` in a path a field of the input, written so that it cannot climb out of its part. `${run.key}` is our key against repeats, `${run.uuid}` the same as a UUID, `${run.uuid4}` as a UUID of the kind that is drawn by chance, for a system that takes no other, `${run.attempt}` the number of the attempt, and `${run.version}` the version that the record must still have. `${made.x}` is a value that [a function has made](#when-http-cannot-say-it) from the input. A field whose value is only a reference to something missing is left out. Nothing that comes from an input or a model can stand in a header. `headers_else` says what a header says when there is no value for it: `{ If-Match: "*" }` for a system that would otherwise make a new record with a change.
 
 **What a second time does** (`repeat`). Find it in the vendor's documents:
 
 | Value | Means | What follows |
 | --- | --- | --- |
 | `key` | The system knows our key, and does the work once | The request sends `${run.key}` or `${run.uuid}` |
-| `look` | The system takes a mark of ours, and we can look for it | The request sends `${run.attempt}`, and `look` says how it is found again |
+| `look` | The system takes a mark of ours, and we can look for it | The request sends `${run.attempt}`, and `look` says how it is found again. When the answer also has entries of others, `mark` names the place in an entry where our mark stands. A system that takes the number of a new record from us gets `${run.uuid}`, and `look` asks for the record with this number. When one request cannot say whether it was done, such as for an answer in a conversation, `look` names a function in `code`, which only reads and gives what it found as a list |
 | `never` | Nobody can tell | After a lost answer a person looks. It is never sent again by itself |
 
 **The body** goes as JSON. `as: form` writes a form with `name[inner]=…`, `as: form_with_json` a form with JSON in its fields, `as: text` a text.
 
-**The answer.** A field of the output that has another name over there stands in `answer.fields`: `due: due.date`. A name with a dot in it needs a list: `["@odata.etag"]`. `{ text: "https://app.example.com/{id}" }` makes a text, and `{ each: attendees, fields: { mail: email } }` a list of objects. `codes` puts our words in place of signs: `{ priority: { urgent: 4 } }`.
+**A file** is a field with `format: file`. The system knows nothing of our numbers of files, so its bytes take its place:
 
-**The version of a record.** When the system says which version a record has, a change can carry it, so nobody overwrites what somebody else wrote in between. The read says where it stands, `answer: { version: ["@odata.etag"] }`, or nothing when it is in the header `ETag`. The change sends it: `If-Match: "${run.version}"`. Both need the same `record`.
+```yaml
+input: { type: object, properties: { comment: { type: string, title: Comment }, scan: { type: string, format: file, title: File } }, required: [scan] }
+request: { method: POST, path: /attachments, as: multipart, body: { comment: "${input.comment}", file: { file: "${input.scan}" } } }
+# or the file alone:  as: file, body: "${input.scan}"
+```
 
-**Pages.** An action whose output is a list says where the list stands (`list`), how the next page is asked for (`next`: a cursor, a link, the header `Link`, the number of the page, or the number of entries before), and how many entries a page can have (`size`).
+A field with a list of files sends each of them. The Runtime says the type of the file, and one request holds 32 MB. More than that goes in parts, with a function. Which files may leave, and what the record says of them, is the same as [for every connection](files.md).
+
+**The answer.** A field of the output that has another name over there stands in `answer.fields`: `due: due.date`. A name with a dot in it needs a list: `["@odata.etag"]`. `{ text: "https://app.example.com/{id}" }` makes a text, `{ time: created_at }` writes a time as we do when the system counts seconds since 1970 or writes the zone without a colon, `{ plain: body }` gives the text that a person sees where the system writes HTML, `{ as_text: status }` makes `"3"` of the number 3 that is the name of something, `{ linked: Contact.Name }` takes a value of another record that comes along (when the system writes `null` for the whole record, this is `null` too, and not missing), and `{ each: attendees, fields: { mail: email } }` a list of objects. A system that writes `0` for nobody says so with `nothing`: `{ text: "{assignee_id}", nothing: "0" }` gives `null`. A link can name the site of the company: `{ text: "https://${settings.site}.example.com/tickets/{id}" }`. The same goes for `rights_page`, and for `page` of an event. `codes` puts our words in place of signs: `{ priority: { urgent: 4 } }`.
+
+**The version of a record.** When the system says which version a record has, a change can carry it, so nobody overwrites what somebody else wrote in between. The read says where it stands, `answer: { version: ["@odata.etag"] }`, or nothing when it is in the header `ETag`. The change sends it: `If-Match: "${run.version}"`. Both need the same `record`. A system that knows only the time of the last change says `answer: { version: { http_date: changed_at } }`, and the change sends `If-Unmodified-Since: "${run.version}"`. A header knows seconds only, so two changes in the same second look like one.
+
+**Pages.** An action whose output is a list says where the list stands (`list`), how the next page is asked for (`next`: a cursor, a link, the header `Link`, the number of the page, or the number of entries before), and how many entries a page can have (`size`). Some systems name a next page on the last one too, and say beside it whether anything is there: `next: { link: links.next, while: meta.has_more }`, or the other way round `{ link: after_url, until: end_of_stream }`. A system that counts pages and lets nobody choose how long one is needs the number of entries of a full page, and may end long lists early: `next: { page: page, first: 1, full: 30, pages: 10 }`. Whoever reads such a list to its end hears that there may be more. `in: body` puts what asks for a page into the body, and a point leads inside: `size: { as: pagination.per_page, most: 150, in: body }`.
+
+**What every request needs**, such as the version of the API, stands once at the top of the description: `headers: { Example-Version: "2.19" }`. A secret never stands there.
 
 **A refusal inside of a good answer.** Some systems answer with 200 and a refusal in the body. `says_no` says where it stands.
 
-**When HTTP cannot say it.** `code: <function>` in place of `request` names a function in `packages/agent-connectors/src/run/<system>.ts`. It gets the input and a way to ask the system, never the secret. Use it for one action that needs two calls, such as a file that is made first and filled afterwards.
+### When HTTP cannot say it
+
+There are two ways, and both name a function in `packages/agent-connectors/src/run/<system>.ts`. It gets the input and a way to ask the system, never the secret.
+
+- **`prepare: <function>`** stands beside `request`. The function makes values from the input, and the request takes them with `${made.x}`. In a start that asks, the places of the answer can name them too, for a system where the kind of a record says which field is its number. Use it to write a question in the language of the system, so that a quote or a wildcard in a value stays a part of the value. What it finds wrong with the input it says with `BadInput`, and nothing is sent. It may read something first. When that fails, the change was not sent, so the step may be tried again.
+- **`code: <function>`** in place of `request` does everything itself. Use it for one action that needs several requests, such as a file that is made first and filled afterwards. A list that a function puts together from several answers comes whole, so its `answer` has no `next`.
+
+#### A function in `code`
+
+```ts
+/** Nobody sees a draft, and it is gone once it was sent. Our number in it says that it is ours. */
+async 'send-mail'({ input, ask, known, writeDown }) {
+  if (!known) await writeDown({ begun: true })
+  let draft = known?.draft
+  if (known && !draft) draft = (await ask({ method: 'GET', path: '/drafts', query: { mark: '${run.uuid}' } })).value[0]?.id
+  if (!draft) draft = (await ask({ method: 'POST', path: '/drafts', body: { to: '${input.to}', mark: '${run.uuid}' } }, input, { prepares: true })).value.id
+  await writeDown({ draft })
+  await ask({ method: 'POST', path: '/drafts/{draft}/send' }, { draft }, known ? { takes: [404] } : {})
+  return { id: draft }
+}
+```
+
+| What it gets | What it is for |
+| --- | --- |
+| `input`, `run`, `limit` | The input with the signs of the system, our key and our numbers, and how many entries of a list are enough. One entry more says that there are more |
+| `ask(request, values, how)` | One request, written as in a description. `${input.x}` is a field of `values`, or of the input when there are none |
+| `file(id)` | A file that the input names: its name, type, size, checksum and bytes. `wholeOf` gives them at once, `inParts` in parts of one size |
+| `keep({ name, type, bytes })` | Keeps a file that has come. What it gives stands in the answer, in a field with `format: file` |
+| `writeDown(value)`, `known` | What the next try needs to do the work once, see below |
+| `note(text)` | Something that the reader has to know about the answer |
+
+`how` says more about one request: `link` is a whole address that the system has given (only one of its own is called), `bytes` go out as they are, `asFile` takes the answer as a file, and `takes` names refusals that are an answer here. `ifVersion` is the version of the record that the function has just read itself: the change is then sent only when nobody was faster, as with the version that a step has read (see *The version of a record* above).
+
+**An action can stop between any two requests.** What is known then depends on what came before:
+
+| The request | When it goes wrong |
+| --- | --- |
+| A question (`GET`) | It goes again by itself. When it fails for good, nothing has happened |
+| `prepares: true`: nobody sees anything of it, such as a draft | It goes once. When it fails, nothing has happened, and the next try with the same key looks whether the draft is there |
+| `mayRepeat: true`: a second time leaves nothing more behind | It goes again by itself. After that, nobody knows. With `prepares: true` beside it, nothing has happened |
+| Any other one | A clear no is a no, when nothing was changed before it. Everything else is not known |
+
+An action with `repeat: key` is called again with the same key when nobody knows. A system that takes our key needs no more. For any other one, the function writes down the number of what it has made, before the request that nobody may do twice, and finds it in `known` the next time. It lies beside the attempt until the case is forgotten, and holds up to 4,000 characters: numbers, and nothing of the content. When it cannot be written, nothing more is sent.
+
+**Its examples** have one entry in `then` for each request after the first. Beside a request stand `prepares`, `repeats` and `takes` when the function says them, `made` in the example of a start when a place of its answer takes something from its function, and `headers` of the answer. `files` has the files that the input names and `kept` those that came, by their names. `written` is what it writes down, and then another example with `known` shows the second try. A list needs an example with nothing in it. The common list breaks the line at every request, so it finds a function that says "nothing happened" too early.
+
+**A search that is behind.** A function in `look` that finds nothing says with an empty list "it was not done", and the step may be done once more. Some systems need minutes until their search knows a new record. Then the function compares `now()` with the time of the attempt (`isTooEarly` in `run/common.ts`), and says with `BadInput` that nobody can know yet. The Runtime asks again later, and nothing is done twice. The `check` of the package can show in the meantime that it has happened. That it shows nothing proves nothing then, because the read behind it may use the same search.
+
+Everywhere, five minutes after the call it has to be known what happened. A system that needs longer says so beside its `look`: `late: 11m`. It holds for every action of a package that has no `check.late` of its own. An action whose package gives less time hears "nobody knows" at its end, and a person says what became of it.
+
+### Fields that a company has added
+
+In the systems for customers and tickets every company adds fields of its own. A description cannot know them. It says where they stand, and the package names them:
+
+```yaml
+fields_of:                         # how the system says which fields there are; the functions are in src/run/<system>.ts
+  docs: https://developer.example.com/ticket-fields
+  right: tickets:read
+  kinds: { ticket: { en: Ticket, de: Ticket } }     # without it, the system says which kinds of records there are
+actions:
+  read-ticket:
+    own_fields:
+      of: { kind: ticket }         # or { field: object }: the input says which kind of record it is
+      input: more                  # the field of the input that takes them, for a change
+      output: more                 # the field of the output that gives them, or of each entry of a list
+      at: custom_fields            # where they stand in the answer. Without it, beside the other fields
+      named: { name: id, value: value }     # when they stand there as a list of names and values
+      texts: { between: ";" }     # when the system writes every value as a text, and what it writes between two choices
+      is_new: true                 # the action makes a new record, so what the company needs in one is needed here
+      filled: { subject: Subject } # the fields of the input that fill one over there: Studio does not offer that one twice
+    output: { type: object, properties: { …, more: { type: object, title: More fields, properties: {} } } }
+```
+
+- A package writes the fields that it needs into `more`, with their types, and gets no others. The check of a package looks at everything beside them, and warns about a field that has to be there: the account may not be allowed to see it.
+- A name that a package cannot have is written in its letters: the field `360001` is `field_360001`, and `Lead score` is `Lead_score`.
+- **A field that the account may not see is never empty.** The Runtime knows from `fields_of` which fields there are for this account. One that is there without a value is `null`. One that is not there is left out, and the step says that it is missing and that this does not mean that it is empty.
+- A day or a time that the system counts in seconds comes as a day or a time. The day is the one in UTC.
+- The Runtime keeps what `fields_of` says for a day, for each connection and each person, and asks again when a name is missing, at most once a minute. When the system refuses a call that carries such fields, somebody may have taken one away over there. The Runtime then asks for the list anew, when its own is older than a minute, and makes the call once more.
+
+### When a system refuses
+
+By itself, the status says what a refusal means. Some systems use one status for several things, such as 403 for a missing right and for a day whose calls are used up. `refusals` says which code means what:
+
+```yaml
+refusals:
+  code: [0, errorCode]
+  codes: { REQUEST_LIMIT_EXCEEDED: day_used_up, INVALID_SESSION_ID: sign_in_needed }
+```
+
+A code that is not in it counts by its status. Three fields say more, for a system that needs them:
+
+- `unless: [{ code: REQUEST_LIMIT_EXCEEDED, says: concurrent, means: too_many_calls }]`, when one code has two meanings and only the words beside it tell them apart.
+- `statuses: { "409": still_running }`, when a status means something of its own. `still_running` says that the first request with the same key is not done yet, so nobody knows how it ends, and the Runtime asks again.
+- `details: [{ at: [0, fieldErrors, "*"], says: "{field}: {message}" }]`, when the reason stands deeper in the answer. The step then says these words in place of the first sentence. `"*"` is every entry of a list and every field of an object.
+
+`not_possible` means that no other right would help, such as when the store of the system is full; without it, a 403 tells people to ask for a right. `day_used_up` means that the system takes no more calls until its next day begins. The runs that need it wait and ask again about every ten minutes, for up to 26 hours. Then the step has failed, and the package says what comes next. The operators get one entry, `connection.day_used_up`, and not one for each run. It goes when a call works again.
 
 ### A start
 
@@ -288,15 +431,41 @@ task-finished:
 
 **The name of an entry** is the most important line. It has to be the same in the event and in the answer, whatever else the two write differently: a time counts as the same time in every spelling. It has to change when the same thing happens again. A task that is finished, opened and finished again is two entries, so its time is in the name.
 
-**`${run.since}` and `${run.until}`** are the time that we ask for, to the second. When the system cannot take an end, leave `until` out: the Runtime then reads up to 10,000 entries at once in place of 1,000.
+**`${run.since}` and `${run.until}`** are the time that we ask for, to the second. When the system cannot take an end, leave `until` out: the Runtime then reads up to 10,000 entries at once in place of 1,000. When a function makes the question, `open_end: true` says that it names no end.
 
 **`account`** says whose an event is. One program at the system often has one address for the events of everybody who agreed to it. So the Runtime looks which of its connections has this account. Leave it out only when the system has an address for each account.
 
-**`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, and an event that is older than five minutes is refused.
+**`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, in seconds or thousandths since 1970 or written out, and an event that is older than five minutes is refused. **`{address}`** in what is signed is the address that the event was sent to. **`list: true`**: the system sends several events at once, and each one counts by itself.
 
-**What the format cannot say yet**, because no system of the catalogue needed it: the answer that some systems want when somebody gives them the address, one header that holds the time and the signature together, and an event that comes as a form. The first system that needs one adds it to `event` in `packages/agent-connectors/src/schema/app.ts` and to `packages/agent-runtime/src/connectors/app/events.ts`, with a test in `start-tests.ts`. Until then such a system starts workflows with `ask` alone.
+**A token in place of a signature.** Some systems send their events through a service for messages, and that one shows with a token who it is (OpenID Connect). `inside` is where the event lies in the message, as JSON in Base64:
 
-**Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature, an old time, another account and something else start nothing.
+```yaml
+settings:
+  mail_topic: { title: { en: Topic for new mails, de: Topic für neue Mails }, example: projects/acme/topics/mail, pattern: "^projects/[a-z0-9-]+/topics/[A-Za-z0-9-]+$", optional: true }
+  push_account: { title: { en: Account that sends the events, de: Konto, das die Ereignisse sendet }, example: push@acme.iam.gserviceaccount.com, pattern: "^[^\\s@]+@[^\\s@]+$", optional: true }
+starts:
+  mail-came:
+    event:
+      token: { issuer: https://accounts.google.com, keys: https://www.googleapis.com/oauth2/v3/certs, email: push_account }
+      page: https://console.cloud.google.com/cloudpubsub/subscription/list
+      inside: message.data
+      account: emailAddress
+      account_by: name             # the event names the mailbox, and not the id of its account
+      tells_only: true
+      renew: { every: 1d, request: { method: POST, path: /users/me/watch, body: { topicName: "${settings.mail_topic}" } } }
+```
+
+The Runtime takes the event only when one of the issuer's keys has signed the token, when it is made for the address of this connection and holds now, and when its `email` is the account that stands in the settings under this name. While the keys cannot be read, the answer is 503 and the system sends it again.
+
+**`renew`** is for a system that tells what is new only after it was asked to, and only for a time. The Runtime asks for it with the first look and then as often as `every` says. When the system says no, the operators have the entry `start.not_told`, and everything new is still found by asking.
+
+**`optional: true`** of a setting: the connection works without it, and only the events do not come. So such a setting can stand nowhere but in `event`.
+
+**`code` in place of `request`** names a [function](#a-function-in-code) that gives the entries of this time, for a system whose list has only numbers. It gets `run.since` and `run.until`, and `limit` as the most that it should give. When there is more, it can give the list as it is, without asking for each entry: the Runtime takes a shorter time then.
+
+**What the format cannot say yet**, because no system of the catalogue needed it: the answer that some systems want when somebody gives them the address, one header that holds the time and the signature together, an event that comes as a form, and a signature with SHA-1 only, which is too weak to start anything. The first system that needs one adds it to `event` in `packages/agent-connectors/src/schema/app.ts` and to `packages/agent-runtime/src/connectors/app/events.ts`, with a test in `start-tests.ts`. Until then such a system starts workflows with `ask` alone.
+
+**Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature or token, an old time, another account and something else start nothing. For a function, `ask.then` has its further requests, and `ask.nothing` the first answer while nothing is new. `renew` has the request for the events.
 
 ## Change an action or a start
 

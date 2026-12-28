@@ -43,12 +43,13 @@ export class Deadline {
     this.outer?.removeEventListener('abort', this.cancel)
   }
 
-  /** What an error that was thrown because this deadline ended means, or null for any other error. */
-  outcomeOf(error: unknown, system: string, { hasLeft, call }: { hasLeft: boolean; call: 'read' | 'write' }): ToolOutcome | null {
+  /** What an error that was thrown because this deadline ended means, or null for any other error. `wasAsked`: a write has only asked something so far. */
+  outcomeOf(error: unknown, system: string, { hasLeft, wasAsked = false, call }: { hasLeft: boolean; wasAsked?: boolean; call: 'read' | 'write' }): ToolOutcome | null {
     if (!(error instanceof OverError)) return null
     // a read that is canceled is always "not known": nothing depends on whether it left
     if (error.code === 'canceled') return { kind: hasLeft || call === 'read' ? 'not_known' : 'not_sent', code: 'canceled', message: `The ${call} was canceled${hasLeft && call === 'write' ? ' after it had been sent' : ''}.` }
     const time = inWords(this.timeoutMs)
+    if (!hasLeft && wasAsked) return { kind: 'not_sent', code: 'timeout', message: `${system} did not answer within ${time}. Nothing was changed before that.` }
     if (!hasLeft) return { kind: 'not_sent', code: 'timeout', message: `${system} was not called: the way to it, with its settings and its sign-in, was not open within ${time}.` }
     return { kind: 'not_known', code: 'timeout', message: `${system} did not answer within ${time}.` }
   }

@@ -16,11 +16,14 @@ import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FeatureRuleList, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDecided, OldSpecDifferences, OldSpecFileDecisions, OldSpecsOfRule, PERSONAL_DATA_KINDS, type OldSpecDifference, type OldSpecDifferenceKind, type OldSpecDifferenceState } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest } from '@nexgile/spec-model'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
+import { asReader } from '@nexgile/db'
+import { addMember } from '../../../../test/helpers/two-orgs.ts'
 import { storeConversion } from '../../../knowledge/ingest.ts'
 import { savePageRead } from '../../../knowledge/page-store.ts'
 import { fileNow, pagesNow, storePages } from '../../../knowledge/page-text.ts'
 import { newPieces } from '../../code-sorts/pieces.ts'
 import { syncFeatureRules } from '../../feature-rules.ts'
+import { wordingKey } from '../../rule-certainty.ts'
 import { insertRepositories as insertSortRepositories, insertSort, writeFiles as writeSortFiles, writePieces } from '../../code-sorts/store.ts'
 import { findRulesKind } from '../rules-kind.ts'
 import { forgetOldSpec } from '../store.ts'
@@ -478,6 +481,52 @@ describe('decided before', () => {
     expect((await about(s, s.id, 'loan')).today.changed).toBe(false)
     for (const body of [{ outcome: 'code', reason: 'x' }, { outcome: 'expert', personId: P.expert.userId }]) expect(answered(await decide(s, s.id, { differences: [loan.id, fee.id], ...body }))).toEqual([409, 'conflict', 'rule_changed'])
     expect(await decisions(s)).toBe(0)
+  })
+
+  test('a word is exchanged in the rules for another that means the same: what was found, decided and asked is about the new words, there and back', async () => {
+    const s = await compared()
+    const ids = Object.fromEntries(await Promise.all((['fee', 'waiting', 'commission', 'reminder', 'age'] as const).map(async (n) => [n, (await about(s, s.id, n)).id]))) as Record<'fee' | 'waiting' | 'commission' | 'reminder' | 'age', string>
+    // one about the handbook, one that only the code has, one that an expert is asked about, one that nobody decided; and the word stands in none of the last
+    await decided(s, s.id, { outcome: 'code', differences: [ids.reminder, ids.waiting], reason: 'It is old.' })
+    await decided(s, s.id, { outcome: 'expert', differences: [ids.commission], personId: P.expert.userId })
+    const seen = async () => {
+      const all = [...(await differences(s, s.id)), ...(await differences(s, s.id, 'asked')), ...(await differences(s, s.id, 'decided'))]
+      return Object.entries(ids).map(([name, id]) => {
+        const d = all.find((x) => x.id === id)!
+        return [name, d.state, d.today.changed, d.today.text]
+      })
+    }
+    const before = await seen()
+    expect(before.map((x) => x.slice(0, 3))).toEqual([['fee', 'open', false], ['waiting', 'decided', false], ['commission', 'asked', false], ['reminder', 'decided', false], ['age', 'open', false]])
+
+    const other = (text: string) => text.replace('reminder', 'letter').replace('claim', 'case').replace('Commission', 'Provision')
+    const id = Bun.randomUUIDv7()
+    await w.t.admin`insert into word_changes (id, org_id, project_id, way, words, state) values (${id}, ${A}, ${s.projectId}, 'exchange', '[]', 'done')`
+    const rows = (await w.t.admin`select id, text, text_key as key from feature_rules where document_id = ${s.feature} and gone_at is null order by position`) as Array<{ id: string; text: string; key: string }>
+    for (const [i, r] of rows.filter((x) => other(x.text) !== x.text).entries())
+      await w.t.admin`insert into word_change_texts (id, org_id, project_id, change_id, place, kind, document_id, rule_id, title, same_meaning, before_text, before_key, after_text, after_key, made_by, state)
+        values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${id}, ${i + 1}, 'rule', ${s.feature}, ${r.id}, 'Rules', true, ${r.text}, ${r.key}, ${other(r.text)}, ${wordingKey(other(r.text))}, 'words', 'changed')`
+    const words = Object.fromEntries(Object.entries(RULES).map(([name, text]) => [name, other(text)])) as typeof RULES
+    await write(s.feature, featureOf(words))
+    // who sees a part of the project reads the rules first: what they may not see goes along
+    const partner = await w.signIn(`old-specs-words-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, partner, 'editor')
+    await w.t.admin`insert into spec_project_area_members (org_id, project_id, user_id, role, created_at, updated_at) values (${A}, ${s.projectId}, ${partner.userId}, 'editor', now(), now())`
+    await w.t.admin`insert into spec_project_area_features (org_id, project_id, user_id, document_id) values (${A}, ${s.projectId}, ${partner.userId}, ${s.feature})`
+    await asReader({ userId: partner.userId, areas: true }, () => w.t.db.withOrg(A, (tx) => syncFeatureRules(tx, s.feature, new Date(w.clock.now)), { userId: partner.userId }))
+    expect(await seen()).toEqual(before.map(([name, state, changed, text]) => [name, state, changed, other(String(text))]))
+
+    // nothing is left to compare, so nobody pays again; and the expert's answer is about the rule
+    expect(answered(await start(s, s.id))).toEqual([409, 'conflict', 'plan_state'])
+    const { items } = (await app.call(P.expert, 'GET', `${org()}/spec-projects/${s.projectId}/rule-checks/mine?limit=100`)).body as { items: Array<{ id: string; rule: { text: string } }> }
+    const asked = items.find((c) => c.rule.text === words.commission)!
+    expect((await app.call(P.expert, 'PUT', `${org()}/spec-projects/${s.projectId}/rule-checks/${asked.id}/answer`, { text: words.commission, answer: 'right' })).status).toBe(200)
+    expect((await seen())[2]!.slice(0, 2)).toEqual(['commission', 'decided'])
+    // and one that nobody decided can be decided now
+    await decided(s, s.id, { outcome: 'code', differences: [ids.fee], reason: 'So it is.' })
+
+    await write(s.feature, featureOf(RULES))
+    expect((await seen()).map((x) => [x[1], x[3]])).toEqual([['decided', RULES.fee], ['decided', RULES.waiting], ['decided', RULES.commission], ['decided', RULES.reminder], ['open', RULES.age]])
   })
 })
 

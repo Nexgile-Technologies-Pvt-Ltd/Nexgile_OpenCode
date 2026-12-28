@@ -300,6 +300,9 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   }
 
   this.subprocess = child;
+  // This process has no tools yet. What the one before had was still noted here until the end of the start, so a turn
+  // that began meanwhile (a request beside it had started the process) sent none, and its agent worked without them.
+  this.sentProxyTools = null;
   this.keyGrant = keyGrant;
   // The token dies with the process
   if (keyGrant) {
@@ -401,7 +404,6 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   }
 
   this.assertBackendSessionToolParity();
-  this.sentProxyTools = null;
   this.syncProxyTools();
 }
 

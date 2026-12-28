@@ -355,11 +355,17 @@ describe('the bar as drawn', () => {
   const none = () => undefined
   const bar = (over: Partial<ReviewDockViewProps> = {}) => render(createElement(ReviewDockView, {
     index: 0, total: 4, hidden: 0, isReading: false, canDecide: true, whoDecides: null, busy: null, nextBusy: false, place: { position: 1, documents: 3 }, next: { name: 'Checkout service (design)' },
-    decided: { accept: 0, reject: 0 }, undo: null, approveFile: null, note: null, problem: null, canRetry: false, announcement: '', menu: [], mac: false,
-    onStep: none, onDecideAll: none, onNext: none, onUndo: none, onApprove: none, onShowAll: none, onRetry: none, onCloseNote: none, onFollowNote: none, onClose: none, ...over,
+    decided: { accept: 0, reject: 0 }, undo: null, approveFile: null, note: null, problem: null, canRetry: false, announcement: '', menu: [], mac: false, back: null,
+    onStep: none, onDecideAll: none, onNext: none, onUndo: none, onApprove: none, onShowAll: none, onRetry: none, onCloseNote: none, onFollowNote: none, onClose: none, onBack: none, ...over,
   }))
   const button = (html: string, name: string) => html.match(new RegExp(`<button[^>]*data-dock-${name}=""[^>]*>`))?.[0] ?? null
 
+  test('DFT-6: at the end of the changes of one answer it leads back to the list; not while a document is left, nor in another review', () => {
+    const done = { index: -1, total: 0, decided: { accept: 2, reject: 0 }, next: null, back: 'Code and documents' }
+    expect(button(bar(done), 'back')).not.toBeNull()
+    expect(textOf(bar(done))).toContain(t('specs.suggestions.dock.back', { name: 'Code and documents' }))
+    for (const over of [{ ...done, back: null }, { ...done, next: { name: 'Checkout service (design)' } }, { back: 'Code and documents' }]) expect(button(bar(over), 'back')).toBeNull()
+  })
   test('the change of how many, both buttons for all, the document of how many and the next one', () => {
     const html = bar()
     expect(textOf(html).replace(/\s+/g, ' ')).toContain('1 of 4 changes')
@@ -375,6 +381,9 @@ describe('the bar as drawn', () => {
     const html = bar({ place: { position: 1, documents: 1 }, next: null })
     expect(html).not.toContain('data-dock-place')
     expect(button(html, 'next-document')).toBeNull()
+    // the line in front of the way on is not drawn with nothing behind it
+    expect(html).not.toContain('review-dock-documents')
+    expect(bar({ place: { position: 1, documents: 1 } })).toContain('review-dock-documents')
   })
 
   test('who may not decide steps through the changes, without a button that decides, and reads who can', () => {

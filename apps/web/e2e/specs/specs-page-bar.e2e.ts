@@ -13,7 +13,8 @@
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { pasteElsewhere } from '../support/clipboard.ts'
+import { allowClipboard, pasteElsewhere } from '../support/clipboard.ts'
+import { startInInterFont } from '../support/font.ts'
 import { closeMenu } from '../support/menu.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
@@ -144,6 +145,8 @@ test.describe('the page bar on the settings of a project', () => {
     const team = await specsTeam(browser, [...PEOPLE])
     const { url } = await setUp(team)
     await setNewScreens(team, true)
+    // Which part leaves the line at which width depends on the letters
+    await startInInterFont(page)
     await page.setViewportSize({ width: 1440, height: 900 })
     await openShown(page, team, url, bar(page))
     const all = ['title', 'state', 'fact', 'people', 'search', 'agent', 'menu']
@@ -232,7 +235,7 @@ test.describe('the page bar on the settings of a project', () => {
     const { project, url } = await setUp(team)
     await setNewScreens(team, true)
     await openShown(page, team, url, bar(page))
-    await page.context().grantPermissions(['clipboard-write'])
+    await allowClipboard(page)
     await openMenu(page)
     await entry(page, 'copy').click()
     await expect(page.getByText(en('specs.pageBar.settings.copied'))).toBeVisible()

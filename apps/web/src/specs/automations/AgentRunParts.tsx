@@ -186,7 +186,7 @@ function PendingCallItem({ orgSlug, projectKey, call, canDecide, busy, deciding,
       )}
       {decidable && rejecting && (
         <form
-          className="flex flex-col gap-1.5"
+          className="flex min-w-0 flex-col gap-1.5"
           onSubmit={(e) => {
             e.preventDefault()
             if (busy || noteOver) return

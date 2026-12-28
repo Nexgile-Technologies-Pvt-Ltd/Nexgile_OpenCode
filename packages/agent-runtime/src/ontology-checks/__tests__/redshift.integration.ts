@@ -1,0 +1,14 @@
+/** Conditions and formulas over rows, and whole questions, on a made-up Redshift (infra/dev/fake-warehouses/redshift.ts). */
+import { openedOver, openRedshiftShop, startWarehouse } from '../../connectors/sql/__tests__/warehouses-world.ts'
+import { askedTests } from './asked-tests.ts'
+import { type MeaningsServer, meaningTests } from './meanings-tests.ts'
+
+const place = async (): Promise<MeaningsServer> => {
+  const fake = await startWarehouse.redshift()
+  const shop = await openRedshiftShop(fake)
+  await fake.run(`alter default privileges in schema shop grant select on tables to ${shop.reader}`)
+  // without this no name keeps its capitals
+  return { url: () => openedOver(shop.connections.warehouse!), schema: 'shop', run: (statement) => fake.run(`set enable_case_sensitive_identifier to true; ${statement}`), close: async () => { await shop.close(); await fake.close() } }
+}
+meaningTests('redshift', place)
+askedTests('redshift', place)

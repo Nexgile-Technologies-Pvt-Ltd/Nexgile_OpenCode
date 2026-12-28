@@ -10,7 +10,7 @@ import { dayAfter, dayOf, END_NOTICE_DAYS } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { nameOf, type StopSwitches } from '../stops/index.ts'
 import {
-  addTrouble, type AreaActor, type AreaTx, claimEndNotice, type ConnectionRow, deleteIdentity, getArea, getPersonInArea, type IdentityKey, type IdentityRow, isOfPeople, listConnections, listIdentities, noteSponsorGone, putIdentity, type Store,
+  addTrouble, type AreaActor, type AreaTx, claimEndNotice, type ConnectionRow, deleteIdentity, getArea, getPersonInArea, type IdentityKey, type IdentityRow, isOfPeople, listConnections, listIdentities, lockReleases, noteSponsorGone, putIdentity, type Store,
 } from '../store/index.ts'
 
 /** For so long an agent goes on after its sponsor has left. */
@@ -67,6 +67,8 @@ export class Identities {
     const { store, clock } = this.deps
     const { kind, package: pkg, id, sponsor, until, connections } = input
     const result = await store.inArea(areaId, async (tx): Promise<{ kind: 'kept'; shared: SharedAccount[] } | NoIdentity> => {
+      // whoever takes a connection away holds the releases too, so what is found here is still there at the end
+      await lockReleases(tx)
       const person = await getPersonInArea(tx, sponsor)
       if (!person?.active || person.roles.length === 0) return { kind: 'refused', field: 'sponsor', message: 'Nobody with this id has a role in this area. A person has to have signed in once.' }
       const today = await this.today(tx)

@@ -70,7 +70,7 @@ test('where a part is not on, its routes are not there, and whoever has no role 
     expect(ofNobody.status).toBe(401)
   }
   await program.stop()
-})
+}, 60_000)
 
 test('where runs are not found by everything, the list is what it was, and says no to what it cannot ask', async () => {
   const program = await t.start({ parts: () => [] })

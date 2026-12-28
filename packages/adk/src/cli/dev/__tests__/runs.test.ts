@@ -157,7 +157,7 @@ test('a run is started in the name of the person when its workflow needs somebod
   const sent: object[] = []
   const person = { call: (_: string, { body }: { body: object }) => (sent.push(body), Promise.resolve({ runId: 'r1' })) } as unknown as Person
   const pkg = (access: 'person' | 'itself') => ({
-    manifest: { name: 'orders' }, agents: {}, actions: {}, reads: { look: { id: 'look', title: 'Look', connection: 'desk' } },
+    manifest: { name: 'orders' }, agents: {}, actions: {}, reads: { look: { id: 'look', title: 'Look', connection: 'desk', call: { method: 'GET', path: '/desk' } } },
     connections: { connections: { desk: { kind: 'http', title: 'Desk', access } } }, workflows: { returns: { id: 'returns', title: 'Returns', steps: [{ id: 'look', title: 'Look', kind: 'read', read: 'look' }] } },
   }) as unknown as AgentPackage
   expect(await startRun(person, pkg('itself'), 'returns', { order: 'A' })).toBe('r1')
@@ -176,7 +176,7 @@ test('the files that a test gives in its input are handed in first, and their nu
   const file = { name: 'letter.md', text: 'Grüße.' }
   const text = { type: 'string', format: 'file' }
   const pkg = {
-    manifest: { name: 'post' }, connections: {}, actions: {},
+    manifest: { name: 'post' }, connections: {}, reads: {}, actions: {},
     workflows: { post: { id: 'post', input: { type: 'object', properties: { letter: text, papers: { type: 'array', items: text }, order: { type: 'string' } } }, steps: [] } },
     tests: {
       given: { id: 'given', workflow: 'post', input: { order: 'A', letter: file, papers: [{ name: 'a.txt', text: 'a' }, { name: 'b.txt', text: '' }] } },
@@ -196,4 +196,43 @@ test('the files that a test gives in its input are handed in first, and their nu
   expect(sent[1]).toEqual({ order: 'A', letter: 'file-1', papers: ['file-2', 'file-3'] })
   // the package itself stays as it is, for the next time
   expect(pkg.tests.given!.input).toMatchObject({ letter: file })
+})
+
+test('a program that people wrote and one of an agent are told in words, with what they made, and so are the scores of answers', async () => {
+  const program = 'print(1 + 2)\n'
+  const asked = (writtenBy: string, language: string) => ({ type: 'code.asked', step: 'analyst', language, writtenBy, program, files: [] })
+  const ended = (result: string, more: object) => ({ type: 'code.ended', step: 'analyst', result, limit: null, refusal: null, output: '', errors: '', files: [], ...more })
+  const events = [
+    began({}),
+    asked('people', 'javascript'),
+    asked('agent', 'python'),
+    ended('done', { output: '3\n', files: [{ name: 'months.png' }] }),
+    { type: 'file.made', step: 'analyst', name: 'months.png', size: 1_234_567, file: 'f1' },
+    { type: 'file.written', step: 'letter', name: 'letter.docx', size: 34_001, file: 'f2', version: 1, isNew: true },
+    { type: 'file.written', step: 'letter-again', name: 'letter.docx', size: 34_001, file: 'f2', version: 1, isNew: false },
+    ended('broke_off', { limit: 'seconds' }),
+    { type: 'answer.scored', step: 'reply', number: 1, round: 1, answer: { text: 'Hello' }, score: '3.8', most: '5', reason: 'It names no date.', judges: [] },
+    { type: 'answer.scored', step: 'reply', number: 2, round: 1, answer: { text: 'Hi' }, score: '120', most: null, reason: '', judges: [] },
+    { type: 'run.finished', result: 'done', output: null, costUsd: '0', problem: null },
+  ]
+  const lines: string[] = []
+  const runs = new Runs(runtimeWith([{ id: 'r1', workflow: 'plan', parent: null, state: 'done', events }]), (line) => lines.push(line.replace(/, after [\d.]+ s/, '')), new Map(), () => {})
+  const stop = new AbortController()
+  const following = runs.follow(stop.signal)
+  while (lines.length < events.length) await Bun.sleep(5)
+  stop.abort()
+  await following
+  expect(lines).toEqual([
+    'INV-1: plan begins with {}',
+    'INV-1 analyst: runs a program in JavaScript in a sealed box',
+    'INV-1 analyst: runs a program in Python in a sealed box, which it wrote itself: "print(1 + 2)\\n"',
+    'INV-1 analyst: the program ended and wrote months.png: "3"',
+    'INV-1 analyst: the program made the file months.png (1,235 kB)',
+    'INV-1 letter: wrote the file letter.docx, version 1 (35 kB)',
+    'INV-1 letter-again: the file letter.docx is as it was, version 1',
+    'INV-1 analyst: the program was broken off (seconds)',
+    'INV-1 reply: answer 1 has a score of 3.8 of 5: It names no date.',
+    'INV-1 reply: answer 2 has a score of 120',
+    'INV-1: done',
+  ])
 })

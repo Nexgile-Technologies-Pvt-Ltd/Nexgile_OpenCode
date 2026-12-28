@@ -164,7 +164,7 @@ export function AgentChangesCardView({ lines, chatId, isTruncated, whoDecides, m
         {menu.some((group) => group.entries.some(Boolean)) && <MoreMenu menu={menu} label={t('specs.agent.chat.changed.more')} className={`-my-1 -me-1.5 inline-flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-foreground/5 pointer-coarse:size-11 [&>svg]:size-4 ${PRESSED}`} data={{ 'data-changed-menu': '' }} />}
       </div>
       {lines.length > 0 && (
-        <ul className="min-w-0 md:max-h-52 md:overflow-y-auto md:overscroll-contain" tabIndex={lines.length > 8 ? 0 : undefined} aria-labelledby={`${id}-title`} data-changed-list="">
+        <ul className="relative min-w-0 md:max-h-52 md:overflow-y-auto md:overscroll-contain" tabIndex={lines.length > 8 ? 0 : undefined} aria-labelledby={`${id}-title`} data-changed-list="">
           {lines.map((line) => <DocumentLine key={line.documentId} line={line} whoDecides={whoDecides} onFollow={onFollow} />)}
         </ul>
       )}

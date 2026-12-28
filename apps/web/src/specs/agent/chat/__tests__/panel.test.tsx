@@ -595,6 +595,16 @@ describe('AGT-1: the Agent page and the drawer', () => {
     expect(drawer).not.toContain('md:max-h-[60vh]')
   })
 
+  test('beside a document the question box has its place at the lower end from the start, with the starts of a new chat above it (PGE-3)', () => {
+    const [above, dock] = view({ chatId: null, messages: [] }, { layout: 'dock', starters: true }).split('data-chat-dock=""')
+    expect(above).toContain('data-spec-starters=""')
+    for (const part of ['data-chat-form=""', 'data-chat-question=""', 'data-chat-send=""']) expect([above!.includes(part), dock!.includes(part)]).toEqual([false, true])
+    // what everybody reads before the first question is on the page
+    expect(dock).not.toMatch(/class="sr-only" data-chat-hint=""/)
+    expect(view({}, { layout: 'dock', setup: 'Connect a model' })).not.toContain('data-chat-dock')
+    expect(view({ chatId: null, messages: [] }, { starters: true })).not.toContain('data-chat-dock')
+  })
+
   test('the chip shows above the question box, not in place of the setup card', () => {
     const chip = createElement('span', { 'data-test-chip': '' }, 'About AGT-7')
     expect(view({}, { chip })).toMatch(/data-test-chip=""[\s\S]*data-chat-question=""/)
@@ -825,6 +835,8 @@ describe('AGT-3.2: skills', () => {
     expect(textOf(chosen)).toContain('Skill: Review requirements')
     expect(chosen).toContain('aria-label="Remove the skill Review requirements"')
     expect(chosen).toMatch(/aria-pressed="true"[^>]*data-chat-skill-suggestion="review-requirements"/)
+    // the empty box says that words are still missing
+    expect(view({ draft: '', skill: review }, offer())).toContain('placeholder="Say what the agent should do with “Review requirements”…"')
     // a page that suggests none, and skills off
     expect(view({}, offer({ categories: [] }))).not.toContain('data-chat-skill-suggestions')
     const off = view({ draft: 'Review it' })
@@ -835,6 +847,33 @@ describe('AGT-3.2: skills', () => {
     expect(offChosen).toMatch(/data-chat-skill="review-requirements"/)
     expect(offChosen).toContain('aria-label="Remove the skill Review requirements"')
     for (const bit of ['data-chat-skill-suggestions', 'aria-autocomplete', 'data-chat-skill-hint']) expect(offChosen).not.toContain(bit)
+  })
+
+  test('#1854: in a chat that is under way the box and Cancel have a place of their own; a new chat, the Agent page and the screens of before keep theirs', () => {
+    const progress = { steps: {}, onRead: () => {}, onGoOn: () => {}, connectingAgain: false } as unknown as NonNullable<AskAgentViewProps['progress']>
+    const written = { ...offer(), progress }
+    const messages = [question, answer({ status: 'streaming', finishedAt: null })]
+    const docked = view({ messages }, written)
+    const [before, dock] = docked.split('data-chat-dock=""')
+    expect(dock).toBeDefined()
+    // Cancel, what the question is about and the box, in this order
+    const parts = ['data-chat-streaming=""', 'data-chat-cancel=""', 'data-chat-form=""', 'data-chat-question=""']
+    expect(parts.map((part) => dock!.indexOf(part))).toEqual(parts.map((part) => dock!.indexOf(part)).sort((a, b) => a - b))
+    for (const part of parts) expect([before!.includes(part), dock!.includes(part)]).toEqual([false, true])
+    // while it answers nothing is suggested; after it the skills stand in the chat, over the box
+    expect(docked).not.toContain('data-chat-skill-suggestions')
+    const done = view({ messages: messages.map((m) => ({ ...m, status: 'done' as const })) }, written)
+    expect(done.indexOf('data-chat-skill-suggestions=""')).toBeGreaterThan(0)
+    expect(done.indexOf('data-chat-skill-suggestions=""')).toBeLessThan(done.indexOf('data-chat-dock=""'))
+    // what everybody read before the first question is there for a screen reader, and what is wrong for everybody
+    expect(done).toMatch(/class="sr-only" data-chat-hint=""/)
+    expect(done).toMatch(/<label for="[^"]+" class="sr-only"/)
+    expect(view({ messages, draft: 'x'.repeat(3200) }, written)).not.toMatch(/class="sr-only" data-chat-hint=""/)
+    expect(view({ messages, draft: 'x'.repeat(3199) }, written)).toMatch(/class="sr-only" data-chat-hint=""/)
+    // the words of the buttons that are pictures only
+    for (const words of ['@ Add item', 'Attach files']) expect(view({ messages }, { ...written, onOpenPicker: () => {}, onAddFiles: () => {} })).toContain(`title="${words}"`)
+    const elsewhere: Parameters<typeof view>[] = [[{ messages: [] }, written], [{ messages }, offer()], [{ messages }, { ...written, layout: 'split' }], [{ messages }, { ...written, setup: 'Connect a model' }]]
+    for (const [state, over] of elsewhere) expect(view(state, over)).not.toContain('data-chat-dock')
   })
 
   test('a question names the skill it chose; an ended answer the skills it used, a deleted one marked; a streaming one none yet', () => {

@@ -111,7 +111,7 @@ describe('what a connector says about an answer', () => {
     const request = book(scope, { invoiceId: 'inv-notes' })
     const first = await act(request)
     expect(first).toMatchObject({ kind: 'done', notes: [LOCKED] })
-    expect(await endsOf(request)).toMatchObject([{ type: 'action.done', v: 4, notes: [LOCKED], documents: [] }])
+    expect(await endsOf(request)).toMatchObject([{ type: 'action.done', v: 5, notes: [LOCKED], documents: [], before: false }])
     w.finance.notesOfWrites = null
     w.restart()
     expect(await act(request)).toEqual(first)
@@ -151,7 +151,7 @@ describe('what a connector says about an answer', () => {
     expect(notes.slice(0, 2)).toEqual(['There is more than this: a limit cut it.', 'The data is a copy.'])
     expect(notes[2]).toBe(`${'x'.repeat(1_000)}…`)
     expect(notes).toHaveLength(50)
-    expect((await w.events(scope.runId)).filter((event) => event.type === 'action.done' && event.requestKey === 'read/noted')).toMatchObject([{ v: 4, notes }])
+    expect((await w.events(scope.runId)).filter((event) => event.type === 'action.done' && event.requestKey === 'read/noted')).toMatchObject([{ v: 5, notes }])
   })
 
   test('stays with an attempt that nobody can prove, for the person who looks', async () => {
@@ -352,7 +352,7 @@ describe('a connector that leaves the number of the attempt beside the record', 
     expect(result).toEqual({ kind: 'done', output: { refundId: 'rf-inv-found' }, receipt: expect.any(String), notes: ['It has another "status" than was sent.'] })
     expect(w.finance.writes).toHaveLength(1)
     // it is asked with the very call that was sent, and not longer than a read may take
-    expect(LOOKING).toEqual([{ ...w.finance.writes[0]!, timeoutMs: 30_000 }])
+    expect(LOOKING).toEqual([{ ...w.finance.writes[0]!, timeoutMs: 30_000, memory: { known: null, write: expect.any(Function) as never } }])
     expect(LOOKING[0]!.attemptId).toBe((result as { receipt: string }).receipt)
     expect(await endsOf(request)).toMatchObject([{ type: 'action.done', notes: ['It has another "status" than was sent.'] }])
   })
@@ -372,6 +372,47 @@ describe('a connector that leaves the number of the attempt beside the record', 
       Object.assign(w.finance, { findWrite, next: ['loses_answer'] })
       expect([at, codeOf(await act(book(scope, { invoiceId: `inv-way-${at}`, amount: '1.00' })))]).toEqual([at, 'done'])
     }
+  })
+
+  test('one that says that nobody can tell yet: the check of the package can show it, and never that it did not happen', async () => {
+    const notYet = async (): Promise<FoundWrite> => ({ kind: 'not_known', code: 'bad_input', message: 'The search needs some minutes.', cannotTell: true })
+    Object.assign(w.finance, { findWrite: notYet, next: ['loses_answer'] })
+    expect(codeOf(await act(book(scope, { invoiceId: 'inv-shown', amount: '1.00' })))).toBe('done')
+    // nothing is there, and that proves nothing. "failed" would send it once more
+    Object.assign(w.finance, { findWrite: notYet, next: ['loses_call'] })
+    expect(codeOf(await act(book(scope, { invoiceId: 'inv-not-yet', amount: '1.00' })))).toBe('unknown')
+    expect(w.finance.writes).toHaveLength(2)
+    // as soon as it can tell, it is known
+    let looks = 0
+    Object.assign(w.finance, { findWrite: async () => (looks++ < 2 ? notYet() : { kind: 'not_found' }), next: ['loses_call'] })
+    expect(codeOf(await act(book(scope, { invoiceId: 'inv-later', amount: '1.00' })))).toBe('failed not_there')
+    expect(looks).toBeGreaterThan(2)
+  })
+
+  test('a system that takes no more calls now says nothing about this one: the look is made again, also the last one', async () => {
+    let looks = 0
+    const busy = async (): Promise<FoundWrite> => ({ kind: 'not_known', code: 'too_many_calls', message: 'Too many calls.', cannotTell: true })
+    Object.assign(w.finance, { findWrite: (call: ToolCall) => (looks++ < 4 ? busy() : finds(call)), next: ['loses_answer'], readsFail: { kind: 'refused', code: 'too_many_calls', message: 'Too many calls.' } })
+    const request = book(scope, { invoiceId: 'inv-busy', amount: '1.00' })
+    // the time for late answers is over long before somebody looks
+    const from = w.people.clock.at
+    expect(await act(request)).toMatchObject({ kind: 'done', output: { refundId: 'rf-inv-busy' } })
+    expect([looks, w.finance.writes.length, w.people.clock.at - from < 60_000]).toEqual([5, 1, true])
+  })
+
+  test('one that takes none for hours: the run waits, nobody says "unknown", and then the look proves it', async () => {
+    let isBusy = true
+    const findWrite = async (call: ToolCall): Promise<FoundWrite> => (isBusy ? { kind: 'not_known', code: 'day_used_up', message: 'No more calls today.', cannotTell: true } : finds(call))
+    Object.assign(w.finance, { findWrite, next: ['loses_answer'], readsFail: { kind: 'refused', code: 'day_used_up', message: 'No more calls today.' } })
+    const request = book(scope, { invoiceId: 'inv-day', amount: '1.00' })
+    expect(await act(request)).toMatchObject({ kind: 'refused', code: 'unavailable', isAway: true, message: expect.stringContaining('what became of the call') })
+    expect(await w.attempts(scope)).toMatchObject([{ state: 'sent' }])
+    // the sweep leaves it as it is too
+    const sweep = () => sweepArea(w.ledger, 'finance', (attempt) => w.gateway.toolsOf(attempt), { clock: w.parts.clock, signal: new AbortController().signal, answerWithinMs: 30_000 })
+    expect(await sweep()).toMatchObject({ settled: 0, failed: 0 })
+    isBusy = false
+    expect(await act(request)).toMatchObject({ kind: 'done', output: { refundId: 'rf-inv-day' } })
+    expect(w.finance.writes).toHaveLength(1)
   })
 
   test('two records with one number are a loud entry, and the limit holds both', async () => {

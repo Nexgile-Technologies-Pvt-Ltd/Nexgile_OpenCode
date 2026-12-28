@@ -18,14 +18,14 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellHash } from '../../shell/router'
 import { useSession } from '../../shell/session'
-import { DRAWER_BESIDE_MIN_PX, DRAWER_WITH_STEPS_MIN_PX, makeRoomForSteps, useAgentDrawer } from '../agent/chat/drawer-state'
+import { DRAWER_BESIDE_MIN_PX, DRAWER_WITH_STEPS_MIN_PX, makeRoomForSteps, useAgentDrawer, whenDocumentOpens } from '../agent/chat/drawer-state'
 import { useMedia } from '../hooks/use-media'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { useStepsChoice } from '../menu/menu-choices'
 import { atMostEvery } from '../menu/use-menu-counts'
 import { GET_STARTED_HASH } from '../paths'
 import { projectAllows } from '../permissions'
-import { openChatWithSkill } from '../tests/draft-with-agent'
+import { openChatWithSkill, watchDrawerClose } from '../tests/draft-with-agent'
 import { hasFirstSteps, isAllDone, stepPlace } from './first-steps'
 import { focusControl } from './focus-control'
 
@@ -137,9 +137,15 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
     if (!to) return
     // Over the page it would hide what it leads to
     if (window.innerWidth < DRAWER_BESIDE_MIN_PX) choose('closed')
+    if (to.ask) {
+      const request = t(to.ask.key, { title: to.ask.title })
+      const watch = watchDrawerClose()
+      void whenDocumentOpens(to.href)
+        .then(() => openChatWithSkill({ orgId, projectId: mine.project.id, request, source: null, from, watch }))
+        .finally(() => watch.stop())
+    }
     navigateShell(to.href)
-    if (to.ask) void openChatWithSkill({ orgId, projectId: mine.project.id, request: t(to.ask.key, { title: to.ask.title }), source: null, from })
-    else if (to.controls) focusControl(to.controls, to.href)
+    if (!to.ask && to.controls) focusControl(to.controls, to.href)
   }
 
   // SHL-1: the address of the steps, which the project's home had

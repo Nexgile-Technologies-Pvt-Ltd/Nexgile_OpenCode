@@ -51,7 +51,8 @@ export function pairProblem(pairs: readonly Pick<WordPair, 'from' | 'to'>[]): { 
   const seen = new Set<string>();
   for (const [index, { from, to }] of pairs.entries()) {
     if (!hasWords(from) || !hasWords(to)) return { index, problem: 'no_words' };
-    if (from.normalize('NFC').trim() === to.normalize('NFC').trim()) return { index, problem: 'same' };
+    // two wordings of a rule that differ only in capitals count as one everywhere, so capitals alone cannot be exchanged
+    if (ruleKey(from) === ruleKey(to)) return { index, problem: 'same' };
     const key = termKey(from);
     if (seen.has(key)) return { index, problem: 'twice' };
     seen.add(key);
@@ -75,6 +76,30 @@ const startsWithVowel = (word: string): boolean => {
   if (/^[A-Z]{2,}\b/.test(word)) return /^[AEFHILMNORSX]/.test(word);
   return /^[aeiou]/i.test(word);
 };
+
+/** Signs of bold and italic that a place takes in, and that belong to words around it: they stay, before and after the new word. */
+interface Emphasis {
+  opens: string;
+  closes: string;
+}
+
+/**
+ * Of two words that become one, one alone can be bold: "the **insurance** policy". Null when the new word cannot stand there: code or a tag
+ * between the two is no part of them, and a word that begins what another one ends would be neither.
+ */
+function emphasisIn(raw: string, found: string): Emphasis | null {
+  const words = (s: string) => s.replace(/[*\s]+/g, ' ');
+  if (words(raw) !== words(found)) return null;
+  const open: string[] = [];
+  let closes = '';
+  for (const { 0: sign, index } of raw.matchAll(/\*+/g)) {
+    if (/\s/.test(raw[index - 1]!)) open.push(sign);
+    else if (open.at(-1) === sign) open.pop();
+    else closes += sign;
+  }
+  const opens = open.join('');
+  return opens !== '' && closes !== '' ? null : { opens, closes };
+}
 
 const bareLetters = (text: string) => text.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase();
 
@@ -123,11 +148,12 @@ export function wordExchange(pairs: readonly WordPair[], known: readonly Term[] 
       .map((u) => ({ pair: u.pair, from: starts[u.line - 1]! + u.column - 1, to: starts[u.line - 1]! + u.column - 1 + u.length, found: u.found, text: written(pairs[u.pair]!, u.replacement, () => text.slice(0, starts[u.line - 1]! + u.column - 1)) }))
       // of two pairs with forms of one word the one that has it as it stands there
       .sort((a, b) => a.from - b.from || b.to - a.to || Number(isFrom(b)) - Number(isFrom(a)));
-    const places: WordPlace[] = [];
+    const places: Array<WordPlace & Emphasis> = [];
     const fixed = [...text.matchAll(NO_WORDS)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
     for (const place of found) {
       if (fixed.some((f) => place.from < f.to && place.to > f.from)) continue;
-      if (places.length === 0 || place.from >= places.at(-1)!.to) places.push(place);
+      const emphasis = emphasisIn(text.slice(place.from, place.to), place.found);
+      if (emphasis && (places.length === 0 || place.from >= places.at(-1)!.to)) places.push({ ...place, ...emphasis });
     }
     if (places.length === 0) return { text, places, isBoth: false, left: everyUse(text) };
 
@@ -140,7 +166,7 @@ export function wordExchange(pairs: readonly WordPair[], known: readonly Term[] 
         before = before.replace(/(^|[^\p{L}\p{N}])(an?)([ \t*_]+)$/iu, (whole, lead: string, article: string, space: string) =>
           startsWithVowel(place.found) === startsWithVowel(place.text) ? whole : `${lead}${asCase(article, startsWithVowel(place.text) ? 'an' : 'a')}${space}`);
       }
-      out += before + place.text;
+      out += before + place.opens + place.text + place.closes;
       at = place.to;
     }
     return {

@@ -27,7 +27,7 @@ import { listFillNames, redactFilledValues } from '@nexgile/shared/config/browse
 import { runStepOf, type ThreadRunSteps } from '@nexgile/shared/threads/run-steps'
 import { threadAppOwner } from '@nexgile/shared/threads/apps'
 import {
-  countTry, findStart, lastLine, notStartedWhy, readStartFile, saidStartFile, startFileText, startHints, tryFindingsMessage, trySummary, TryTally,
+  countTry, findStart, lastLine, notStartedWhy, readStartFile, saidStartFile, startFileText, startHints, tryFindingsMessage, trySummary, TryTally, withMadePasswords,
   START_FILE, START_FILE_MAX_BYTES, TRY_OUT_LIMITS,
   type AppStart, type FoundStart, type SaidStart, type StartFile, type StartHint, type TryFilm, type TryOut, type TryOutKind,
 } from '@nexgile/shared/threads/try-out'
@@ -157,6 +157,8 @@ interface ProjectFacts {
   newSites: string[]
   production: string[]
   made: Map<string, string>
+  /** The start command set a password for a test account itself, which was left out. */
+  ownPassword: boolean
   accounts: string[]
 }
 
@@ -280,6 +282,7 @@ export class TryOuts {
         before = await this.host.stateTree(place.folder, `try-${threadId}`).catch(() => undefined)
         const facts = await this.facts(threadId, thread, place)
         // in a turn of the building agent the turn itself ends at the budget, and the person is asked
+        if (facts.ownPassword) notes.push(`The start command set the password of a test account itself. The app makes one up for each try and gives it to the application as ${[...facts.made.keys()].join(', ')}, so it was left out. Do not set it, also not in ${START_FILE}.`)
         if (overBudget()) tryOut = this.notTried(facts.start.ok ? facts.start.start.kind : 'web', BUDGET_USED)
         else if (facts.start.ok) ({ tryOut, words } = await this.start(threadId, thread, place, facts, facts.start.start, abort.signal, notes, used.signal))
         else tryOut = this.notStarted(facts.start.error)
@@ -533,7 +536,8 @@ export class TryOuts {
     const setting = (await this.host.environment(threadId)).runCommand
     const now = readBrowserProjectFile(workDir)
     const local = localOf(now.exists ? now.parsed : undefined)
-    const start = findStart({ setting, file, ...(thread.runSteps?.said ? { said: thread.runSteps.said } : {}), hints: hintsOf(workDir, folder, local) })
+    const made = madePasswords(local)
+    const start = withMadePasswords(findStart({ setting, file, ...(thread.runSteps?.said ? { said: thread.runSteps.said } : {}), hints: hintsOf(workDir, folder, local) }), [...made.keys()])
 
     // As the branch had it that the work started from: what the work itself wrote gives it no rights
     const from = (await git(folder, ['merge-base', 'HEAD', base]))?.trim()
@@ -560,7 +564,8 @@ export class TryOuts {
       sites,
       newSites: start.ok ? start.start.sites.filter(site => !sites.includes(site)) : [],
       production: [...new Set([...productionOf(now.exists ? now.parsed : undefined), ...productionOf(oldBrowser ? parseBrowserProjectFile(oldBrowser) : undefined)])],
-      made: madePasswords(local),
+      made,
+      ownPassword: !!start.changed,
       accounts,
     }
   }

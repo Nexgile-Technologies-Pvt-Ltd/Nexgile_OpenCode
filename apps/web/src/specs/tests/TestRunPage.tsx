@@ -24,9 +24,12 @@
  * something changed.
  */
 import { serverNow } from '../../server-clock'
-import { ListSearch } from '../components/ListSearch'
+import { FilterFold } from '../components/FilterFold'
+import type { OwnInBar } from '../components/FrameBar'
+import { LineSearch, ListSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowLeft, Bot, Bug, CircleCheck, CirclePlay, Download, Pencil, SquareTerminal, Trash2, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { TEST_EXECUTION_GROUPS, TEST_RESULTS, type PlatformClient, type SkippedTestCase, type SpecProjectDetail, type SpecProjectMember, type TestAgentRunAnswer, type TestExecutionGroupCount, type TestExecutionListQuery, type TestExecutionSummary, type TestResult, type TestRunAnswer } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -43,6 +46,7 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useFlag } from '../../shell/flags'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testBugPath, testRunPath, testRunsPath } from '../paths'
@@ -58,6 +62,7 @@ import { useProjectVariants } from '../variants/project-variants'
 import { readAsLong, testsRights, type TestsRights } from './model'
 import { AgentMark, ResultBadge, RunCounts, RunStatusBadge, TestsNav, TestsProblemNotice } from './parts'
 import {
+  completion,
   countedResults,
   executionFiltersOf,
   executionListQuery,
@@ -68,6 +73,7 @@ import {
   NO_EXECUTION_FILTERS,
   openExecutionOf,
   RESULT_KEYS,
+  RUN_STATUS_KEYS,
   runPageSearch,
   type ExecutionFilters,
 } from './runs-model'
@@ -115,6 +121,8 @@ const BUSY_KEYS: Readonly<Record<RunAction, string>> = {
   delete: 'specs.tests.run.deleteBusy',
 }
 
+const NO_AGENT_BUTTON: AgentButtonState = { show: false, disabledKey: null }
+
 /** The actions as buttons (wide screens) and in the "…" menu (narrow ones). */
 function RunActionsBar({ actions, busy, onAction }: { actions: readonly RunAction[]; busy: RunAction | null; onAction(action: RunAction): void }) {
   const { t } = useTranslation()
@@ -143,7 +151,7 @@ function RunActionsBar({ actions, busy, onAction }: { actions: readonly RunActio
         {actions.map((a) => button(a, 'bar'))}
       </div>
       <details ref={menu} className="relative md:hidden" data-run-menu="">
-        <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-md border border-border px-3 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.run.more')}>
+        <summary className="inline-flex h-8 cursor-pointer list-none items-center justify-center rounded-md pointer-coarse:min-w-11 border border-border px-3 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.run.more')}>
           <span aria-hidden="true">…</span>
         </summary>
         <div className="absolute right-0 z-20 mt-1 flex min-w-44 flex-col gap-1 rounded-md border border-border bg-background p-1 shadow-modal-small">{actions.map((a) => button(a, 'menu'))}</div>
@@ -268,15 +276,13 @@ function RunWithAgentButton({ state, onOpen }: { state: AgentButtonState; onOpen
   )
 }
 
-function ExecutionFiltersBar({ filters, people, onFilters }: Pick<TestRunViewProps, 'filters' | 'people' | 'onFilters'>) {
+/** `before` and `after`: what else stands in the line of the search on the new screens. */
+function ExecutionFiltersBar({ filters, people, onFilters, before, after }: Pick<TestRunViewProps, 'filters' | 'people' | 'onFilters'> & { before?: ReactNode; after?: ReactNode }) {
   const { t } = useTranslation()
+  const newScreens = useNewScreens()
   const id = useId()
-  return (
-    <div className="spec-list-filters" role="search" aria-label={t('specs.tests.run.filtersLabel')} data-run-filters="">
-      <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
-        <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
-        <ListSearch id={`${id}-q`} value={filters.q} maxLength={200} placeholder={t('specs.tests.filters.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} data-run-search="" />
-      </div>
+  const fields = (
+    <>
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-result`} className="text-label-sm font-medium">{t('specs.tests.execution.result')}</label>
         <select id={`${id}-result`} className={SELECT} value={filters.result ?? ''} onChange={(event) => onFilters({ ...filters, result: (event.target.value || null) as TestResult | null })} data-run-filter="result">
@@ -300,6 +306,28 @@ function ExecutionFiltersBar({ filters, people, onFilters }: Pick<TestRunViewPro
           {TEST_EXECUTION_GROUPS.map((g) => <option key={g} value={g}>{t(EXECUTION_GROUP_KEYS[g])}</option>)}
         </select>
       </div>
+    </>
+  )
+  if (newScreens) return (
+    <div className="min-w-0" role="search" aria-label={t('specs.tests.run.filtersLabel')} data-run-filters="">
+      <FilterFold
+        count={[filters.result, filters.tester].filter(Boolean).length}
+        onClear={() => onFilters({ ...filters, result: null, tester: null })}
+        fields={fields}
+        after={after}
+      >
+        {before}
+        <LineSearch label={t('specs.tests.filters.search')} id={`${id}-q`} value={filters.q} maxLength={200} placeholder={t('specs.tests.filters.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} data-run-search="" />
+      </FilterFold>
+    </div>
+  )
+  return (
+    <div className="spec-list-filters" role="search" aria-label={t('specs.tests.run.filtersLabel')} data-run-filters="">
+      <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
+        <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
+        <ListSearch id={`${id}-q`} value={filters.q} maxLength={200} placeholder={t('specs.tests.filters.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} data-run-search="" />
+      </div>
+      {fields}
       {hasExecutionFilters(filters) && <SecondaryButton onClick={() => onFilters({ ...NO_EXECUTION_FILTERS, group: filters.group })} data-run-clear="">{t('specs.tests.filters.clear')}</SecondaryButton>}
     </div>
   )
@@ -334,7 +362,7 @@ function AssignBar({ count, people, busy, onAssign }: { count: number; people: P
   )
 }
 
-function ExecutionRows({ items, tick, selected, now, onToggle, onOpen }: { items: readonly TestExecutionSummary[]; tick: boolean; selected: ReadonlySet<string>; now: number; onToggle(ids: readonly string[], on: boolean): void; onOpen(id: string): void }) {
+function ExecutionRows({ selectAll, items, tick, selected, now, onToggle, onOpen }: { /** The box for all of them, in the head of its column. */ selectAll?: ReactNode; items: readonly TestExecutionSummary[]; tick: boolean; selected: ReadonlySet<string>; now: number; onToggle(ids: readonly string[], on: boolean): void; onOpen(id: string): void }) {
   const { t, i18n } = useTranslation()
   return (
     <div className="overflow-x-auto">
@@ -342,7 +370,7 @@ function ExecutionRows({ items, tick, selected, now, onToggle, onOpen }: { items
         <caption className="sr-only">{t('specs.tests.run.caption')}</caption>
         <thead>
           <tr className="border-b border-border text-foreground/70">
-            {tick && <th scope="col" className="w-8 py-2 pr-2"><span className="sr-only">{t('specs.tests.bulk.tickColumn')}</span></th>}
+            {tick && <th scope="col" className="w-8 py-2 pr-2">{selectAll || <span className="sr-only">{t('specs.tests.bulk.tickColumn')}</span>}</th>}
             <th scope="col" className="py-2 pr-3 font-medium">{t('specs.tests.field.key')}</th>
             <th scope="col" className="py-2 pr-3 font-medium">{t('specs.tests.field.title')}</th>
             <th scope="col" className="py-2 pr-3 font-medium">{t('specs.tests.execution.tester')}</th>
@@ -354,7 +382,7 @@ function ExecutionRows({ items, tick, selected, now, onToggle, onOpen }: { items
           {items.map((e) => (
             <tr key={e.id} className="border-b border-border align-top" data-execution-row={e.caseKey} data-execution-row-result={e.result}>
               {tick && (
-                <td className="py-2 pr-2">
+                <td className="py-2 pr-2 pointer-coarse:ps-3.5 pointer-coarse:pe-4">
                   <input type="checkbox" className="size-4" checked={selected.has(e.id)} aria-label={t('specs.tests.bulk.tick', { key: e.caseKey })} onChange={(event) => onToggle([e.id], event.target.checked)} data-execution-tick={e.caseKey} />
                 </td>
               )}
@@ -385,6 +413,7 @@ function ExecutionRows({ items, tick, selected, now, onToggle, onOpen }: { items
 
 export function TestRunView(props: TestRunViewProps) {
   const { t, i18n } = useTranslation()
+  const newScreens = useNewScreens()
   const { answer, list, filters, people, selected, collapsed } = props
   const run = answer.run
   const rights = testsRights(answer.allowed)
@@ -397,6 +426,137 @@ export function TestRunView(props: TestRunViewProps) {
     if (filters.group === 'result') return value ? t(RESULT_KEYS[value as TestResult]) : ''
     return value ? names.get(value) ?? list.items.find((e) => e.tester?.id === value)?.tester?.name ?? t('specs.tests.assignee.former') : t('specs.tests.run.noTester')
   }
+  const details = (
+    <dl className="grid min-w-0 grid-cols-[7rem_1fr] gap-x-3 gap-y-1 text-label-sm max-sm:grid-cols-1">
+      <dt className="font-medium text-foreground/70">{t('specs.tests.field.status')}</dt>
+      <dd><RunStatusBadge status={run.status} /></dd>
+      {run.system && (
+        <>
+          <dt className="font-medium text-foreground/70">{t('specs.tests.system.label')}</dt>
+          <dd><SystemTag system={run.system} name={run.systemName} /></dd>
+        </>
+      )}
+      {run.environment && (
+        <>
+          <dt className="font-medium text-foreground/70">{t('specs.tests.run.environment')}</dt>
+          <dd className="break-words" data-run-environment=""><span {...nameProps(run.environment, 200)} /></dd>
+        </>
+      )}
+      {run.variant.length > 0 && (
+        <>
+          <dt className="font-medium text-foreground/70">{t('specs.variants.tests.run')}</dt>
+          <dd className="break-words" dir="auto" data-run-variant={run.variant.join(',')}>{oneName(run.variant, props.variants ?? [])}</dd>
+        </>
+      )}
+      <dt className="font-medium text-foreground/70">{t('specs.tests.run.owner')}</dt>
+      <dd data-run-owner="">{run.owner ? <span {...nameProps(run.owner.name ?? t('specs.tests.assignee.former'), 120)} /> : t('specs.tests.run.noOwner')}</dd>
+      <dt className="font-medium text-foreground/70">{t('specs.tests.run.made')}</dt>
+      <dd>{t('specs.tests.run.madeBy', { name: run.createdBy?.name ?? t('specs.tests.assignee.former'), when: relativeTime(run.createdAt, props.now, locale) ?? '' })}</dd>
+      {run.completedAt && (
+        <>
+          <dt className="font-medium text-foreground/70">{t('specs.tests.run.ended')}</dt>
+          <dd data-run-ended="">{t('specs.tests.run.madeBy', { name: run.completedBy?.name ?? t('specs.tests.assignee.former'), when: relativeTime(run.completedAt, props.now, locale) ?? '' })}</dd>
+        </>
+      )}
+    </dl>
+  )
+  const views = !props.panel && props.onView && <ViewSwitch view={props.view ?? 'executions'} onView={props.onView} />
+  const total = <p className="text-label-sm text-foreground/70" data-run-total={list.total}>{t('specs.tests.run.total', { count: list.total })}</p>
+  const isInHead = newScreens && filters.group === 'none'
+  const tickAll = tick && (
+    <label className="inline-flex items-center gap-2 text-label-sm">
+      <input type="checkbox" className="size-4" checked={allTicked} onChange={(event) => props.onToggleAll(event.target.checked)} data-run-tick-all="" />
+      <span className={isInHead ? 'sr-only' : undefined}>{t('specs.tests.bulk.all')}</span>
+    </label>
+  )
+  const notices = (
+    <div aria-live="polite" className={newScreens ? 'empty:hidden' : undefined} data-run-notice="">
+      {props.notice}
+      {props.problem && <TestsProblemNotice problem={props.problem} />}
+    </div>
+  )
+  const executions = (
+    <>
+      <ExecutionFiltersBar
+        filters={filters}
+        people={people}
+        onFilters={props.onFilters}
+        before={views}
+        after={list.items.length > 0 && <div className="ms-auto flex flex-wrap items-center gap-3">{!isInHead && tickAll}{total}</div>}
+      />
+      {tick && selected.size > 0 && <AssignBar count={selected.size} people={people} busy={Boolean(props.assignBusy)} onAssign={props.onAssign} />}
+      {list.status === 'loading' && list.items.length === 0 ? (
+        <SkeletonRows rows={4} label={t('specs.tests.run.loading')} />
+      ) : list.status === 'error' && list.items.length === 0 ? (
+        <div className="flex flex-col items-start gap-2">
+          <TestsProblemNotice problem={list.problem} />
+          <SecondaryButton onClick={props.onRetry} data-run-retry="">{t('specs.project.retry')}</SecondaryButton>
+        </div>
+      ) : list.items.length === 0 ? (
+        <p className="rounded-md border border-dashed border-border p-6 text-center text-label-sm text-foreground/70" data-run-empty="">
+          {hasExecutionFilters(filters) ? t('specs.tests.run.noMatch') : run.counts.total === 0 && rights.write && run.status !== 'completed' ? t('specs.tests.run.emptyWriter') : t('specs.tests.run.empty')}
+        </p>
+      ) : (
+        <>
+          {!newScreens && (
+            <div className="flex flex-wrap items-center gap-3">
+              {total}
+              {tickAll}
+            </div>
+          )}
+          {filters.group !== 'none' ? (
+            groups.map((g) => {
+              const key = g.value ?? 'none'
+              const folded = collapsed.has(key)
+              const bodyId = `run-group-${filters.group}-${key}`
+              return (
+                <section key={key} className="flex flex-col gap-2" data-run-group={key} aria-labelledby={`${bodyId}-h`}>
+                  <h2 id={`${bodyId}-h`} className="text-label font-semibold">
+                    <button type="button" className="inline-flex max-w-full items-center gap-2 rounded px-1 text-left hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-expanded={!folded} aria-controls={bodyId} onClick={() => props.onFold(key, !folded)} data-run-group-toggle={key}>
+                      <span aria-hidden="true">{folded ? '▸' : '▾'}</span>
+                      <span className="min-w-0 break-words" {...nameProps(groupName(g.value), 120)} />
+                      <span className="rounded-full bg-foreground/[0.06] px-2 text-label-sm font-normal tabular-nums" data-run-group-count={g.count}>{g.count}</span>
+                    </button>
+                  </h2>
+                  <div id={bodyId} hidden={folded}>
+                    {g.items.length > 0 ? (
+                      <ExecutionRows items={g.items} tick={tick} selected={selected} now={props.now} onToggle={props.onToggle} onOpen={props.onOpen} />
+                    ) : (
+                      <p className="text-label-sm text-foreground/70">{t('specs.tests.list.groupNotLoaded')}</p>
+                    )}
+                  </div>
+                </section>
+              )
+            })
+          ) : (
+            <ExecutionRows selectAll={isInHead && tickAll} items={list.items} tick={tick} selected={selected} now={props.now} onToggle={props.onToggle} onOpen={props.onOpen} />
+          )}
+        </>
+      )}
+      {list.status === 'error' && list.items.length > 0 && <TestsProblemNotice problem={list.problem} />}
+      {list.next && (
+        <SecondaryButton onClick={props.onMore} disabled={list.more} className="self-start" data-run-more="">
+          {list.more ? t('specs.tests.list.loadingMore') : t('specs.tests.list.more')}
+        </SecondaryButton>
+      )}
+    </>
+  )
+  if (newScreens) return (
+    <div className="flex min-w-0 flex-col gap-3.5" data-test-run={run.id} data-run-version={run.version}>
+      {notices}
+      {/* the agent at work, with its Stop */}
+      {props.agentPanel}
+      {props.panel ?? (
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1fr)_16rem]">
+          <div className="flex min-w-0 flex-col gap-3.5">{props.view === 'bugs' ? props.bugs : executions}</div>
+          <section aria-label={t('specs.tests.run.summary')} className="flex min-w-0 flex-col gap-3 border-border max-xl:border-t max-xl:pt-3.5 xl:border-s xl:ps-5" data-run-header="">
+            <RunCounts counts={run.counts} />
+            {details}
+          </section>
+        </div>
+      )}
+    </div>
+  )
   return (
     <div className="flex flex-col gap-4" data-test-run={run.id} data-run-version={run.version}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -405,38 +565,7 @@ export function TestRunView(props: TestRunViewProps) {
       </div>
       <section aria-label={t('specs.tests.run.summary')} className="flex flex-col gap-3 rounded-md border border-border p-3" data-run-header="">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <dl className="grid min-w-0 grid-cols-[7rem_1fr] gap-x-3 gap-y-1 text-label-sm max-sm:grid-cols-1">
-            <dt className="font-medium text-foreground/70">{t('specs.tests.field.status')}</dt>
-            <dd><RunStatusBadge status={run.status} /></dd>
-            {run.system && (
-              <>
-                <dt className="font-medium text-foreground/70">{t('specs.tests.system.label')}</dt>
-                <dd><SystemTag system={run.system} name={run.systemName} /></dd>
-              </>
-            )}
-            {run.environment && (
-              <>
-                <dt className="font-medium text-foreground/70">{t('specs.tests.run.environment')}</dt>
-                <dd className="break-words" data-run-environment=""><span {...nameProps(run.environment, 200)} /></dd>
-              </>
-            )}
-            {run.variant.length > 0 && (
-              <>
-                <dt className="font-medium text-foreground/70">{t('specs.variants.tests.run')}</dt>
-                <dd className="break-words" dir="auto" data-run-variant={run.variant.join(',')}>{oneName(run.variant, props.variants ?? [])}</dd>
-              </>
-            )}
-            <dt className="font-medium text-foreground/70">{t('specs.tests.run.owner')}</dt>
-            <dd data-run-owner="">{run.owner ? <span {...nameProps(run.owner.name ?? t('specs.tests.assignee.former'), 120)} /> : t('specs.tests.run.noOwner')}</dd>
-            <dt className="font-medium text-foreground/70">{t('specs.tests.run.made')}</dt>
-            <dd>{t('specs.tests.run.madeBy', { name: run.createdBy?.name ?? t('specs.tests.assignee.former'), when: relativeTime(run.createdAt, props.now, locale) ?? '' })}</dd>
-            {run.completedAt && (
-              <>
-                <dt className="font-medium text-foreground/70">{t('specs.tests.run.ended')}</dt>
-                <dd data-run-ended="">{t('specs.tests.run.madeBy', { name: run.completedBy?.name ?? t('specs.tests.assignee.former'), when: relativeTime(run.completedAt, props.now, locale) ?? '' })}</dd>
-              </>
-            )}
-          </dl>
+          {details}
           <div className="flex flex-wrap items-start gap-2">
             {props.agentButton && props.onAgent && <RunWithAgentButton state={props.agentButton} onOpen={props.onAgent} />}
             {props.onScript && rights.write && run.status !== 'completed' && <SecondaryButton onClick={props.onScript} data-run-script="">{t('specs.tests.script.open')}</SecondaryButton>}
@@ -447,74 +576,9 @@ export function TestRunView(props: TestRunViewProps) {
         <RunCounts counts={run.counts} />
         {props.agentPanel}
       </section>
-      <div aria-live="polite" data-run-notice="">
-        {props.notice}
-        {props.problem && <TestsProblemNotice problem={props.problem} />}
-      </div>
-      {!props.panel && props.onView && <ViewSwitch view={props.view ?? 'executions'} onView={props.onView} />}
-      {props.panel ?? (props.view === 'bugs' ? props.bugs : (
-        <>
-          <ExecutionFiltersBar filters={filters} people={people} onFilters={props.onFilters} />
-          {tick && selected.size > 0 && <AssignBar count={selected.size} people={people} busy={Boolean(props.assignBusy)} onAssign={props.onAssign} />}
-          {list.status === 'loading' && list.items.length === 0 ? (
-            <SkeletonRows rows={4} label={t('specs.tests.run.loading')} />
-          ) : list.status === 'error' && list.items.length === 0 ? (
-            <div className="flex flex-col items-start gap-2">
-              <TestsProblemNotice problem={list.problem} />
-              <SecondaryButton onClick={props.onRetry} data-run-retry="">{t('specs.project.retry')}</SecondaryButton>
-            </div>
-          ) : list.items.length === 0 ? (
-            <p className="rounded-md border border-dashed border-border p-6 text-center text-label-sm text-foreground/70" data-run-empty="">
-              {hasExecutionFilters(filters) ? t('specs.tests.run.noMatch') : run.counts.total === 0 && rights.write && run.status !== 'completed' ? t('specs.tests.run.emptyWriter') : t('specs.tests.run.empty')}
-            </p>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-center gap-3">
-                <p className="text-label-sm text-foreground/70" data-run-total={list.total}>{t('specs.tests.run.total', { count: list.total })}</p>
-                {tick && (
-                  <label className="inline-flex items-center gap-2 text-label-sm">
-                    <input type="checkbox" className="size-4" checked={allTicked} onChange={(event) => props.onToggleAll(event.target.checked)} data-run-tick-all="" />
-                    {t('specs.tests.bulk.all')}
-                  </label>
-                )}
-              </div>
-              {filters.group !== 'none' ? (
-                groups.map((g) => {
-                  const key = g.value ?? 'none'
-                  const folded = collapsed.has(key)
-                  const bodyId = `run-group-${filters.group}-${key}`
-                  return (
-                    <section key={key} className="flex flex-col gap-2" data-run-group={key} aria-labelledby={`${bodyId}-h`}>
-                      <h2 id={`${bodyId}-h`} className="text-label font-semibold">
-                        <button type="button" className="inline-flex max-w-full items-center gap-2 rounded px-1 text-left hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-expanded={!folded} aria-controls={bodyId} onClick={() => props.onFold(key, !folded)} data-run-group-toggle={key}>
-                          <span aria-hidden="true">{folded ? '▸' : '▾'}</span>
-                          <span className="min-w-0 break-words" {...nameProps(groupName(g.value), 120)} />
-                          <span className="rounded-full bg-foreground/[0.06] px-2 text-label-sm font-normal tabular-nums" data-run-group-count={g.count}>{g.count}</span>
-                        </button>
-                      </h2>
-                      <div id={bodyId} hidden={folded}>
-                        {g.items.length > 0 ? (
-                          <ExecutionRows items={g.items} tick={tick} selected={selected} now={props.now} onToggle={props.onToggle} onOpen={props.onOpen} />
-                        ) : (
-                          <p className="text-label-sm text-foreground/70">{t('specs.tests.list.groupNotLoaded')}</p>
-                        )}
-                      </div>
-                    </section>
-                  )
-                })
-              ) : (
-                <ExecutionRows items={list.items} tick={tick} selected={selected} now={props.now} onToggle={props.onToggle} onOpen={props.onOpen} />
-              )}
-            </>
-          )}
-          {list.status === 'error' && list.items.length > 0 && <TestsProblemNotice problem={list.problem} />}
-          {list.next && (
-            <SecondaryButton onClick={props.onMore} disabled={list.more} className="self-start" data-run-more="">
-              {list.more ? t('specs.tests.list.loadingMore') : t('specs.tests.list.more')}
-            </SecondaryButton>
-          )}
-        </>
-      ))}
+      {notices}
+      {views}
+      {props.panel ?? (props.view === 'bugs' ? props.bugs : executions)}
     </div>
   )
 }
@@ -902,8 +966,62 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   )
   const word = (r: TestResult) => t(RESULT_KEYS[r])
 
+  const rights = testsRights(answer?.allowed ?? [])
+  const mayChange = run !== null && rights.write
+  const quiet = () => {
+    setFlash(null)
+    setProblem(null)
+  }
+  const openAgent = () => {
+    quiet()
+    setAgentProblem(null)
+    setAgentDialog(true)
+  }
+  const openScript = () => {
+    quiet()
+    setScriptDialog(true)
+  }
+  const fileBug = () => {
+    setFlash(null)
+    setFilingBug(true)
+  }
+  const agentButton = answer ? agentButtonState(answer.run, agent, rights, agentOn) : NO_AGENT_BUTTON
+  const actions = answer ? runActions(answer, rights) : []
+  const press = (action: RunAction, icon: LucideIcon) =>
+    actions.includes(action) && {
+      id: action,
+      label: t(busy === action ? BUSY_KEYS[action] : ACTION_KEYS[action]),
+      icon,
+      busy: busy !== null,
+      data: { 'data-run-action': action },
+      onSelect: () => void act(action),
+    }
+  const remove = press('delete', Trash2)
+  const tested = run && completion(run.counts)
+  const own: OwnInBar = {
+    state: run && { label: t(RUN_STATUS_KEYS[run.status]), tone: run.status === 'in_progress' ? 'accent' : run.status === 'completed' ? 'good' : 'neutral' },
+    fact: tested && t('specs.tests.run.completion', { tested: tested.tested, total: tested.total, percent: tested.percent }),
+    action: press('start', CirclePlay) || press('end', CircleCheck),
+    entries: [
+      { id: 'back', label: t('specs.tests.run.back'), icon: ArrowLeft, href: testRunsPath(org.slug, project.key), data: { 'data-run-back': '' } },
+      agentButton.show && {
+        id: 'agent',
+        label: t('specs.tests.agent.open'),
+        icon: Bot,
+        ...(agentButton.disabledKey ? { notNow: t(agentButton.disabledKey) } : {}),
+        data: { 'data-run-agent': agentButton.disabledKey ? 'off' : 'on', 'data-run-agent-why': agentButton.disabledKey ?? '' },
+        onSelect: openAgent,
+      },
+      scriptOn && mayChange && run.status !== 'completed' && { id: 'script', label: t('specs.tests.script.open'), icon: SquareTerminal, data: { 'data-run-script': '' }, onSelect: openScript },
+      mayChange && { id: 'bug', label: t('specs.tests.bugs.new.inBar'), icon: Bug, data: { 'data-run-new-bug': '' }, onSelect: fileBug },
+      press('edit', Pencil),
+      press('export', Download),
+      remove && { ...remove, danger: true },
+    ],
+  }
+
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} own={own}>
       {status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.run.loading')} />}
       {status === 'error' && (
         <div className="flex flex-col items-start gap-2">
@@ -963,22 +1081,9 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
           }
           view={view}
           onView={switchView}
-          agentButton={agentButtonState(answer.run, agent, testsRights(answer.allowed), agentOn)}
-          onAgent={() => {
-            setFlash(null)
-            setProblem(null)
-            setAgentProblem(null)
-            setAgentDialog(true)
-          }}
-          {...(scriptOn
-            ? {
-                onScript: () => {
-                  setFlash(null)
-                  setProblem(null)
-                  setScriptDialog(true)
-                },
-              }
-            : {})}
+          agentButton={agentButton}
+          onAgent={openAgent}
+          {...(scriptOn ? { onScript: openScript } : {})}
           agentPanel={
             agentOn && typeof agent === 'object' && agent.agentRun ? (
               <AgentRunPanel
@@ -991,16 +1096,14 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
               />
             ) : null
           }
-          onNewBug={() => {
-            setFlash(null)
-            setFilingBug(true)
-          }}
+          onNewBug={fileBug}
           bugs={
             <BugsSection
               orgSlug={org.slug}
               projectKey={project.key}
               filters={bugFilters}
               list={bugs.list}
+              before={<ViewSwitch view={view} onView={switchView} />}
               writers={people}
               members={everyone}
               now={now}

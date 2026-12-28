@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { EditorState, type Transaction } from '@tiptap/pm/state'
 import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
-import { keepInSight, revealRange } from '../reveal'
+import { keepInSight, revealRange, showPlace } from '../reveal'
 
 const HEADER = 57
 const WINDOW = 860
@@ -89,5 +89,50 @@ describe('going to a place in the text', () => {
     p.main.scrollTop = 0
     await Bun.sleep(150)
     expect(p.main.scrollTop).toBe(0)
+  })
+})
+
+describe('showing what stands at a place', () => {
+  /** A text whose fifth position begins a block of `height` px, with words from the sixth on. */
+  function drawn(height: number) {
+    const shown: string[] = []
+    const element = (name: string, high: number, parentElement: unknown = null) => ({ nodeType: 1, parentElement, getBoundingClientRect: () => ({ height: high }), scrollIntoView: (how: ScrollIntoViewOptions) => shown.push(`${name} ${how.block} ${how.behavior}`) })
+    const text = element('whole text', 8_000)
+    const block = element('block', height, text)
+    const words = { nodeType: 3, parentElement: block }
+    const view = {
+      dom: { ownerDocument: { defaultView: { innerHeight: WINDOW } } },
+      nodeDOM: (pos: number) => (pos === 5 ? block : pos === 6 ? words : null),
+      domAtPos: (pos: number) => {
+        if (pos > 100) throw new RangeError('not drawn')
+        return { node: pos >= 6 ? words : text, offset: pos }
+      },
+    }
+    return { view: view as unknown as Parameters<typeof showPlace>[0], shown }
+  }
+
+  test('a place between two blocks is the block that begins there, not the middle of the whole text', () => {
+    const { view, shown } = drawn(380)
+    showPlace(view, 5, 'smooth')
+    expect(shown).toEqual(['block center smooth'])
+  })
+
+  test('a place in the words is the line around them', () => {
+    const { view, shown } = drawn(24)
+    showPlace(view, 6)
+    showPlace(view, 9)
+    expect(shown).toEqual(['block center auto', 'block center auto'])
+  })
+
+  test('what is higher than half of the window begins at its top', () => {
+    const { view, shown } = drawn(431)
+    showPlace(view, 5)
+    expect(shown).toEqual(['block start auto'])
+  })
+
+  test('a place that is not drawn yet moves nothing', () => {
+    const { view, shown } = drawn(24)
+    showPlace(view, 101)
+    expect(shown).toEqual([])
   })
 })

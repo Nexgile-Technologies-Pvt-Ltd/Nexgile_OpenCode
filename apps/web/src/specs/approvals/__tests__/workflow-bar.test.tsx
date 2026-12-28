@@ -7,6 +7,8 @@
 import { describe, expect, test } from 'bun:test'
 import { DEFAULT_APPROVAL_POLICY, SpecApprovals, type SpecPhase, type SpecPhaseApproval, type SpecPhaseStatus } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { renderNew } from '../../__tests__/new-screens'
+import { DOCUMENT_NAME_KEYS } from '../../phase'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { policyChanges } from '../ApprovalPolicyDialog'
 import { ApproveSummary } from '../ApproveDialog'
@@ -57,7 +59,7 @@ function approvals(extra: Partial<SpecApprovals> = {}): SpecApprovals {
 }
 
 const date = (iso: string) => new Date(iso).toLocaleDateString('en', { dateStyle: 'medium' })
-const bar = (value: SpecApprovals) => render(<WorkflowBar approvals={value} hrefOf={(p) => `/o/acme/specs/NEX/s/demo/${p}`} formatDate={date} onAction={() => undefined} onManagePolicy={() => undefined} />)
+const bar = (value: SpecApprovals, draw = render) => draw(<WorkflowBar approvals={value} hrefOf={(p) => `/o/acme/specs/NEX/s/demo/${p}`} formatDate={date} onAction={() => undefined} onManagePolicy={() => undefined} />)
 
 describe('the workflow bar', () => {
   test('a viewer on a new Requirements-First spec: three steps in order, requirements waiting for approval, no buttons', () => {
@@ -244,6 +246,14 @@ describe('the workflow bar', () => {
     expect(stepsOf(bugfix, WORDS).map((s) => s.file)).toEqual(['bugfix.md', 'design.md', 'tasks.md'])
   })
 
+  test('on the new screens a document goes by the name on its tab, wherever a sentence names it', () => {
+    const named: NameWords = { ...WORDS, document: (kind) => en(DOCUMENT_NAME_KEYS[kind]) }
+    expect(stepsOf(approvals(), named).map((s) => s.file)).toEqual(['Requirements', 'Design', 'Tasks'])
+    expect(statusWords(approvals(), named.document).values).toEqual({ file: 'Requirements' })
+    expect(headerPhaseWords({ workflow: approvals().workflow }, { status: 'error' }, named.document)).toEqual({ key: 'specs.project.phaseWaiting', values: { file: 'Requirements' } })
+    expect(textOf(bar(approvals(), renderNew))).not.toMatch(/\w\.md\b/)
+  })
+
   test('every phase approved, and a deleted account reads "Someone"', () => {
     const all = approvals({
       workflow: { version: 1, createdAt: AT, flow: 'requirements-first', approvals: { requirements: { approvedAt: AT }, design: { approvedAt: AT }, tasks: { approvedAt: AT } }, updatedAt: AT },
@@ -373,7 +383,7 @@ describe('the Approve dialog', () => {
     expect(said('none')).toContain('and none is entered yet.')
     expect(said('none')).not.toContain('Your approval completes this phase')
     expect(said('failed')).toContain('a check did not hold or has no values')
-    expect(said('no_checks')).toContain('names no checks that must hold')
+    expect(said('no_checks')).toContain('the requirements name no checks that must hold')
     expect(said('held')).toContain('Every check held in the latest rehearsal.')
     expect(said('held')).toContain('Your approval completes this phase')
     expect(approvalProblem({ status: 409, code: 'rehearsal_missing', details: { reason: 'none' } })).toEqual({ key: 'specs.migration.errors.rehearsalNone' })

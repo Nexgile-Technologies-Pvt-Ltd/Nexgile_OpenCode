@@ -128,9 +128,17 @@ export function createWalkStore({ client, comments, desk, me, drafts }: WalkStor
       () => undefined,
     )
   }
+  /** What became of the last answer since it was said to wait: its change was accepted, or refused, and the finding is open again. */
+  const saidNow = (walk: ReviewWalk | null): WalkSaid | null => {
+    const { said } = state
+    if (said?.kind !== 'waits' || !said.undo) return said
+    const { threadId } = said.undo
+    if (walk?.steps.find((step) => step.threadId === threadId)?.state === 'open') return null
+    return comments.get(threadId)?.status === 'resolved' ? { ...said, kind: 'accepted', reason: null } : said
+  }
   const accept = (walk: ReviewWalk) => {
     const { at, isOpen } = state
-    set({ walk, hasFailed: false })
+    set({ walk, hasFailed: false, said: saidNow(walk) })
     // nobody began it: the list has the button for that
     if (isOpen && walk.id === null) close()
     // the card stays where it is, unless its finding is no part of the walk any more, or there was none
@@ -145,6 +153,8 @@ export function createWalkStore({ client, comments, desk, me, drafts }: WalkStor
   // a mark that is pressed in the text: its card, or its thread when it is none that waits
   comments.subscribe(() => {
     if (!state.isOpen || isShowing) return
+    const said = saidNow(state.walk)
+    if (said !== state.said) set({ said })
     const chosen = comments.selected()
     if (chosen === state.at && !comments.newThread()) return
     const step = chosen === null ? undefined : state.walk?.steps.find((one) => one.threadId === chosen)

@@ -115,10 +115,10 @@ describe('who has a say', () => {
 
   test('an answer of an agent is looked at, also where only what the area has written counts', async () => {
     const { checks, check } = setUp(inPlaces({ hate: 'refuse' }, ['to_system']))
-    expect(await checks.looksAtAnswers!('service')).toBe(true)
+    expect(await checks.looksAtAnswers!({ areaId: 'service', caseId: 'c' })).toBe(true)
     expect((await check('<hate high>', 'to_system', { onlyOwn: true })).verdict).toBe('refuse')
-    expect(await setUp(inPlaces({ hate: 'refuse', self_harm: 'let_through' }, ['input'])).checks.looksAtAnswers!('service')).toBe(true)
-    expect(await setUp({ places: { to_system: { self_harm: 'let_through' } } }).checks.looksAtAnswers!('service')).toBe(false)
+    expect(await setUp(inPlaces({ hate: 'refuse', self_harm: 'let_through' }, ['input'])).checks.looksAtAnswers!({ areaId: 'service', caseId: 'c' })).toBe(true)
+    expect(await setUp({ places: { to_system: { self_harm: 'let_through' } } }).checks.looksAtAnswers!({ areaId: 'service', caseId: 'c' })).toBe(false)
   })
 })
 

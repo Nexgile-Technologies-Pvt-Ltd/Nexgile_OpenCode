@@ -14,6 +14,7 @@ Everything here was tried with made-up programs on one machine, among them one w
 | Hear of all runs that your program has started | [Follow the area](#follow-all-your-runs) |
 | Do something when a run is over, and your program does not run all the time | [A webhook](#a-call-when-something-happens) |
 | Hear of one run alone, at an address that only this start knows | [A webhook in the start](#an-address-in-the-start-of-a-run) |
+| Follow a task that your agent has given to one of ours over A2A | [The ways of that protocol](asked-by-others.md#waiting-for-the-end) |
 
 All of them say the same with the same words. Your program shows an [access key](runtime.md#access-keys) of the area as `Authorization: Bearer nxr_…`.
 

@@ -25,9 +25,9 @@
  */
 import { afterAll, beforeAll, describe, expect } from 'bun:test'
 import { randomInt, randomUUID } from 'node:crypto'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import type { RunnerAiConnection, RunnerAiSettingsResponse } from '@nexgile/platform-client/internal'
 import { startFakeLlmServer, type FakeLlmServer } from '../../electron/e2e/support/fake-llm-server.ts'
 import { DataKeySet } from '../src/data-key.ts'
@@ -38,6 +38,7 @@ import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts
 import { startFakePlatform, TEST_DATA_KEY, type FakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot } from '../src/__tests__/helpers/run-as.ts'
 import { runnerDirs as newRunnerDirs, runnerEvents, spawnRunner, type RunnerDirs, type RunnerProcess } from '../src/__tests__/helpers/runner-process.ts'
+import { filesHolding, walk } from '../src/__tests__/helpers/files-holding.ts'
 import { storySteps } from '../src/__tests__/helpers/story.ts'
 
 // Platform mode refuses to start where it cannot make itself non-dumpable (prctl): Linux only (the runner image)
@@ -85,18 +86,6 @@ async function until<T>(what: string, check: () => T | undefined | null | false 
 const refusal = (call: Promise<unknown>): Promise<{ code: string; message: string } | 'ok'> =>
   call.then(() => 'ok' as const, (error: Error & { code?: string }) => ({ code: error.code ?? 'error', message: error.message }))
 
-function walk(dir: string, out: string[] = []): string[] {
-  if (!existsSync(dir)) return out
-  for (const name of readdirSync(dir)) {
-    const path = join(dir, name)
-    const st = statSync(path, { throwIfNoEntry: false })
-    if (!st) continue
-    if (st.isDirectory()) walk(path, out)
-    else if (st.isFile()) out.push(path)
-  }
-  return out
-}
-
 /** The forms a key could be kept in: as written, hex, UTF-16LE, base64 (both alphabets, three alignments). */
 function keyForms(key: string): Buffer[] {
   const forms = [Buffer.from(key), Buffer.from(Buffer.from(key).toString('hex')), Buffer.from(key, 'utf16le')]
@@ -108,19 +97,6 @@ function keyForms(key: string): Buffer[] {
     }
   }
   return forms
-}
-
-/** The files under `root` holding the key in any form (a file gone since the listing is skipped). */
-function filesHolding(root: string, key: string): string[] {
-  const forms = keyForms(key)
-  return walk(root).filter(file => {
-    try {
-      const bytes = readFileSync(file)
-      return forms.some(form => bytes.includes(form))
-    } catch {
-      return false
-    }
-  }).map(file => relative(root, file))
 }
 
 /** Every piece of `secret` longer than 4 characters that `text` contains. */
@@ -248,7 +224,7 @@ describe.skipIf(!platformModeRunnable)('organisation AI settings on a running ru
     expect(masked).toEndWith(KEY_1.slice(-4))
     expect(masked).toContain('••')
     expect(piecesOf(KEY_1.slice(10, -4), String(masked))).toEqual([])
-    expect(filesHolding(dirs.root, KEY_1)).toEqual([])
+    expect(filesHolding(dirs.root, keyForms(KEY_1))).toEqual([])
     expect(decryptedStore(dirs, platform)).toContain(KEY_1)
     expect(readFileSync(join(dirs.config, APPLIED_STATE_FILE_NAME), 'utf8')).not.toContain(KEY_1.slice(10, 20))
     expect(piecesOf(KEY_1.slice(7), runner!.output())).toEqual([])
@@ -320,7 +296,7 @@ describe.skipIf(!platformModeRunnable)('organisation AI settings on a running ru
     expect(await owner.invoke<string | null>('LLM_Connection:getApiKey', SLUG)).toEndWith(KEY_2.slice(-4))
     const store = decryptedStore(dirs, platform)
     expect([store.includes(KEY_2), store.includes(KEY_1)]).toEqual([true, false])
-    for (const key of [KEY_1, KEY_2]) expect(filesHolding(dirs.root, key)).toEqual([])
+    for (const key of [KEY_1, KEY_2]) expect(filesHolding(dirs.root, keyForms(key))).toEqual([])
 
     // A new chat uses the new key at once. (A chat whose Pi process is already running keeps the key it started with
     // until that process restarts, as when an owner replaces a key in Settings > AI: the engine's restart signature

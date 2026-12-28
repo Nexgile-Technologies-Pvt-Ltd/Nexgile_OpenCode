@@ -19,6 +19,16 @@ valid: { from: 2027-01-01, until: null }
 
 /** Beside those of the example. */
 const MORE: Record<string, string> = {
+  // `small`: the model of the steps that work with scores
+  'models.yaml': `models:
+  main:
+    description: Reads letters and fills in a form.
+    reserve: reserve
+  reserve:
+    description: Used when the main model cannot be reached.
+  small:
+    description: Decides and ranks.
+`,
   'ontology/reads/find-invoices.yaml': `id: find-invoices
 title: Find invoices
 connection: ledgerly
@@ -64,9 +74,9 @@ ${more}
   ]
 }
 
-export function packageWith(...workflows: Array<[path: string, text: string]>): AgentPackage {
+export function packageWith(...workflows: Array<[path: string, content: string | Uint8Array]>): AgentPackage {
   const files = new Map<string, Uint8Array>(filesOf(EXAMPLE))
-  for (const [path, text] of [...Object.entries(MORE), ...workflows]) files.set(path, new TextEncoder().encode(text))
+  for (const [path, content] of [...Object.entries(MORE), ...workflows]) files.set(path, typeof content === 'string' ? new TextEncoder().encode(content) : content)
   const result = readPackage(files)
   if (!result.ok) throw new Error(result.problems.map(({ file, line, message }) => `${file}:${line} ${message}`).join('\n'))
   return result.package.model

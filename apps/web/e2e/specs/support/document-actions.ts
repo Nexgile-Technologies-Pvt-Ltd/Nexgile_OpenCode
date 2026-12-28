@@ -36,6 +36,8 @@ const idsIn = (place: Locator) => place.locator('[data-document-action]').evalua
 const agentTabs = (page: Page) => page.locator('[data-frame-tab="agent"], [data-frame-open="agent"]')
 /** The one of them that is in use: the tab, or the button at the edge while the panel is folded. Behind a panel that lies over the text the edge is inert. */
 const agentTab = (page: Page) => page.locator('[data-frame-tab="agent"], [data-frame-open="agent"]:not([inert] *)').filter({ visible: true })
+/** On a phone one button of the bar stands for the four tabs. */
+const phoneTabs = (page: Page) => page.locator('.frame-bar [data-frame-open]').filter({ visible: true })
 
 /** Opens one menu after the other and looks into it, until `look` answers true. Then this menu stays open. */
 async function lookInto(page: Page, look: (entries: Locator, menu: Locator) => Promise<boolean>, open = (menu: Locator) => menu.click()): Promise<boolean> {
@@ -66,7 +68,10 @@ export async function documentActions(page: Page): Promise<string[]> {
 export async function documentAction(page: Page, id: string): Promise<Locator> {
   if (id === 'agent.chat') {
     await expect(toolbar(page)).toBeVisible({ timeout: 30_000 })
-    if (await isNewPage(page)) return agentTab(page)
+    if (await isNewPage(page)) {
+      await expect(agentTab(page).or(phoneTabs(page)).first()).toBeVisible({ timeout: 30_000 })
+      return (await agentTab(page).count()) > 0 ? agentTab(page) : phoneTabs(page)
+    }
   }
   const action = page.locator(`:is([data-document-toolbar], .frame-page-bar, [data-page-bar-entries], [role="menu"]) [data-document-action="${id}"]`)
   // some register a moment after the document is there
@@ -79,6 +84,11 @@ export async function documentAction(page: Page, id: string): Promise<Locator> {
 
 export async function runDocumentAction(page: Page, id: string): Promise<void> {
   await (await documentAction(page, id)).click()
+  if (id !== 'agent.chat' || !(await isNewPage(page))) return
+  // on a phone the one button opens the tab that was used last
+  const tab = page.locator('[data-frame-tab="agent"]')
+  await expect(tab).toBeVisible()
+  if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click()
 }
 
 export async function focusDocumentAction(page: Page, id: string): Promise<void> {
@@ -160,7 +170,8 @@ export async function runSelectionAction(page: Page, id: string): Promise<void> 
 
 /** What is no registered action, such as the way to Build or the plus for an API contract: an entry of the menu on the new screens, which is open then; on the page itself before. */
 export async function inDocumentMenu(page: Page, selector: string): Promise<Locator> {
-  await expect(page.locator('[data-document-frame], [data-document-toolbar]').first()).toBeVisible({ timeout: 30_000 })
+  // a page of before without a text, such as Impact, has no toolbar
+  await expect(page.locator(`[data-document-frame], [data-document-toolbar], ${selector}`).first()).toBeVisible({ timeout: 30_000 })
   if (!(await isNewPage(page))) return page.locator(selector)
   await lookInto(page, async () => true)
   return entries(page).locator(selector)
@@ -202,7 +213,7 @@ export async function focusInDocumentMenu(page: Page, selector: string, tabTo: T
 
 /** What a person may do with a phase now. It leaves the menu closed. */
 export async function stepsOffered(page: Page, phase: string): Promise<string[]> {
-  await expect(page.locator('[data-document-frame], [data-document-toolbar]').first()).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator(`[data-document-frame], [data-document-toolbar], [data-workflow-phase="${phase}"]`).first()).toBeVisible({ timeout: 30_000 })
   const isNew = await isNewPage(page)
   if (isNew) await lookInto(page, async () => true)
   const place = isNew ? entries(page).locator(`[data-step-phase="${phase}"]`) : page.locator(`[data-workflow-phase="${phase}"] [data-step-action]`)

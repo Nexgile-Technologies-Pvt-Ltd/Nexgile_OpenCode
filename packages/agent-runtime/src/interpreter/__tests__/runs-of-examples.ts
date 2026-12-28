@@ -11,7 +11,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { type Random, randomFrom, valueOf } from '@nexgile/agent-spec/testing'
 import { approvalSignal, type JsonObject, type KeptEvent } from '../../contracts/index.ts'
-import { ManualClock, MemoryGateway, MemoryWorkflows, ScriptedModel, SystemSays } from '../../testing/index.ts'
+import { ManualClock, MemoryGateway, MemoryWorkflows, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
 
 export interface RunOfExample {
   /** `fixtures/v1/refund` */
@@ -51,7 +51,10 @@ function worldOf(pkg: AgentPackage, random: Random): MemoryWorkflows {
     reads: Object.fromEntries(Object.entries(pkg.reads).map(([id, { output }]) => [id, answers(output)])),
     actions: Object.fromEntries(Object.entries(pkg.actions).map(([id, { output }]) => [id, { ...answers(output), needsApproval: () => random.below(2) === 0 }])),
   })
-  const models = new ScriptedModel(({ instructions }) => {
+  const models = new ScriptedModel((request) => {
+    const said = scoreReply(request, { classOf: (_given, titles) => Object.fromEntries(titles.map(title => [title, random.below(100)])), pointsOf: () => random.below(101), judge: () => random.below(3) > 0 })
+    if (said !== null) return said
+    const { instructions } = request
     const agent = Object.values(pkg.agents).find(one => instructions.includes(one.instructions.trim().slice(0, 40)))
     return JSON.stringify(agent?.output ? valueOf(agent.output, random) : { text: 'a' })
   })

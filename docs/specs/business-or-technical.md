@@ -11,10 +11,10 @@ So the code is cut into **pieces**, and each piece gets one kind:
 | --- | --- | --- |
 | **Business** | It decides or works out something that people outside of IT would name | "Nobody above 60 may sign a new contract" |
 | **Technical** | It only serves the machine | Open a file, read the next record, take a checkpoint |
-| **Mixed** | It has a rule and, beside it, a task of its own for the machine | It refuses a customer below 18, closes the file and goes on |
+| **Both** | It has a rule and, beside it, a task of its own for the machine | It refuses a customer below 18, closes the file and goes on |
 
-> The page for this is being built as a part of **What the old system does** ([#1946](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1946)).
-> Until then the sorting is there for the web app only, under `…/spec-projects/:projectId/code-sorts`.
+You start the sorting, answer what the agents leave to you and look at all pieces in the step "Sort" of
+[What the old system does](old-systems.md), with the new screens of Specs.
 
 ## The pieces
 
@@ -53,7 +53,7 @@ kind. The person takes them along, or leaves them. Nothing follows by itself.
 
 ## What follows from it
 
-A [long recovery run](recovery-runs.md) writes rules out of the business and the mixed pieces only. For the technical ones each area
+A [long recovery run](recovery-runs.md) writes rules only out of the pieces that are about the business, or about both. For the technical ones each area
 has one line in one of its designs, so that nothing is left out in silence. A piece that nobody has settled yet counts as
 business. Each area uses what is known when its turn comes, so what you say later changes the areas that are still to be written.
 

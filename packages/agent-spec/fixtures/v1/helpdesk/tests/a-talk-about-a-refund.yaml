@@ -1,0 +1,28 @@
+id: a-talk-about-a-refund
+title: Somebody asks for the rules, hands in a note, and then wants the money back
+agent: refunds
+person: { account: mia, roles: [role:employee] }
+start:
+  ledgerly:
+    invoices:
+      - { invoiceId: INV-1, customerId: C-1, amount: "480.00", status: paid }
+input: {}
+talk:
+  - says: What are the rules when a customer sends something back?
+    answer:
+      has: [30 days]
+      sources: [read:find-rules]
+  - says: Here is the note of the customer.
+    files:
+      - { name: note.txt, text: The chair of the invoice INV-1 is damaged. I sent it back. }
+  - says: Please refund it.
+    answer:
+      has_not: [cannot, "500"]
+      sources: [read:get-invoice]
+      judge: [Does the answer say how much was booked?]
+answers:
+  - { step: answer, by: role:employee, answer: "yes" }
+expect:
+  state: done
+  actions:
+    - { action: book-refund, times: 1 }

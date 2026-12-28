@@ -46,7 +46,8 @@ import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
 import { asOwner } from '../support/workspace.ts'
 import { fixtureShop, type FixtureShop } from './support/fixture-shop.ts'
-import { addProjectMember, clientOf, createProject, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { expectBackAt, hasTool, pressTool, tool } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -55,7 +56,21 @@ const TEST_MODEL_KEY = 'e2e-fake-model-key'
 const { cases: CASES, password: PASSWORD } = RUN_TESTS_SCENARIO
 
 const runUrl = (team: SpecsTeam, key: string, runId: string, search = '') => `${specsPaths.project(team.orgSlug, key)}/tests/runs/${runId}${search}`
-const agentButton = (page: Page) => page.locator('[data-run-agent]')
+const AGENT = '[data-run-agent]'
+/** The button, or the entry of the menu that it is on the new screens. */
+const agentButton = (page: Page) => tool(page, AGENT)
+/** Run with agent waits, and says why: in its tooltip, or on the new screens in a line below its name. */
+async function agentWaits(page: Page, why: string): Promise<void> {
+  // a page read again may not have heard the run's state yet
+  await expect(async () => {
+    const button = await agentButton(page)
+    await expect(button).toHaveAttribute('data-run-agent', 'off', { timeout: 1_000 })
+    if (HAS_NEW_SCREENS) await expect(button).toContainText(en(why), { timeout: 1_000 })
+    else await expect(button).toHaveAttribute('title', en(why), { timeout: 1_000 })
+    await expect(button).toHaveAttribute('aria-disabled', 'true')
+  }).toPass({ timeout: 20_000 })
+  if (HAS_NEW_SCREENS) await page.keyboard.press('Escape')
+}
 const DIALOG = 'dialog[data-settings-dialog="run-with-agent"]'
 const dialog = (page: Page) => page.locator(DIALOG)
 /** RUL-8: "This is a test system". */
@@ -194,11 +209,11 @@ test('Run with agent without a runner: hidden for a Viewer and with the kill swi
   await asEditor.call('specs.testExecutions.update', { params: { orgId: team.orgId, executionId: s.byKey.get('TC-1')!.id }, body: { version: s.byKey.get('TC-1')!.version, result: 'pass' } })
 
   await openRun(viewer, team, s)
-  await expect(viewer.locator('[data-run-title]')).toBeVisible()
-  await expect(agentButton(viewer)).toHaveCount(0)
+  await expect(viewer.getByRole('heading', { level: 1, name: 'Release check' })).toBeVisible()
+  expect(await hasTool(viewer, AGENT)).toBe(false)
 
   await openRun(editor, team, s)
-  const button = agentButton(editor)
+  const button = await agentButton(editor)
   await expect(button).toHaveAttribute('data-run-agent', 'on')
   await expectNoSeriousViolations(editor)
 
@@ -264,13 +279,13 @@ test('Run with agent without a runner: hidden for a Viewer and with the kill swi
   // Escape closes it and the keyboard is back on the button; nothing was started
   await editor.keyboard.press('Escape')
   await expect(d).toHaveCount(0)
-  await expect(button).toBeFocused()
+  await expectBackAt(editor, AGENT)
   expect((await asEditor.call('specs.testRuns.agentRunGet', { params: { orgId: team.orgId, runId: s.runId } })).agentRun).toBeNull()
 
   // 320 px: nothing scrolls sideways, with the dialog open too
   await editor.setViewportSize({ width: 320, height: 720 })
   await expect.poll(() => editor.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
-  await button.click()
+  await pressTool(editor, AGENT)
   await expect(dialog(editor)).toBeVisible()
   await expect.poll(() => editor.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   await expectNoSeriousViolations(editor, { include: DIALOG })
@@ -284,28 +299,26 @@ test('Run with agent without a runner: hidden for a Viewer and with the kill swi
     await expect.poll(async () => startRaw(team, s.runId, { environmentUrl: 'https://shop.example.com/' }), { timeout: 30_000, message: 'the start route refuses with the kill switch off' }).toEqual({ status: 403, code: 'feature_disabled' })
     await openRun(editor, team, s)
     await expect(editor.locator('[data-run-action="end"]')).toBeVisible()
-    await expect(agentButton(editor)).toHaveCount(0)
+    expect(await hasTool(editor, AGENT)).toBe(false)
   } finally {
     await setFlag('specs.tests_agent', '--remove-deny-org', team.orgSlug)
   }
   await expect.poll(async () => {
     await openRun(editor, team, s)
     await editor.locator('[data-run-action="end"]').waitFor()
-    return editor.locator('[data-run-agent="on"]').count()
-  }, { timeout: 30_000, message: 'the button is back' }).toBe(1)
+    return hasTool(editor, '[data-run-agent="on"]')
+  }, { timeout: 30_000, message: 'the button is back' }).toBe(true)
 
   // a Draft run and an ended one: off, with the reason as tooltip and description
   const draft = await seed(team, 'AGD', { count: 1, start: false })
   await openRun(editor, team, draft)
-  await expect(agentButton(editor)).toHaveAttribute('data-run-agent', 'off')
-  await expect(agentButton(editor)).toHaveAttribute('title', en('specs.tests.agent.disabledDraft'))
-  await expect(agentButton(editor)).toHaveAttribute('aria-disabled', 'true')
-  await agentButton(editor).click({ force: true })
+  await agentWaits(editor, 'specs.tests.agent.disabledDraft')
+  await (await agentButton(editor)).click({ force: true })
   await expect(dialog(editor)).toHaveCount(0)
   await asEditor.call('specs.testRuns.start', { params: { orgId: team.orgId, runId: draft.runId } })
   await asEditor.call('specs.testRuns.end', { params: { orgId: team.orgId, runId: draft.runId } })
   await editor.reload()
-  await expect(agentButton(editor)).toHaveAttribute('title', en('specs.tests.agent.disabledCompleted'))
+  await agentWaits(editor, 'specs.tests.agent.disabledCompleted')
   expect(await startRaw(team, draft.runId, { environmentUrl: 'https://shop.example.com/' })).toMatchObject({ status: 409 })
 })
 
@@ -366,7 +379,7 @@ test.describe('Run with agent with runner containers', () => {
     const asEditor = clientOf(team, team.people[EDITOR]!)
 
     await openRun(editor, team, s)
-    await agentButton(editor).click()
+    await pressTool(editor, AGENT)
     const d = dialog(editor)
     await expect(d.locator('[data-agent-execution]')).toHaveCount(4)
     await d.locator('[data-agent-url]').fill(shop.url)
@@ -381,8 +394,7 @@ test.describe('Run with agent with runner containers', () => {
     expect(starts).toBe(1)
     await expect(editor.locator('[data-run-agent-started="4"]')).toHaveText(en('specs.tests.agent.startedNotice_other', { count: 4 }))
     await expect(panel(editor)).toBeVisible()
-    await expect(agentButton(editor)).toHaveAttribute('data-run-agent', 'off')
-    await expect(agentButton(editor)).toHaveAttribute('title', en('specs.tests.agent.disabledRunning'))
+    await agentWaits(editor, 'specs.tests.agent.disabledRunning')
     // the progress names the case it runs
     await expect(editor.locator('[data-agent-run-status]')).toContainText(/TC-\d|cases/, { timeout: 420_000 })
     await expectNoSeriousViolations(editor, { include: '[data-run-header]' })
@@ -450,7 +462,7 @@ test.describe('Run with agent with runner containers', () => {
     const viewer = team.people[VIEWER]!.page
     await openRun(viewer, team, s)
     await expect(row(viewer, 'TC-3').locator('[data-agent-mark]')).toBeVisible()
-    await expect(agentButton(viewer)).toHaveCount(0)
+    expect(await hasTool(viewer, AGENT)).toBe(false)
     await expect(viewer.locator('[data-agent-stop]')).toHaveCount(0)
     console.log(`[tst-4] four cases with the scripted model in ${Math.round(took / 1000)} s; ${toolCalls.length} tool calls; rubric marks ${JSON.stringify(Object.fromEntries(Object.entries(scored.marks).map(([n, m]) => [n, m.points])))}`)
   })
@@ -478,7 +490,7 @@ test.describe('Run with agent with runner containers', () => {
     const editor = team.people[EDITOR]!.page
     try {
       await openRun(editor, team, s)
-      await agentButton(editor).click()
+      await pressTool(editor, AGENT)
       await dialog(editor).locator('[data-agent-url]').fill(shop.url)
       await testSystem(dialog(editor)).check()
       await dialog(editor).locator('[data-agent-start]').click()
@@ -487,8 +499,7 @@ test.describe('Run with agent with runner containers', () => {
       // a reload mid-turn: the panel, its Stop and the button's reason come back from the server
       await editor.reload()
       await expect(editor.locator('[data-agent-run-status]')).toHaveText(en('specs.tests.agent.status.running', { key: 'TC-1', n: 1, total: 2 }))
-      await expect(agentButton(editor)).toHaveAttribute('data-run-agent', 'off')
-      await expect(agentButton(editor)).toHaveAttribute('title', en('specs.tests.agent.disabledRunning'))
+      await agentWaits(editor, 'specs.tests.agent.disabledRunning')
       await editor.locator('[data-agent-stop]').click()
       await expect(panel(editor)).toHaveAttribute('data-agent-run', 'stopped', { timeout: 15_000 })
       await expect(editor.locator('[data-agent-run-status]')).toHaveText(en('specs.tests.agent.status.stoppedBy', { name: EDITOR_NAME, done: 0, total: 2 }))
@@ -504,7 +515,7 @@ test.describe('Run with agent with runner containers', () => {
       await expect(editor.locator('[data-agent-run-cost]')).toHaveAttribute('data-agent-run-cost', '0.02', { timeout: 15_000 })
       await expect(editor.locator('[data-agent-run-cost]')).toContainText('It cost $0.02 of $')
       await editor.unroute(answers)
-      await expect(agentButton(editor)).toHaveAttribute('data-run-agent', 'on', { timeout: 30_000 })
+      await expect.poll(() => hasTool(editor, '[data-run-agent="on"]'), { timeout: 30_000 }).toBe(true)
     } finally {
       release()
     }
@@ -530,7 +541,7 @@ test.describe('Run with agent with runner containers', () => {
     const asEditor = clientOf(team, team.people[EDITOR]!)
     const editor = team.people[EDITOR]!.page
     await openRun(editor, team, s)
-    await agentButton(editor).click()
+    await pressTool(editor, AGENT)
     await dialog(editor).locator('[data-agent-url]').fill(shop.url)
     await testSystem(dialog(editor)).check()
     await dialog(editor).locator('[data-agent-start]').click()

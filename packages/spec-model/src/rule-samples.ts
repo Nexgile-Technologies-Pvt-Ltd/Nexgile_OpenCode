@@ -210,3 +210,12 @@ export const goalStand = (figure: Range, goal: Pick<Goal, 'share'>): GoalStand =
  * early. `isAll`: every rule of the draw is graded.
  */
 export const isEnough = (figure: Range, goal: Pick<Goal, 'within'>, { graded, first, isAll }: { graded: number; first: number; isAll: boolean }): boolean => isAll || (graded >= first && isNarrow(figure, goal));
+
+/** In whole percent. One that is not all is never said to be all, and one that is something never nothing. */
+export const wholePercent = (share: number): number => (share <= 0 ? 0 : share >= 1 ? 100 : Math.min(99, Math.max(1, Math.round(share * 100))));
+
+/** A figure in whole percent. The range is rounded outwards: it never says more than is known. What a computer calls 0.9400000000000001 is 94 %. Without a doubt there is one number. */
+export const figurePercents = ({ share, from, to }: Range): Range => {
+  const percent = wholePercent(share);
+  return to - from < 1e-9 ? { share: percent, from: percent, to: percent } : { share: percent, from: Math.floor(from * 100 + 1e-6), to: Math.ceil(to * 100 - 1e-6) };
+};

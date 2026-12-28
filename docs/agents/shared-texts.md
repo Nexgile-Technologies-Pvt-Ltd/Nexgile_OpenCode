@@ -3,6 +3,9 @@
 What holds for the whole organisation, such as how it writes to customers, what its products are called, or when it is open, is written once
 in Studio and taken over by every project that needs it.
 
+With the [switch](new-parts.md) `studio.gaps.lib` this is a part of the [library of skills](skills.md#the-library-of-your-organisation): a text can have files beside it, comes in as a zip or from Git, and a second
+person approves each version before a project can take it. This page says how it is without that.
+
 Open **Shared texts** on Studio's start page (`/o/<organisation>/studio/texts`). Every member reads them. Whoever may change packages (owners,
 admins and editors) writes them and takes them into projects.
 

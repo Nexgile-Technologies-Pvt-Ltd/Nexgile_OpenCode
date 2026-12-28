@@ -10,7 +10,7 @@ import { STUDIO_TRY_FILE_LIMITS as L, type StudioKeptFile, type StudioTryFile } 
 import { ApiError } from '../../http/errors.ts'
 import type { KnowledgeExtractor } from '../../knowledge/extractor.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
-import { nameOfFile, readGivenFile } from '../documents/given-file.ts'
+import { isPlain, nameOfFile, plainText, readGivenFile } from '../documents/given-file.ts'
 import { person } from '../projects/store.ts'
 import { usableRuntime } from '../runtimes/store.ts'
 import { STUDIO_TRY_FILE_CLASS } from './object-class.ts'
@@ -75,16 +75,14 @@ export async function deleteKeptFile(objects: ObjectsService, tx: OrgTx, project
   await objects.delete(tx, tx.orgId, id)
 }
 
-const isPlain = (type: string): boolean => type.startsWith('text/') || type === 'application/json' || type === 'application/xml'
 const tooLong = () => over('studio_try_file_chars', L.textChars, `The text of this file is too long for a test: it can have at most ${L.textChars} characters.`)
 
 /** What stands in a file, for a test: that has the text of a file and no bytes. */
 export async function textOfKept(objects: ObjectsService, extractor: () => KnowledgeExtractor, orgId: string, { id, name }: Pick<KeptRow, 'id' | 'name'>, signal?: AbortSignal): Promise<string> {
   const bytes = new Uint8Array(await new Response(await objects.read(orgId, id)).arrayBuffer())
   const type = mediaTypeOf(name)
-  // a test gives the agent a table or a data file sign by sign, so nothing of it becomes Markdown
-  if (isPlain(type) && type !== 'text/html') {
-    const text = new TextDecoder().decode(bytes).replaceAll('\r\n', '\n').toWellFormed()
+  if (isPlain(type)) {
+    const text = plainText(bytes)
     if (text.length > L.textChars) throw tooLong()
     return text
   }

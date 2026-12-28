@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { EditorState, TextSelection } from '@tiptap/pm/state'
+import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { SPECS_ROLES, type SpecsRole } from '@nexgile/platform-client'
 import { N, SPEC_DOCUMENT_KINDS, specSchema } from '@nexgile/spec-editor'
@@ -17,7 +17,7 @@ import { DocumentPageBar } from '../DocumentPageBar'
 import { PageList } from '../page-list'
 import { PhaseLine, type Phase } from '../PhaseLine'
 import { actionsAt, DOCUMENT_ACTION_PLACES, DOCUMENT_MENU_GROUPS, registerSpecDocumentAction, type DocumentActionPlace, type SpecDocumentAction, type SpecDocumentContext } from '../registries'
-import { queryAt, slashTypedBy } from '../slash-query'
+import { queryAt, slashAfter, slashTypedBy } from '../slash-query'
 
 const ctx = (overrides: Partial<SpecDocumentContext> = {}): SpecDocumentContext => ({
   orgId: 'o1', projectId: 'p1', specId: 's1', documentId: 'd1', kind: 'requirements', editor: null, selection: { from: 1, to: 5, text: 'Some' }, allowed: ALLOWED.owner, mode: 'editing', ...overrides,
@@ -204,10 +204,11 @@ describe('what waits for the person', () => {
 
   test('the heaviest two are drawn, a button opens the others; nothing waits, nothing is drawn', () => {
     const list = new PageList<DocumentAlert>()
-    expect(render(<DocumentAlerts list={list} />)).toBe('')
+    // only the place where a screen reader hears of the next one
+    expect(render(<DocumentAlerts tab="agent" list={list} />)).toBe('<p role="status" class="sr-only" data-aside="" data-alerts-said=""></p>')
     list.give('one', [alert('light', 10), alert('heavy', 100)])
     list.give('two', [alert('middle', 50), alert('lightest', 1)])
-    const html = render(<DocumentAlerts list={list} />)
+    const html = render(<DocumentAlerts tab="agent" list={list} />)
     expect([...html.matchAll(/data-document-alert="([^"]+)"/g)].map((match) => match[1])).toEqual(['heavy', 'middle'])
     expect(ALERTS_SHOWN).toBe(2)
     expect(html).toContain('data-document-alerts-more="2"')
@@ -244,7 +245,7 @@ describe('the line of the phases', () => {
   test('says which one is open and which are approved, and each other one is a link', () => {
     const html = render(<PhaseLine phases={[phase('requirements', { isDone: true }), phase('design', { isCurrent: true }), phase('tasks')]} />)
     expect([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1])).toEqual(['/s/requirements', '/s/tasks'])
-    expect(html).toMatch(/aria-current="page"[^>]*>design/)
+    expect(html).toMatch(/aria-current="page"[^>]*><span>design<\/span>/)
     expect(textOf(html)).toContain(`requirements ${en('specs.approvals.state.approved')}`)
   })
 
@@ -252,7 +253,7 @@ describe('the line of the phases', () => {
     expect(render(<PhaseLine phases={[]} />)).toBe('')
     const html = render(<PhaseLine phases={[phase('design'), phase('orders.yaml', { isCurrent: true, isPart: true })]} />)
     expect(html).toMatch(/<li data-phase="orders\.yaml" data-part="">/)
-    expect(html).toMatch(/aria-current="page"[^>]*>orders\.yaml/)
+    expect(html).toMatch(/aria-current="page"[^>]*><span>orders\.yaml<\/span>/)
   })
 })
 
@@ -288,5 +289,27 @@ describe('"/" in the text', () => {
     expect(typed('Add /insert ta|')).toBe('insert ta')
     expect(typed('Add /ins|ert')).toBe('ins')
     for (const text of ['Add / |', 'Add /a/|', 'Ad|d /table', `Add /${'x'.repeat(41)}|`]) expect([text, typed(text)]).toEqual([text, null])
+  })
+
+  test('it stays while others write: their change comes as the whole document in the place of itself, with the caret at its place', () => {
+    /** `text` with the caret at `|`, put in the place of all of `state` as the collaboration does it. */
+    const become = (state: EditorState, text: string, origin = true) => {
+      const next = at(text)
+      const tr = state.tr.replaceWith(0, state.doc.content.size, next.doc.content)
+      return tr.setSelection(TextSelection.create(tr.doc, next.selection.from)).setMeta(origin ? ySyncPluginKey : 'other', { isChangeOrigin: true })
+    }
+    const state = at('Add /ins|')
+    const asked = { at: 5, query: 'ins' }
+    const after = (tr: Transaction) => slashAfter(tr, state.apply(tr), asked)
+    expect(after(become(state, 'Add /ins|'))).toEqual(asked)
+    expect(after(become(state, 'Please add /ins|'))).toEqual({ at: 12, query: 'ins' })
+    // their words took the "/" away, or came into the middle of it, or the caret is elsewhere
+    for (const text of ['Add |', 'Add /in here s|', 'Add /tins|', '|Add /ins', 'ns|']) expect([text, after(become(state, text))]).toEqual([text, null])
+    // an own change that replaces everything is no such case
+    expect(after(become(state, 'Add /ins|', false))).toBeNull()
+    // and what the person types goes on
+    expect(after(type(state, 'e'))).toEqual({ at: 5, query: 'inse' })
+    expect(after(state.tr.insertText('Please ', 1))).toEqual({ at: 12, query: 'ins' })
+    expect(after(state.tr.delete(4, 9))).toBeNull()
   })
 })

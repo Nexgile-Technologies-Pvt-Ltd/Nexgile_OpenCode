@@ -6,7 +6,7 @@ import type { CedarEngine } from '../policy/index.ts'
 import type { Problem } from '../schema/index.ts'
 import { amountsLikeThousand } from './amounts.ts'
 import { checkApps } from './apps.ts'
-import { checkChats } from './chats.ts'
+import { checkChats, checkTalks } from './chats.ts'
 import { CODES } from './codes.ts'
 import { Conditions } from './conditions.ts'
 import { checkDocuments } from './documents.ts'
@@ -15,6 +15,7 @@ import { HERE, type Finding, type Found } from './finding.ts'
 import { checkFacts } from './facts.ts'
 import { checkGivenFiles } from './given-files.ts'
 import { checkJudges } from './judges.ts'
+import { checkWishes } from './wishes.ts'
 import { Known } from './known.ts'
 import { checkNames } from './names.ts'
 import { checkOrder } from './order.ts'
@@ -23,7 +24,10 @@ import { checkPeople } from './people.ts'
 import { checkQuestions } from './questions.ts'
 import { checkRecorded } from './recorded.ts'
 import { checkRights } from './rights.ts'
+import { checkScores } from './scores.ts'
 import { checkScripts } from './scripts.ts'
+import { checkCalculations } from './calculate.ts'
+import { WrittenFiles } from './written-files.ts'
 import { checkMail, checkOutside } from './mails.ts'
 import { checkKept } from './kept.ts'
 import { checkMemory } from './memory.ts'
@@ -92,17 +96,19 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
     else addUnplaced({ severity, ...found })
   }
 
-  const known = new Known(pkg, broken, apps)
+  const known = new Known(pkg, broken, apps, files)
   const conditions = new Conditions(known)
   const writes = new Writes(known, add)
   const unsent = new Unsent(known, add)
   const unfilled = new Unfilled(known, add)
+  const writtenFiles = new WrittenFiles(known, add, memory)
   const inExpressions = checkExpressions(pkg, (place, check) => {
     between()
     conditions.see(place, check)
     writes.see(place, check)
     unsent.see(place, check)
     unfilled.see(place)
+    writtenFiles.see(place)
     checkGivenFiles(known, place, check, add)
     checkMail(known, place, check, add)
   }, apps)
@@ -132,11 +138,17 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkKept(known, add)
   checkPrompts(known, add)
   checkChats(known, add)
+  checkWishes(known, add)
+  checkTalks(known, add)
   checkOutside(known, add)
   checkDocuments(known, add)
   checkRecorded(known, add)
   between()
   checkScripts(known, add)
+  checkCalculations(known, add)
+  checkScores(known, add)
+  between()
+  writtenFiles.check()
   between()
   checkFacts(known, add)
   checkRights(known, cedar, add)

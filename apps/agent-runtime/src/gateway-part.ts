@@ -44,11 +44,13 @@ interface Base {
   companyChecks: Pick<CompanyChecks, 'beside'>
   stops: Stops
   observations: Observations
+  saidAmounts: GatewayParts['saidAmounts']
   connectors: GatewayParts['connectors']
   trySystems: GatewayParts['trySystems']
   aroundCalls?: GatewayParts['aroundCalls']
   personAccess: GatewayParts['personAccess']
   questions: Pick<Questions, 'ask'>
+  repairs: NonNullable<GatewayParts['repairs']>
   operators: GatewayParts['operators']
   whyNotApp?: GatewayParts['whyNotApp']
   documents?: GatewayParts['documents']
@@ -57,13 +59,13 @@ interface Base {
   time: SharedTime
 }
 
-export async function createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations, connectors, trySystems, aroundCalls, personAccess, questions, operators, whyNotApp, documents, files, log, time }: Base): Promise<GatewayInProgram> {
+export async function createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations, saidAmounts, connectors, trySystems, aroundCalls, personAccess, questions, repairs, operators, whyNotApp, documents, files, log, time }: Base): Promise<GatewayInProgram> {
   const closing = new AbortController()
   const { clock } = time
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store), keys: settings.encryptionKeys })
   const filesToSend = new StoredFilesToSend({ store, keys: settings.encryptionKeys, texts: new StoredCaseFiles({ store, keys: settings.encryptionKeys, pictures: files }), mustBeRead: files.looksBeforeSystems })
-  const gateway = new Gateway({ packages: releases, policy: companyChecks.beside(createPolicyDecider({ packages: releases })), facts, stops, observations, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), cameAlong: cameAlong({ store, files, record, clock }), filesToSend, operators, ...(whyNotApp && { whyNotApp }), content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
+  const gateway = new Gateway({ packages: releases, policy: companyChecks.beside(createPolicyDecider({ packages: releases })), facts, stops, observations, saidAmounts, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log, repairs }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), repairs, cameAlong: cameAlong({ store, files, record, clock }), filesToSend, operators, ...(whyNotApp && { whyNotApp }), content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
   return { gateway, facts, ledger, part: gatewayPart({ gateway, ledger, store, log, time }, closing) }
 }
 

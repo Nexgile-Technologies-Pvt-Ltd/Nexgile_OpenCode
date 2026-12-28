@@ -110,6 +110,12 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', fileId: Bun.randomUUIDv7(), count: 1, actorName: null } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
+      if (type === 'specs.meeting.waits' || type === 'specs.meeting.sign_in') {
+        // KNW-6: the project that the person chose meetings for
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', on: '2027-01-02T10:00:00.000Z' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type === 'specs.source.changed') {
         // TRC-2: the project whose requirements quote the file
         const projectId = Bun.randomUUIDv7()
@@ -179,6 +185,12 @@ describe('the catalogue', () => {
         // DSI-2: the project of the exception
         const projectId = Bun.randomUUIDv7()
         expect(spec.resource.of({ projectId, projectKey: 'NEX' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
+      if (type.startsWith('specs.old_system_files.')) {
+        // OLD-7: the project of the old system
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', systemId: Bun.randomUUIDv7(), publicationId: Bun.randomUUIDv7(), number: 2 } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
       if (type.startsWith('specs.document_file.')) {
@@ -277,8 +289,8 @@ describe('the catalogue', () => {
 
   test('batched types are the quiet ones (no email by default, or digest-friendly)', () => {
     // SPC-04's suggestion notices come in bursts (a bulk decision, an agent's run), and SPC-05's replies: one digest email.
-    // A release of Studio is often signed a minute after its approval (#1580). Notes on a picture are written several at a time (FLW-8)
-    expect(ENTRIES.filter(([, s]) => s.batch).map(([t]) => t).sort()).toEqual(['join_request.made', 'member.joined', 'role_request.made', 'specs.comment.replied', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'studio.note.named', 'studio.release.decided', 'thread.finished', 'thread.turn_finished'])
+    // A release of Studio is often signed a minute after its approval (#1580), and so are content rules (SAF-1). Notes on a picture are written several at a time (FLW-8)
+    expect(ENTRIES.filter(([, s]) => s.batch).map(([t]) => t).sort()).toEqual(['join_request.made', 'member.joined', 'role_request.made', 'specs.comment.replied', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'studio.note.named', 'studio.release.decided', 'studio.rules.decided', 'thread.finished', 'thread.turn_finished'])
   })
 
   test('packages/platform-client’s NOTIFICATION_TYPES_PUBLIC is what scripts/notification-types.ts writes', () => {

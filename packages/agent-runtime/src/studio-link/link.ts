@@ -3,7 +3,7 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkCase, type StudioLinkDay, type StudioLinkNews, type StudioLinkRelease, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, type TryProgress } from '@nexgile/agent-spec/studio-link'
+import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkCase, type StudioLinkDay, type StudioLinkNews, type StudioLinkOrderKind, type StudioLinkRelease, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
@@ -40,7 +40,7 @@ export interface StudioLinkOptions {
   address: string
   version: string
   /** The areas of the settings. */
-  areas: ReadonlyArray<{ id: string; forTests: boolean; /** By their role, for areas for tests. */ models?: ReadonlyArray<{ role: string; model: string }>; /** It takes files. */ files?: boolean; /** Its connections to databases for tests. */ databases?: readonly string[] }>
+  areas: ReadonlyArray<{ id: string; forTests: boolean; /** By their role, for areas for tests. */ models?: ReadonlyArray<{ role: string; model: string }>; /** It takes files. */ files?: boolean; /** People can talk with agents there. */ chat?: boolean; /** Its connections to databases for tests. */ databases?: readonly string[]; /** Its ready connections that can say which fields the company has. */ systems?: readonly SystemWithFields[] }>
   /** Whether code of a package runs in an area now. */
   codeOf?(area: string): Promise<StudioLinkArea['code']>
   /** The agents of the packages that are active in an area. */
@@ -82,6 +82,8 @@ const TELL_EVERY_MS = 5 * MINUTE
 /** What Studio has of the agents of an area is told again after this time, for a Studio that came back from a backup. */
 const TELL_AGENTS_AGAIN_MS = 6 * 60 * MINUTE
 /** What the messages take as the code of a trouble or the name of a part. */
+/** They come without a package. */
+const ABOUT_NO_DRAFT: ReadonlySet<string> = new Set(['judge', 'tables', 'fields', 'text', 'classify'] satisfies StudioLinkOrderKind[])
 const WORD = /^[a-z][a-z0-9._-]{0,99}$/
 /** Packages that are active, in all areas of one question together: more would not fit into it. */
 const MOST_ACTIVE = 5000
@@ -222,10 +224,10 @@ export class StudioLink {
     const troubles = new Map<string, number>()
     const said: StudioLinkAsk['areas'] = []
     let active = MOST_ACTIVE
-    for (const { id, forTests, models, files, databases } of areas.slice(0, L.areas)) {
+    for (const { id, forTests, models, files, chat, databases, systems } of areas.slice(0, L.areas)) {
       const state = await store.inArea(id, readStudioArea, 'studio.area')
       for (const [code, count] of Object.entries(state.troubles)) troubles.set(code, (troubles.get(code) ?? 0) + count)
-      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)), ...(forTests && models && { models: models.slice(0, L.models) }), ...(forTests && files !== undefined && { files }), ...(forTests && codeOf && { code: await codeOf(id) }), ...(forTests && databases && takes.includes('tables') && { databases: databases.slice(0, L.databases) }) })
+      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)), ...(forTests && models && { models: models.slice(0, L.models) }), ...(forTests && files !== undefined && { files }), ...(forTests && chat !== undefined && { chat }), ...(forTests && codeOf && { code: await codeOf(id) }), ...(forTests && databases && takes.includes('tables') && { databases: databases.slice(0, L.databases) }), ...(forTests && systems && takes.includes('fields') && { systems: systems.slice(0, L.systems) }) })
       active -= said.at(-1)!.active.length
     }
     const { row, client } = this.known!
@@ -237,6 +239,7 @@ export class StudioLink {
       busy: [...this.working.keys()], free: L.atOnce - this.working.size, wait,
       heard: [...this.working].flatMap(([order, { said: { heard: number } }]) => (number > 0 ? [{ order, number }] : [])),
       ...(contentRules && { contentRules }),
+      ...(runners.text && takesOrder(takes, 'text') && { textKey: (await client.textKeys()).publicKey }),
     } satisfies StudioLinkAsk)
   }
 
@@ -350,13 +353,14 @@ export class StudioLink {
       const { order, run } = acceptedOrder(value, { takes, areas, runners })
       say({ event: 'studio_order_taken', order: id, kind: order.do, area: order.area })
       const ended = AbortSignal.any([stopped, leaving])
-      const archive = order.do === 'judge' || order.do === 'tables' ? new Uint8Array() : await this.untilThere((signal) => client.package(id, signal), ended)
-      const tell = (progress: TryProgress) => this.untilThere((signal) => client.progress(id, progress, signal), ended)
+      const archive = ABOUT_NO_DRAFT.has(order.do) ? new Uint8Array() : await this.untilThere((signal) => client.package(id, signal), ended)
+      const tell = (progress: OrderProgress) => this.untilThere((signal) => client.progress(id, progress, signal), ended)
       const file = (fileId: string) => this.untilThere((signal) => client.file(id, fileId, signal), ended).catch((err: unknown) => {
         if (err instanceof StudioRefused && err.code === 'not_found') return null
         throw err
       })
-      answer = answerWith(await run({ order, archive, file, said, tell, stopped, closing: this.closing.signal, leaving }))
+      const tellLast = (progress: OrderProgress) => client.progress(id, progress, leaving).catch(() => {})
+      answer = answerWith(await run({ order, archive, file, textKeys: () => client.textKeys(), said, tell, tellLast, stopped, closing: this.closing.signal, leaving }))
     } catch (err) {
       // nobody waits for it, or the next program goes on with it
       if (stopped.aborted || leaving.aborted || isForNobody(err) || (err instanceof OrderLeft && this.isStopping)) return

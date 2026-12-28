@@ -15,7 +15,7 @@ import { formatDate, formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -24,7 +24,7 @@ import { useSendOf } from '../hooks/use-send'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { describedBy, Field } from '../parity/parts'
-import { knowledgePath, oldSpecsPath, oldSpecsPlanPath } from '../paths'
+import { backToOldSystemPath, knowledgePath, oldSpecsPath, oldSpecsPlanPath } from '../paths'
 import { doneOf, filesOf, oldSpecsProblem, placeGroups, placeName, placeValue, type OldSpecsProblem } from './model'
 import { LINK, PlanBadge, type Place } from './parts'
 import { PlanView } from './PlanView'
@@ -151,7 +151,8 @@ function Plans({ org, project, client }: { org: CurrentOrg; project: SpecProject
 
 function OldSpecs({ org, project, client, planId }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; planId: string | null }) {
   const { t } = useTranslation()
-  const back = planId === null ? { href: knowledgePath(org.slug, project.key), label: t('specs.oldSpecs.backToKnowledge') } : { href: oldSpecsPath(org.slug, project.key), label: t('specs.oldSpecs.back') }
+  const system = backToOldSystemPath(org.slug, project.key, useShellSearch())
+  const back = system ? { href: system, label: t('specs.oldSystem.title') } : planId === null ? { href: knowledgePath(org.slug, project.key), label: t('specs.oldSpecs.backToKnowledge') } : { href: oldSpecsPath(org.slug, project.key), label: t('specs.oldSpecs.back') }
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="knowledge" title={t('specs.oldSpecs.title')}>
       <nav aria-label={t('specs.parity.backLabel')}>

@@ -7,7 +7,7 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BookOpen, CheckSquare, Check, ClipboardList, Code, ExternalLink, FlaskConical, GitMerge, History, Library, MessageSquareText, Palette, Pencil, Plus, Puzzle, RefreshCw, Share2, Sparkles, ThumbsDown, ThumbsUp, Trash2, Upload, type LucideIcon } from 'lucide-react'
+import { Check, ExternalLink, GitMerge, Library, Pencil, Plus, Puzzle, RefreshCw, Share2, ThumbsDown, ThumbsUp, Trash2, Upload } from 'lucide-react'
 import { MAX_SKILLS_PER_PROJECT, type SkillSummary, type SkillUseList, type SkillUseRow, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDate, formatList, formatNumber } from '../../format'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -16,7 +16,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ListSearch } from '../components/ListSearch'
 import type { RowAction, RowWords } from '../components/ListRow'
 import { PageBar } from '../components/PageBar'
-import { ShellLink } from '../components/parts'
+import { ShellLink, SkeletonRows } from '../components/parts'
 import { RowList } from '../components/RowList'
 import { keepSheet } from '../components/sheet-address'
 import { SPECS_FILTER_SELECT, SPECS_LABEL, SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
@@ -27,21 +27,11 @@ import { PlaceEmpty } from '../help/PlaceEmpty'
 import { librarySkillPath, skillPath, skillsLibraryPath, skillsPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { isLibraryCopy, SKILL_ISSUE_KEYS, SKILL_RULE_KEYS } from './skills-model'
-import { isLeft, SKILL_AREA_KEYS, SKILL_FILTERS, SKILL_ORDERS, areaOf, shownSkills, skillsQuery, skillsShownOf, usedInYear, usedMost, usedNow, usesBySkill, type SkillArea, type SkillFilter, type SkillOrder, type SkillsShown } from './skill-list'
+import { AREA_ICONS } from './area-icons'
+import { isBegun, isLeft, SKILL_AREA_KEYS, SKILL_FILTERS, SKILL_ORDERS, areaOf, shownSkills, skillsQuery, skillsShownOf, usedInYear, usedMost, usedNow, usesBySkill, type SkillArea, type SkillFilter, type SkillOrder, type SkillsShown } from './skill-list'
 import { UsedMost } from './UsedMost'
 import type { SkillUsesState } from './use-skill-uses'
 
-export const AREA_ICONS: Record<SkillArea, LucideIcon> = {
-  requirements: ClipboardList,
-  design: Palette,
-  work_items: CheckSquare,
-  tests: FlaskConical,
-  feedback: MessageSquareText,
-  knowledge: BookOpen,
-  old_systems: History,
-  coding_agents: Code,
-  general: Sparkles,
-}
 const ORDER_KEYS: Record<SkillOrder, string> = {
   area: 'specs.skills.home.order.area',
   used: 'specs.skills.home.order.used',
@@ -81,18 +71,22 @@ export interface SkillDeeds {
   onKeep?: ((skill: SkillSummary) => Promise<void>) | undefined
 }
 
-export function SkillsBar({ org, project, count, deeds, isBare }: { org: CurrentOrg; project: SpecProjectDetail; count: number | null; deeds: SkillDeeds; isBare: boolean }) {
+/** `items` is null until they are read. */
+export function SkillsBar({ org, project, items, deeds }: { org: CurrentOrg; project: SpecProjectDetail; items: readonly SkillSummary[] | null; deeds: SkillDeeds }) {
   const { t } = useTranslation()
   const [search, agent] = useSearchAndAgent(org, project)
   const heading = usePageHeadingFocus()
   const { onNew, onUpload, onAddBuiltin, onAddFromLibrary } = deeds
-  const full = count !== null && count >= MAX_SKILLS_PER_PROJECT ? { notNow: t('specs.skills.page.full', { max: MAX_SKILLS_PER_PROJECT }) } : {}
+  const count = items?.length ?? 0
+  const full = count >= MAX_SKILLS_PER_PROJECT ? { notNow: t('specs.skills.page.full', { max: MAX_SKILLS_PER_PROJECT }) } : {}
+  // HLP-3: who has no skill of the team's own reads here what one is, where it takes no line from the list
+  const fact = items && (isBegun(items) ? t('specs.skills.home.fact', { count, shown: formatNumber(count), max: formatNumber(MAX_SKILLS_PER_PROJECT) }) : count > 0 ? t('specs.help.empty.skills.sentence') : null)
   return (
     <PageBar
       title={t('specs.skills.page.title')}
       headingRef={heading}
-      fact={count === null ? null : t('specs.skills.home.fact', { count, shown: formatNumber(count), max: formatNumber(MAX_SKILLS_PER_PROJECT) })}
-      actions={[agent, onNew && { id: 'new', label: t('specs.skills.page.newSkill'), icon: Plus, primary: !isBare, onSelect: onNew, data: { 'data-new-skill': '' }, ...full }]}
+      fact={fact}
+      actions={[agent, onNew && { id: 'new', label: t('specs.skills.page.newSkill'), icon: Plus, primary: count > 0, onSelect: onNew, data: { 'data-new-skill': '' }, ...full }]}
       menu={[
         {
           id: 'add',
@@ -109,19 +103,10 @@ export function SkillsBar({ org, project, count, deeds, isBare }: { org: Current
   )
 }
 
-/** To the first skill of the list. */
-function showSkills() {
-  const first = document.querySelector<HTMLElement>('[data-skill-area] [data-row-stop="name"]')
-  first?.focus({ preventScroll: true })
-  first?.closest('section')?.scrollIntoView({ block: 'start' })
-}
-
 export interface SkillsBodyProps {
   org: Pick<CurrentOrg, 'slug'>
   project: Pick<SpecProjectDetail, 'id' | 'key'>
   items: readonly SkillSummary[]
-  /** Nothing of the team is here yet (`isBare` of `skill-list.ts`): the page begins with what skills are for. */
-  isBare: boolean
   numbers: SkillUsesState
   onReadNumbers(): void
   shown: SkillsShown
@@ -132,7 +117,7 @@ export interface SkillsBodyProps {
   said?: ReactNode
 }
 
-export function SkillsHome({ org, project, items, isBare, numbers, onReadNumbers, shown, onShow, deeds, keepProblemOf, said }: SkillsBodyProps) {
+export function SkillsHome({ org, project, items, numbers, onReadNumbers, shown, onShow, deeds, keepProblemOf, said }: SkillsBodyProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
@@ -140,23 +125,28 @@ export function SkillsHome({ org, project, items, isBare, numbers, onReadNumbers
   const isOff = (what: string) => numbers.status === 'error' && NEEDS_NUMBERS.has(what)
   // An address that asks for numbers which are not there shows the list as it is without them
   const now: SkillsShown = numbers.status === 'error' ? { words: shown.words, order: isOff(shown.order) ? 'area' : shown.order, only: shown.only.filter((f) => !isOff(f)) } : shown
-  const groups = shownSkills(items, now, uses)
+  // What the address asks for is not known yet: neither "nothing fits" nor another order in the meantime
+  const isReading = numbers.status === 'loading' && [shown.order, ...shown.only].some((what) => NEEDS_NUMBERS.has(what))
+  const groups = isReading ? [] : shownSkills(items, now, uses)
   const found = groups.reduce((sum, group) => sum + group.skills.length, 0)
+  const leftBy = (filter: SkillFilter) => items.filter((skill) => isLeft(skill, filter, uses)).length
+  /** It leaves some of the skills and not all: a filter that changes nothing, or finds nothing, is only one more button above the list. */
+  const parts = (filter: SkillFilter) => leftBy(filter) > 0 && leftBy(filter) < items.length
+  const filters = SKILL_FILTERS.filter((filter) => now.only.includes(filter) || (!isOff(filter) && parts(filter)))
+  const tools = useRef<HTMLDivElement>(null)
   const isNarrowed = shown.words.trim() !== '' || shown.only.length > 0
 
   const { onNew, onAddBuiltin } = deeds
-  const bare = isBare && (
-    <PlaceEmpty
-      place="skills"
-      mayMake={onNew !== undefined}
-      note={t('specs.help.empty.skills.who')}
-      ways={[
-        items.length > 0 ? { label: t('specs.help.empty.skills.see', { count: items.length }), onPress: showSkills } : onAddBuiltin && { label: t('specs.help.empty.skills.add'), onPress: onAddBuiltin },
-        onNew && { label: t('specs.help.empty.skills.write'), onPress: onNew },
-      ]}
-    />
-  )
-  if (items.length === 0) return bare
+  if (items.length === 0) {
+    return (
+      <PlaceEmpty
+        place="skills"
+        mayMake={onNew !== undefined}
+        note={t('specs.help.empty.skills.who')}
+        ways={[onAddBuiltin && { label: t('specs.help.empty.skills.add'), onPress: onAddBuiltin }, onNew && { label: t('specs.help.empty.skills.write'), onPress: onNew }]}
+      />
+    )
+  }
 
   const rowOf = (skill: SkillSummary): RowWords => {
     const row = uses?.get(skill.id)
@@ -201,9 +191,8 @@ export function SkillsHome({ org, project, items, isBare, numbers, onReadNumbers
 
   return (
     <div className="flex min-w-0 flex-col gap-3" data-skill-lists="" data-skills-home={numbers.status}>
-      {bare}
       {numbers.uses && <Head uses={numbers.uses} org={org} project={project} />}
-      <div className="flex min-w-0 flex-wrap items-center gap-2" data-skills-tools="">
+      <div ref={tools} className="flex min-w-0 flex-wrap items-center gap-2" data-skills-tools="">
         <SearchWords words={shown.words} onWords={(words) => onShow({ words })} />
         <label className="flex items-center gap-2">
           <span className={SPECS_LABEL}>{t('specs.skills.home.sort')}</span>
@@ -211,25 +200,29 @@ export function SkillsHome({ org, project, items, isBare, numbers, onReadNumbers
             {SKILL_ORDERS.map((order) => <option key={order} value={order} disabled={isOff(order)}>{t(ORDER_KEYS[order])}</option>)}
           </select>
         </label>
-        <div role="group" aria-label={t('specs.skills.home.only')} className="flex min-w-0 flex-wrap gap-2">
-          {SKILL_FILTERS.filter((filter) => !isOff(filter)).map((filter) => {
+        {filters.length > 0 && <div role="group" aria-label={t('specs.skills.home.only')} className="flex min-w-0 flex-wrap gap-2">
+          {filters.map((filter) => {
             const isOn = now.only.includes(filter)
             return (
               <button
                 key={filter}
                 type="button"
                 aria-pressed={isOn}
-                onClick={() => onShow({ only: isOn ? now.only.filter((f) => f !== filter) : [...now.only, filter] })}
+                onClick={() => {
+                  // The button goes with its press: the keyboard goes on at the search
+                  if (isOn && !parts(filter)) tools.current?.querySelector('input')?.focus()
+                  onShow({ only: isOn ? now.only.filter((f) => f !== filter) : [...now.only, filter] })
+                }}
                 className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 ${isOn ? 'border-accent/40 bg-accent-tint text-accent' : 'border-border bg-raised hover:bg-fill-hover'}`}
                 data-skills-only={filter}
               >
                 {t(FILTER_KEYS[filter])}
-                {(filter !== 'unused' || uses) && <span className="font-semibold tabular-nums">{formatNumber(items.filter((skill) => isLeft(skill, filter, uses)).length, { locale })}</span>}
+                {(filter !== 'unused' || uses) && <span className="font-semibold tabular-nums">{formatNumber(leftBy(filter), { locale })}</span>}
               </button>
             )
           })}
-        </div>
-        <p role="status" className="ms-auto text-label-sm text-secondary tabular-nums" data-skills-found={found}>{isNarrowed && t('specs.skills.home.found', { count: items.length, shown: formatNumber(found, { locale }), all: formatNumber(items.length, { locale }) })}</p>
+        </div>}
+        <p role="status" className="ms-auto text-label-sm text-secondary tabular-nums" data-skills-found={found}>{isNarrowed && !isReading && t('specs.skills.home.found', { count: items.length, shown: formatNumber(found, { locale }), all: formatNumber(items.length, { locale }) })}</p>
       </div>
       {numbers.status === 'error' && (
         <p role="note" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm" data-skills-no-numbers="">
@@ -238,7 +231,8 @@ export function SkillsHome({ org, project, items, isBare, numbers, onReadNumbers
         </p>
       )}
       {said}
-      {groups.length === 0 && <NothingFound words={shown.words} filters={now.only.map((filter) => t(FILTER_KEYS[filter]))} onClear={() => onShow({ words: '', only: [] })} />}
+      {isReading && <SkeletonRows rows={12} label={t('specs.skills.page.loading')} />}
+      {groups.length === 0 && !isReading && <NothingFound words={shown.words} filters={now.only.map((filter) => t(FILTER_KEYS[filter]))} onClear={() => onShow({ words: '', only: [] })} />}
       {groups.map(({ area, skills }) => (
         <section key={area ?? 'all'} aria-labelledby={`${id}-${area ?? 'all'}`} className="flex min-w-0 flex-col gap-1" data-skill-area={area ?? 'all'}>
           <h2 id={`${id}-${area ?? 'all'}`} className={area ? 'text-label font-semibold' : 'sr-only'}>{t(area ? SKILL_AREA_KEYS[area] : ORDER_KEYS[now.order])}</h2>

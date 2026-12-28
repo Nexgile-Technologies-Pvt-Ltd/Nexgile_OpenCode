@@ -1,0 +1,287 @@
+/**
+ * Gmail: https://developers.google.com/workspace/gmail/api/reference/rest
+ *
+ * Gmail knows no key against repeats. So a mail goes out as a draft first, which only its owner sees: a draft can be sent once, and then it is
+ * gone. A line in the head of the mail holds our number, by which a draft and a sent mail are found again.
+ */
+import { BadInput } from '../../calls/fill.ts'
+import type { Json, JsonObject } from '../../json.ts'
+import type { AppFunction, AppFile, FunctionParts } from '../index.ts'
+import { wholeOf } from '../files.ts'
+import { addressesIn, type Asks, each, got, instant, isText, jsonIn, listed, refusalIn, sent, textsIn, timeIn } from './common.ts'
+import { describedMail, fromBase64, mailOf, peopleIn, textFrom, textOfPage, withoutNames } from './mime.ts'
+
+interface Part { mimeType?: string; filename?: string; headers?: Array<{ name: string; value: string }>; body?: { size?: number; data?: string; attachmentId?: string }; parts?: Part[] }
+interface Mail { id: string; threadId: string; labelIds?: string[]; snippet?: string; internalDate?: string; payload?: Part }
+
+const MB = 1024 * 1024
+/** What Gmail lets a person send: https://support.google.com/mail/answer/6584 */
+export const MOST_SENT = 25 * MB
+/** The list says only numbers, and each mail costs 20 of the 6,000 units that a person has in a minute. */
+const MOST_FOUND = 100
+const MOST_TEXT = 100_000
+const MARK = 'X-Nexgile-Call'
+const HEAD = ['From', 'To', 'Cc', 'Subject', 'Reply-To', 'Message-ID', 'References', MARK]
+
+const headOf = ({ payload }: Mail, name: string): string | undefined => payload?.headers?.find((one) => one.name.toLowerCase() === name.toLowerCase())?.value
+const everyPart = (part: Part): Part[] => [part, ...(part.mimeType === 'message/rfc822' ? [] : (part.parts ?? []).flatMap(everyPart))]
+const isFile = ({ filename, mimeType = '', body }: Part): boolean => isText(filename) || mimeType === 'message/rfc822' || (body?.attachmentId !== undefined && !mimeType.startsWith('text/') && !mimeType.startsWith('multipart/'))
+const filesIn = (mail: Mail): Part[] => everyPart(mail.payload ?? {}).filter(isFile)
+const nameOf = (part: Part): string => (isText(part.filename) ? part.filename : part.mimeType === 'message/rfc822' ? 'mail.eml' : 'file')
+
+/** The labels of the person by their names. Those of Gmail itself are called as they are written: INBOX, UNREAD. */
+async function labelsOf(parts: Asks): Promise<Array<{ id: string; name: string; type?: string }>> {
+  return ((await got(parts, '/users/me/labels')) as unknown as { labels?: Array<{ id: string; name: string; type?: string }> }).labels ?? []
+}
+/** https://developers.google.com/workspace/gmail/api/guides/labels#types_of_labels */
+const OF_GMAIL = /^(INBOX|UNREAD|STARRED|IMPORTANT|SENT|DRAFT|SPAM|TRASH|CATEGORY_(PERSONAL|SOCIAL|PROMOTIONS|UPDATES|FORUMS))$/
+async function labelsNamed(parts: Asks, asked: readonly string[]): Promise<Array<{ id: string; name: string }>> {
+  if (asked.every((name) => OF_GMAIL.test(name))) return asked.map((name) => ({ id: name, name }))
+  const there = await labelsOf(parts)
+  return asked.map((name) => {
+    const found = there.find((one) => one.id === name || one.name.toLowerCase() === name.trim().toLowerCase())
+    if (found) return found
+    const own = there.filter(({ type }) => type === 'user').map((one) => `"${one.name}"`)
+    throw new BadInput(`This mailbox has no label "${name.slice(0, 100)}". ${own.length === 0 ? 'It has only those of Gmail itself, such as INBOX.' : `It has ${own.slice(0, 50).join(', ')}, and those of Gmail itself, such as INBOX.`}`)
+  })
+}
+
+function shown(mail: Mail, names: ReadonlyMap<string, string>): JsonObject {
+  const [from] = peopleIn(headOf(mail, 'From'))
+  return {
+    mail: mail.id, conversation: mail.threadId, from: from?.mail ?? headOf(mail, 'From') ?? '', fromName: from?.name ?? null,
+    to: peopleIn(headOf(mail, 'To')).map((one) => one.mail), cc: peopleIn(headOf(mail, 'Cc')).map((one) => one.mail), subject: headOf(mail, 'Subject') ?? '', at: instant(Number(mail.internalDate ?? 0)),
+    about: withoutNames(mail.snippet ?? ''), isUnread: (mail.labelIds ?? []).includes('UNREAD'), labels: (mail.labelIds ?? []).map((id) => names.get(id) ?? id),
+  }
+}
+/** The names are asked for only when a label of the person is among them. */
+async function namesFor(parts: Asks, mails: readonly Mail[]): Promise<Map<string, string>> {
+  return new Map(mails.some(({ labelIds = [] }) => labelIds.some((id) => id.startsWith('Label_'))) ? (await labelsOf(parts)).map(({ id, name }) => [id, name]) : [])
+}
+
+/** Null: it was deleted since. */
+async function mailWith({ ask }: Asks, id: string, format: 'metadata' | 'full'): Promise<Mail | null> {
+  const { status, value } = await ask({ method: 'GET', path: '/users/me/messages/{id}', query: { format, ...(format === 'metadata' && { metadataHeaders: HEAD }) } }, { id }, { takes: [404] })
+  return status === 404 ? null : (value as unknown as Mail)
+}
+const there = <One>(all: ReadonlyArray<One | null>): One[] => all.filter((one): one is One => one !== null)
+
+// ── Finding and reading ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A value in the search of Gmail. A quotation mark would end it. */
+const quoted = (value: string): string => `"${value.replace(/["\r\n]+/g, ' ').trim()}"`
+const seconds = (at: number): string => String(Math.floor(at / 1000))
+
+/** Their numbers, the newest first. */
+async function numbersOf(parts: Asks, q: string | undefined, labels: ReadonlyArray<{ id: string }>, most: number): Promise<{ all: Array<{ id: string }> }> {
+  const found = await listed<{ id: string }>(parts, '/users/me/messages', 'messages', most, { query: { q, labelIds: labels.map(({ id }) => id) }, page: 500 })
+  // an empty list says that it is one
+  if (found.last.messages === undefined && found.last.resultSizeEstimate === undefined) throw new TypeError('This is no list of mails.')
+  return found
+}
+
+const findMails: AppFunction = async (parts) => {
+  const { words, from, to, subject, label, since, until, isUnread, hasFile } = parts.input
+  const query = [
+    isText(from) && `from:${quoted(from)}`, isText(to) && `to:${quoted(to)}`, isText(subject) && `subject:${quoted(subject)}`,
+    since !== undefined && since !== null && `after:${seconds(timeIn(since, 'since'))}`, until !== undefined && until !== null && `before:${seconds(timeIn(until, 'until'))}`,
+    isUnread === true && 'is:unread', isUnread === false && 'is:read', hasFile === true && 'has:attachment',
+  ].filter((one) => one !== false)
+  if (isText(words)) query.unshift(query.length === 0 ? words.trim() : `(${words.trim()})`)
+  const labels = isText(label) ? await labelsNamed(parts, [label]) : []
+  const most = Math.min(parts.limit, MOST_FOUND)
+  const found = await numbersOf(parts, query.join(' ') || undefined, labels, most + 1)
+  const isCut = found.all.length > most && parts.limit > most
+  if (isCut) parts.note(`These are the newest ${most} mails, and there are more. Narrow the search to see others.`)
+  const mails = there(await each(isCut ? found.all.slice(0, most) : found.all, ({ id }) => mailWith(parts, id, 'metadata')))
+  const names = await namesFor(parts, mails)
+  return { mails: mails.map((mail) => shown(mail, names)) }
+}
+
+/** The bytes of a part. A large one has a number, by which it is asked for. JSON holds it as a text that is longer by a third. */
+async function bytesOf({ ask }: Asks, mail: string, { body }: Part, most: number): Promise<Uint8Array> {
+  if (body?.data !== undefined) return fromBase64(body.data)
+  if (body?.attachmentId === undefined) return new Uint8Array()
+  const { data } = jsonIn(await ask({ method: 'GET', path: '/users/me/messages/{mail}/attachments/{id}' }, { mail, id: body.attachmentId }, { asFile: Math.ceil(most * 1.4) + 10_000 }))
+  return fromBase64(data as string)
+}
+
+async function textIn(parts: Pick<FunctionParts, 'ask' | 'note'>, mail: Mail, most = MOST_TEXT): Promise<string> {
+  const all = everyPart(mail.payload ?? {}).filter((part) => !isFile(part))
+  const read = async (type: string): Promise<string[]> => {
+    const texts: string[] = []
+    for (const part of all.filter(({ mimeType }) => mimeType === type)) texts.push(textFrom(await bytesOf(parts, mail.id, part, 5 * MB), part.headers?.find(({ name }) => name.toLowerCase() === 'content-type')?.value))
+    return texts
+  }
+  let text = (await read('text/plain')).join('\n').replace(/\r\n?/g, '\n').trim()
+  if (text === '') text = (await read('text/html')).map(textOfPage).join('\n\n').trim()
+  if (text.length <= most) return text
+  parts.note(`The mail of ${instant(Number(mail.internalDate ?? 0))} is longer: its first ${most.toLocaleString('en')} signs stand here.`)
+  return text.slice(0, most).toWellFormed()
+}
+
+const MOST_FILES = 20
+const readMail: AppFunction = async (parts) => {
+  const mail = (await got(parts, '/users/me/messages/{mail}', { values: { mail: parts.input.mail! }, query: { format: 'full' } })) as unknown as Mail
+  const text = await textIn(parts, mail)
+  const files = filesIn(mail)
+  const kept: Json[] = []
+  let size = 0
+  for (const part of files) {
+    const about = { name: nameOf(part), type: part.mimeType ?? null, size: part.body?.size ?? 0 }
+    size += about.size
+    const isRead = parts.input.withFiles !== false && kept.length < MOST_FILES && size <= MOST_SENT * 2
+    kept.push(isRead ? { ...about, file: parts.keep({ name: about.name, type: about.type, bytes: await bytesOf(parts, mail.id, part, MOST_SENT * 2) }) } : about)
+  }
+  if (parts.input.withFiles !== false && kept.some((one) => (one as JsonObject).file === undefined)) parts.note(`This mail has ${files.length} files. Only the first ones came with it.`)
+  return { ...shown(mail, await namesFor(parts, [mail])), text, files: kept }
+}
+
+const readConversation: AppFunction = async (parts) => {
+  const { messages } = jsonIn(await parts.ask({ method: 'GET', path: '/users/me/threads/{conversation}', query: { format: 'full' } }, { conversation: parts.input.conversation! }, { asFile: 50 * MB })) as unknown as { messages: Mail[] }
+  // a draft is nothing that somebody has said
+  const all = messages.filter(({ labelIds = [] }) => !labelIds.includes('DRAFT'))
+  const last = all.slice(-Math.min(parts.limit, MOST_FOUND))
+  if (last.length < all.length) parts.note(`This conversation has ${all.length} mails. These are the last ${last.length}.`)
+  const names = await namesFor(parts, last)
+  const most = Math.max(2_000, Math.floor((3 * MOST_TEXT) / last.length))
+  const mails: Json[] = []
+  for (const mail of last) mails.push({ ...shown(mail, names), text: await textIn(parts, mail, most), files: filesIn(mail).map(nameOf) })
+  return { mails }
+}
+
+// ── Writing ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+async function filesFor(parts: Pick<FunctionParts, 'input' | 'file'>): Promise<Array<{ name: string; type: string; bytes: Uint8Array }>> {
+  const files: AppFile[] = textsIn(parts.input.files).map((id) => parts.file(id))
+  const size = files.reduce((sum, file) => sum + file.size, 0)
+  if (size > MOST_SENT) throw new BadInput(`These files have ${Math.ceil(size / 100_000) / 10} MB together, and Gmail sends at most 25 MB with one mail. Put them into Drive and send the links.`)
+  const all = []
+  for (const file of files) all.push({ name: file.name, type: file.type, bytes: await wholeOf(file, MOST_SENT) })
+  return all
+}
+
+/** What an answer needs to stand in the conversation: https://developers.google.com/workspace/gmail/api/guides/threads */
+async function answerTo(parts: Asks, id: string): Promise<{ thread: string; subject: string; head: Array<[string, string]> }> {
+  const mail = await mailWith(parts, id, 'metadata')
+  if (mail === null) throw new BadInput(`There is no mail "${id.slice(0, 40)}" to answer.`)
+  const [subject, own] = [headOf(mail, 'Subject') ?? '', headOf(mail, 'Message-ID')]
+  const before = headOf(mail, 'References')?.match(/<[^<>\s]+>/g) ?? []
+  return {
+    thread: mail.threadId, subject: /^\s*(re|aw)\s*:/i.test(subject) ? subject : `Re: ${subject}`,
+    // the first one and the newest: a line of a head must not grow without an end
+    head: own === undefined ? [] : [['In-Reply-To', own], ['References', [...(before.length > 20 ? [before[0]!, ...before.slice(-19)] : before), own].join('\r\n ')]],
+  }
+}
+
+/** `isOnWay`: only until it is sent. Otherwise the draft is what somebody wanted. */
+async function makeDraft(parts: FunctionParts, mark: string, answered: unknown, isOnWay: boolean): Promise<{ id: string; message: Mail }> {
+  const { input } = parts
+  const [to, cc, bcc] = [addressesIn(input.to), addressesIn(input.cc), addressesIn(input.bcc)]
+  const files = await filesFor(parts)
+  const answer = isText(answered as Json) ? await answerTo(parts, answered as string) : null
+  const line = `nexgile_${mark}`
+  const mail = mailOf({ to, cc, bcc, subject: answer?.subject ?? String(input.subject ?? ''), text: String(input.text ?? ''), head: [[MARK, mark], ...(answer?.head ?? [])], files }, line)
+  const { value } = await parts.ask({ method: 'POST', at: 'mail-upload', path: '/users/me/drafts', query: { uploadType: 'multipart' } }, {}, {
+    bytes: { data: describedMail(JSON.stringify({ message: answer === null ? {} : { threadId: answer.thread } }), mail, `upload_${line}`), type: `multipart/related; boundary="upload_${line}"` }, ...(isOnWay && { prepares: true }),
+  })
+  return value as unknown as { id: string; message: Mail }
+}
+
+const RECENT = 25
+/** Among the newest ones, the one with our number. */
+async function withMark(parts: Asks, mark: string, mails: ReadonlyArray<{ id: string }>): Promise<Mail | null> {
+  for (let at = 0; at < mails.length; at += 5) {
+    const found = there(await Promise.all(mails.slice(at, at + 5).map(({ id }) => mailWith(parts, id, 'metadata')))).find((mail) => headOf(mail, MARK) === mark)
+    if (found) return found
+  }
+  return null
+}
+async function draftWith(parts: Asks, mark: string): Promise<{ id: string; message: Mail } | null> {
+  const { drafts = [] } = (await got(parts, '/users/me/drafts', { query: { maxResults: RECENT } })) as unknown as { drafts?: Array<{ id: string; message: Mail }> }
+  const mail = await withMark(parts, mark, drafts.map(({ message }) => message))
+  return drafts.find(({ message }) => message.id === mail?.id) ?? null
+}
+async function sentWith(parts: Asks, mark: string): Promise<Mail | null> {
+  const { messages = [] } = (await got(parts, '/users/me/messages', { query: { labelIds: ['SENT'], maxResults: RECENT * 2 } })) as unknown as { messages?: Mail[] }
+  return withMark(parts, mark, messages)
+}
+
+const draftMail: AppFunction = async (parts) => {
+  const { id, message } = await makeDraft(parts, parts.run.attempt!, parts.input.answerTo, false)
+  return { draft: id, mail: message.id }
+}
+const drafted: AppFunction = async (parts) => {
+  const found = await draftWith(parts, parts.run.attempt!)
+  return { found: found ? [{ draft: found.id, mail: found.message.id }] : [] }
+}
+/** A second time it is gone already, by the first one. */
+const deleteDraft: AppFunction = async (parts) => {
+  const { input, known, writeDown } = parts
+  if (known === null) await writeDown({ begun: true })
+  await sent(parts, 'DELETE', '/users/me/drafts/{draft}', { values: { draft: input.draft! }, how: { mayRepeat: true, ...(known !== null && { takes: [404] }) } })
+  return {}
+}
+
+const sendMail = (isAnswer: boolean): AppFunction => async (parts) => {
+  const { known, run, writeDown, input } = parts
+  const mark = run.uuid!
+  if (addressesIn(input.to).length === 0) throw new BadInput('Say to whom it goes.')
+  let draft = isText(known?.draft) ? known.draft : null
+  if (known === null) await writeDown({ begun: true })
+  // nothing goes out before the number of its draft is written down
+  else draft ??= (await draftWith(parts, mark))?.id ?? null
+  if (draft === null || known?.draft !== draft) {
+    draft ??= (await makeDraft(parts, mark, isAnswer ? input.mail : undefined, true)).id
+    await writeDown({ draft })
+  }
+  try {
+    const { status, value } = await sent(parts, 'POST', '/users/me/drafts/send', { body: { id: draft }, how: known === null ? {} : { takes: [404] } })
+    if (status !== 404) return { mail: (value as unknown as Mail).id, conversation: (value as unknown as Mail).threadId }
+  } catch (error) {
+    // nobody has sent it, so nobody should find it among the drafts and wonder
+    if (refusalIn(error) !== null) await writeDown({ begun: true }).then(() => parts.ask({ method: 'DELETE', path: '/users/me/drafts/{draft}' }, { draft }, { takes: [404], prepares: true, mayRepeat: true })).catch(() => undefined)
+    throw error
+  }
+  // the draft is gone, so the try before this one has sent it
+  const mail = await sentWith(parts, mark)
+  if (mail === null) parts.note('The mail went out before, but it is no longer among the sent ones, so nobody can say its number.')
+  return (mail === null ? {} : { mail: mail.id, conversation: mail.threadId }) as JsonObject
+}
+
+// ── Labels ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const findLabels: AppFunction = async (parts) => ({ labels: (await labelsOf(parts)).map(({ id, name, type }) => ({ label: id, name, isOwn: type === 'user' })).sort((a, b) => Number(b.isOwn) - Number(a.isOwn)) })
+
+const relabel = (add: boolean): AppFunction => async (parts) => {
+  const { input, known, writeDown } = parts
+  const mail = String(input.mail)
+  const wanted = [...new Map((await labelsNamed(parts, textsIn(input.labels))).map((one) => [one.id, one])).values()]
+  // what the first try has found to do. The second one may find it done already.
+  let ids = known === null ? null : textsIn(known.labels)
+  if (ids === null) {
+    const { labelIds = [] } = (await got(parts, '/users/me/messages/{mail}', { values: { mail }, query: { format: 'minimal' } })) as unknown as Mail
+    ids = wanted.map(({ id }) => id).filter((id) => labelIds.includes(id) !== add)
+    await writeDown({ labels: ids })
+  }
+  if (ids.length > 0) await sent(parts, 'POST', '/users/me/messages/{mail}/modify', { values: { mail }, body: { [add ? 'addLabelIds' : 'removeLabelIds']: ids }, how: { mayRepeat: true } })
+  return { labels: wanted.filter(({ id }) => ids.includes(id)).map(({ name }) => name) }
+}
+
+// ── A new mail ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Only the numbers when there are more than fit: then a shorter time is asked about. */
+const mailsSince: AppFunction = async (parts) => {
+  const [since, until] = [timeIn(parts.run.since, 'since'), timeIn(parts.run.until, 'until')]
+  const labels = await labelsNamed(parts, [isText(parts.input.label) ? parts.input.label : 'INBOX'])
+  const { all } = await numbersOf(parts, `after:${seconds(since)} before:${seconds(until + 1000)}`, labels, parts.limit + 1)
+  if (all.length > parts.limit) return { mails: all.map(({ id }) => ({ mail: id })) }
+  const mails = there(await each(all, ({ id }) => mailWith(parts, id, 'full'))).filter(({ labelIds = [] }) => !labelIds.includes('DRAFT'))
+  const names = await namesFor(parts, mails)
+  return { mails: await each(mails, async (mail) => ({ ...shown(mail, names), text: await textIn({ ...parts, note: () => undefined }, mail, 20_000), files: filesIn(mail).map(nameOf) }), 1) }
+}
+
+export const RUN: Readonly<Record<string, AppFunction>> = {
+  'find-mails': findMails, 'read-mail': readMail, 'read-conversation': readConversation, 'draft-mail': draftMail, drafted, 'delete-draft': deleteDraft, 'send-mail': sendMail(false), 'answer-mail': sendMail(true),
+  'find-labels': findLabels, 'add-labels': relabel(true), 'take-labels-off': relabel(false), 'mail-came': mailsSince,
+}

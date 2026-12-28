@@ -20,7 +20,7 @@ import { literal, systemSql } from './support/chat-turns.ts'
 import { connectModel } from './support/connect-model.ts'
 import { barAction, DESK, dialogOf, fileOf, noWiderThanScreen } from './support/knowledge-shop.ts'
 import { cardLines, cardOf, cards, keepRecording, meetingOf, meetingShop, panelOf, PRICES_MEETING, putFound, RETURNS_MEETING, uploadFile, uploadMeeting, WEEKLY_MEETING, type MeetingShop } from './support/meeting.ts'
-import { clientOf, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -99,12 +99,21 @@ test('a meeting becomes suggestions in the right pages with two presses, and a r
     await cardOf(page, 'a failed merge is tried again').locator('[data-meeting-tick]').uncheck()
     await expect(suggestButton(page)).toHaveText(words('suggest_other', { count: 3 }))
     await expect.poll(async () => (await meetingOf(shop, file)).points.filter((p) => !p.ticked).map((p) => p.short)).toEqual(['a failed merge is tried again'])
-    await page.reload()
+    await reloadShown(page, team, panelOf(page))
     await expect(suggestButton(page)).toHaveText(words('suggest_other', { count: 3 }))
     const second = await page.context().newPage()
-    await second.goto(`${shop.filePath(file)}?panel=meeting`)
+    await openShown(second, team, `${shop.filePath(file)}?panel=meeting`, panelOf(second))
     await expect(cardOf(second, 'a failed merge is tried again').locator('[data-meeting-tick]')).not.toBeChecked()
     await second.close()
+  })
+
+  await test.step('the box for a question stands whole under the cards, in a low window too', async () => {
+    for (const height of [720, 800, DESK.height]) {
+      await page.setViewportSize({ width: DESK.width, height })
+      await expect(page.locator('[data-chat-form]'), `at ${height} pixels`).toBeInViewport({ ratio: 1 })
+      await expect(suggestButton(page)).toBeInViewport({ ratio: 1 })
+      await expect(cards(page).first()).toBeInViewport({ ratio: 1 })
+    }
   })
 
   await test.step('the second press writes the ticked ones as suggestions, and nothing more', async () => {
@@ -168,6 +177,38 @@ test('another page for a decision, a contradiction with both sides, and what was
     await expectNoSeriousViolations(page)
   })
 
+  await test.step('what nobody decided stays as an open point, once, and says where it comes from', async () => {
+    const open = panelOf(page).locator('[data-meeting-talked] li').first()
+    const keep = open.locator('[data-meeting-keep-open]')
+    const points = async () => (await clientOf(team).call('specs.openPoints.list', { params: shop.params, query: {} })).items
+    // an answer that does not come is said, and the same press tries it again
+    await page.route(/\/open-points$/, (route) => route.abort())
+    team.people[EDITOR]!.consoleGuard.allow(/ERR_FAILED/)
+    await keep.click()
+    await expect(open.getByRole('alert')).toBeVisible()
+    await page.unroute(/\/open-points$/)
+    await keep.click()
+    await expect(open.locator('[data-meeting-kept]')).toContainText(words('keptOpen'))
+    await expect(keep).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+    const [kept, ...more] = await points()
+    expect(more).toEqual([])
+    expect(kept).toMatchObject({ kind: 'assumption', state: 'open', assumed: null, ownerId: userIdOf(team, EDITOR) })
+
+    // after a reload the page does not know of it, and leads to the one that is there
+    await reloadShown(page, team, panelOf(page))
+    team.people[EDITOR]!.consoleGuard.allow(/status of 409/)
+    await keep.focus()
+    await page.keyboard.press('Enter')
+    await expect(open.locator('[data-meeting-open-point]')).toHaveText(words('openPoint', { number: kept!.number }))
+    expect(await points()).toHaveLength(1)
+    await open.locator('[data-meeting-open-point]').click()
+    await expect(page.getByRole('heading', { name: kept!.title })).toBeVisible()
+    await expect(page.locator('main')).toContainText('It was not decided:')
+    await page.goBack()
+    await expect(cards(page)).toHaveCount(5)
+  })
+
   await test.step('Put them elsewhere: a page that is there, and one that is not', async () => {
     await panelOf(page).locator('[data-meeting-elsewhere]').click()
     // what is taken away is taken away where it stands
@@ -216,6 +257,19 @@ test('another page for a decision, a contradiction with both sides, and what was
     await expect(page.locator('[data-comment-thread-view]')).toContainText('THE SYSTEM SHALL not pay back the shipping costs')
     await expect(page.locator('.document-tree')).toContainText('Broken items')
   })
+
+  await test.step('taken, the statement says what was decided, and its source is the minute in which it was said', async () => {
+    const thread = page.locator('[data-comment-thread-view]')
+    const { documentId } = shop.pages.Refunds!
+    const sources = async () =>
+      (await clientOf(team).call('specs.sources.list', { params: { orgId: team.orgId, documentId } })).items.filter((s) => s.state === 'active' && s.anchorText.includes('not pay back')).map((s) => [s.anchorText, s.spoken?.second])
+    await thread.locator('[data-offer-main]').click()
+    await expect(thread.locator('[data-offer-waits]')).toBeVisible()
+    await thread.locator('[data-offer-accept]').click()
+    await expect.poll(sources).toEqual([['THE SYSTEM SHALL not pay back the shipping costs', 202]])
+    await page.locator('.frame-panel').getByRole('tab', { name: en('specs.frame.connections') }).click()
+    await expect(page.locator('.frame-panel [data-source-kind="knowledge"]').filter({ hasText: 'we do not pay it back any more' }).locator('[data-source-headings]')).toContainText('3:22')
+  })
 })
 
 test('who reads only has no buttons, who is asked has them, and another organisation finds nothing', async ({ browser, specsTeam }) => {
@@ -227,11 +281,11 @@ test('who reads only has no buttons, who is asked has them, and another organisa
   await viewer.setViewportSize(DESK)
 
   await test.step('a viewer, before anybody had it read, and after', async () => {
-    await viewer.goto(`${shop.filePath(file)}?panel=meeting`)
+    await openShown(viewer, team, `${shop.filePath(file)}?panel=meeting`, panelOf(viewer))
     await expect(panelOf(viewer).locator('[data-meeting-none="role"]')).toHaveText(words('not.role'))
     await expect(panelOf(viewer).getByRole('button')).toHaveCount(0)
     await putFound(shop, file, WEEKLY_MEETING)
-    await viewer.reload()
+    await reloadShown(viewer, team, panelOf(viewer))
     await expect(cards(viewer)).toHaveCount(4)
     await expect(panelOf(viewer).locator('[data-meeting-read-only]')).toHaveText(words('readOnly'))
     await expect(panelOf(viewer).locator('[data-meeting-tick], [data-meeting-suggest], [data-meeting-elsewhere], [data-meeting-make-item], [data-meeting-again]')).toHaveCount(0)
@@ -245,7 +299,7 @@ test('who reads only has no buttons, who is asked has them, and another organisa
       `update spec_meeting_points set state = 'asked', asked_user_id = ${literal(editor.userId)}, asked_by = ${literal(team.owner.userId)}, asked_at = now()
        where file_id = ${literal(file)} and short = 'the higher number is kept'`,
     ])
-    await viewer.reload()
+    await reloadShown(viewer, team, panelOf(viewer))
     await expect(cardOf(viewer, 'the higher number is kept').locator('[data-meeting-outcome]')).toHaveText(words('asked.other', { name: 'Eddie Editor' }))
     await editor.page.setViewportSize(DESK)
     await openShown(editor.page, team, `${shop.filePath(file)}?panel=meeting`, panelOf(editor.page))
@@ -276,8 +330,7 @@ test('who reads only has no buttons, who is asked has them, and another organisa
     await signInAs(outsider, 'owner@globex.test')
     const answer = await outsider.request.get(`/api/v1/orgs/${team.orgId}/spec-projects/${shop.project.id}/meetings/${file}`)
     expect(answer.status()).toBe(404)
-    await outsider.goto(`${shop.filePath(file)}?panel=meeting`)
-    await expect(outsider.locator('main').first()).toBeVisible()
+    await openShown(outsider, team, `${shop.filePath(file)}?panel=meeting`, outsider.locator('main').first())
     await expect(outsider.locator('body')).not.toContainText('higher number')
     await expect(panelOf(outsider)).toHaveCount(0)
     await context.close()
@@ -315,7 +368,7 @@ test('a reading that goes on, stops, goes on, is old, and found nothing', async 
 
   await test.step('it stopped at 60 %: what was found up to there, how far it came, why, and the way on', async () => {
     await putFound(shop, file, PRICES_MEETING, { parts: 5, partsRead: 3, refusal: { code: 'quota_exceeded', reason: 'specs.agent_jobs.daily' }, only: (short) => !short.includes('180') && !short.includes('three refused') })
-    await page.reload()
+    await reloadShown(page, team, panelOf(page))
     await expect(cards(page)).toHaveCount(3)
     const stopped = panelOf(page).locator('[data-meeting-stopped]')
     await expect(stopped).toContainText(words('stoppedAt', { far: words('farTime', { until: '4:37', of: '7:41' }) }))
@@ -331,7 +384,7 @@ test('a reading that goes on, stops, goes on, is old, and found nothing', async 
   await test.step('the words of the file changed: it says so, and offers to read again', async () => {
     await putFound(shop, file, PRICES_MEETING)
     await systemSql([`update spec_meeting_readings set file_version = file_version + 1, words_hash = repeat('1', 64), left_out = 2, is_cut = true where file_id = ${literal(file)}`])
-    await page.reload()
+    await reloadShown(page, team, panelOf(page))
     await expect(panelOf(page).locator('[data-meeting-old]')).toContainText(words('old'))
     await expect(panelOf(page).locator('[data-meeting-again]')).toHaveCount(1)
     await expect(panelOf(page).locator('[data-meeting-left-out="2"]')).toHaveText(words('leftOut_other', { count: 2 }))
@@ -340,7 +393,7 @@ test('a reading that goes on, stops, goes on, is old, and found nothing', async 
 
   await test.step('nothing was decided: it says so', async () => {
     await putFound(shop, file, PRICES_MEETING, { only: () => false })
-    await page.reload()
+    await reloadShown(page, team, panelOf(page))
     await expect(panelOf(page).locator('[data-meeting-nothing]')).toHaveText(words('nothing'))
     await expect(cards(page)).toHaveCount(0)
     await expect(suggestButton(page)).toHaveCount(0)
@@ -415,7 +468,7 @@ test('on a phone, in the dark, at 200 % and with the keyboard alone', async ({ b
   await putFound(shop, file, WEEKLY_MEETING)
   const { page } = team.owner
   page.setDefaultTimeout(20_000)
-  for (const [width, height, colorScheme] of [[390, 844, 'light'], [320, 700, 'dark'], [720, 450, 'dark']] as const) {
+  for (const [width, height, colorScheme] of [[1280, 800, 'light'], [390, 844, 'light'], [320, 700, 'dark'], [720, 450, 'dark']] as const) {
     await test.step(`${width} px, ${colorScheme}`, async () => {
       await page.emulateMedia({ colorScheme })
       await page.setViewportSize({ width, height })
@@ -556,7 +609,7 @@ test('"not before February" stands at the phase, where a person changes it; and 
     await page.locator('[data-save-project]').click()
     await expect(page.getByText(en('specs.project.settings.saved'))).toBeVisible()
     await expectNoSeriousViolations(page)
-    await page.reload()
+    await reloadShown(page, team, names)
     await expect(names).not.toBeChecked()
     await openShown(page, team, `${shop.filePath(file)}?panel=meeting`, panelOf(page))
     const card = cardOf(page, 'the higher number is kept')

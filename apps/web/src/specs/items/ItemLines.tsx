@@ -120,14 +120,23 @@ function Line({ at, line, also, tick, tests, onTick, now, locale, orgSlug, proje
           </span>
         )}
       </div>
-      {chip ? (
-        <button type="button" className="item-chip" data-tone={chip.tone} data-line-tests={found.state} aria-expanded={isOpen} aria-controls={`${id}-tests`} aria-describedby={`${id}-text`} onClick={() => {
-          setOpen(!isOpen)
-          setProblem(null)
-        }}>{chip.words}</button>
-      ) : state?.status === 'loading' ? (
-        <span className="item-chip" data-waiting="" title={t('specs.workItems.lines.reading')}><span className="sr-only">{t('specs.workItems.lines.reading')}</span></span>
-      ) : null}
+      {(chip || state?.status === 'loading') && (
+        // One button from the start: pressed while the tests are read, it opens them when they are there
+        <button
+          type="button"
+          className="item-chip"
+          {...(chip ? { 'data-tone': chip.tone, 'data-line-tests': found.state } : { 'data-waiting': '', 'aria-busy': true, title: t('specs.workItems.lines.reading') })}
+          aria-expanded={isOpen}
+          aria-controls={`${id}-tests`}
+          aria-describedby={`${id}-text`}
+          onClick={() => {
+            setOpen(!isOpen)
+            setProblem(null)
+          }}
+        >
+          {chip ? chip.words : <span className="sr-only">{t('specs.workItems.lines.reading')}</span>}
+        </button>
+      )}
       {found && isOpen && <TestsOfLine id={`${id}-tests`} line={line} found={found} state={state!} tests={tests} problem={problem} onProblem={setProblem} {...{ now, locale, orgSlug, projectKey }} />}
     </li>
   )

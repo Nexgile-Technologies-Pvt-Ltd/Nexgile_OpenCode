@@ -25,7 +25,7 @@ import { stack } from '../support/stack.ts'
 import { approvedNotice, inDocumentMenu, isInDocumentMenu, pressStep } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, openSpec, reloadShown, searchBox, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { commentsBeside, openPanel } from './support/side-panel.ts'
+import { commentsBeside, openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -272,6 +272,7 @@ test('two breaking changes: listed since the approval, named by the Approve dial
   const { page, consoleGuard } = team.owner
   const design = page.locator('[data-workflow-phase="design"]')
   await openContract(page, team, spec, contract)
+  await showTab(page, 'history')
   await expect(design.locator('[data-step-contracts="1"]')).toBeVisible()
   await pressStep(page, 'design', 'approve')
   const approve = page.locator('[data-settings-dialog="approve-phase"]')

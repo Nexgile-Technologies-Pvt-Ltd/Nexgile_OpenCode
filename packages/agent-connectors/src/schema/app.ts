@@ -10,7 +10,8 @@ import { z } from 'zod'
 import { DataSchemaSchema, DateSchema, DurationSchema, FieldNameSchema, HeaderNameSchema, IdSchema, ObjectDataSchema, text, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import { FieldsSchema, PlaceSchema, type Place } from './places.ts'
 import { entryOf, GROUPS, LANGUAGES, rightsOf } from './parts.ts'
-import { type AppRequest, referencesIn, RequestSchema, RUN_NAMES } from './request.ts'
+import { referencesIn } from '../references.ts'
+import { type AppRequest, filesSentBy, RequestSchema, RUN_NAMES } from './request.ts'
 
 const inBoth = <T extends z.ZodType>(one: T) => z.strictObject({ en: one, de: one })
 const line = (max: number) => text({ max, lines: 'one' })
@@ -26,13 +27,17 @@ const SettingSchema = z.strictObject({
   example: line(200),
   /** What the value has to look like. It stands in an address, so by default it is one part of the name of a host. */
   pattern: line(200).refine((value) => { try { return new RegExp(value) instanceof RegExp } catch { return false } }, { error: 'This is no pattern.' }).optional(),
+  optional: z.literal(true).describe('Everything works without it, only the system tells nothing by itself. It can stand nowhere but in "event" of a start.').optional(),
 }).describe('Something that an administrator fills in, such as the name of the site.')
-/** Letters, digits and hyphens: so nobody can lead an address to another host. */
-export const USUAL_SETTING = '^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$'
 
 /** How the secret of a connection is sent when it is a key. */
 const KeySignInSchema = z.strictObject({
-  as: z.union([z.literal('bearer'), z.strictObject({ header: HeaderNameSchema }), z.strictObject({ basic: line(200).describe('The name of the user, such as "${settings.mail}". The key is the password.') })]),
+  as: z.union([
+    z.literal('bearer'),
+    z.literal('user').describe('The key stands in the place of the name of the user (HTTP Basic), and the password says nothing.'),
+    z.strictObject({ header: HeaderNameSchema }),
+    z.strictObject({ basic: line(200).describe('The name of the user, such as "${settings.mail}". The key is the password.') }),
+  ]),
   title: WordsSchema.describe('What the key is called over there.'),
   from: link.describe('Where a person makes one.'),
   rights: z.enum(['all', 'not_told']).describe('"all": a key may do everything that its owner may. "not_told": the system does not say what it may do.'),
@@ -44,6 +49,7 @@ const ConsentSchema = z.strictObject({
   client_in: z.enum(['header', 'body']).describe('Where the client and its secret stand when a token is asked for. Without it, in the header.').optional(),
   between_rights: z.enum([' ', ',']).describe('What stands between two rights. Without it, a space.').optional(),
   always: z.array(line(500)).max(20).describe('What is asked for beside the rights of the actions, such as "offline_access".').optional(),
+  scope: line(500).describe('What is asked for in place of "always" and the rights of the actions, for a system with one right for all: "https://${settings.site}.example.com/use offline_access".').optional(),
   extra: z.record(line(100), line(500)).describe('More for the address of the page, such as "access_type: offline".').optional(),
   told_in: z.enum(['scope', 'nowhere']).describe('Where the answer with the token says which rights it has. Without it, in "scope".').optional(),
 })
@@ -52,14 +58,57 @@ const ProgramSignInSchema = z.strictObject({
   token_url: address,
   client_in: z.enum(['header', 'body']).optional(),
   scope: line(500).optional(),
+  asks_rights: z.literal(true).describe('The rights of the actions are asked for with "scope", with a space between two. Without it, whoever registers the program gives them to it.').optional(),
   audience: line(500).optional(),
   told_in: z.enum(['scope', 'nowhere']).optional(),
 })
+/** An account of a program that works in the name of people without asking them (a signed grant, RFC 7523). The settings hold it to a list of them. */
+const ServiceAccountSchema = z.strictObject({
+  token_url: address,
+  person: FieldNameSchema.describe('The field of every action and every start that says in whose name: the address of a person.'),
+  title: WordsSchema.describe('What the file with its key is called over there.'),
+  from: link.describe('How an administrator makes one.'),
+  page: link.describe('Where an administrator enters what it may do in the name of people.'),
+})
+/** A program shows who it is with a token that its own key has signed, so no secret goes over the line (RFC 7523). The system knows the certificate of this key. */
+const CertificateSignInSchema = z
+  .strictObject({
+    token_url: address,
+    as: z.enum(['client', 'grant']).describe('"client": the token stands for the secret of the program. "grant": the token is the permission itself, for one account that an administrator has allowed over there.'),
+    algorithm: z.enum(['RS256', 'PS256', 'ES256']),
+    certificate_as: z.enum(['x5t', 'x5t#S256', 'x5c']).describe('How the token names the certificate, for a system that finds the key by it.').optional(),
+    audience: address.describe('For whom the token is. Without it, for the address that gives the access.').optional(),
+    seconds: z.int().min(30).max(3600).describe('How long the token holds, for a system that takes no longer ones.').optional(),
+    account: z.strictObject({ title: WordsSchema, example: line(200) }).describe('Only for "grant": what the settings call the account, as "user".').optional(),
+    scope: line(500).optional(),
+    told_in: z.enum(['scope', 'nowhere']).optional(),
+    page: link.describe('Where an administrator gives the certificate to the program, when this is another page than "rights_page".').optional(),
+  })
+  .refine(({ as, account }) => (as === 'grant') === (account !== undefined), { error: 'A "grant" is for an account, so say with "account" what it is called. A "client" has none.', path: ['account'] })
 
 const RightSchema = z.strictObject({
   title: WordsSchema,
   includes: z.array(line(500)).max(20).describe('Smaller rights that this one has in it.').optional(),
 })
+
+/**
+ * What a code of a system can mean. `day_used_up`: it takes no more calls until its next day begins. `still_running`: the same call came before with
+ * the same key, and is not done yet, so nobody knows how it ends. `not_possible`: this cannot be done there, and no other right would help, such as when
+ * its store is full.
+ */
+export const MEANINGS = ['not_allowed', 'not_possible', 'not_found', 'sign_in_needed', 'too_many_calls', 'day_used_up', 'version_changed', 'still_running'] as const
+export type Meaning = (typeof MEANINGS)[number]
+const MeaningsSchema = z.record(line(200), z.enum(MEANINGS)).describe('What its codes mean here.')
+
+/** A bad status with a code that says more than the status: 403 for a day whose calls are used up. */
+const RefusalsSchema = z.strictObject({
+  code: PlaceSchema.describe('Where the code stands in the answer.'),
+  codes: MeaningsSchema.refine((value) => Object.keys(value).length > 0, { error: 'Name at least one code.' }),
+  unless: z.array(z.strictObject({ code: line(200), says: line(200).describe('Words in the answer. Capitals do not count.'), means: z.enum(MEANINGS) })).max(10).describe('When one code means two things: the words that tell them apart.').optional(),
+  statuses: z.record(z.string().regex(/^4\d\d$/, 'A status is a number such as "409".'), z.enum(MEANINGS)).describe('What a status means here when its code says nothing.').optional(),
+  details: z.array(z.strictObject({ at: PlaceSchema.describe('Where they stand. "*" is each entry of a list, and each field of an object.'), says: line(500).describe('What a person reads of each one: "{fieldLabel}: {message}".') })).max(5).describe('Where the answer says more than in its first sentence, such as which field is wrong.').optional(),
+})
+export type Refusals = z.infer<typeof RefusalsSchema>
 
 /** A good status with a refusal in the answer. */
 const SaysNoSchema = z.strictObject({
@@ -67,19 +116,30 @@ const SaysNoSchema = z.strictObject({
   yes: line(200).describe('The value there that means yes. With it, an answer without this place is no yes either. Without it, anything there is a refusal.').optional(),
   status: PlaceSchema.describe('Where the status of the refusal stands, behind "at".').optional(),
   code: PlaceSchema.describe('Where its code stands, behind "at". Without it, what stands at "at" is the code.').optional(),
-  codes: z.record(line(200), z.enum(['not_allowed', 'not_found', 'sign_in_needed', 'too_many_calls', 'version_changed'])).describe('What its codes mean here.').optional(),
+  codes: MeaningsSchema.optional(),
   words: PlaceSchema.describe('Where its words for a person stand, behind "at".').optional(),
 })
 export type SaysNo = z.infer<typeof SaysNoSchema>
 
-const inBody = z.literal('body').describe('It is a field of the body, and not a name behind "?".').optional()
+/** Some systems always give a next page, and say beside it whether anything is on it. */
+const goesOn = {
+  while: PlaceSchema.describe('Where the answer says true when another page comes.').optional(),
+  until: PlaceSchema.describe('Where the answer says true when this was the last page.').optional(),
+}
+const inBody = z.literal('body').describe('It is a field of the body, and not a name behind "?". A point leads inside: "pagination.per_page".').optional()
 /** How the next page is asked for. */
 const NextSchema = z.union(
   [
-    z.strictObject({ cursor: PlaceSchema.describe('Where the cursor stands in the answer. Nothing there means: this was the last page.'), as: line(200).describe('The name behind "?" that takes it.'), in: inBody }),
-    z.strictObject({ link: PlaceSchema.describe('Where the whole address of the next page stands.') }),
+    z.strictObject({ cursor: PlaceSchema.describe('Where the cursor stands in the answer. Nothing there means: this was the last page.'), as: line(200).describe('The name behind "?" that takes it.'), in: inBody, ...goesOn }),
+    z.strictObject({ link: PlaceSchema.describe('Where the whole address of the next page stands.'), ...goesOn }),
     z.strictObject({ link_header: z.literal(true).describe('The address stands in the header "Link", with rel="next".') }),
-    z.strictObject({ page: line(200).describe('The name behind "?" for the number of the page.'), first: z.union([z.literal(0), z.literal(1)]), in: inBody }),
+    z.strictObject({
+      page: line(200).describe('The name behind "?" for the number of the page.'),
+      first: z.union([z.literal(0), z.literal(1)]),
+      in: inBody,
+      full: z.int().min(1).max(10_000).describe('How many entries a full page has, when nobody can ask for another number.').optional(),
+      pages: z.int().min(1).max(10_000).describe('The most pages that it gives, however long the list is.').optional(),
+    }),
     z.strictObject({ skip: line(200).describe('The name behind "?" for the number of entries that come before.'), in: inBody }),
   ],
   { error: 'Say how the next page is asked for: { cursor: next_cursor, as: cursor }, { link: "…" }, { link_header: true }, { page: page, first: 1 }, or { skip: startAt }.' },
@@ -94,7 +154,7 @@ const AnswerSchema = z.strictObject({
   next: NextSchema.optional(),
   size: SizeSchema.optional(),
   says_no: SaysNoSchema.optional(),
-  version: PlaceSchema.describe('Where the version of the record stands. Without it, in the header "ETag".').optional(),
+  version: z.union([PlaceSchema, z.strictObject({ http_date: PlaceSchema })]).describe('Where the version of the record stands. Without it, in the header "ETag". "http_date": it is the time of the last change, and the system takes it in "If-Unmodified-Since".').optional(),
 })
 export type AppAnswer = z.infer<typeof AnswerSchema>
 
@@ -105,6 +165,22 @@ const BoundSchema = z.strictObject({
   of: z.enum(['values', 'mail_domains']).describe('"values": only the listed ones. "mail_domains": only addresses of the listed domains.'),
   needed: z.literal(true).describe('Without a list in the settings of the area, nothing goes.').optional(),
 })
+
+/** Fields that a company has added over there. No description can name them, so the package does. */
+const OwnFieldsSchema = z
+  .strictObject({
+    of: z.union([z.strictObject({ field: FieldNameSchema }), z.strictObject({ kind: line(200) })]).describe('Of which kind of record: { field: object } when the input names it, or always the same one, { kind: ticket }.'),
+    input: FieldNameSchema.describe('The field of the input that takes them. There it is an object without fields.').optional(),
+    output: FieldNameSchema.describe('The field of the output, or of one of its entries, that gives them. There it is an object without fields.').optional(),
+    at: PlaceSchema.describe('Where they stand in an entry of the answer. Without it, beside the other ones.').optional(),
+    named: z.strictObject({ name: PlaceSchema, value: PlaceSchema }).describe('When they stand there as a list: where each has its name and its value.').optional(),
+    is_new: z.literal(true).describe('The action makes a new record, so the fields that the company needs in one are needed here.').optional(),
+    filled: z.record(FieldNameSchema, FieldNameSchema).describe('The fields over there that other fields of the input fill, by the names of those: { lastName: LastName }. Nobody has to choose them a second time.').optional(),
+    texts: z.strictObject({ between: line(5).describe('What stands between two choices.') }).describe('Every value stands there as a text: "3", "true", and nothing as an empty one.').optional(),
+  })
+  .refine(({ input, output }) => input !== undefined || output !== undefined, { error: 'Say which field takes them ("input") or gives them ("output").' })
+  .refine(({ input, is_new: isNew, filled }) => input !== undefined || (isNew === undefined && filled === undefined), { error: '"is_new" and "filled" are about the fields that go in, so they need "input".' })
+export type OwnFields = z.infer<typeof OwnFieldsSchema>
 
 /** What a system does with the same change twice. */
 export const REPEATS = ['key', 'look', 'never'] as const
@@ -126,31 +202,59 @@ export const ActionDescriptionSchema = z
     codes: CodesSchema.optional(),
     bounds: z.record(FieldNameSchema, BoundSchema).describe('Fields of the input that an area can hold to a list.').optional(),
     record: line(500).describe('Names the record that it reads or changes: "task/{task}". A read and a change with the same name are about the same record, and the change is refused when somebody else was faster.').optional(),
+    own_fields: OwnFieldsSchema.describe('Fields that a company has added over there.').optional(),
+    prepare: IdSchema.describe('The function in src/run/<app>.ts that makes ${made.…} from the input before the request. It may read something first.').optional(),
     request: RequestSchema.optional(),
     code: IdSchema.describe('The function in src/run/<app>.ts that does it, when one request cannot.').optional(),
     answer: AnswerSchema.optional(),
-    look: z.strictObject({ request: RequestSchema, answer: AnswerSchema }).describe('For "repeat: look": how what was made is found again by ${run.attempt}.').optional(),
+    look: z.strictObject({ request: RequestSchema.optional(), code: IdSchema.describe('The function in src/run/<app>.ts that looks for it, when one request cannot. It only reads.').optional(), answer: AnswerSchema, mark: PlaceSchema.describe('Where our mark stands in an entry, when others are in the list too. Those are not counted.').optional(), late: DurationSchema.describe('How long the system may need until it finds what is new, when this is longer than the 5 minutes that hold everywhere: "11m". An action of a package waits so long before it says that nobody knows.').optional() }).describe('For "repeat: look": how what was made is found again by ${run.attempt}.').optional(),
   })
   .superRefine((action, ctx) => actionProblems(action, ctx))
 export type ActionDescription = z.infer<typeof ActionDescriptionSchema>
 
-const EventSchema = z.strictObject({
-  signature: z
-    .strictObject({
-      header: HeaderNameSchema,
-      form: z.enum(['base64', 'hex']),
-      before: line(50).describe('What stands in front of it, such as "sha256=".').optional(),
-      of: line(500).describe('What is signed: "{body}", or "{header:x-time}.{body}".'),
-      time: HeaderNameSchema.describe('The header with the time that is signed, in seconds. An event that is older than five minutes is refused.').optional(),
-      secret: z.enum(['client_secret', 'own']).describe('"client_secret": the one of the program. "own": one that is only for events.'),
-    })
-    .describe('HMAC with SHA-256 over the bytes of the event.'),
-  page: link.describe('Where somebody writes down the address that gets the events.'),
-  is: z.strictObject({ at: PlaceSchema, one_of: z.array(line(200)).min(1).max(20) }).describe('Which events mean this start. Others are taken and forgotten.'),
-  account: PlaceSchema.describe('Where the event says whose it is. It has to be the account of the connection.').optional(),
-  value: PlaceSchema.describe('Where the entry stands in the event. Without it, the event is the entry.').optional(),
-  tells_only: z.literal(true).describe('The event says only that something is new, and what it is comes with the next question. We ask at once then.').optional(),
-})
+const SignatureSchema = z
+  .strictObject({
+    header: HeaderNameSchema,
+    form: z.enum(['base64', 'hex']),
+    before: line(50).describe('What stands in front of it, such as "sha256=".').optional(),
+    of: line(500).describe('What is signed: "{body}", or "{header:x-time}.{body}". "{address}" is our address that gets the event.'),
+    time: HeaderNameSchema.describe('The header with the time that is signed: in seconds or thousandths of a second since 1970, or as "2027-03-30T10:39:38Z". An event that is older than five minutes is refused.').optional(),
+    secret: z.enum(['client_secret', 'own']).describe('"client_secret": the one of the program. "own": one that is only for events.'),
+  })
+  .describe('HMAC with SHA-256 over the bytes of the event.')
+export type AppSignature = z.infer<typeof SignatureSchema>
+
+const SenderTokenSchema = z
+  .strictObject({
+    issuer: line(300).describe('Who signs it, as the token says it.'),
+    keys: link.describe('Where the issuer publishes its keys (JSON Web Key Set).'),
+    email: FieldNameSchema.describe('The setting that names the account of the sender. It has to be the "email" of the token.'),
+  })
+  .describe('A token behind "Authorization: Bearer", as OpenID Connect has it: signed with RS256, made for our address, and valid now.')
+export type AppSenderToken = z.infer<typeof SenderTokenSchema>
+
+const RenewSchema = z
+  .strictObject({ every: DurationSchema, request: RequestSchema })
+  .describe('The system tells it only when it was asked to, and only for a time. It is asked again as often as this. Without the settings that the request names, nobody asks.')
+
+const EventSchema = z
+  .strictObject({
+    signature: SignatureSchema.optional(),
+    token: SenderTokenSchema.optional(),
+    page: link.describe('Where somebody writes down the address that gets the events.'),
+    inside: PlaceSchema.describe('The event comes in a message of another service, at this place, as JSON in Base64.').optional(),
+    list: z.literal(true).describe('The body is a list of events, and what follows is about each of them.').optional(),
+    is: z.strictObject({ at: PlaceSchema, one_of: z.array(line(200)).min(1).max(20) }).describe('Which events mean this start. Others are taken and forgotten. Without it, each one means it.').optional(),
+    account: PlaceSchema.describe('Where the event says whose it is. It has to be the account of the connection.').optional(),
+    account_by: z.literal('name').describe('The event says it as people do, such as with the address of a mailbox, and not with the id of the account.').optional(),
+    value: PlaceSchema.describe('Where the entry stands in the event. Without it, the event is the entry.').optional(),
+    tells_only: z.literal(true).describe('The event says only that something is new, and what it is comes with the next question. We ask at once then.').optional(),
+    renew: RenewSchema.optional(),
+  })
+  .superRefine((event, ctx) => {
+    if ((event.signature === undefined) === (event.token === undefined)) ctx.addIssue({ code: 'custom', message: 'Say how an event shows who sent it: with a "signature" or with a "token".' })
+    if (event.account_by !== undefined && event.account === undefined) ctx.addIssue({ code: 'custom', path: ['account_by'], message: 'Say in "account" where the event names it.' })
+  })
 export type AppEvent = z.infer<typeof EventSchema>
 
 export const StartDescriptionSchema = z
@@ -170,16 +274,31 @@ export const StartDescriptionSchema = z
     ask: z
       .strictObject({
         every: DurationSchema,
-        request: RequestSchema,
-        answer: AnswerSchema,
+        prepare: IdSchema.describe('The function in src/run/<app>.ts that makes ${made.…} from the input before the request.').optional(),
+        open_end: z.literal(true).describe('For a request that a function makes: it names no end, so a shorter time gives no fewer entries.').optional(),
+        request: RequestSchema.optional(),
+        code: IdSchema.describe('In place of a request: the function in src/run/<app>.ts that gives the entries of this time.').optional(),
+        answer: AnswerSchema.optional(),
         id: line(500).describe('What makes an entry new: "{id}/{finishedAt}", from fields of the output that are always there. An event and an answer about the same thing have to give the same.'),
         time: FieldNameSchema.describe('The field of the output that says when it happened. It is always there, with a date and a time.'),
       })
       .describe('We ask again and again, also when the system tells us by itself: an event can be lost.'),
   })
   .superRefine((start, ctx) => {
-    if (!referencesIn(start.ask.request).some(([root, name]) => root === 'run' && name === 'since')) ctx.addIssue({ code: 'custom', path: ['ask', 'request'], message: 'Ask only for what is new: ${run.since} has to stand in it.' })
-    referencesAre(start.ask.request, start.input, ['since', 'until'], ['ask', 'request'], ctx)
+    const { request, code, prepare, answer } = start.ask
+    if ((request === undefined) === (code === undefined)) ctx.addIssue({ code: 'custom', path: ['ask'], message: 'It is asked with a "request" or with a function in "code": one of the two.' })
+    if (code !== undefined && prepare !== undefined) ctx.addIssue({ code: 'custom', path: ['ask', 'prepare'], message: 'The function in "code" makes its requests itself.' })
+    if (request) {
+      // a function gets the time too, and its tests see that it asks for it
+      if (prepare === undefined && !referencesIn(request).some(([root, name]) => root === 'run' && name === 'since')) ctx.addIssue({ code: 'custom', path: ['ask', 'request'], message: 'Ask only for what is new: ${run.since} has to stand in it.' })
+      referencesAre(request, start.input, ['since', 'until'], ['ask', 'request'], ctx, prepare !== undefined)
+      if (filesSentBy(request).length > 0) ctx.addIssue({ code: 'custom', path: ['ask', 'request', 'as'], message: 'A question sends no file.' })
+    }
+    const renew = start.event?.renew?.request
+    if (renew) {
+      referencesAre(renew, start.input, [], ['event', 'renew', 'request'], ctx)
+      if (filesSentBy(renew).length > 0) ctx.addIssue({ code: 'custom', path: ['event', 'renew', 'request', 'as'], message: 'A question sends no file.' })
+    }
     const { properties: names, required = [] } = start.output
     const inId = [...start.ask.id.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1]!)
     for (const name of [start.ask.time, ...inId, ...Object.values(start.only ?? {})]) if (!Object.hasOwn(names, name)) ctx.addIssue({ code: 'custom', path: ['output'], message: `The output has no field "${name}".` })
@@ -188,7 +307,8 @@ export const StartDescriptionSchema = z
     const time = Object.hasOwn(names, start.ask.time) ? names[start.ask.time]! : null
     if (time && !(time.type === 'string' && time.format === 'date-time')) ctx.addIssue({ code: 'custom', path: ['ask', 'time'], message: `"${start.ask.time}" has to be a text with "format: date-time".` })
     if (start.event?.tells_only && start.event.value !== undefined) ctx.addIssue({ code: 'custom', path: ['event', 'value'], message: 'An event that only tells that something is new holds no entry.' })
-    if (start.ask.answer.list === undefined && start.ask.answer.value !== undefined) ctx.addIssue({ code: 'custom', path: ['ask', 'answer'], message: 'The answer is a list. Write "list".' })
+    if (request && answer === undefined) ctx.addIssue({ code: 'custom', path: ['ask', 'answer'], message: 'Say where the entries stand in the answer.' })
+    if (answer && answer.list === undefined && answer.value !== undefined) ctx.addIssue({ code: 'custom', path: ['ask', 'answer'], message: 'The answer is a list. Write "list".' })
     for (const name of Object.keys(start.only ?? {})) if (!Object.hasOwn(start.input.properties, name)) ctx.addIssue({ code: 'custom', path: ['only', name], message: `The input has no field "${name}".` })
     fieldsAreThere(start.output, start.fields, ['fields'], ctx)
     titlesAreThere(start.input, ['input'], ctx)
@@ -207,12 +327,28 @@ export const AppDescriptionSchema = z
     tried_with: z.enum(['made_up_service', 'real_account']).describe('With what somebody has seen it work. The pages say so.'),
     addresses: z.record(IdSchema, address).refine((value) => 'api' in value, { error: 'One address has the name "api".' }),
     settings: z.record(FieldNameSchema, SettingSchema).optional(),
+    headers: z
+      .record(z.string(), line(200))
+      .superRefine((value, ctx) => {
+        for (const name of Object.keys(value)) for (const { message } of HeaderNameSchema.safeParse(name).error?.issues ?? []) ctx.addIssue({ code: 'custom', path: [name], message })
+      })
+      .describe('What stands in every request, such as the version of the API: { Example-Version: "2" }. A request that says the same header itself counts.')
+      .optional(),
     pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
-    sign_in: z.strictObject({ key: KeySignInSchema.optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent" or "program".' }),
+    sign_in: z.strictObject({ key: KeySignInSchema.optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), certificate: CertificateSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program", "certificate" or "service_account".' }),
     rights: z.record(line(500), RightSchema),
     /** Where an administrator of that system gives a right. `{client}` is the id of the program. */
     rights_page: link,
     account: z.strictObject({ request: RequestSchema, name: PlaceSchema, id: PlaceSchema }).describe('Asks whose account this is. It changes nothing, so it is the test of a connection too.'),
+    refusals: RefusalsSchema.optional(),
+    fields_of: z
+      .strictObject({
+        docs: link,
+        right: z.union([line(500), z.array(line(500)).max(10)]),
+        kinds: z.record(line(200), WordsSchema).describe('The kinds of records, by the name that the system has for them. Without it, the system says which there are.').optional(),
+      })
+      .describe('The system says which fields its records have in this company, and what can be chosen there. The functions are in src/run/<app>.ts.')
+      .optional(),
     actions: z.record(IdSchema, ActionDescriptionSchema),
     older: z.record(IdSchema, z.array(ActionDescriptionSchema).min(1)).describe('Versions before, for releases that name them.').optional(),
     starts: z.record(IdSchema, StartDescriptionSchema).optional(),
@@ -225,7 +361,7 @@ type Report = { addIssue(issue: { code: 'custom'; message: string; path: Array<s
 
 function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Report): void {
   const say = (path: Array<string | number>, message: string) => ctx.addIssue({ code: 'custom', path, message })
-  const { changes, undo, repeat, input, output, request, code, answer, look, codes, bounds, record } = action
+  const { changes, undo, repeat, input, output, request, code, answer, look, codes, bounds, record, prepare, own_fields: own } = action
   if (changes && undo === undefined) say(['undo'], 'Name the action that takes it back, or write null.')
   if (changes && repeat === undefined) say(['repeat'], 'Say what happens when it is sent twice: key, look or never.')
   if (!changes && (undo !== undefined || repeat !== undefined || bounds !== undefined || look !== undefined)) say(['changes'], 'It changes nothing, so "undo", "repeat", "bounds" and "look" say nothing.')
@@ -233,25 +369,46 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   if (request !== undefined) {
     if (changes && ['GET', 'HEAD'].includes(request.method)) say(['request', 'method'], `A "${request.method}" changes nothing.`)
     if (!changes && !['GET', 'HEAD', 'POST'].includes(request.method)) say(['request', 'method'], `A "${request.method}" may change something.`)
-    referencesAre(request, input, ['key', 'uuid', 'attempt', 'version'], ['request'], ctx)
+    referencesAre(request, input, ['key', 'uuid', 'uuid4', 'attempt', 'version'], ['request'], ctx, prepare !== undefined)
     const names = referencesIn(request).filter(([root]) => root === 'run').map(([, name]) => name)
-    const hasKey = names.includes('key') || names.includes('uuid')
+    const hasKey = names.some((name) => ['key', 'uuid', 'uuid4'].includes(name!))
     if (repeat === 'key' && !hasKey) say(['repeat'], 'The request sends no key. Put ${run.key} or ${run.uuid} where the system looks for it.')
-    if (repeat !== 'key' && hasKey) say(['repeat'], 'The request sends a key, so write "repeat: key".')
-    if (repeat === 'look' && !names.includes('attempt')) say(['repeat'], 'Nothing marks what is made. Put ${run.attempt} into the request.')
+    // a UUID can be the number of what is made, and then it is found by it
+    if (repeat !== 'key' && hasKey && !(repeat === 'look' && !names.includes('key'))) say(['repeat'], 'The request sends a key, so write "repeat: key".')
+    // A function that looks for it knows by what, and of what is deleted its own number is the mark. A function that
+    // makes the values can write the mark among them, and then the request that looks says it.
+    const looksBy = look?.request === undefined ? [] : referencesIn(look.request).filter(([root]) => root === 'run')
+    const madeWithMark = prepare !== undefined && looksBy.length > 0
+    if (repeat === 'look' && look?.code === undefined && !madeWithMark && request.method !== 'DELETE' && !names.includes('attempt') && !names.includes('uuid')) say(['repeat'], 'Nothing marks what is made. Put ${run.attempt} into the request, or ${run.uuid} for a system that takes the number of a record from us.')
   }
+  if (prepare !== undefined && request === undefined) say(['prepare'], 'It makes values for a request. A function in "code" makes its own.')
+  if (prepare !== undefined && !referencesIn(request).some(([root]) => root === 'made')) say(['prepare'], 'Nothing in the request takes what it makes. Put ${made.…} where it belongs.')
+  if (look?.mark !== undefined && look.answer.list === undefined) say(['look', 'mark'], 'Only the entries of a list have a mark. Write "list" into the answer.')
+  if (own) ownProblems(own, action, say)
   if ((repeat === 'look') !== (look !== undefined)) say(['look'], 'Beside "repeat: look" stands "look", and only there.')
-  if (look !== undefined) referencesAre(look.request, input, ['attempt'], ['look', 'request'], ctx)
+  if (look !== undefined && (look.request === undefined) === (look.code === undefined)) say(['look'], 'It has either a request or a function in "code".')
+  if (look?.request !== undefined) referencesAre(look.request, input, ['attempt', 'uuid'], ['look', 'request'], ctx)
+  for (const one of [request, look?.request]) if (one !== undefined) filesAreSent(one, input, ctx)
   const isMany = (output).type === 'array'
   if (!isMany && (answer?.list !== undefined || answer?.next !== undefined || answer?.size !== undefined)) say(['answer'], '"list", "next" and "size" belong to an output that is a list.')
   if (isMany && answer?.value !== undefined) say(['answer', 'value'], 'The output is a list. Write "list".')
   if (isMany && changes) say(['output'], 'One that changes something gives one entry, not a list.')
+  if (isMany && code !== undefined && (answer?.next !== undefined || answer?.size !== undefined)) say(['answer'], 'A function gives the whole list, so "next" and "size" say nothing.')
   fieldsAreThere(output, answer?.fields, ['answer', 'fields'], ctx)
   titlesAreThere(input, ['input'], ctx)
   titlesAreThere(output, ['output'], ctx)
   for (const name of Object.keys(codes ?? {})) if (!Object.hasOwn((input).properties, name) && !Object.hasOwn(entryOf(output), name)) say(['codes', name], `Neither the input nor the output has a field "${name}".`)
   for (const name of Object.keys(bounds ?? {})) if (!Object.hasOwn((input).properties, name)) say(['bounds', name], `The input has no field "${name}".`)
   for (const [, name] of (record ?? '').matchAll(/\{([^{}]*)\}/g)) if (!Object.hasOwn((input).properties, name!)) say(['record'], `The input has no field "${name}".`)
+}
+
+function ownProblems(own: OwnFields, { input, output }: Pick<ActionDescription, 'input' | 'output'>, say: (path: Array<string | number>, message: string) => void): void {
+  const isOpen = (field: DataSchema | undefined): boolean => field?.type === 'object' && Object.keys(field.properties).length === 0
+  const at = (name: string) => ['own_fields', name]
+  if ('field' in own.of && !(input.properties[own.of.field]?.type === 'string' && input.required?.includes(own.of.field))) say(at('of'), `The input needs a text "${own.of.field}" that has to be there: it says which record these fields belong to.`)
+  if (own.input !== undefined && !isOpen(input.properties[own.input])) say(at('input'), `"${own.input}" has to be a field of the input, with "type: object" and "properties: {}".`)
+  for (const name of Object.keys(own.filled ?? {})) if (!Object.hasOwn(input.properties, name) || name === own.input) say([...at('filled'), name], `The input has no field "${name}".`)
+  if (own.output !== undefined && !isOpen(entryOf(output)[own.output])) say(at('output'), `"${own.output}" has to be a field of the output, with "type: object" and "properties: {}".`)
 }
 
 /** People choose the fields by their titles, on a page. */
@@ -263,11 +420,24 @@ function fieldsAreThere(output: DataSchema, fields: Record<string, unknown> | un
   for (const name of Object.keys(fields ?? {})) if (!Object.hasOwn(entryOf(output), name)) ctx.addIssue({ code: 'custom', path: [...path, name], message: `The output has no field "${name}".` })
 }
 
-function referencesAre(request: AppRequest, input: ObjectData, run: readonly string[], path: string[], ctx: Report): void {
+function referencesAre(request: AppRequest, input: ObjectData, run: readonly string[], path: string[], ctx: Report, isPrepared = false): void {
   const inPath = [...request.path.matchAll(/\{([^{}]*)\}/g)].map((match) => ['input', match[1]!])
   for (const [root = '', name = ''] of [...referencesIn(request), ...inPath]) {
-    const isKnown = root === 'input' ? Object.hasOwn(input.properties, name) : root === 'run' ? (RUN_NAMES as readonly string[]).includes(name) && run.includes(name) : root === 'settings'
+    const isKnown = root === 'input' ? Object.hasOwn(input.properties, name) : root === 'run' ? (RUN_NAMES as readonly string[]).includes(name) && run.includes(name) : root === 'made' ? isPrepared : root === 'settings'
     if (!isKnown) ctx.addIssue({ code: 'custom', path, message: `Nothing here has the name "${root}.${name}".` })
+  }
+}
+
+const isFileField = (field: DataSchema | undefined): boolean => (field?.type === 'array' ? isFileField(field.items) : field?.type === 'string' && field.format === 'file')
+
+/** A system knows nothing of our numbers of files, so a file goes as a file and in no other way. */
+function filesAreSent(request: AppRequest, input: ObjectData, ctx: Report): void {
+  const sent = filesSentBy(request)
+  const say = (message: string) => ctx.addIssue({ code: 'custom', path: ['request', 'body'], message })
+  for (const name of sent) if (!isFileField(input.properties[name])) say(`"${name}" is no file. Its field needs "format: file".`)
+  const named = [...referencesIn(request).filter(([root]) => root === 'input').map(([, name]) => name!), ...[...request.path.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1]!)]
+  for (const name of new Set(named)) {
+    if (isFileField(input.properties[name]) && named.filter((one) => one === name).length > sent.filter((one) => one === name).length) say(`"${name}" is a file, and the system would get our number of it. Send it with "as: file" or "as: multipart".`)
   }
 }
 
@@ -276,21 +446,34 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   const rights = (path: Array<string | number>, right: string | string[]) => {
     for (const one of rightsOf({ right })) if (!Object.hasOwn(app.rights, one)) say([...path, 'right'], `"rights" does not say what "${one}" is.`)
   }
-  const requests = (path: Array<string | number>, one: unknown) => {
-    for (const [root = '', name = ''] of referencesIn(one)) if (root === 'settings' && !Object.hasOwn(app.settings ?? {}, name)) say(path, `"settings" has no field "${name}".`)
+  const requests = (path: Array<string | number>, one: unknown, mayBeMissing = false) => {
+    for (const [root = '', name = ''] of referencesIn(one)) {
+      if (root !== 'settings') continue
+      if (!Object.hasOwn(app.settings ?? {}, name)) say(path, `"settings" has no field "${name}".`)
+      else if (app.settings![name]!.optional && !mayBeMissing) say(path, `The setting "${name}" can be missing, so it can stand nowhere but in "event" of a start.`)
+    }
   }
   const startIsRight = (path: Array<string | number>, start: StartDescription) => {
     rights(path, start.right)
-    requests(path, start.ask.request)
-    const { at } = start.ask.request
-    if (at !== undefined && !Object.hasOwn(app.addresses, at)) say([...path, 'ask', 'request', 'at'], `"addresses" has no "${at}".`)
-    if (start.event?.signature.secret === 'client_secret' && !app.sign_in.consent && !app.sign_in.program) say([...path, 'event', 'signature', 'secret'], 'Nobody signs in as a program here, so there is no such secret. Write "own".')
+    requests(path, [start.ask, start.fields])
+    if (referencesIn([start.fields, start.ask.answer]).some(([root]) => root === 'made') && (start.ask.prepare === undefined || start.event)) say([...path, 'fields'], 'Only a start that asks can name ${made.…} in a place, and "prepare" has to make it.')
+    const { event, ask } = start
+    for (const [where, at] of [[['ask', 'request'], ask.request?.at], [['event', 'renew', 'request'], event?.renew?.request.at]] as const) if (at !== undefined && !Object.hasOwn(app.addresses, at)) say([...path, ...where, 'at'], `"addresses" has no "${at}".`)
+    requests([...path, 'event', 'page'], event?.page)
+    requests([...path, 'event', 'renew'], event?.renew, true)
+    if (event?.signature?.secret === 'client_secret' && !app.sign_in.consent && !app.sign_in.program) say([...path, 'event', 'signature', 'secret'], 'Nobody signs in as a program here, so there is no such secret. Write "own".')
+    // a service account works in names, and nobody can ask for the id of each
+    if (event?.account !== undefined && event.account_by === undefined && app.sign_in.service_account) say([...path, 'event', 'account_by'], 'Somebody can sign in with a service account, which knows people by their names. Take a place that has the name, and write "account_by: name".')
+    if (event?.token && !Object.hasOwn(app.settings ?? {}, event.token.email)) say([...path, 'event', 'token', 'email'], `"settings" has no field "${event.token.email}".`)
   }
+  if (app.fields_of) rights(['fields_of'], app.fields_of.right)
   for (const [id, action] of Object.entries(app.actions)) {
     const path = ['actions', id]
     rights(path, action.right)
-    requests(path, [action.request, action.look?.request])
-    for (const at of [action.request?.at, action.look?.request.at]) if (at !== undefined && !Object.hasOwn(app.addresses, at)) say([...path, 'request', 'at'], `"addresses" has no "${at}".`)
+    if (action.own_fields && !app.fields_of) say([...path, 'own_fields'], 'Nobody can say which fields there are. Write "fields_of".')
+    if (action.own_fields && 'kind' in action.own_fields.of && app.fields_of?.kinds && !Object.hasOwn(app.fields_of.kinds, action.own_fields.of.kind)) say([...path, 'own_fields', 'of'], `"fields_of" has no kind "${action.own_fields.of.kind}".`)
+    requests(path, [action.request, action.answer, action.look])
+    for (const at of [action.request?.at, action.look?.request?.at]) if (at !== undefined && !Object.hasOwn(app.addresses, at)) say([...path, 'request', 'at'], `"addresses" has no "${at}".`)
     if (typeof action.undo !== 'string') continue
     const undo = Object.hasOwn(app.actions, action.undo) ? app.actions[action.undo] : undefined
     if (undo?.changes !== true || action.undo === id) say([...path, 'undo'], `There is no other action "${action.undo}" that changes something.`)
@@ -302,7 +485,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   for (const [id, olds] of Object.entries(app.older ?? {})) {
     const versions = [app.actions[id]?.version, ...olds.map(({ version }) => version)]
     if (new Set(versions).size !== versions.length) say(['older', id], 'Two of its versions have the same number.')
-    olds.forEach((action, index) => { rights(['older', id, index], action.right); requests(['older', id, index], [action.request, action.look?.request]) })
+    olds.forEach((action, index) => { rights(['older', id, index], action.right); requests(['older', id, index], [action.request, action.answer, action.look]) })
   }
   for (const [id, start] of Object.entries(app.starts ?? {})) {
     startIsRight(['starts', id], start)
@@ -314,8 +497,18 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     if (new Set(versions).size !== versions.length) say(['older_starts', id], 'Two of its versions have the same number.')
     olds.forEach((start, index) => startIsRight(['older_starts', id, index], start))
   }
+  const { person } = app.sign_in.service_account ?? {}
+  if (person !== undefined) {
+    const older = (all: Record<string, Array<{ input: ObjectData }>> | undefined, from: string) => Object.entries(all ?? {}).flatMap(([id, olds]) => olds.map((one, index) => [[from, id, index], one] as const))
+    const all = [...Object.entries(app.actions).map(([id, one]) => [['actions', id], one] as const), ...Object.entries(app.starts ?? {}).map(([id, one]) => [['starts', id], one] as const), ...older(app.older, 'older'), ...older(app.older_starts, 'older_starts')]
+    for (const [path, { input }] of all) {
+      const field = Object.hasOwn(input.properties, person) ? input.properties[person] : undefined
+      if (field?.type !== 'string' || field.format !== 'email' || (input.required ?? []).includes(person)) say([...path, 'input', person], `Somebody can sign in with a service account, so "${person}" says in whose name: a text with "format: email" that can be left out.`)
+    }
+  }
   for (const [name, { includes = [] }] of Object.entries(app.rights)) for (const one of includes) if (!Object.hasOwn(app.rights, one) || one === name) say(['rights', name], `There is no other right "${one}".`)
   requests(['addresses'], app.addresses)
+  requests(['rights_page'], app.rights_page)
   requests(['sign_in'], app.sign_in)
   requests(['account'], app.account.request)
 }

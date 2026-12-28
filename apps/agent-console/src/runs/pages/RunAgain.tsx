@@ -81,7 +81,7 @@ export function RunAgain({ area, known, times, onDone }: RunAgainProps) {
     >
       <div className="space-y-1 text-label">
         <p>{t('runs.again.effect')}</p>
-        {nameIn(run.names.steps, placeOf(step).id)?.kind === 'agent' && <p>{t('runs.again.agent')}</p>}
+        {['agent', 'improve'].includes(nameIn(run.names.steps, placeOf(step).id)?.kind ?? '') && <p>{t('runs.again.agent')}</p>}
         {effect && <p>{t(effect)}</p>}
         {effect === 'runs.again.action_unknown' && (
           <p>
@@ -97,10 +97,20 @@ export function RunAgain({ area, known, times, onDone }: RunAgainProps) {
 }
 
 /** For a run that failed and that cannot go on, or not yet. */
-export function WhyNotAgain({ area, run: { state, deadlineAt, goesOnFrom, names }, now, times }: { area: string; run: Run; now: number; times: Times }) {
+export function WhyNotAgain({ area, run: { state, deadlineAt, goesOnFrom, repeatedBy, names }, now: at, times }: { area: string; run: Run; now: number; times: Times }) {
   const texts = useTexts()
   const { t } = texts
   if (state !== 'failed') return null
+  const [now] = repeatedBy
+  if (now)
+    return (
+      <Notice>
+        <p>{t('runs.again.repeated')}</p>
+        <Link to={areaPath(area, 'runs', now.id)} className="font-medium underline underline-offset-2">
+          {t('runs.again.after.go')}
+        </Link>
+      </Notice>
+    )
   if (goesOnFrom?.after) {
     const { step, after } = goesOnFrom
     const words = new Words(texts, { release: null, ...names, people: {}, keys: {} }, times)
@@ -114,5 +124,5 @@ export function WhyNotAgain({ area, run: { state, deadlineAt, goesOnFrom, names 
       </Notice>
     )
   }
-  return deadlineAt !== null && Date.parse(deadlineAt) <= now ? <Notice>{t('runs.again.overdue')}</Notice> : null
+  return deadlineAt !== null && Date.parse(deadlineAt) <= at ? <Notice>{t('runs.again.overdue')}</Notice> : null
 }

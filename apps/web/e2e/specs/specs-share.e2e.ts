@@ -12,6 +12,7 @@
  * - As Viewer: read only (no comment action, no reply box); made Commenter while open, the reply box comes on the
  *   next look without a reload. The project's Editor sees no Share button; the
  *   organisation's view-only member shared as Commenter is told they can only view.
+ * - On the new screens the dialog says where somebody belongs who should write, and leads to the members of the project.
  * - EDT-3's prototype in the shared document is drawn on the frames origin for the person it is shared with, who
  *   presses its button but has no Replace and no Insert prototype or video.
  */
@@ -19,7 +20,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { expectFocusAt, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
-import { clientOf, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, selectText, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { openPanel, panelsOffered } from './support/side-panel.ts'
 
@@ -200,7 +201,7 @@ test('as Viewer the shared document is read only; the project Editor has no Shar
   // The project's Editor: the document, no Share
   const editor = team.people[EDITOR]!.page
   await openDocument(editor, team, target, 'requirements')
-  await expect(editor.locator('[data-document-toolbar]')).toBeVisible()
+  await expect(editor.locator('[data-document-toolbar], .frame-page-bar')).toBeVisible()
   await expectNoDocumentAction(editor, 'shares.share')
 
   // The organisation's view-only member: the dialog says Commenter means view only for them
@@ -254,4 +255,20 @@ test('a prototype in the shared document is drawn for the person it is shared wi
   await expect(frame.locator('#state')).toHaveText('Paid')
   await expect(prototype.locator('[data-embed-replace]')).toBeHidden()
   await expectNoDocumentAction(member.page, 'attachments.insert-embed')
+})
+
+test('on the new screens, who wants somebody to help write gets from Share to the members of the project', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  await setNewScreens(team, true)
+  const { target } = await setUp(team)
+  const owner = team.owner.page
+  await openDocument(owner, team, target, 'requirements')
+  await runDocumentAction(owner, 'shares.share')
+  const way = shareDialog(owner).locator('[data-share-members]')
+  await expect(way).toHaveText(en('specs.shares.dialog.addToProject'))
+  await expectNoSeriousViolations(owner)
+  await way.click()
+  await expect(owner).toHaveURL(new RegExp(`/specs/${target.project.key}/settings/members$`))
+  await expect(shareDialog(owner)).toHaveCount(0)
+  await expect(owner.getByRole('button', { name: en('specs.members.add'), exact: true })).toBeVisible()
 })

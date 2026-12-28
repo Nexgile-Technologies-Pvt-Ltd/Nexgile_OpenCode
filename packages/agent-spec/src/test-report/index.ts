@@ -13,10 +13,12 @@
 export { checkReport, endedOf, type ModelHere, passedWithReserve, REPORT_REFUSALS, withDecisions, type Reason, type ReportAnswer, type ReportQuestion, type ReportRefusal } from './check.ts'
 export { comparedWithOneAgent, decide, dollars, type PartResults, percent, seconds } from './decide.ts'
 export { rolesAtWork, testSetDigest, toolDigests, type SetCase } from './digests.ts'
+export { checkLevels, comparedLevels, levelsPartOf, type LevelsAnswer, type LevelsCompared, type LevelsHere, type LevelsRefusal } from './levels.ts'
 export { explainReport } from './explain.ts'
 export { judgesOf, type JudgeSum } from './judges.ts'
-export { makeReport, withException, type PartInput, type ReportInput, type TestedRun } from './make.ts'
+export { changesOf, numbersOf, outcomesOf, type OutcomeChanges, type ReportNumbers, type TestName, type TestOutcomes } from './numbers.ts'
+export { makeReport, withException, type LevelsInput, type PartInput, type ReportInput, type TestedRun } from './make.ts'
 export {
   ExceptionSchema, GateRulesSchema, mainPart, readReport, REPORT_FORMAT, ReportSchema, RULES, START_RULES, WITHOUT_EXCEPTION, writeReport,
-  type Decision, type GateException, type GateRules, type OneAgentPart, type ReportCase, type ReportJudged, type ReportPart, type ReportRun, type ReportValues, type Rule, type RuleResult, type TestReportFile,
+  type Decision, type GateException, type GateRules, type LevelsPart, type OneAgentPart, type ReportCase, type ReportJudged, type ReportPart, type ReportRun, type ReportValues, type Rule, type RuleResult, type TestReportFile,
 } from './report.ts'

@@ -1,13 +1,15 @@
 /** Agents, skills, policies and the head of the package in code. */
+import type { ContentRulesSpec } from './content-rules.ts'
 import { objectOf, type Day, type Described, type Duration, type Shape } from './data.ts'
 import { DescriptionError, headOf, isEntry, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type Money, type Person, type Ref, type Role } from './entry.ts'
 import { describing, root, templateText, touch, type AnyExpr, type ObjectExpr } from './expr.ts'
 import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
+import { agentFilesOf, type WriteFilesSpec } from './agent-files.ts'
 import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
-export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'chat', 'team', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
-export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'connections', 'models', 'contents'] as const
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'calculate', 'writeFiles', 'chat', 'team', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'contentRules', 'connections', 'models', 'contents'] as const
 export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'testDocuments', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
 
@@ -31,6 +33,23 @@ export interface MemorySpec<Field extends string = string> {
   what: string
   /** For how long. The time begins again when it is written anew. */
   keep: Duration
+  /** After the answer, a model proposes at most three things out of the case that are worth keeping, each with the sentence that says it, and a person says yes or no. */
+  propose?: {
+    /** What is worth keeping, each kind in a few words: ['How the customer wants to be reached', 'Where their goods go']. */
+    kinds: readonly string[]
+    /** Whether a person has to say yes before something is kept. Only `false` keeps it at once, and what contradicts the memory asks a person all the same. */
+    ask?: boolean
+    /** The role of the model that looks through the case, such as "small". Without it, the model of the agent does. */
+    model?: string
+  }
+}
+
+/** It writes small programs in Python, and a sealed box without a network runs them: it gets the tool "calculate" for it. */
+export interface CalculateSpec {
+  /** The longest time of one program. */
+  seconds: number
+  /** The most memory of one program. Without it, what the server of the boxes allows: 512 as a rule. */
+  memoryMb?: number
 }
 
 /** People talk with this agent. Each message is one step of it, with the tools, the policies, the limits and the approvals that it has in a workflow too. */
@@ -54,6 +73,8 @@ export interface ChatSpec {
     /** The role of the model that writes the summary, such as "small". Without it, the model of the agent does. */
     model?: string
   }
+  /** At most three questions with which people can begin: "How do I send a chair back?". The page for employees offers them. */
+  examples?: readonly string[]
 }
 
 /** A question that changes nothing, and that is asked from time to time. Its answer says that the agent, its model and the key for it work. */
@@ -98,6 +119,10 @@ interface AgentBase<I extends Shape, O extends Shape> {
   input?: Described<I>
   /** What the agent remembers from one case for the next one: `{ about: 'customerId', what: 'How the customer wants letters.', keep: '180d' }`. */
   memory?: MemorySpec<NoInfer<keyof I & string>>
+  /** The agent may calculate with code: `{ seconds: 60 }`. The files of its input are in the box, and charts and tables become files of the case. */
+  calculate?: CalculateSpec
+  /** The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them, and fills a template of the package with values of the input. */
+  writeFiles?: WriteFilesSpec<I>
   /** The shape of the answer. An answer of another shape is refused. */
   output: Described<O>
   /** Only for an agent that people talk with. It answers in words there, and an action that it can use needs a limit or an approval. */
@@ -162,11 +187,19 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
     if (spec.mode === 'read' && given) throw new DescriptionError(`This agent can only look ("mode: 'read'"), and it lets its helpers do "${given.slice('action:'.length)}". Write "mode: 'act'", or take the action out.`)
     if (spec.memory !== undefined) {
       if (!isGroup(spec.memory)) throw new DescriptionError(`"memory" says what the agent keeps for the next case: { about: 'customerId', what: 'How the customer wants letters.', keep: '180d' }.`)
-      only(spec.memory, '"memory"', ['about', 'what', 'keep'])
+      only(spec.memory, '"memory"', ['about', 'what', 'keep', 'propose'])
+      if (spec.memory.propose !== undefined) {
+        if (!isGroup(spec.memory.propose)) throw new DescriptionError(`"memory.propose" says what of a case is worth keeping: { kinds: ['How the customer wants to be reached'] }.`)
+        only(spec.memory.propose, '"memory.propose"', ['kinds', 'ask', 'model'])
+      }
+    }
+    if (spec.calculate !== undefined) {
+      if (!isGroup(spec.calculate)) throw new DescriptionError(`"calculate" says how long a program of the agent may take: { seconds: 60 }.`)
+      only(spec.calculate, '"calculate"', ['seconds', 'memoryMb'])
     }
     if (spec.chat !== undefined) {
       if (!isGroup(spec.chat)) throw new DescriptionError(`"chat" says who may talk with the agent, and how much: { openTo: [role('employee')], timeZone: 'Europe/Berlin', keep: '30d', maxTurns: 100, budget: { money: money('2.00', 'EUR') } }.`)
-      only(spec.chat, '"chat"', ['openTo', 'timeZone', 'keep', 'maxTurns', 'budget', 'history'])
+      only(spec.chat, '"chat"', ['openTo', 'timeZone', 'keep', 'maxTurns', 'budget', 'history', 'examples'])
       if (!isGroup(spec.chat.budget)) throw new DescriptionError(`"chat.budget" says what one conversation may cost: { money: money('2.00', 'EUR') }.`)
       only(spec.chat.budget, '"chat.budget"', ['money', 'tokens'])
       if (spec.chat.history !== undefined) {
@@ -192,7 +225,9 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
       ...said({
         knows: spec.knows && named(spec.knows, 'knows', 'objects', 'rules'),
         skills: spec.skills && spec.skills.map((ref, index) => compiler.use(ref, `skills[${index}]`, 'skills').id),
-        memory: spec.memory && said({ about: spec.memory.about, what: spec.memory.what, keep: spec.memory.keep }),
+        memory: spec.memory && memoryOf(spec.memory),
+        calculate: spec.calculate && said({ seconds: spec.calculate.seconds, memory_mb: spec.calculate.memoryMb }),
+        write_files: spec.writeFiles && agentFilesOf(spec.writeFiles, spec.input, id, compiler),
         input: spec.input && objectOf(spec.input),
       }),
       output: objectOf(spec.output),
@@ -218,8 +253,10 @@ function promptsOf(prompts: readonly unknown[], input: Described<Shape> | undefi
   })
 }
 
-const chatOf = ({ openTo, timeZone, keep, maxTurns, budget, history }: ChatSpec) =>
-  said({ open_to: openTo, time_zone: timeZone, keep, max_turns: maxTurns, budget: said({ money: budget.money && { ...budget.money }, tokens: budget.tokens }), history: history && said({ last: history.last, older: history.older, model: history.model }) })
+const memoryOf = ({ about, what, keep, propose }: MemorySpec) => said({ about, what, keep, propose: propose && said({ kinds: propose.kinds, ask: propose.ask, model: propose.model }) })
+
+const chatOf = ({ openTo, timeZone, keep, maxTurns, budget, history, examples }: ChatSpec) =>
+  said({ open_to: openTo, time_zone: timeZone, keep, max_turns: maxTurns, budget: said({ money: budget.money && { ...budget.money }, tokens: budget.tokens }), history: history && said({ last: history.last, older: history.older, model: history.model }), examples })
 
 function teamOf(team: TeamSpec, compiler: Compiler, named: (refs: readonly Ref<Entry>[], list: string, ...parts: (keyof typeof TOOL_WORDS)[]) => string[]) {
   if (!isGroup(team) || !Array.isArray(team.helpers)) throw new DescriptionError('"team" says which agents this one can ask: { helpers: [reader, { agent: clerk, handsOver: [customer] }], tools: [getCustomer, writeNote] }.')
@@ -357,6 +394,11 @@ export interface PackageSpec {
   description: string
   /** Who is responsible: `role('finance-head')` or `person('mia@acme.test')`. */
   owner: Role | Person
+  /**
+   * What the content checks do more for the runs of this package: `{ data: [{ kinds: ['name'], places: ['to_model'], then: 'hide' }] }`. The rules
+   * of the organization and of the area hold beside them, and the stricter one wins.
+   */
+  contentRules?: ContentRulesSpec
   /** The business systems by name. The settings of the area say where each one is and with which account. */
   connections?: { readonly [name: string]: ConnectionSpec }
   /** Models by the role they have here: "main", "reserve", "judge". */

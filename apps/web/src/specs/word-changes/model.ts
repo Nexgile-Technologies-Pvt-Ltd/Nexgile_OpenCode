@@ -143,7 +143,7 @@ const PAUSE_KEYS = { budget: 'specs.wordChanges.pause.budget', daily_limit: 'spe
 const done = (c: WordChangeCounts): number => c.changed + c.proposed
 
 /** Where it stands, in a sentence or two. */
-export function stateWords(c: Pick<WordChange, 'state' | 'pause' | 'error' | 'putting' | 'trial' | 'rules' | 'names' | 'tests'>): Words[] {
+export function stateWords(c: Pick<WordChange, 'state' | 'pause' | 'error' | 'putting' | 'trial' | 'rules' | 'names' | 'tests' | 'terms'>): Words[] {
   const waiting = n(c.rules.waiting)
   if (c.pause !== null) return [{ key: PAUSE_KEYS[c.pause], values: waiting }, ...(c.error ? [errorWords(c.error)] : [])]
   switch (c.state) {
@@ -162,7 +162,7 @@ export function stateWords(c: Pick<WordChange, 'state' | 'pause' | 'error' | 'pu
     case 'going_back':
       return [{ key: 'specs.wordChanges.now.goingBack', values: n(c.rules.changed + c.names.changed + c.tests.changed) }]
     case 'back':
-      return [{ key: 'specs.wordChanges.now.back', values: n(c.rules.back) }, ...(c.rules.kept + c.names.kept + c.tests.kept > 0 ? [{ key: 'specs.wordChanges.now.kept', values: n(c.rules.kept + c.names.kept + c.tests.kept) }] : [])]
+      return [{ key: 'specs.wordChanges.now.back', values: n(c.rules.back) }, ...(c.rules.kept + c.names.kept + c.tests.kept > 0 ? [{ key: 'specs.wordChanges.now.kept', values: n(c.rules.kept + c.names.kept + c.tests.kept) }] : []), ...(c.terms === 'kept' ? [{ key: 'specs.wordChanges.now.termsStay' }] : [])]
     case 'stopped':
       return [done(c.rules) > 0 ? { key: 'specs.wordChanges.now.stoppedIn', values: n(done(c.rules)) } : { key: 'specs.wordChanges.now.stopped' }]
   }

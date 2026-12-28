@@ -152,7 +152,7 @@ function actionsOf(change: ChangeRow, counted: readonly CountedTexts[]): Set<Wor
   if (state === 'done' && made('name') + made('test') > 0) out.add('follow')
   if (state === 'ready' || state === 'done') out.add('decide')
   if (state === 'trial' || state === 'making' || state === 'ready' || state === 'putting') out.add('stop')
-  if (((state === 'done' || state === 'stopped') && (isIn > 0 || change.terms === 'kept')) || (state === 'back' && again > 0)) out.add('back')
+  if (((state === 'done' || state === 'stopped') && (isIn > 0 || change.terms === 'kept')) || (state === 'back' && (again + isIn > 0 || (change.terms === 'kept' && change.termsBefore !== null)))) out.add('back')
   return out
 }
 /** Why a text was not written that can be written once somebody saw to it. */

@@ -30,7 +30,7 @@ export interface AskForStart extends AppStartWanted {
 
 export type AskedForStart =
   /** The oldest first. `more`: there are more in this time than anybody reads at once. `hasUntil`: the system can be asked for a shorter time. `unread`: how many nobody can read. */
-  | { ok: true; system: string; entries: AppEntry[]; more: boolean; hasUntil: boolean; unread: number }
+  | { ok: true; system: string; entries: AppEntry[]; more: boolean; hasUntil: boolean; unread: number; /** The system was asked to go on telling what is new by itself: null when it said yes, and else why not. */ toldByItself?: string | null }
   | { ok: false; code: string; message: string }
 
 /** An event as it came. */
@@ -44,6 +44,8 @@ export interface SentEvent {
    */
   headerOf(name: string): string | null
   body: Uint8Array
+  /** Ours, to which it was sent, as people see it. Some systems sign it too. */
+  address: string
 }
 
 /** A start of an active release that waits for events of a connection. */
@@ -52,7 +54,7 @@ export interface WaitingStart extends AppStartWanted {
 }
 
 /** Why nobody knows who sent an event. The operators hear it, and the sender does not. */
-export type NotProvenEvent = 'no_events' | 'no_secret' | 'short_secret' | 'wrong_signature' | 'old_time'
+export type NotProvenEvent = 'no_events' | 'no_secret' | 'short_secret' | 'wrong_signature' | 'no_sender' | 'wrong_token' | 'old_time'
 
 export type EventFound =
   /** `reason: null`: there is no such connection, and nobody has to hear about it. */

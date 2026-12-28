@@ -26,6 +26,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { setItemField } from './support/item-screen.ts'
 import { expectNoProjectTab, expectProjectTab, goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -215,7 +216,7 @@ test('IMP-10: a weakness the agent reports is seen by the people on its list alo
     await expect(eddie.page.locator('body')).not.toContainText(/set a price|security finding/i)
     await openShown(owner, team, item, owner.locator('[data-item-security-finding]'))
     // a change of the item keeps the link
-    await owner.locator('[data-item-field="priority"]').selectOption('high')
+    await setItemField(owner, 'priority', 'high')
     await expect(owner.locator('[data-work-item="PRI-1"]')).toHaveAttribute('data-item-version', '2')
     await owner.locator('[data-item-security-finding] a').click()
     await expect(finding(owner)).toBeVisible()

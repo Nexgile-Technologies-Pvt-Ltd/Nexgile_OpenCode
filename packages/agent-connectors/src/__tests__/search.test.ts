@@ -2,25 +2,37 @@
 import { describe, expect, test } from 'bun:test'
 import { appIds, readApp, readExamples } from '../../scripts/read.ts'
 import { type AppSummary, CatalogueSearch, likeness, plain, SUMMARIES, wordsIn } from '../index.ts'
-import { missingRights, rightsNeeded } from '../rights/index.ts'
+import { missingRights, rightsNeeded, rightsOutOf } from '../rights/index.ts'
 
 const search = new CatalogueSearch(SUMMARIES)
-const best = (text: string, kinds: Array<'action' | 'start'>) => search.find(text, { kinds, most: 1 })[0]
+/** Read once: a description is long. */
+const READ = new Map(appIds().map((id) => [id, { app: readApp(id), tasks: readExamples(id).tasks }]))
+const kindOf = (app: string, id: string) => (Object.hasOwn(READ.get(app)!.app.actions, id) ? ('action' as const) : ('start' as const))
+/** Of one system: several of them have tickets and customers, and then the person takes the one that the company has. */
+const best = (text: string, kinds: Array<'action' | 'start'>, app: string) => search.find(text, { kinds, most: 1_000 }).find((one) => one.app === app)
 
 /** Whoever chooses an action searches among actions, and whoever chooses a start among starts. */
 function hits(tasks: Array<{ app: string; text: string; finds: string }>): { found: number; missed: string[] } {
   const missed = tasks.flatMap(({ app, text, finds }) => {
-    const first = best(text, [Object.hasOwn(readApp(app).actions, finds) ? 'action' : 'start'])
+    const first = best(text, [kindOf(app, finds)], app)
     return first?.app === app && first.id === finds ? [] : [`${text} → ${first?.id ?? 'nothing'}, not ${finds}`]
   })
   return { found: tasks.length - missed.length, missed }
 }
 
 test('finds the right action first for nine of ten written tasks', () => {
-  const tasks = appIds().flatMap((app) => readExamples(app).tasks.map((task) => ({ app, ...task })))
+  const tasks = [...READ].flatMap(([app, { tasks: written }]) => written.map((task) => ({ app, ...task })))
   expect(tasks.length).toBeGreaterThanOrEqual(40)
   const { found, missed } = hits(tasks)
   expect(missed.join('\n')).toBe(found >= Math.ceil(tasks.length * 0.9) ? missed.join('\n') : `at most ${Math.floor(tasks.length * 0.1)} misses`)
+})
+
+test('whoever names the system in the task gets one of its actions first', () => {
+  const missed = [...READ].flatMap(([id, { app, tasks }]) => tasks.flatMap(({ text, finds }) => {
+    const first = search.find(`${text} ${app.name}`, { kinds: [kindOf(id, finds)], most: 1 })[0]
+    return first?.app === id ? [] : [`${text} ${app.name} → ${first?.app} ${first?.id}`]
+  }))
+  expect(missed).toEqual([])
 })
 
 test('finds it for tasks that nobody looked at when the words were written', () => {
@@ -36,6 +48,15 @@ test('finds it for tasks that nobody looked at when the words were written', () 
   ).map(([text, finds]) => ({ app: 'todoist', text, finds }))
   const { found, missed } = hits(tasks)
   expect(missed.join('\n')).toBe(found >= 18 ? missed.join('\n') : 'at most 2 misses')
+})
+
+test('of two systems that do the same, the one that is connected comes first, unless the text names the other one', () => {
+  const first = (text: string, ...connected: string[]) => search.find(text, { kinds: ['action'], connected: new Set(connected) })[0]!.app
+  for (const app of ['zendesk', 'freshdesk']) for (const text of ['open a new ticket', 'Ein neues Ticket erstellen']) expect(first(text, app)).toBe(app)
+  expect(first('open a new ticket in Zendesk', 'freshdesk')).toBe('zendesk')
+  // it brings nothing in that does not fit
+  expect(search.find('Zylinderkopfdichtung', { connected: new Set(['zendesk']) })).toEqual([])
+  expect(search.find('make a task', { most: 1_000, connected: new Set(['zendesk']) }).length).toBe(search.find('make a task', { most: 1_000 }).length)
 })
 
 test('finds a system by its name, also with a slip of the finger', () => {
@@ -59,7 +80,7 @@ test('a group holds the search to its systems', () => {
 })
 
 describe('with 1,000 systems', () => {
-  const [one] = SUMMARIES as [AppSummary]
+  const one = SUMMARIES.find(({ id }) => id === 'todoist') as AppSummary
   const many = Array.from({ length: 1_000 }, (_, n): AppSummary => ({ ...one, id: `made-up-${n}`, name: `Made-up ${n}` }))
   const large = new CatalogueSearch([...many, one])
   test('answers while somebody types, and still knows the one that is named', () => {
@@ -94,6 +115,21 @@ describe('rights', () => {
     expect(needed(app, [])).toEqual([])
     expect(needed(app, ['no-such-action'])).toEqual([])
     expect(rightsNeeded(app)).toEqual(['data:delete', 'data:read_write'])
+  })
+  test('fields of the company need the right to see which there are, and only when an action has them', () => {
+    const { rights, actions } = readApp('todoist')
+    const own = { ...actions['read-task']!, own_fields: { of: { kind: 'task' }, output: 'more' } }
+    const more = { rights: { ...rights, 'fields:read': rights['data:delete']! }, actions: { ...actions, 'read-task': own }, fields_of: { docs: 'https://example.com', right: 'fields:read' } }
+    expect(needed(more, ['read-task'])).toEqual(['data:read', 'fields:read'])
+    expect(needed(more, ['find-tasks'])).toEqual(['data:read'])
+  })
+  test('one action asks with those that the whole connection has', () => {
+    expect(rightsOutOf(app, ['data:read'], ['data:delete', 'data:read_write'])).toEqual(['data:read_write'])
+    expect(rightsOutOf(app, ['data:read', 'data:read_write'], ['data:delete', 'data:read_write'])).toEqual(['data:read_write'])
+    expect(rightsOutOf(app, ['data:read'], ['data:read'])).toEqual(['data:read'])
+    expect(rightsOutOf(app, [], ['data:read'])).toEqual([])
+    // nobody has it, and the system says so with its own words
+    expect(rightsOutOf(app, ['data:delete'], ['data:read'])).toEqual(['data:delete'])
   })
   test('two rights that hold each other are one', () => {
     const both = { ...app, rights: { a: { title: { en: 'a', de: 'a' }, includes: ['b'] }, b: { title: { en: 'b', de: 'b' }, includes: ['a'] } }, actions: { one: { ...app.actions['find-tasks']!, right: ['a', 'b'] } } }

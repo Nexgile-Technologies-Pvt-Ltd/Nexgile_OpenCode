@@ -1,0 +1,270 @@
+/**
+ * SHL-6 (#1883): every page of a project on the new screens, at every width, for everybody who may be there, in one project that is well
+ * filled (`buildBigProject`).
+ *
+ * It begins at one page of each kind of thing and goes on where the pages lead: the project's menu, **All tools**, the settings and the links
+ * in the pages, up to three of a kind. A new tool or list is so looked at without a line here.
+ *
+ * - From 320 to 2560 pixels no page scrolls sideways.
+ * - On a phone (390 and 320 pixels, with a finger) everything that can be pressed answers on 44 by 44 pixels (`support/thumb.ts`).
+ * - Made larger by 200 and 400 percent (a window of 640 by 450 and of 320 by 256 pixels) and with letters twice as large, no page scrolls
+ *   sideways, and the bars above the page leave it most of the window.
+ * - Light and dark, on a phone and on a computer, axe finds nothing serious or critical.
+ * - As Owner, Editor, Viewer and as a guest with the whole project: each link leads to a page that is there, and nothing a page asks for is
+ *   refused.
+ * - A guest has no **All tools**, and nothing on the screen leads to a place that is not for guests, in the project or outside of it.
+ *
+ * It prints what it found page by page, and fails with the whole list. `NEXGILE_PAGES='requirements, tools'` looks only at the pages whose
+ * address has one of these words.
+ */
+import type { Browser, BrowserContext, Page } from '@playwright/test'
+import { failingViolations, scanAccessibility } from '../support/axe.ts'
+import { loadUntilShown } from '../support/load.ts'
+import { signInNew } from '../support/people.ts'
+import { en } from '../support/session-checks.ts'
+import { sideways } from '../support/sideways.ts'
+import { buildBigProject, type BigProject } from './support/big-project.ts'
+import { openStill } from './support/measure.ts'
+import { clientOf, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
+import { missedByThumb } from './support/thumb.ts'
+
+/** So many pages at a time: a person may have five live connections to a project. */
+const LANES = 4
+/** So many pages of one kind, such as the items of a list, are looked at. */
+const OF_A_KIND = 3
+/** Under these the next part of the address is the name of a thing. */
+const NAMED = /^(s|features|design|product|skills|knowledge)$/
+const VIEWER = 'viewer@acme.test'
+
+/** The heading of a page. The screen that says that a page fell over, or could not be loaded, has one too. */
+const SHOWN = '#main :is(h1, h2):not([role="alert"] *)'
+
+/** One page of each kind of thing, and the places that are only a choice in a page. */
+const thingsOf = (shop: BigProject): string[] => [
+  '',
+  '/tools',
+  ...['requirements', 'design', 'tasks', 'impact', 'plan'].map((tab) => `/s/${shop.specs[0]!.slug}/${tab}`),
+  '/features/saved-basket',
+  '/design/checkout-service',
+  '/design?view=list',
+  '/design?view=text',
+  '/product/who-buys-here',
+  `/knowledge/${shop.files[0]}`,
+  '/new',
+  '/items/board',
+  '/items/roadmap',
+  `/items/${shop.items[9]}`,
+  '/tests/cases/1',
+  `/tests/runs/${shop.testRunId}`,
+  `/feedback/themes/${shop.themes[0]}`,
+  `/feedback/${shop.feedback[0]}`,
+  `/automations/${shop.automationId}`,
+  `/automations/runs/${shop.automationRunId}`,
+]
+
+interface Size {
+  width: number
+  height: number
+  /** What a person set the letters of the browser to, in percent. */
+  letters?: number
+  /** What scrolls the page has this share of the window, or more. */
+  room?: number
+}
+interface Windows {
+  /** The first is the one that axe reads. */
+  sizes: readonly Size[]
+  look: 'phone' | 'computer' | 'zoomed'
+}
+const onPhone = (...widths: number[]): Windows => ({ sizes: widths.map((width) => ({ width, height: 844 })), look: 'phone' })
+const onComputer = (...widths: number[]): Windows => ({ sizes: widths.map((width) => ({ width, height: 900 })), look: 'computer' })
+const WHOLE: readonly Windows[] = [onPhone(390, 320), onComputer(1280, 768, 1024, 1440, 2560)]
+/** For who sees less of the same pages. */
+const SHORT: readonly Windows[] = [onPhone(390), onComputer(1280)]
+/** 1280 by 900 at 200 percent, 1280 by 1024 at 400 percent, and letters of 32 pixels on a computer and on a phone. */
+const ZOOMED: readonly Windows[] = [{ sizes: [{ width: 640, height: 450, room: 0.4 }, { width: 320, height: 256, room: 0.9 }, { width: 1280, height: 900, letters: 200 }, { width: 390, height: 844, letters: 200 }], look: 'zoomed' }]
+
+/** What is left to look at, and what was seen: the pages lead to each other. */
+class Pages {
+  readonly seen = new Set<string>()
+  private readonly left: string[] = []
+  private readonly kinds = new Map<string, number>()
+  private busy = 0
+  private readonly asked = (process.env.NEXGILE_PAGES ?? '').split(',').map((one) => one.trim()).filter(Boolean)
+
+  constructor(first: readonly string[]) {
+    for (const path of first) this.add(path, true)
+  }
+
+  add(path: string, isWanted = false): void {
+    if (this.seen.has(path) || (this.asked.length > 0 && !this.asked.some((one) => path.includes(one)))) return
+    // "/items/SHOP-3" and "/items/SHOP-4" are of a kind, "/tests/runs" and "/tests/bugs" are not
+    const kind = path.split('/').map((part, at, [, place]) => ((at === 2 && NAMED.test(place!)) || (at > 1 && /\d/.test(part)) ? '*' : part)).join('/')
+    const known = this.kinds.get(kind) ?? 0
+    if (!isWanted && kind.includes('*') && known >= OF_A_KIND) return
+    this.kinds.set(kind, known + 1)
+    this.seen.add(path)
+    this.left.push(path)
+  }
+
+  /** Every page once; a lane without one waits for what the others find. */
+  async forEach(look: (path: string) => Promise<void>): Promise<void> {
+    while (this.left.length > 0 || this.busy > 0) {
+      const path = this.left.shift()
+      if (path === undefined) {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        continue
+      }
+      this.busy++
+      try {
+        await look(path)
+      } finally {
+        this.busy--
+      }
+    }
+  }
+}
+
+/** What a walk found out. */
+interface Found {
+  problems: string[]
+  /** The pages of the project that it came to. */
+  seen: Set<string>
+  /** Where the pages lead outside of the project. */
+  outside: Set<string>
+}
+
+/** The part of the page that scrolls, where the bars around it leave it only a little of the window. */
+const littleRoom = (page: Page, room: number): Promise<string[]> =>
+  page.evaluate(([shown, share]) => {
+    let part: Element | null = [...document.querySelectorAll(shown)].find((one) => one.checkVisibility()) ?? null
+    while (part && !(part.scrollHeight > part.clientHeight && /auto|scroll/.test(getComputedStyle(part).overflowY))) part = part.parentElement
+    return part && part.clientHeight < window.innerHeight * share ? [`${part.clientHeight} of ${window.innerHeight} pixels: ${part.tagName.toLowerCase()} ${part.className}`] : []
+  }, [SHOWN, room] as const)
+
+async function resize(page: Page, { width, height, letters }: Size): Promise<void> {
+  await page.setViewportSize({ width, height })
+  await page.evaluate((percent) => {
+    document.documentElement.style.fontSize = percent ? `${percent}%` : ''
+    return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  }, letters)
+}
+
+async function walk(context: BrowserContext, base: string, pages: Pages, { sizes, look }: Windows, { problems, outside }: Found): Promise<void> {
+  const page = await context.newPage()
+  const errors: string[] = []
+  const refused: string[] = []
+  page.on('console', (one) => { if (one.type() === 'error') errors.push(one.text().slice(0, 600)) })
+  page.on('pageerror', (one) => errors.push(String(one.stack ?? one).slice(0, 600)))
+  page.on('response', (one) => { if (one.status() >= 400) refused.push(`${one.status()} ${one.request().method()} ${new URL(one.url()).pathname}`) })
+  let isOpen = false
+  await pages.forEach(async (path) => {
+    const say = ({ width, letters }: Size, what: string, all: readonly string[]) => {
+      for (const one of all) problems.push(`${path || '/'} at ${width}${letters ? `, letters of ${letters} %` : ''}: ${what}: ${one}`)
+    }
+    const first = sizes[0]!
+    await page.emulateMedia({ colorScheme: 'light' })
+    await resize(page, first)
+    errors.length = 0
+    refused.length = 0
+    try {
+      await loadUntilShown(page, () => openStill(page, base + path, { inApp: isOpen }), page.locator(SHOWN).filter({ visible: true }).first(), { timeout: 30_000 })
+      isOpen = true
+      if (await page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') }).count() > 0) return say(first, 'is not there', [''])
+      say(first, 'refused', refused.splice(0))
+      for (const to of await page.locator('a[href]').evaluateAll((all) => all.flatMap((one) => ((one as HTMLAnchorElement).origin === location.origin ? [(one as HTMLAnchorElement).pathname] : [])))) {
+        if (to.startsWith(`${base}/`)) pages.add(to.slice(base.length))
+        else if (to !== base) outside.add(to)
+      }
+      for (const size of sizes) {
+        await resize(page, size)
+        say(size, 'wider than the window', await sideways(page))
+        if (look === 'phone') say(size, 'too small for a thumb', await missedByThumb(page))
+        if (size.room) say(size, 'has little room', await littleRoom(page, size.room))
+      }
+      if (look === 'zoomed') return
+      await resize(page, first)
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme })
+        await page.waitForFunction((isDark) => document.documentElement.classList.contains('dark') === isDark, colorScheme === 'dark')
+        const serious = failingViolations(await scanAccessibility(page))
+        say(first, `axe, ${colorScheme}`, serious.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} (${n.failureSummary?.split('\n').at(1)?.trim()})`).join(' | ')}`))
+      }
+    } catch (error) {
+      say(first, 'does not open', [String(error).split('\n')[0]!, ...errors])
+      isOpen = false
+    }
+  })
+  await page.close()
+}
+
+/** Every page that this person comes to, and what is wrong with it. */
+async function walkAs(browser: Browser, shop: BigProject, who: string, of: Page, windows: readonly Windows[], first: readonly string[]): Promise<Found> {
+  const base = specsPaths.project(shop.team.orgSlug, shop.project.key)
+  const storageState = { cookies: (await of.context().storageState()).cookies, origins: [] }
+  const found: Found = { problems: [], seen: new Set(), outside: new Set() }
+  for (const one of windows) {
+    const pages = new Pages(first)
+    await Promise.all(Array.from({ length: LANES }, async () => {
+      const context = await browser.newContext({ storageState, viewport: one.sizes[0]!, hasTouch: one.look === 'phone', isMobile: one.look === 'phone' })
+      try {
+        await walk(context, base, pages, one, found)
+      } finally {
+        await context.close()
+      }
+    }))
+    for (const path of pages.seen) found.seen.add(path)
+  }
+  console.log(`[every page] ${who}: ${found.seen.size} pages, ${found.problems.length} problems\n${found.problems.join('\n')}`)
+  return found
+}
+
+test.afterEach(closeGuests)
+
+test('every page of a project fits every window, is made for a thumb on a phone, and is sound for axe in light and dark', async ({ browser, specsTeam }) => {
+  test.setTimeout(900_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  expect((await walkAs(browser, shop, 'the Owner', shop.team.owner.page, WHOLE, ['/settings/general', ...thingsOf(shop)])).problems).toEqual([])
+})
+
+test('made larger by 200 and 400 percent, and with letters twice as large, every page fits the window and has room in it', async ({ browser, specsTeam }) => {
+  test.setTimeout(900_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  expect((await walkAs(browser, shop, 'the Owner, made larger', shop.team.owner.page, ZOOMED, ['/settings/general', ...thingsOf(shop)])).problems).toEqual([])
+})
+
+test('an Editor, a Viewer and a guest: what they see leads to pages that are there, nothing is refused, and the pages fit', async ({ browser, specsTeam }) => {
+  test.setTimeout(900_000)
+  const shop = await buildBigProject(browser, specsTeam, { members: [{ email: VIEWER, orgRole: 'viewer', role: 'viewer' }] })
+  const { team, project } = shop
+  await setNewScreens(team, true)
+  // the history of the project is not empty
+  await clientOf(team).call('specs.versions.create', { params: { orgId: team.orgId, documentId: shop.documents.requirements! }, body: { name: 'For the review' } })
+  const email = newAddress('guest')
+  const invited = await clientOf(team).call('specs.guests.invite', { params: { orgId: team.orgId, projectId: project.id }, body: { email, wholeProject: true, role: 'editor', endsOn: new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10) } })
+  if (invited.result !== 'invited') throw new Error('was a guest already')
+  const guest = await newGuest(browser, email)
+  await signInNew(guest.page, email, '/account')
+  await guest.page.goto(invited.acceptUrl)
+  signedInNow(guest)
+  await guest.page.locator('[data-guest-open]').click()
+  await expect(guest.page.locator('[data-guest-open]')).toHaveCount(0)
+
+  const found: Record<string, string[]> = {}
+  found.editor = (await walkAs(browser, shop, 'an Editor', shop.editor.page, SHORT, thingsOf(shop))).problems
+  found.viewer = (await walkAs(browser, shop, 'a Viewer', team.people[VIEWER]!.page, SHORT, ['', '/tools'])).problems
+  const ofGuest = await walkAs(browser, shop, 'a guest', guest.page, SHORT, [''])
+  found.guest = ofGuest.problems
+  expect(found).toEqual({ editor: [], viewer: [], guest: [] })
+  // the guest came to the work and may begin a change, and to nothing about the people, the settings and the rest of the tools
+  for (const path of ['/requirements', '/items', '/tests', '/knowledge', '/new']) expect([...ofGuest.seen]).toContain(path)
+  expect([...ofGuest.seen].filter((path) => /^\/(tools|settings|automations|skills|history|security|results|changes|releases)/.test(path))).toEqual([])
+  expect([...ofGuest.outside].filter((path) => path.startsWith('/o/'))).toEqual([])
+  // a page of Knowledge is there to be read
+  const page = await guest.page.context().newPage()
+  await openStill(page, `${specsPaths.project(team.orgSlug, project.key)}/knowledge/${shop.files[0]}`)
+  await expect(page.locator('[data-knowledge-file-page]')).toContainText('A saved basket is kept for 90 days.')
+  await expect(page.locator('[data-knowledge-file-page] [contenteditable="true"]')).toHaveCount(0)
+})

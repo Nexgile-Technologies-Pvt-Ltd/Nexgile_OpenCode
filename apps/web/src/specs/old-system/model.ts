@@ -11,6 +11,7 @@ import {
   type CodeSortKind,
   type OldSystem,
   type OldSystemAutoError,
+  type OldSystemNumbers,
   type OldSystemReason,
   type OldSystemState,
   type OldSystemStep,
@@ -18,7 +19,7 @@ import {
   type OldSystemStepOf,
   type RecoveryError,
 } from '@nexgile/platform-client'
-import { formatNumber, formatPercent, numberFormat } from '../../format'
+import { formatDate, formatNumber, formatPercent, numberFormat } from '../../format'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
 import { countsOf } from '../old-specs/differences-model'
@@ -79,7 +80,6 @@ const STATE_KEYS = {
   needs_you: 'specs.oldSystem.state.needsYou',
   done: 'specs.oldSystem.state.done',
   unavailable: 'specs.oldSystem.state.unavailable',
-  coming: 'specs.oldSystem.state.coming',
 } as const satisfies Record<OldSystemState, string>
 /** Who may only read is not the one that a step waits for. */
 export const stateKey = (state: OldSystemState, mayAct: boolean): string => (state === 'needs_you' && !mayAct ? 'specs.oldSystem.state.needsSomebody' : STATE_KEYS[state])
@@ -123,11 +123,18 @@ function numberOf(step: OldSystemStep): number {
   if (step.step === 'compare') return countsOf(step.numbers?.kinds ?? [], null).open
   return step.step === 'experts' ? (step.numbers?.toRead ?? 0) : 0
 }
-export function reasonWords(step: OldSystemStep): Words | null {
+/** The one person who can go on with this step, when that is somebody else: the documents of a run are created by whom it worked for. */
+export function whoseTurn(step: OldSystemStep, userId: string | undefined): NonNullable<OldSystemNumbers<'write'>['toReviewBy']> | null {
+  const by = step.step === 'write' && step.reason === 'documents_to_review' ? step.numbers?.toReviewBy : null
+  return by && by.id !== userId ? by : null
+}
+
+export function reasonWords(step: OldSystemStep, userId?: string): Words | null {
   if (step.state === 'unavailable') return { key: 'specs.oldSystem.reason.unavailable' }
   if (step.reason === null) return null
   const count = numberOf(step)
-  return { key: REASON_KEYS[step.reason], values: { count, number: formatNumber(count) } }
+  const name = whoseTurn(step, userId)?.name
+  return name ? { key: 'specs.oldSystem.reason.documentsToReviewBy', values: { count, number: formatNumber(count), name } } : { key: REASON_KEYS[step.reason], values: { count, number: formatNumber(count) } }
 }
 
 export interface Card {
@@ -139,7 +146,6 @@ export interface Card {
 export function cardOf(step: OldSystemStep, t: Translate): Card {
   const n = (count: number) => ({ count, number: formatNumber(count) })
   const notYet = (line: string): Card => ({ main: t('specs.oldSystem.card.notYet'), line: t(line) })
-  if (step.state === 'coming') return { main: t('specs.oldSystem.state.coming'), line: t('specs.oldSystem.card.publish') }
   if (step.state === 'unavailable' || step.numbers === null) return { main: '–', line: t('specs.oldSystem.card.unavailable') }
   switch (step.step) {
     case 'read': {
@@ -188,15 +194,21 @@ export function cardOf(step: OldSystemStep, t: Translate): Card {
       }
       return asked === 0 ? notYet('specs.oldSystem.card.expertsLater') : { main: formatNumber(confirmed), line: t('specs.oldSystem.card.confirmed', n(asked)) }
     }
-    case 'publish':
-      return notYet('specs.oldSystem.card.publish')
+    case 'publish': {
+      const { newest } = step.numbers
+      return newest ? { main: formatNumber(newest.rules), line: t('specs.oldSystem.card.published', { count: newest.rules, date: formatDate(newest.at) }) } : notYet('specs.oldSystem.card.publish')
+    }
   }
 }
 
 export const stepOf = <N extends OldSystemStepName>(system: Pick<OldSystem, 'steps'>, name: N): OldSystemStepOf<N> => system.steps.find((s) => s.step === name) as OldSystemStepOf<N>
 
-/** A step that nothing does yet is there for who builds it, and for nobody else. */
-export const shownSteps = (system: Pick<OldSystem, 'steps'>, isDevelopment: boolean): OldSystemStep[] => system.steps.filter((s) => s.state !== 'coming' || isDevelopment)
+/** There are rules, and nobody published them. */
+export const isToPublish = (system: Pick<OldSystem, 'steps'>): boolean => {
+  const { state, reason } = stepOf(system, 'publish')
+  return state === 'not_begun' && reason === null && hasRules(system)
+}
+export const hasRules = (system: Pick<OldSystem, 'steps'>): boolean => (stepOf(system, 'write').numbers?.rules ?? 0) > 0
 
 /** The step that the page opens with: the next one, else what waits for a person, what goes on, or the last one that is done. */
 export function stepInFocus({ steps, next }: Pick<OldSystem, 'steps' | 'next'>): OldSystemStepName {
@@ -206,13 +218,16 @@ export function stepInFocus({ steps, next }: Pick<OldSystem, 'steps' | 'next'>):
 }
 
 /** Where the whole of it stands, for the bar of the page. */
-export function standsAt(system: Pick<OldSystem, 'steps' | 'next'>, mayAct: boolean): { step: OldSystemStepName | null; state: string; tone: 'neutral' | 'accent' | 'good' | 'wait' } {
-  const known = system.steps.filter((s) => s.state !== 'coming')
+export function standsAt(system: Pick<OldSystem, 'steps' | 'next'>, mayAct: boolean, userId?: string): { step: OldSystemStepName | null; state: string; tone: 'neutral' | 'accent' | 'good' | 'wait' } {
+  // where nothing may be published, publishing is not what is missing
+  const known = system.steps.filter((s) => s.step !== 'publish' || s.reason !== 'switched_off')
   if (known.every((s) => s.state === 'done')) return { step: null, state: 'specs.oldSystem.state.allDone', tone: 'good' }
   const going = known.find((s) => s.state === 'going')
   const waits = known.find((s) => s.state === 'needs_you')
-  const step = waits ?? going ?? known.find((s) => s.step === stepInFocus(system))!
-  return { step: step.step, state: stateKey(step.state, mayAct), tone: step === waits ? 'wait' : step === going ? 'accent' : 'neutral' }
+  // with nothing to go on with: what nobody has begun, before the last one that is done
+  const left = system.next === null ? known.find((s) => s.state === 'not_begun' && s.reason === null) : undefined
+  const step = waits ?? going ?? left ?? known.find((s) => s.step === stepInFocus(system))!
+  return { step: step.step, state: stateKey(step.state, mayAct && !whoseTurn(step, userId)), tone: step === waits ? 'wait' : step === going ? 'accent' : 'neutral' }
 }
 
 // ---- the system ----

@@ -19,18 +19,19 @@
  *   WI-2's `work_item_changes` sets phases and cancels or merges items (`applyItemChanges`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTarget, type AgentChatTargetType, type SpecStarterTemplate } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTarget, type AgentChatTargetType, type KnowledgeTreeRef, type SpecStarterTemplate } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { agentChatDocumentSections, type AgentChatPastProposal } from '@nexgile/shared/specs/agent-chat-prompt'
 import { MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
+import { isNearlySameName } from '@nexgile/spec-model/new-change'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { designStartFor, projectDocNameOf } from '@nexgile/spec-model/project-docs'
 import { starterTitleOnly } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { ApiError } from '../../http/errors.ts'
-import { createNote, updateFile, type KnowledgeContext } from '../../knowledge/files.ts'
-import { updateFolder } from '../../knowledge/folders.ts'
+import { createNote, lockKnowledge, type KnowledgeContext } from '../../knowledge/files.ts'
+import { moveInTree } from '../../knowledge/tree/place.ts'
 import { knowledgeActionsAt } from '../../knowledge/authz.ts'
 import { isFolderShown } from '../../knowledge/readers/folders.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
@@ -47,6 +48,8 @@ import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../project
 import { getSpecBySlug } from '../reads.ts'
 import { createSpec, deleteSpec, getSpecRow, updateSpec, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { wordingKey } from '../rule-certainty.ts'
+import { createSummaryPage, SUMMARIES_FLAG } from '../summaries/service.ts'
+import type { StoredSource } from '../summaries/sources.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { createBlockSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { readBug } from '../../testing/bug-store.ts'
@@ -61,9 +64,9 @@ import { uuidArray } from '../work-items/rules.ts'
 import { planItems, projectPhases } from '../work-items/planning.ts'
 import { findItem, keyOf, readItem } from '../work-items/records.ts'
 import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
-import { openChange } from './new-change.ts'
+import { isAboutNewChange, openChange } from './new-change.ts'
 import { eachSpecOnce, inFolders } from './planned-specs.ts'
-import { readMessage } from './store.ts'
+import { readMessage, readMessages, type AgentChatMessageRow } from './store.ts'
 
 /** A proposal as a tool makes it: the answer gives it its id, and it is not applied yet. */
 export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extends AgentChatProposal ? Omit<P, 'id' | 'applied'> : never) : never
@@ -87,7 +90,10 @@ interface ProposalPlace {
  */
 export type ProposalCode = Omit<CheckedCode, 'checkedAt'> & { checkedAt: string | null }
 
-export type DocumentProposal = Extract<AgentChatProposal, { kind: 'document' }> & { sources?: ProposalSource[] }
+/** PGE-7: what Create keeps beside a one-page summary: what it rests on, as it was when the agent wrote it. */
+export type OnePageProposal = NonNullable<Extract<AgentChatProposal, { kind: 'document' }>['onePage']> & { rests: StoredSource[]; comparedAt: string }
+
+export type DocumentProposal = Omit<Extract<AgentChatProposal, { kind: 'document' }>, 'onePage'> & { sources?: ProposalSource[]; onePage?: OnePageProposal }
 export type NewDocumentProposal = Omit<DocumentProposal, 'id' | 'applied'>
 export type TestCasesProposal = Extract<AgentChatProposal, { kind: 'test_cases' }>
 export type TargetProposal = Extract<AgentChatProposal, { kind: 'rename' | 'move' | 'delete' }>
@@ -100,8 +106,21 @@ export const nextProposalNumber = (proposals: readonly Pick<AgentChatProposal, '
 const isSameDocument = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean =>
   a.kind === 'document' && b.kind === 'document' && a.documentType === b.documentType && a.documentType !== 'spec' && (a.name ?? a.title) === (b.name ?? b.title)
 
-/** HLP-2: an answer has one card for a new change: the one that comes later is the corrected one. */
-const isSameChange = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean => a.kind === 'document' && b.kind === 'document' && a.change !== undefined && b.change !== undefined
+/**
+ * HLP-2: the answer to a new change has one card for it: the one that comes later is the corrected one. Any other answer may
+ * propose several pages, such as one for each part of the files that a person brought: there only one of nearly the same name, or
+ * of the same page that is there, takes the place of the earlier one.
+ */
+const isSameChange = (a: NewAgentChatProposal, b: NewAgentChatProposal, oneCard: boolean): boolean =>
+  a.kind === 'document' && b.kind === 'document' && a.change !== undefined && b.change !== undefined &&
+  (oneCard || (a.change.existing || b.change.existing ? a.change.existing?.specId === b.change.existing?.specId : isNearlySameName(a.title, b.title)))
+
+/** Whether a streaming answer is the one to a new change, or to what the agent asked about it. */
+async function isAnswerToNewChange(tx: OrgTx, answer: Pick<AgentChatMessageRow, 'id' | 'chatId'>): Promise<boolean> {
+  const messages = await readMessages(tx, answer.chatId)
+  const question = messages.slice(0, messages.findIndex((m) => m.id === answer.id)).findLast((m) => m.role === 'person')
+  return question !== undefined && isAboutNewChange(messages, question)
+}
 
 /** DOC-7: an answer proposes one structure: one it proposes again is the corrected one. */
 const isSameStructure = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean => a.kind === 'structure' && b.kind === 'structure'
@@ -117,7 +136,8 @@ export async function addTurnProposal(tx: OrgTx, messageId: string, proposal: Ne
   const message = await readMessage(tx, messageId, { lock: true })
   if (!message || message.role !== 'agent' || message.status !== 'streaming') throw new ApiError('forbidden', 'This answer has ended; nothing more can be proposed from it.')
   const max = AGENT_CHAT_LIMITS.proposalsPerMessage
-  const kept = message.proposals.filter((p) => !isSameDocument(p, proposal) && !isSameChange(p, proposal) && !isSameStructure(p, proposal))
+  const oneCard = proposal.kind === 'document' && proposal.change !== undefined && message.proposals.length > 0 && (await isAnswerToNewChange(tx, message))
+  const kept = message.proposals.filter((p) => !isSameDocument(p, proposal) && !isSameChange(p, proposal, oneCard) && !isSameStructure(p, proposal))
   if (kept.length >= max) {
     throw new ApiError('limit_reached', `An answer carries at most ${max} proposals: say what else you would change in the answer instead.`, { details: { limit: 'proposals_per_message', max } })
   }
@@ -240,6 +260,9 @@ export async function findProposalTarget(tx: OrgTx, projectId: string, userId: s
   }
 }
 
+/** KNW-2: how the tree of the project's knowledge names it. */
+export const knowledgeRef = ({ type, id }: Pick<AgentChatTarget, 'type' | 'id'>): KnowledgeTreeRef => (type === 'knowledge_folder' ? { folderId: id } : { fileId: id })
+
 /** KB-2: a knowledge file or folder, which a proposal only moves (with `knowledge.manage`, not a Specs right). */
 export const isKnowledgeTarget = (target: Pick<AgentChatTarget, 'type'>): target is AgentChatTarget & { type: 'knowledge_file' | 'knowledge_folder' } =>
   target.type === 'knowledge_file' || target.type === 'knowledge_folder'
@@ -334,6 +357,8 @@ export interface ProposalServices {
   comments?: CommentsEnv
   /** DOC-7: the kill switch `specs.folders`. */
   foldersEnabled?: (ctx: { orgId: string; userId: string }) => boolean
+  /** PGE-7: the kill switch `specs.one_page_summaries`. */
+  summariesEnabled?: (ctx: { orgId: string; userId: string }) => boolean
   /** HLP-2: a template that is not the usual one can be turned off for an organisation. */
   templateOn?: (ctx: { orgId: string; userId: string }, template: SpecStarterTemplate) => boolean
   knowledge?: {
@@ -403,8 +428,16 @@ export async function createProposedDocument(
   }
   if (proposal.documentType === 'note') throw new Error('a note is made by createProposedNote')
   await s.checkSpecs(tx, person, 'spec.create', { projectId })
+  if (proposal.onePage) {
+    const who = { orgId: tx.orgId, userId: person.userId }
+    if (!s.summariesEnabled?.(who)) throw new ApiError('feature_disabled', 'One-page summaries are turned off for now.', { details: { flag: SUMMARIES_FLAG } })
+    const { of: about, rests, comparedAt } = proposal.onePage
+    const page = await createSummaryPage(tx, s.specs, { folders: s.foldersEnabled?.(who) ?? false }, person, projectId, { title: proposal.title, markdown: proposal.markdown, about, sources: rests, comparedAt: new Date(comparedAt) })
+    return { type: 'product', id: page.id, specId: null, specSlug: null, name: page.name }
+  }
   const name = proposal.name ?? ''
-  const scope = proposal.scope ?? 'overview'
+  const featureId = proposal.documentType === 'system_design' ? await featureOfProposedDesign(tx, projectId, proposal) : null
+  const scope = featureId ? 'feature' : (proposal.scope ?? 'overview')
   const hasSections = agentChatDocumentSections(proposal.markdown).length > 0
   const doc = await createProjectDoc(
     tx,
@@ -412,7 +445,7 @@ export async function createProposedDocument(
     person,
     projectId,
     proposal.documentType === 'system_design'
-      ? { kind: 'system_design', name, title: proposal.title, scope, ...(hasSections ? { compose: (start: string) => designStartFor(scope, start, proposal.markdown) } : {}) }
+      ? { kind: 'system_design', name, title: proposal.title, scope, ...(featureId ? { featureId } : {}), ...(hasSections ? { compose: (start: string) => designStartFor(scope, start, proposal.markdown) } : {}) }
       : // GRN-1.2: a feature document gets its sections from the proposal's suggestions, not twice; so does a design
         proposal.documentType === 'feature'
         ? { kind: 'feature', name, title: proposal.title, titleOnly: true }
@@ -430,6 +463,9 @@ export async function createProposedDocument(
     // still at the top: an answer's proposals are in the order its tool calls ended, so Create may come child first
     const early = answer.filter((p) => p.kind === 'document' && p.id !== proposal.id && p.documentType === 'feature' && p.parent === name && p.applied?.created?.type === 'feature')
     await placeEarlyChildren(tx, s, person, projectId, early.map((p) => p.applied!.created!.id), doc.id)
+    // MAP-4: and the answer's design of it, created before it, becomes its design
+    const design = answer.find((p) => p.kind === 'document' && p.applied?.created?.type === 'system_design' && isDesignOf(p, { name, title: proposal.title }))
+    if (design) await becomesDesignOf(tx, s, person, design.applied!.created!.id, doc.id)
     // and the answer's spec of the same name, created before it, changes it
     const sameTitle = (title: string) => title.trim().toLowerCase() === proposal.title.trim().toLowerCase() || projectDocNameOf(title) === name
     for (const p of answer) {
@@ -441,6 +477,35 @@ export async function createProposedDocument(
   }
   if (proposal.folder) await inFolder(tx, s, person, projectId, proposal.folder, { kind: 'document', id: doc.id })
   return { type: proposal.documentType, id: doc.id, specId: null, specSlug: null, name: doc.name }
+}
+
+type ProposedDesign = Pick<DocumentProposal, 'documentType' | 'scope' | 'name' | 'title'>
+
+/**
+ * Whether a proposed design is the one of this feature. Reverse engineering (its skill, step 7) writes one design for each feature of its
+ * tree, which it calls `<name>-design` and "<title> design", of the scope Module: that is how the feature works inside (MAP-4).
+ */
+const isDesignOf = (design: ProposedDesign, feature: { name: string; title: string }): boolean =>
+  design.documentType === 'system_design' && design.scope === 'module' && (design.name === `${feature.name}-design` || design.title.trim().toLowerCase() === `${feature.title.trim()} design`.toLowerCase())
+
+/** The feature of the project that a proposed design is about, while that has no design yet; the one with its name goes first. */
+async function featureOfProposedDesign(tx: OrgTx, projectId: string, design: ProposedDesign): Promise<string | null> {
+  if (design.scope !== 'module') return null
+  const [feature] = await tx.named('specs.agent_chat.design_feature')<{ id: string }>`
+    select f.id from spec_documents f
+    where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.spec_id is null and f.kind = 'feature' and f.deleted_at is null and f.retired_at is null
+      and (f.name || '-design' = ${design.name ?? ''} or lower(trim(f.title)) || ' design' = lower(${design.title.trim()}))
+      and not exists (select 1 from spec_documents d where d.org_id = f.org_id and d.design_feature_id = f.id and d.deleted_at is null)
+    order by f.name || '-design' = ${design.name ?? ''} desc, f.created_at, f.id
+    limit 1`
+  return feature?.id ?? null
+}
+
+/** A design that was created before its feature becomes the design of it; one that is gone, or that a person made something else of, stays as it is. */
+async function becomesDesignOf(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, designId: string, featureId: string): Promise<void> {
+  const [design] = await tx.named('specs.agent_chat.early_design')<{ id: string }>`
+    select id from spec_documents where org_id = ${tx.orgId} and id = ${designId} and kind = 'system_design' and design_scope = 'module' and deleted_at is null and retired_at is null`
+  if (design) await updateProjectDoc(tx, s.specs, person, designId, { scope: 'feature', featureId })
 }
 
 /** DOC-7: into the folder the card names. While the folders are turned off the document is made all the same and stands in none. */
@@ -610,7 +675,7 @@ export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: 
  * KB-2: a knowledge file or folder of the project into a knowledge folder of the project (or out of every folder), as
  * the person with `knowledge.manage` there, through the routes' own services (the lock, the checks and the activity
  * event). 403 while `specs.knowledge_folders` is off; 404 when the file, the folder or where it goes is gone; 409
- * `tree_invalid` for a folder that would go into itself or past five levels.
+ * `tree_invalid` for one that would go into itself or past five levels, `conflict` (`connected`) for what a connected source keeps.
  */
 async function applyKnowledgeMove(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor & SpecsActor, projectId: string, proposal: TargetProposal): Promise<void> {
   const named = proposal.target
@@ -624,10 +689,10 @@ async function applyKnowledgeMove(tx: OrgTx, s: ProposalServices, person: SpecsC
   if (!(await mayManageKnowledge(tx, person.userId, projectId))) throw new ApiError('forbidden', 'Your role does not allow moving knowledge files in this project.')
   const target = await findProposalTarget(tx, projectId, person.userId, { type: named.type, id: named.id })
   if (!target) throw new ApiError('not_found', 'The knowledge file or folder this proposal names is gone.')
-  const folderId = proposal.to?.id ?? null
   const actor = { userId: person.userId, ...(person.meta ? { meta: person.meta } : {}) }
-  if (target.type === 'knowledge_file') await updateFile(tx, s.knowledge.context, actor, target.id, { folderId })
-  else await updateFolder(tx, s.knowledge.context, actor, target.id, { parentId: folderId })
+  await lockKnowledge(tx)
+  // KNW-2: a page goes with everything below it
+  await moveInTree(tx, s.knowledge.context, actor, projectId, { item: knowledgeRef(target), under: proposal.to ? { folderId: proposal.to.id } : null })
 }
 
 /**

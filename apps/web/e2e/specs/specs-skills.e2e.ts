@@ -44,11 +44,12 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
+import { expectFile } from './support/facts.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { canAdd, doWithSkill, openAdd, openSkillOf, saysRules, skillDeeds, skillRow } from './support/skills-page.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { openPanel } from './support/side-panel.ts'
+import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -112,7 +113,7 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   await dialog.locator('[data-create-skill]').dblclick()
   await expect(editor).toHaveURL(/\/specs\/SK\/skills\/write-api-errors$/)
   await expect(editor.locator('[data-project-doc="write-api-errors"]')).toHaveAttribute('data-project-doc-kind', 'skill')
-  await expect(editor.locator('[data-project-doc="write-api-errors"]')).toContainText('.nexgile/skills/write-api-errors/SKILL.md')
+  await expectFile(editor, 'write-api-errors', '.nexgile/skills/write-api-errors/SKILL.md')
   await expectOpenTab(editor, 'skills')
   await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   const listed = await skills(team, project.id)
@@ -142,7 +143,7 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   await openPanel(editor, 'skill')
   await expect(skillField(editor, 'description')).toHaveValue('Use when an endpoint answers 4xx or 5xx.')
   await expect(skillField(editor, 'category')).toHaveValue('tests')
-  await expectNoSeriousViolations(owner, { include: '[data-side-panel]' })
+  await expectNoSeriousViolations(owner, { include: SIDE_PANEL })
   // an empty description is said in the panel
   await skillField(owner, 'description').fill('')
   await skillField(owner, 'description').press('Tab')
@@ -166,7 +167,7 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   await openPanel(owner, 'suggestions')
   await expect(owner.locator('[data-suggestions-pending] > li')).toHaveCount(1, { timeout: 15_000 })
   await openPanel(owner, 'comments')
-  await expect(owner.locator('[data-side-panel]')).toContainText('Should this cover 429?', { timeout: 15_000 })
+  await expect(owner.locator(SIDE_PANEL)).toContainText('Should this cover 429?', { timeout: 15_000 })
 })
 
 test('upload: three .md files make three skills; a .pdf and a file over 256 KB are refused; a taken name is said and sent again alone', async ({ page, browser, specsTeam, consoleGuard }) => {
@@ -435,7 +436,7 @@ test('SSK-3.1 built-in skills as shipped: copies at the shipped version, nothing
   // before Tests, Tests last), then title
   const shipped = new Map(BUILTIN_SKILLS.map((s) => [s.source, s.version]))
   expect(copies.map((s) => [s.source, s.sourceVersion, s.newerVersion])).toEqual(copies.map((s) => [s.source, shipped.get(s.source ?? ''), null]))
-  expect(copies.map((s) => s.source)).toEqual(['builtin/get-started', 'builtin/import-from-jira', 'builtin/plan', 'builtin/prototype-to-product', 'builtin/reverse-engineering', 'builtin/agent-operating-guide', 'builtin/compare-old-specs', 'builtin/compare-releases', 'builtin/decision-log', 'builtin/design-system', 'builtin/find-contradictions', 'builtin/find-oddities', 'builtin/meeting-notes', 'builtin/product-research', 'builtin/release-notes', 'builtin/requirements-done', 'builtin/bring-copies-together', 'builtin/clickable-design', 'builtin/demand-list', 'builtin/describe-ai-behavior', 'builtin/link-to-goals', 'builtin/missing-topics', 'builtin/organise-features', 'builtin/parity', 'builtin/quality-targets', 'builtin/questions-for-roles', 'builtin/quick-requirements-qa', 'writing-rules/requirements', 'builtin/review-requirements', 'builtin/wireframe-requirement', 'builtin/check-design-references', 'builtin/data-migration-mapping', 'writing-rules/design', 'builtin/detect-code-drift', 'builtin/fix-design-from-drift', 'builtin/link-design-to-code', 'builtin/quick-design-qa', 'builtin/requirements-and-design-in-step', 'builtin/review-design', 'builtin/duplicate-check', 'builtin/extract-work-items', 'builtin/phase-planning', 'builtin/review-current-phase', 'builtin/what-is-left-to-build', 'writing-rules/work-items', 'builtin/groom-themes', 'builtin/theme-business-case', 'builtin/theme-work-item', 'builtin/triage-feedback', 'builtin/draft-test-cases', 'builtin/run-tests'])
+  expect(copies.map((s) => s.source)).toEqual(['builtin/get-started', 'builtin/import-from-jira', 'builtin/executive-summary', 'builtin/plan', 'builtin/prototype-to-product', 'builtin/reverse-engineering', 'builtin/agent-operating-guide', 'builtin/compare-old-specs', 'builtin/compare-releases', 'builtin/decision-log', 'builtin/design-system', 'builtin/find-contradictions', 'builtin/find-oddities', 'builtin/meeting-notes', 'builtin/product-research', 'builtin/release-notes', 'builtin/requirements-done', 'builtin/bring-copies-together', 'builtin/clickable-design', 'builtin/demand-list', 'builtin/describe-ai-behavior', 'builtin/link-to-goals', 'builtin/missing-topics', 'builtin/organise-features', 'builtin/parity', 'builtin/quality-targets', 'builtin/questions-for-roles', 'builtin/quick-requirements-qa', 'writing-rules/requirements', 'builtin/review-requirements', 'builtin/wireframe-requirement', 'builtin/check-design-references', 'builtin/data-migration-mapping', 'writing-rules/design', 'builtin/detect-code-drift', 'builtin/fix-design-from-drift', 'builtin/link-design-to-code', 'builtin/quick-design-qa', 'builtin/requirements-and-design-in-step', 'builtin/review-design', 'builtin/duplicate-check', 'builtin/extract-work-items', 'builtin/phase-planning', 'builtin/review-current-phase', 'builtin/what-is-left-to-build', 'writing-rules/work-items', 'builtin/groom-themes', 'builtin/theme-business-case', 'builtin/theme-work-item', 'builtin/triage-feedback', 'builtin/draft-test-cases', 'builtin/run-tests'])
   const params = { orgId: team.orgId, projectId: project.id }
   const owner = clientOf(team)
   expect((await owner.call('specs.skills.builtinList', { params })).items).toEqual([])
@@ -546,6 +547,7 @@ test('SSK-2.2 skill rules: the Skill tab says what a skill is tied to; an Editor
   expect(copies.map((s) => [s.name, s.rules, s.issues])).toEqual([
     ['get-started', [], []],
     ['import-from-jira', [], []],
+    ['executive-summary', [], []],
     ['plan', [], []],
     ['prototype-to-product', [], []],
     ['reverse-engineering', [], []],

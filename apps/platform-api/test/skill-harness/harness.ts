@@ -156,6 +156,7 @@ import { variantNamed } from '../../src/mcp/tools/variants.ts'
 import { copyDifferences, copyGroup, type SuggestedDifferences } from '../../src/specs/variants/copies.ts'
 import { drawnText } from '../../src/specs/drawings/store.ts'
 import { drawnPage, DRAWINGS_FORBIDDEN, DRAWINGS_OFF, missingIn } from '../../src/mcp/tools/drawings.ts'
+import { summaryProblems } from '../../src/mcp/tools/propose-summary.ts'
 import { goalLinksAnswer, GOALS_FORBIDDEN, NO_GOALS } from '../../src/mcp/tools/goal-links.ts'
 import type { ProposedResult } from '../../src/specs/goals/agent.ts'
 import { projectGoals } from '@nexgile/spec-model/goals'
@@ -214,6 +215,7 @@ import { agentTransition } from '../../src/specs/parity/transition/agent.ts'
 import { countsIn, type AgentRule } from '../../src/specs/places/agent.ts'
 import { reportDifference, type NamedDifference, type SkillDifference } from './differences.ts'
 import type { ParityShop } from './parity-shop.ts'
+import { fixtureFacts, fixtureSummary, type SummarisedProject } from './one-page-summary.ts'
 import { checkUpgrade, type SkillPlatformUpgrade } from './platform-upgrade.ts'
 import { compareTexts, releaseCode, type FixtureRelease } from './releases.ts'
 import { qualitySection } from '@nexgile/spec-editor/quality-section'
@@ -269,6 +271,8 @@ export interface SkillChatSwitches {
   wireframes?: boolean
   /** KNW-5: `specs.drawings`, `propose_drawing` and `read_drawing`, which answer `feature_disabled`. */
   drawings?: boolean
+  /** PGE-7: `specs.one_page_summaries`, `propose_summary` (absent: on). */
+  summaries?: boolean
   /** DSI-1: `specs.contracts`, `propose_contract`. */
   contracts?: boolean
   /** DSI-4: `specs.terms`, `list_terms`, `propose_terms` and the terms in the prompt. */
@@ -750,7 +754,7 @@ export interface SkillToolCall {
 export interface SkillProposal {
   /** `p1`, `p2`, … in the answer. */
   id: string
-  tool: 'propose_document' | 'propose_work_items' | 'propose_rename' | 'propose_move' | 'propose_delete' | 'propose_test_cases' | 'propose_work_item_changes' | 'propose_contract' | FeedbackWriteTool
+  tool: 'propose_document' | 'propose_summary' | 'propose_work_items' | 'propose_rename' | 'propose_move' | 'propose_delete' | 'propose_test_cases' | 'propose_work_item_changes' | 'propose_contract' | FeedbackWriteTool
   input: Record<string, unknown>
   turn: number
 }
@@ -1009,8 +1013,8 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
               }
             : {}
       // FB-3: a feedback write is a `feedback` proposal, whichever tool made it
-      const kind = p.tool === 'propose_document' ? 'document' : FEEDBACK_WRITE_TOOLS.includes(p.tool as FeedbackWriteTool) ? 'feedback' : p.tool.replace(/^propose_/, '')
-      return { kind, documentType: p.tool === 'propose_document' ? text('type') : null, title: text('title'), markdown: text('markdown'), items, summary: text('summary') ?? '', ...described }
+      const kind = p.tool === 'propose_document' || p.tool === 'propose_summary' ? 'document' : FEEDBACK_WRITE_TOOLS.includes(p.tool as FeedbackWriteTool) ? 'feedback' : p.tool.replace(/^propose_/, '')
+      return { kind, documentType: p.tool === 'propose_document' ? text('type') : p.tool === 'propose_summary' ? 'product' : null, title: text('title'), markdown: text('markdown'), items, summary: text('summary') ?? '', ...described }
     }),
   }))
 }
@@ -1317,6 +1321,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         ...(switches.tools && store.programme ? { programmeAvailable: true } : {}),
         // KNW-5 (turns.ts)
         ...(switches.tools && switches.drawings !== false ? { drawingsAvailable: true } : {}),
+        // PGE-7 (turns.ts)
+        ...(switches.tools && switches.summaries !== false ? { summariesAvailable: true } : {}),
         // RPO-10: the releases whose code can be opened (turns.ts)
         ...(switches.codeReleases !== false && fixture.releases?.length ? { codeReleases: fixture.releases.map((r) => ({ name: r.name, repositories: [releaseCode(r).fullName] })) } : {}),
       },
@@ -2200,6 +2206,17 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         turn.comments.push({ id, documentId: doc.id, input, turn: turn.index, quote: passage?.text ?? null, kind, body })
         store.threads.push({ id, documentId: doc.id, quote: passage?.text ?? null, body, status: 'open', kind, notAProblem: null })
         return { thread: { id, url: `https://app.test/threads/${id}` } }
+      }
+      case 'propose_summary': {
+        // PGE-7 (mcp/tools/propose-summary.ts): of the whole product; the facts, or the statements held against the fixture's files
+        if (str('folder') !== undefined || str('spec') !== undefined) return NOT_SIMULATED
+        if (str('summary') !== undefined) throw new Refusal('not_found', `summary: ${str('summary')} is no one-page summary of this project. Leave it out to make one.`)
+        if (!may('spec.create')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create specs or project documents, so you cannot propose it. Tell them so in your answer.")
+        const sums: SummarisedProject = { name: fixture.name, key: fixture.key, base: `/o/${fixture.org.slug}/specs/${fixture.key}`, language: fixture.language, docs: docs(), notes: allNotes(), phases: fixture.phases, points: store.points }
+        if (!input.statements) return { facts: fixtureFacts(sums), words: null, proposal: null, suggestions: [], undecided: [] }
+        const made = fixtureSummary(sums, input.statements as Parameters<typeof fixtureSummary>[1])
+        if (made.problems.length > 0) throw new Refusal('invalid_input', summaryProblems(made.problems))
+        return { facts: null, words: made.words, ...(propose(turn, 'propose_summary', { ...input, title: made.title, markdown: made.markdown }, 'document') as object), suggestions: [], undecided: made.undecided }
       }
       case 'propose_document': {
         const sections = agentChatDocumentSections(str('markdown')!)
@@ -3869,6 +3886,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.differences !== false || t !== 'report_difference') &&
       (switches.wireframes !== false || t !== 'propose_wireframe') &&
       (switches.drawings !== false || t !== 'propose_drawing') &&
+      (switches.summaries !== false || t !== 'propose_summary') &&
       (switches.contracts !== false || t !== 'propose_contract') &&
       (switches.terms !== false || (t !== 'list_terms' && t !== 'propose_terms')) &&
       (switches.quality !== false || (t !== 'list_quality_questions' && t !== 'suggest_quality_targets')) &&

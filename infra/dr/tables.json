@@ -212,6 +212,9 @@
   "document_restricted_sources": {
     "optional": true
   },
+  "document_summaries": {
+    "optional": true
+  },
   "drift_checks": {
     "optional": true
   },
@@ -530,6 +533,15 @@
     "optional": true
   },
   "knowledge_threads": {
+    "optional": true
+  },
+  "knowledge_meetings": {
+    "optional": true
+  },
+  "meeting_choices": {
+    "optional": true
+  },
+  "meeting_arrivals": {
     "optional": true
   },
   "knowledge_version_texts": {
@@ -953,6 +965,12 @@
   "rule_samples": {
     "optional": true
   },
+  "old_system_publications": {
+    "optional": true
+  },
+  "old_system_publication_files": {
+    "optional": true
+  },
   "word_changes": {
     "optional": true
   },
@@ -1274,9 +1292,6 @@
   "spec_suggestions": {
     "optional": true
   },
-  "spec_summaries": {
-    "optional": true
-  },
   "spec_sync_states": {
     "optional": true
   },
@@ -1318,6 +1333,9 @@
     "optional": true
   },
   "studio_files": {
+    "optional": true
+  },
+  "studio_case_tests": {
     "optional": true
   },
   "studio_chat_documents": {
@@ -1395,6 +1413,12 @@
   "studio_runtime_numbers": {
     "optional": true
   },
+  "studio_round_talks": {
+    "optional": true
+  },
+  "studio_rounds": {
+    "optional": true
+  },
   "studio_runtime_orders": {
     "optional": true
   },
@@ -1413,10 +1437,19 @@
   "studio_test_cases": {
     "optional": true
   },
+  "studio_test_numbers": {
+    "optional": true
+  },
   "studio_test_reports": {
     "optional": true
   },
   "studio_test_sets": {
+    "optional": true
+  },
+  "studio_text_files": {
+    "optional": true
+  },
+  "studio_text_shares": {
     "optional": true
   },
   "studio_text_uses": {
@@ -1429,6 +1462,9 @@
     "optional": true
   },
   "studio_tries": {
+    "optional": true
+  },
+  "studio_try_pins": {
     "optional": true
   },
   "studio_try_said": {
@@ -1579,6 +1615,9 @@
   "user_sessions": {
     "optional": true
   },
+  "user_tours": {
+    "optional": true
+  },
   "users": {
     "optional": false
   },
@@ -1726,6 +1765,12 @@
   "studio_judges": {
     "optional": true
   },
+  "studio_class_cases": {
+    "optional": true
+  },
+  "studio_class_measurements": {
+    "optional": true
+  },
   "studio_judge_versions": {
     "optional": true
   },
@@ -1733,6 +1778,12 @@
     "optional": true
   },
   "studio_judge_measurements": {
+    "optional": true
+  },
+  "studio_content_rules": {
+    "optional": true
+  },
+  "studio_rule_examples": {
     "optional": true
   }
 }

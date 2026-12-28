@@ -7,11 +7,14 @@
  * repository), the link starts with `/`, which the service and GitHub read from the repository root.
  */
 import { buildDesignTemplate } from '@nexgile/spec-model/flows'
+import { relativeLink } from '@nexgile/spec-model/relative-link'
 import { isSafeHref, kindIsSource } from '@nexgile/spec-editor'
 import type { DesignScopeName, DocumentLink, DocumentLinkCounts, DocumentLinkKind, DocumentLinkList, DocumentRelease } from '@nexgile/platform-client'
 import type { DesignBlockErrorCode, DesignBlockKind, PartKind } from '@nexgile/spec-model/design-blocks'
 import { hostNameKey } from '../../shell/git-host-name'
 import type { SpecDocumentContext } from '../editor/registries'
+
+export { relativeLink }
 
 /** An API contract (DSI-1) is source text: it holds no Markdown links to list or to insert (others can link to it). */
 export const holdsLinks = (ctx: Pick<SpecDocumentContext, 'kind'>): boolean => !kindIsSource(ctx.kind)
@@ -95,30 +98,6 @@ export function componentPlaceRows(block: { title?: string; part?: PartKind; par
 export const LINK_KIND_KEYS: Record<Exclude<DocumentLinkKind, 'code'>, string> = {
   document: 'specs.designDocs.kind.document',
   external: 'specs.designDocs.kind.external',
-}
-
-/** The characters a Markdown link's address cannot hold as they are; the service decodes them (`decodeURIComponent`). */
-const UNSAFE_IN_ADDRESS = /[%\s()<>#?[\]\\]/g
-
-/** `encodeURIComponent` leaves `(` and `)` as they are, and a `)` would end the Markdown address: every one is encoded. */
-function encodeSegment(segment: string): string {
-  return segment.replace(UNSAFE_IN_ADDRESS, c => (c.charCodeAt(0) < 0x80 ? `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}` : encodeURIComponent(c)))
-}
-
-/**
- * The address of `target` (a repository path, file or folder) written in the file `from`: `../../src/a.ts` from
- * `.nexgile/steering/design-x.md`; `/src/a.ts` without a file.
- */
-export function relativeLink(from: string | null, target: string): string {
-  const to = target.split('/').filter(Boolean)
-  if (!from) return `/${to.map(encodeSegment).join('/')}`
-  const dir = from.split('/').filter(Boolean).slice(0, -1)
-  let common = 0
-  while (common < dir.length && common < to.length && dir[common] === to[common]) common++
-  const up = dir.length - common
-  const rest = to.slice(common).map(encodeSegment)
-  const parts = [...Array<string>(up).fill('..'), ...rest]
-  return parts.length ? parts.join('/') : '.'
 }
 
 /** The text a picked path is inserted with: its file or folder name. */

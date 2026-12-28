@@ -141,6 +141,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', actorName: 'A development owner' }
     case 'specs.meeting.asked':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', fileId: crypto.randomUUID(), count: 3, actorName: 'A development owner' }
+    case 'specs.meeting.waits':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', kind: 'asked', on: at(-3_600_000) }
+    case 'specs.meeting.sign_in':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', system: 'teams_meetings', on: at(0) }
     case 'specs.source.changed':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 3 }
     case 'specs.parity.asked':
@@ -227,6 +231,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.standards.exception_decided':
       return { exceptionId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', ruleNumber: '3', until: '2027-03-31', decision: 'approved' }
     // a spec project the person may read is needed for them to get this: pass its id with --data '{"projectId":"…"}'
+    case 'specs.old_system_files.ready':
+    case 'specs.old_system_files.failed':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', systemId: crypto.randomUUID(), publicationId: crypto.randomUUID(), number: 2 }
+    // a spec project the person may read is needed for them to get this: pass its id with --data '{"projectId":"…"}'
     case 'specs.document_file.ready':
     case 'specs.document_file.failed':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', fileId: crypto.randomUUID() }
@@ -282,6 +290,9 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'studio.release.waits':
     case 'studio.release.decided':
       return { projectId: crypto.randomUUID(), releaseId: crypto.randomUUID(), name: 'Refunds', version: '1.4.0', actorName: 'A development owner', ...(type === 'studio.release.decided' ? { what: 'approved' } : {}) }
+    case 'studio.rules.waits':
+    case 'studio.rules.decided':
+      return { number: 9, actorName: 'A development owner', ...(type === 'studio.rules.decided' ? { what: 'signed' } : {}) }
     case 'studio.agents.nobody':
       return { personName: 'Kim Example', count: 4 }
     case 'studio.unit.no_administrator':

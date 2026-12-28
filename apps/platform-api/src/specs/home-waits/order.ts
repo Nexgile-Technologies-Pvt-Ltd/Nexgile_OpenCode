@@ -24,10 +24,14 @@ export const WAIT_TABLE: Readonly<Record<ProjectWaitKind, Said>> = {
   expert_question: { weight: 'stops_others', action: 'answer' },
   restricted_text: { weight: 'stops_others', action: 'decide' },
   contract_clause: { weight: 'stops_others', action: 'read' },
+  open_point: { weight: 'stops_others', action: 'decide' },
   difference: { weight: 'differs', action: 'decide' },
   meeting: { weight: 'proposed', action: 'review' },
+  chat_question: { weight: 'unfinished', action: 'answer' },
   page_alert: { weight: 'unfinished', action: 'read' },
+  old_system: { weight: 'unfinished', action: 'go_on' },
   suggestion: { weight: 'proposed', action: 'review' },
+  proposed_point: { weight: 'proposed', action: 'review' },
   status_proposal: { weight: 'proposed', action: 'review' },
   skill_proposal: { weight: 'proposed', action: 'read' },
 }
@@ -42,6 +46,8 @@ export interface Special {
   isBetweenDocuments?: boolean
   /** Nothing to answer is left, only what was made of the answers. */
   isOnlyToRead?: boolean
+  /** The person says what they know, and somebody else decides. */
+  isToAnswer?: boolean
   /** Somebody who may not do it themselves asked for it. */
   isAsked?: boolean
 }
@@ -50,19 +56,24 @@ export function weighed(kind: ProjectWaitKind, is: Special = {}): Said {
   const { weight, action } = WAIT_TABLE[kind]
   return {
     weight: is.isUrgent ? 'urgent' : is.isAsked ? 'stops_others' : is.isFlag ? 'differs' : weight,
-    action: is.isFlag || is.isBetweenDocuments ? 'settle' : is.isOnlyToRead ? 'read' : action,
+    action: is.isFlag || is.isBetweenDocuments ? 'settle' : is.isOnlyToRead ? 'read' : is.isToAnswer ? 'answer' : action,
   }
 }
 
-const ALERT_ACTIONS: Readonly<Record<HomePageAlert, ProjectWaitAction>> = { untested: 'draft_tests', source_changed: 'read', design_behind: 'read', ready: 'ask_approval' }
+const ALERT_ACTIONS: Readonly<Record<HomePageAlert, ProjectWaitAction>> = { untested: 'draft_tests', source_changed: 'read', summary_behind: 'read', design_behind: 'read', ready: 'ask_approval' }
 export const weighedAlert = (alert: HomePageAlert): Said => ({ ...weighed('page_alert'), action: ALERT_ACTIONS[alert] })
 
 /** What the order needs of an entry. */
-export type Placed = Pick<ProjectWait, 'weight' | 'since' | 'id'> & Partial<Pick<Extract<ProjectWait, { kind: 'difference' }>, 'sides'> & Pick<Extract<ProjectWait, { kind: 'page_alert' }>, 'alert'>>
+export type Placed = Pick<ProjectWait, 'weight' | 'since' | 'id'> &
+  Partial<Pick<Extract<ProjectWait, { kind: 'difference' }>, 'sides'> & Pick<Extract<ProjectWait, { kind: 'page_alert' }>, 'alert'> & Pick<Extract<ProjectWait, { kind: 'chat_question' }>, 'chatId'>>
 
-/** Its place among those of the same weight: a difference with the code, one between two pages, a flag; and the alerts of a page in their order. */
+/**
+ * Its place among those of the same weight: a difference with the code, one between two pages, a flag; a question of the agent, the
+ * alerts of a page in their order, an old system.
+ */
 function rankOf(wait: Placed): number {
-  if (wait.alert !== undefined) return HOME_PAGE_ALERTS.indexOf(wait.alert)
+  if (wait.alert !== undefined) return HOME_PAGE_ALERTS.indexOf(wait.alert) + 1
+  if (wait.weight === 'unfinished') return wait.chatId === undefined ? HOME_PAGE_ALERTS.length + 1 : 0
   if (wait.weight !== 'differs') return 0
   return wait.sides === undefined ? 2 : wait.sides.some((s) => s.kind === 'code') ? 0 : 1
 }

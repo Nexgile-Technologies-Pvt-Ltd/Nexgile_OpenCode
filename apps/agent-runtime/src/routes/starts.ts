@@ -1,11 +1,12 @@
 /** Starting a run (RTM-7): by a person, by a program with an access key, and by an event of another system. docs/agents/starts.md is the page. */
 import { APPS } from '@nexgile/agent-connectors/all'
 import { startIn } from '@nexgile/agent-connectors/calls'
+import { openApp } from '@nexgile/agent-runtime/connectors/app'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type FileBeside, type FileRefused, MOST_AS_BASE64, MOST_OF_A_FILE, MOST_WITH_A_START, USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { CALLED_FOR } from '@nexgile/agent-runtime/programs'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
-import { type AreaTx, listConnections, listRunWebhooks, sha256 } from '@nexgile/agent-runtime/store'
+import { type AreaTx, listConnections, listRunWebhooks, listSecrets, sha256 } from '@nexgile/agent-runtime/store'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
 import { MAX_BODY } from '../http/body.ts'
@@ -242,8 +243,8 @@ const Form = z.object({
   description: z.string().nullable(),
   /** `input` of the workflow, as its file has it: docs/agents/package-format.md. */
   input: z.record(z.string(), z.unknown()),
-  /** What the workflow cannot do without `inMyName`: the connections that it uses with the access of a person, and its actions with a limit for each person. Null: it needs nobody. */
-  needsPerson: z.object({ connections: z.array(z.object({ id: z.string(), title: z.string() })), limits: z.array(z.object({ id: z.string(), title: z.string() })) }).nullable(),
+  /** What the workflow cannot do without `inMyName`: the connections that it uses with the access of a person, its actions with a limit for each person, and its reads that answer a question with the rows that a person may see. Null: it needs nobody. */
+  needsPerson: z.object({ connections: z.array(z.object({ id: z.string(), title: z.string() })), limits: z.array(z.object({ id: z.string(), title: z.string() })), questions: z.array(z.object({ id: z.string(), title: z.string() })).optional() }).nullable(),
   /** The run works in the name of the caller whether they ask for it or not: the start is open to a role of theirs, and they are no operator and no builder. */
   isInYourName: z.boolean(),
   /** How a field with `format: file` is filled: with the number of a file that was handed in before (`files.begin`). `most`: the largest one, in bytes, where the field names no limit. `lookedBy`: the program that looks for viruses in it, or null when nobody does. Null: the area takes no files, and such a field is a text like every other. */
@@ -252,13 +253,14 @@ const Form = z.object({
 
 /** What a start waits for, in words for people and with the address for its events. */
 async function appsToSee(runtime: Runtime, area: string, starts: readonly StartToSee[]) {
-  const rows = starts.some(({ app }) => app) ? await runtime.store.inArea(area, (tx) => listConnections(tx), 'starts.connections') : []
+  const [rows, secrets] = starts.some(({ app }) => app) ? await runtime.store.inArea(area, async (tx) => [await listConnections(tx), await listSecrets(tx)] as const, 'starts.connections') : [[], []]
+  const kept = new Set(secrets.map(({ name }) => name))
   const { origin, path } = runtime.settings.address
   return ({ everyMs, ...app }: NonNullable<StartToSee['app']>) => {
     const system = Object.hasOwn(APPS, app.app) ? APPS[app.app]! : null
-    const start = system && startIn(system, app)
     const row = rows.find(({ name, kind }) => name === app.connection && kind === 'app')
-    const hasSecret = row ? runtime.appEvents.hasSecret(area, row) : null
+    const start = system && startIn(system, app, row ? openApp(row.settings)?.fields : undefined)
+    const hasSecret = row ? runtime.appEvents.hasSecret(area, row, kept) : null
     const events = start?.event && hasSecret !== null ? { address: `${origin}${path}/api/v1/connection-events/${area}.${app.connection}`, page: start.event.page, hasSecret } : null
     return { ...app, system: system?.name ?? app.app, what: start?.title ?? null, everySeconds: Math.round(everyMs / 1000), events }
   }
@@ -418,7 +420,8 @@ export const startRoutes = [
       const [, area, connection] = CONNECTION_ADDRESS.exec(params.address) ?? []
       if (area === undefined || connection === undefined || !hasFeature(runtime.settings, area, 'connections')) throw notProven()
       const later = () => new HttpError('unavailable', 'This event cannot be taken at the moment. Send it again.', { headers: { 'retry-after': '30' } })
-      const result = await runtime.appEventDoor.take({ areaId: area, connection, body, headerOf: (name) => headers.get(name) }).catch((err: unknown) => {
+      const { origin, path } = runtime.settings.address
+      const result = await runtime.appEventDoor.take({ areaId: area, connection, body, address: `${origin}${path}/api/v1/connection-events/${params.address}`, headerOf: (name) => headers.get(name) }).catch((err: unknown) => {
         if (err instanceof SecretUnreadable) throw later()
         throw err
       })

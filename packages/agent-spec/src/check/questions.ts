@@ -65,6 +65,29 @@ export function checkQuestions(known: Known, add: Add): void {
     }
   }
 
+  for (const read of Object.values(pkg.reads)) {
+    if (!('question' in read.call)) continue
+    const file = filePath('reads', read.id)
+    for (const [index, id] of read.call.question.entries()) {
+      // an object that is not there is said elsewhere
+      if (known.is('objects', id) !== 'there') continue
+      const { questions } = pkg.objects[id]!
+      if (questions === undefined) {
+        add({
+          code: 'TABLE_NOT_ASKED', file, path: ['call', 'question', index],
+          message: `Questions of the read "${read.id}" can be about "${id}", and agents are not asked about this object.`,
+          fix: `Add "questions" to ${filePath('objects', id)}: the connection in which its table lies, and which rows each role sees. Or take "${id}" out ${HERE}.`,
+        })
+      } else if (questions.connection !== read.connection) {
+        add({
+          code: 'WRONG_CONNECTION', file, path: ['call', 'question', index],
+          message: `The read "${read.id}" asks the connection "${read.connection}", and the table of "${id}" lies in "${questions.connection}". One question goes to one database.`,
+          fix: `Take "${id}" out ${HERE}, and write a read of its own for the tables in "${questions.connection}".`,
+        })
+      }
+    }
+  }
+
   for (const link of Object.values(pkg.links)) {
     const sides = (['from', 'to'] as const).map((side) => ({ side, ...link[side], entry: Object.hasOwn(pkg.objects, link[side].object) ? pkg.objects[link[side].object] : undefined }))
     const [from, to] = sides.map(({ entry }) => entry?.questions?.connection)

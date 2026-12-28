@@ -18,11 +18,13 @@ export interface TalkPage {
 export const invoice = (): string => `INV-${crypto.randomUUID().slice(0, 8)}`
 
 /** Somebody signs in, writes the first message, and the page of the conversation is there. `invoices`: those that the finance system has besides the others. */
-export async function talking(bench: Bench, context: BrowserContext, text: string, { area = 'talk-one', name = 'Mia', roles = ['employee'], invoices = {} }: { area?: string; name?: string; roles?: string[]; invoices?: Record<string, string> } = {}): Promise<TalkPage> {
-  await bench.tell('helpDesk', { area, invoices })
+export async function talking(bench: Bench, context: BrowserContext, text: string, { area = 'talk-one', name = 'Mia', roles = ['employee'], invoices = {}, email }: { area?: string; name?: string; roles?: string[]; invoices?: Record<string, string>; email?: string } = {}): Promise<TalkPage> {
+  // the agent that is asked about tables has areas of its own (`figures-desk.ts` there)
+  const isOfTables = area.startsWith('figures-')
+  await (isOfTables ? bench.tell('figures', { area }) : bench.tell('helpDesk', { area, invoices }))
   const { id } = await bench.signInAs(context, name, { [area]: roles })
   const api = `${bench.address}/api/v1/areas/${area}`
-  const begun = await context.request.post(`${api}/conversations`, { headers: { origin: new URL(bench.address).origin }, data: { package: 'helpdesk', agent: 'refunds', text } })
+  const begun = await context.request.post(`${api}/conversations`, { headers: { origin: new URL(bench.address).origin }, data: { ...(isOfTables ? { package: 'figures', agent: 'figures' } : { package: 'helpdesk', agent: 'refunds' }), text } })
   if (!begun.ok()) throw new Error(`conversations: ${begun.status()} ${await begun.text()}`)
   const { conversation } = await begun.json()
   const page = await context.newPage()
@@ -42,6 +44,17 @@ export async function talking(bench: Bench, context: BrowserContext, text: strin
     },
     card: (title = /./) => page.getByRole('main').getByRole('region', { name: title }),
   }
+}
+
+/** They go on writing until the agent hears a summary in the place of the first messages. */
+export async function summed(bench: Bench, context: BrowserContext, { get, conversation, page }: TalkPage, area = 'talk-one'): Promise<void> {
+  for (let turn = 2; (await get(`conversations/${conversation}/messages`)).summary === null; turn += 1) {
+    if (turn > 20) throw new Error('No summary after 20 messages')
+    const sent = await context.request.post(`${bench.address}/api/v1/areas/${area}/conversations/${conversation}/messages`, { headers: { origin: new URL(bench.address).origin }, data: { text: `When do you open on day ${turn}?` } })
+    if (!sent.ok()) throw new Error(`${sent.status()} ${await sent.text()}`)
+    await expect.poll(async () => (await answerOf({ get, conversation }, turn)).state).toBe('answered')
+  }
+  await page.reload()
 }
 
 /** The answer to a message of the person, as the Runtime has it. */

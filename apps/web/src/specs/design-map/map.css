@@ -315,7 +315,12 @@
 
   & > h1 { min-width: 0; overflow: hidden; font-size: var(--fs-label); font-weight: 600; text-overflow: ellipsis; outline: none; }
   & > .map-slash { flex: none; color: var(--text-secondary); }
-  &[data-narrow] { padding-inline: .5rem .1875rem; }
+  &[data-narrow] {
+    padding-inline: .5rem .1875rem;
+
+    /* Seven buttons of 44 pixels stand in 320 */
+    @media (pointer: coarse) { gap: .125rem; padding-inline: 0; & > .map-bar-word { margin-inline-start: 0; } }
+  }
 }
 .map-back {
   overflow: hidden;
@@ -578,6 +583,17 @@
     &[aria-disabled=true] { cursor: default; opacity: .6; }
     &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
   }
+}
+.map-empty-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+
+  & > p { color: var(--text-secondary); }
+  & > ul { display: flex; flex-direction: column; align-items: center; gap: .25rem; }
+  & a { display: inline-flex; min-height: 2.25rem; align-items: center; padding-inline: .5rem; border-radius: .375rem; color: var(--accent-text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+  & a:hover { background: var(--fill-hover); }
+  & a:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
 }
 .map-empty-sign { width: 2.5rem; height: 2.5rem; padding: .5rem; border-radius: .625rem; background: var(--accent-tint); color: var(--accent-text); }
 

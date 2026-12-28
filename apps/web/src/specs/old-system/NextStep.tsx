@@ -7,7 +7,7 @@ import type { OldSystem, OldSystemNext, OldSystemStepName } from '@nexgile/platf
 import { AlertCard } from '../components/AlertCard'
 import { SENTENCE_LIMIT } from '../components/piece-text'
 import { usd } from '../recovery/model'
-import { AUTO_ERROR_KEYS, reasonWords, STEP_KEYS, stepOf } from './model'
+import { AUTO_ERROR_KEYS, isToPublish, reasonWords, STEP_KEYS, stepOf, whoseTurn } from './model'
 
 const NEXT_KEYS = {
   sort: {
@@ -36,11 +36,13 @@ export function inCard(sentences: readonly string[]): { text: string; below: str
   return { text: sentences.slice(0, fit).join(' '), below: sentences.slice(fit).join(' ') }
 }
 
-export function NextStep({ system, mayStart, mayBudget, acceptHref, onGo, onShow, onAuto }: {
+export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onGo, onShow, onAuto }: {
   system: Pick<OldSystem, 'steps' | 'next' | 'auto'>
   mayStart: boolean
   /** Says what the steps may cost when they go on by themselves. */
   mayBudget: boolean
+  /** Who looks: a step can wait for one person alone. */
+  userId?: string
   /** Where the text of the first new document is read and accepted; the bar there goes on to the next one. */
   acceptHref: string | null
   /** Does what is next, or opens the question what it may cost. */
@@ -93,8 +95,9 @@ export function NextStep({ system, mayStart, mayBudget, acceptHref, onGo, onShow
     )
   }
   const waits = steps.find((s) => s.state === 'needs_you')
-  if (waits && mayStart) {
-    const why = reasonWords(waits)
+  const other = waits ? whoseTurn(waits, userId) : null
+  if (waits && mayStart && !other) {
+    const why = reasonWords(waits, userId)
     return (
       <div className="flex min-w-0 flex-col gap-1.5" data-old-next={`${waits.step} waits`}>
         <AlertCard kind="question" title={t('specs.oldSystem.next.waits', { step: t(STEP_KEYS[waits.step]) })} text={why ? t(why.key, why.values) : t('specs.oldSystem.next.waitsText')} main={waits.reason === 'texts_to_accept' && acceptHref ? { label: t('specs.oldSystem.next.accept'), href: acceptHref } : { label: t('specs.oldSystem.next.show'), onPress: () => onShow(waits.step) }} />
@@ -103,9 +106,17 @@ export function NextStep({ system, mayStart, mayBudget, acceptHref, onGo, onShow
     )
   }
   const going = steps.find((s) => s.state === 'going')
+  if (!waits && !going && steps.every((s) => s.state !== 'unavailable') && isToPublish(system)) {
+    return (
+      <div className="flex min-w-0 flex-col gap-1.5" data-old-next="publish">
+        <AlertCard kind="question" title={t('specs.oldSystem.next.publish.title')} text={t('specs.oldSystem.next.publish.text')} main={{ label: t('specs.oldSystem.next.show'), onPress: () => onShow('publish') }} />
+        {autoLine}
+      </div>
+    )
+  }
   return (
     <div className="flex min-w-0 flex-col gap-1" data-old-next={waits ? `${waits.step} waits` : going ? `${going.step} going` : 'nothing'}>
-      <p role="status" className="text-label-sm">{waits ? t('specs.oldSystem.next.waitsReader', { step: t(STEP_KEYS[waits.step]) }) : going ? t('specs.oldSystem.next.going', { step: t(STEP_KEYS[going.step]) }) : t(steps.some((s) => s.state === 'unavailable') ? 'specs.oldSystem.next.unknown' : 'specs.oldSystem.next.nothing')}</p>
+      <p role="status" className="text-label-sm">{waits ? (other?.name ? t('specs.oldSystem.next.waitsFor', { step: t(STEP_KEYS[waits.step]), name: other.name }) : t('specs.oldSystem.next.waitsReader', { step: t(STEP_KEYS[waits.step]) })) : going ? t('specs.oldSystem.next.going', { step: t(STEP_KEYS[going.step]) }) : t(steps.some((s) => s.state === 'unavailable') ? 'specs.oldSystem.next.unknown' : 'specs.oldSystem.next.nothing')}</p>
       {autoLine}
     </div>
   )

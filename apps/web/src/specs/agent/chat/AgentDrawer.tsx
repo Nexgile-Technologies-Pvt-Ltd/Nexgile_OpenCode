@@ -22,6 +22,7 @@
  * - GRN-1.3: under its title, the progress strip of the project's Get started run while it is under way (`GetStarted.tsx`).
  */
 import { SpecsIcon } from '../../components/SpecsIcon'
+import { useNewScreens } from '../../hooks/useNewScreens'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Focus, X } from 'lucide-react'
@@ -36,11 +37,12 @@ import { useAgentWorks, WorkingAgentIcon } from './AgentWorks'
 import { AskAgent } from './AskAgentPanel'
 import { ChatTabs } from './ChatHistory'
 import { DrawerGetStartedStrip } from './GetStarted'
-import { chatTabsKey, closeChatTab, openChatTab, readChatTabs, writeChatTabs } from './history'
+import { chatTabsKey, chatThatGoesOn, closeChatTab, openChatTab, readChatTabs, writeChatTabs } from './history'
 import {
   agentDrawerSnapshot,
-  agentLinkFollowed,
+  agentPageLeft,
   agentShortcutLabel,
+  agentWentBack,
   chipOf,
   closeAgentDrawer,
   DRAWER_BESIDE_MIN_PX,
@@ -93,10 +95,19 @@ export function useAgentShortcut(): void {
   }, [])
 }
 
+/** SHL-6: Back and Forward of the browser lead to another page, which the drawer of a phone would cover. */
+function useLeavesWithPage(): void {
+  useEffect(() => {
+    window.addEventListener('popstate', agentWentBack)
+    return () => window.removeEventListener('popstate', agentWentBack)
+  }, [])
+}
+
 /** The area's drawer: shown while a project's page is open and the person opened it. */
 export function AgentDrawerHost({ client = platform }: { client?: ChatClient }) {
   const s = useAgentDrawer()
   useAgentShortcut()
+  useLeavesWithPage()
   if (!s.project || !s.open) return null
   return (
     <>
@@ -174,11 +185,14 @@ function ContextChip({ chip, removed }: { chip: AgentTarget | null; removed: Age
   )
 }
 
+/** The stores whose drawer began once: a chat that the person left is not opened again for them. */
+const begun = new WeakSet<ChatStore>()
+
 /**
  * AGT-5: the drawer's tabs: the chats opened there (the open one joins them), kept per person and project in this
  * browser; a tab of a chat no longer in the list (deleted, archived) goes once the whole list is known.
  */
-function useDrawerTabs(store: ChatStore, scope: { userId: string | null; orgId: string; projectId: string }) {
+function useDrawerTabs(store: ChatStore, scope: { userId: string | null; orgId: string; projectId: string }, goesOnAfterReload: boolean) {
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   const key = scope.userId ? chatTabsKey({ userId: scope.userId, orgId: scope.orgId, projectId: scope.projectId }) : null
   const [tabs, setTabs] = useState<{ key: string | null; ids: string[] }>(() => ({ key, ids: key ? readChatTabs(safeStorage(), key) : [] }))
@@ -194,6 +208,15 @@ function useDrawerTabs(store: ChatStore, scope: { userId: string | null; orgId: 
   useEffect(() => {
     if (chatId && !ids.includes(chatId)) save(openChatTab(ids, chatId))
   }, [chatId, ids, save])
+  // whoever comes back while the agent waits for their answer finds its question, and not an empty box beside the page
+  const { chats } = state
+  const isUntouched = chatId === null && state.draft === '' && state.references.length === 0
+  useEffect(() => {
+    if (!goesOnAfterReload || !key || chats === undefined || begun.has(store)) return
+    begun.add(store)
+    const id = isUntouched ? chatThatGoesOn(chats, ids) : null
+    if (id) void store.open(id)
+  }, [goesOnAfterReload, key, chats, isUntouched, ids, store])
   const byId = new Map<string, AgentChat>((state.chats ?? []).map((c) => [c.id, c]))
   if (state.current) byId.set(state.current.id, state.current)
   const whole = state.chats !== undefined && !state.nextCursor
@@ -289,6 +312,7 @@ function StandingHeader({ titleId, width }: { titleId: string; width: number }) 
 
 function AgentDrawer({ project, client }: { project: AgentProject; client: ChatClient }) {
   const { t } = useTranslation()
+  const isNew = useNewScreens()
   const s = useAgentDrawer()
   const store = useMemo(() => chatStoreFor(client, { orgId: project.orgId, projectId: project.projectId }), [client, project.orgId, project.projectId])
   // each time it opens, the list is read again (a chat started in another tab, or deleted there); a store made just
@@ -350,6 +374,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   useEffect(() => {
     if (s.newChatRequest === handledNewChat) return
     handledNewChat = s.newChatRequest
+    begun.add(store)
     const question = s.newChatQuestion
     void store.open(null).then(() => question && store.setDraft(question))
   }, [s.newChatRequest, s.newChatQuestion, store])
@@ -367,7 +392,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   const sendOptions = useCallback(() => ({ context: questionContext(agentDrawerSnapshot()) }), [])
   // AGT-5: the chats opened here, as tabs
   const session = useKnownSession()
-  const drawerTabs = useDrawerTabs(store, { userId: session.session?.user.id ?? null, orgId: project.orgId, projectId: project.projectId })
+  const drawerTabs = useDrawerTabs(store, { userId: session.session?.user.id ?? null, orgId: project.orgId, projectId: project.projectId }, isNew)
   const tabs = (
     <ChatTabs
       tabs={drawerTabs.shown}
@@ -401,10 +426,10 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
       onKeyDown={onKeyDown}
       // a link that the app followed itself has its default prevented; one in a new tab or a download does not
       onClick={e => {
-        if (e.defaultPrevented && e.target instanceof Element && e.target.closest('a[href]')) agentLinkFollowed()
+        if (e.defaultPrevented && e.target instanceof Element && e.target.closest('a[href]')) agentPageLeft()
       }}
       style={s.seat === null ? ({ '--agent-drawer-w': `${s.width}px` } as CSSProperties) : s.seat === 'hidden' ? undefined : s.seat}
-      className={s.seat === null ? STANDING : 'agent-drawer-seated'}
+      className={`${s.seat === null ? STANDING : 'agent-drawer-seated'} ${isNew ? 'specs-thumb' : ''}`}
       data-agent-drawer=""
     >
       {s.seat === null
@@ -412,7 +437,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
         : <h2 id={titleId} tabIndex={-1} className="sr-only" data-agent-drawer-title="">{t('specs.agent.drawer.title')}</h2>}
       {/* GRN-1.3: where the project's Get started run is, while it is under way */}
       {!project.part && <DrawerGetStartedStrip client={client} orgId={project.orgId} projectId={project.projectId} store={store} />}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-sunken/50 p-3.5 [scrollbar-width:thin]" data-agent-drawer-body="">
+      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-sunken/50 p-3.5 [scrollbar-width:thin]" data-agent-drawer-body="">
         <AskAgent
           store={store}
           place={place}
@@ -428,6 +453,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           starters={project.canWrite === true && offersStarters(looking?.context)}
           models={pick}
           tabs={tabs}
+          layout={s.seat === null ? 'stack' : 'dock'}
           canDownload={typeof client.download === 'function'}
           {...(onCiteHere ? { onCiteHere } : {})}
         />

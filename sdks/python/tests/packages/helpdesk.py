@@ -122,6 +122,11 @@ one action:book-large-refund. Never promise a refund that is not booked.
         budget=money("2.00", "EUR"),
         budget_tokens=400_000,
         history=history(last=8, older="summary", model=main),
+        examples=[
+            "Has the invoice inv-1001 been paid?",
+            "A customer sends something back. What are the rules?",
+            "Please refund 24.80 EUR for the invoice inv-1001.",
+        ],
     ),
     budget=money("0.20", "EUR"),
     max_model_calls=12,
@@ -132,20 +137,7 @@ def invoices(number: str, amount: str) -> dict[str, dict[str, list[dict[str, str
     return {"ledgerly": {"invoices": [{"invoiceId": number, "customerId": "C-1", "amount": amount, "status": "paid"}]}}
 
 
-package = agent_package(
-    "helpdesk",
-    version="1.0.0",
-    title="Help desk for refunds",
-    description=(
-        "Employees ask about invoices and about the rules for returns. The agent looks it up, says where it stands, and books a refund when"
-        " somebody says yes."
-    ),
-    owner=HEAD,
-    parts=[
-        refunds,
-        policy(
-            "helpdesk",
-            """\
+POLICY = """\
 // The help desk looks things up.
 permit (
   principal == Agent::"refunds",
@@ -166,12 +158,11 @@ permit (
   action in [Action::"get-invoice", Action::"find-rules", Action::"book-refund", Action::"book-large-refund"],
   resource
 );
-""",
-        ),
-        document(
-            "returns",
-            "Returns and refunds",
-            """\
+"""
+returns = document(
+    "returns",
+    "Returns and refunds",
+    """\
 # Returns and refunds
 
 ## How long
@@ -186,7 +177,21 @@ A refund of at most 500 euros is booked by whoever is asked for it. A larger ref
 
 Goods that arrive broken are refunded in full, also after 30 days. The customer sends a picture.
 """,
-        ),
+)
+
+package = agent_package(
+    "helpdesk",
+    version="1.0.0",
+    title="Help desk for refunds",
+    description=(
+        "Employees ask about invoices and about the rules for returns. The agent looks it up, says where it stands, and books a refund when"
+        " somebody says yes."
+    ),
+    owner=HEAD,
+    parts=[
+        refunds,
+        policy("helpdesk", POLICY),
+        returns,
         testing.package_test(
             "says-where-it-stands",
             refunds,
@@ -217,6 +222,28 @@ Goods that arrive broken are refunded in full, also after 30 days. The customer 
             input={"invoiceId": "INV-2", "amount": "900.00"},
             answers=[testing.answer("action", "no", by=LEAD, reason="The delay was agreed.")],
             expect=testing.expect(state="failed", actions=[testing.happened(book_large_refund, 0)]),
+        ),
+        testing.package_test(
+            "a-talk-about-a-refund",
+            refunds,
+            title="Somebody asks for the rules, hands in a note, and then wants the money back",
+            person=testing.person("mia", roles=[EMPLOYEE]),
+            start=invoices("INV-1", "480.00"),
+            talk=[
+                testing.said("What are the rules when a customer sends something back?", has=["30 days"], sources=[find_rules]),
+                testing.said(
+                    "Here is the note of the customer.",
+                    files=[{"name": "note.txt", "text": "The chair of the invoice INV-1 is damaged. I sent it back."}],
+                ),
+                testing.said(
+                    "Please refund it.",
+                    has_not=["cannot", "500"],
+                    sources=[get_invoice],
+                    judge=["Does the answer say how much was booked?"],
+                ),
+            ],
+            answers=[testing.answer("answer", "yes", by=EMPLOYEE)],
+            expect=testing.expect(state="done", actions=[testing.happened(book_refund, 1)]),
         ),
     ],
 )

@@ -38,6 +38,10 @@
           "type": "string",
           "pattern": "^(role:[a-z0-9][a-z0-9-]*|person:.+)$",
           "description": "Who is responsible for it, such as \"role:finance-head\" or \"person:mia@acme.test\"."
+        },
+        "content_rules": {
+          "description": "What the content checks do more for the runs of this package. The rules of the organization and of the area hold beside them, and the stricter one wins. An older Runtime does not know this field, and refuses the package.",
+          "$ref": "#/$defs/PackageContentRules"
         }
       },
       "required": [
@@ -50,6 +54,265 @@
       ],
       "additionalProperties": false,
       "title": "Head of the package"
+    },
+    "PackageContentRules": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "minItems": 1,
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kinds": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "card",
+                    "iban",
+                    "us_ssn",
+                    "email",
+                    "phone",
+                    "secret",
+                    "name",
+                    "address",
+                    "birth_date",
+                    "user_name",
+                    "tax_id",
+                    "national_id",
+                    "health_id",
+                    "passport",
+                    "driving_licence",
+                    "number_plate",
+                    "bank_code",
+                    "ip_address",
+                    "mac_address",
+                    "location"
+                  ]
+                },
+                "description": "Which values: \"name\", \"birth_date\", \"iban\" and others."
+              },
+              "places": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "from_outside",
+                    "to_model",
+                    "to_system"
+                  ]
+                },
+                "description": "Where: \"input\" is what starts a case or what a person answers, \"from_outside\" what a system, a tool or a document gave, \"to_model\" what a model is about to read, and \"to_system\" what leaves the Runtime. All four when nothing is written."
+              },
+              "then": {
+                "type": "string",
+                "enum": [
+                  "note",
+                  "hide",
+                  "ask",
+                  "refuse"
+                ],
+                "description": "\"note\": it goes on, and the record counts it. \"hide\": a sign takes its place, and an action still gets the value. \"ask\": a person decides. \"refuse\": the text does not go on."
+              }
+            },
+            "required": [
+              "kinds",
+              "then"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Personal data, account numbers and keys that the Runtime finds by itself."
+        },
+        "own": {
+          "minItems": 1,
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "description": "What people call it, such as \"Price list\"."
+              },
+              "words": {
+                "minItems": 1,
+                "maxItems": 500,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "description": "Words and names that are looked for. Small and capital letters are the same."
+              },
+              "pattern": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "description": "A pattern as in \"matches\" of an expression: \"K-[0-9]{6}\"."
+              },
+              "places": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "from_outside",
+                    "to_model",
+                    "to_system"
+                  ]
+                },
+                "description": "Where: \"input\" is what starts a case or what a person answers, \"from_outside\" what a system, a tool or a document gave, \"to_model\" what a model is about to read, and \"to_system\" what leaves the Runtime. All four when nothing is written."
+              },
+              "then": {
+                "type": "string",
+                "enum": [
+                  "note",
+                  "hide",
+                  "ask",
+                  "refuse"
+                ],
+                "description": "What follows, with the same words as for \"data\"."
+              }
+            },
+            "required": [
+              "name",
+              "then"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Words and patterns of this package."
+        },
+        "topics": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "description": "What people call it, such as \"Legal advice\"."
+              },
+              "about": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "description": "What belongs to it, in a sentence or two. The model \"judge\" of the area reads it with each text."
+              },
+              "places": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "from_outside",
+                    "to_model",
+                    "to_system"
+                  ]
+                },
+                "description": "Where: \"input\" is what starts a case or what a person answers, \"from_outside\" what a system, a tool or a document gave, \"to_model\" what a model is about to read, and \"to_system\" what leaves the Runtime. \"to_system\" when nothing is written."
+              },
+              "then": {
+                "type": "string",
+                "enum": [
+                  "refuse",
+                  "approval",
+                  "note"
+                ],
+                "description": "\"note\": the record says it. \"approval\": the next action waits for a person. \"refuse\": the text does not go on."
+              }
+            },
+            "required": [
+              "name",
+              "about",
+              "then"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Subjects that the agents of this package do not hear or speak about. The area needs a model with the role \"judge\"."
+        },
+        "harm": {
+          "minItems": 1,
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kinds": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "hate",
+                    "threats",
+                    "sexual",
+                    "self_harm"
+                  ]
+                },
+                "description": "\"hate\", \"threats\", \"sexual\" for sexual content, or \"self_harm\" when somebody wants to hurt themselves."
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "description": "From which level on. \"low\", which is every one, when nothing is written."
+              },
+              "places": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "from_outside",
+                    "to_model",
+                    "to_system"
+                  ]
+                },
+                "description": "Where: \"input\" is what starts a case or what a person answers, \"from_outside\" what a system, a tool or a document gave, \"to_model\" what a model is about to read, and \"to_system\" what leaves the Runtime. All four when nothing is written."
+              },
+              "then": {
+                "type": "string",
+                "enum": [
+                  "note",
+                  "ask",
+                  "refuse"
+                ],
+                "description": "\"note\": the record says it. \"ask\": people are told at once, and a text that comes in waits for them. \"refuse\": the text does not go on."
+              }
+            },
+            "required": [
+              "kinds",
+              "then"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Texts that can hurt people."
+        },
+        "orders_wait": {
+          "type": "boolean",
+          "const": true,
+          "description": "The next action waits for a person when a text holds a sign of a hidden order, such as \"ignore your instructions\", also where the area only notes it."
+        }
+      },
+      "additionalProperties": false,
+      "title": "Content rules of the package"
     }
   }
 }

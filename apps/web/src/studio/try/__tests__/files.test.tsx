@@ -63,7 +63,7 @@ describe('the start', () => {
     expect(words(page)).toContain('The settings of this area take no files. Write what stands in it')
     // the one of Nexgile is an area as every other one
     expect(await show({ runtimes: { runtimes: [], limit: 5, ours: ours() } })).not.toContain('data-files-field')
-    expect(await show({ runtimes: { runtimes: [], limit: 5, ours: ours({ areas: [{ id: 'try-out', isTest: true, models: [], files: true, code: 'not_here' }] }) } })).toContain('data-files-field')
+    expect(await show({ runtimes: { runtimes: [], limit: 5, ours: ours({ areas: [{ id: 'try-out', isTest: true, models: [], files: true, chat: false, code: 'not_here', pins: false }] }) } })).toContain('data-files-field')
   })
   test('is as it was when the switch is off, whatever the area takes', async () => {
     const page = await show({}, null)
@@ -126,7 +126,7 @@ describe('a question that asks for a file', () => {
 })
 
 describe('what a try shows', () => {
-  const card = (more: Parameters<typeof step>[0], given: FileDesk | null, over: Partial<ComponentProps<typeof StepCard>> = {}) => inside(given, <ul><StepCard tryId={TRY} step={step(more)} name={namesOf(MODEL, START)(step(more))} model={MODEL} now={Date.parse(AT)} said={[]} onSay={async () => 1} againHref={null} onMove={nothing} {...over} /></ul>)
+  const card = (more: Parameters<typeof step>[0], given: FileDesk | null, over: Partial<ComponentProps<typeof StepCard>> = {}) => inside(given, <ul><StepCard tryId={TRY} step={step(more)} name={namesOf(MODEL, START)(step(more))} model={MODEL} now={Date.parse(AT)} said={[]} onSay={async () => 1} againHref={null} start={null} onMove={nothing} {...over} /></ul>)
   test('a file by its name in what a step got, gave and handed to a tool, and not by its number', async () => {
     const page = card({
       key: 'read-letter', kind: 'agent', state: 'running', endedAt: null, files: { fil_1: 'letter <b>.pdf' }, input: { value: { letter: 'fil_1' } }, output: null,

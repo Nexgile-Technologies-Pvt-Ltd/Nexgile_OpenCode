@@ -1,4 +1,5 @@
 /** The page "Connections" (CNX-3, #2011): the catalogue of ready connections, what one system can do, and the ways to connect, test and take back an account. */
+import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
@@ -9,7 +10,8 @@ const main = (page: Page) => page.getByRole('main')
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const german = (page: Page) => page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
 const cards = (page: Page) => main(page).getByRole('list', { name: 'Ready connections' }).getByRole('button')
-const row = (page: Page, name: string) => main(page).getByRole('row').filter({ has: page.getByRole('rowheader', { name }) })
+const card = (page: Page, system: string) => cards(page).filter({ has: page.getByText(system, { exact: true }) })
+const row = (page: Page, name: string | RegExp) => main(page).getByRole('row').filter({ has: page.getByRole('rowheader', { name }) })
 const account = (page: Page, name: string) => main(page).getByRole('region', { name, exact: true })
 /** On light and dark, on a wide screen and on two phones: nothing is cut off, and axe finds nothing. */
 async function looksRight(page: Page): Promise<void> {
@@ -39,9 +41,10 @@ test('somebody finds a system by its name, by its kind and by the task in both l
   await asAdministrator(bench, context, 'brewery')
   await page.goto(`${bench.address}/areas/brewery/overview`)
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Connections' }).click()
+  await page.getByRole('navigation', { name: 'Lists' }).getByRole('link', { name: 'Ready connections' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Ready connections' })).toBeFocused()
-  await expect(main(page)).toContainText('1 system')
-  await expect(cards(page)).toHaveCount(1)
+  await expect(main(page)).toContainText(`${SUMMARIES.length} systems`)
+  await expect(cards(page)).toHaveCount(SUMMARIES.length)
 
   const search = page.getByRole('searchbox', { name: 'Find a system or a task' })
   for (const [text, found] of [['remind me of something', 'Make a task'], ['etwas abhaken', 'Finish a task'], ['Aufgabe loeschen', 'Delete a task'], ['a task was finished', 'A task was finished']] as const) {
@@ -51,7 +54,7 @@ test('somebody finds a system by its name, by its kind and by the task in both l
   await search.fill('launch a rocket')
   await expect(main(page)).toContainText('Nothing in the catalogue does that.')
   await expect(voice(page)).toContainText('Nothing in the catalogue does that.')
-  await expect(main(page)).toContainText('0 of 1 systems')
+  await expect(main(page)).toContainText(`0 of ${SUMMARIES.length} systems`)
   // what somebody looked for is the beginning of what they ask for
   await page.getByRole('button', { name: 'Ask for another system' }).click()
   await expect(page.getByRole('dialog').getByLabel('Which system?')).toHaveValue('launch a rocket')
@@ -59,7 +62,7 @@ test('somebody finds a system by its name, by its kind and by the task in both l
   await expect(page.getByRole('button', { name: 'Ask for another system' })).toBeFocused()
   await page.getByRole('button', { name: 'Show all systems' }).click()
   await expect(search).toBeFocused()
-  await expect(cards(page)).toHaveCount(1)
+  await expect(cards(page)).toHaveCount(SUMMARIES.length)
   await page.getByRole('button', { name: 'Finance and people' }).click()
   await expect(cards(page)).toHaveCount(0)
   await expect(page).toHaveURL(/group=finance/)
@@ -67,7 +70,7 @@ test('somebody finds a system by its name, by its kind and by the task in both l
   await expect(page.getByRole('button', { name: 'Finance and people' })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Office', exact: true }).click()
 
-  await cards(page).press('Enter')
+  await card(page, 'Todoist').press('Enter')
   await expect(main(page).getByRole('heading', { level: 2, name: 'Todoist' })).toBeFocused()
   await expect(row(page, 'to-dos')).toContainText('No account yet')
   await expect(row(page, 'to-dos')).toContainText('The area')
@@ -186,7 +189,7 @@ test('an administrator connects an account for the area, tests it and takes it b
   await page.getByRole('combobox', { name: 'Connection' }).selectOption('to-dos')
   await expect(main(page).getByRole('region', { name: 'Changes' }).getByRole('listitem')).toHaveText([/^Adam Admin took the account back\./, /^Adam Admin connected an account\./])
   await page.getByRole('combobox', { name: 'Connection' }).selectOption('few')
-  await expect(main(page)).toContainText('Nobody has connected an account here or given a secret.')
+  await expect(main(page)).toContainText('Nobody has changed anything here yet.')
   await looksRight(page)
 })
 
@@ -224,12 +227,30 @@ test('a person connects an account of their own, and nobody without the role can
   await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeFocused()
 })
 
+test('a program with a certificate: the command that makes it, whose certificate goes where, and the lines with the account', async ({ page, context, bench }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await asAdministrator(bench, context, 'hatchery')
+  await open(page, bench, 'hatchery', '?system=salesforce')
+  await main(page).getByRole('link', { name: 'Set up a connection' }).click()
+  const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
+  await setUp.getByRole('radio', { name: /shows a certificate/ }).check()
+  await expect(setUp).not.toContainText('/connect/callback')
+  await setUp.getByRole('button', { name: 'Copy the command' }).click()
+  await expect(voice(page)).toContainText('The command is copied.')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^openssl req -x509 /)
+  await expect(setUp).toContainText('You write down below which one it is: User name of the account that the agents work as.')
+  await setUp.getByRole('button', { name: 'Copy the lines' }).click()
+  await expect(voice(page)).toContainText('The lines are copied.')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('salesforce:\n  kind: app\n  settings:\n    app: salesforce\n    sign_in: { certificate: { client_id: the-id-of-your-program, user: agents@example.com } }\n    fields:\n      site: "acme"\n  secret: { env: SALESFORCE_KEY }')
+  await looksRight(page)
+})
+
 test('an area without a connection to the system gets the lines for its settings, and somebody else the words of a request', async ({ page, context, bench }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=todoist')
   await expect(main(page)).toContainText('No connection of this area leads to Todoist yet.')
-  await expect(cards(page)).toContainText('Not connected')
+  await expect(card(page, 'Todoist')).toContainText('Not connected')
   await main(page).getByRole('link', { name: 'Set up a connection' }).click()
   const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
   await expect(setUp).toContainText(`${bench.address}/connect/callback`)
@@ -257,6 +278,59 @@ test('an area without a connection to the system gets the lines for its settings
   await dialog.getByRole('button', { name: 'Copy the request' }).click()
   await expect(dialog).toContainText('The request is copied.')
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Please add Zoë’s <b>Lager</b> 📦 to the catalogue of ready connections.\nWhat agents should do there: Count the boxes')
+})
+
+test('Google Workspace: each person signs in with their own account, and a service account reaches only the people on the list', async ({ page, context, bench }) => {
+  await asAdministrator(bench, context, 'chandlery')
+  await open(page, bench, 'chandlery', '?system=google-workspace')
+  await expect(card(page, 'Google Workspace')).toContainText('Gmail, Calendar, Drive, Sheets')
+  await expect(row(page, 'office-of-each')).toContainText('Each person signs in')
+  await expect(row(page, /^office(?!-)/)).toContainText('A service account, for 2 addresses')
+  await looksRight(page)
+
+  await open(page, bench, 'chandlery', '/ready/google-workspace/accounts')
+  await expect(account(page, 'office')).toContainText('It works in the name of these 2 addresses and of nobody else:')
+  await expect(account(page, 'office').getByRole('listitem')).toHaveText(['service-desk@fabrikam.test', 'member@acme.test'])
+  await page.getByRole('link', { name: 'Connect your account: office-of-each' }).click()
+  await page.getByRole('button').click()
+  // Google lets a person leave out single rights: then nothing is connected, and the page says which one is missing and how it goes on
+  await page.getByRole('checkbox', { name: 'https://www.googleapis.com/auth/calendar.events' }).uncheck()
+  await page.getByRole('button', { name: /Mia Member/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Your account may not do enough' })).toBeVisible()
+  await expect(main(page)).toContainText('If you left one out while you agreed, try again and leave it in.')
+  await expect(main(page).getByRole('listitem')).toHaveText(['Read and change events (https://www.googleapis.com/auth/calendar.events)'])
+  await expectAccessible(page)
+  await page.getByRole('link', { name: 'Try again' }).click()
+  await page.getByRole('button').click()
+  await page.getByRole('button', { name: /Mia Member/ }).click()
+  await expect(account(page, 'office-of-each')).toContainText(/Your account is connected since \d+/)
+  await expect(account(page, 'office-of-each')).toContainText('1 person signed in')
+  await looksRight(page)
+
+  await page.getByRole('link', { name: 'Test', exact: true }).click()
+  await page.getByRole('button', { name: /^Test “office”/ }).click()
+  await expect(main(page).getByRole('region', { name: 'office', exact: true }).getByRole('definition').first()).toHaveText('Yes')
+  await looksRight(page)
+})
+
+test('the page warns that the key of a service account reaches everybody, and has the rights and the list to copy, in both languages', async ({ page, context, bench }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await asAdministrator(bench, context, 'hatchery')
+  await open(page, bench, 'hatchery', '?system=google-workspace')
+  await main(page).getByRole('link', { name: 'Set up a connection' }).click()
+  const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
+  await setUp.getByRole('radio', { name: /With a service account/ }).check()
+  await expect(setUp).toContainText('This key reaches everybody')
+  await expect(setUp).toContainText('because Google Workspace does not hold it to a few people')
+  await setUp.getByRole('button', { name: 'Copy the rights' }).click()
+  const rights = (await page.evaluate(() => navigator.clipboard.readText())).split(',\n')
+  expect(rights).toContain('https://www.googleapis.com/auth/gmail.modify')
+  await setUp.getByRole('button', { name: 'Copy the lines' }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('sign_in: { service_account: { acts_for: [')
+  await looksRight(page)
+  await german(page)
+  await expect(main(page)).toContainText('Dieser Schlüssel erreicht alle')
+  await looksRight(page)
 })
 
 test('rights that are missing are named, with the link for whoever gives them, also when the browser does not let the page copy it', async ({ page, context, bench }) => {
@@ -308,7 +382,7 @@ test('the page is only where the part is on, and only for whoever may see it', a
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('There is no such system in the catalogue.')
   }
   await page.getByRole('link', { name: 'Ready connections' }).click()
-  await expect(cards(page)).toHaveCount(1)
+  await expect(cards(page)).toHaveCount(SUMMARIES.length)
   await open(page, bench, 'brewery', '?group=nothing&system=nothing&find=%F0%9F%A6%8A')
   await expect(main(page)).toContainText('Nothing in the catalogue does that.')
 })
@@ -336,11 +410,12 @@ test('a thousand systems are there within a second, and the search answers while
   await asAdministrator(bench, context, 'hatchery')
   const one = { group: 'tickets', triedWith: 'made_up_service', signIn: ['area'], short: { en: 'Many things', de: 'Viele Dinge' }, words: { en: ['warehouse'], de: ['Lager'] } }
   const actions = Array.from({ length: 12 }, (_, n) => ({ id: `do-${n}`, title: { en: `Do thing ${n}`, de: `Ding ${n} tun` }, words: { en: ['stack of paper'], de: ['Stapel'] }, changes: true }))
-  const many = Array.from({ length: 999 }, (_, n) => ({ ...one, id: `made-up-${n}`, name: `Made up ${n}`, actions, starts: [] }))
+  const many = Array.from({ length: 1000 - SUMMARIES.length }, (_, n) => ({ ...one, id: `made-up-${n}`, name: `Made up ${n}`, actions, starts: [] }))
   await page.route('**/assets/*.js', async (route) => {
     const answer = await route.fetch()
     const text = await answer.text()
-    return route.fulfill({ response: answer, body: text.replace('[{"id":"todoist","name":', () => `${JSON.stringify(many).slice(0, -1)},{"id":"todoist","name":`) })
+    const first = `{"id":"${SUMMARIES[0]!.id}","name":`
+    return route.fulfill({ response: answer, body: text.replace(`[${first}`, () => `${JSON.stringify(many).slice(0, -1)},${first}`) })
   })
   await open(page, bench, 'hatchery', '/ready/todoist')
   await expect(page.getByRole('heading', { level: 1, name: 'Todoist' })).toBeVisible()
@@ -348,7 +423,7 @@ test('a thousand systems are there within a second, and the search answers while
   for (let round = 0; round < 20; round++) {
     // in the page: a test that asks from outside measures itself
     times.push(await page.evaluate(async () => {
-      const link = document.querySelector<HTMLAnchorElement>('main a[href$="/connections"]')!
+      const link = document.querySelector<HTMLAnchorElement>('main a[href$="/connections?list=ready"]')!
       const start = performance.now()
       link.click()
       while (document.querySelectorAll('main ul > li > button').length < 1000) await new Promise(requestAnimationFrame)

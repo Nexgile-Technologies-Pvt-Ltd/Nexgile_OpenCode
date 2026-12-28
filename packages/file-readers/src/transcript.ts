@@ -133,10 +133,13 @@ function spokenLines(cues: readonly Cue[]): SpokenLine[] {
   })
 }
 
+/** What was said, in its order; empty for a text without a single time. */
+export function spokenOf(text: string, contentType: string): SpokenLine[] {
+  return spokenLines(withoutRepeated(cuesOf(text, contentType === 'text/vtt').sort((a, b) => a.start - b.start)))
+}
+
 /** A `.vtt` or `.srt` file as Markdown. */
 export function convertTranscript(text: string, contentType: string): string {
-  const isVtt = contentType === 'text/vtt'
-  const cues = cuesOf(text, isVtt)
-  if (cues.length === 0) return text.replace(/^\s*WEBVTT[^\n]*\n?/, '').trim()
-  return transcriptMarkdown(spokenLines(withoutRepeated([...cues].sort((a, b) => a.start - b.start))))
+  if (cuesOf(text, contentType === 'text/vtt').length === 0) return text.replace(/^\s*WEBVTT[^\n]*\n?/, '').trim()
+  return transcriptMarkdown(spokenOf(text, contentType))
 }

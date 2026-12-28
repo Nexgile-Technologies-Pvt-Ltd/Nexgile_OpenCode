@@ -7,20 +7,22 @@
 import { createHash } from 'node:crypto'
 import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
-import { type ConnectionTest, notAsked, type TestAsked, WAKE_WITHIN_MS, type JsonObject, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { type AskedDatabase, type ConnectionTest, notAsked, type TestAsked, WAKE_WITHIN_MS, type JsonObject, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
 import type { Fetch } from '../../http/index.ts'
 import type { OldSecret } from '../../secrets/index.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
 import { whyNoSettings } from '../failure.ts'
-import { outputSchemaOf } from '../output.ts'
+import { fitted, outputSchemaOf } from '../output.ts'
 import { ifUsable, WhichFirst } from '../which-first.ts'
+import { answerOf, KnownTables, madeFor, smallerWords, type MadeQuestion } from './asked.ts'
 import { askOver } from './asking.ts'
 import { MAX_READ_MS, type AccountReport, type Around, type RawAnswer, type Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
 import { lookWith, type DatabaseLook, type DatabaseQuestions } from './look.ts'
+import { type AskedOperation, isAskedOperation } from './operation.ts'
 import { SessionPool } from './pool.ts'
-import { behindInWords, operationOf, questionOf, secondsInWords, type Operation } from './question.ts'
+import { behindInWords, operationOf, personOf, questionOf, secondsInWords, type Operation } from './question.ts'
 import { shapeRows } from './rows.ts'
 import { secretOf, secretsIn, type DatabaseSecret } from './secret.ts'
 import { SqlSettingsSchema, settingsProblem, type SqlSettings, type SystemName } from './settings.ts'
@@ -59,7 +61,9 @@ export interface SqlConnector extends ToolConnector {
    * The test of a connection, one line for each question: is the server there, is its certificate right, does it take the account, can the
    * account read, and is a write refused. For the page of an administrator, before a connection is kept, and for the command line.
    */
-  test(asked: Pick<TestAsked, 'areaId' | 'connection'>): Promise<ConnectionTest>
+  test(asked: Pick<TestAsked, 'areaId' | 'connection' | 'byItself'>): Promise<ConnectionTest>
+  /** The same with settings and a secret that a page has not saved yet. Nothing of them stays. */
+  tryOut(asked: { areaId: string; name: string; settings: JsonObject; secret: string }): Promise<ConnectionTest>
   /** For the watch: what the database says now about the tables, columns and queries that entries of the map rest on. No row is read. */
   look(areaId: string, connection: string, questions: DatabaseQuestions, signal?: AbortSignal): Promise<DatabaseLook>
   /**
@@ -85,9 +89,20 @@ const WAIT_MS = 150
 const DEFAULT_AT_ONCE = 5
 /** A look at a database with thousands of tables. Each question of it has the time of a read. */
 const LOOK_MS = 120_000
-/** One question of a draft. */
+/** Something in the text of a query is not there any more, or is of another sort. */
+const GONE = new Set(['no_table', 'no_column', 'bad_query'])
+const TOO_MUCH = new Set(['timeout', 'too_expensive'])
+/** One question of a draft, and what a table is like for a question of a model. */
 const QUESTION_MS = 15_000
 const WAY_MS = 10_000
+
+/** The settings and the secret of a connection, read and found right. `secrets`: what must stand in no message. */
+interface Usable {
+  settings: SqlSettings
+  secret: DatabaseSecret
+  secrets: string[]
+  old: { secret: DatabaseSecret; from: OldSecret; key: string } | null
+}
 
 class OverError extends Error {
   constructor(readonly code: 'timeout' | 'canceled') {
@@ -96,14 +111,14 @@ class OverError extends Error {
 }
 
 export function createSqlConnector({ connectionOf, addressOf, now = () => new Date(), fetch = (input, init) => globalThis.fetch(input, init) }: SqlConnectorOptions): SqlConnector {
-  const pools = new Map<string, { digest: string; pool: SessionPool; signedOut: () => void }>()
+  const pools = new Map<string, { digest: string; pool: SessionPool; tables: KnownTables; signedOut: () => void }>()
   const whichFirst = new WhichFirst(now)
   /** Who asks while a test runs gets its answer too: an account with a wrong password is locked after a few tries. */
   const tests = new Map<string, Promise<ConnectionTest>>()
 
   const aroundOf = (area: string): Around => ({ fetch, now, kept: new Map(), area })
 
-  async function settingsOf(areaId: string, name: string): Promise<{ settings: SqlSettings; secret: DatabaseSecret; secrets: string[]; old: { secret: DatabaseSecret; from: OldSecret; key: string } | null }> {
+  async function settingsOf(areaId: string, name: string): Promise<Usable> {
     let connection: SqlConnection | null
     try {
       connection = await connectionOf(areaId, name)
@@ -112,6 +127,10 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       throw new SqlFailure('not_sent', code, message, mayPass)
     }
     if (!connection) throw new SqlFailure('not_sent', 'no_connection', `The area has no connection "${name}".`)
+    return usable(name, connection)
+  }
+
+  function usable(name: string, connection: SqlConnection): Usable {
     const problem = settingsProblem(connection.settings)
     if (problem !== null) throw new SqlFailure('not_sent', 'bad_connection', `The settings of the connection "${name}" are not right. ${problem}`)
     const settings = SqlSettingsSchema.parse(connection.settings)
@@ -123,12 +142,12 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   }
 
   /** `signedOut`: a session that is open was refused, so nothing that is known of the account holds any more. */
-  async function poolOf(areaId: string, name: string): Promise<{ pool: SessionPool; settings: SqlSettings; secrets: string[]; hasOld: boolean; signedOut: () => void }> {
+  async function poolOf(areaId: string, name: string): Promise<{ pool: SessionPool; tables: KnownTables; settings: SqlSettings; secrets: string[]; hasOld: boolean; signedOut: () => void }> {
     const { settings, secret, secrets, old } = await settingsOf(areaId, name)
     const key = JSON.stringify([areaId, name])
     const digest = createHash('sha256').update(JSON.stringify([settings, secret, old?.secret ?? null])).digest('hex')
     const before = pools.get(key)
-    if (before?.digest === digest) return { pool: before.pool, settings, secrets, hasOld: old !== null, signedOut: before.signedOut }
+    if (before?.digest === digest) return { pool: before.pool, tables: before.tables, settings, secrets, hasOld: old !== null, signedOut: before.signedOut }
     // what a system keeps for a while, such as a token, belongs to one of the two secrets
     const [around, aroundOld] = [aroundOf(areaId), aroundOf(areaId)]
     const open = (isOld: boolean, signal: AbortSignal) => (isOld && old ? openChecked(settings, old.secret, signal, aroundOld) : openChecked(settings, secret, signal, around))
@@ -144,9 +163,22 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         return open(!isOldFirst, signal)
       }
     })
-    pools.set(key, { digest, pool, signedOut })
+    const tables = new KnownTables(now)
+    pools.set(key, { digest, pool, tables, signedOut })
     before?.pool.close()
-    return { pool, settings, secrets, hasOld: old !== null, signedOut }
+    return { pool, tables, settings, secrets, hasOld: old !== null, signedOut }
+  }
+
+  /** Reads the catalogue over the connections of the reads. */
+  const asksOver = ({ pool, settings, secrets }: Pick<Awaited<ReturnType<typeof poolOf>>, 'pool' | 'settings' | 'secrets'>, signal?: AbortSignal) => {
+    const { inCloud, title } = systemOf(settings)
+    return askOver(pool, { connections: settings.at_once ?? DEFAULT_AT_ONCE, timeoutMs: QUESTION_MS, waitMs: inCloud ? WAKE_WITHIN_MS : WAY_MS, title, secrets, ...(signal && { signal }) })
+  }
+
+  /** The query of this database for a question that a model asks. */
+  async function madeOf(asks: AskedOperation, name: string, found: Awaited<ReturnType<typeof poolOf>>, signal: AbortSignal): Promise<MadeQuestion & { isKept: boolean }> {
+    const { tables, isKept } = await untilOver(found.tables.of(asks.tables, () => systemOf(found.settings).reader(asksOver(found, signal), name)), signal)
+    return { ...madeFor(asks, tables, found.settings), isKept }
   }
 
   async function inWordsOfDatabase(call: ToolCall): Promise<string | null> {
@@ -157,7 +189,8 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   }
 
   async function read(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> {
-    const operation = operationOf(call.operation)
+    const asks = isAskedOperation(call.operation) ? (call.operation as unknown as AskedOperation) : null
+    const operation = asks ? null : operationOf(call.operation)
     const schema = outputSchemaOf(call.outputSchema)
     const over = new AbortController()
     const begin = performance.now()
@@ -170,13 +203,19 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     let secrets: string[] = []
     /** Whether a read has left for the database. */
     let hasLeft = false
+    /** The query of a question, when it has gone to the database. */
+    const sent: { asked?: AskedDatabase } = {}
     try {
       over.signal.throwIfAborted()
-      const { question, person, limit } = questionOf(operation, { input: call.input, forPerson: await untilOver(inWordsOfDatabase(call), over.signal) })
+      const forPerson = await untilOver(inWordsOfDatabase(call), over.signal)
+      const written = operation && questionOf(operation, { input: call.input, forPerson })
+      const person = written ? written.person : personOf(asks!, forPerson)
       const found = await untilOver(poolOf(call.areaId, call.connection), over.signal)
       secrets = found.secrets
       const { most_rows: mostRows } = found.settings
-      if (mostRows !== undefined && limit > mostRows) throw new SqlFailure('refused', 'too_many_rows', `This read asks for up to ${limit.toLocaleString('en-US')} rows, and the connection allows ${mostRows.toLocaleString('en-US')} for one question. It was not asked. Write a smaller "limit" into the read, or let an administrator raise "most_rows".`)
+      const { limit } = operation ?? asks!
+      // a question of a model gets fewer lines then, and says that there are more
+      if (operation && mostRows !== undefined && limit > mostRows) throw new SqlFailure('refused', 'too_many_rows', `This read asks for up to ${limit.toLocaleString('en-US')} rows, and the connection allows ${mostRows.toLocaleString('en-US')} for one question. It was not asked. Write a smaller "limit" into the read, or let an administrator raise "most_rows".`)
       const { inCloud } = systemOf(found.settings)
       if (inCloud) {
         withinMs += call.wakeMs ?? 0
@@ -189,18 +228,36 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       for (let attempt = 1; ; attempt++) {
         const at = now()
         let isIn = false
+        let made: Awaited<ReturnType<typeof madeOf>> | null = null
         try {
+          made = asks && (await madeOf(asks, call.connection, found, over.signal))
+          const question = made ? made.question : written!.question
+          const most = made ? { limit: made.limit, ...(made.allowed && { allowed: made.allowed }) } : { limit }
+          let began = 0
           const answer = await found.pool.use(over.signal, (session) => {
             hasLeft = isIn = true
+            began = performance.now()
+            if (made) sent.asked = made.asked
             const leftMs = Math.max(1, Math.floor(end - performance.now()))
-            return session.read({ question, person, limit, timeoutMs: Math.min(readMs, leftMs), withinMs: leftMs, label }, over.signal)
+            // the time in which a warehouse wakes up is on top of the time of the question, and never a part of it
+            return session.read({ question, person, ...most, timeoutMs: Math.min(readMs, leftMs, call.timeoutMs), withinMs: leftMs, label }, over.signal)
             // as in "Deadline": who comes to its turn late has no time left for the answer
           }, Math.max(0, end - performance.now() - withinMs / 2))
+          // who asked in plain language wants to know what it took, also from a database that says nothing about it
+          const used = answer.used ?? (made && { statedBytes: null, readBytes: null, ms: Math.round(performance.now() - began) })
           if (sizeOf(answer.rows) >= LARGE_BYTES) roomForLarge()
-          const { output, notes } = shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
-          return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation, answer), ...notes], ...(answer.used && { used: answer.used }) }
+          const { output, notes } = made ? { output: fitted(schema, answerOf(asks!, made, answer), 'the database'), notes: asks!.asks.notes } : shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
+          return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation ?? asks!, answer), ...notes], ...(used && { used }), ...sent }
         } catch (error) {
-          if (!(error instanceof SqlFailure) || attempt === TRIES) throw error
+          if (!(error instanceof SqlFailure)) throw error
+          // it was refused before it ran, or never arrived
+          if (error.kind === 'not_sent' || error.code === 'too_expensive') delete sent.asked
+          if (attempt === TRIES) throw error
+          // a column has another name or another sort since the database was asked what the table is like
+          if (made?.isKept && GONE.has(error.code)) {
+            found.tables.forget(asks!.tables)
+            continue
+          }
           // the warehouse takes the secret of this session no more. The next session begins with whichever of the two it takes now
           if (isIn && error.code === 'no_login') {
             found.signedOut()
@@ -211,21 +268,22 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         }
       }
     } catch (error) {
-      if (error instanceof SqlFailure) return { kind: error.kind, code: error.code, message: withoutSecrets(error.message, secrets) }
+      const smaller = asks ? ` ${smallerWords(asks)}` : ''
+      if (error instanceof SqlFailure) return { kind: error.kind, code: error.code, message: `${withoutSecrets(error.message, secrets)}${TOO_MUCH.has(error.code) ? smaller : ''}`, ...sent }
       if (!(error instanceof OverError)) throw error
-      if (error.code === 'canceled') return { kind: 'not_known', code: 'canceled', message: 'The read was canceled.' }
+      if (error.code === 'canceled') return { kind: 'not_known', code: 'canceled', message: 'The read was canceled.', ...sent }
       const message = `The database did not answer within ${withinMs >= 1000 ? `${Math.round(withinMs / 1000)} seconds` : `${withinMs} milliseconds`}.`
-      return hasLeft ? { kind: 'not_known', code: 'timeout', message } : { kind: 'not_sent', code: 'timeout', message }
+      return hasLeft ? { kind: 'not_known', code: 'timeout', message: `${message}${smaller}`, ...sent } : { kind: 'not_sent', code: 'timeout', message }
     } finally {
       clearTimeout(timer)
       signal?.removeEventListener('abort', cancel)
     }
   }
 
-  async function test(areaId: string, name: string): Promise<ConnectionTest> {
+  async function test(areaId: string, find: () => Usable | Promise<Usable>, mayWrite: boolean): Promise<ConnectionTest> {
     try {
-      const { settings, secret, secrets, old } = await settingsOf(areaId, name)
-      const result = await testConnection(settings, secret, aroundOf(areaId), old && (async () => ({ works: await takesSecret(settings, old.secret, aroundOf(areaId)), until: old.from.until ?? null })))
+      const { settings, secret, secrets, old } = await find()
+      const result = await testConnection(settings, secret, aroundOf(areaId), { old: old && (async () => ({ works: await takesSecret(settings, old.secret, aroundOf(areaId)), until: old.from.until ?? null })), mayWrite })
       const { message } = result
       return { ...result, ...(message !== undefined && { message: withoutSecrets(message, secrets) }), steps: result.steps.map((step) => ({ ...step, message: withoutSecrets(step.message, secrets) })) }
     } catch (error) {
@@ -238,7 +296,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     kind: 'sql',
     read,
     write(call) {
-      operationOf(call.operation)
+      if (!isAskedOperation(call.operation)) operationOf(call.operation)
       return Promise.resolve({ kind: 'refused', code: 'read_only', message: 'A database is only read. Changes go through the system that owns the data.' })
     },
     async inspect(areaId, name) {
@@ -259,12 +317,13 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         throw error
       }
     },
-    test({ areaId, connection: name }) {
-      const key = JSON.stringify([areaId, name])
-      const running = tests.get(key) ?? test(areaId, name).finally(() => tests.delete(key))
+    test({ areaId, connection: name, byItself = false }) {
+      const key = JSON.stringify([areaId, name, byItself])
+      const running = tests.get(key) ?? test(areaId, () => settingsOf(areaId, name), !byItself).finally(() => tests.delete(key))
       tests.set(key, running)
       return running
     },
+    tryOut: ({ areaId, name, settings, secret }) => test(areaId, () => usable(name, { settings, password: secret }), true),
     async look(areaId, name, questions, outer) {
       const time = AbortSignal.timeout(LOOK_MS)
       const signal = outer ? AbortSignal.any([outer, time]) : time
@@ -284,9 +343,10 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       }
     },
     async catalogue(areaId, name, signal) {
-      const { pool, settings, secrets } = await poolOf(areaId, name)
+      const found = await poolOf(areaId, name)
+      const { settings } = found
       const system = systemOf(settings)
-      const connection = askOver(pool, { connections: settings.at_once ?? DEFAULT_AT_ONCE, timeoutMs: QUESTION_MS, waitMs: system.inCloud ? WAKE_WITHIN_MS : WAY_MS, title: system.title, secrets, ...(signal && { signal }) })
+      const connection = asksOver(found, signal)
       return { system: settings.system, title: system.title, zone: settings.time_zone ?? null, reader: system.reader(connection, name), rows: system.rows(connection) }
     },
     close() {
@@ -310,7 +370,7 @@ async function openChecked(settings: SqlSettings, secret: DatabaseSecret, signal
 }
 
 /** What a reader has to know about where the rows come from. */
-export function notesAbout(operation: Operation, { behindSeconds, more }: Pick<RawAnswer, 'behindSeconds' | 'more'>): string[] {
+export function notesAbout(operation: Operation | AskedOperation, { behindSeconds, more }: Pick<RawAnswer, 'behindSeconds' | 'more'>): string[] {
   const notes: string[] = []
   // what the database measures now is better than what the package says in general
   if (typeof behindSeconds === 'number') notes.push(behindSeconds > 0 ? `The database is a copy and can be ${secondsInWords(behindSeconds)} behind.` : 'The database is a copy and is not behind.')

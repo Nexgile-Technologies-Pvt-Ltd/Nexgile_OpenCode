@@ -28,13 +28,11 @@ export interface HelperNote {
 /** The key of a helper among those of all answers of a chat. */
 export const helperKey = (messageId: string, helperId: string): string => `${messageId}/${helperId}`
 
-const KEY = 'specs.agent.chat.helpers'
-
 /** Its place among the answer's helpers: 1 for `h1`. */
 export const helperNumber = (id: string): number => Number(id.slice(1))
 
 /** What it looks into, in the agent's words; in a copy, which one it is. */
-export const helperTitle = (helper: Pick<ShownHelper, 'id' | 'title'>, t: Words): string => helper.title ?? t(`${KEY}.numbered`, { n: helperNumber(helper.id) })
+export const helperTitle = (helper: Pick<ShownHelper, 'id' | 'title'>, t: Words): string => helper.title ?? t('specs.agent.chat.helpers.numbered', { n: helperNumber(helper.id) })
 
 export const isHelperOver = (helper: Pick<ShownHelper, 'state'>): boolean => helper.state !== 'waiting' && helper.state !== 'running'
 /** Every helper has ended: the cards are one line now. */
@@ -55,9 +53,9 @@ export const helperTime = (helper: Pick<ShownHelper, 'startedAt' | 'endedAt'>, n
 
 /** "running, 45 s", "done, 2 min 10 s", "waits". */
 export function helperStateWords(helper: ShownHelper, now: number, t: Words): string {
-  const state = t(`${KEY}.state.${helper.state}`)
+  const state = t(`specs.agent.chat.helpers.state.${helper.state}`)
   const time = helperTime(helper, now, t)
-  return time === null ? state : t(`${KEY}.stateAndTime`, { state, time })
+  return time === null ? state : t('specs.agent.chat.helpers.stateAndTime', { state, time })
 }
 
 /** The steps that the helper took. */
@@ -68,24 +66,24 @@ export const stepsOfHelper = (steps: AnswerSteps, id: string): AgentChatStep[] =
  * done, and in a copy, which does not say why.
  */
 export function helperLine(helper: ShownHelper, steps: AnswerSteps, t: Words): string | null {
-  if (helper.state === 'waiting') return t(`${KEY}.line.waiting`)
+  if (helper.state === 'waiting') return t('specs.agent.chat.helpers.line.waiting')
   if (helper.state === 'running') {
     const own = stepsOfHelper(steps, helper.id)
-    return (own.findLast((s) => s.state === 'running') ?? own.at(-1))?.name ?? t(`${KEY}.line.begins`)
+    return (own.findLast((s) => s.state === 'running') ?? own.at(-1))?.name ?? t('specs.agent.chat.helpers.line.begins')
   }
   const { reason, state } = helper
   if (!reason) return null
-  if (state === 'done') return reason === 'cost' || reason === 'time' ? t(`${KEY}.line.done_${reason}`) : null
-  if (reason === 'person') return helper.stoppedBy?.name ? t(`${KEY}.line.stoppedBy`, { name: helper.stoppedBy.name }) : t(`${KEY}.line.person`)
-  return t(`${KEY}.line.${reason}`)
+  if (state === 'done') return reason === 'cost' || reason === 'time' ? t(`specs.agent.chat.helpers.line.done_${reason}`) : null
+  if (reason === 'person') return helper.stoppedBy?.name ? t('specs.agent.chat.helpers.line.stoppedBy', { name: helper.stoppedBy.name }) : t('specs.agent.chat.helpers.line.person')
+  return t(`specs.agent.chat.helpers.line.${reason}`)
 }
 
 /** The one line of helpers that have all ended: "3 helpers", "3 helpers, 1 failed, 1 stopped". */
 export function helpersLine(helpers: readonly Pick<ShownHelper, 'state'>[], t: Words): string {
   const of = (state: ShownHelper['state']) => helpers.filter((h) => h.state === state).length
-  const parts = [t(`${KEY}.count`, { count: helpers.length })]
-  if (of('failed') > 0) parts.push(t(`${KEY}.failed`, { count: of('failed') }))
-  if (of('stopped') > 0) parts.push(t(`${KEY}.stopped`, { count: of('stopped') }))
+  const parts = [t('specs.agent.chat.helpers.count', { count: helpers.length })]
+  if (of('failed') > 0) parts.push(t('specs.agent.chat.helpers.failed', { count: of('failed') }))
+  if (of('stopped') > 0) parts.push(t('specs.agent.chat.helpers.stopped', { count: of('stopped') }))
   return parts.join(', ')
 }
 

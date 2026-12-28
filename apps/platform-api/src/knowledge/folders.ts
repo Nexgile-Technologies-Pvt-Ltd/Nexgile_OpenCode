@@ -224,15 +224,6 @@ async function checkFolderMove(tx: OrgTx, projectId: string | null, folderId: st
 }
 
 /**
- * Whether the folder may go under `parentId` (null: the top) as the tree is now, without changing anything: what an
- * agent's proposal checks (`propose_move`); applying it checks again under the lock. Throws as `updateFolder` would.
- */
-export async function planFolderMove(tx: OrgTx, folderId: string, parentId: string | null): Promise<void> {
-  const folder = await requireFolder(tx, folderId)
-  if (parentId !== folder.parentId) await checkFolderMove(tx, folder.projectId, folderId, parentId)
-}
-
-/**
  * Rename a folder, or move it (with what it holds) under another folder of its place, or to the top (`parentId`
  * null). The same name and parent change nothing and record nothing. KNW-2: the folder of a page has the page's name, so a new name is
  * the page's, and moving the folder moves the page with everything below it.

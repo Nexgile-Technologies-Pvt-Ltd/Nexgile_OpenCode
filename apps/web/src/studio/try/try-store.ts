@@ -1,6 +1,6 @@
 /**
  * One try as the page sees it (STU-10): it asks about once a second for what is new, until the try is over. A step that comes again takes the
- * place of the one before, so nothing is asked for twice.
+ * place of the one before, so nothing is asked for twice. After somebody stopped it, it looks a few times more: the Runtime tells then what it has cost.
  */
 import type { TryResult, TrySaid, TryStep } from '@nexgile/agent-spec/studio-link'
 import type { StudioTryLook } from '@nexgile/platform-client'
@@ -35,6 +35,8 @@ export interface TryStoreDeps {
   client: StudioClient
   params: { orgId: string; projectId: string }
   now?: () => number
+  /** The pause between two questions while somebody looks. An answer that is written word by word needs a shorter one. */
+  everyMs?: number
   /** Ends after `ms`, or when `signal` is aborted. */
   pause?(ms: number, signal: AbortSignal): Promise<void>
   isHidden?(): boolean
@@ -44,6 +46,8 @@ const EVERY_MS = 1_000
 /** Nobody looks at the page. */
 const HIDDEN_MS = 5_000
 const LONGEST_MS = 30_000
+/** The pauses before the looks at a try that was stopped while the page followed it. */
+const AFTER_STOP_MS = [500, 1_000, 2_500, 5_000]
 
 const pause = (ms: number, signal: AbortSignal): Promise<void> => new Promise((resolve) => {
   if (signal.aborted) return resolve()
@@ -65,6 +69,9 @@ export class TryStore {
   private running: AbortController | null = null
   /** Ends the pause between two questions. */
   private wake: (() => void) | null = null
+  private looksAfterStop: number[] = []
+  /** The try is over, and this was the last look at it. */
+  isAtRest = false
 
   constructor(private readonly deps: TryStoreDeps, readonly tryId: string) {}
 
@@ -109,7 +116,7 @@ export class TryStore {
   }
 
   private async ask(signal: AbortSignal): Promise<void> {
-    const { client, params, now = Date.now, isHidden = () => document.visibilityState === 'hidden' } = this.deps
+    const { client, params, now = Date.now, everyMs = EVERY_MS, isHidden = () => document.visibilityState === 'hidden' } = this.deps
     let failures = 0
     while (!signal.aborted) {
       let wait: number
@@ -122,10 +129,15 @@ export class TryStore {
         for (const { place, step } of look.steps) this.steps.set(place, step as unknown as TryStep)
         const { steps: _, said, result, at: __, more, ...rest } = look
         const steps = [...this.steps].sort(([a], [b]) => a - b).map(([, step]) => step)
+        const isOver = look.try.endedAt !== null
+        if (!isOver) this.looksAfterStop = [...AFTER_STOP_MS]
+        else if (look.try.state !== 'stopped') this.looksAfterStop = []
+        const again = isOver && !more ? this.looksAfterStop.shift() : undefined
+        this.isAtRest = isOver && !more && again === undefined
         this.set({ seen: { ...rest, steps, said: said as unknown as SaidToTry[], result: result as unknown as TryResult | null, isWhole: !more, seenAt: now() }, error: null })
         if (more) continue
-        if (look.try.endedAt !== null) break
-        wait = isHidden() ? HIDDEN_MS : EVERY_MS
+        if (isOver && again === undefined) break
+        wait = again ?? (isHidden() ? HIDDEN_MS : everyMs)
       } catch (error) {
         if (signal.aborted) return
         this.set({ ...this.snapshot, error })

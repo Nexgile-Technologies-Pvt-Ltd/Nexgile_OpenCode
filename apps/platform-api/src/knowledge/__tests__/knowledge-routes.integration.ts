@@ -606,6 +606,19 @@ describe('images (KB-1)', () => {
     expect((await w.call(P.editor, 'PATCH', file(up.fileId), {})).status).toBe(400)
   })
 
+  test('a damaged photo fails convert_error and is not said to be ready; the whole photo sent again is read', async () => {
+    const whole = Uint8Array.from(fixture('whiteboard.jpg'))
+    // it begins like a photo, and nothing after that can be read
+    const damaged = Uint8Array.from([...whole.subarray(0, 20), ...new Uint8Array(3000).fill(0x5a)])
+    const up = await uploaded(P.editor, projectFiles(), 'paper note.jpg', damaged, 'image/jpeg')
+    await runIngest(up.fileId)
+    expect((await w.call(P.viewer, 'GET', file(up.fileId))).body.file).toMatchObject({ status: 'failed', failedReason: 'convert_error' })
+    const again = await uploaded(P.editor, projectFiles(), 'paper note.jpg', whole, 'image/jpeg')
+    expect(again.fileId).toBe(up.fileId)
+    await runIngest(up.fileId)
+    expect((await w.call(P.viewer, 'GET', file(up.fileId))).body.file).toMatchObject({ status: 'ready', failedReason: null })
+  })
+
   test('renaming an image indexes it again under its new name; describing it while it is processing is kept by the job', async () => {
     const up = await uploaded(P.editor, projectFiles(), 'before.gif', fixture('diagram.gif'), 'image/gif')
     // still processing (its job has not run): the description is stored, and the job reads it when it finishes

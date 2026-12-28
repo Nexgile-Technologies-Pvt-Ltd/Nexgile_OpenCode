@@ -7,24 +7,28 @@
  * - The run has a case of its own. Two tries never count as the same piece of work, and what a person typed goes with the case after 30 days.
  * - Approvals and questions go to made-up people (`people/testers.ts`), and the person who tries it answers for them.
  */
-import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, type Step } from '@nexgile/agent-spec/schema'
-import { type StudioLinkFile, type StudioLinkOrder, TRY_LIMITS, type TryProgress, type TryResult, TrySaid, type TryStep } from '@nexgile/agent-spec/studio-link'
+import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
+import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, type Step, walkSteps } from '@nexgile/agent-spec/schema'
+import { PIN_LIMITS, type PinProblem, problemOfPin, type StudioLinkFile, type StudioLinkOrder, TRY_LIMITS, type TryProgress, type TryResult, TrySaid, type TryStep } from '@nexgile/agent-spec/studio-link'
 import { whyInputHeld } from '../agent-step/index.ts'
-import { type BudgetDesk, OverBudget, toldOf } from '../budgets/index.ts'
+import { type BudgetDesk, OverBudget } from '../budgets/index.ts'
 import { saysSomething } from '../content-checks/note.ts'
+import type { StoredPolicies } from '../content-checks/stored-policies.ts'
 import { pause } from '../clock/index.ts'
 import type { Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, Problem, Questions } from '../contracts/index.ts'
-import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, inputOf, lookAtEvent, PROGRAM, type RunStart } from '../interpreter/index.ts'
+import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, inputOf, lookAtEvent, type Pins, PROGRAM, type RunStart } from '../interpreter/index.ts'
 import { type AnswerProblem, type PostgresQuestions, TESTERS } from '../people/index.ts'
 import { CaseIsOpen, type DeletionOptions, deletePersonalData } from '../record/index.ts'
-import { connectionsOf, problemsInArchive, sayProblem } from '../releases/index.ts'
-import { folderOf, openByDigest } from '../releases/releases.ts'
-import { addRelease, addRun, addTryCase, type AreaTx, findReleaseByDigest, forgetHiddenValues, getRun, giveFilesToRun, isTryCase, type Kept, keepTries, listLeftTries, listOldTries, listTryWorlds, putPerson, type RunRow, sha256, shareTryWorlds, type Store } from '../store/index.ts'
+import { problemsInArchive, sayProblem } from '../releases/index.ts'
+import { openByDigest } from '../releases/releases.ts'
+import { addRun, addTryCase, forgetHiddenValues, getRun, giveFilesToRun, isTryCase, type Kept, keepTries, listLeftTries, listOldTries, listTryWorlds, type RunRow, shareTryWorlds, startOfRun, type Store } from '../store/index.ts'
 import { OrderFailed, OrderLeft, type OrderInput, type OrderRunner } from '../studio-link/orders.ts'
 import { runStart } from '../triggers/starts.ts'
 import { aloneId, aloneStepId, asTried, draftDigest } from './draft.ts'
+import { type Draft, writeWithDraft } from './drafts.ts'
 import { bringIn, type FetchKept, fileOfAnswer, FileNotTaken, type TryFiles, withPlaces } from './given-files.ts'
 import { TrySteps, type StepsOptions, shown } from './steps.ts'
+import { type TalkOptions, TryTalks } from './talk.ts'
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
@@ -49,12 +53,15 @@ export interface TriesOptions extends StepsOptions {
   keys: DeletionOptions['keys']
   engine: Pick<DurableEngine, 'start' | 'signal'>
   content: Pick<ContentChecks, 'check'>
+  /** Whoever says which rules hold for a text learns those of the draft, before it is installed. Left out: only the rules of the area hold for what a try begins with. */
+  rules?: Pick<StoredPolicies, 'knows'>
   approvals: StepsOptions['approvals'] & Pick<Approvals, 'decide'>
   questions: StepsOptions['questions'] & Pick<Questions, 'answer'> & Pick<PostgresQuestions, 'addFile'>
   files: TryFiles
   clock: Clock
-  /** The areas of the settings that are for tests, with the roles of their models. */
-  areas: ReadonlyArray<{ id: string; forTests: boolean; models: readonly string[] }>
+  harm?: TalkOptions['harm']
+  /** The areas of the settings that are for tests, with the roles of their models. `chat`: people can talk with agents there. */
+  areas: ReadonlyArray<{ id: string; forTests: boolean; models: readonly string[]; chat?: boolean }>
   /** The budgets of the areas (ORG-2): a try costs what a run costs. Left out: no area has one. */
   budgets?: BudgetDesk
   cancel(request: CancelRequest): Promise<boolean>
@@ -67,46 +74,68 @@ interface Begun {
   caseId: string
   workflow: string
   pkg: AgentPackage
+  pins: Pins | undefined
 }
 
 const STUDIO = { kind: 'api', id: 'studio' } as const
 const NOTHING: ObjectData = { type: 'object', properties: {} }
 /** What stands beside the steps in one message. */
 const MESSAGE_BYTES = TRY_LIMITS.progressBytes - 1024 * 1024
+/** So long the end of a run that a person stopped is waited for, and between two looks at it. Studio hears nothing of it a minute after the stop. */
+const ENDS_WITHIN_MS = 5_000
+const END_LOOK_MS = 50
 const OVER: ReadonlySet<string> = new Set(['done', 'failed', 'overdue', 'canceled'])
 
 export class Tries {
   private readonly times: TryTimes
   /** The runs that this program watches, by their area. */
   private readonly watched = new Map<string, string>()
+  private readonly talks: TryTalks
 
   constructor(
     private readonly options: TriesOptions,
     times: Partial<TryTimes> = {},
   ) {
     this.times = { ...TRY_TIMES, ...times }
+    this.talks = new TryTalks(options)
   }
 
   /** The runner of the orders `try`. It gives how the run ended (`TryResult`), after it has told every step. */
   readonly run: OrderRunner<'try'> = async (input) => {
     const begun = await this.begin(input.order, input.archive, input.file)
-    this.watched.set(begun.runId, begun.areaId)
+    const { areaId, runId, workflow, pkg, pins } = begun
+    this.watched.set(runId, areaId)
+    const steps = new TrySteps(this.options, pkg, {
+      areaId, runId, workflow, ...(pins && { pins: { steps: new Set(Object.keys(pins.steps)), reads: new Set(Object.keys(pins.reads)) } }), ...(input.order.chat && { talksIn: begun.caseId }),
+    })
     try {
-      return await this.watch(begun, input)
+      return await this.watch(begun, input, steps)
     } catch (error) {
       // this program ends, and the next one goes on with it. In every other case nobody waits for it any more
-      if (!(error instanceof OrderLeft) && !input.leaving.aborted) await this.cancel(begun, 'The person who tried it stopped it.')
+      if (!(error instanceof OrderLeft) && !input.leaving.aborted && !(input.order.chat && (await this.talks.stop(begun)))) await this.cancel(begun, 'The person who tried it stopped it.')
+      if (input.stopped.aborted && !input.leaving.aborted) await this.tellLast(begun, input, steps).catch(() => {})
       throw error
     } finally {
-      this.watched.delete(begun.runId)
+      this.watched.delete(runId)
     }
   }
 
-  private async watch(begun: Begun, { file, said, tell, stopped, closing, leaving }: OrderInput<'try'>): Promise<TryResult> {
+  /** What its models wrote until a person stopped it is paid for, and that counts when the run is over. A run that takes longer to end is told as far as it is. */
+  private async tellLast({ areaId, runId }: Begun, { tellLast }: OrderInput<'try'>, steps: TrySteps): Promise<void> {
+    const { store, clock } = this.options
+    for (let waited = 0; waited < ENDS_WITHIN_MS; waited += END_LOOK_MS) {
+      if ((await store.inArea(areaId, (tx) => getRun(tx, runId), 'tries.over'))?.endedAt != null) break
+      await pause(clock, END_LOOK_MS)
+    }
+    const { costUsd, steps: news } = await steps.news()
+    for (const part of partsOf(news)) await tellLast({ steps: part, said: [], costUsd })
+  }
+
+  private async watch(begun: Begun, input: OrderInput<'try'>, steps: TrySteps): Promise<TryResult> {
+    const { file, said, tell, stopped, closing, leaving } = input
     const { clock } = this.options
     const { lookMs, slowMs, longestMs } = this.times
-    const { areaId, runId, workflow, pkg } = begun
-    const steps = new TrySteps(this.options, pkg, { areaId, runId, workflow })
+    const { areaId } = begun
     const testers = new Map<string, number[]>()
     const ended = AbortSignal.any([stopped, closing, leaving])
     for (let wait = lookMs; ; ) {
@@ -117,7 +146,7 @@ export class Tries {
       const { run, costUsd, steps: news } = await steps.news()
       const isNew = news.length > 0 || heard.length > 0
       if (isNew) for (const part of partsOf(news)) await tell({ steps: part, said: heard.splice(0), costUsd })
-      if (OVER.has(run.state)) return this.resultOf(areaId, run, costUsd)
+      if (OVER.has(run.state)) return this.resultOf(areaId, input.order.chat ? { ...run, output: undefined } : run, costUsd)
       if (clock.now().getTime() - run.createdAt.getTime() > longestMs) {
         await this.cancel(begun, 'Nobody ended this try within a day.')
         continue
@@ -145,31 +174,51 @@ export class Tries {
 
   /** The run of this order: the one that is there, or a new one. */
   private async begin(order: TryOrder, archive: Uint8Array, fetch: FetchKept): Promise<Begun> {
-    const { store, engine, clock, areas, content } = this.options
-    const { id: runId, area: areaId, start, model } = order
+    const { store, engine, clock, areas, content, rules } = this.options
+    const { id: runId, area: areaId, start, model, chat } = order
     const area = areas.find(({ id }) => id === areaId)
     // `studio-link/orders.ts` has asked the same. A draft that nobody signed is worth a second look
     if (!area?.forTests) throw new OrderFailed('area_not_for_tests', `The area "${areaId}" is not marked for tests.`)
     const opened = await openByDigest(archive)
     if (!opened.ok) throw new OrderFailed('package_refused', opened.message)
-    const pkg = asTried(opened.model)
-    const workflow = 'agent' in start ? aloneId(start.agent) : 'step' in start ? aloneStepId(start.step.workflow, start.step.step) : start.workflow
+    const pkg = withChats(asTried(opened.model))
+    if (chat && (!('agent' in start) || order.from || order.pins)) throw new OrderFailed('input_refused', 'A chat is one with an agent, and begins with a message.')
+    const workflow = 'agent' in start ? (chat ? chatWorkflowId : aloneId)(start.agent) : 'step' in start ? aloneStepId(start.step.workflow, start.step.step) : start.workflow
 
     const { there, isTry } = await store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
       return { there: run, isTry: run !== null && (await isTryCase(tx, run.caseId)) }
     }, 'tries.find')
     const caseId = there?.caseId ?? Bun.randomUUIDv7()
-    const begun: Begun = { areaId, runId, caseId, workflow, pkg }
+    const pins = order.pins && Object.hasOwn(pkg.workflows, workflow) ? pinsOf(pkg, order) : undefined
+    const begun: Begun = { areaId, runId, caseId, workflow, pkg, pins }
     // Studio gives the number. Of a run that is no try it hears nothing, and it does not stop one
     if (there && !isTry) throw new OrderFailed('input_refused', 'The number of this try belongs to other work of this Runtime. Start a new one.')
     if (there && there.state !== 'queued') return begun
     const [problem] = await problemsInArchive(archive)
     if (problem) throw new OrderFailed('package_refused', `The check of the package finds an error: ${sayProblem(problem)}`)
-    if (!Object.hasOwn(pkg.workflows, workflow)) throw new OrderFailed('package_refused', `The draft has no ${nameOf(start)}.`)
+    if (!chat && !Object.hasOwn(pkg.workflows, workflow)) throw new OrderFailed('package_refused', `The draft has no ${nameOf(start)}.`)
     if (model !== undefined && !area.models.includes(model)) throw new OrderFailed('input_refused', `The settings of the Runtime name no model "${model}" for the area "${areaId}".`)
 
     const at = there?.createdAt ?? clock.now()
+    const draft: Draft = { pkg, archive, digest: draftDigest(opened.digest), version: opened.model.manifest.version, format: opened.model.manifest.format }
+    await rules?.knows(areaId, draft.digest, pkg)
+    const trial = { ...(model !== undefined && { model }) }
+    if (chat) {
+      if (!area.chat) throw new OrderFailed('input_refused', `Nobody can talk with an agent in the area "${areaId}" yet: the settings of the Runtime do not switch on "chat" there.`)
+      if (!there) {
+        try {
+          begun.caseId = (await this.talks.send({ areaId, runId, workflow, draft, chat, fetch, at, leftMs: this.times.leftMs, keepMs: this.times.keepMs, startedBy: STUDIO })).caseId
+        } catch (error) {
+          throw error instanceof FileNotTaken ? new OrderFailed('input_refused', error.message) : error
+        }
+      }
+      const written = await store.inArea(areaId, async (tx) => ({ run: (await getRun(tx, runId))!, start: (await startOfRun(tx, runId))! }), 'tries.written')
+      const input = (await store.load(areaId, written.run.input)) as JsonObject
+      const start = runStart({ areaId, runId, caseId: written.run.caseId, workflow, releaseDigest: draft.digest, startedBy: STUDIO, forPerson: written.start.forPerson, input, content: written.start.content as RunStart['content'], createdAt: written.run.createdAt })
+      await engine.start({ runId, program: PROGRAM, input: { ...start, trial } as unknown as Json })
+      return begun
+    }
     const checked: Checked = async (given, files = [], form, what) => {
       const refuse = (words: string) => new OrderFailed('input_refused', `${what} ${words}`)
       if (files.length > 0 && !this.options.files.isOn(areaId)) throw refuse(`has a file, and the settings of the area "${areaId}" do not take files yet.`)
@@ -177,7 +226,7 @@ export class Tries {
       const value = withPlaces(form, given, files)
       const wrong = checkData(form, value)
       if (wrong.length > 0) throw refuse(`does not fit: ${placesOf(wrong)}`)
-      const { value: input, ...note } = await content.check({ areaId, caseId, place: 'input', value })
+      const { value: input, ...note } = await content.check({ areaId, caseId, release: draft.digest, place: 'input', value })
       if (note.verdict === 'refuse') throw refuse(whyInputHeld(note))
       const left = checkData(form, input)
       if (left.length > 0) throw refuse(`has values that the area hides, and what is left does not fit: ${placesOf(left)}`)
@@ -193,13 +242,13 @@ export class Tries {
       const { value: whole, ofRun } = there ? { value: (await store.load(areaId, there.input)) as JsonObject, ofRun: [] } : await bring(shape, first.input, order.files)
       const files = [...ofRun, ...(ofStep?.ofRun ?? [])]
       const from = order.from && { runId: order.from.order, step: order.from.step, ...(ofStep && { input: ofStep.value }) }
-      const digest = draftDigest(opened.digest)
       if (!there) {
         const kept = await store.keep(areaId, `runs/${runId}`, whole)
-        await this.write(begun, { archive, digest, version: opened.model.manifest.version, format: opened.model.manifest.format, caseId, earlierCase: goesOn?.caseId, input: kept, files, at })
+        await this.write(begun, { draft, earlierCase: goesOn?.caseId, input: kept, files, at })
       } else await store.inArea(areaId, (tx) => giveFilesToRun(tx, files, { runId, caseId }), 'tries.files')
-      const trial = { ...(model !== undefined && { model }), ...(from && { from }) }
-      const input: RunStart = { ...runStart({ areaId, runId, caseId, workflow, releaseDigest: digest, startedBy: STUDIO, forPerson: null, ...first, input: whole, createdAt: at }), trial }
+      const input: RunStart = {
+        ...runStart({ areaId, runId, caseId, workflow, releaseDigest: draft.digest, startedBy: STUDIO, forPerson: null, ...first, input: whole, createdAt: at }), trial: { ...trial, ...(from && { from }), ...(pins && { pins }) },
+      }
       await engine.start({ runId, program: PROGRAM, input: input as unknown as Json })
       return begun
     } catch (error) {
@@ -227,43 +276,20 @@ export class Tries {
   }
 
   /** The files of the draft, the case, the run and the people who answer for it, all at once. */
-  private async write({ areaId, runId, workflow, pkg }: Begun, { archive, digest, version, format, caseId, earlierCase, input, files, at }: { archive: Uint8Array; digest: string; version: string; format: string; caseId: string; earlierCase: string | undefined; input: Kept; files: Array<{ id: string; field: string }>; at: Date }): Promise<void> {
-    const { store, budgets } = this.options
+  private async write({ areaId, runId, caseId, workflow, pkg }: Begun, { draft, earlierCase, input, files, at }: { draft: Draft; earlierCase: string | undefined; input: Kept; files: Array<{ id: string; field: string }>; at: Date }): Promise<void> {
+    const { budgets } = this.options
     const deadlineAt = new Date(at.getTime() + checkedWorkflow(pkg, workflow).deadlineMs)
-    const there = await budgets?.ready(areaId)
-    const sum = sha256(archive)
     const name = pkg.manifest.name
-    await store.asAdministrator(async (tx) => {
-      for (const [index, id] of TESTERS.entries()) await putPerson(tx, { id, issuer: 'nexgile', subject: id, email: null, name: `Tester ${index + 1}`, at })
-    }, 'tries.testers')
-    const known = await store.inArea(areaId, (tx) => findReleaseByDigest(tx, digest), 'tries.draft')
-    const releaseId = known?.id ?? Bun.randomUUIDv7()
-    // the same draft can come as other bytes, from a Studio that packs in another way
-    if (!known) await store.objects.put(folderOf(areaId, releaseId) + sum, archive)
-    const used = await store.inArea(areaId, async (tx: AreaTx) => {
-      const added = await addRelease(tx, {
-        id: releaseId, package: name, version: `${version}+draft.${digest.slice(0, 16)}`, digest, format, signer: 'draft', signedAt: at, statement: {}, archive: { digest: sum, size: archive.length },
-        needsConnections: connectionsOf(pkg), keyIds: [], installedBy: 'studio', installedAt: at, isDraft: true,
-      })
-      const draft = added.isAdded ? releaseId : added.there.id
+    await writeWithDraft(this.options, { areaId, runId, draft, at }, async (tx, releaseId) => {
       // two programs that got the same order: the run is there already, and it is the same
-      if (await addTryCase(tx, { package: name, workflow, key: `try ${runId}`, caseId, runId, until: new Date(at.getTime() + this.times.leftMs), at, fromTry: earlierCase })) {
-        if (earlierCase !== undefined) await shareTryWorlds(tx, { from: earlierCase, to: caseId })
-        await addRun(tx, { id: runId, caseId, releaseId: draft, package: name, workflow, state: 'queued', startedBy: STUDIO, isTest: true, input, at, deadlineAt })
-        await giveFilesToRun(tx, files, { runId, caseId })
-        // the person who tries it sits there: it does not wait in a line
-        const may = await budgets?.enter(tx, { runId, pkg, workflow, personId: null, accessKey: null, at, until: deadlineAt }, { mayWait: false })
-        if (may?.kind === 'refused') throw new OverBudget(may.stop)
-      }
-      return draft
-    }, 'tries.begin').catch(async (error: unknown) => {
-      if (!(error instanceof OverBudget)) throw error
-      if (!known) await store.objects.deleteUnder(folderOf(areaId, releaseId))
-      await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
-      await budgets!.noteRefused(areaId, error.stop)
-      throw new OrderFailed('could_not_run', toldOf(error.stop, { timeZone: there!.timeZone, does: 'refused' }).message)
+      if (!(await addTryCase(tx, { package: name, workflow, key: `try ${runId}`, caseId, runId, until: new Date(at.getTime() + this.times.leftMs), at, fromTry: earlierCase }))) return
+      if (earlierCase !== undefined) await shareTryWorlds(tx, { from: earlierCase, to: caseId })
+      await addRun(tx, { id: runId, caseId, releaseId, package: name, workflow, state: 'queued', startedBy: STUDIO, isTest: true, input, at, deadlineAt })
+      await giveFilesToRun(tx, files, { runId, caseId })
+      // the person who tries it sits there: it does not wait in a line
+      const may = await budgets?.enter(tx, { runId, pkg, workflow, personId: null, accessKey: null, at, until: deadlineAt }, { mayWait: false })
+      if (may?.kind === 'refused') throw new OverBudget(may.stop)
     })
-    if (used !== releaseId) await store.objects.deleteUnder(folderOf(areaId, releaseId))
   }
 
   // --- What the person says ---------------------------------------------------------------------------------------------------------------
@@ -359,6 +385,48 @@ export class Tries {
       }
     }
     return count
+  }
+}
+
+/**
+ * The pinned answers of a try, when all of them hold in this draft. One that begins in the middle has the results of the steps before from the
+ * earlier try, and does the step with which it begins, so these have no pin in it.
+ */
+function pinsOf(pkg: AgentPackage, { start, from, pins }: TryOrder): Pins | undefined {
+  const workflow = 'workflow' in start ? start.workflow : null
+  const without = new Set<string>()
+  if (workflow !== null && from) {
+    without.add(from.step)
+    walkSteps({ steps: checkedWorkflow(pkg, workflow).notAfter(from.step) ?? [] }, ({ id }) => void without.add(id))
+  }
+  const steps = pins!.steps.filter(({ step }) => !without.has(step.split(/[/>]/)[0]!))
+  const { reads } = pins!
+  const refuse = (words: string) => new OrderFailed('input_refused', words)
+  let bytes = 0
+  for (const pin of [...steps, ...reads]) {
+    const what = 'read' in pin ? `The pinned answer of the read "${pin.read}"` : `The pinned answer of the step "${pin.step}"`
+    const problem = problemOfPin(pkg, workflow, pin)
+    if (problem) throw refuse(`${what} cannot be used: ${whyNotPinned(problem)} Take the pin out, or pin another answer.`)
+    const size = Buffer.byteLength(JSON.stringify(pin.output))
+    if (size > PIN_LIMITS.bytes) throw refuse(`${what} is too large: at most ${PIN_LIMITS.bytes / 1024} KB can be pinned.`)
+    bytes += size
+  }
+  if (bytes > PIN_LIMITS.allBytes) throw refuse(`The pinned answers are too large: all of them together can have at most ${PIN_LIMITS.allBytes / 1024 / 1024} MB.`)
+  if (steps.length + reads.length === 0) return undefined
+  return { steps: Object.fromEntries(steps.map(({ step, output }) => [step, output])), reads: Object.fromEntries(reads.map(({ read, output }) => [read, output])) }
+}
+const whyNotPinned = (problem: PinProblem): string => {
+  switch (problem.why) {
+    case 'gone':
+      return 'the draft does not have it.'
+    case 'changes':
+      return 'it changes something, or gives nothing.'
+    case 'documents':
+      return 'the sources of its documents stand beside it.'
+    case 'file':
+      return 'a file is in it.'
+    case 'shape':
+      return `it does not fit any more. ${placesOf(problem.problems)}`
   }
 }
 

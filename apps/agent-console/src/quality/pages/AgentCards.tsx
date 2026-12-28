@@ -28,7 +28,7 @@ export function AgentCards({ agents, all, today, shown, pathOf, onOpen }: AgentC
   const texts = useTexts()
   const { t, language } = texts
   return (
-    <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    <ul data-tour-at="scored" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {agents.map((one) => {
         const isShown = one === shown
         return (
@@ -36,7 +36,7 @@ export function AgentCards({ agents, all, today, shown, pathOf, onOpen }: AgentC
             <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
               <h2 className="min-w-0 font-semibold wrap-anywhere">
                 {/* the whole card is the link, and its name is that of the agent */}
-                <Link to={pathOf(one)} onClick={onOpen} aria-current={isShown ? 'true' : undefined} className="after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus-ring">
+                <Link to={pathOf(one)} onClick={onOpen} aria-current={isShown ? 'true' : undefined} className="after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus">
                   {agentName(texts, one, all)}
                 </Link>
               </h2>

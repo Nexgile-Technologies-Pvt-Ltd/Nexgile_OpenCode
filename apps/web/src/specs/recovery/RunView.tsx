@@ -255,7 +255,7 @@ export function Merges({ merges, featuresHref }: { merges: RecoveryRun['merges']
 
 type Open = { dialog: RunStep | 'budget' } | { dialog: 'area'; what: Exclude<AreaAsk, 'take_back'>; area: RecoveryArea }
 
-export function RunView({ org, project, client, runId, userId, seq, query, onQuery, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; runId: string; userId: string; /** Counts what happened in the project. */ seq: number; query: RecoveryQuery; onQuery(next: Partial<RecoveryQuery>): void; /** The run is in another state: the list of runs is read again. */ onChanged(): void }) {
+export function RunView({ org, project, client, runId, userId, seq, query, isStarting = false, onStarted, onQuery, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; runId: string; userId: string; /** Counts what happened in the project. */ seq: number; query: RecoveryQuery; /** A button above the run asked for its start: the question stands open once the run is there, and `onStarted` says that it was asked. */ isStarting?: boolean; onStarted?(): void; onQuery(next: Partial<RecoveryQuery>): void; /** The run is in another state: the list of runs is read again. */ onChanged(): void }) {
   const { t } = useTranslation()
   const unusedOn = useFlag('specs.unused_code', org.orgId)
   const params: RunParams = { orgId: org.orgId, projectId: project.id, runId }
@@ -291,6 +291,15 @@ export function RunView({ org, project, client, runId, userId, seq, query, onQue
     if (isFocusLost()) (document.getElementById(areaRowId(pressed.current)) ?? list.current)?.focus({ preventScroll: true })
     else if (!list.current?.contains(document.activeElement)) pressed.current = null
   }, [open, areas])
+
+  // who may start it, and say or know what it may cost
+  const mayStart = run !== null && run.allowed.includes('start') && (run.budgetUsd !== null || run.allowed.includes('budget'))
+  useEffect(() => {
+    // a plan that was just asked for is ready in a moment
+    if (!isStarting || !run || run.state === 'planning') return
+    onStarted?.()
+    if (mayStart) setOpen({ dialog: 'start' })
+  }, [isStarting, run, mayStart, onStarted])
 
   const { orgId, projectId } = params
   const owned = useMemo(() => ownersOfRun(areas ?? []), [areas])
@@ -334,7 +343,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, onQue
             <RunBadge run={run} />
           </div>
           <div className="flex min-w-0 flex-wrap gap-2">
-            {may('start') && run.budgetUsd !== null && <PrimaryButton onClick={() => setOpen({ dialog: 'start' })} disabled={busy} data-recovery-press="start">{t('specs.recovery.start.save')}</PrimaryButton>}
+            {mayStart && <PrimaryButton onClick={() => setOpen({ dialog: 'start' })} disabled={busy} data-recovery-press="start">{t('specs.recovery.start.save')}</PrimaryButton>}
             {may('continue') && <PrimaryButton onClick={() => (run.startedBy?.id === userId ? press('specs.recovery.continue') : setOpen({ dialog: 'continue' }))} disabled={busy} data-recovery-press="continue">{t('specs.recovery.continue.save')}</PrimaryButton>}
             {may('budget') && run.state !== 'planning' && <SecondaryButton onClick={() => setOpen({ dialog: 'budget' })} disabled={busy} data-recovery-press="budget">{t(run.budgetUsd === null ? 'specs.recovery.budget.button' : 'specs.recovery.budget.change')}</SecondaryButton>}
             {may('pause') && <SecondaryButton onClick={() => press('specs.recovery.pause')} disabled={busy} data-recovery-press="pause">{t('specs.recovery.pauseButton')}</SecondaryButton>}

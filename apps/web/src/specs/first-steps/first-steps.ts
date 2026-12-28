@@ -6,6 +6,7 @@
  * - A step leads to the control that does it, or to the document with the first sentence in the agent's box. Nothing is sent.
  */
 import { PROJECT_FIRST_STEPS, type ProjectFirstStep, type ProjectFirstSteps, type SpecProjectDetail } from '@nexgile/platform-client'
+import { FIRST_DRAFT_REQUESTS } from '../agent/first-draft'
 import { connectAgentPath, designPath, knowledgePath, projectSettingsPath, specPath, startChangePath, workItemPath, workItemsPath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 
@@ -27,6 +28,10 @@ export const FIRST_STEP_WORDS: Readonly<Record<ProjectFirstStep, StepWords>> = {
   work_items: { title: 'specs.firstSteps.workItems', open: 'specs.firstSteps.workItemsOpen' },
   build: { title: 'specs.firstSteps.build', open: 'specs.firstSteps.buildOpen' },
 }
+
+/** What a step is called: a recording is named only where the organisation takes them. */
+export const firstStepTitle = (step: ProjectFirstStep, takesRecordings: boolean): string =>
+  step === 'documents' && takesRecordings ? 'specs.firstSteps.documentsRecording' : FIRST_STEP_WORDS[step].title
 
 export const FIRST_STEP_GROUPS: ReadonlyArray<{ id: 'read' | 'build'; title: string; steps: readonly ProjectFirstStep[] }> = [
   { id: 'read', title: 'specs.firstSteps.groupRead', steps: ['documents', 'code'] },
@@ -67,15 +72,15 @@ export function stepPlace(step: ProjectFirstStep, next: ProjectFirstSteps['next'
     case 'requirement': {
       const begun = next.requirement
       if (!begun) return { href: startChangePath(orgSlug, projectKey), controls: ['[data-change-form] textarea'] }
-      return { href: specPath(orgSlug, projectKey, begun.slug, begun.begins), ask: { key: begun.begins === 'bugfix' ? 'specs.firstSteps.ask.bugfix' : 'specs.firstSteps.ask.requirement', title: begun.title } }
+      return { href: specPath(orgSlug, projectKey, begun.slug, begun.begins), ask: { key: FIRST_DRAFT_REQUESTS[begun.begins], title: begun.title } }
     }
     case 'design':
-      return next.design ? { href: specPath(orgSlug, projectKey, next.design.slug, 'design'), ask: { key: 'specs.firstSteps.ask.design', title: next.design.title } } : { href: designPath(orgSlug, projectKey) }
+      return next.design ? { href: specPath(orgSlug, projectKey, next.design.slug, 'design'), ask: { key: FIRST_DRAFT_REQUESTS.design, title: next.design.title } } : { href: designPath(orgSlug, projectKey) }
     case 'work_items': {
       const planned = next.workItems
       if (!planned) return { href: workItemsPath(orgSlug, projectKey) }
       const href = specPath(orgSlug, projectKey, planned.slug, 'tasks')
-      return planned.hasTasks ? { href, controls: ['[data-create-work-items-button]'] } : { href, ask: { key: 'specs.firstSteps.ask.workItems', title: planned.title } }
+      return planned.hasTasks ? { href, controls: ['[data-create-work-items-button]'] } : { href, ask: { key: FIRST_DRAFT_REQUESTS.tasks, title: planned.title } }
     }
     case 'build':
       // an item that says nothing yet has no run: what has to be done comes first

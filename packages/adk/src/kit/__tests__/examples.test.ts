@@ -64,21 +64,21 @@ function compiled(): Map<string, string[][]> {
   return byName
 }
 
-const FILES = ['agent.ts', 'build.ts', 'data.ts', 'entry.ts', 'expr.ts', 'judges.ts', 'kept.ts', 'map.ts', 'package.ts', 'scripts.ts', 'skill.ts', 'tests.ts', 'workflow.ts']
+const FILES = ['agent.ts', 'build.ts', 'data.ts', 'entry.ts', 'expr.ts', 'judges.ts', 'kept.ts', 'map.ts', 'package.ts', 'scores.ts', 'scripts.ts', 'simulated.ts', 'skill.ts', 'tests.ts', 'workflow.ts', 'written-files.ts']
 
 describe('the examples of the functions', () => {
   const inCode = compiled()
   // every function and class that a project can import from the kit, with the file that declares it
   const exported = Object.entries(kit).filter(([, value]) => typeof value === 'function').map(([name]) => name).sort()
   const declaredIn = (name: string) => FILES.find((file) => new RegExp(`^export (?:function|class) ${name}\\b`, 'm').test(source(file)))
-  const builder = [...bodyOf(source('workflow.ts'), 'StepBuilder').matchAll(/^  ([a-z]+)[<(]/gm)].map((match) => match[1]!)
+  const builder = [...bodyOf(source('workflow.ts'), 'StepBuilder').matchAll(/^  ([a-zA-Z]+)[<(]/gm)].map((match) => match[1]!)
 
   const RESULTS = [...new Set([...bodyOf(source('workflow.ts'), 'ResultBuilder').matchAll(/^  ([a-z]+)[<(]/gm)].map((match) => match[1]!))]
 
-  test('the kit exports its functions, and the builder of a workflow has its sixteen kinds of step', () => {
+  test('the kit exports its functions, and the builder of a workflow has its twenty kinds of step', () => {
     expect(exported.length).toBeGreaterThanOrEqual(39)
     for (const name of ['action', 'agent', 'agentPackage', 'build', 'money', 'not', 'testCase', 'text', 'workflow', 'DescriptionError']) expect(exported).toContain(name)
-    expect([...new Set(builder)].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'code', 'data', 'each', 'end', 'parallel', 'read', 'remember', 'repeat', 'rule', 'script', 'wait', 'workflow'])
+    expect([...new Set(builder)].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'classify', 'code', 'data', 'each', 'end', 'improve', 'parallel', 'rank', 'read', 'remember', 'repeat', 'rule', 'script', 'wait', 'workflow', 'writeFile'])
   })
 
   for (const name of exported) {
@@ -94,7 +94,7 @@ describe('the examples of the functions', () => {
   }
 
   test('each kind of step shows an example at each of its forms, and the example is code that compiles', () => {
-    const comments = commentsAbove(bodyOf(source('workflow.ts'), 'StepBuilder'), /([a-z]+)[<(]/).map(examplesIn)
+    const comments = commentsAbove(bodyOf(source('workflow.ts'), 'StepBuilder'), /([a-zA-Z]+)[<(]/).map(examplesIn)
     expect(comments.length).toBe(builder.length)
     const seen = new Map<string, number>()
     builder.forEach((name, index) => {
@@ -105,8 +105,8 @@ describe('the examples of the functions', () => {
       expect(shown[0]!.join('\n')).toContain(`.${name}(`)
       expect(shown[0]).toEqual(inCode.get(`workflow.ts StepBuilder.${name}`)?.[form] as string[])
     })
-    // "choose" has two forms, and both are there
-    expect(seen.get('choose')).toBe(2)
+    // these two have two forms, and both are there
+    expect([...seen].filter(([, forms]) => forms > 1)).toEqual([['choose', 2], ['writeFile', 2]])
   })
 
   test('each function that writes a result of a step "data" shows one too', () => {
@@ -124,7 +124,7 @@ describe('the examples of the functions', () => {
   })
 
   test('the examples build: the package that the comment of agentPackage() shows, and one with every example in it', () => {
-    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 27, 'workflows/steps.yaml']] as const) {
+    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 31, 'workflows/steps.yaml']] as const) {
       const built = kit.build(description)
       if (!built.ok) throw new Error(JSON.stringify(built.problems))
       expect(built.files.size).toBe(files)

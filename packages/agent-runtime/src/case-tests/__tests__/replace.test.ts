@@ -61,6 +61,22 @@ describe('the same value has the same made-up one', () => {
     expect(out.text).not.toMatch(/Petra|Uwe|Haferkamp|Rautenberg/)
   })
 
+  test('a phone that neither says so nor has its country, but no date, amount or number of the package', async () => {
+    const out = await replaced({
+      calls: 'Sie rief an, 0170 5550417. Büro (030) 555-0417 oder 030/5550417, privat 07911555041, im Notfall 0049 170 5550417.',
+      system: { phone: '01705550417' },
+      others: 'Am 03-12-2025, 08 12 2025 und 04/11/2025 um 09:30 bis 10:00 kamen 0,25 kg, 0.125 m, 007 und 0800 5550000 an.',
+    }, { days: 0, inPackage: new Set(['0800 5550000']) })
+    for (const real of ['5550417', '555-0417', '7911555041']) expect([real, JSON.stringify(out).includes(real)]).toEqual([real, false])
+    const [, mobile, office, slash, home, abroad] = /an, (.+)\. Büro (.+) oder (.+), privat (.+), im Notfall (.+)\.$/.exec(out.calls)!
+    const digits = (text: string) => text.replace(/\D/g, '')
+    expect(digits(slash!)).toBe(digits(office!))
+    expect(digits(abroad!).slice(-10)).toBe(digits(mobile!).slice(-10))
+    expect(out.system.phone).toBe(digits(mobile!))
+    expect(home).toMatch(/^0\d{10}$/)
+    expect(out.others).toBe('Am 03-12-2025, 08 12 2025 und 04/11/2025 um 09:30 bis 10:00 kamen 0,25 kg, 0.125 m, 007 und 0800 5550000 an.')
+  })
+
   test('a phone with and without its country, and an account with and without blanks', async () => {
     const out = await replaced({ a: 'Tel. +49 171 5550417', b: 'Telefon: 0171/555-0417', c: 'Phone 0049 171 5550417', d: { iban: 'DE89370400440532013000' }, e: 'IBAN DE89 3704 0044 0532 0130 00' })
     const last = (text: string) => text.replace(/\D/g, '').slice(-9)

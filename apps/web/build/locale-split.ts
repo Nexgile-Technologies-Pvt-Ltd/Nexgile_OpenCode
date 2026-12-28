@@ -48,8 +48,22 @@ export const APP_BOUNDARIES: readonly string[] = [
   '/packages/app-ui/src/renderer/artifact-web-mount.tsx',
 ]
 
-/** The Specs area, and the pages of a guest, who sees documents with its parts: the shell's route table loads them with their strings. */
-export const SPECS_BOUNDARIES: readonly string[] = ['/apps/web/src/specs/routes.tsx', '/apps/web/src/guest/GuestPages.tsx']
+/**
+ * The Specs area, the pages of a guest, who sees documents with its parts, and the other pages made of them: whoever
+ * loads one loads the area's strings with it (`withSpecsStrings` of `src/app-strings.ts`). A page that is not here has
+ * its strings in the file that every page loads first.
+ */
+export const SPECS_BOUNDARIES: readonly string[] = [
+  '/apps/web/src/specs/routes.tsx',
+  '/apps/web/src/guest/GuestPages.tsx',
+  '/apps/web/src/specs/items/run/RunLinkPage.tsx',
+  '/apps/web/src/specs/question-sets/MemberAnswerPage.tsx',
+  '/apps/web/src/specs/knowledge/OrgKnowledgePage.tsx',
+  '/apps/web/src/specs/automations/OrgAutomationsPage.tsx',
+  '/apps/web/src/settings/pages/ConnectionsPage.tsx',
+  '/apps/web/src/settings/pages/UnreadFilesPage.tsx',
+  '/apps/web/src/dev/PiecesPage.tsx',
+]
 /** The Studio area (STU-1), loaded the same way. */
 export const STUDIO_BOUNDARIES: readonly string[] = ['/apps/web/src/studio/routes.tsx']
 /** The keys only one area has: the app's chunk leaves them out unless a module of the app names them. */
@@ -167,8 +181,21 @@ export function studioTextsNobodyNames(messages: Readonly<Record<string, string>
   return Object.keys(messages).filter((key) => key.startsWith('studio.') && !isNamed(key) && !isWrittenByServer(key))
 }
 
-const SERVER_KEYS = Object.entries(DYNAMIC_KEYS).filter(([, file]) => file.startsWith('apps/platform-api/')).map(([key]) => key)
-const isWrittenByServer = (key: string) => SERVER_KEYS.some((name) => (name.endsWith('*') ? key.startsWith(name.slice(0, -1)) : key === name))
+/**
+ * The texts whose key a module of the web app puts together (`DYNAMIC_KEYS`) in a way that `keysNamed` does not see, such as `` `${KEY}.title` ``
+ * with the beginning in a constant: they too would come with the shared app's chunk only.
+ */
+export function textsBuiltUnseen(messages: Readonly<Record<string, string>>, codes: Iterable<string>): string[] {
+  const isNamed = keysNamed(messages)(codes)
+  return Object.keys(messages).filter((key) => isBuiltByWeb(key) && !isNamed(key))
+}
+
+const dynamicIn = (folder: string) => {
+  const names = Object.entries(DYNAMIC_KEYS).filter(([, file]) => file.startsWith(folder)).map(([key]) => key)
+  return (key: string) => names.some((name) => (name.endsWith('*') ? key.startsWith(name.slice(0, -1)) : key === name))
+}
+const isWrittenByServer = dynamicIn('apps/platform-api/')
+const isBuiltByWeb = dynamicIn('apps/web/')
 
 /** The JavaScript for a chunk's placeholder: `JSON.parse` of a string literal, which engines read faster than an object. */
 const asModuleValue = (messages: Record<string, string>) => JSON.stringify(JSON.stringify(messages))
@@ -237,8 +264,10 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
         const specs = reached(from(specsBoundaries), [...studioBoundaries, ...boundaries])
         const app = reached(from(boundaries), [])
         const studio = reached(from(studioBoundaries), [...specsBoundaries, ...boundaries])
-        const lost = from(studioBoundaries).length > 0 ? studioTextsNobodyNames(messages, [...shell, ...specs, ...app, ...studio]) : []
-        if (lost.length > 0) this.error(`No module names these texts of Studio, so its pages would show their keys at first. Write the whole key, or a template that begins with it, or take the text out: ${lost.slice(0, 20).join(', ')}${lost.length > 20 ? ` and ${lost.length - 20} more` : ''}`)
+        const all = [...shell, ...specs, ...app, ...studio]
+        const lost = from(studioBoundaries).length > 0 ? studioTextsNobodyNames(messages, all) : []
+        if (from(specsBoundaries).length > 0) lost.push(...textsBuiltUnseen(messages, all).filter((key) => !lost.includes(key)))
+        if (lost.length > 0) this.error(`No module names these texts, so the pages that need them would show their keys at first. Write the whole key, or a template that begins with it, or take the text out: ${lost.slice(0, 20).join(', ')}${lost.length > 20 ? ` and ${lost.length - 20} more` : ''}`)
         split = splitMessages(messages, shell, specs, app, studio)
       }
       // The placeholder is a one-line string literal, in whichever quotes the printer chose: the chunk's source map is

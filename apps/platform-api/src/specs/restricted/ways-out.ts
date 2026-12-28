@@ -12,6 +12,7 @@ import { RESTRICTED_SOURCES_REASON, type DocumentMark, type RestrictedQuestion, 
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { AuditSink } from '../../audit/sink.ts'
+import { documentsForExport } from '../../knowledge/tree/export-pages.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import type { SpecsRequestMeta } from '../activity.ts'
 import { peopleOf, peopleOfOrg, restrictedAmong } from './files.ts'
@@ -30,10 +31,13 @@ export interface Asked {
   meta?: SpecsRequestMeta | undefined
 }
 
-/** What goes out. A spec, and what a release holds, with all their documents. */
+/**
+ * What goes out. A spec, and what a release holds, with all their documents. `fileIds`: files that are quoted beside the documents (OLD-7).
+ * `knowledge`: the pages of Knowledge that an export takes too (KNW-2).
+ */
 export type Leaving =
-  | { documentIds: readonly string[] }
-  | { specIds: readonly string[] | null; projectDocuments: boolean }
+  | { documentIds: readonly string[]; fileIds?: readonly string[] }
+  | { specIds: readonly string[] | null; projectDocuments: boolean; knowledge?: boolean | undefined }
   | { releaseId: string }
 
 async function documentsOf(tx: OrgTx, projectId: string, what: Leaving): Promise<string[]> {
@@ -42,12 +46,13 @@ async function documentsOf(tx: OrgTx, projectId: string, what: Leaving): Promise
     return (await tx.named('specs.restricted.of_release')<{ id: string }>`select document_id as id from spec_release_documents where org_id = ${tx.orgId} and release_id = ${what.releaseId} and document_id is not null`).map((r) => r.id)
   }
   const specs = what.specIds === null ? null : textArray([...what.specIds])
-  return (
+  const own = (
     await tx.named('specs.restricted.of_project')<{ id: string }>`
       select d.id from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
       where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and s.deleted_at is null and d.kind <> 'knowledge'
         and case when d.spec_id is null then ${what.projectDocuments} else ${specs === null} or d.spec_id = any(${specs}::uuid[]) end`
   ).map((r) => r.id)
+  return what.knowledge ? [...own, ...(await documentsForExport(tx, projectId))] : own
 }
 
 /** Refuses until the person said yes to this mark, and records that they did. */
@@ -76,8 +81,9 @@ const isOn = (env: AskEnv, tx: OrgTx, person: Asked): boolean => env.flags.isEna
 export async function askBeforeSending(tx: OrgTx, env: AskEnv, person: Asked, way: RestrictedWay, projectId: string, what: Leaving, accepted: string | undefined): Promise<void> {
   if (!isOn(env, tx, person)) return
   const ids = await documentsOf(tx, projectId, what)
-  if (ids.length === 0) return
-  const mark = await markOfAll(tx, ids, { reach: 'organisation' })
+  const fileIds = ('documentIds' in what && what.fileIds) || []
+  if (ids.length === 0 && fileIds.length === 0) return
+  const mark = await markOfAll(tx, ids, { reach: 'organisation' }, { projectId, fileIds })
   // a guest takes away what they were let read; whoever let them in was asked, and the numbers are not for people from outside
   if (mark && !(await peopleOfOrg(tx)).includes(person.userId)) return
   await requireYes(tx, env, person, { way, projectId, documents: ids.length }, mark, accepted)

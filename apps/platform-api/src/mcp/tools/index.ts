@@ -84,7 +84,7 @@
  * DBR-7 added the turn's `propose_test_links` (chat-only), not listed while `specs.test_case_rules` is off.
  * OLD-8 added the turn's `propose_test_data` (chat-only), not listed while `specs.test_data` is off.
  * KNW-5 added the turn's `propose_drawing` and `read_drawing` (chat-only), not listed while `specs.drawings` is off.
- * PGE-7 added the turn's `propose_summary` (chat-only), not listed while `specs.summaries` is off.
+ * PGE-7 added the turn's `propose_summary` (chat-only), not listed while `specs.one_page_summaries` is off.
  * DFT-2 added `report_difference` (agent-only), not listed while `specs.drift_differences` is off.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'

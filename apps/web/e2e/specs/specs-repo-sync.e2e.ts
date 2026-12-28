@@ -21,9 +21,11 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { showTab } from './support/side-panel.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { ARCHIVE_WORDS, specDownload } from './support/spec-download.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
+import { pressTool } from './support/own-bar.ts'
 
 const FIXTURE = join(import.meta.dirname, '..', '..', '..', '..', 'infra', 'dev', 'fixtures', 'specs-demo', '.nexgile', 'specs', 'demo')
 
@@ -71,6 +73,7 @@ test('export names the changed files, import first resolves them, the pull reque
   const requirementsId = spec.documents.find((d) => d.kind === 'requirements')!.id
   const tasksId = spec.documents.find((d) => d.kind === 'tasks')!.id
   await openSpec(page, team, 'RS', 'demo', 'requirements')
+  await showTab(page, 'history')
 
   const row = page.locator(`[data-repo-row="${repo.fullName}"]`)
   await expect(row.locator('[data-repo-status="neverSynced"]')).toHaveText(en('specs.repo.status.neverSynced'))
@@ -159,8 +162,9 @@ test('the export forgets the refusal of one repository, and its offer to overwri
   const { project, repo } = await setUp(team, installed, 'RF')
   const other = installed.repositories.find((r) => r.fullName.endsWith('/hello-world'))!
   await clientOf(team).call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: project.id }, body: { gitRepositoryId: other.id } })
-  await page.goto(specsPaths.project(team.orgSlug, 'RF'))
-  await page.locator('[data-project-export]').click()
+  // the page of the requirements: the first page of a project of before, a place of its own on the new screens
+  await page.goto(`${specsPaths.project(team.orgSlug, 'RF')}${HAS_NEW_SCREENS ? '/requirements' : ''}`)
+  await pressTool(page, '[data-project-export]')
   const exporting = dialog(page, 'spec-export')
   const problem = exporting.locator('[data-repo-problem="export"]')
   const overwrite = exporting.locator('[data-export-overwrite]')
@@ -202,6 +206,7 @@ test('an Editor may export but not import; a Viewer may only download', async ({
 
   const viewer = team.people['viewer@acme.test']!.page
   await openSpec(viewer, team, 'RR', 'demo', 'requirements')
+  await showTab(viewer, 'history')
   await expect(viewer.locator(`[data-repo-row="${repo.fullName}"]`)).toBeVisible()
   expect(await isInDocumentMenu(viewer, '[data-repo-export], [data-repo-import]')).toBe(false)
   expect(ARCHIVE_WORDS).toContain(await (await specDownload(viewer)).innerText())

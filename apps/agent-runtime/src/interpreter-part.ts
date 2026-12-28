@@ -2,19 +2,21 @@
  * Connects the interpreter of workflows with the other parts of the program. It has to happen before the engine opens, because that lets
  * open runs go on at once.
  */
-import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
+import { type AgentMemoryOptions, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { type KeptValues, StoredKeptValues } from '@nexgile/agent-runtime/kept-values'
 import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
 import { agentRequests } from '@nexgile/agent-runtime/agent-step'
+import type { Calculations } from '@nexgile/agent-runtime/calculations'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import { type LiveTalks, StoredChatTurns } from '@nexgile/agent-runtime/conversations'
-import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
+import { createDocumentReader, type OpensOldFiles, type Printer } from '@nexgile/agent-runtime/documents'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
 import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
 import { type CasePicturesOptions, type PicturesOfCases, StoredCaseFiles, StoredCasePictures } from '@nexgile/agent-runtime/people'
+import type { PageShower } from '@nexgile/agent-runtime/recognition'
 import type { RuntimeKeys, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { StoredRepeatSupport, type RepeatSupportOptions } from '@nexgile/agent-runtime/repeats'
 import { StoredSourceAnswers } from '@nexgile/agent-runtime/knowledge'
@@ -23,6 +25,7 @@ import type { Store } from '@nexgile/agent-runtime/store'
 import { StoredTrySupport } from '@nexgile/agent-runtime/tries'
 import { StoredBudgets, StoredRights } from '@nexgile/agent-runtime/teams'
 import { WorkerFunctions, type WorkerFunctionsDeps } from '@nexgile/agent-runtime/workers'
+import { StoredWrittenFiles, type WrittenFilesOptions } from '@nexgile/agent-runtime/written-files'
 import { errorWords, type Log } from './log.ts'
 
 export interface InterpreterBase {
@@ -43,11 +46,15 @@ export interface InterpreterBase {
   workers: WorkerFunctionsDeps['exchange']
   /** Runs the scripts of a package, where an area has allowed it. */
   code: CodeDesk
+  /** The folders of agents that calculate with code, and what is kept of their programs. */
+  calculations: Calculations
   hashKeys: HashKeys
   /** The windows in which people read an answer while it is written, and stop it. */
   live: Pick<LiveTalks, 'onStop'>
-  /** Who reads the text of scans and photos, and shows them to models that can see. */
-  files: PicturesOfCases & Pick<CasePicturesOptions, 'pages' | 'papers' | 'shower' | 'shownToModels'> & { office: OpensOldFiles | null }
+  /** Who reads the text of scans and photos and shows them to models that can see, and who looks into every file before anybody has it. */
+  files: PicturesOfCases & Pick<CasePicturesOptions, 'pages' | 'papers' | 'shower' | 'shownToModels'> & Required<Pick<WrittenFilesOptions, 'isOn' | 'lookOf'>> & WrittenFilesOptions['files'] & { office: OpensOldFiles | null; printer: Printer; shower: Pick<PageShower, 'count'> }
+  /** Finds what agents remember by its meaning, and hears of new entries. */
+  search: { memory: NonNullable<AgentMemoryOptions['search']>; memoryWritten(): void }
   clock: Clock
   log: Log
   /** What stands around the calls of functions, the runs that a step starts and what is kept between runs, such as a recording. */
@@ -81,12 +88,13 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     budgets: new StoredBudgets({ store, clock }),
     sources: new StoredSourceAnswers({ store, clock }),
     files,
+    writtenFiles: new StoredWrittenFiles({ store, keys: base.settings.encryptionKeys, clock, files: base.files, isOn: (area) => base.files.isOn(area), printer: base.files.printer, countPages: (pdf, signal) => base.files.shower.count(pdf, 'pdf', signal), office: base.files.office, lookOf: base.files.lookOf, isTest: base.settings.development !== null }),
     pictures: new StoredCasePictures({ store, keys: base.settings.encryptionKeys, clock, content: base.content, pages, papers, shower, shownToModels }),
-    memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys }),
+    memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys, search: base.search.memory, onWritten: base.search.memoryWritten }),
     kept: base.around?.kept?.(kept) ?? kept,
     chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel }),
     journal, events, runs: base.around?.runs?.(runs) ?? runs,
-    tries: new StoredTrySupport({ store, clock, releases, content: base.content }),
+    tries: new StoredTrySupport({ store, keys: base.settings.encryptionKeys, clock, releases, content: base.content }),
     repeats: new StoredRepeatSupport({ store, record, releases }),
     onProblem: (what, error) => base.log.warn(what, errorWords(error)),
   }

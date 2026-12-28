@@ -3,12 +3,12 @@
  * item and on the run's page (CWK-2). `RunWays` are the buttons that go with them.
  */
 import { useTranslation } from 'react-i18next'
-import type { CloudRun } from '@nexgile/platform-client'
+import { CLOUD_RUN_AI_WAITS, cloudRunAiWait, type CloudRun } from '@nexgile/platform-client'
 import { formatList } from '../../../format'
 import { PRIMARY_BUTTON_CLASS } from '../../../pages/page-parts'
 import { AnswerMarkdown } from '../../agent/chat/AnswerMarkdown'
 import { ShellLink } from '../../components/parts'
-import { awaitsPullRequest, HELD_KEYS, openThreadHref, resumeHref, runEndKey, threadGoesOn, trustHref, waitsForRoom, waitsForTurn, waitsForWork } from '../cloud-run-model'
+import { awaitsPullRequest, HELD_KEYS, openThreadHref, resumeHref, runEndKey, threadGoesOn, trustHref, waitsForOthers, waitsForRoom, waitsForWork } from '../cloud-run-model'
 
 export const RUN_LINK = 'inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-label-sm hover:bg-foreground/5'
 
@@ -28,6 +28,7 @@ export function RunNotes({ orgSlug, projectKey, run, now }: RunNotesProps) {
   const trust = trustHref(orgSlug, projectKey, run)
   const resume = resumeHref(orgSlug, run)
   const held = waitsForRoom(run)
+  const wait = cloudRunAiWait(run)
   return (
     <>
       {run.statusSync === 'off' && <p className="text-label-sm" data-run-status-by-people="">{t('specs.cloudRun.panel.statusByPeople')}</p>}
@@ -36,6 +37,12 @@ export function RunNotes({ orgSlug, projectKey, run, now }: RunNotesProps) {
           <p className="font-medium">{t(end)}</p>
           {trust ? <p className="text-foreground/70">{t('specs.cloudRun.panel.trustHint')}</p> : run.errorMessage && run.errorMessage !== t(end) && <p className="whitespace-pre-line break-words text-foreground/70">{run.errorMessage}</p>}
           {resume && <p className="text-foreground/70">{t('specs.cloudRun.panel.resumeHint')}</p>}
+        </div>
+      )}
+      {wait && (
+        <div className="flex flex-col gap-1 text-label-sm" data-run-tries-again={wait}>
+          <p className="font-medium">{t(CLOUD_RUN_AI_WAITS[wait])}</p>
+          {run.errorMessage && <p className="whitespace-pre-line break-words text-foreground/70">{run.errorMessage}</p>}
         </div>
       )}
       {run.status === 'finished' && run.mode === 'chat' && <p className="text-label-sm" data-run-answered="">{t('specs.cloudRun.panel.answered')}</p>}
@@ -47,7 +54,7 @@ export function RunNotes({ orgSlug, projectKey, run, now }: RunNotesProps) {
       )}
       {waitsForWork(run) && <p className="text-label-sm" data-run-waits-for-work="">{t('specs.cloudRun.panel.waitsForWork', { keys: formatList(run.waitsFor.slice(0, 5)), count: run.waitsFor.length })}</p>}
       {held && <p className="text-label-sm" data-run-held={held}>{t(HELD_KEYS[held])}</p>}
-      {waitsForTurn(run) && <p className="text-label-sm" data-run-waits="">{t('specs.cloudRun.panel.waitsForTurn')}</p>}
+      {waitsForOthers(run, now) && <p className="text-label-sm" data-run-waits="">{t('specs.cloudRun.panel.waitsForTurn')}</p>}
       {threadGoesOn(run) === 'works' && <p className="text-label-sm" data-run-works-again="">{t('specs.cloudRun.panel.worksAgain')}</p>}
       {asksInThread(orgSlug, run) && <p className="text-label-sm" data-run-asks="">{t('specs.cloudRun.panel.needsYou')}</p>}
     </>

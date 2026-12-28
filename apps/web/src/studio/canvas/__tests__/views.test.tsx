@@ -57,17 +57,39 @@ afterAll(() => quiet.mockRestore())
 const nothing = () => {}
 const html = (node: React.ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
 const details = (shown: typeof refund, id: string) => html(<StepDetails step={shown.step(id)} context={shown.context} files={shown.files} path={shown.path} onClose={nothing} />)
-const drawPicture = ({ picture, context }: { picture: Picture; context: Context }, open: string | null = null, found: string[] = [], words: ReadonlyMap<string, string> = new Map()) =>
-  html(<PictureView picture={picture} context={context} words={words} arrangement={arrange(picture)} zoom={1} onZoom={nothing} active={null} open={open} found={new Set(found)} notes={null} onPlace={null} onActive={nothing} onOpen={nothing} />)
-const drawList = ({ picture, context }: { picture: Picture; context: Context }, open: string | null = null, words: ReadonlyMap<string, string> = new Map()) =>
-  html(<ListView picture={picture} context={context} words={words} open={open} found={new Set()} onActive={nothing} onOpen={nothing} renderDetails={(step) => <i data-inside={step.id} />} />)
+const drawPicture = ({ picture, context }: { picture: Picture; context: Context }, open: string | null = null, found: string[] = [], words: ReadonlyMap<string, string> = new Map(), came: ReadonlyMap<string, React.ReactNode> = new Map()) =>
+  html(<PictureView picture={picture} context={context} words={words} came={came} arrangement={arrange(picture)} zoom={1} onZoom={nothing} active={null} open={open} found={new Set(found)} notes={null} onPlace={null} onActive={nothing} onOpen={nothing} />)
+const drawList = ({ picture, context }: { picture: Picture; context: Context }, open: string | null = null, words: ReadonlyMap<string, string> = new Map(), came: ReadonlyMap<string, React.ReactNode> = new Map()) =>
+  html(<ListView picture={picture} context={context} words={words} came={came} open={open} found={new Set()} onActive={nothing} onOpen={nothing} renderDetails={(step) => <i data-inside={step.id} />} />)
 const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map(([, value]) => value!)
 const plain = (text: string) => text.replaceAll('\u00a0', ' ')
+
+test('what a step came to in the newest try stands in place of what it does, on its card and in the list, and nothing else changes (FLW-6)', () => {
+  const at = refund.step('decide')
+  const what = factsInWords(refund.context, at).find(({ name }) => name === 'what')!.text
+  const inPicture = (came?: ReadonlyMap<string, React.ReactNode>) => drawPicture(refund, null, [], new Map(), came)
+  const inList = (came?: ReadonlyMap<string, React.ReactNode>) => drawList(refund, null, new Map(), came)
+  for (const draw of [inPicture, inList]) {
+    const without = draw()
+    const shown = draw(new Map([[at.key, <b key="0">Order 0.93</b>]]))
+    expect(shown).toContain('<b>Order 0.93</b>')
+    expect(shown.replace('<b>Order 0.93</b>', renderToStaticMarkup(<>{what}</>))).toBe(without)
+  }
+})
+
+test('a step with an agent that writes files says which ones (FIL-4)', () => {
+  const at = 'agents/letter-reader.yaml'
+  const files = fixture('refund')
+  const said = (agent: string) => plain(details(look(new Map(files).set(at, new TextEncoder().encode(agent)), 'refund'), 'read-letter').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '))
+  const text = new TextDecoder().decode(files.get(at))
+  expect(said(text)).not.toContain('Writes files')
+  expect(said(`${text}write_files: { kinds: [pdf], templates: [{ template: claim.docx, name: "Claim \${input.letter}" }] }\n`)).toMatch(/Writes files a PDF and claim\.docx, called “Claim .+”/)
+})
 
 describe('notes in the list of steps (FLW-8)', () => {
   const note = (id: string, at: object) => ({ id, text: `About ${id}`, at: { workflow: 'refund', ...at }, by: 'Mia', on: '2026-12-28' }) as PackageNote
   const draw = (notes: PackageNote[] | undefined) =>
-    html(<ListView picture={refund.picture} context={refund.context} words={new Map()} open={null} found={new Set()} onActive={nothing} onOpen={nothing} renderDetails={() => null} notes={notes} onNote={nothing} />)
+    html(<ListView picture={refund.picture} context={refund.context} words={new Map()} came={new Map()} open={null} found={new Set()} onActive={nothing} onOpen={nothing} renderDetails={() => null} notes={notes} onNote={nothing} />)
   test('stand below their step, and the ones at a free place and without their step at the end', () => {
     const shown = draw([note('free', { x: 1, y: 2 }), note('gone', { step: 'was-here' }), note('invoice', { step: 'invoice' }), note('letter', { step: 'read-letter' })])
     expect(all(shown, /data-(?:step|note-row|free-notes)="([^"]+)"/g).filter((one) => ['read-letter', 'letter', 'invoice', 'decide', '2', 'free', 'gone'].includes(one))).toEqual(['read-letter', 'letter', 'invoice', 'invoice', 'decide', '2', 'free', 'gone'])
@@ -148,6 +170,20 @@ describe('the words about a step', () => {
       expect(new Set(words).size).toBe(STEP_KINDS.length)
       for (const word of words) expect(word).not.toContain('studio.')
     }
+  })
+  test('a step with a score says between what it decides, what counts, how good is good enough, and what it may cost', () => {
+    const said = (id: string) => ({ what: factsInWords(everything.context, everything.step(id))[0]!.text, rows: Object.fromEntries(rowsOf(everything.context, everything.step(id)).map(({ label, text }) => [label, text])) })
+    const [sort, best, better] = [said('sort'), said('best'), said('better')]
+    expect(sort.what).toBe('Near or Far, each with a score')
+    expect(sort.rows).toMatchObject({
+      'What it looks at': '“orderId” from the start', 'The classes': ['Near (near): The first one. For example: "One"', 'Far (far): The second one.'], Model: 'small', 'How often it is asked': '3 times', 'Its scores are set right': 'with 200 marked cases: 60% of the model count as 50% and 95% of the model count as 90%', 'What it may cost': expect.stringMatching(/^EUR\s0\.05 and 10,000 tokens$/),
+    })
+    expect(best.what).toEndWith(', in this order: The shortest one first.')
+    expect(best.rows).toMatchObject({ 'Entries at most': '9', 'Groups at the same time': '2', 'What it may cost': expect.stringMatching(/^EUR\s0\.05 and 10,000 tokens$/) })
+    expect(better.what).toBe('Helper, 2 answers at once, good from 4.5, at most 6')
+    expect(better.rows).toMatchObject({ 'Who scores the answers': 'the rule may-close (the number in who) with country: “text” of the result', 'It stops without a better answer after': '2 rounds', 'Its task': expect.any(String), 'What it may cost': expect.stringMatching(/^EUR\s1\.00 and 200,000 tokens$/) })
+    // no field stands there with its name in the file
+    for (const { rows } of [sort, best, better]) expect(Object.keys(rows).filter((label) => /^[a-z_]+$/.test(label))).toEqual([])
   })
   test('every field of every step is on the side page, and no key of a text', () => {
     for (const { picture, context } of [refund, everything, orders, bulk, deliveries, letters]) {

@@ -193,6 +193,46 @@ describe('the other kinds', () => {
     expect(own.looser!(read(sql(), INSIDE), read({ kind: 'worker', settings: {} })).map(({ path }) => path)).toEqual([['kind']])
   })
 
+  test('a warehouse in the cloud: each address that it calls has to lead outside', () => {
+    const inside = (field: string) => expect.stringMatching(new RegExp(`^settings\\.${field}: leads into the network of the Runtime`))
+    const snow = { system: 'snowflake', host: 'acme-eu1.snowflakecomputing.com', user: null, warehouse: 'WH', database: 'SALES', sign_in: 'oauth', token_url: 'https://login.example.com/token', client_id: 'one' }
+    const cloud = ({ user: _, ...settings }: { [name: string]: Json }, more: { [name: string]: Json } = KEPT): Json => ({ kind: 'sql', settings, ...more })
+    same(cloud(snow))
+    expect(said(cloud({ ...snow, token_url: 'https://10.0.0.1/token' }), '', ON)).toEqual([inside('token_url')])
+    expect(said(cloud({ ...snow, host: 'localhost' }), '', ON)).toEqual([inside('host')])
+    const red = { system: 'redshift', host: 'asks.abc123.eu-central-1.redshift.amazonaws.com', user: null, database: 'dev', sign_in: 'access_key' }
+    same(cloud(red))
+    expect(said(cloud({ ...red, credentials_url: 'https://127.0.0.1/' }), '', ON)).toEqual([inside('credentials_url')])
+    expect(said(cloud({ ...red, role: 'arn:aws:iam::123456789012:role/a', sts_url: 'https://169.254.169.254/' }), '', ON)).toEqual([inside('sts_url')])
+    // without an address of its own it is the one of Google
+    same(cloud({ system: 'bigquery', project: 'acme-sales', location: 'EU', user: null, sign_in: 'key' }))
+    expect(said(cloud({ system: 'bigquery', project: 'acme-sales', location: 'EU', user: null, sign_in: 'key', host: '10.0.0.1' }), '', ON)).toEqual([inside('host')])
+  })
+
+  test('the Runtime signs in to a warehouse as its own machine only where the settings file names the host', () => {
+    const big = (host?: string): Json => ({ kind: 'sql', settings: { system: 'bigquery', project: 'acme-sales', location: 'EU', ...(host && { host }) } })
+    const red: Json = { kind: 'sql', settings: { system: 'redshift', host: 'Asks.abc123.eu-central-1.redshift.amazonaws.com', database: 'dev', sign_in: 'machine' } }
+    const closed = (host: string) => expect.stringMatching(new RegExp(`^settings\\.sign_in: is the identity of the installation, .+"${host}" there, under "connectionHosts" of the area$`))
+    expect(said(big(), '', ON)).toEqual([closed('bigquery.googleapis.com')])
+    expect(said(red, '', ON)).toEqual([closed('Asks.abc123.eu-central-1.redshift.amazonaws.com')])
+    const named = '    connectionHosts: [bigquery.googleapis.com, asks.abc123.eu-central-1.redshift.amazonaws.com]\n'
+    expect([said(big(), named, ON), said(red, named, ON)]).toEqual([[], []])
+    // its token never goes to another host
+    expect(said(big('bigquery.example.com'), named, ON)).toEqual([closed('bigquery.example.com')])
+  })
+
+  test('another warehouse, project, role or service that lends a password needs a second administrator, and another limit does not', () => {
+    const own = kind('', ON)
+    const from = { system: 'snowflake', host: 'acme-eu1.snowflakecomputing.com', warehouse: 'WH', database: 'SALES', user: 'AGENTS', role: 'READER' }
+    const value = (settings: { [name: string]: Json }): Json => ({ kind: 'sql', settings, ...KEPT })
+    const looser = (settings: { [name: string]: Json }) => own.looser!(read(value(from)), read(value({ ...from, ...settings }))).map(({ path }) => path.join('.'))
+    expect(['host', 'account', 'database', 'user', 'role'].map((name) => looser({ [name]: 'other.example.com' }))).toEqual([['settings.host'], ['settings.account'], ['settings.database'], ['settings.user'], ['settings.role']])
+    expect(looser({ warehouse: 'OTHER', schema: 'PUBLIC', most_seconds: 5, most_megabytes: 50, most_rows: 10, at_once: 2, tls: 'verify', sign_in: 'key_pair' })).toEqual([])
+    const big = { system: 'bigquery', project: 'acme-sales', location: 'EU', sign_in: 'key' }
+    const ofBig = (settings: { [name: string]: Json }) => own.looser!(read(value(big)), read(value({ ...big, ...settings }))).map(({ path }) => path.join('.'))
+    expect([ofBig({ project: 'acme-other' }), ofBig({ host: 'bigquery.googleapis.com', location: 'US', dataset: 'sales' })]).toEqual([['settings.project'], []])
+  })
+
   test('ServiceNow, SharePoint and a system of the catalogue, with the addresses that they really call', () => {
     const now = (url: string): Json => ({ kind: 'servicenow', settings: { url, sign_in: { basic: { user: 'agents' } } }, ...KEPT })
     same(now('https://acme.service-now.com'))
@@ -210,7 +250,7 @@ describe('the other kinds', () => {
   test('a worker with the secrets of its functions, each kept in the Runtime', () => {
     const worker = (more: { [name: string]: Json } = {}): Json => ({ kind: 'worker', settings: { functions: { 'send-tax': { secrets: ['tax-key'] } } }, secrets: { 'tax-key': 'stored' }, ...more })
     same(worker())
-    expect(read(worker()).functionSecrets).toEqual([{ name: 'one-tax-key', field: 'tax-key', place: 'stored' }])
+    expect(read(worker()).moreSecrets).toEqual([{ name: 'one-tax-key', field: 'tax-key', place: 'stored' }])
     expect(said(worker({ secrets: { 'tax-key': { env: 'HOME' } } }), '', ON)).toEqual([expect.stringMatching(/^secrets\.tax-key: is "stored"/)])
     expect(said(worker({ secrets: {} }), '', ON)).toEqual([expect.stringMatching(/names "tax-key", which is missing in "secrets"/)])
     // neither its place nor the names of the secrets are mistaken for a secret
@@ -250,7 +290,7 @@ test('a name that a secret of a worker has is taken, and an area has a most', ()
   const own = connectionsKind(settings, systemClock)
   const one = taken(mcp({}))
   const now = () => ({})
-  const payer: ConnectionSettings = { name: 'payer', kind: 'worker', settings: {}, forTests: false, secret: null, functionSecrets: [{ name: 'payer-key', field: 'key', place: { env: 'X' } }] }
+  const payer: ConnectionSettings = { name: 'payer', kind: 'worker', settings: {}, forTests: false, secret: null, moreSecrets: [{ name: 'payer-key', field: 'key', place: { env: 'X' } }] }
   const named = (name: string): ConnectionSettings => ({ ...one, name })
   expect(own.needs!('finance', { payer, 'payer-key': named('payer-key') }, now, 'payer-key')).toHaveLength(1)
   expect(own.needs!('finance', { payer, other: named('other') }, now, 'other')).toEqual([])

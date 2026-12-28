@@ -37,7 +37,7 @@ describe('the rights in the code, the form and the guides', () => {
   test('each guide names every right the code asks for, and none that it does not ask for', () => {
     for (const id of SYSTEMS) expect({ id, permissions: permissionsOf(guide(id).blocks).sort() }).toEqual({ id, permissions: asked(id) })
     // the comparison sees something: each guide has its table, but for the relay's, whose file says what it reads (SRC-10), and that of an MCP server, which has tools and no rights
-    expect(SYSTEMS.map((id) => asked(id).length)).toEqual([2, 2, 6, 2, 0, 4, 3, 3, 2, 3, 6, 4, 0])
+    expect(SYSTEMS.map((id) => asked(id).length)).toEqual([2, 2, 6, 2, 0, 4, 3, 3, 2, 3, 6, 4, 0, 4, 2, 2])
   })
 
   test('what only copied permissions need stands apart, in the guides and in the form (SRC-6.3)', () => {
@@ -149,7 +149,7 @@ describe('the texts', () => {
   test('say what is kept and for how long, who can read the copies, what the check does and how to take it back', () => {
     for (const id of ACCOUNTS) {
       const { title, blocks } = guide(id)
-      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Azure DevOps Boards|GitHub Issues|GitLab Issues|Figma|Slack|Microsoft Teams|your own network|another system over MCP) to Nexgile Specs|(?:GitLab|Azure DevOps|Bitbucket|a Bitbucket Data Center server|another Git server|a Git server in your own network) to Nexgile)$/)
+      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Azure DevOps Boards|GitHub Issues|GitLab Issues|Figma|Slack|Microsoft Teams|the meetings of Microsoft Teams|Zoom|Google Meet|your own network|another system over MCP) to Nexgile Specs|(?:GitLab|Azure DevOps|Bitbucket|a Bitbucket Data Center server|another Git server|a Git server in your own network) to Nexgile)$/)
       const headings = blocks.flatMap((b) => (b.type === 'heading' ? [inlineText(b.content)] : []))
       for (const wanted of ['What the check does', 'What Nexgile keeps, and for how long', 'How to stop it', 'For your firewall and your logs']) expect(headings).toContain(wanted)
       const text = source(id)
@@ -170,7 +170,7 @@ describe('the texts', () => {
   })
 
   test("have only addresses of the systems' makers and PnP, our releases, names that stand for the reader's own, and those Microsoft's documentation makes up", () => {
-    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|(?:dev|portal)\.azure\.com|microsoft\.com|atlassian\.com|bitbucket\.org|gitlab\.com|figma\.com|app\.notion\.com|api\.slack\.com|console\.cloud\.google\.com|docs\.cloud\.google\.com|admin\.google\.com|support\.google\.com|www\.googleapis\.com|pnp\.github\.io|github\.com|the-address-your-colleague-told-you|the-address-of-your-nexgile|shop\.example|developer\.konghq\.com|docs\.(?:aws\.amazon|apigee|datadoghq)\.com|www\.elastic\.co)$/
+    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|(?:dev|portal)\.azure\.com|microsoft\.com|atlassian\.com|bitbucket\.org|gitlab\.com|figma\.com|app\.notion\.com|api\.slack\.com|marketplace\.zoom\.us|console\.cloud\.google\.com|docs\.cloud\.google\.com|admin\.google\.com|support\.google\.com|www\.googleapis\.com|pnp\.github\.io|github\.com|the-address-your-colleague-told-you|the-address-of-your-nexgile|shop\.example|developer\.konghq\.com|docs\.(?:aws\.amazon|apigee|datadoghq)\.com|www\.elastic\.co)$/
     for (const id of GUIDES) for (const [, host] of source(id).matchAll(/https:\/\/([a-z0-9.-]+)/g)) expect({ id, host, ok: allowed.test(host!) }).toEqual({ id, host, ok: true })
   })
 

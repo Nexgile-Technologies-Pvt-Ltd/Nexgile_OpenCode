@@ -4,7 +4,7 @@ A connection says where a business system is, how the Runtime signs in there, an
 
 A connection comes from one of two places:
 
-- **The settings file.** Whoever runs the installation writes it. It holds first, and no page changes it.
+- **The settings file.** Whoever runs the installation writes it. It holds first, and no page changes it until an administrator [takes it over](#take-one-over-from-the-settings-file).
 - **The Runtime itself.** With `features: [connections, settings]` in the area (`mcp` and `a2a` in place of `connections` for these two kinds), administrators add, change and remove connections without a change of the file and without a restart. Each one is the [setting](area-settings.md) `connections.<name>`: every change stands in the list of changes with who, when and why, can be taken back, and holds in every running program within five seconds.
 
 These rules do not depend on a model. No agent can add, change or read the settings of a connection.
@@ -14,16 +14,38 @@ These rules do not depend on a model. No agent can add, change or read the setti
 | Kind | For | Its page | What a change of these needs: a second administrator |
 | --- | --- | --- | --- |
 | `a2a` (with the switch `a2a`) | An agent of another platform | [other-agents.md](other-agents.md) | The address, the host where the agent works, the way to sign in, a card without a right signature, telling it more than before, and a skill that only reads where it counted as a change |
-| `app` | A system of the catalogue | [ready-connections.md](ready-connections.md) | The system, the way to sign in, its fields |
+| `app` | A system of the catalogue | [ready-connections.md](ready-connections.md) | The system, the way to sign in, its fields, and another name on the list of a service account |
 | `http` | A service over HTTP | [http.md](http.md), [sign-ins.md](sign-ins.md) | The address, the way to sign in, the certificates |
 | `mcp` (with the switch `mcp`) | An MCP server | [mcp.md](mcp.md) | The address, the way to sign in |
-| `a2a` (with the switch `a2a`) | An agent of another platform | [other-agents.md](other-agents.md) | The address, the host of the agent, the way to sign in, a card without a signature, telling the other side more, and a skill that changes something becoming one that only reads |
 | `servicenow` | ServiceNow | [servicenow.md](servicenow.md) | The address, the way to sign in |
 | `sharepoint` | SharePoint and OneDrive | [sharepoint.md](sharepoint.md) | The address, the way to sign in |
-| `sql` | PostgreSQL, SQL Server, MySQL, Oracle | [databases.md](databases.md) | The machine, the database, the user, the way to sign in, `tls`, and under which name the database hears for whom it reads |
+| `sql` | A database or a warehouse, from PostgreSQL to Snowflake | [databases.md](databases.md#connect-a-database-on-a-page) | The machine, the database, the user, the way to sign in, `tls`, and under which name the database hears for whom it reads |
 | `worker` | Your own functions | [workers.md](workers.md) | Nothing. A worker comes to the Runtime with a key of its own |
 
 For every kind a second administrator also agrees before an existing connection gets `test: true`, because then [tests of packages and drafts](tests.md#business-systems-for-tests) reach the system, and before a name gets a connection of another kind. A new name needs one administrator, and so does another limit or description.
+
+## The page
+
+**Connections** (`areas/<area>/connections`) has all of them in one list, whatever their kind and whether the settings file or a page made them. It is there with `connections` in the `features` of the area, and administrators can change something when `settings` is there too.
+
+| Part of the page | What it says or does |
+| --- | --- |
+| The list | Name, kind, state, and which agents and workflows use it. The search finds the words that stand in a line, also those of its kind and its state: "refused" finds what does not take the sign-in. On a wide screen the connection that you choose stands beside the list, on a narrow one it has the page to itself (`connections/all/<name>`) |
+| **State** | What the [last test](#the-test) or the last call found: "Answers", "Sign-in refused", "Does not answer", "Its secret is missing", "Secret ends in 9 days". It is as old as the time that stands with it |
+| **Test now** | The five questions, each with its answer. Operators have it too |
+| **Secret** | **Replace** gives another one, and asks when it ends and whether the one before goes on for some days. **Say when it ends** is for a day that you learn later |
+| **Where it leads and how it signs in** | The fields of its kind. The dialog says before you save whether it holds at once or waits for a second administrator |
+| **Used by**, **Who changed what** | Who works with it, what begins with it, which runs wait for it now, and every change with its reason |
+| **Copy to another area** | The settings come along into the form of the other area. The secret stays, and somebody gives one there. It is offered for areas in which you are an administrator |
+| **Problems** | An entry there about a connection, its secret or its worker has a link to the connection |
+| **Take it over**, **Remove** | See [below](#take-one-over-from-the-settings-file) |
+
+**Add a connection** asks first what agents should work with: a [ready system](ready-connections.md), a [service over HTTP](sign-ins.md#connect-a-service-on-a-page), a [database](databases.md#connect-a-database-on-a-page), ServiceNow, SharePoint, functions of [your own program](workers.md), an [MCP server](mcp.md#add-a-server-on-the-page) or an [agent of another platform](other-agents.md#add-an-agent-on-the-page). Each kind has its form, made from the same schema that reads the settings file, so what one takes, the other takes too. Only the kinds whose switch is on in the area are offered.
+
+- **What you have typed stays** while you look at another page of the Console, until you close the browser. The secret does not: you type it again.
+- **When somebody else has changed it meanwhile,** the form says who, when and why, and saves nothing until you have seen what holds.
+- **Another client of OAuth** (`client_id`) needs nobody else, because the request goes to the same place. The secret of the client before is deleted, and the form asks for the new one in the same step.
+- What an agent of another platform and an MCP server may do is chosen on a page of its own: **Open the whole page**.
 
 ## What a page may not do
 
@@ -31,16 +53,17 @@ Whoever writes the settings file runs the machine. Whoever uses a page does not,
 
 - **It leads outside.** Only encrypted addresses are taken: `https:`, and for a database `tls` that is on. An address inside of your network is refused until the file names its host in `connectionHosts` of the area. So a page cannot lead agents to the machine itself or to the place where a cloud hands out its keys. Most databases and many own services stand inside, so name their hosts there: `connectionHosts: [db.internal.example.com]`.
 - **It names no place of a secret.** No file, no variable, no key service: the Runtime keeps the secret itself ([secrets.md](secrets.md#give-a-secret-to-the-runtime)).
-- **It never signs in as the machine** (`access: machine`), because then it could do what the machine may do in your cloud.
-- **A name of the file stays with the file.** When the file names a connection that a page has saved, the one of the file holds. The other one is there again when the file no longer names it.
+- **It does not sign in as the machine** (`access: machine`), because then it could do what the machine may do in your cloud. For a database there is one way: when the file names its host in `connectionHosts`, a page may use the service account of the machine for BigQuery and its role for Redshift.
+- **A name of the file stays with the file,** until an administrator [takes it over](#take-one-over-from-the-settings-file). When the file names a connection that a page has made, the one of the file holds. The other one is there again when the file no longer names it.
 
 ## The secret
 
-It goes in and never comes out: the page shows who gave it and when, and no route answers with it. Before it is kept, it is held to the settings: a certificate that has ended, a key of another certificate or a text with too few parts is refused with a sentence at its field.
+It goes in and never comes out: the page shows who gave it and when, and no route answers with it. Before it is kept, it is held to the settings: a certificate that has ended, a key of another certificate or a text with too few parts is refused with a sentence at its field. The secret of a database is also [tried there](#a-database-is-tested-before-it-is-kept).
 
 - A connection and its secret can come in one request. Then both hold from the same moment, or neither does.
 - **It was given for one place.** When the connection leads elsewhere or signs in in another way, the stored secret is deleted, and somebody gives one for the new place. So nobody can send a secret that they do not know to an address of their own.
 - A `worker` has none itself, but each of its functions can have some ([workers.md](workers.md#secrets-for-a-function)). They are given and replaced one by one. When a function no longer needs one, it is deleted.
+- A ready connection can have a second one: the secret with which its system signs [the events that it sends](starts.md#let-the-system-send-its-events). It has at least 24 bytes, is called `events` among the parts, and is given, replaced and forgotten by itself. The one before can go on beside a new one: until its day, what the system signs with either of them is taken.
 
 ### When it ends
 
@@ -79,18 +102,65 @@ The answer to each is `yes`, `no` or `not_tested`, with a sentence and, where so
 - No answer holds a secret, also when the system repeats it.
 - A `worker` answers when a program of it is connected. The test counts the functions that it offers, and calls none.
 
+### A database is tested before it is kept
+
+An account that can change something must never be used for reads, so nothing of a database is kept before its test went well: no address, and no secret.
+
+- `POST …/connections/<name>/try` takes what [`PUT`](#for-other-programs) takes, without a reason, and answers like the test above. It keeps nothing. Without a secret it takes the stored one, and only when the database, the account and the way to sign in are those for which it was given.
+- `PUT …/connections/<name>` and `PUT …/connections/<name>/secret` run the same test before they keep a secret. When it goes wrong, they answer 409 with the `reason` `too_many_rights` or `test_failed`, and what the test found. A test that went well counts for five minutes for the same settings and the same secret, so nobody waits twice.
+- A change that leads elsewhere comes without a secret and waits for a second administrator. The test comes when somebody gives the new secret. A connection that signs in as the machine has no secret, so it is tested when its settings change.
+- Another limit, another name for the default schema or `test: true` asks the database nothing.
+- A connection of the settings file is not held back. [Its test](#the-test) says what is wrong with it, and each read with an account that has too many rights is refused.
+
+## Runs wait until it is repaired
+
+With `features: [connections]` in the area, a run does not fail because a key ran out. When a system refuses the sign-in of a call, the Runtime tests the connection once. When the test says the same, the connection counts as refused, and every step that needs it waits. The run says for which connection, the list of connections says how many wait, and the operators of the area have one entry (`connection.refused`).
+
+- **They go on by themselves** within a few seconds after a test that the system takes. Nobody starts a step again, an approval that was given still holds, and what was done is not done a second time.
+- **When it is tested again.** At once when somebody has changed the settings, the secret or the account, also where the secret lies outside of the Runtime. When a person presses the test. And by itself after 5, 30 and 60 minutes and then once an hour, so that a repair on the side of the system is seen. When nobody answers there, it is asked each minute.
+- **The system does not see the wrong key again and again.** A hundred runs that need it make one test, and those that come later ask nothing. Many systems lock an account after a few wrong passwords.
+- **When the test says that all is right,** somebody may have repaired it while the call was out. So the run asks once more after a few seconds. When it is refused again beside a good test, the step fails as before: then the system takes the account, and refuses this one call.
+- **A call had left already** when the key ran out, and its answer was lost: the run waits, too. After the repair the Runtime looks what became of the call, as [after every lost answer](gateway.md#the-same-work-is-done-once), and does nothing twice.
+- **A connection that is not there,** because somebody took it away or the settings have it as another kind, is waited for in the same way.
+- **How long.** Until the `deadline` of the step or the workflow, as with [a worker that is not there](workers.md). A run that waits needs no place in the Runtime, goes on after a restart, and an operator can cancel it.
+- **While a person holds the connection back** ([a stop](stops.md)), nothing is tested.
+
+Some do not wait and hear at once that the sign-in was refused, because a person is there who can do something, or because the answer is worth nothing later: a chat, a try of a draft, an agent of another kit that asks for itself, whoever takes an action back, and whoever looks again at what an approval rests on. The account of one person is a matter of that person, who is [asked to connect it again](person-access.md).
+
+A connection of the kind `http` tells apart "the key is wrong" and "this address is not for you" only when it has a [`test_path`](http.md). Without one the test cannot say that the sign-in is refused, and a step fails as before. The same holds in an area without the part `connections`: there [an operator lets the failed steps go on](change-secrets.md#the-key-of-a-business-system).
+
+## Take one over from the settings file
+
+An administrator can take over a connection that the settings file names: `POST …/connections/<name>/take-over`. From then on pages change it as every other one, and what the file says of it does not count. Nothing changes for the agents that work with it.
+
+- **Its secrets come along.** The Runtime reads them once more where the file says that they lie, and keeps them encrypted. Nobody sees them. One that is not there does not stop it: the page then says that it is missing, and an administrator gives it. When a key service does not answer, nothing is taken over, because otherwise the connection would stop to work.
+- **Not everything can be taken over.** What [a page may not do](#what-a-page-may-not-do) stays with the file: an address inside of your network that `connectionHosts` does not name, `access: machine`, and `test` with systems that are made for each test. `GET …/connections/<name>` says before why not (`takeOver.problem`).
+- **It holds until somebody gives it back,** also when the file names another address by then, or no longer names it. To give it back is the way of every setting: `POST …/settings/connections.<name>/back` with `"to": 0`. The secret that was stored is deleted, and the place in the file counts again. When the file leads elsewhere by then, a second administrator has to agree.
+- **`locked: [connections]` in the file ends it.** Then the file holds again, with its own places of the secrets. The same happens while the switch `settings` is off. When the page has the connection again later, somebody gives its secret once more.
+- `settings write` [writes it into a file](area-settings.md#back-into-the-file) as every other one, with `secret: stored`.
+
+## Take one away
+
+Before you change a connection or take it away, ask who works with it: `GET …/connections/<name>/uses` names every agent and workflow, the reads and actions with which they do it, what begins when something happens there, and the runs that wait for it now.
+
+**Nobody takes away what a release needs.** While a release that is active needs the connection, or one with runs that are still open, the answer is 409 `in_use` with the names: "The connection "ledger" is in use: refund 1.4.0 needs it." The same holds when it would become one of another kind, and when an agent has it as [an account of its own](identities.md) under another name. First activate a version that works without it, or retire the release, and let its open runs come to their end. Where a second administrator has to agree, it is looked at once more when they do. A release that is only installed does not count: whoever activates it later reads that the connection is not there.
+
 ## For other programs
 
 | Request | Does | Who |
 | --- | --- | --- |
-| `GET /api/v1/areas/<area>/connections` | All connections with their kind, where the secret lies, and who gave it | Builder, operator, auditor, administrator |
+| `GET /api/v1/areas/<area>/connections` | All connections with their kind, where the secret lies, who gave it, what the last test said (`lastTest`), and how many runs wait for each (`waiting`). With the switch `connections` also whether the settings file names it or a page saved it (`from`), whether tests may reach it (`test`), what people call a database (`system`), and the packages that new runs take and that work with it (`usedBy`) | Builder, operator, auditor, administrator |
 | `GET /api/v1/areas/<area>/connection-forms` | The fields of every kind and of every way to sign in, with their words in English and German. They are made from the schema that also reads the file | Administrator |
-| `GET /api/v1/areas/<area>/connections/<name>` | The settings of one, which parts of its secret are missing, when it ends (`endsAt`), until when the one before goes on (`oldUntil`), and whether that is possible here (`mayGoOn`) | Operator, auditor, administrator |
+| `GET /api/v1/areas/<area>/connections/<name>` | The settings of one, which parts of its secret are missing, when it ends (`endsAt`), until when the one before goes on (`oldUntil`), whether that is possible here (`mayGoOn`), the state of the secret of its events (`eventSecret`), and whether a page can take it over (`takeOver`) | Operator, auditor, administrator |
 | `PUT /api/v1/areas/<area>/connections/<name>` | Saves one: `kind`, `settings`, `secret` with its parts, `secretEndsAt`, `test`, `reason`, and `replaces`, the number of the change that you have seen | Administrator, signed in as a person |
+| `POST …/connections/<name>/take-over` | [Takes one of the settings file over](#take-one-over-from-the-settings-file): `reason`, and `replaces` as above | Administrator, signed in as a person |
+| `GET …/connections/<name>/changes` | Who added, changed or removed it, took it over or gave it back, connected an account, and gave or took away a secret, the newest first. `?before=<number>` goes on with older ones | Builder, operator, auditor, administrator |
+| `GET …/connections/<name>/uses` | [Who works with it](#take-one-away), and which runs wait for it | Builder, operator, auditor, administrator. The runs only for who sees all runs |
+| `POST …/connections/<name>/try` | [Tests a database](#a-database-is-tested-before-it-is-kept) with settings and a secret that are not kept. Needs the switch `connections` | Administrator, signed in as a person |
 | `POST …/connections/<name>/test` | [Tests](#the-test) one. Needs the switch `connections` | Operator, administrator |
 | `PUT …/connections/<name>/secret` | Gives another secret: `{ "value": "…" }`, or `{ "parts": { … } }` where there are several and for a worker. With the switch `connections` also `endsAt`, when it ends, and `oldUntil`, so long the one before goes on: moments such as `2027-04-01T00:00:00Z` | Administrator, signed in as a person |
-| `PUT …/connections/<name>/secret/end` | Says when the secret ends: `{ "endsAt": "…" }`, or `null` when nobody knows it. For a worker with `"part"` | Administrator, signed in as a person |
-| `DELETE …/connections/<name>/secret/old` | Ends the one before now | Administrator, signed in as a person |
-| `DELETE …/connections/<name>/secret` | Forgets it. `?part=<name>` forgets one of a worker | Administrator, signed in as a person |
+| `PUT …/connections/<name>/secret/end` | Says when the secret ends: `{ "endsAt": "…" }`, or `null` when nobody knows it. For a worker and for the secret of events with `"part"` | Administrator, signed in as a person |
+| `DELETE …/connections/<name>/secret/old` | Ends the one before now. `?part=events` for the secret of events | Administrator, signed in as a person |
+| `DELETE …/connections/<name>/secret` | Forgets it. `?part=<name>` forgets one of a worker, `?part=events` the one of events | Administrator, signed in as a person |
 
-A saved connection is taken away by going back to the settings file: `POST /api/v1/areas/<area>/settings/connections.<name>/back` with `"to": 0` ([area-settings.md](area-settings.md#over-the-api)).
+A saved connection is taken away by going back to the settings file: `POST /api/v1/areas/<area>/settings/connections.<name>/back` with `"to": 0` ([area-settings.md](area-settings.md#over-the-api)), as long as [nobody needs it](#take-one-away).

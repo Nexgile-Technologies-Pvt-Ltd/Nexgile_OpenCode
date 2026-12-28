@@ -15,9 +15,9 @@
  * Titles and label names are plain text. The list is read again after a change of its own.
  */
 import { serverNow } from '../../server-clock'
-import { ListSearch } from '../components/ListSearch'
+import { LineSearch, ListSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { type ChangeEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -33,7 +33,9 @@ import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { FlaskConical } from 'lucide-react'
+import { FileUp, FlaskConical, Plus, Sparkles } from 'lucide-react'
+import { FilterFold } from '../components/FilterFold'
+import type { OwnInBar } from '../components/FrameBar'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { NothingFound } from '../help/NothingFound'
@@ -129,23 +131,22 @@ export interface TestCasesViewProps {
 /** A group's key for folding (`none` for no value). */
 export const groupKey = (value: string | null) => value ?? 'none'
 
-function Filters({ filters, people, labelNames, variants = [], onFilters }: Pick<TestCasesViewProps, 'filters' | 'people' | 'labelNames' | 'variants' | 'onFilters'>) {
+/** `before` and `after`: what else stands in the line of the search on the new screens. */
+function Filters({ filters, people, labelNames, variants = [], onFilters, before, after }: Pick<TestCasesViewProps, 'filters' | 'people' | 'labelNames' | 'variants' | 'onFilters'> & { before?: ReactNode; after?: ReactNode }) {
   const { t } = useTranslation()
+  const newScreens = useNewScreens()
   const id = useId()
   const labels = [...labelNames].sort((a, b) => a[1].localeCompare(b[1]))
-  return (
-    <div className="spec-list-filters" role="search" aria-label={t('specs.tests.filters.label')} data-tests-filters="">
-      <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
-        <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
-        <ListSearch
-          id={`${id}-q`}
-          value={filters.q}
-          maxLength={200}
-          placeholder={t('specs.tests.filters.searchHint')}
-          onChange={(event) => onFilters({ ...filters, q: event.target.value })}
-          data-tests-search=""
-        />
-      </div>
+  const search = {
+    id: `${id}-q`,
+    value: filters.q,
+    maxLength: 200,
+    placeholder: t('specs.tests.filters.searchHint'),
+    onChange: (event: ChangeEvent<HTMLInputElement>) => onFilters({ ...filters, q: event.target.value }),
+    'data-tests-search': '',
+  }
+  const fields = (
+    <>
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-status`} className="text-label-sm font-medium">{t('specs.tests.field.status')}</label>
         <select id={`${id}-status`} className={SELECT} value={filters.status ?? ''} onChange={(event) => onFilters({ ...filters, status: (event.target.value || null) as TestCaseStatus | null })} data-filter="status">
@@ -192,34 +193,58 @@ function Filters({ filters, people, labelNames, variants = [], onFilters }: Pick
           {TEST_CASE_GROUPS.map((g) => <option key={g} value={g}>{t(GROUP_KEYS[g])}</option>)}
         </select>
       </div>
-      {(filters.workItem || filters.criterion || filters.noRule || filters.rule) && (
-        <ul className="flex basis-full flex-wrap gap-2" aria-label={t('specs.tests.filters.links')}>
-          {filters.workItem && (
-            <li className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-filter-chip="workItem">
-              {t('specs.tests.filters.workItem', { key: filters.workItem })}
-              <button type="button" className="rounded px-1 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.filters.removeWorkItem', { key: filters.workItem })} onClick={() => onFilters({ ...filters, workItem: null })}>×</button>
-            </li>
-          )}
-          {filters.criterion && (
-            <li className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-filter-chip="criterion">
-              {t('specs.tests.filters.criterion', { ref: filters.criterion })}
-              <button type="button" className="rounded px-1 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.filters.removeCriterion', { ref: filters.criterion })} onClick={() => onFilters({ ...filters, criterion: null })}>×</button>
-            </li>
-          )}
-          {filters.noRule && (
-            <li className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-filter-chip="noRule">
-              {t('specs.tests.filters.noRule')}
-              <button type="button" className="rounded px-1 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.filters.removeNoRule')} onClick={() => onFilters({ ...filters, noRule: false })}>×</button>
-            </li>
-          )}
-          {filters.rule && (
-            <li className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-filter-chip="rule">
-              {t('specs.tests.filters.rule')}
-              <button type="button" className="rounded px-1 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.filters.removeRule')} onClick={() => onFilters({ ...filters, rule: null })}>×</button>
-            </li>
-          )}
-        </ul>
+    </>
+  )
+  const links = (filters.workItem || filters.criterion || filters.noRule || filters.rule) && (
+    <ul className="flex basis-full flex-wrap gap-2" aria-label={t('specs.tests.filters.links')}>
+      {filters.workItem && (
+        <li className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-filter-chip="workItem">
+          {t('specs.tests.filters.workItem', { key: filters.workItem })}
+          <button type="button" className="rounded px-1 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.filters.removeWorkItem', { key: filters.workItem })} onClick={() => onFilters({ ...filters, workItem: null })}>×</button>
+        </li>
       )}
+      {filters.criterion && (
+        <li className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-filter-chip="criterion">
+          {t('specs.tests.filters.criterion', { ref: filters.criterion })}
+          <button type="button" className="rounded px-1 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.filters.removeCriterion', { ref: filters.criterion })} onClick={() => onFilters({ ...filters, criterion: null })}>×</button>
+        </li>
+      )}
+      {filters.noRule && (
+        <li className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-filter-chip="noRule">
+          {t('specs.tests.filters.noRule')}
+          <button type="button" className="rounded px-1 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.filters.removeNoRule')} onClick={() => onFilters({ ...filters, noRule: false })}>×</button>
+        </li>
+      )}
+      {filters.rule && (
+        <li className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-filter-chip="rule">
+          {t('specs.tests.filters.rule')}
+          <button type="button" className="rounded px-1 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.filters.removeRule')} onClick={() => onFilters({ ...filters, rule: null })}>×</button>
+        </li>
+      )}
+    </ul>
+  )
+  if (newScreens) return (
+    <div className="flex min-w-0 flex-col gap-2.5" role="search" aria-label={t('specs.tests.filters.label')} data-tests-filters="">
+      <FilterFold
+        count={[filters.status, filters.result, filters.assignee, filters.label, filters.variant].filter(Boolean).length}
+        onClear={() => onFilters({ ...filters, status: null, result: null, assignee: null, label: null, variant: null })}
+        fields={fields}
+        after={after}
+      >
+        {before}
+        <LineSearch label={t('specs.tests.filters.search')} {...search} />
+      </FilterFold>
+      {links}
+    </div>
+  )
+  return (
+    <div className="spec-list-filters" role="search" aria-label={t('specs.tests.filters.label')} data-tests-filters="">
+      <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
+        <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
+        <ListSearch {...search} />
+      </div>
+      {fields}
+      {links}
       {hasFilters(filters) && <SecondaryButton onClick={() => onFilters({ ...NO_FILTERS, group: filters.group })} data-tests-clear="">{t('specs.tests.filters.clear')}</SecondaryButton>}
     </div>
   )
@@ -316,7 +341,7 @@ function CaseRows({ selectAll, orgSlug, projectKey, items, rights, selected, now
             return (
               <tr key={c.id} className="border-b border-border align-top" data-case-row={c.key}>
                 {tick && (
-                  <td className="py-2 pr-2">
+                  <td className="py-2 pr-2 pointer-coarse:ps-3.5 pointer-coarse:pe-4">
                     <input type="checkbox" className="size-4" checked={selected.has(c.id)} aria-label={t('specs.tests.bulk.tick', { key: c.key })} onChange={(event) => onToggle([c.id], event.target.checked)} data-case-tick={c.key} />
                   </td>
                 )}
@@ -381,6 +406,8 @@ export function TestCasesView(props: TestCasesViewProps) {
   const newScreens = useNewScreens()
   // HLP-3: a project without a test says what this place is for
   const isBare = newScreens && list.status === 'ready' && list.items.length === 0 && !hasFilters(filters)
+  const nav = !props.part && <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="cases" />
+  const total = <p className="text-label-sm text-foreground/70" data-tests-total={list.total}>{t('specs.tests.list.total', { count: list.total })}</p>
   const selectAll = tick && (
     <label className="inline-flex cursor-pointer items-center gap-2 text-label-sm font-normal">
       <input type="checkbox" className="size-4" checked={allTicked} onChange={(event) => props.onToggleAll(event.target.checked)} data-tests-tick-all="" />
@@ -388,9 +415,10 @@ export function TestCasesView(props: TestCasesViewProps) {
     </label>
   )
   return (
-    <div className={props.part ? 'flex min-w-0 flex-col gap-4' : 'spec-list-panel'} data-tests-list="">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {!props.part && <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="cases" />}
+    <div className={newScreens ? 'flex min-w-0 flex-col gap-3.5' : props.part ? 'flex min-w-0 flex-col gap-4' : 'spec-list-panel'} data-tests-list="">
+      {newScreens && isBare && nav}
+      {!newScreens && <div className="flex flex-wrap items-center justify-between gap-2">
+        {nav}
         {rights.write && !isBare && (
           <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:grow">
             {props.draftShown && <SecondaryButton className="max-sm:basis-full" onClick={() => props.onDraft?.()} data-draft-cases-open="">{t('specs.tests.draft.fromList')}</SecondaryButton>}
@@ -398,7 +426,7 @@ export function TestCasesView(props: TestCasesViewProps) {
             <PrimaryButton onClick={props.onNewCase} data-new-case-open="">{t('specs.tests.new.open')}</PrimaryButton>
           </div>
         )}
-      </div>
+      </div>}
       {props.created && (
         <Notice tone="info">
           <span data-case-created={props.created.key}>
@@ -407,7 +435,7 @@ export function TestCasesView(props: TestCasesViewProps) {
           </span>
         </Notice>
       )}
-      {!isBare && <Filters filters={filters} people={people} labelNames={labelNames} variants={props.variants} onFilters={props.onFilters} />}
+      {!isBare && <Filters filters={filters} people={people} labelNames={labelNames} variants={props.variants} onFilters={props.onFilters} before={nav} after={list.items.length > 0 && <div className="ms-auto">{total}</div>} />}
       {tick && selected.size > 0 && <BulkBar count={selected.size} people={people} labels={selectedLabels} rights={rights} busy={Boolean(props.bulkBusy)} onBulk={props.onBulk} onDelete={props.onDelete} />}
       <div aria-live="polite" data-tests-bulk-result="">
         {props.bulkDone && (
@@ -438,8 +466,8 @@ export function TestCasesView(props: TestCasesViewProps) {
         </ProjectEmpty>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-label-sm text-foreground/70" data-tests-total={list.total}>{t('specs.tests.list.total', { count: list.total })}</p>
+          <div className="flex flex-wrap items-center gap-3 empty:hidden">
+            {!newScreens && total}
             {grouped && selectAll}
             {grouped && (
               <span className="ml-auto flex gap-2">
@@ -621,8 +649,33 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
     if (problem && 'delete' in change) throw error
   }
 
+  // a project without a test has the ways on in its empty place
+  const isBare = list.status === 'ready' && list.items.length === 0 && !hasFilters(filters)
+  const mayWrite = rights.write && !isBare
+  const newCase = () => {
+    newButton.current = document.activeElement as HTMLElement | null
+    setCreated(null)
+    setCreating(true)
+  }
+  const draft = () => {
+    draftButton.current = document.activeElement as HTMLElement | null
+    setDrafting(true)
+  }
+  const importCases = () => {
+    setCreated(null)
+    setImporting(true)
+  }
+  const own: OwnInBar = {
+    fact: t('specs.tests.list.fact'),
+    action: mayWrite && { id: 'new', label: t('specs.tests.new.inBar'), icon: Plus, data: { 'data-new-case-open': '' }, onSelect: newCase },
+    entries: [
+      mayWrite && draftOn && { id: 'draft', label: t('specs.tests.draft.fromList'), icon: Sparkles, data: { 'data-draft-cases-open': '' }, onSelect: draft },
+      mayWrite && importOn && { id: 'import', label: t('specs.tests.import.open'), icon: FileUp, data: { 'data-import-cases-open': '' }, onSelect: importCases },
+    ],
+  }
+
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" word="test">
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" word="test" own={own}>
       <TestCasesView
         part={onPartsOnly(project)}
         orgSlug={org.slug}
@@ -669,22 +722,12 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
         onFoldAll={(folded) => setCollapsed(folded ? new Set(groupCases(list.items, filters.group, list.groups).map((g) => groupKey(g.value))) : new Set())}
         onBulk={(change) => void bulk(change)}
         onDelete={() => setDeleting(true)}
-        onNewCase={() => {
-          newButton.current = document.activeElement as HTMLElement | null
-          setCreated(null)
-          setCreating(true)
-        }}
+        onNewCase={newCase}
         whenEmpty={(ways) => <PlaceAfterRequirement place="tests" org={org} project={project} client={client} ways={ways} />}
         draftShown={rights.write && draftOn}
-        onDraft={() => {
-          draftButton.current = document.activeElement as HTMLElement | null
-          setDrafting(true)
-        }}
+        onDraft={draft}
         importShown={rights.write && importOn}
-        onImport={() => {
-          setCreated(null)
-          setImporting(true)
-        }}
+        onImport={importCases}
       />
       {importing && <ImportCasesDialog orgId={org.orgId} projectId={project.id} client={client} onImported={() => void load(filters)} onClose={() => setImporting(false)} />}
       {drafting && <DraftFromRequirementsDialog orgId={org.orgId} projectId={project.id} client={client} onClose={() => setDrafting(false)} onPick={draftFrom} />}

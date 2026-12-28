@@ -23,6 +23,12 @@ reports Finished first and the branch's pull request a few seconds later, so a r
 minute for it before the item says "The cloud run finished without a pull request: …" (`handoff.resync` with `noPr`).
 The item reaches Done only when a person merges the pull request (SPC-12).
 
+A run stays `running` while its AI model does not answer: its thread asks again by itself, for about a day when the
+provider takes no more requests (`error_code` `ai_limit`), and three times within some minutes after any other failure
+(`ai_failed`). The code and the provider's words (`error_message`, secrets masked) stand on the run only until it goes
+on. The run's page says it, and "Agents at work" lists the run as waiting. After the last try the run ends `failed` with
+`thread_failed` and the same words; **Try again** on its page opens the dialog for a new run of the item.
+
 A run that builds has six steps in each of its rounds (CWK-2, `work_item_run_steps`; the switch `specs.run_steps`): plan,
 build, a second agent checks, tests, tries it out, pull request. The runner's `work_item_thread.steps` events say how they stand;
 platform-api believes them only where it cannot look itself: the step "Pull request" is done only when the run's pull request is known.

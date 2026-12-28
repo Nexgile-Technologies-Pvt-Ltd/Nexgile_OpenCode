@@ -1,5 +1,8 @@
 /** What an administrator fills in for a system, such as the name of the site: whether it is right, and the addresses that it makes. */
-import { type AppDescription, referencesIn, USUAL_SETTING } from '../schema/index.ts'
+import { withSettings } from '../calls/fill.ts'
+import { referencesIn, USUAL_SETTING } from '../references.ts'
+import type { AppDescription } from '../schema/index.ts'
+import { partsFor, type SecretPart } from '../secrets/index.ts'
 
 export interface FieldProblem {
   field: string
@@ -8,10 +11,11 @@ export interface FieldProblem {
 
 /** What is wrong with these fields for this system, each with its name. */
 export function fieldProblems({ name, settings = {}, addresses, sign_in }: Pick<AppDescription, 'name' | 'settings' | 'addresses' | 'sign_in'>, fields: Readonly<Record<string, string>>): FieldProblem[] {
-  const inAddress = new Set(referencesIn([addresses, sign_in.consent, sign_in.program]).map(([, field]) => field))
+  const inAddress = new Set(referencesIn([addresses, sign_in.consent, sign_in.program, sign_in.certificate, sign_in.service_account]).map(([, field]) => field))
   const problems: FieldProblem[] = Object.keys(fields).filter((field) => !Object.hasOwn(settings, field)).map((field) => ({ field, message: `${name} has no such field.${Object.keys(settings).length === 0 ? ' It needs none.' : ` There ${Object.keys(settings).length === 1 ? 'is' : 'are'} ${Object.keys(settings).map((one) => `"${one}"`).join(', ')}.`}` }))
-  for (const [field, { title, example, pattern = USUAL_SETTING }] of Object.entries(settings)) {
+  for (const [field, { title, example, pattern = USUAL_SETTING, optional }] of Object.entries(settings)) {
     const value = Object.hasOwn(fields, field) ? fields[field]! : undefined
+    if (value === undefined && optional) continue
     if (value === undefined || value === '') problems.push({ field, message: `is missing: ${title.en}, such as "${example}".` })
     // nothing that stands in an address may lead to another host, whatever the pattern of the description says
     else if (!new RegExp(pattern).test(value) || (inAddress.has(field) && /[\s/?#@:\\]/.test(value))) problems.push({ field, message: `is not in the form that ${name} needs: ${title.en}, such as "${example}".` })
@@ -19,24 +23,53 @@ export function fieldProblems({ name, settings = {}, addresses, sign_in }: Pick<
   return problems
 }
 
-/** How a connection signs in: with a key, as a program, with the account to which an administrator of the area agreed, or with that of each person. */
-export type SignInWay = 'key' | 'program' | 'area' | 'person'
+/**
+ * How a connection signs in: with a key, as a program with a secret or with a certificate, with the account to which an administrator of the area
+ * agreed, with that of each person, or with a service account that works in the name of the people on a list.
+ */
+export type SignInWay = 'key' | 'program' | 'certificate' | 'area' | 'person' | 'service_account'
 
 /** The ways that a system has, the one for most areas first. */
-export const waysOf = ({ sign_in: { key, program, consent } }: Pick<AppDescription, 'sign_in'>): SignInWay[] => [
-  ...(consent ? (['area', 'person'] as const) : []), ...(program ? (['program'] as const) : []), ...(key ? (['key'] as const) : []),
+export const waysOf = ({ sign_in: { key, program, certificate, consent, service_account } }: Pick<AppDescription, 'sign_in'>): SignInWay[] => [
+  ...(consent ? (['area', 'person'] as const) : []), ...(program ? (['program'] as const) : []), ...(certificate ? (['certificate'] as const) : []), ...(key ? (['key'] as const) : []), ...(service_account ? (['service_account'] as const) : []),
 ]
+
+/** What somebody has to give as its secret: a key, a password, the secret of the program that is registered over there, or the key with which it signs. */
+export function secretsOfWay({ sign_in: { key, program, certificate, consent } }: Pick<AppDescription, 'sign_in'>, way: SignInWay): SecretPart[] {
+  if (way === 'key') return partsFor({ sign_in: key?.as === 'user' ? 'key_as_user' : key?.as })
+  if (way === 'certificate' || way === 'service_account') return partsFor({ sign_in: { oauth: { signed: { certificate_as: way === 'certificate' ? certificate?.certificate_as : undefined } } } })
+  const { client_in } = (way === 'program' ? program : consent) ?? {}
+  return partsFor({ sign_in: way === 'program' ? { oauth: { client_in } } : { [way]: { client_in } } })
+}
 
 export interface ExampleSettings {
   app: string
-  sign_in: 'key' | Partial<Record<Exclude<SignInWay, 'key'>, { client_id: string }>>
+  sign_in: 'key' | Partial<Record<Exclude<SignInWay, 'key' | 'service_account'>, { client_id: string; user?: string }>> | { service_account: { acts_for: string[] } }
   fields?: Record<string, string>
 }
 
-/** Settings in the right form, to be filled in: each field with its example. Without a way, the one that needs the least before a first try. */
-export function exampleSettings({ id, sign_in, settings = {} }: Pick<AppDescription, 'id' | 'sign_in' | 'settings'>, way: SignInWay = sign_in.key ? 'key' : sign_in.program ? 'program' : 'person'): ExampleSettings {
-  const fields = Object.entries(settings).map(([field, { example }]) => [field, example] as const)
-  return { app: id, sign_in: way === 'key' ? 'key' : { [way]: { client_id: 'the-id-of-your-program' } }, ...(fields.length > 0 && { fields: Object.fromEntries(fields) }) }
+/** Settings in the right form, to be filled in: each field that has to be there, with its example. Without a way, the one that needs the least before a first try. */
+export function exampleSettings({ id, sign_in, settings = {} }: Pick<AppDescription, 'id' | 'sign_in' | 'settings'>, way: SignInWay = sign_in.key ? 'key' : sign_in.program ? 'program' : sign_in.certificate ? 'certificate' : 'person'): ExampleSettings {
+  const fields = Object.entries(settings).flatMap(([field, { example, optional }]) => (optional ? [] : [[field, example] as const]))
+  return { app: id, sign_in: way === 'key' ? 'key' : way === 'service_account' ? { service_account: { acts_for: ['service-desk@example.com'] } } : { [way]: { client_id: 'the-id-of-your-program', ...(way === 'certificate' && sign_in.certificate?.account && { user: sign_in.certificate.account.example }) } }, ...(fields.length > 0 && { fields: Object.fromEntries(fields) }) }
+}
+
+/**
+ * The page of the system on which somebody makes a key, or registers a program and gives it its rights. At some systems it is one of the
+ * company's own (`isExample`): before anybody has said the name of the site, its address can only be shown with an example.
+ */
+export const setUpPage = (app: Pick<AppDescription, 'sign_in' | 'settings' | 'rights_page'>, way: SignInWay, own?: Readonly<Record<string, string>>): PageThere =>
+  pageThere(app, (way === 'key' ? app.sign_in.key?.from : way === 'service_account' ? app.sign_in.service_account?.page : way === 'certificate' ? app.sign_in.certificate?.page : null) ?? app.rights_page, own)
+export interface PageThere {
+  address: string
+  isExample: boolean
+}
+
+/** A page that the description names, as somebody opens it. `own`: what somebody has said already of the fields that stand in its address. */
+export function pageThere({ settings = {} }: Pick<AppDescription, 'settings'>, page: string, own: Readonly<Record<string, string>> = {}): PageThere {
+  const examples = Object.fromEntries(Object.entries(settings).map(([field, { example }]) => [field, example]))
+  const isKnown = referencesIn(page).every(([, field]) => (own[field] ?? '') !== '')
+  return { address: withSettings(page, isKnown ? own : examples).replaceAll('{client}', ''), isExample: !isKnown }
 }
 
 /** The same as somebody writes it into the settings file of the Runtime, below `connections` of the area. The secret lies outside, and the file names the place. */
@@ -48,8 +81,8 @@ export function settingsText(app: Pick<AppDescription, 'id' | 'sign_in' | 'setti
     '  kind: app',
     '  settings:',
     `    app: ${app.id}`,
-    `    sign_in: ${sign_in === 'key' ? 'key' : `{ ${way}: { client_id: ${sign_in[way as Exclude<SignInWay, 'key'>]!.client_id} } }`}`,
+    `    sign_in: ${sign_in === 'key' ? 'key' : 'service_account' in sign_in ? `{ service_account: { acts_for: [${sign_in.service_account.acts_for.join(', ')}] } }` : `{ ${way}: { ${Object.entries(sign_in[way as keyof typeof sign_in]!).map(([field, value]) => `${field}: ${value}`).join(', ')} } }`}`,
     ...(lines.length > 0 ? ['    fields:', ...lines] : []),
-    `  secret: { env: ${name.toUpperCase().replaceAll('-', '_')}_${way === 'key' ? 'KEY' : 'SECRET'} }`,
+    `  secret: { env: ${name.toUpperCase().replaceAll('-', '_')}_${way === 'key' || way === 'service_account' || way === 'certificate' ? 'KEY' : 'SECRET'} }`,
   ].join('\n')
 }

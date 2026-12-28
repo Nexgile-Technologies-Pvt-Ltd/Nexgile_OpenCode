@@ -3,8 +3,12 @@
  * version of an organisation reaches its Runtimes.
  */
 export * from './words.ts'
+export { addRules } from './add-rules.ts'
+export { RULE_BEGINNINGS, type RuleBeginning } from './beginnings/index.ts'
 export { whyNoPattern } from './pattern.ts'
 export { type Content, ContentSchema, HarmSchema, OwnName, OwnRuleSchema, OWN_MOST, TopicSchema, TOPICS_MOST } from './content.ts'
 export { allowsModel, type HeldRules, OrganizationCheckSchema, OrganizationModelsSchema, type OrganizationRules, OrganizationRulesSchema, readKnownRules, RULES_MOST } from './rules.ts'
 export { changesOfRules, RULES_PARTS, type RulesChange, type RulesPart, type ShownOwnRule, type ShownRules, withoutSecrets } from './changes.ts'
+export * from './examples.ts'
+export * from './tried.ts'
 export * from './version-file.ts'

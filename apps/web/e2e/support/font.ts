@@ -12,3 +12,16 @@ export async function useInterFont(page: Page): Promise<void> {
     await document.fonts.ready
   })
 }
+
+/** The same for each page that is opened after this: also the first layout is in Inter, and what the page did with it, such as where it opened. */
+export async function startInInterFont(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const choose = () => { document.documentElement.dataset.font = 'inter' }
+    if (document.documentElement) return choose()
+    new MutationObserver((_, waits) => {
+      if (!document.documentElement) return
+      waits.disconnect()
+      choose()
+    }).observe(document, { childList: true })
+  })
+}

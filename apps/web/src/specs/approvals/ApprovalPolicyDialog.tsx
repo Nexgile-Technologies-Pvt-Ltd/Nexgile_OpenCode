@@ -10,15 +10,14 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEFAULT_APPROVAL_POLICY, type ApprovalPolicy, type ApprovalPolicyResult, type ApprovalTemplate, type SpecApprovals, type SpecPhase, type UpdateApprovalPolicyBody } from '@nexgile/platform-client'
-import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { settingsNow } from '../../settings/merge-settings'
 import { useFlag } from '../../shell/flags'
 import { SpecsProblemNotice } from '../components/parts'
+import { useNameWords } from '../hooks/useDocumentNames'
 import type { ApprovalCallTarget } from './ApproveDialog'
 import { approvalProblem, approverName, type ApprovalProblem } from './model'
-import { nameWords } from './name-words'
 import { draftComplete, draftOf, policyChanges, policyOfBoth, policyOfDraft, shortOf, stepIdsOf, type PolicyCandidate, type PolicyDraft } from './policy-draft'
 import { PolicyFields } from './PolicyFields'
 
@@ -29,6 +28,7 @@ const STANDARD = 'standard'
 
 export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesData, hasContracts = false, onClose, onDone }: { target: ApprovalCallTarget; policy: ApprovalPolicy; phases: readonly SpecPhase[]; approvers: SpecApprovals['approvers']; movesData: boolean; hasContracts?: boolean; onClose(): void; onDone(policy: ApprovalPolicy): void }) {
   const { t } = useTranslation()
+  const words = useNameWords()
   const id = useId()
   const stepsAllowed = useFlag('specs.approval_steps', target.orgId)
   const openPoints = useFlag('specs.open_points', target.orgId)
@@ -127,7 +127,6 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
   }
 
   if (dropped) {
-    const words = nameWords(t)
     return (
       <SettingsDialog
         key="dropped"
@@ -142,8 +141,8 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
           {dropped.approvals.map((a) => (
             <li key={a.approvalId} className="break-words">
               {a.stepName
-                ? t('specs.approvals.policy.dropped.inStep', { name: approverName(a, words), file: SPEC_DOC_FILE_NAMES[a.phase], step: a.stepName })
-                : t('specs.approvals.policy.dropped.item', { name: approverName(a, words), file: SPEC_DOC_FILE_NAMES[a.phase] })}
+                ? t('specs.approvals.policy.dropped.inStep', { name: approverName(a, words), file: words.document(a.phase), step: a.stepName })
+                : t('specs.approvals.policy.dropped.item', { name: approverName(a, words), file: words.document(a.phase) })}
             </li>
           ))}
         </ul>

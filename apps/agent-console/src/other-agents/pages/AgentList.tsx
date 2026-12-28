@@ -1,4 +1,4 @@
-/** The agents of other platforms that agents of this area may ask. The address of the page has the search in it. */
+/** The agents of other platforms that agents of this area may ask, and which of ours they may ask. The address of the page has the search in it. */
 import { type ReactNode, useMemo } from 'react'
 import { mayConnect } from '../../http-services/address.ts'
 import { wayWords } from '../../http-services/words.ts'
@@ -13,6 +13,7 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { agentPath, agentsPath } from '../address.ts'
 import type { Agent, Agents } from '../words.ts'
+import { Becomes, TheyAsk } from './TheyAsk.tsx'
 
 const COLUMNS = 'md:grid md:grid-cols-[minmax(0,5fr)_minmax(0,3fr)_minmax(0,4fr)] md:gap-x-4'
 /** More than these do not stand on one screen, so there is a search for them. */
@@ -35,37 +36,44 @@ export function AgentList({ area, known, above }: { area: AreaOfMe; known: Shown
       <div className="max-w-6xl space-y-4">
         {known.data?.canSave === false && isAdministrator && <Notice>{t('mcp.onlyFile')}</Notice>}
         {area.features?.includes('settings') && maySee({ needs: 'settings.list' }, area.roles) && <Waiting area={area.id} />}
-        <section aria-labelledby="ours" className="min-w-0 space-y-4 rounded-lg border bg-paper p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="ours" className="text-title">
-              {t('a2a.ours')}
-            </h2>
-            {mayConnect(area, 'other_agents.save') && <LinkButton look="main" to={agentPath(area.id, null)}>{t('a2a.add')}</LinkButton>}
-          </div>
-          {isLong && (
-            <ListForm values={{ search }} from="" found={known.data ? { count: found.length, hasMore: false, nothing } : null} send={t('runs.list.find')} onSend={({ search: next = '' }) => address.go(agentsPath(area.id, next))} className="max-w-3xl">
-              <ListField label={t('mcp.search')} className="min-w-0 flex-1 basis-64">
-                <input name="search" type="search" maxLength={200} defaultValue={search} className={FIELD} />
-              </ListField>
-            </ListForm>
-          )}
-          {found.length === 0 ? (
-            <Notice>{nothing}</Notice>
-          ) : (
-            <div className="min-w-0">
-              <div aria-hidden className={`hidden border-b border-subtle pb-2 text-label text-secondary ${COLUMNS}`}>
-                <span>{t('a2a.agent')}</span>
-                <span>{t('a2a.signIn')}</span>
-                <span>{t('a2a.mayUse')}</span>
-              </div>
-              <ul className="divide-y divide-subtle">
-                {found.map((one) => (
-                  <Row key={one.name} area={area.id} agent={one} />
-                ))}
-              </ul>
+        <div className="grid items-start gap-4 xl:grid-cols-2">
+          <section aria-labelledby="ours" className="min-w-0 space-y-4 rounded-lg border bg-paper p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="ours" className="text-title">
+                {t('a2a.ours')}
+              </h2>
+              {mayConnect(area, 'other_agents.save') && <LinkButton look="main" to={agentPath(area.id, null)}>{t('a2a.add')}</LinkButton>}
             </div>
-          )}
-        </section>
+            {isLong && (
+              <ListForm values={{ search }} from="" found={known.data ? { count: found.length, hasMore: false, nothing } : null} send={t('runs.list.find')} onSend={({ search: next = '' }) => address.go(agentsPath(area.id, next, address.query().get('card') ?? ''))} className="max-w-3xl">
+                <ListField label={t('mcp.search')} className="min-w-0 flex-1 basis-64">
+                  <input name="search" type="search" maxLength={200} defaultValue={search} className={FIELD} />
+                </ListField>
+              </ListForm>
+            )}
+            {found.length === 0 ? (
+              <Notice>{nothing}</Notice>
+            ) : (
+              <div className="min-w-0">
+                <div aria-hidden className={`hidden border-b border-subtle pb-2 text-label text-secondary ${COLUMNS}`}>
+                  <span>{t('a2a.agent')}</span>
+                  <span>{t('a2a.signIn')}</span>
+                  <span>{t('a2a.mayUse')}</span>
+                </div>
+                <ul className="divide-y divide-subtle">
+                  {found.map((one) => (
+                    <Row key={one.name} area={area.id} agent={one} />
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+          <div className="min-w-0 space-y-4">
+            <TheyAsk area={area} />
+            <Becomes area={area} />
+          </div>
+        </div>
+        <p className="max-w-prose text-label text-secondary">{t('a2a.tried')}</p>
       </div>
     </Page>
   )

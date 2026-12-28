@@ -161,16 +161,21 @@ the design of the feature says how the feature works after all of them. A featur
 other: edited together, commented, with a history and an export. (MAP-4, `apps/platform-api/src/specs/feature-designs/`,
 `apps/web/src/specs/feature-designs/`; on the new screens.)
 
-**Where it is.** The page of a feature has a line **How it works inside** that leads to it, and the page of the design names its
-feature. In the tree beside a design, on the map of the system and in the lists of the Design page the designs of the features
+**Where it is.** The [line under the name](editing.md#what-there-is-to-know-of-a-document-in-one-line) of a feature says how it stands with
+its design; a press opens **How it works inside** with the way to it, and the design names its feature there. In the tree beside a design, on the map of the system and in the lists of the Design page the designs of the features
 stand together under **By feature**. The map also names the designs of specs there, but no more once a spec is finished and what it decided stands
-in the design of each feature that it changed. **How features work inside** above the feature tree lists every feature with how new its design is.
+in the design of each feature that it changed. **How features work inside**, in the menu (**…**) of the Features page, lists every feature with how new its design is.
 
 **The first time.** On the page of a feature without one, **Let the agent write it** makes the document and has the agent propose its
 text; **Write it myself** opens the form for a new design with the feature chosen. In the list, a mark in front of features chooses up to 20
 at once; those with finished specs and without a text are chosen already. The agent reads the designs of the feature's finished specs, the
 newest 20 in the order in which they were finished, and the code of the project's repositories. Without a finished spec that has a
 design and without a repository there is nothing to write from: the page says so, and no document is made.
+
+[Reverse engineering](reverse-engineering.md) writes a design for each feature that it finds in the code. That document is the design of
+the feature from the start: one that is proposed for a piece of the system and called `<feature>-design` or "<feature> design" gets the
+scope Feature when it is created, or when its feature is, and the feature has no other. (QAL-2, `featureOfProposedDesign` in
+`agent-chat/proposals.ts`.)
 
 **When a spec is finished** and has a design that somebody wrote, the agent brings these up to date, each in one run beside the one for
 the feature's own document:

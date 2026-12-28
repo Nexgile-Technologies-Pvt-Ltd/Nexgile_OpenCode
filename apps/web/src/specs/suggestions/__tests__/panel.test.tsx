@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Suggestion } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { authorOf, bulkBody, bulkLabel, bulkOutcome, changedIds, chatFilterOf, chatLinkOf, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, keptFilter, matches, noteOf, NO_FILTER, ofAgentChat, ofDriftCheck, shortChange, shortText, sourceBadge, type PanelFilter } from '../panel-model'
+import { authorOf, bulkBody, bulkLabel, bulkOutcome, changedIds, chatFilterOf, chatLinkOf, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, jobFilterOf, keptFilter, linkedFilterOf, matches, noteOf, NO_FILTER, ofAgentChat, ofAgentJob, ofDriftCheck, shortChange, shortText, sourceBadge, type PanelFilter } from '../panel-model'
 import { withMarks } from '../marks-in-document'
 import { SuggestionsPanelView, type SuggestionsPanelViewProps } from '../SuggestionsPanel'
 
@@ -460,6 +460,36 @@ describe('an agent chat\'s suggestions (EDT-1, a document\'s link in the chat\'s
     expect([...items(markup).keys()]).toEqual([])
     expect(markup).not.toContain('data-suggestions-bulk=')
     expect(markup).not.toContain('data-suggestions-chat-clear')
+  })
+})
+
+describe('the suggestions of one answer for several differences (DFT-6, Review in the list "Code and documents")', () => {
+  const JOB = '01a2273d-97a2-7000-9e62-0000000000e1'
+  const ofJob = (n: number, job = JOB) => record(n, { source: 'agent', authorUserId: ANN, authorName: 'Ann Owner', sourceRef: { agentRunId: job } })
+  const pending = [record(1), ofJob(6), ofJob(7), ofJob(8, '01a2273d-97a2-7000-9e62-0000000000e2'), EVERY_SOURCE[1]!]
+
+  test('?job=<id> is read from the address when it is an id; anything else is no filter', () => {
+    expect(jobFilterOf(`?view=text&job=${JOB.toUpperCase()}`)).toBe(JOB)
+    for (const search of ['', '?job=', '?job=abc', `?job=${JOB}x`, `?chat=${JOB}`]) expect(jobFilterOf(search)).toBeNull()
+  })
+
+  test('a link that is followed while the document is open names its job or its chat instead of the one before; one without both changes nothing', () => {
+    expect(linkedFilterOf(`?job=${JOB}`)).toEqual({ job: JOB, chat: null })
+    expect(linkedFilterOf(`?view=text&chat=${JOB}`)).toEqual({ job: null, chat: JOB })
+    for (const search of ['', '?view=text', '?job=abc&chat=']) expect(linkedFilterOf(search)).toBeNull()
+  })
+
+  test('the panel shows those of the job alone, says so with Show all, and its buttons name and count them', () => {
+    expect(pending.filter((r) => ofAgentJob(r, null))).toHaveLength(pending.length)
+    const markup = render(<SuggestionsPanelView {...props({ pending, options: filterOptions(pending, t), job: { id: JOB }, onClearJob: () => undefined })} />)
+    expect([...items(markup).keys()]).toEqual([id(6), id(7)])
+    expect(textOf(markup)).toContain(t('specs.suggestions.panel.jobShown'))
+    expect(textOf(markup)).toContain(`Accept all from ${t('specs.suggestions.panel.thisJob')} (2)`)
+    expect(markup).toContain(`data-suggestions-job="${JOB}"`)
+    expect(markup).toContain('data-suggestions-job-clear')
+    const none = render(<SuggestionsPanelView {...props({ pending: [record(1)], options: filterOptions([record(1)], t), job: { id: JOB } })} />)
+    expect([...items(none).keys()]).toEqual([])
+    expect(none).not.toContain('data-suggestions-bulk=')
   })
 })
 

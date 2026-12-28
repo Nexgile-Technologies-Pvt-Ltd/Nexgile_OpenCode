@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import type { APIRequestContext } from '@playwright/test'
 import { stringify } from 'yaml'
+import { wordsOf } from '@nexgile/agent-spec/files'
 import type { StudioProject } from '@nexgile/platform-client'
 import { REPO_ROOT } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
@@ -14,7 +15,7 @@ export interface TextFile {
 }
 
 /** The files of an example of the package format (packages/agent-spec/fixtures/v1). */
-export const example = (name: 'refund' | 'everything' | 'offer' | 'tasks' | 'orders' | 'bulk-order' | 'notes' | 'deliveries'): TextFile[] => filesOf('packages/agent-spec/fixtures/v1', name)
+export const example = (name: 'refund' | 'everything' | 'offer' | 'tasks' | 'orders' | 'bulk-order' | 'notes' | 'deliveries' | 'parcels' | 'incoming-letters' | 'helpdesk' | 'supplier-claims'): TextFile[] => filesOf('packages/agent-spec/fixtures/v1', name)
 /** A package that a real Runtime can run on the made-up business systems. */
 export const runnableExample = (name: 'refund'): TextFile[] => filesOf('packages/agent-runtime/examples', name)
 
@@ -22,7 +23,7 @@ function filesOf(...place: string[]): TextFile[] {
   const folder = join(REPO_ROOT, ...place)
   return readdirSync(folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map((entry) => {
     const path = join(entry.parentPath, entry.name)
-    return { path: relative(folder, path).split(sep).join('/'), content: readFileSync(path, 'utf8') }
+    return { path: relative(folder, path).split(sep).join('/'), content: wordsOf(new Uint8Array(readFileSync(path))) }
   })
 }
 

@@ -1,0 +1,23 @@
+id: writer
+title: Writes the answer
+role: You answer the customers of a shop.
+instructions: |
+  Answer the letter in the language in which it is written, in at most eight sentences.
+  Go by the earlier answer that you get. Promise nothing that does not stand in it.
+model: main
+mode: read
+tools: []
+input:
+  type: object
+  properties:
+    letter: { type: string, maxLength: 20000 }
+    earlier: { type: string, maxLength: 5000 }
+  required: [letter]
+output:
+  type: object
+  properties:
+    answer: { type: string, maxLength: 5000 }
+  required: [answer]
+budget:
+  money: { amount: "0.20", currency: EUR }
+max_model_calls: 4

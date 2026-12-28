@@ -228,9 +228,9 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
     if (link.top < viewport.top || link.bottom > bottom) list.scrollBy({ top: (link.top + link.bottom - viewport.top - bottom) / 2 })
   }, [tab, testsOn, urgentOn, requestsOn, ticketsOn, programmesOn, figmaOn, publishingOn, areasOn, variantsOn])
 
-  if (tab === null) return first ? <ProjectLoading orgSlug={org.slug} /> : <NotFoundPage />
+  if (tab === null) return first ? <ProjectLoading orgSlug={org.slug} projectKey={project.key} /> : <NotFoundPage />
   if (!allowed.includes(tab)) return <NotFoundPage />
-  if (isAtConnect) return <ProjectLoading orgSlug={org.slug} />
+  if (isAtConnect) return <ProjectLoading orgSlug={org.slug} projectKey={project.key} />
   // the address of a part that is switched off for now: it is there, and nobody has to ask for access
   if (off[tab]) return <FeatureDisabledPage flag={off[tab]} />
 
@@ -241,10 +241,10 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
           <div className="hidden shrink-0 border-b border-border px-4 py-3 text-label-sm font-semibold md:block">
             {t('specs.project.settings.label')}
           </div>
-          <label className="flex min-w-0 items-center gap-3 p-3 text-label-sm font-medium md:hidden">
+          <label className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 p-3 text-label-sm font-medium md:hidden">
             {t('specs.project.settings.label')}
             <select
-              className="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2"
+              className="h-9 min-w-[min(9rem,100%)] flex-1 rounded-md border border-border bg-background px-2"
               value={tab}
               onChange={event => {
                 const next = tabs.find(item => item === event.target.value)
@@ -400,7 +400,7 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
           className="min-h-11 min-w-0 rounded-lg [&:not([aria-invalid=true])]:border-[color:var(--border-control)]"
           onChange={event => change({ name: event.target.value })}
         />
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-key`} className="text-label-sm font-medium">{t('specs.project.form.key')}</label>
           <input
             ref={keyRef}

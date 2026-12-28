@@ -1,0 +1,13 @@
+id: nothing-is-missing
+title: When all parts came, no letter is written
+workflow: claim-delivery
+input:
+  order: O-4712
+  delivered: 2027-03-01
+  supplier: { id: S-7, name: Nordwind Parts, city: 20095 Test Town }
+  lines:
+    - { part: P-1, name: Seal ring, ordered: 10, came: 10, price: "2.50" }
+expect:
+  result: complete
+  actions:
+    - { action: send-claim, times: 0 }

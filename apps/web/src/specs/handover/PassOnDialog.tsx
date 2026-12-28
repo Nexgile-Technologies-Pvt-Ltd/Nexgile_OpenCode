@@ -19,6 +19,7 @@ import type { SettingsProblem } from '../../settings/settings-errors'
 import { SkeletonRows } from '../components/parts'
 import { PersonInput, type PeopleLoad } from '../components/PersonPicker'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { WhoLeaves } from '../knowledge/private/WhoLeaves'
 import { loadOrgPeople } from '../org-people'
 import { connectionKey, groupTargetsOf, handoverProblem, KIND_KEYS, KIND_NOTE_KEYS, personMissing, REFUSAL_KEYS, resultLines, TARGET_KEYS, targetsOf, thingsCount, toSend, waitsForLeaving, type Choice, type GroupChoices, type GroupTarget, type HandoverMode, type Target } from './model'
 
@@ -115,6 +116,7 @@ export function PassOnDialog({ client, orgId, project, from, name, mode: asked, 
       description={
         <>
           {mode === 'remove' && <p>{t('web.settings.members.removeDescription')}</p>}
+          {mode === 'remove' && <WhoLeaves isMe={false} />}
           {state.status === 'ready' && (
             <p className="wrap-anywhere" data-handover-total={thingsCount(groups)}>
               {nothing

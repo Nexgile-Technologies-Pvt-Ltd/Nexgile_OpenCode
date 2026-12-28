@@ -27,7 +27,7 @@ import { platform } from '../shell/platform'
 import { sessionStore, useKnownSession } from '../shell/session'
 import { serverNow } from '../server-clock'
 import { forgetDraft, type HomeDraft } from './draft'
-import { greetingKey } from './greeting'
+import { greetingFor } from './greeting'
 import { HOME_REFRESH_MS, HomeStore } from './home-store'
 import { ProductCards } from './ProductCards'
 import { productsFor } from './products'
@@ -95,8 +95,6 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
     setSetupHidden(org.orgId, person.id, next)
   }
   const waits = order.current === 'waiting' && home.waiting.length > 0
-  const greeting = greetingKey(new Date(now).getHours())
-  const name = person.displayName?.trim().split(/\s+/)[0] ?? ''
   const list = left > 0 && !hidden
   const welcome = home.welcome ?? null
   const start = welcome?.start ?? null
@@ -105,7 +103,7 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
   return (
     <div className="home" data-home={order.current}>
       <header>
-        <h1 ref={heading} tabIndex={-1}>{name ? t(greeting.named, { name }) : t(greeting.plain)}</h1>
+        <h1 ref={heading} tabIndex={-1}>{greetingFor(t, person.displayName, now)}</h1>
         <span className="home-date"><CalendarDays aria-hidden="true" size={16} />{formatDate(now)}</span>
         <p data-home-line="">
           {waits ? t('web.home.waiting.count', { count: home.waitingTotal })

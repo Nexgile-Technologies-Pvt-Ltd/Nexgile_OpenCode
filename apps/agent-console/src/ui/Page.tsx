@@ -1,5 +1,5 @@
 /** The frame of a page: its heading, the age of what it shows, and what stands there while there is nothing, or no answer. */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Known } from '../state/answers.ts'
 import { EVERY_MS, useConnection, useConsole, useNow, useTexts, type Shown } from '../state/console.tsx'
 import { Button } from './Button.tsx'
@@ -7,10 +7,16 @@ import { ErrorNotice } from './ErrorNotice.tsx'
 import { PRODUCT } from './product.ts'
 import { agoIn, clockIn } from './time.ts'
 
+/** Whose pages stand below it, in the title of the window. */
+const Whose = createContext(PRODUCT)
+export const WhosePages = Whose.Provider
+
 export interface PageProps {
   title: string
-  /** Whose page it is, in the title of the window. */
+  /** Whose page it is, when it is not that of those around it. */
   of?: string | undefined
+  /** What is open on this page, such as one thing of its list: the title of the window names it first. */
+  open?: string | null
   /** What the page shows, as `useAnswer` gives it. With several, the one that the others belong to. */
   known?: Pick<Known<unknown>, 'data' | 'at' | 'error'> & Partial<Pick<Shown<unknown>, 'refresh'>>
   /** Above the heading, such as the way back to the list that this page belongs to. */
@@ -20,12 +26,14 @@ export interface PageProps {
   children?: ReactNode
 }
 
-export function Page({ title, of = PRODUCT, known, above, actions, children }: PageProps) {
+export function Page({ title, of: own, open = null, known, above, actions, children }: PageProps) {
+  const around = useContext(Whose)
+  const of = own ?? around
   const { address } = useConsole()
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    document.title = title === of ? title : `${title} · ${of}`
-  }, [title, of])
+    document.title = open !== null ? `${open} · ${title}` : title === of ? title : `${title} · ${of}`
+  }, [title, of, open])
   useEffect(() => {
     // Whoever goes through a list with the keyboard, such as that of the areas, stays in it
     if (!address.hasMoved || document.activeElement?.matches('select, input, textarea')) return
@@ -68,7 +76,7 @@ export function KnownPart({ known, isSecond = false, children }: KnownPartProps)
       {isOld && <p className="mb-4 text-label text-secondary">{t('shell.asOf', { time: clockIn(language, at), ago: agoIn(language, now - at) })}</p>}
       {error ? <ErrorNotice error={error} isPage /> : null}
       {error && error.status >= 500 && refresh ? <TryAgain error={error} refresh={refresh} /> : null}
-      {error ? null : data !== undefined ? children : isSaid ? null : <Waiting />}
+      {error ? null : data !== undefined ? children : isSaid ? <span hidden data-not-yet="" /> : <Waiting />}
     </>
   )
 }
@@ -105,7 +113,7 @@ export function Waiting({ label }: { label?: string }) {
   const { t } = useTexts()
   const { awaySince } = useConnection()
   return (
-    <p className={`flex min-h-12 items-center gap-2 rounded-lg border border-subtle bg-paper px-4 py-3 text-label-sm text-secondary ${awaySince === null ? 'animate-[appear_1ms_400ms_both]' : ''}`}>
+    <p data-not-yet="" className={`flex min-h-12 items-center gap-2 rounded-lg border border-subtle bg-paper px-4 py-3 text-label-sm text-secondary ${awaySince === null ? 'animate-[appear_1ms_400ms_both]' : ''}`}>
       {awaySince === null && <span aria-hidden="true" className="size-4 shrink-0 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin" />}
       {awaySince === null ? label ?? t('shell.loading') : t('shell.nothingYet')}
     </p>

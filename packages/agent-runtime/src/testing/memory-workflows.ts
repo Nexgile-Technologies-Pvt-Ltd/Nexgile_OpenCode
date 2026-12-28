@@ -5,7 +5,7 @@ import { CodeDesk } from '../code/index.ts'
 import type { ActionGateway, ContentChecks, Json, JsonObject, ModelClient, Stops } from '../contracts/index.ts'
 import {
   cancelRun, CannotRun, checkedWorkflow, type EventWaits, eventSignal, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, lookAtEvent, placeOfKey, PROGRAM, registerInterpreter, type RepeatSupport, type RunResult, type RunStart,
-  startedBefore, takenOver,
+  startedBefore, takenOver, trialInside,
 } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
 import type { Store } from '../store/index.ts'
@@ -21,6 +21,7 @@ import { MadeUpAgentMemory } from './made-up-agent-memory.ts'
 import { MadeUpKeptValues } from './made-up-kept-values.ts'
 import { MemorySourceAnswers } from './memory-sources.ts'
 import { MemoryBudgets, MemoryRights } from './memory-teams.ts'
+import { MemoryWrittenFiles } from './memory-written-files.ts'
 import { ScriptedModel } from './scripted-model.ts'
 
 export interface MemoryWorkflowsOptions {
@@ -63,6 +64,7 @@ export class MemoryWorkflows {
   readonly memory = new MadeUpAgentMemory()
   readonly kept = new MadeUpKeptValues((runId) => this.repeated(runId))
   readonly files: MemoryCaseFiles
+  readonly writtenFiles = new MemoryWrittenFiles()
   readonly questions = new MemoryQuestions(() => this.engine)
   readonly gateway: ActionGateway
   readonly waits: Array<Parameters<EventWaits['expect']>[0]> = []
@@ -101,6 +103,7 @@ export class MemoryWorkflows {
       budgets: this.budgets,
       sources: this.sources,
       files: this.files,
+      writtenFiles: this.writtenFiles,
       memory: this.memory,
       kept: this.kept,
       record: this.record,
@@ -244,7 +247,8 @@ export class MemoryWorkflows {
         const startsOf = (id: string) => [...this.journal.steps.values()].filter((row) => row.runId === id && row.kind === 'workflow' && row.state !== 'skipped').map((row) => row.key)
         const there = repeats && startedBefore(repeats, key, this.repeated(parent.scope.runId).slice(1).map((id) => ({ runId: id, keys: startsOf(id) })))
         const before = there && this.journal.runs.get(`${there.runId}>${there.key}`)
-        const start: RunStart = { ...parent, scope: { ...parent.scope, runId }, workflow, input, rests, content: null, startedBy: { kind: 'workflow', id: parent.workflow }, startedAt: before?.start.startedAt ?? this.clock.now().toISOString(), level: parent.level + 1, parentRunId: parent.scope.runId, ...(there && before && { begunAt: this.clock.now().toISOString(), repeats: { runId: before.start.scope.runId, origin: before.start.repeats?.origin ?? before.start.scope.runId, askedIn: repeats.askedIn, ...(there.from && { from: there.from }) } }) }
+        const { trial, ...above } = parent
+        const start: RunStart = { ...above, ...(trial && { trial: trialInside(trial, key) }), scope: { ...parent.scope, runId }, workflow, input, rests, content: null, startedBy: { kind: 'workflow', id: parent.workflow }, startedAt: before?.start.startedAt ?? this.clock.now().toISOString(), level: parent.level + 1, parentRunId: parent.scope.runId, ...(there && before && { begunAt: this.clock.now().toISOString(), repeats: { runId: before.start.scope.runId, origin: before.start.repeats?.origin ?? before.start.scope.runId, askedIn: repeats.askedIn, ...(there.from && { from: there.from }) } }) }
         await this.engine.start({ runId, program: PROGRAM, input: start as unknown as Json })
         return runId
       },

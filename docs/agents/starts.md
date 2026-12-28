@@ -1,6 +1,6 @@
 # How a run begins
 
-A person, a program, an event of another system, something that happens in a [ready connection](ready-connections.md) or the clock starts a workflow. The file of the workflow names its starts under [`triggers`](package-format.md#starting-a-workflow), and what is not there does not start it. All of them go through the same checks. The code is `packages/agent-runtime/src/triggers`.
+A person, a program, an event of another system, something that happens in a [ready connection](ready-connections.md) or the clock starts a workflow. An [agent of another platform](asked-by-others.md) comes through the start for programs, or through the one for people when it proves in whose name it asks. The file of the workflow names its starts under [`triggers`](package-format.md#starting-a-workflow), and what is not there does not start it. All of them go through the same checks. The code is `packages/agent-runtime/src/triggers`.
 
 ## What happens at every start
 
@@ -54,7 +54,7 @@ triggers:
 
 Whoever has only such a role
 
-- finds on the page **Starts** the starts that are open to them. Every other one, and every other workflow, answers as if it were not there.
+- finds on the page **Starts**, or under **Forms** on the [pages for employees](work.md), the starts that are open to them. Every other one, and every other workflow, answers as if it were not there.
 - always starts in their own name, whether they say `inMyName` or not. What the run may do for them, their roles and their own accounts decide.
 - sees the runs in their name, with those that these have started, and in them the values that [are theirs](database.md#who-reads-what-was-read). The list, the search and the address of a run show no other one.
 - hears `case_taken` when the case had a run before that is not in their name. Nobody tells them which run that is.
@@ -215,7 +215,8 @@ It needs the [switch](new-parts.md) `connections` of the area. **The Runtime ask
 - **Nothing is lost.** The Runtime notes how far it has asked only when everything before has its run. When a program stops in the middle, the next one asks for the same time again. Each look also goes ten minutes behind the last one, because some systems show a change late. When a program was off for weeks, it asks for one week after the other.
 - **What was there before starts nothing.** The start begins when the release is activated. A new release with the same start goes on without a gap. With another `with`, another connection or another start, it begins anew.
 - **While a [stop](stops.md) holds** the workflow, the release, the connection or the area, nobody asks. When it is lifted, everything that happened meanwhile starts its run.
-- **When nobody can ask**, the Runtime tries again after a rest that doubles each time, up to an hour. After the second time, the operators have the entry `start.not_asked`. When the reason is the account, they have `connection.account` in its place. As soon as an administrator has connected the account, the Runtime asks at once.
+- **When nobody can ask**, the Runtime tries again after a rest that doubles each time, up to an hour. After the second time, the operators have the entry `start.not_asked`. When the reason is the account, they have `connection.account` in its place, and when the system takes no more calls today, `connection.day_used_up`. As soon as an administrator has connected the account, the Runtime asks at once.
+- **When a system does not tell by itself**, although it was asked to, the operators have the entry `start.not_told` with its reason. The runs begin a few minutes later then, and nothing is lost.
 - **An entry that cannot start a run**, because it does not fit the workflow, is told once (`start.refused`), and the others go on.
 - **A change that nobody sees.** Some systems tell only the last state. What was changed twice between two looks is then one entry, unless the system sends events.
 
@@ -225,7 +226,7 @@ It needs the [switch](new-parts.md) `connections` of the area. **The Runtime ask
 
 The page **Starts** of the [Console](console.md#starts) shows the address, `POST /api/v1/connection-events/<area>.<connection>`, and a link to the page of the system where somebody writes it down. It is one address for each connection. An event that no workflow waits for is taken and forgotten.
 
-The system signs each event, and the description says how. Most sign with the secret of the program that signs in, and that is there already. When the system has a secret only for its events, or the connection signs in with a key, write where it lies. It has at least 24 bytes:
+The system signs each event, and the description says how. Most sign with the secret of the program that signs in, and that is there already. When the system has a secret only for its events, or the connection signs in with a key, the Runtime needs that one too. It has at least 24 bytes. An administrator [gives it to the Runtime](connections.md#the-secret) beside the secret of the connection, as its part `events`, and can let the one before go on for a while. The settings file can also say where it lies:
 
 ```yaml
 connections:
@@ -238,14 +239,16 @@ connections:
       oldSecret: { env: TODOIST_EVENTS_OLD }   # only while the secret is changed
 ```
 
+Some systems send their events through a service for messages, such as Google Cloud Pub/Sub. That one shows with a token who it is, and there is no secret. In place of it, `fields` of the connection name the account that sends the events, and where the system tells what is new ([an example](ready-connections.md#a-start)). Over there, the subscription signs in with this account, and for the address that the page shows.
+
 | Status | Means |
 | --- | --- |
 | 200 | The event is proven, and `runs` says how many runs there are for it: 0 when nothing waits for it, or when it is about another account |
 | 400 | It is proven, and is no JSON |
-| 401 | Unknown address, wrong signature, old time, no secret. It is one answer for all |
+| 401 | Unknown address, wrong signature or token, old time, no secret. It is one answer for all |
 | 503 | A run cannot begin at the moment, for example because an operator has to look at the release. The system sends it again, and the Runtime also finds it when it asks |
 
-For a wrong signature the operators have the entry `event.refused`, at most once a minute. Nothing of the event is in it.
+For a wrong signature or token the operators have the entry `event.refused`, at most once a minute. Nothing of the event is in it.
 
 ## The clock
 

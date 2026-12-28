@@ -3,13 +3,13 @@
  * models worked for it. All of it is read from the record and the steps, with the signs of what the area hides. The run hears nothing of it.
  */
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
-import { type AgentPackage, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, walkSteps } from '@nexgile/agent-spec/schema'
 import { textOfSummary } from '../agent-step/index.ts'
-import { type CaseFiles, filesOf, type InputFile, MOST_FILES, MOST_OF_ALL_FILES, mostOf, textOfFile } from '../agent-step/input-files.ts'
+import { type CaseFiles, filesOf } from '../agent-step/input-files.ts'
 import type { ContentChecks, Json, JsonObject, RunEvent } from '../contracts/index.ts'
 import type { StoredChatTurns } from '../conversations/index.ts'
 import { TalkTexts } from '../conversations/texts.ts'
-import { evidenceOf, type SeenStep, withoutAttempt } from '../evals/evidence.ts'
+import { evidenceOf, filesOpened, type SeenStep, textsOf, withoutAttempt } from '../evals/evidence.ts'
 import type { Evidence, GivenFiles } from '../evals/index.ts'
 import type { ChatTurn } from '../interpreter/index.ts'
 import { readCaseKey, type RuntimeKeys, type StoredRunRecord } from '../record/index.ts'
@@ -50,7 +50,7 @@ export async function workOfAgent(pkg: AgentPackage, { runId, caseId, workflow, 
   const reveal = async (value: Json): Promise<Json> => (await content.reveal({ areaId, caseId, value })).value
 
   const agents = new Map<string, string>()
-  if (Object.hasOwn(pkg.workflows, workflow)) walkSteps(pkg.workflows[workflow]!, (step) => void (step.kind === 'agent' && agents.set(step.id, step.agent)))
+  if (Object.hasOwn(pkg.workflows, workflow)) walkSteps(pkg.workflows[workflow]!, (step) => void (agentOfStep(step) !== null && agents.set(step.id, agentOfStep(step)!)))
   // a step that a person let go again has a row for each attempt, and the last one counts
   const last = new Map(read.steps.map((step) => [step.key, step]))
   const steps = await Promise.all([...last.values()].map(async ({ key, step, kind, state, input, output }): Promise<SeenStep> => ({ key, agent: kind === 'agent' ? (agents.get(step) ?? step) : null, isDone: state === 'done', input: await load(input), output: await load(output) })))
@@ -65,7 +65,7 @@ export async function workOfAgent(pkg: AgentPackage, { runId, caseId, workflow, 
     return at === work.step || at.startsWith(`${work.step}/`)
   }
   const own = evidenceOf([{ steps: steps.filter((step) => isOfIt(step.key)), events: events.filter((event) => !('step' in event) || typeof event.step !== 'string' || isOfIt(event.step)) }])
-  const evidence: Evidence = { ...own, steps: all.steps, agents: [work] }
+  const evidence: Evidence = { ...own, steps: all.steps, agents: [work], files: await filesOpened(own, [{ caseId, events }], areaId, options.files, signal) }
 
   if (turn) {
     const place = { areaId, runId }
@@ -97,14 +97,4 @@ async function summaryOf({ store }: WorkOptions, { areaId }: { areaId: string },
   const row = await store.inArea(areaId, (tx) => getSummary(tx, conversation, number), 'quality.summary')
   const holds = row && (await new TalkTexts(store.objects).openSummary({ areaId, runId: row.runId }, key, row.body))
   return holds && textOfSummary(holds)
-}
-
-/** The files by their numbers, each with the text that the agent has got. */
-async function textsOf(files: readonly InputFile[], scope: { areaId: string; caseId: string }, reader: CaseFiles, signal: AbortSignal): Promise<GivenFiles> {
-  const found = new Map<string, { name: string; text?: string }>()
-  for (const file of files.slice(0, MOST_FILES)) {
-    const kept = await reader.read(scope, file.id, signal)
-    if (kept) found.set(file.id, { name: kept.name, ...(kept.kind === 'text' && { text: textOfFile(file, kept, mostOf(kept, MOST_OF_ALL_FILES)).text }) })
-  }
-  return found as GivenFiles
 }

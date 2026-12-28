@@ -1,11 +1,12 @@
 /** What a system tells by itself, with the shapes of several systems and with what somebody would try. */
 import { describe, expect, test } from 'bun:test'
-import { accountIn, entryInEvent, isChosen, isMeant, nameOfEntry, signedBytes, startIn, timeOfEntry } from '../index.ts'
+import { accountIn, entryInEvent, eventsIn, isChosen, isMeant, nameOfEntry, signedBytes, startIn, timeOfEntry } from '../index.ts'
 import type { Json } from '../json.ts'
 import type { AppDescription, StartDescription } from '../schema/index.ts'
 
 const text = (bytes: Uint8Array | null) => bytes && new TextDecoder().decode(bytes)
 const body = new TextEncoder().encode('{"a":1}')
+const OURS = 'https://agents.acme.test/api/v1/connection-events/office.mine'
 const at = (name: string) => ({ 'x-time': '1700000000' })[name.toLowerCase()] ?? null
 
 const start = {
@@ -18,23 +19,42 @@ const start = {
 
 describe('what is signed', () => {
   test('is the body, or the body behind what the headers say', () => {
-    expect(text(signedBytes({ of: '{body}' }, at, body))).toBe('{"a":1}')
-    expect(text(signedBytes({ of: 'v0:{header:X-Time}:{body}' }, at, body))).toBe('v0:1700000000:{"a":1}')
-    expect(text(signedBytes({ of: '{body}' }, at, new Uint8Array()))).toBe('')
+    expect(text(signedBytes({ of: '{body}' }, at, body, OURS))).toBe('{"a":1}')
+    expect(text(signedBytes({ of: 'v0:{header:X-Time}:{body}' }, at, body, OURS))).toBe('v0:1700000000:{"a":1}')
+    expect(text(signedBytes({ of: '{body}' }, at, new Uint8Array(), OURS))).toBe('')
+    // a system that signs where it goes
+    expect(text(signedBytes({ of: 'POST{address}{body}{header:X-Time}' }, at, body, OURS))).toBe(`POST${OURS}{"a":1}1700000000`)
   })
   test('is nothing when a header is missing, and a body keeps its bytes', () => {
-    expect(signedBytes({ of: '{header:x-other}.{body}' }, at, body)).toBeNull()
+    expect(signedBytes({ of: '{header:x-other}.{body}' }, at, body, OURS)).toBeNull()
     // no text in UTF-8, and words that look like a place
     const odd = new Uint8Array([0xff, 0x00, ...new TextEncoder().encode('{header:x-time}')])
-    expect(signedBytes({ of: '{body}' }, at, odd)).toEqual(odd)
+    expect(signedBytes({ of: '{body}' }, at, odd, OURS)).toEqual(odd)
   })
 })
 
 describe('an event', () => {
+  test('is the body, or each one of a list that a system sends at once', () => {
+    expect(eventsIn({}, { a: 1 })).toEqual([{ a: 1 }])
+    expect(eventsIn({}, [{ a: 1 }])).toEqual([[{ a: 1 }]])
+    expect(eventsIn({ list: true }, [{ a: 1 }, 7])).toEqual([{ a: 1 }, 7])
+    for (const odd of [{ a: 1 }, null, 'text']) expect(eventsIn({ list: true }, odd)).toEqual([])
+  })
   test('means the start, whether its name is a text or a number', () => {
     expect(isMeant(start.event!, { event_name: 'item:completed' })).toBeTrue()
     expect(isMeant({ is: { at: 'kind', one_of: ['7'] } }, { kind: 7 })).toBeTrue()
     for (const other of [{ event_name: 'item:added' }, { event_name: ['item:completed'] }, { event_name: null }, {}, [], null, 'item:completed', 7] as Json[]) expect(isMeant(start.event!, other)).toBeFalse()
+  })
+  test('means the start without a name, when the system tells only this', () => {
+    for (const any of [{}, [], null, 'x'] as Json[]) expect(isMeant({}, any)).toBeTrue()
+  })
+  test('lies in the message of another service as JSON in Base64, in both of its alphabets', () => {
+    const event = { mailbox: 'mia@acme.test', text: 'Grüße ??>>' }
+    const coded = Buffer.from(JSON.stringify(event))
+    for (const data of [coded.toString('base64'), coded.toString('base64url')]) expect(eventsIn({ inside: 'message.data' }, { message: { data } })).toEqual([event])
+    expect(eventsIn({}, event)).toEqual([event])
+    for (const data of ['', '%', 'bm8gSlNPTg==', '/w==', 7, null, {}] as Json[]) expect(eventsIn({ inside: 'message.data' }, { message: { data } })).toEqual([])
+    for (const other of [null, [], 'x', {}] as Json[]) expect(eventsIn({ inside: 'message.data' }, other)).toEqual([])
   })
   test('says whose it is, or that it does not say it', () => {
     expect([accountIn(start.event!, { user_id: 5 }), accountIn(start.event!, { user_id: 'u' })]).toEqual(['5', 'u'])
@@ -80,8 +100,13 @@ describe('an entry', () => {
 })
 
 test('a start is found in the version that a package was tested with', () => {
-  const app = { starts: { done: { version: '2' } }, older_starts: { done: [{ version: '1' }], gone: [{ version: '1' }] } } as unknown as AppDescription
+  const ask = { answer: {} }
+  const app = { starts: { done: { version: '2', fields: { link: { text: 'https://${settings.site}.made-up.test/{id}' } }, ask } }, older_starts: { done: [{ version: '1', ask }], gone: [{ version: '1', ask }] } } as unknown as AppDescription
   expect([startIn(app, { start: 'done', version: '2' })?.version, startIn(app, { start: 'done', version: '1' })?.version]).toEqual(['2', '1'])
   for (const other of [{ start: 'done', version: '3' }, { start: 'constructor', version: '1' }, { start: 'gone', version: '1' }]) expect(startIn(app, other)).toBeNull()
   expect(startIn({}, { start: 'done', version: '1' })).toBeNull()
+  // a link names the site of the company, and so does the page where the address for events is written down
+  const told = { starts: { done: { version: '1', event: { page: 'https://${settings.site}.made-up.test/hooks', signature: { of: '{body}' } }, ask } } } as unknown as AppDescription
+  expect(startIn(told, { start: 'done', version: '1' }, { site: 'acme' })?.event).toEqual({ page: 'https://acme.made-up.test/hooks', signature: { of: '{body}' } } as never)
+  expect(startIn(app, { start: 'done', version: '2' }, { site: 'acme' })?.fields).toEqual({ link: { text: 'https://acme.made-up.test/{id}' } })
 })

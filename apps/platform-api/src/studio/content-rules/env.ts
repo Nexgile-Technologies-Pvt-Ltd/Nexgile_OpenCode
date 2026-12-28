@@ -1,0 +1,46 @@
+/** What the parts of the organisation's content rules share (SAF-1): who asks, how the rules lie in the database, and the no of a step. */
+import type { OrganizationRules } from '@nexgile/agent-spec/content-rules'
+import type { OrgTx } from '@nexgile/db'
+import type { StudioContentRulesConflict, StudioContentRulesRefusal } from '@nexgile/platform-client'
+import { memberAllows } from '../../authz/policy.ts'
+import type { RequestContext } from '../../http/context.ts'
+import { ApiError } from '../../http/errors.ts'
+import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
+import { actorOf } from '../projects/routes.ts'
+import type { StudioActor } from '../projects/service.ts'
+import type { ReleaseEnv } from '../releases/env.ts'
+import { sealedRules } from './store.ts'
+
+export interface RulesActor extends StudioActor {
+  userId: string
+  /** The right to write the rules, which is that of whoever connects Runtimes. */
+  mayWrite: boolean
+  mayApprove: boolean
+  /** A person at a page, and no program with a token of theirs: whoever may write or approve sees the words of a secret list there. */
+  isAtPage: boolean
+}
+
+/** Also on a route without a transaction of its own. */
+export function rulesActor(ctx: RequestContext): RulesActor {
+  const member = ctx.org!
+  return { ...actorOf(ctx), mayWrite: memberAllows(member, 'studio.runtime.manage'), mayApprove: memberAllows(member, 'studio.release.approve'), isAtPage: ctx.principal.kind === 'user' }
+}
+
+export const seesSecrets = (actor: Pick<RulesActor, 'isAtPage' | 'mayWrite' | 'mayApprove'>): boolean => actor.isAtPage && (actor.mayWrite || actor.mayApprove)
+
+export const RULES_LABEL = 'studio-content-rules'
+export const RULES_FILE_LABEL = 'studio-content-rules-file'
+
+export async function seal(env: Pick<ReleaseEnv, 'encryptForOrg'>, tx: OrgTx, label: string, id: string, bytes: Uint8Array): Promise<Uint8Array> {
+  return packEncrypted(await env.encryptForOrg(tx, { label, id }, bytes))
+}
+export async function unseal(env: Pick<ReleaseEnv, 'decryptForOrg'>, tx: OrgTx, label: string, id: string, sealed: Uint8Array): Promise<Uint8Array> {
+  return new Uint8Array(await env.decryptForOrg(tx, { label, id }, unpackEncrypted(sealed)))
+}
+export async function rulesOf(env: Pick<ReleaseEnv, 'decryptForOrg'>, tx: OrgTx, { id }: { id: string }): Promise<OrganizationRules> {
+  return JSON.parse(new TextDecoder().decode(await unseal(env, tx, RULES_LABEL, id, await sealedRules(tx, id)))) as OrganizationRules
+}
+
+/** 409 of a step. The page reads the reason, and shows how the version is now. */
+export const refuseStep = (reason: StudioContentRulesRefusal, message: string, more: Omit<StudioContentRulesConflict, 'reason'> = {}): ApiError =>
+  new ApiError('conflict', message, { details: { reason, ...more } satisfies StudioContentRulesConflict })

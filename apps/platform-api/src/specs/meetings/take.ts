@@ -13,7 +13,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { VIEW_LIMITS, WORK_ITEM_LIMITS, type CommentAnchor, type MeetingPointProblem, type MeetingPoints } from '@nexgile/platform-client'
-import { clock } from '@nexgile/file-readers/transcript-text'
+import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
 import { isStableRequirementId } from '@nexgile/spec-model/requirement-ids'
 import { starterTitleOnly } from '@nexgile/spec-model/starter-documents'
@@ -134,7 +134,7 @@ async function takeHeld(press: Press, tx: OrgTx, id: string): Promise<Step> {
   return 'taken'
 }
 
-const saidAt = (point: PointRow) => (point.second === null ? '' : ` (${clock(point.second)})`)
+const saidAt = (point: PointRow) => (point.second === null ? '' : ` (at ${clockOf(point.second)})`)
 
 /** Something to do, as an item of the project's plan. */
 async function itemFor({ env, asked: { actor, projectId }, jobId }: Press, tx: OrgTx, point: PointRow): Promise<Made> {
@@ -259,7 +259,7 @@ async function contradictionOn(press: Press, page: PageText, point: PointRow): P
 /** "Not before February": a line in the note of its phase; without a phase, or a right to it, a comment on the page. */
 async function noteTime(press: Press, tx: OrgTx, rights: Rights, page: PageText | null, point: PointRow): Promise<Made | null> {
   const { env, asked } = press
-  const line = `${page ? `${page.title}: ` : ''}${point.notBefore}${saidAt(point)}`
+  const line = `${page ? `${page.title}: ` : ''}${point.notBefore} (${point.second === null ? 'from a meeting' : `from a meeting, at ${clockOf(point.second)}`})`
   const phase = point.phaseId !== null && (await rights.inProject('workItem.write')) ? (await listPhases(tx, asked.projectId)).find((p) => p.id === point.phaseId) : undefined
   if (phase) {
     const lines = phase.note ? phase.note.split('\n') : []

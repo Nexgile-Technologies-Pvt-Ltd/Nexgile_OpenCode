@@ -15,7 +15,8 @@
  *
  * - `GET /healthz`: `{ ok: true }`;
  * - `GET /_dev`: what is in it: the addresses, the made-up apps, secrets and tokens to enter in Nexgile, and the commands;
- * - `GET /_dev/sign-in`: the page where the people of the second library sign in, which a browser is sent to;
+ * - `GET /_dev/sign-in`: the page where the people of the second library sign in, which a browser is sent to, and with `?place=…` where
+ *   their meetings are (`fake-meeting-places.ts`, KNW-6);
  * - `GET /_dev/requests`: the last 200 requests (never a credential), the number of them all, and the most at a time;
  * - `POST /_dev/<command>` with JSON, to change what is in it by hand or from an end-to-end test (`COMMANDS` below), such
  *   as `curl -d '{"site":"/sites/handbook","library":"Big","files":4000}' http://127.0.0.1:4140/_dev/library`.
@@ -34,11 +35,13 @@ import { createFakeGraph, type FakeGraph, type FakeGroup, type FakePerson, type 
 import type { AddPage, FakePage } from '../../apps/platform-api/test/fakes/fake-graph-lists.ts'
 import { createFakeJira, jiraText, type FakeJira } from '../../apps/platform-api/test/fakes/fake-jira.ts'
 import { createFakeMcp, type FakeMcp } from '../../apps/platform-api/test/fakes/fake-mcp.ts'
+import { createFakeMeetings, type FakeMeetings } from '../../apps/platform-api/test/fakes/fake-meetings.ts'
 import { createFakeNotion, type FakeNotion, type FakeNotionConnection, type FakeNotionDatabase, type FakeNotionPage, type NotionCapability, type NotionColumn } from '../../apps/platform-api/test/fakes/fake-notion.ts'
 import { createFakeSignIn, type FakeSignIn } from '../../apps/platform-api/test/fakes/fake-sign-in.ts'
 import { createFakeSlack, type FakeSlack, type FakeSlackApp, type FakeSlackChannel, type FakeSlackPerson } from '../../apps/platform-api/test/fakes/fake-slack.ts'
 import { createFakeTeams, TEAMS_RIGHTS, type FakeTeam, type FakeTeams, type FakeTeamsChannel, type TeamsPost } from '../../apps/platform-api/test/fakes/fake-teams.ts'
 import { serveSources, type FaultMatch, type SourceFake, type SourceFault, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
+import { fillMeetings, meetingCommands, meetingSignInPage, meetingsToEnter } from './fake-meeting-places.ts'
 import { fakeServiceFiles } from './fake-service-files.ts'
 import { issueCommands, issueMessages, issuesToEnter, startFakeIssues, type FakeIssues } from './fake-issues.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
@@ -123,6 +126,8 @@ export interface FakeDocuments {
   teamsTeams: Map<string, FakeTeam>
   teamsChannels: Map<string, FakeTeamsChannel>
   issues: FakeIssues
+  /** Where people have their meetings, which arrive by themselves (KNW-6). */
+  meetings: FakeMeetings
 }
 
 /** Small rules of a made-up shop, enough to try a search and an answer with a source. */
@@ -1013,6 +1018,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     ...issueCommands(docs.issues, need),
+    ...meetingCommands(docs.meetings, need),
     fail: {
       takes: '{ match: { method?, host?, path?, skip?, times? }, fault: { kind: "status", status, retryAfter? } | { kind: "slow", ms } | { kind: "cut", afterBytes? } } orders a failure; { clear: true, path? } takes back every one, or those ordered for this path',
       run(i) {
@@ -1056,7 +1062,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
     async handle(request) {
       const { pathname } = request.url
       if (pathname === '/healthz') return json(200, { ok: true })
-      const { graph, cloud, dataCenter, jira, jiraDataCenter, figmaFiles, drives, googleAccounts, library, peoplesLibrary, slack, slackPeople, slackChannels, teams, graphPeople, teamsChannels, issues, server } = docs()
+      const { graph, cloud, dataCenter, jira, jiraDataCenter, figmaFiles, drives, googleAccounts, library, peoplesLibrary, slack, slackPeople, slackChannels, teams, graphPeople, teamsChannels, issues, meetings, server } = docs()
       commands ??= commandsOf(docs())
       if (pathname === '/_dev' && request.method === 'GET') {
         return json(200, {
@@ -1076,10 +1082,11 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
           peoplesLibrary: { address: peoplesLibrary.url, note: 'each person signs in, in a window of their browser', people: DEV_PEOPLES_LIBRARY.people },
           slack: { address: slack.address, ...DEV_SLACK, people: [...slackPeople.keys()], channels: [...slackChannels.keys()] },
           teams: { tenantId: teams.tenantId, ...DEV_TEAMS, people: [...graphPeople.keys()], channels: [...teamsChannels.keys()] },
+          meetings: { note: 'each person signs in, in a window of their browser', ...meetingsToEnter(meetings) },
           commands: Object.fromEntries(Object.entries(commands).map(([name, c]) => [`POST /_dev/${name}`, c.takes])),
         })
       }
-      if (pathname === '/_dev/sign-in' && request.method === 'GET') return signInPage(peoplesLibrary.signIn, request.url)
+      if (pathname === '/_dev/sign-in' && request.method === 'GET') return meetingSignInPage(meetings, request.url) ?? signInPage(peoplesLibrary.signIn, request.url)
       if (pathname === '/_dev/requests' && request.method === 'GET') return json(200, { requests: server.requests, mostAtOnce: server.mostAtOnce, last: server.seen.filter(s => !/^(127\.0\.0\.1|localhost)/.test(s.host)).slice(-200) })
       const command = commands[/^\/_dev\/(\w+)$/.exec(pathname)?.[1] ?? '']
       if (!command) return json(404, { error: 'not here: GET /_dev lists the commands' })
@@ -1123,14 +1130,17 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   const issues = startFakeIssues()
   let docs: FakeDocuments | null = null
   // Jira and Confluence share Atlassian's hosts: Jira knows its own paths there, Confluence takes the rest. Teams and Graph do the same
-  const server = await serveSources([teams, graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, library, peoplesLibrary, signIn, slack, ...Object.values(issues), fakeServiceFiles(), ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
+  // it takes only its own paths of the hosts of Microsoft and Google, and what a service account signs in with goes on to Drive
+  const meetings = createFakeMeetings({ beside: google })
+  fillMeetings(meetings)
+  const server = await serveSources([meetings, teams, graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, library, peoplesLibrary, signIn, slack, ...Object.values(issues), fakeServiceFiles(), ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
   signIn.page = `${server.url}/_dev/sign-in`
   // a change that Nexgile sent brings a message too, as a change by hand does
   const messages = setInterval(() => deliverHere(messagesOf(docs!)), 250)
   messages.unref()
   const stop = server.stop.bind(server)
   server.stop = () => (clearInterval(messages), stop())
-  docs = { server, graph, graphPeople, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion, library, peoplesLibrary, slack, ...ofSlack, teams, ...ofTeams, issues }
+  docs = { server, graph, graphPeople, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion, library, peoplesLibrary, slack, ...ofSlack, teams, ...ofTeams, issues, meetings }
   return docs
 }
 

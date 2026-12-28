@@ -46,16 +46,16 @@ describe('a new step with code', () => {
     expect(make(done.files).changed).toEqual([path.replace('.', '-2.'), 'workflows/everything.yaml'])
   })
   test('where such steps are not offered, only a project that has a script lists its kind', () => {
-    expect(partsListed(example('refund'), false)).not.toContain('python')
-    expect(partsListed(example('refund'), true)).toEqual([...LISTED_PARTS])
-    expect(partsListed(example('deliveries'), false)).toEqual([...LISTED_PARTS])
+    expect(partsListed(example('refund'), { hasScripts: false, hasFiles: false })).not.toContain('python')
+    expect(partsListed(example('refund'), { hasScripts: true, hasFiles: true })).toEqual([...LISTED_PARTS])
+    expect(partsListed(example('deliveries'), { hasScripts: false, hasFiles: true })).toEqual([...LISTED_PARTS])
   })
 })
 
 describe('a new thing', () => {
   const day = '2027-01-31'
-  // a file of a skill has a path in place of a name, and the dialog "New file" makes it
-  test.each(PART_NAMES.filter((part) => isNamed(part) && part !== 'skillFiles'))('in "%s" is there under its name, and asks for what is a decision', (part) => {
+  // a file of a skill has a path in place of a name, a template is a file of Word, and the dialog "New file" makes both
+  test.each(PART_NAMES.filter((part) => isNamed(part) && part !== 'skillFiles' && part !== 'templates'))('in "%s" is there under its name, and asks for what is a decision', (part) => {
     const id = idOf('Something new', part, new Set(idsOf(files, part)))
     const done = edit(files, { do: 'addThing', part, id, value: newThing(part, id, { title: 'Something new', files, day, workflow: 'everything', timeZone: 'Europe/Berlin' }) })
     if (!done.ok) throw new Error(done.problem.message)

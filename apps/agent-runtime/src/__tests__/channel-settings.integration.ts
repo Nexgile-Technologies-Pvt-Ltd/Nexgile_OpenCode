@@ -109,7 +109,7 @@ const hears = async (what: string | RegExp, person: string | null = 'mia', name?
 
 describe('on the page', () => {
   test('nobody has set it up: the page says what there is, and the address knows nobody', async () => {
-    expect(await listed()).toEqual({ channels: [], others: [{ channel: 'teams', title: 'Microsoft Teams' }, { channel: 'slack', title: 'Slack' }] })
+    expect(await listed()).toEqual({ timeZone: 'Europe/Berlin', channels: [], others: [{ channel: 'teams', title: 'Microsoft Teams' }, { channel: 'slack', title: 'Slack' }, { channel: 'telegram', title: 'Telegram' }] })
     const now = await channel()
     expect(now).toMatchObject({
       channel: 'teams', title: 'Microsoft Teams', from: null, change: null, settings: null, isReady: false, canKnowPeople: true, hasAppFile: true, canChange: true, timeZone: 'Europe/Berlin',
@@ -130,8 +130,8 @@ describe('on the page', () => {
     const second = await another()
     desk.script = ({ answers }): Says => (answers.length === 0 ? { tool: 'get-invoice', input: { invoiceId: 'INV-1' } } : answers.length === 1 ? { tool: 'find-rules', input: { question: 'How long can a lamp be returned?' } } : 'INV-1 is **paid** [source 1]. A lamp can go back within 30 days [source 2].')
     expect(await save({ ...TEAMS, knowsPeople: true }, { secret: SECRET })).toMatchObject({ status: 200, state: 'changed', proposal: null })
-    expect((await listed()).channels).toMatchObject([{ channel: 'teams', title: 'Microsoft Teams', state: 'works', bot: 'Finance agents', agents: [{ id: 'helpdesk.refunds', title: 'Refunds' }], address: 'https://tools.example.com/agents/api/v1/channels/teams/finance' }])
-    expect((await listed()).others).toEqual([{ channel: 'slack', title: 'Slack' }])
+    expect((await listed()).channels).toMatchObject([{ channel: 'teams', title: 'Microsoft Teams', state: 'works', bot: 'Finance agents', place: null, agents: [{ id: 'helpdesk.refunds', title: 'Refunds' }], address: 'https://tools.example.com/agents/api/v1/channels/teams/finance' }])
+    expect((await listed()).others).toEqual([{ channel: 'slack', title: 'Slack' }, { channel: 'telegram', title: 'Telegram' }])
     const now = await channel()
     expect(now).toMatchObject({ from: 'page', isReady: true, settings: { ...TEAMS, knowsPeople: true }, secrets: [{ name: 'secret', state: 'kept', changedBy: { id: ada.id, name: 'Ada' } }, { name: 'certificate', state: 'missing' }] })
     expect(JSON.stringify([now, await listed()])).not.toContain(SECRET)
@@ -143,7 +143,7 @@ describe('on the page', () => {
     const card = inPlace('mia').at(-1)!.attachments![0]!.content
     expect(cardProblem(card)).toBeNull()
     expect(wordsOf(card).join('\n')).toMatch(/1[^]*Read an invoice[^]*2/)
-    expect(card.actions).toMatchObject([{ type: 'Action.OpenUrl', url: expect.stringMatching(/^https:\/\/tools\.example\.com\/agents\/areas\/finance\/chat\//) }])
+    expect(card.actions).toMatchObject([{ type: 'Action.OpenUrl', url: expect.stringMatching(/^https:\/\/tools\.example\.com\/agents\/work\/finance\/chat\//) }])
     expect(Date.now() - from).toBeLessThan(10_000)
     expect((await channel()).reach).toBe('seen')
     // it is a conversation as every other, and hers
@@ -231,6 +231,13 @@ describe('on the page', () => {
       [{ ...TEAMS, name: 'x'.repeat(31) }, 'settings.name', /30/], [{ ...TEAMS, name: 'Fi\u200Bnance' }, 'settings.name', /nobody can see/], [{ ...TEAMS, agents: [] }, 'settings.agents', /no agent/], [{ ...TEAMS, agents: ['refunds'] }, 'settings.agents.0', /package/],
       [{ ...TEAMS, agents: ['a.b', 'a.b'] }, 'settings.agents', /twice/], [{ ...TEAMS, colour: 'red' }, 'settings.colour', /colour/], [{ ...TEAMS, size: 'x' }, 'settings.size', /not a setting/], [{ ...TEAMS, agents: undefined }, 'settings.agents', /missing/],
       [{ ...TEAMS, inChannels: 'yes' }, 'settings.inChannels', /true or false/],
+      // a bot without an agent is for what people are asked there, and `alsoForGood` alone lets nobody answer anything
+      [{ ...TEAMS, agents: [], approvals: 'none', alsoForGood: true }, 'settings.agents', /answer no approval and no question/],
+      ...['some', true, null, {}, { upTo: '500.00' }, { upTo: { value: '500.00' } }, { upTo: { value: 500, currency: 'EUR' } }].map((approvals): [object, string, RegExp] => [{ ...TEAMS, approvals }, 'settings.approvals', /"none", "all" or the most/]),
+      ...['0', '0.00', '-1', '1,5', '', '1e3'].map((value): [object, string, RegExp] => [{ ...TEAMS, approvals: { upTo: { value, currency: 'EUR' } } }, 'settings.approvals.upTo.value', /more than zero|"5000\.00"/]),
+      [{ ...TEAMS, approvals: { upTo: { value: '5', currency: 'EUR', more: 1 } } }, 'settings.approvals.upTo.more', /not a setting/],
+      ...['euro', 'eur', ''].map((currency): [object, string, RegExp] => [{ ...TEAMS, approvals: { upTo: { value: '5', currency } } }, 'settings.approvals.upTo.currency', /EUR/]),
+      [{ ...TEAMS, alsoForGood: 'yes' }, 'settings.alsoForGood', /true or false/], [{ ...TEAMS, questions: 1 }, 'settings.questions', /true or false/],
     ]
     for (const [settings, field, says] of wrong) expect([field, await save(settings, { secret: SECRET })]).toMatchObject([field, { status: 400, fields: expect.arrayContaining([{ field, message: expect.stringMatching(says) }]) }])
     // whoever is no administrator of the machine names no place on it
@@ -249,6 +256,21 @@ describe('on the page', () => {
     for (const body of [{}, { settings: TEAMS, reason: 'x' }, { settings: TEAMS, replaces: null, reason: '' }, { settings: TEAMS, replaces: null, reason: 'We need it', more: 1 }, { settings: [], replaces: null, reason: 'We need it' }, []]) expect([body, (await ask('PUT', '/teams', body)).status]).toEqual([body, 400])
     expect((await listed()).channels).toEqual([])
     expect((await channel()).secrets.map(({ state }: { state: string }) => state)).toEqual(['missing', 'missing'])
+  })
+
+  test('what people may answer there is kept as it was saved, also for a bot without an agent, and is nothing as long as nobody says it', async () => {
+    await takeAway()
+    expect(await save()).toMatchObject({ status: 200 })
+    expect((await channel()).settings).toEqual(TEAMS)
+    // without what goes without saying
+    for (const answers of [{ approvals: { upTo: { value: '500.00', currency: 'EUR' } }, questions: true }, { approvals: 'all', alsoForGood: true }, { questions: true, knowsPeople: true }]) {
+      expect(await save({ ...TEAMS, agents: [], approvals: 'none', alsoForGood: false, questions: false, ...answers })).toMatchObject({ status: 200 })
+      expect((await channel()).settings).toEqual({ ...TEAMS, agents: [], ...answers })
+    }
+    // nobody can talk with such a bot, and it says so instead of nothing
+    expect((await ask('PUT', '/teams/secrets/secret', { value: SECRET })).status).toBe(204)
+    await teams.do('teams', 'say', { person: 'mia', text: 'Hello' })
+    await hears('There is no agent here that you may talk to.')
   })
 
   test('two people at the same moment, and the same request twice', async () => {
@@ -291,7 +313,7 @@ describe('on the page', () => {
   test('taken away, its address knows nobody, its secret is gone, and it can be set up anew', async () => {
     await save({ ...TEAMS, knowsPeople: true }, { secret: SECRET })
     await takeAway()
-    expect(await listed()).toEqual({ channels: [], others: [{ channel: 'teams', title: 'Microsoft Teams' }, { channel: 'slack', title: 'Slack' }] })
+    expect(await listed()).toEqual({ timeZone: 'Europe/Berlin', channels: [], others: [{ channel: 'teams', title: 'Microsoft Teams' }, { channel: 'slack', title: 'Slack' }, { channel: 'telegram', title: 'Telegram' }] })
     expect((await channel()).secrets[0].state).toBe('missing')
     const { answer } = await teams.do('teams', 'say', { person: 'mia', text: 'Hello?' })
     expect(answer.status).toBe(401)
@@ -412,7 +434,7 @@ describe('in the settings file', () => {
     try {
       const one = await own.start({ fetch: signIn, parts: ANOTHER })
       const admin = await addPerson(one, 'Ada', { finance: ['administrator'] })
-      expect((await call(one, admin, 'GET', PAGE)).body).toEqual({ channels: [], others: [] })
+      expect((await call(one, admin, 'GET', PAGE)).body).toEqual({ timeZone: 'Europe/Berlin', channels: [], others: [] })
       expect((await call(one, admin, 'GET', `${PAGE}/teams`)).body.canChange).toBe(false)
       expect((await call(one, admin, 'PUT', `${PAGE}/teams`, { settings: TEAMS, replaces: null, reason: 'We need it' })).body.error).toMatchObject({ code: 'conflict', reason: 'only_in_file' })
     } finally {
@@ -426,7 +448,7 @@ test('the page says whether Teams can reach this Runtime at all', async () => {
   await t.owner`update channels set last_at = null`
   const { runtime } = program
   const reach = async (origin: string, lookup: (host: string) => Promise<string[]>) =>
-    (await new SavedChannels({ ...runtime, settings: { ...runtime.settings, address: { ...runtime.settings.address, origin } }, desk: runtime.settingsDesk, lookup }).get('finance', 'teams'))!.reach
+    (await new SavedChannels({ ...runtime, settings: { ...runtime.settings, address: { ...runtime.settings.address, origin } }, desk: runtime.settingsDesk, setAsking: () => Promise.resolve(), lookup }).get('finance', 'teams'))!.reach
   const at = (...numbers: string[]) => () => Promise.resolve(numbers)
   expect(await reach('https://agents.acme.test', at('93.184.216.34'))).toBe('open')
   expect(await reach('https://agents.acme.test', at('10.0.0.7'))).toBe('inside')

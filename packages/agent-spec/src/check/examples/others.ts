@@ -7,6 +7,8 @@ const PUBLISH = 'ontology/actions/publish-report.yaml'
 const COMPLAINT = 'workflows/complaint.yaml'
 const LETTERS_OF_A_DAY = 'workflows/letters-of-a-day.yaml'
 const ONE_LETTER = 'workflows/one-letter.yaml'
+const CLAIM_DELIVERY = 'workflows/claim-delivery.yaml'
+const CLAIMS_OF_A_WEEK = 'workflows/claims-of-the-week.yaml'
 
 const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
 const LEAD = 'agents/lead.yaml'
@@ -21,6 +23,20 @@ const DAYS_LATE = 'scripts/days-late.py'
 const RECORD = 'scripts/supplier-record.js'
 const LETTERS = 'agents/letters.yaml'
 const FIND_LETTERS = 'ontology/reads/find-letters.yaml'
+const WISH = `id: an-answer
+title: An answer to a complaint
+with: { WITH }
+wants: The customer wants to know what happens with the broken lamp.
+`
+const ASKS_ABOUT_AN_ORDER = `id: asks-about-an-order
+title: Somebody asks what a customer ordered
+agent: orders
+input: {}
+talk:
+  - says: What did the customer cus-1 order last?
+    answer: { sources: [read:READ] }
+expect: { state: done }
+`
 const POLITE = `id: polite
 title: The letter is polite
 question: Does the letter speak to the customer with respect?
@@ -33,6 +49,25 @@ title: Same meaning as the known answer
 version: 1
 ready: same-meaning
 `
+/** The step that writes the answer lets the agent write it again until it is polite enough. */
+const WRITES_ONCE = `    kind: agent
+    agent: clerk
+    with: { complaint: "\${input.complaint}", wish: "\${steps.read-it.output.wish}" }
+`
+const WRITES_AGAIN = `    kind: improve
+    agent: clerk
+    with: { complaint: "\${input.complaint}", wish: "\${steps.read-it.output.wish}" }
+    score: { judges: [polite] }
+    good_from: "4.5"
+    at_once: 2
+    max: 6
+    budget: { money: { amount: "1.00", currency: EUR } }
+`
+const POLITE_POINTS = POLITE.replace('scale: yes_no', 'scale: { points: [It greets, It thanks, It explains, It offers help, It says goodbye] }').replace('for: every_test\n', '')
+const ONLY_READS = [swap(CLERK, 'mode: act\ntools: [read:get-invoice, action:unmark-invoice]', 'mode: read\ntools: [read:get-invoice]'), swap(CLERK, '  When an invoice was marked by mistake, take the mark away with the tool action:unmark-invoice.\n', '')] as const
+const BEST_IN_QUESTION = swap(COMPLAINT, '      ${steps.write.output.answer}\n', '      ${steps.write.output.best.answer}\n')
+const BEST_IN_LETTER = swap(COMPLAINT, 'text: "${steps.write.output.answer}"', 'text: "${steps.write.output.best.answer}"')
+const again = (...swaps: Array<readonly [string, string]>) => [swap(COMPLAINT, WRITES_ONCE, swaps.reduce((step, [from, to]) => step.replace(from, to), WRITES_AGAIN)), BEST_IN_QUESTION, BEST_IN_LETTER] as const
 const NUMBER = `id: number
 title: It names the invoice
 check: { kind: pattern, pattern: "INV-[0-9]{1,6}" }
@@ -442,6 +477,27 @@ deadline`)),
     changes: [write('judges/number.yaml', NUMBER.replace('[0-9]', '[0-9'))],
     repair: [write('judges/number.yaml', NUMBER)],
   },
+  // --- conversations that are tried out ---
+  {
+    code: 'CANNOT_TALK', name: 'nobody-can-talk-with-this-agent', base: 'complaints', at: { file: 'wishes/an-answer.yaml', path: 'with.agent' },
+    changes: [write('wishes/an-answer.yaml', WISH.replace('WITH', 'agent: clerk'))],
+    repair: [write('wishes/an-answer.yaml', `${WISH.replace('WITH', 'workflow: complaint, letter: complaint')}input: { complaintId: K-1, customerId: C-1 }\n`)],
+  },
+  {
+    code: 'TALK_NOT_POSSIBLE', name: 'an-answer-rests-on-what-the-agent-cannot-read', base: 'credit', at: { file: 'tests/asks-about-an-order.yaml', path: 'talk[0].answer.sources[0]' },
+    changes: [swap('agents/orders.yaml', 'input:\n', `${TALKS}input:\n`), employees('find-orders'), write('tests/asks-about-an-order.yaml', ASKS_ABOUT_AN_ORDER.replace('READ', 'find-payments'))],
+    repair: [write('tests/asks-about-an-order.yaml', ASKS_ABOUT_AN_ORDER.replace('READ', 'find-orders'))],
+  },
+  {
+    code: 'WISH_WITHOUT_LETTER', name: 'no-field-takes-the-letter', base: 'complaints', at: { file: 'wishes/an-answer.yaml', path: 'with.letter' },
+    changes: [write('wishes/an-answer.yaml', `${WISH.replace('WITH', 'workflow: complaint, letter: letter')}input: { complaintId: K-1, customerId: C-1, complaint: The lamp is broken. }\n`)],
+    repair: [write('wishes/an-answer.yaml', `${WISH.replace('WITH', 'workflow: complaint, letter: complaint')}input: { complaintId: K-1, customerId: C-1 }\n`)],
+  },
+  {
+    code: 'WISH_WITHOUT_INPUT', name: 'nobody-says-which-customer-it-is', base: 'complaints', at: { file: 'wishes/an-answer.yaml', path: 'input' },
+    changes: [write('wishes/an-answer.yaml', `${WISH.replace('WITH', 'workflow: complaint, letter: complaint')}input: { complaintId: K-1 }\n`)],
+    repair: [swap('wishes/an-answer.yaml', 'complaintId: K-1 }', 'complaintId: K-1, customerId: C-1 }')],
+  },
   // --- decision tables ---
   {
     code: 'TABLE_CASE_WITHOUT_ROW', name: 'exactly-5000-has-no-row', base: 'refund', at: { file: REFUND_RULE, path: 'table' },
@@ -688,6 +744,10 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
 `)],
   },
   {
+    code: 'ACTS_ON_CALCULATION', name: 'the-agent-works-out-the-refund', base: 'refund', at: { file: REFUND, path: 'steps[3].branches[0].steps[0].with.amount' },
+    changes: [swap(READER, 'output:\n', 'calculate: { seconds: 60 }\noutput:\n')],
+  },
+  {
     code: 'PROMPT_DOES_NOT_FIT', name: 'a-value-that-is-missing', base: 'servers', at: { file: 'agents/answers.yaml', path: 'prompts[0]' },
     changes: [swap('agents/answers.yaml', '{ read: house-style, with: { language: "${input.language}" } }', '{ read: house-style }')],
   },
@@ -787,6 +847,57 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     changes: [copy(DAYS_LATE, 'scripts/old.py')],
   },
 
+  // Steps that work with scores
+  {
+    code: 'IMPROVES_AN_ACTION', name: 'six-letters-and-six-marks', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].agent' },
+    changes: [...again(), write('judges/polite.yaml', POLITE_POINTS)],
+    repair: ONLY_READS,
+  },
+  {
+    code: 'IMPROVES_WITH_FILES', name: 'six-letters-in-word', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].agent' },
+    changes: [...again(), write('judges/polite.yaml', POLITE_POINTS), ...ONLY_READS, swap(CLERK, 'mode: read\n', 'mode: read\nwrite_files: { kinds: [docx] }\n')],
+    repair: [swap(CLERK, 'write_files: { kinds: [docx] }\n', '')],
+  },
+  {
+    code: 'SCORE_IMPOSSIBLE', name: 'nine-of-five-points', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].good_from' },
+    changes: [...again(['"4.5"', '"9"']), write('judges/polite.yaml', POLITE_POINTS), ...ONLY_READS],
+    repair: [swap(COMPLAINT, 'good_from: "9"', 'good_from: "4.5"')],
+  },
+  {
+    code: 'SCORE_WITHOUT_NUMBER', name: 'a-rule-that-says-who-answers', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].score.field' },
+    changes: [...again(['score: { judges: [polite] }', 'score: { rule: how-to-answer, with: { wish: "${steps.read-it.output.wish}", invoices: 1 }, field: way }']), ...ONLY_READS],
+    repair: [swap(COMPLAINT, 'score: { rule: how-to-answer, with: { wish: "${steps.read-it.output.wish}", invoices: 1 }, field: way }', 'score: { judges: [polite] }'), write('judges/polite.yaml', POLITE_POINTS)],
+  },
+  {
+    code: 'JUDGE_NOT_FOR_ANSWERS', name: 'it-compares-with-the-known-answer', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].score.judges[0]' },
+    changes: [...again(['[polite]', '[same-meaning]']), write('judges/same-meaning.yaml', SAME_MEANING), ...ONLY_READS],
+    repair: [write('judges/same-meaning.yaml', POLITE_POINTS.replace('id: polite', 'id: same-meaning'))],
+  },
+  {
+    code: 'SCORES_OF_OTHER_CLASSES', name: 'a-third-class-came-later', base: 'complaints', at: { file: COMPLAINT, path: 'steps[1].set_right.of' },
+    changes: [swap(COMPLAINT, '  - id: mark-all\n', `  - id: how-angry
+    title: How angry is the customer?
+    kind: classify
+    of: \${input.complaint}
+    classes:
+      - { id: calm, title: Calm, description: The customer writes in a friendly or neutral way. }
+      - { id: angry, title: Angry, description: The customer writes that they are angry or disappointed. }
+      - { id: leaves, title: Leaves, description: The customer wants to end the contract. }
+    model: main
+    set_right:
+      cases: 200
+      of: sha256:${'5'.repeat(64)}
+      points: [{ said: 60, right: 52 }, { said: 95, right: 88 }]
+    budget: { money: { amount: "0.05", currency: EUR } }
+
+  - id: mark-all\n`)],
+    repair: [swap(COMPLAINT, `    set_right:
+      cases: 200
+      of: sha256:${'5'.repeat(64)}
+      points: [{ said: 60, right: 52 }, { said: 95, right: 88 }]
+`, '')],
+  },
+
   // What a workflow keeps for its next run
   {
     code: 'KEPT_DOES_NOT_FIT', name: 'which-letter-is-forgotten', base: 'letters', at: { file: LETTERS_OF_A_DAY, path: 'steps[1].steps[0].forget' },
@@ -799,5 +910,57 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'KEPT_NEVER_CHANGED', name: 'nobody-writes-down-who-wrote', base: 'letters', at: { file: ONE_LETTER, path: 'kept.customers' },
     changes: [swap(ONE_LETTER, 'name: customers, put: "${input.customer}"', 'name: customers, look: "${input.customer}"')],
+  },
+
+  // Files that a step writes
+  {
+    code: 'TEMPLATE_BROKEN', name: 'a-part-has-no-end', base: 'supplier-claims', at: { file: CLAIM_DELIVERY, path: 'steps[5].content' },
+    changes: [swap(CLAIM_DELIVERY, '{{#note}}: {{note}}{{/note}}', '{{#note}}: {{note}}')],
+  },
+  {
+    code: 'PLACE_NOT_FILLED', name: 'the-letter-asks-for-another-name', base: 'supplier-claims', at: { file: CLAIM_DELIVERY, path: 'steps[3].steps[1].template' },
+    changes: [swap(CLAIM_DELIVERY, '          answer_by: ${steps.compare.output.answer_by}\n', '')],
+  },
+  {
+    code: 'PLACE_NOT_FILLED', name: 'a-reference-in-the-text', base: 'supplier-claims', at: { file: CLAIM_DELIVERY, path: 'steps[5].content' },
+    changes: [swap(CLAIM_DELIVERY, '# Claim for order {{order}}', '# Claim for order {{order}} of ${input.delivered}')],
+    repair: [swap(CLAIM_DELIVERY, '{{order}} of ${input.delivered}', '{{order}} of {{delivered}}'), swap(CLAIM_DELIVERY, 'supplier: "${input.supplier.name}", total:', 'supplier: "${input.supplier.name}", delivered: "${input.delivered}", total:')],
+  },
+  {
+    code: 'PLACE_MAY_BE_EMPTY', name: 'not-every-line-has-a-note', base: 'supplier-claims', at: { file: CLAIM_DELIVERY, path: 'steps[5].content' },
+    changes: [swap(CLAIM_DELIVERY, '{{#note}}: {{note}}{{/note}}', ': {{note}}')],
+  },
+  {
+    code: 'VALUE_NOT_PLACED', name: 'the-day-is-in-no-place', base: 'supplier-claims', at: { file: CLAIM_DELIVERY, path: 'steps[5].with.answer_by' },
+    changes: [swap(CLAIM_DELIVERY, ' euros until {{answer_by}}.', ' euros.')],
+  },
+  {
+    code: 'WRONG_COLUMNS', name: 'the-column-has-another-name', base: 'supplier-claims', at: { file: CLAIMS_OF_A_WEEK, path: 'steps[2].columns[2].field' },
+    changes: [swap(CLAIMS_OF_A_WEEK, '{ field: value, heading: Amount in euros }', '{ field: amount, heading: Amount in euros }')],
+  },
+  {
+    code: 'WRONG_COLUMNS', name: 'a-list-of-numbers', base: 'supplier-claims', at: { file: CLAIMS_OF_A_WEEK, path: 'steps[2].rows' },
+    changes: [swap(CLAIMS_OF_A_WEEK, 'rows: ${input.claims}\n', 'rows: pick(${input.claims}, "value")\n')],
+  },
+  {
+    code: 'TEMPLATE_UNUSED', name: 'the-slides-are-a-text-now', base: 'supplier-claims', at: { file: 'templates/week.pptx' },
+    changes: [swap(CLAIMS_OF_A_WEEK, '    template: week.pptx\n', `    as: pptx
+    content: |
+      # Claims from {{from}} to {{until}}
+
+      {{count}} claims, together {{total}}
+
+      {{#claims}}
+      - {{order}}: {{missing}} parts of {{supplier}}, {{value}}
+      {{/claims}}
+
+      # What we do next
+
+      {{free plan}}
+`)],
+  },
+  {
+    code: 'FILE_NAME_CHANGED', name: 'the-ending-of-another-kind', base: 'supplier-claims', at: { file: CLAIM_DELIVERY, path: 'steps[2].name' },
+    changes: [swap(CLAIM_DELIVERY, 'name: Differences ${input.order}\n', 'name: Differences ${input.order}.csv\n')],
   },
 ]

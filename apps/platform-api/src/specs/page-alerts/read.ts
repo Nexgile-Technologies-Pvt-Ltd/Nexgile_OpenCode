@@ -19,6 +19,7 @@ import { factsBehind } from '../document-facts.ts'
 import { finishedSpecs, isBehind, isUnwritten, readDesign } from '../feature-designs/store.ts'
 import { canBeWalked } from '../review-walk/store.ts'
 import { changedSources } from '../source-changes/rows.ts'
+import { behindSources, summariesOn } from '../summaries/service.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { cut } from '../home-waits/words.ts'
 
@@ -34,6 +35,7 @@ export type FoundAlert = { [K in PageAlertKind]: Facts<K> & { documentId: string
 export interface AlertsReader {
   /** The kinds that are switched on for them. */
   offers: ReadonlySet<PageAlertKind>
+  userId: string
   /** Somebody with a part of the project (SGN-7): a question may quote a page that they do not see. */
   seesPart: boolean
   now: Date
@@ -44,8 +46,9 @@ export function alertsReader(deps: Pick<AppDeps, 'flags' | 'now'>, orgId: string
   const off = new Set<PageAlertKind>([
     ...(deps.flags.isEnabled(DIFFERENCES_FLAG, { orgId }) ? [] : (['difference', 'contradiction'] as const)),
     ...(deps.flags.isEnabled(TESTS_FLAG, at) ? [] : (['untested'] as const)),
+    ...(summariesOn(deps, at) ? [] : (['summary_behind'] as const)),
   ])
-  return { offers: new Set(PAGE_ALERT_KINDS.filter((kind) => !off.has(kind))), seesPart: who.seesPart, now: new Date(deps.now()) }
+  return { offers: new Set(PAGE_ALERT_KINDS.filter((kind) => !off.has(kind))), userId: who.userId, seesPart: who.seesPart, now: new Date(deps.now()) }
 }
 
 interface Question {
@@ -124,6 +127,19 @@ async function untested({ tx, projectId, ids }: Question): Promise<FoundAlert[]>
 async function sourceChanged({ tx, ids }: Question): Promise<FoundAlert[]> {
   // one that changes once more is another change
   return byDocument(await changedSources(tx, ids)).map((own) => ({ kind: 'source_changed', documentId: own[0]!.documentId, since: own[0]!.since, causes: own.map((r) => `${r.id}:${new Date(r.since).getTime()}`) }))
+}
+
+/** What a one-page summary was made from (PGE-7), as the reader sees it. One that changes once more is another change. */
+async function summaryBehind({ tx, projectId, ids, reader }: Question): Promise<FoundAlert[]> {
+  const found = await behindSources(tx, { userId: reader.userId, projectId, seesPart: reader.seesPart }, ids)
+  return found.map(({ documentId, since, sources }) => ({
+    kind: 'summary_behind',
+    documentId,
+    since,
+    causes: sources.map((s) => `${s.key}:${s.mark}`),
+    titles: sources.flatMap((s) => (s.title === null ? [] : [cut(s.title, 300)])).slice(0, PAGE_ALERT_LIMITS.sources),
+    gone: sources.filter((s) => s.title === null).length,
+  }))
 }
 
 /**
@@ -211,6 +227,7 @@ const READ: ReadonlyArray<{ kinds: readonly PageAlertKind[]; read: (q: Question)
   { kinds: ['flags'], read: flags },
   { kinds: ['untested'], read: untested },
   { kinds: ['source_changed'], read: sourceChanged },
+  { kinds: ['summary_behind'], read: summaryBehind },
   { kinds: ['design_behind'], read: async (q) => [...(await olderThanRequirements(q)), ...(await olderThanFinishedSpecs(q))] },
 ]
 

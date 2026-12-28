@@ -10,7 +10,7 @@ import { Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { CALLS_PATH } from '../other-agents-part.ts'
 import type { LookedAtAgent } from '../other-agents-page.ts'
-import { ConnectionForms, GivenParts, NameToSave, notThere, saveConnection, Settings, ShownSettings, ToSave, WasSaved } from './connections.ts'
+import { ConnectionForms, GivenParts, NameToSave, notThere, saveConnection, Settings, ShownSettings, shownSettings, ToSave, WasSaved } from './connections.ts'
 import { personOf } from './people.ts'
 
 const PAGE = { feature: 'a2a', who: { kind: 'roles', roles: ['administrator'], people: true } } as const
@@ -140,9 +140,9 @@ export const otherAgentRoutes = [
     params: z.object({ area: z.string(), connection: Id }),
     answer: ShownSettings,
     async handle({ runtime, area, params: { connection } }) {
-      const found = await runtime.savedConnections.get(area, connection)
-      if (found?.kind !== 'a2a') throw notThere()
-      return { ...found, timeZone: runtime.settings.areas.find(({ id }) => id === area)!.timeZone }
+      const shown = await shownSettings(runtime, area, connection)
+      if (shown?.kind !== 'a2a') throw notThere()
+      return shown
     },
   }),
   route({

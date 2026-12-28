@@ -1,5 +1,5 @@
 /** Agents that search in documents: what the Runtime makes of their answer and of their actions, said before the release (docs/agents/knowledge.md). */
-import { type Agent, comparablePaths, type DataSchema, filePath, type ObjectData, type PackageTest, type Read, type Step, toolOf, useOf } from '../schema/index.ts'
+import { type Agent, agentOfStep, comparablePaths, type DataSchema, filePath, type ObjectData, type PackageTest, type Read, type Step, toolOf, useOf } from '../schema/index.ts'
 import { closest } from '../expr/problem.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known, PlacedStep } from './known.ts'
@@ -117,7 +117,7 @@ function checkCases(known: Known, add: Add): void {
   if (reads.length === 0) return
   const steps = Object.values(known.pkg.workflows).flatMap((workflow) => known.stepsOf(workflow).map(({ step }) => step))
   const agents = Object.values(known.pkg.agents)
-  const inSteps = new Set(steps.flatMap((step) => (step.kind === 'agent' ? [step.agent] : [])))
+  const inSteps = new Set(steps.flatMap((step) => agentOfStep(step) ?? []))
   const asked = new Set(agents.flatMap(({ id, team }) => (team?.helpers ?? []).flatMap(({ agent }) => (agent === id ? [] : [agent]))))
   // a helper works on the case of the agent that asks it
   const leads = agents.filter(({ id, chat }) => inSteps.has(id) || chat !== undefined || !asked.has(id))
@@ -207,7 +207,8 @@ function checkTeam(known: Known, agent: Agent, add: Add): void {
 /** Agents of a workflow that are told of a decision, by their input or by a helper, and actions that go by what they say or that they do themselves. */
 function checkSteps(known: Known, file: string, steps: readonly PlacedStep[], add: Add): void {
   const agents = steps.flatMap(({ step, path }) => {
-    const agent = step.kind === 'agent' ? known.agent(step.agent) : undefined
+    const at = agentOfStep(step)
+    const agent = at === null ? undefined : known.agent(at)
     return agent ? [{ id: step.id, step, path, agent }] : []
   })
   const deciding = agents.filter(({ agent }) => decidesItself(known, agent) || helperBehind(known, agent) !== null)
@@ -255,7 +256,7 @@ function actionsAfter(id: string, steps: readonly PlacedStep[]): Array<Extract<S
   for (let before = 0; before !== reached.size; ) {
     before = reached.size
     // a read asks its system, and what the next agent says is its own
-    for (const one of steps) if (one.step.kind !== 'read' && one.step.kind !== 'agent' && isReached(one)) reached.add(one.step.id)
+    for (const one of steps) if (one.step.kind !== 'read' && agentOfStep(one.step) === null && isReached(one)) reached.add(one.step.id)
   }
   return steps.flatMap((one) => (one.step.kind === 'action' && isReached(one) ? [one.step] : []))
 }

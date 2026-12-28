@@ -2,7 +2,7 @@
  * A test out of a real case as people look through it (QUA-3): every text in pieces, so that what is made up can be marked. What stood there before
  * is in none of them.
  */
-import { type AgentPackage, type RecordedKind, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, type RecordedKind, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { type CaseData, FILE } from './build.ts'
 import { type MadeUpCase, piecesIn } from './made-up-case.ts'
@@ -108,8 +108,8 @@ export function actionsOf(pkg: AgentPackage, workflow: string): string[] {
     walkSteps(pkg.workflows[id]!, (step) => {
       if (step.kind === 'action') found.add(step.action)
       else if (step.kind === 'workflow') look(step.workflow)
-      else if (step.kind === 'agent') {
-        const { tools = [], team } = pkg.agents[step.agent] ?? {}
+      else if (agentOfStep(step) !== null) {
+        const { tools = [], team } = pkg.agents[agentOfStep(step)!] ?? {}
         for (const tool of [...tools, ...(team?.tools ?? [])]) if (tool.startsWith('action:')) found.add(tool.slice('action:'.length))
       }
     })

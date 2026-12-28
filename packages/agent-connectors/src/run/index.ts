@@ -1,30 +1,132 @@
 /**
- * What HTTP alone cannot say: a file that is made first and filled afterwards, a number that has to be looked up. A description names such a
- * function in `code`, and it lies in `./<system>.ts`. Whoever calls it gives it a way to ask the system: the function never sees the secret, and
- * cannot ask anybody else. A request that changes something is sent once, as in every action.
+ * What HTTP alone cannot say: a file that is made first and filled afterwards, a number that has to be looked up, a question in a language of
+ * the system. A description names such a function in `code` or `prepare`, and it lies in `./<system>.ts`. Whoever calls it gives it a way to ask
+ * the system: the function never sees the secret, and cannot ask anybody else.
+ *
+ * A change that takes several requests can stop between any two of them. With `repeat: key` the same function runs again with the same key, so it
+ * has to do the work once all the same. It writes down what it needs for that (`writeDown`) before the request that nobody may do twice, and finds
+ * it again in `known`. (docs/agents/ready-connections.md)
  */
 import type { Json, JsonObject } from '../json.ts'
 import type { AppRequest, RunName } from '../schema/index.ts'
+import type { KindName, RecordKind } from './fields.ts'
+import * as dynamics from './dynamics.ts'
+import * as freshdesk from './freshdesk.ts'
+import * as google from './google-workspace.ts'
+import * as hubspot from './hubspot.ts'
+import * as intercom from './intercom.ts'
+import * as salesforce from './salesforce.ts'
+import * as zendesk from './zendesk.ts'
+
+export { fieldNameOf } from '../names.ts'
+export * from './fields.ts'
+
+export { BadInput } from '../calls/fill.ts'
+export { inParts, wholeOf } from './files.ts'
+
+/** A file of the case that the input names. */
+export interface AppFile {
+  name: string
+  /** By its content: `application/pdf`. */
+  type: string
+  size: number
+  /** SHA-256, as hexadecimal digits. */
+  digest: string
+  /** Its bytes, one part after the other. It can be read again from the beginning. */
+  read(): AsyncIterable<Uint8Array>
+}
+
+/** A file that a system gave. `null`: it did not say it. */
+export interface FileThere {
+  name: string | null
+  type: string | null
+  bytes: Uint8Array
+}
+
+/** What a function can say about one request beside the request itself. */
+export interface AskHow {
+  /** A whole address in place of `at` and `path`: the system has given it, such as the one for the bytes of a file. It lies at one of its own addresses. */
+  link?: string
+  /** Goes out as it is, in place of a body: a part of a file, a message. */
+  bytes?: { data: Uint8Array; type: string }
+  /** Only while the record still has this version (`If-Match`). It is one that the function has read itself: the one of the agent is `${run.version}`. */
+  ifVersion?: string
+  /** Statuses that are an answer here and no failure, such as 409 for "that is there already". */
+  takes?: readonly number[]
+  /** The answer is a file, of at most so many bytes. */
+  asFile?: number
+  /** Doing it twice is as doing it once, so it goes again by itself when no answer comes. A question always does. */
+  mayRepeat?: true
+  /**
+   * Nobody sees anything of it, such as a draft: when this or what follows goes wrong, nothing was changed. It goes once, because two drafts are one too
+   * many. `mayRepeat` beside it for what leaves nothing behind.
+   */
+  prepares?: true
+}
 
 export interface AskedAnswer {
+  status: number
   /** Undefined: there was nothing in it. */
   value: Json | undefined
   /** The header `ETag`. */
   version: string | null
+  /** A header of the answer, such as `location`. */
+  headerOf(name: string): string | null
+  /** With `asFile`. */
+  file: FileThere | null
 }
 
 export interface FunctionParts {
   /** The input of the action, with the signs of the system in place of our words (`codes`). */
   input: JsonObject
   run: Partial<Record<RunName, string | null>>
+  /** For a system whose search is behind: soon after a call, "not found" does not say that it is not there. */
+  now(): Date
+  /** So many entries are enough, for an action that gives a list. One more says that there are more. */
+  limit: number
   /** One request, written as in a description. `${input.…}` is the input of the action, or `values` when they are given. */
-  ask(request: AppRequest, values?: JsonObject): Promise<AskedAnswer>
+  ask(request: AppRequest, values?: JsonObject, how?: AskHow): Promise<AskedAnswer>
+  /** The fields of the company that the package wants back, by our names for them. It gets no others. */
+  own: readonly string[]
+  /** Which fields a kind of record has here, as this account sees them. It is kept for a day. `names`: asked again when one of them is not there. */
+  fields(kind: string, names?: readonly string[]): Promise<RecordKind>
+  /** The file behind a number that stands in the input. */
+  file(id: Json | undefined): AppFile
+  /** Keeps a file with the case. What it gives stands in the place of the file in the answer, in a field with `format: file`. */
+  keep(file: FileThere): string
+  /** What whoever reads the answer has to know: "The account may not see the field …". Never a value. */
+  note(words: string): void
+  /** What this action has written down with the same key before. Null: nothing. */
+  known: JsonObject | null
+  /** For a change: stays until the action has its end. A later one takes the place of the one before. */
+  writeDown(value: JsonObject): Promise<void>
 }
 
-/** Gives the answer as if one request had given it: `answer` of the description says what becomes of it. */
+/** Gives the answer as if one request had given it: `answer` of the description says what becomes of it. For a list, all its entries. */
 export type AppFunction = (parts: FunctionParts) => Promise<Json>
+
+/**
+ * Makes `${made.…}` for the request from the input. A `BadInput` says what is wrong with the input before anything is changed. It may ask, and
+ * only to read.
+ */
+export type Prepare = (parts: PrepareParts) => JsonObject | Promise<JsonObject>
+export type PrepareParts = Pick<FunctionParts, 'input' | 'run' | 'now' | 'own' | 'fields' | 'note'> & { ask(request: AppRequest, values?: JsonObject): Promise<AskedAnswer> }
+
+/** How a system says which fields its records have in this company. */
+export interface FieldReader {
+  /** The kinds of records, when the description does not list them. */
+  kinds?(parts: Pick<PrepareParts, 'ask'>): Promise<KindName[]>
+  /** One kind with its fields. Null: there is no such kind, or the account may not see it. */
+  of(kind: string, parts: Pick<PrepareParts, 'ask'>): Promise<RecordKind | null>
+}
 
 /** By the id of the system and the name in `code`. */
 export type AppFunctions = Readonly<Record<string, Readonly<Record<string, AppFunction>>>>
+/** By the id of the system and the name in `prepare`. */
+export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepare>>>>
+/** By the id of the system, for those with `fields_of`. */
+export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = {}
+export const FUNCTIONS: AppFunctions = { dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, salesforce: salesforce.RUN }
+export const PREPARES: AppPrepares = { dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, salesforce: salesforce.PREPARE, zendesk: zendesk.PREPARE }
+export const FIELD_READERS: FieldReaders = { dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, salesforce: salesforce.FIELDS, zendesk: zendesk.FIELDS }

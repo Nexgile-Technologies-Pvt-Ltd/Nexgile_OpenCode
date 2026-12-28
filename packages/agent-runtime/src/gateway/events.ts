@@ -3,7 +3,7 @@
  * ledger in the transaction that changes the attempt (`attemptEvents`), so that one is never there without the other; the
  * end of a request without an attempt is written here.
  */
-import { type ActionRequest, type Actor, type Json, type Problem, recordedProblem, type RunEvent, type RunScope, TOO_MANY_CALLS } from '../contracts/index.ts'
+import { type ActionRequest, type Actor, isBusy, type Json, type JsonObject, type Problem, recordedProblem, type RunEvent, type RunScope } from '../contracts/index.ts'
 import type { LedgerAttempt, LedgerOptions } from '../ledger/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import type { AttemptRow, Store } from '../store/index.ts'
@@ -25,6 +25,8 @@ export type AttemptNote = {
   retries?: number
   /** The restore after which it was found that this was done already. Nothing was called for this attempt. */
   foundAfter?: string
+  /** What the connector has written down about a call of several requests (`CallMemory`). The ledger writes it there while the attempt is open. */
+  memory?: JsonObject
 }
 
 /** Why a call never left although its key was taken: the gateway writes the refusal itself. */
@@ -62,13 +64,13 @@ export const askedEvent = (request: Pick<ActionRequest, 'requestKey' | 'tool' | 
 /** A step of a workflow asks once and with its own key; an agent asks often, and the last part of the key counts its calls. */
 export const stepOf = ({ agentId, requestKey }: Pick<ActionRequest, 'agentId' | 'requestKey'>): string => (agentId === null ? requestKey : requestKey.slice(0, requestKey.lastIndexOf('/')) || requestKey)
 
-/** How an attempt ended, for the request with this key. Null while nobody knows. */
-export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | 'state' | 'output' | 'notes' | 'problem' | 'settledBy'> & { note: Partial<AttemptNote> }): RunEvent | null {
+/** How an attempt ended, for the request with this key. Null while nobody knows. `before`: another request with the same key had made it. */
+export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | 'state' | 'output' | 'notes' | 'problem' | 'settledBy'> & { note: Partial<AttemptNote> }, before = false): RunEvent | null {
   const problem = a.problem ?? { code: 'not_known', message: 'Nobody knows why.' }
   const { allowedBy = [] } = a.note
   switch (a.state) {
     case 'done':
-      return { type: 'action.done', v: 4, requestKey, receipt: a.attemptId, output: a.output, allowedBy, saw: a.settledBy?.saw ?? (a.note.foundAfter === undefined ? null : FOUND), notes: a.notes, documents: [], used: null }
+      return { type: 'action.done', v: 5, requestKey, receipt: a.attemptId, output: a.output, allowedBy, saw: a.settledBy?.saw ?? (a.note.foundAfter === undefined ? null : FOUND), notes: a.notes, documents: [], used: null, before }
     case 'unknown':
       return { type: 'action.unknown', v: 2, requestKey, attemptId: a.attemptId, problem: recordedProblem(problem), allowedBy }
     case 'failed':
@@ -82,8 +84,8 @@ export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | '
 
 /** Names the end of an attempt within its run: written once, whoever writes it. */
 export const endKey = (requestKey: string, attemptId: string, state: string): string => `${requestKey}/${state}/${attemptId}`
-/** While a system takes no more calls, the same request makes an attempt every minute. The record says it once. */
-const busyKey = (requestKey: string): string => `${requestKey}/failed/${TOO_MANY_CALLS}`
+/** While a system takes no more calls, the same request makes an attempt every minute. The record says it once, and once more when it is for the whole day. */
+const busyKey = (requestKey: string, code: string): string => `${requestKey}/failed/${code}`
 
 /**
  * The `onChange` of the ledger: the beginning and the end of an attempt, and the word of a person who could not tell, are in one transaction
@@ -109,7 +111,7 @@ export function attemptEvents(record: Pick<StoredRunRecord, 'appendIn'>, store: 
     }
     if (what !== 'ended' || saidBy(row.problem) === 'gateway') return
     const event = endOf(row.requestKey, { attemptId: row.id, state: row.state, output: row.output && row.state === 'done' ? await store.load(tx.area, row.output) : null, notes: row.notes, problem: row.problem, settledBy: row.said, note: row.note as Partial<AttemptNote> })
-    if (event) await record.appendIn(tx, { scope, eventKey: row.problem?.code === TOO_MANY_CALLS ? busyKey(row.requestKey) : endKey(row.requestKey, row.id, row.state), actor: actorOf(row), event })
+    if (event) await record.appendIn(tx, { scope, eventKey: row.problem && isBusy(row.problem.code) ? busyKey(row.requestKey, row.problem.code) : endKey(row.requestKey, row.id, row.state), actor: actorOf(row), event })
   }
 }
 

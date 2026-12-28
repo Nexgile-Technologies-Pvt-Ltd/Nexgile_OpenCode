@@ -9,6 +9,8 @@ export interface PersonCaller {
   id: string
   name: string
   email: string | null
+  /** As the sign-in service has named them last. */
+  groups: readonly string[]
   signInId: string
   /** When this session began. */
   signedInAt: Date
@@ -32,6 +34,11 @@ export interface KeyCaller {
 
 export type Caller = PersonCaller | KeyCaller | { kind: 'nobody' }
 
+const proven = new WeakMap<Request, Caller>()
+/** For a door that anyone may knock at, and that finds out by itself who it is: so the log says who that was. */
+export const noteCaller = (request: Request, caller: Caller): void => void proven.set(request, caller)
+export const notedCaller = (request: Request): Caller | undefined => proven.get(request)
+
 /** Who did it, for the record of an area. */
 export function actorOf(caller: Caller): { kind: 'person' | 'access_key'; id: string } {
   if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
@@ -45,9 +52,13 @@ export const KEY_START = 'nxr_'
  * such a program, running beside a newer one during an upgrade, would take the role that it does not know for one that may read.
  */
 export const AGENT_KEY_START = 'nxd_'
-const KEY = /^nx[rd]_[A-Za-z0-9_-]{43}$/
+/** How the key of a program begins that only asks the agents of an area over the protocol A2A. It has a name of its own for the same reason. */
+export const CALLER_KEY_START = 'nxa_'
+/** How the key of a program begins that only reads what agents cost, for the same reason. */
+export const COSTS_KEY_START = 'nxc_'
+const KEY = /^nx[rdac]_[A-Za-z0-9_-]{43}$/
 /** How a key of this role begins. */
-export const keyStartOf = (role: string): string => (role === 'agent' ? AGENT_KEY_START : KEY_START)
+export const keyStartOf = (role: string): string => (role === 'agent' ? AGENT_KEY_START : role === 'caller' ? CALLER_KEY_START : role === 'costs' ? COSTS_KEY_START : KEY_START)
 /** The time of the last use is written at most this often. */
 const TOUCH_MS = 60_000
 
@@ -55,13 +66,20 @@ const TOUCH_MS = 60_000
 export async function keyCaller(runtime: Runtime, header: string | null): Promise<KeyCaller | null> {
   if (header === null) return null
   const key = /^Bearer +(\S+)$/i.exec(header)?.[1] ?? ''
-  const now = runtime.clock.now()
-  const known = KEY.test(key) ? await runtime.store.asAdministrator((tx) => findAccessKey(tx, sha256(key), now), 'access_key') : null
+  const known = KEY.test(key) ? await callerByHash(runtime, sha256(key)) : null
   // a key that begins as the keys of another kind do was not made by this program
   const found = known && key.startsWith(keyStartOf(known.role)) ? known : null
   // one answer for a wrong, an old and a revoked key: only who has a list of the keys is told which
   if (!found) throw new HttpError('not_signed_in', 'This access key is not known here, or it has ended.', { headers: { 'www-authenticate': 'Bearer' } })
-  if (!found.lastUsedAt || now.getTime() - found.lastUsedAt.getTime() > TOUCH_MS) await runtime.store.asAdministrator((tx) => touchAccessKey(tx, found.area, found.id, now), 'access_key.used')
+  return found
+}
+
+/** The program with this hash, when its row still holds. */
+export async function callerByHash({ store, clock }: Pick<Runtime, 'store' | 'clock'>, hash: string): Promise<KeyCaller | null> {
+  const now = clock.now()
+  const found = await store.asAdministrator((tx) => findAccessKey(tx, hash, now), 'access_key')
+  if (!found) return null
+  if (!found.lastUsedAt || now.getTime() - found.lastUsedAt.getTime() > TOUCH_MS) await store.asAdministrator((tx) => touchAccessKey(tx, found.area, found.id, now), 'access_key.used')
   return { kind: 'access_key', id: found.id, name: found.name, area: found.area, role: found.role, worker: found.worker, agent: found.agent, madeBy: found.createdBy }
 }
 
@@ -83,6 +101,12 @@ export function authorize({ who }: Route, caller: Caller, area: string): void {
     return
   }
   if (isAgent) throw new HttpError('forbidden', 'This access key belongs to an agent of another kit. It can use its tools at the open door and do nothing else.')
+  if (caller.kind === 'access_key' && caller.role === 'caller') throw new HttpError('forbidden', 'This access key belongs to an agent of another platform. It can ask the agents that name it, over the protocol A2A, and do nothing else.')
+  if (caller.kind === 'access_key' && caller.role === 'costs') {
+    if (area !== '' && caller.area !== area) throw noSuchArea()
+    if (!('costsKey' in who && who.costsKey)) throw new HttpError('forbidden', 'This access key can read what agents cost, and do nothing else.')
+    return
+  }
   const peopleOnly = () => {
     if ((who.kind === 'own' || who.people) && caller.kind !== 'person') throw new HttpError('forbidden', 'Only a person who is signed in may do this, and no access key.')
   }

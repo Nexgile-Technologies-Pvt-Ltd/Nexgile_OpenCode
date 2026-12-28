@@ -5,7 +5,7 @@
  *
  * A page that is not the start page goes into `matchStudioRoute` (`paths.ts`) and loads by itself with `lazy()`.
  */
-import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioGapsGroup } from '@nexgile/platform-client'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
@@ -14,10 +14,12 @@ import { useFlagOffByDefault } from '../shell/flags'
 import { LoadingRows } from '../shell/LoadingState'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
+import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { watchForms } from './first-wrong'
+import { useGap } from './gaps'
 import { useKeptPlaces } from './kept-place'
-import { matchStudioRoute, type StudioRoute } from './paths'
+import { matchStudioRoute, studioNewSkillPath, studioSkillPath, studioSkillsPath, type StudioRoute } from './paths'
 import StudioHomePage from './StudioHomePage'
 
 const ProjectPage = lazy(() => import('./project/ProjectPage'))
@@ -34,9 +36,32 @@ const ProgramsPage = lazy(() => import('./programs/ProgramsPage'))
 const AccessPage = lazy(() => import('./access/AccessPage'))
 const GroupPage = lazy(() => import('./access/GroupPage'))
 const UnitsPage = lazy(() => import('./units/UnitsPage'))
+const ContentRulesPage = lazy(() => import('./content-rules/ContentRulesPage'))
+const TryRulesPage = lazy(() => import('./content-rules/TryRulesPage'))
 const TextsPage = lazy(() => import('./texts/TextsPage'))
 const NewTextPage = lazy(() => import('./texts/TextPage').then(({ NewTextPage: page }) => ({ default: page })))
+const SkillsPage = lazy(() => import('./skills/SkillsPage'))
+const SkillFormPage = lazy(() => import('./skills/SkillFormPage'))
+const CompareSkillPage = lazy(() => import('./skills/ComparePage'))
+const StudioTours = lazy(() => import('./tours/StudioTours'))
 const TextPage = lazy(() => import('./texts/TextPage').then(({ TextPage: page }) => ({ default: page })))
+
+/** The shared texts became the library of skills (LIB-2): with its switch, their addresses lead there. */
+function BeforeSkills({ to, loading: words, children }: { to(orgSlug: string): string; loading: string; children: ReactNode }) {
+  const { orgId, slug } = useCurrentOrg()
+  const state = useFlagOffByDefault('studio.gaps.lib', orgId)
+  useEffect(() => {
+    if (state === 'on') navigateShell(to(slug), { replace: true })
+  }, [state, to, slug])
+  const loading = <LoadingRows className="p-4 sm:p-8" label={words} />
+  return state === 'off' ? <Suspense fallback={loading}>{children}</Suspense> : loading
+}
+
+function TextOrSkill({ textId }: { textId: string }) {
+  const { t } = useTranslation()
+  const to = useCallback((orgSlug: string) => studioSkillPath(orgSlug, textId), [textId])
+  return <BeforeSkills to={to} loading={t('studio.texts.loadingOne')}><TextPage textId={textId} /></BeforeSkills>
+}
 
 /** A page that came with the switch of a group of new parts (docs/agents/new-parts.md), here `studio.gaps.<group>`. */
 function WithGap({ group, loading: words, children }: { group: StudioGapsGroup; loading: string; children: ReactNode }) {
@@ -77,12 +102,24 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.access.loading')} />}><GroupPage groupId={route.groupId} /></Suspense>
     case 'units':
       return <WithGap group="org" loading={t('studio.unit.reading')}><UnitsPage unitId={route.unitId} /></WithGap>
+    case 'contentRules':
+      return <WithGap group="saf" loading={t('studio.contentRules.reading')}><ContentRulesPage /></WithGap>
+    case 'contentRulesTry':
+      return <WithGap group="saf" loading={t('studio.contentRules.reading')}><TryRulesPage /></WithGap>
     case 'texts':
-      return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.texts.loading')} />}><TextsPage /></Suspense>
+      return <BeforeSkills to={studioSkillsPath} loading={t('studio.texts.loading')}><TextsPage /></BeforeSkills>
     case 'newText':
-      return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.texts.loading')} />}><NewTextPage /></Suspense>
+      return <BeforeSkills to={studioNewSkillPath} loading={t('studio.texts.loading')}><NewTextPage /></BeforeSkills>
     case 'text':
-      return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.texts.loadingOne')} />}><TextPage textId={route.textId} /></Suspense>
+      return <TextOrSkill textId={route.textId} />
+    case 'skills':
+      return <WithGap group="lib" loading={t('studio.skills.loading')}><SkillsPage textId={route.textId} /></WithGap>
+    case 'newSkill':
+      return <WithGap group="lib" loading={t('studio.skills.loading')}><SkillFormPage textId={null} /></WithGap>
+    case 'changeSkill':
+      return <WithGap group="lib" loading={t('studio.skills.loadingOne')}><SkillFormPage textId={route.textId} /></WithGap>
+    case 'compareSkill':
+      return <WithGap group="lib" loading={t('studio.skills.loadingOne')}><CompareSkillPage textId={route.textId} /></WithGap>
     case 'project':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-6" label={t('studio.project.loading')} />}><ProjectPage key={route.projectId} projectId={route.projectId} view={route.view} /></Suspense>
     case 'notFound':
@@ -94,12 +131,14 @@ export function StudioArea({ params }: ShellPageProps) {
   const route = matchStudioRoute(params['*'] ?? '')
   useKeptPlaces()
   useEffect(watchForms, [])
+  const hasTours = useGap('lib', useCurrentOrg().orgId)
   return (
     // A project fills the window, and what is in it scrolls by itself
     <div className={route.page === 'project' ? 'h-full min-w-0' : 'min-h-full min-w-0'} data-studio-area="">
       <ScrollDialogBodyContext.Provider value={true}>
         <StudioPage route={route} />
       </ScrollDialogBodyContext.Provider>
+      {hasTours && <Suspense fallback={null}><StudioTours /></Suspense>}
     </div>
   )
 }

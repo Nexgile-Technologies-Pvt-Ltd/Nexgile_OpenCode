@@ -37,6 +37,12 @@ export const KNOWLEDGE_LEFT_OUT_MARKS = new RegExp(`\\[left out (\\d{1,6}): (?:$
 /** Characters that are kept of the words that were left out of one place. */
 export const KNOWLEDGE_LEFT_OUT_CHARS = 2_000
 
+/** KB-1: the line that names an image in its text, for an agent that can look at it. It says nothing of what the image shows. */
+export const knowledgeImageLine = (name: string, facts: string): string => `Image ${name} (${facts}): look at it with view_knowledge_image.`
+const KNOWLEDGE_IMAGE_LINE = /^Image [^\n]*: look at it with view_knowledge_image\.\s*/
+/** The text of an image without that line, for a person and for a prompt: its description, and the words that were read on it. */
+export const withoutKnowledgeImageLine = (text: string): string => text.replace(KNOWLEDGE_IMAGE_LINE, '')
+
 /** Words that were left out, for the people who read the file. */
 export const KnowledgeLeftOut = z.strictObject({
   /** Its number in the text. */

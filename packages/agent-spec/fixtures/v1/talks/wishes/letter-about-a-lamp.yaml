@@ -1,0 +1,8 @@
+id: letter-about-a-lamp
+title: an answer to a letter about a lamp
+with: { workflow: answer-letter, letter: letter }
+wants: They write as a customer whose lamp came broken, and want to know what happens now. They have it when the answer says what to do.
+knows:
+  - The number of the invoice is INV-1.
+  - The lamp is broken.
+input: { customer: C-1 }

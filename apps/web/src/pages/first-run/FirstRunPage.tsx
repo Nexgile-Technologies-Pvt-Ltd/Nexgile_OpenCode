@@ -264,7 +264,7 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
           <TermsBox documents={documents} checked={accepted} onChange={setAccepted} disabled={busy} problem={asked && !accepted ? t('web.firstRun.terms.needed') : null} />
         )}
         {above && <Notice>{t(above.key, above.values)}</Notice>}
-        <PrimaryButton type="submit" disabled={busy || full}>
+        <PrimaryButton type="submit" className="first-run-press" disabled={busy || full}>
           {busy && <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />}
           <span className="line-clamp-1 min-w-0">{press}</span>
         </PrimaryButton>

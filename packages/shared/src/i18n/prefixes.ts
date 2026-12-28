@@ -236,6 +236,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   pageBar: 'specs',
   // KNW-5 (#1944): clickable designs and slides
   drawings: 'specs',
+  // PGE-7 (#1886): the one-page summary for people who decide
+  summary: 'specs',
   // Specs product: WRK-2 (#1882). A long text that is folded to its first lines
   readOn: 'specs',
   // SHL-1: the side menu of a project and All tools.
@@ -437,6 +439,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   codeSort: 'specs',
   // OLD-5: a sample of the rules of an old system that experts grade, and how sure it makes.
   ruleSamples: 'specs',
+  // OLD-7: what an old system does, published as pages, Excel, PDF and JSON: the page, and the words in the files.
+  oldSystemFiles: 'specs',
   // OLD-6: one word instead of another in all rules, or the rules written again another way.
   wordChanges: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.
@@ -539,6 +543,9 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.controls.result.*': 'apps/platform-api/src/specs/controls/auditor-export.ts',
   // SRC-3: the groups of types a person can leave out, by the group's id (`groupKey`).
   'specs.knowledge.places.types.*': 'apps/web/src/specs/knowledge/filters-model.ts',
+  // KNW-2: how much is deleted or copied together, by its kind, and why it stays, by the server's word.
+  'specs.knowledge.pages.counted.*': 'apps/web/src/specs/knowledge/pages-model.ts',
+  'specs.knowledge.pages.delete.refused.*': 'apps/web/src/specs/knowledge/PageWindows.tsx',
   // docs/cloud/setup.md: how far a colleague is with a step of the setup, and the notices about it, by the step.
   'web.setup.handed.*': 'apps/web/src/home/setup-steps.ts',
   'web.notifications.inbox.stepDone.*': 'apps/web/src/notifications/catalogue.ts',
@@ -575,6 +582,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.changes.say.*': 'apps/web/src/studio/changes/sentences.ts',
   'studio.changes.unknown.*': 'apps/web/src/studio/changes/sentences.ts',
   'studio.changes.word.*': 'apps/web/src/studio/changes/values.ts',
+  'studio.canvas.what.write.*': 'apps/web/src/studio/canvas/facts.ts',
   // FLW-9: what an email of an approval says, by its part.
   'studio.words.mail.*': 'apps/web/src/studio/words.ts',
   'studio.registry.csv.*': 'apps/platform-api/src/studio/registry/csv.ts',
@@ -599,6 +607,41 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.unit.contentKind.*': 'apps/web/src/studio/units/rules-words.ts',
   'studio.unit.contentPlace.*': 'apps/web/src/studio/units/rules-words.ts',
   'studio.unit.contentRule.*': 'apps/web/src/studio/units/rules-words.ts',
+  'studio.contentRules.at.*': 'apps/web/src/studio/content-rules/parts.tsx',
+  'studio.contentRules.beginning.of.*': 'apps/web/src/studio/content-rules/BeginWith.tsx',
+  'studio.contentRules.checks.away.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.checks.found.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.difference.column.*': 'apps/web/src/studio/content-rules/Draft.tsx',
+  'studio.contentRules.difference.field.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.difference.part.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.example.fault.*': 'apps/web/src/studio/content-rules/try-words.ts',
+  'studio.contentRules.example.then.*': 'apps/web/src/studio/content-rules/try-words.ts',
+  'studio.contentRules.harm.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
+  'studio.contentRules.harm.away.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
+  'studio.contentRules.harm.choice.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
+  'studio.contentRules.harm.level.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
+  'studio.contentRules.harm.role.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
+  'studio.contentRules.harm.rule.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
+  'studio.contentRules.harm.says.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
+  'studio.contentRules.kinds.choice.*': 'apps/web/src/studio/content-rules/PersonalData.tsx',
+  'studio.contentRules.kinds.column.*': 'apps/web/src/studio/content-rules/PersonalData.tsx',
+  'studio.contentRules.marks.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.marks.then.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.models.*': 'apps/web/src/studio/content-rules/Others.tsx',
+  'studio.contentRules.notHeld.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.outside.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.reach.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.reach.problem.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.review.not.*': 'apps/web/src/studio/content-rules/Draft.tsx',
+  'studio.contentRules.signs.*': 'apps/web/src/studio/content-rules/try-words.ts',
+  'studio.contentRules.summary.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.title.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.topics.then.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.try.at.*': 'apps/web/src/studio/content-rules/TryRulesPage.tsx',
+  'studio.contentRules.try.found.column.*': 'apps/web/src/studio/content-rules/TriedText.tsx',
+  'studio.contentRules.try.gap.*': 'apps/web/src/studio/content-rules/try-words.ts',
+  'studio.contentRules.try.runtime.lacks.*': 'apps/web/src/studio/content-rules/AskRuntime.tsx',
+  'studio.contentRules.try.says.*': 'apps/web/src/studio/content-rules/try-words.ts',
   'studio.unit.has.*': 'apps/web/src/studio/units/unit-dialogs.tsx',
   'studio.unit.place.text.*': 'apps/web/src/studio/units/Belongs.tsx',
   'studio.unit.rule.name.*': 'apps/web/src/studio/units/RulesCard.tsx',
@@ -620,6 +663,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.edit.state.*': 'apps/web/src/studio/edit/EditNotes.tsx',
   'studio.edit.both.*': 'apps/web/src/studio/edit/EditNotes.tsx',
   'studio.edit.step.*': 'apps/web/src/studio/edit/StepPanel.tsx',
+  'studio.edit.newTemplate.kinds.*': 'apps/web/src/studio/edit/NewTemplateDialog.tsx',
+  'studio.edit.places.state.*': 'apps/web/src/studio/edit/TemplatePlaces.tsx',
   'studio.edit.parts.*': 'apps/web/src/studio/edit/PartsPanel.tsx',
   'studio.edit.questions.ask.*': 'apps/web/src/studio/edit/FourQuestions.tsx',
   'studio.edit.allow.*': 'apps/web/src/studio/edit/AllowIt.tsx',
@@ -632,6 +677,9 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.ready.about.*': 'apps/web/src/studio/ready/ReadyDialog.tsx',
   'studio.proposals.is.*': 'apps/web/src/studio/ready/Proposals.tsx',
   'studio.ready.group.*': 'apps/web/src/studio/ready/ReadyDialog.tsx',
+  'studio.ready.own.runtime.*': 'apps/web/src/studio/ready/OwnFields.tsx',
+  'studio.ready.own.type.*': 'apps/web/src/studio/ready/OwnFields.tsx',
+  'studio.ready.own.why.*': 'apps/web/src/studio/ready/OwnFields.tsx',
   'studio.reshape.days.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.reshape.merge.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.reshape.rows.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
@@ -707,6 +755,16 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.tests.file.separators.*': 'apps/web/src/studio/tests/FilePage.tsx',
   'studio.tests.file.kept.*': 'apps/web/src/studio/tests/FilePage.tsx',
   'studio.tests.found.place.*': 'apps/web/src/studio/tests/FileCases.tsx',
+  'studio.tours.said.*': 'apps/web/src/studio/tours/StudioTours.tsx',
+  'studio.trend.csv.*': 'apps/platform-api/src/studio/trend/csv.ts',
+  'studio.trend.about.*': 'apps/web/src/studio/trend/Trend.tsx',
+  'studio.trend.measure.*': 'apps/web/src/studio/trend/Trend.tsx',
+  'studio.trend.save.*': 'apps/web/src/studio/trend/Trend.tsx',
+  'studio.trend.source.*': 'apps/platform-api/src/studio/trend/csv.ts',
+  'studio.trend.table.*': 'apps/web/src/studio/trend/Trend.tsx',
+  'studio.trend.result.*': 'apps/web/src/studio/trend/Trend.tsx',
+  'studio.trend.fell.*': 'apps/web/src/studio/trend/words.ts',
+  'studio.trend.rose.*': 'apps/web/src/studio/trend/words.ts',
 }
 
 /** The group that work items must not use (`specs.workItems` instead). */

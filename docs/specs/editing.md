@@ -27,16 +27,18 @@ itself, and beside it the outline (one entry per heading; choosing one puts the 
 
 ### The page on the new screens
 
-With the new screens (the switch `specs.new_screens`, plan #1848) a spec, its contracts, its plan and what it touches are shown in a
-page of three parts beside the project's menu. The page itself does not scroll, each part does (`editor/DocumentFrame.tsx`):
+With the new screens (the switch `specs.new_screens`, plan #1848) every document is shown in a page of three parts beside the project's
+menu: a spec with its contracts, its plan and what it touches, a feature, a design, a component of the design, a product or steering
+document, a skill, and a page of the knowledge. The bar, the tree, the tabs and the first line of the text stand at the same place for
+all of them. The page itself does not scroll, each part does (`editor/DocumentFrame.tsx`):
 
 - **The tree**: everything written in the project, down to each requirement, with the document that is open marked, and the search above it
   ([The tree beside a document](spec-folders.md#the-tree-beside-a-document)).
 - **The text**: one bar with the name, the state, a fact and the people who are here, under it the line of the phases, and below
   them the document, beginning with its name. What has to stay in sight (no connection, text that is not saved, suggestions to
   review) is below the text. On a phone the line of the phases is there too, where the thumb is.
-- **The panel**: what needs you, and below it the four tabs **Agent**, **Comments**, **Connections** and **History**
-  ([The four tabs beside the text](#the-four-tabs-beside-the-text)).
+- **The panel**: the four tabs **Agent**, **Comments**, **Connections** and **History**
+  ([The four tabs beside the text](#the-four-tabs-beside-the-text)), and right below their row what needs you, whichever is open.
 
 The outline, one entry per heading, stands below the tree once you choose it in the menu under See.
 
@@ -47,6 +49,24 @@ tree folds by itself, under 860 the panel too: both then open over the text, and
 
 F6 goes from the tree to the text to the panel and round, Shift+F6 back. Alt+J opens and closes the agent, and Escape closes what lies
 over the text. Paper gets the text and nothing else.
+
+### What there is to know of a document, in one line
+
+A feature, a design, a product document and a skill have one line under their name, such as "2 open specs change it · In Release 3 ·
+Olivia looks after it" (`editor/FactsLine.tsx`). A press opens it: every fact with its links and its buttons, such as **Change** for who
+looks after it. A second press closes it. What there is nothing to say about is not in the line, and a document of which nothing is known
+has none. Whoever may only read sees the same line without the buttons.
+
+| Document | What the line says |
+|---|---|
+| **Feature** | its state while it is retired, where it is live, the open specs that change it, the releases it is in, [how it works inside](features.md#how-a-feature-works-inside), who looks after it, its places in the code, what is not decided, its rules |
+| **Design** | the feature it belongs to, or how it works inside; [what must not be touched](oddities.md#do-not-touch) in its code; who looks after it, its places in the code, what is not decided |
+| **Product or steering document** | when the agent reads it, what is not decided |
+| **Skill** | what it is for, and that a newer version of the organisation's skill waits |
+
+The fields themselves, such as the front matter of a product document or the category of a skill, are under **Connections**, and what was
+written in the front matter by hand can be read there as text. The places in the code are there too, in the section **Code**: those that are gone
+first, ten at a time. A check that is running, or that failed, is a line in that section.
 
 ### The four tabs beside the text
 
@@ -67,10 +87,12 @@ Every document has the same four tabs, each named by what you ask (`editor/side-
 - Where a panel is too narrow for the four words, only the open tab has its word, the others their picture.
 - A note in Knowledge has the same four. A file there has its versions under History and what people say about it under Connections; nobody
   comments on it.
+- On a page where no document is open (the start of Knowledge, the map of designs) the panel is folded, and beside it stand only the buttons
+  of the tabs that have something to say there. Opened, it has all four, and Comments and History say in a sentence that there is no text.
 - A guest finds in the tabs what was shared with them, and no tab Agent while the organisation keeps the agent from guests.
 - For developers: `registerSpecSidePanel` adds a section to one of the four tabs. A new panel needs a line in `PANEL_PLACES`, or
   `side-panel-places.test.ts` fails. `showSpecSidePanel(id)` opens the tab and goes to the section. What a tab says of itself is given with
-  `useSideTabMark`.
+  `useSideTabMark`. A page without a document gives `DocumentFrame` its `tabsWithWords` (`TABS_WITHOUT_DOCUMENT`).
 
 ### Where everything is on the new screens
 
@@ -82,7 +104,7 @@ Above the text stands one bar, the same on every document (`editor/DocumentPageB
 | **The line of the phases** | Requirements, Design and Tasks of the spec, with a tick at what is approved. **Build** stands there while it is open. An API contract is named as a part of the design. A document without phases has no line |
 | **The menu** (the three dots, or Shift+F10 on the name) | everything else, in groups that always stand in the same order: **Work on it** (approve, send back, ask for approval, Editing, Suggesting and Viewing), **Add to the text**, **Agent**, **See** (history, a comparison with the last version, the outline, impact, the API contracts, Build), **Take it with you** (the downloads and Copy link), **Place** (rename, folder), **Repository**, **Danger**. The field at its top searches in it: type two letters and press Enter |
 | **`/` in the text** | what can be added to the text, at the start of a line or after a space. Go on typing to search, Enter adds it, Escape leaves the `/` as a letter. The same entries are in the menu under Add to the text |
-| **At selected text** | a small bar: Comment, Ask agent about selection, bold, a link, and **More**, with a work item made of the words. Alt+F10 goes into it, the arrow keys go along it, Escape goes back to the text |
+| **At selected text** | a small bar: Comment, Ask agent about selection, bold, a link, and **More**, with a work item made of the words. Alt+F10 goes into it, the arrow keys go along it, Escape goes back to the text. At a change that was opened for you, from a link or as the next one of a review, it waits for that key, so that it covers nothing |
 | **Needs you**, at the top of the panel | one card for each thing that a person has to do: an approval that you are asked for, a document that was sent back, a draft of the agent that waits, a change in the repository. Two are in sight, the others behind a button. A card that you close stays closed for you in this browser |
 
 - Everybody finds only what they may do. A guest is offered nothing that asks the agent while the organisation keeps it from guests.

@@ -30,6 +30,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | `try-read` | [Tests a connection](connections.md#the-test), such as one to a database ([databases.md](databases.md#try-a-connection-and-a-read)) or to a system of the catalogue ([ready-connections.md](ready-connections.md#try-it)), names the tools, texts and prompts of an MCP server ([mcp.md](mcp.md#find-a-tool-and-its-digest)), and tries a read of a package with it, also from an HTTP service ([http.md](http.md#try-a-connection-and-a-read)), from ServiceNow ([servicenow.md](servicenow.md#try-it)) or from SharePoint ([sharepoint.md](sharepoint.md#try-it)). It needs no settings and no running Runtime |
 | `check-map` | Holds the business map of a package in a folder against its databases, its systems and past cases ([map-checks.md](map-checks.md#reads-and-actions)): `nexgile-agents map check`, and with it the reads and the actions. It needs no settings and no running Runtime |
 | `try-models` | Asks every model of the settings one short question: does it answer, can it call a tool, what did it cost ([models.md](models.md#try-the-models)). It needs no running Runtime and no database |
+| `simulate` | Lets simulated users talk with the agents of a package, within a limit of money, and says how each conversation went ([simulated-users.md](simulated-users.md#run-a-round-by-a-command)) |
 | `version` | Prints the version |
 
 Without `--settings` it takes the file that `NEXGILE_AGENTS_SETTINGS` names, else `/etc/nexgile-agents/runtime.yaml`. It ends with 2 when a setting is wrong, and with 1 when something else is. All wrong settings are named at once, each with its field and its line. No message holds a value.
@@ -134,6 +135,8 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `signIn.trustAddresses` | no | `true`: an email address counts although the service does not say that it is verified. Only for a service in which nobody can choose their own address |
 | `signIn.sessionHours` | no | How long a session lasts, up to a week (12) |
 | `signIn.parameters` | no | More parameters for the address of the sign-in page, such as `access_type: offline` for Google |
+| `signIn.programs.audience` | no | Programs of your company, and programs in the name of a person, can [ask agents with a token](asked-by-others.md#switch-one-on) of the sign-in service that was made for this audience (`aud`). Without `signIn.programs` no route takes a token. With Microsoft Entra ID, the app registration of the audience needs `requestedAccessTokenVersion: 2` |
+| `signIn.programs.scopes` | no | What the card of an agent tells such a program to ask the service for (`[]`) |
 | `development` | no | For one person on their own machine, in place of `signIn` ([below](#development)). Never for an installation in which people work |
 | `mail.smtp.url` | no, secret | The mail server with its login: `smtps://name:password@mail.example.com`. In the password, `#`, `/` and `@` are written `%23`, `%2F` and `%40`. Without `mail` nobody gets an email, and the inbox shows everything all the same |
 | `mail.smtp.from` | with a server | The sender: `agents@example.com` or `Agents <agents@example.com>` |
@@ -143,7 +146,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `models` | no | The connections to models, and which model each area has for `main`, `reserve` and `judge` ([models.md](models.md#settings)). Without it, steps that ask an agent fail |
 | `secrets` | no | The company's key services, where secrets of connections can lie: `vault`, `aws` and `azure` ([secrets.md](secrets.md#how-the-runtime-gets-into-a-key-service)) |
 | `studio.address` | no | Nexgile Studio, which this Runtime can be [connected with](connect-studio.md). Without it the program calls no Studio, and packages are installed as files |
-| `studio.orders` | no | What Studio may ask for: `releases` (hear which releases there are), `try` ([run a draft once](try-a-draft.md)), `tests` ([run the tests of a draft](connect-studio.md#the-tests-of-a-draft)), `tables` ([look at the tables of a database for tests](connect-studio.md#the-tables-of-a-database)) and `rules` ([hold the rules and budgets of units](units.md#in-a-runtime)). `[releases]` without it, `[]` for nothing. Drafts run only in areas with `forTests` |
+| `studio.orders` | no | What Studio may ask for: `releases` (hear which releases there are), `try` ([run a draft once](try-a-draft.md)), `tests` ([run the tests of a draft](connect-studio.md#the-tests-of-a-draft)), `tables` ([look at the tables of a database for tests](connect-studio.md#the-tables-of-a-database)), `fields` ([say which fields the company has in its systems](connect-studio.md#the-fields-of-the-company)) and `rules` ([hold the rules and budgets of units](units.md#in-a-runtime)). `[releases]` without it, `[]` for nothing. Drafts run only in areas with `forTests` |
 | `studio.contentRules` | no | `true` or `false`: whether new versions of [the rules of the whole organization](content-rules.md) come in from Studio by themselves. Without it, an administrator of every area decides it on a page |
 | `studio.testDatabase` | with `tests` in `studio.orders` | A PostgreSQL server with the two logins as in `database`, for the [tests of a draft](connect-studio.md#the-tests-of-a-draft): `url` for the program, `ownerUrl` for a login that may make databases there. It is not the database of this Runtime |
 | `boxes` | no | The service that runs code in [sealed boxes](sealed-box.md#install-it): its `address` and the `key` (secret) that both have. `requireTls: false` lets the address begin with `http://`, only for a machine in the same closed network. Without it, code is refused everywhere |
@@ -165,7 +168,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `….secret` | when it signs in, secret | Where the key, the token or the password lies: a file, a variable, a key service, or `stored` in the Runtime ([secrets.md](secrets.md#where-a-secret-can-lie)). A changed secret works without a restart |
 | `….test` | no | For the tests of a package alone: `true` for a system that is there for tests, or where one is made for each test ([tests.md](tests.md#business-systems-for-tests)). Without it no test calls this connection. Not for a `worker` |
 | `….secrets` | only for a `worker`, secret | Where the secrets of its functions lie. `….settings.functions` says which function gets which ([workers.md](workers.md#secrets-for-a-function)) |
-| `areas.<id>.connectionHosts` | no | Hosts inside your network to which a [connection that a page saves](connections.md#what-a-page-may-not-do) may lead, such as `[erp.internal.example.com]`, at most 200. Without it, a page leads only outside. For the connections of this file it says nothing |
+| `areas.<id>.connectionHosts` | no | Hosts inside your network to which a [connection that a page saves](connections.md#what-a-page-may-not-do) may lead, such as `[erp.internal.example.com]`, at most 200. Without it, a page leads only outside. It is also the list of hosts at which a page may let the Runtime sign in to a database [as its own machine](databases.md#connect-a-database-on-a-page), such as `bigquery.googleapis.com`. For the connections of this file it says nothing |
 | `areas.<id>.mcpServers` | no | Which [MCP servers](mcp.md#a-connection-that-a-page-saves) an administrator may add on a page (with the switches `mcp` and `settings`): `offered` names some of [the list](mcp.md#well-known-servers), such as `[github, linear]`; `others: false` allows no address that is not on it; `hosts` names hosts inside your network that a page may lead to. Without it: the whole list, any address on the internet, and nothing inside |
 | `areas.<id>.events.<start>` | no | With which secret another system signs the events that [start a workflow](starts.md#with-a-signature). `<start>` is the package, the workflow and the id of the start, such as `refunds.refund.order-returned` |
 | `areas.<id>.hashKeys.<name>` | no, secret | Where a key lies with which steps [sign a text for a partner](reshape-data.md#sign-a-text-for-a-partner): a file, a variable or a key service, as for every [secret](secrets.md#where-a-secret-can-lie), but not `stored`. At least 24 bytes. `<name>` is what packages call it: small letters, digits and `-`, at most 64, and at most 100 keys. A changed key works without a restart |
@@ -174,12 +177,14 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.pageOwners` | no | The roles that may say which documents agents may decide with, such as `[support-lead]` ([knowledge.md](knowledge.md#who-approves-a-page)). Without it, nobody may |
 | `areas.<id>.testsFromCases` | no | `false`: no [test of a real case](case-tests.md) of this area goes to Studio, and no page can allow it. Without it, two people of the area can agree to one |
 | `areas.<id>.confirmWithinDays` | no | For so many days an entry of the business map stays in use while its owner is asked whether it is still right: 1 to 365, 14 without it ([map-watch.md](map-watch.md#what-a-change-means)) |
+| `areas.<id>.work` | no | The name, the colour and the sign of the company on the [pages for employees](work.md#name-colour-and-sign), a text about the data, and whom to ask. A page of the Console can change it too |
 | `areas.<id>.locked` | no | Settings of the area that no page of the Console changes, such as `[content, models.main]` ([area-settings.md](area-settings.md)) |
 | `areas.<id>.twoPeople` | no | Settings for which a change in the Console always needs a second administrator, with the same names |
 | `areas.<id>.doorRequestsPerMinute` | no | So many requests may one access key of an [agent of another kit](open-door.md#too-many-requests) send through the open door in a minute: 1 to 100000, 300 without it. Each process of the Runtime counts for itself |
 | `areas.<id>.forTests` | no | `true`: an area for trying things out. It also takes a release without a test report, and [drafts from Studio](try-a-draft.md) when `studio.orders` has them. Agents there use its connections [without an identity](identities.md#where-nothing-is-real). Give it no connection to a system with real work |
 | `areas.<id>.connections.<name>.test` | no | `true`: the system behind it is there for tests. Only then does a [draft that somebody tries](try-a-draft.md) reach it, and only in an area with `forTests` |
 | `areas.<id>.features` | no | The [new parts](#new-parts-of-an-area) that are on in this area, such as `[files, sealed_box]`. What is not named is off |
+| `areas.<id>.memory.people` | no | Which fields of an input name somebody who signs in here, such as `employeeEmail: email`, so that they find [what agents remember about them](memory.md#what-is-kept-about-me). It counts when `memory` is among the features |
 | `areas.<id>.files` | no | Which program looks for viruses in [files that come in](files.md#look-for-viruses), and how long one stays that no run begins with (24 hours). It counts when `files` is among the features |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
@@ -216,26 +221,30 @@ Then its pages come into the Console of this area and its routes answer. In ever
 
 | Name | What it is |
 | --- | --- |
-| `a2a` | Agents ask [agents of other platforms](other-agents.md): suppliers, customers, other departments |
+| `a2a` | Agents ask [agents of other platforms](other-agents.md): suppliers, customers, other departments. And [theirs can ask yours](asked-by-others.md), as soon as an administrator switches one on |
+| `alerts` | [Alerts](alerts.md): somebody is told by email, in Teams or Slack, or with a signed call when agents fail, cost too much, get worse or wait |
 | `budgets` | [Budgets for a day, a week and a month](budgets.md): what an area, a package, an agent, a person or an access key may use, and what waits or is refused at its end |
 | `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
-| `chat` | [Conversations with agents](conversations.md) |
+| `chat` | [Conversations with agents](conversations.md), and the [pages for employees](work.md) at `/work` |
 | `connections` | Connections to more business systems, set up in the Console: [more databases](databases.md), [more ways to sign in](sign-ins.md), and [XML, SOAP, tables and texts](xml.md) |
 | `files` | [Runs that begin with a file](files.md), and files that agents write |
 | `flows` | Emails in the words of the package, and [people outside the company who answer](outside-answers.md). [Repeating a run](repeat.md) from one of its steps. Schedules and addresses for events on a page |
 | `hosted` | A Runtime of ours for trials |
 | `knowledge` | [Search by meaning](search.md) in the documents of a package. [Knowledge bases](knowledge-bases.md) of the area that many agents share, which departments change without a release |
 | `mcp` | More of [MCP servers](mcp.md): the program signs in by itself, by its own document, and a server can ask a person back. With `settings`, administrators add one without the file |
-| `memory` | [What a workflow keeps from one run for the next one](kept-values.md): releases with `kept` can be used |
+| `memory` | [What a workflow keeps from one run for the next one](kept-values.md): releases with `kept` can be used. [How the memory of agents grows](memory.md#how-it-grows-and-what-nobody-uses), what nobody uses, [what is kept about whoever signs in](memory.md#what-is-kept-about-me), and what has to stay for a legal case |
 | `models` | [An ordered list of models](models.md#models-in-their-order) for each role, a test of each before it may step in, and temperature and top-p for a role and for an agent |
 | `organization_rules` | The page of [the rules of the whole organization](content-rules.md): which version holds, and how one comes in. The rules themselves hold in every area, also without it |
 | `outside_index` | An index for the search outside of this Runtime |
 | `programs` | [Other programs follow runs, and are called](programs.md) when one waits for a person or is over |
 | `quality` | [Scores for real work](quality.md): a sample of the runs that are over is judged each day, people say what they think of a run, and somebody is warned when the work becomes worse |
+| `questions` | [Agents answer questions](questions.md) out of tables of a database, in plain language: releases whose reads ask with `question` can be used |
 | `runs` | Finding runs by everything in them, a run [on the picture of its workflow](console.md#a-run-on-its-picture), and two runs beside each other. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |
 | `sealed_box` | [Code in a sealed box](sealed-box.md) |
 | `settings` | [Settings of the area that administrators change in the Console](area-settings.md), with every change in a list and a way back |
 | `signs` | [Agents are asked whether they answer](connect-studio.md#whether-an-agent-answers), with the question that their package has for it |
+| `tours` | [Short tours of the Console](tours.md): a card shows one step after the other, once for each person, and again under **Help** |
+| `usage` | [Reports of what agents cost](usage.md) by the month, for a person, a program or a cost centre, as a page, a file and a route for finance. They stay when the runs are deleted |
 
 A name turns a part on when it is there. The names of parts that are still being built change nothing. The page **Overview** of the area shows in the Console what is on. How a new part is built behind its switch: [new parts](new-parts.md#the-switches-of-an-area).
 
@@ -391,6 +400,8 @@ Many proxies have limits that are too low until somebody raises them:
 A program calls the API with `Authorization: Bearer nxr_…`. An administrator makes the key [in the Console](console.md#people-and-keys) or with `POST /api/v1/areas/<area>/access-keys`, and it is shown once: the database keeps its hash. A key has one role in one area and ends after a year at the latest. It cannot have the role `approver`, because a person decides, and it cannot make keys or give roles. Whoever made a key counts as the one who started what the key starts.
 
 The key of an agent of another kit (`"role": "agent"`) names the agent with `"agent": { "package", "agent", "workflow" }` and begins with `nxd_`. It opens `POST /api/v1/door/mcp` and no other route, and no other key opens that route. The [open door](open-door.md) says what the agent gets there.
+
+A key of the role `costs` begins with `nxc_`. It reads [what agents cost](usage.md#for-finance-programs), by person too, and nothing else.
 
 `GET /api/v1/areas/<area>/access-keys/choices` says what a new key can be for: the connections for action workers with the functions that the active packages call and the settings name, and the agents of the active packages with their workflows. `DELETE …/access-keys/<key>` ends a key at once.
 

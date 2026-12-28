@@ -3,12 +3,12 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { AnswerSource, KeptAct } from '../agent-step/index.ts'
 import type { BudgetDesk, BudgetStopTold } from '../budgets/index.ts'
 import type { HarmDesk } from '../content-checks/index.ts'
-import type { Clock, ContentChecks, ContentKind, Decimal, ToolRef } from '../contracts/index.ts'
+import type { Clock, ContentChecks, ContentKind, Decimal, SeenThrough } from '../contracts/index.ts'
 import type { CancelRequest, RunStart } from '../interpreter/index.ts'
 import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
 import type { MayAnswer, Seen } from '../people/index.ts'
 import type { MayNot } from '../people/who.ts'
-import type { ApprovalRowState, AreaActor, ConversationRow, QuestionRowState, Store } from '../store/index.ts'
+import type { ApprovalRowState, AreaActor, AreaTx, ConversationRow, QuestionRowState, Store } from '../store/index.ts'
 import type { HeadersOfStart } from '../triggers/passed-on.ts'
 import type { FilesOfPeople } from './handed.ts'
 import type { ToolPart } from './steps.ts'
@@ -93,6 +93,10 @@ export interface TalkRequest {
    * and it hears nothing of answers that only this person may read.
    */
   seenBy?: 'asker' | 'everyone'
+  /** The chat program over which it came, such as `slack`. Then nobody takes this person to be before the cards of the Console. */
+  channel?: string
+  /** What goes with a new message in the same transaction. What it throws, the sender gets, and nothing of the message is written. */
+  alsoWrite?(tx: AreaTx, taken: Omit<MessageTaken, 'kind' | 'isNew'>): Promise<void>
 }
 export interface BeginRequest extends TalkRequest {
   package: string
@@ -117,6 +121,10 @@ export interface TalkAgentView {
   agent: string
   title: string
   description: string | null
+  /** Questions with which people can begin, as its file has them. */
+  examples: readonly string[]
+  /** How long a conversation with it is kept after its last message. Null: its release cannot be read. */
+  keepMs: number | null
 }
 
 export interface ConversationView {
@@ -148,7 +156,7 @@ export interface ConversationView {
 
 export type MessagePart =
   | { kind: 'text'; text: string }
-  /** What the person has sent with the message. */
+  /** What the person has sent with the message, or what the agent has made for its answer. */
   | ({ kind: 'file' } & SaidFile)
   /** What the agent has read beside it: what others had written before in the same thread of a chat program. */
   | { kind: 'before'; messages: SaidBefore[] }
@@ -305,7 +313,7 @@ export interface MessagesView {
 export interface UsedInTalk {
   id: string
   runId: string
-  tool: ToolRef
+  tool: SeenThrough
   /** The text as the person of the conversation reads it: a sign stands for a value that the area hides. */
   read(text: string): Promise<string>
 }

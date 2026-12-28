@@ -10,6 +10,7 @@ import type { Eyes } from '../observations/index.ts'
 import type { ReleaseIndex } from '../search/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
+import type { SaidAmounts } from './said-amounts.ts'
 
 export interface RunFacts {
   workflowId: string
@@ -37,6 +38,8 @@ export interface PersonFacts {
   /** Has an account and at least one role in the area now. */
   isHere: boolean
   roles: string[]
+  /** Only when the sign-in service says that it is verified. */
+  email: string | null
 }
 
 /** An entry of the business map, as `<kind>/<id>`, with the digest of what was approved when the release has it. */
@@ -80,6 +83,8 @@ export interface DocumentRead {
 export interface DocumentReads {
   reads: readonly DocumentRead[]
   eyes: Eyes
+  /** It also rests on what a program of an agent has given (SBX-3). */
+  isCalculated: boolean
 }
 
 export interface PackageSource extends ActivePackages {
@@ -146,6 +151,22 @@ export interface TaskWaits {
   wait(areaId: string, waitsFor: string, by: { runId: string; requestKey: string; attemptId?: string }): Promise<string | null>
 }
 
+/** The runs that wait for a connection that somebody has to repair: `ConnectionRepairs` of `connectors/area`. */
+export interface Repairs {
+  /**
+   * The number whose `workerSignal` the run gets when the connection is repaired; the same for the same request until then. `code`: what a call has
+   * just said; without it, nothing is asked of the system. `isMissing`: the settings have none of this kind with this name. Null: nothing speaks against a call now.
+   */
+  wait(areaId: string, wanted: { connection: string; kind: string; isMissing: boolean; code?: string }, by: { runId: string; requestKey: string }): Promise<string | null>
+  /**
+   * A system has just refused the sign-in of a call. `refused`: the connection itself is refused, and the operators know it already. `taken`: a test has
+   * just shown that the system takes it. Null: nobody can say it.
+   */
+  stands(areaId: string, connection: string): Promise<'refused' | 'taken' | null>
+  /** Whether it is known already, for whoever can come again later. Nothing is asked. */
+  isRefusedNow(areaId: string, connection: string): boolean
+}
+
 /** Keeps the files that come with the answer of a system as files of the run: `StoredCameAlong` of `../files`. */
 export interface CameAlongFiles {
   /**
@@ -161,8 +182,8 @@ export interface FilesToSend {
   of(scope: ActionRequest['scope'], ids: readonly string[]): Promise<ReadonlyMap<string, SentFile>>
   /** What stands in it, for the checks of the content. Null: nobody can read it. */
   textsOf(scope: ActionRequest['scope'], id: string, signal?: AbortSignal): Promise<string[] | null>
-  /** A rule of the area holds something back from systems, so a file that nobody can read leaves only when a person says so. */
-  mustBeRead(areaId: string): boolean
+  /** A rule of the area or of the package holds something back from systems, so a file that nobody can read leaves only when a person says so. */
+  mustBeRead(scope: ActionRequest['scope']): Promise<boolean>
 }
 
 /** The operators, after a restore from a backup: `Recoveries` of `../recovery`. */
@@ -225,6 +246,8 @@ export interface GatewayParts {
   asksBack?: AsksBack
   /** Without it, no run waits for an agent of another platform: what is not done within one call has failed. */
   tasks?: TaskWaits
+  /** Without it, no run waits for a connection to be repaired: a step whose sign-in is refused has failed. */
+  repairs?: Repairs
   /** Without it, a file in an answer is left out, and a note says so. */
   cameAlong?: CameAlongFiles
   /** Without it, no file leaves. */
@@ -237,6 +260,8 @@ export interface GatewayParts {
   operators?: Operators
   /** Every run is a test, and somebody waits for its result: a connection that the settings lack is a failure at once. */
   isTest?: boolean
+  /** Without it, each action with money that rests on a program of an agent waits for a person. */
+  saidAmounts?: Pick<SaidAmounts, 'unsaid'>
   clock: Clock
   log: GatewayLog
 }

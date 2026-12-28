@@ -127,11 +127,11 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Knowledge: files, document systems, sources, feedback, designs in Figma, old specs',
     pages: [
       'specs/knowledge', 'specs/private-area', 'specs/knowledge-sources', 'specs/sources', 'specs/share-a-source', 'specs/old-specs', 'specs/missing-topics', 'specs/past-versions',
-      'specs/figma-frames', 'specs/clickable-designs', 'specs/one-page-summary', 'specs/feedback', 'specs/feedback-button', 'specs/connect-confluence', 'specs/connect-figma', 'specs/connect-google-drive', 'specs/connect-notion',
-      'specs/connect-relay', 'specs/connect-sharepoint', 'specs/connect-slack', 'specs/connect-teams', 'specs/connect-mcp', 'specs/other-systems',
+      'specs/figma-frames', 'specs/clickable-designs', 'specs/one-page-summary', 'specs/feedback', 'specs/feedback-button', 'specs/connect-confluence', 'specs/connect-figma', 'specs/connect-google-drive', 'specs/connect-google-meet', 'specs/connect-notion',
+      'specs/connect-relay', 'specs/connect-sharepoint', 'specs/connect-slack', 'specs/connect-teams', 'specs/connect-teams-meetings', 'specs/connect-zoom', 'specs/meetings-arrive', 'specs/connect-mcp', 'specs/other-systems',
     ],
     routes: [
-      'specs.knowledge', 'specs.knowledgeConnections', 'specs.knowledgeMail', 'specs.knowledgeShared', 'specs.meetings', 'specs.sources', 'specs.sourceQuestions', 'specs.figma', 'specs.drawings', 'specs.summaries', 'specs.systems', 'specs.feedback',
+      'specs.knowledge', 'specs.knowledgeConnections', 'specs.knowledgeMail', 'specs.knowledgeShared', 'specs.meetings', 'specs.arrivals', 'specs.sources', 'specs.sourceQuestions', 'specs.figma', 'specs.drawings', 'specs.summaries', 'specs.systems', 'specs.feedback',
       'specs.feedbackLinks', 'specs.feedbackSenders', 'specs.feedbackAlarms', 'specs.feedbackMail', 'specs.themes', 'specs.themeQuotes', 'specs.themeProposals', 'specs.themeCases', 'specs.themeVerdicts', 'specs.themeAnswers', 'specs.oldSpecs', 'specs.pastVersions', 'specs.topics', 'specs.ownTopics',
     ],
     channels: [],
@@ -154,11 +154,11 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'old-code',
     title: 'Reading existing code: reverse engineering, features, rules and their evidence',
     pages: [
-      'specs/reverse-engineering', 'specs/recovery-runs', 'specs/business-or-technical', 'specs/old-systems', 'specs/rule-verdicts', 'specs/features', 'specs/rule-evidence', 'specs/rule-checks', 'specs/feature-rechecks', 'specs/hold-behavior',
+      'specs/reverse-engineering', 'specs/recovery-runs', 'specs/business-or-technical', 'specs/old-systems', 'specs/publish-old-system', 'specs/rule-verdicts', 'specs/features', 'specs/rule-evidence', 'specs/rule-checks', 'specs/feature-rechecks', 'specs/hold-behavior',
       'specs/oddities', 'specs/feature-flags', 'specs/config-tables', 'specs/measurements', 'specs/quality-targets', 'specs/open-points', 'specs/phase-4-acceptance',
     ],
     routes: [
-      'specs.recovery', 'specs.codeSorts', 'specs.oldSystem', 'specs.ruleVerdicts', 'specs.ruleSamples', 'specs.wordChanges', 'specs.features', 'specs.featureDesigns', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
+      'specs.recovery', 'specs.codeSorts', 'specs.oldSystem', 'specs.ruleVerdicts', 'specs.ruleSamples', 'specs.wordChanges', 'specs.oldSystemFiles', 'specs.features', 'specs.featureDesigns', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
       'specs.measurements', 'specs.results', 'specs.quality', 'specs.openPoints',
     ],
     channels: [],

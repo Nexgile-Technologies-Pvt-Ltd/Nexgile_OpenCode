@@ -1,0 +1,56 @@
+/** One set of rules on top of another one: of each kind the stricter holds, and nothing gets looser. For a ready beginning (SAF-2) or a ready set for a law (SAF-8) that somebody puts into the draft of an organisation. */
+import type { OrganizationRules } from './rules.ts'
+import {
+  CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, HARM_RULES, type HarmLevel, harmLevels, type HarmRule, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS,
+} from './words.ts'
+
+type Content = NonNullable<OrganizationRules['content']>
+type Harm = NonNullable<Content['harm']>
+
+/** The later of the two in an order from mild to strict. */
+const stricter = <T extends string>(order: readonly T[], a: T | undefined, b: T | undefined): T | undefined => (a === undefined ? b : b === undefined ? a : order.indexOf(b) > order.indexOf(a) ? b : a)
+const said = <T extends object>(of: T): T | undefined => (Object.values(of).some((value) => value !== undefined) ? (Object.fromEntries(Object.entries(of).filter(([, value]) => value !== undefined)) as T) : undefined)
+const each = <K extends string, V>(names: readonly K[], value: (name: K) => V): Partial<Record<K, V & {}>> | undefined =>
+  said(Object.fromEntries(names.map((name) => [name, value(name)])) as Partial<Record<K, V & {}>>)
+const byName = <T extends { name: string }>(a: readonly T[] = [], b: readonly T[] = []): T[] | undefined => {
+  const names = new Set(a.map(({ name }) => name.trim()))
+  const all = [...a, ...b.filter(({ name }) => !names.has(name.trim()))]
+  return all.length === 0 ? undefined : all
+}
+
+/** All levels alike is one word, as somebody would write it. */
+function harmOf(a: NonNullable<NonNullable<Harm['places']>[ContentPlace]>[ContentHarm], b: typeof a): HarmRule | Partial<Record<HarmLevel, HarmRule>> | undefined {
+  if (a === undefined || b === undefined) return a ?? b
+  const [one, two] = [harmLevels(a), harmLevels(b)]
+  const levels = HARM_LEVELS.map((level) => stricter(HARM_RULES, one[level], two[level])!)
+  if (levels.every((rule) => rule === levels[0])) return levels[0]
+  return Object.fromEntries(HARM_LEVELS.map((level, i) => [level, levels[i]!] as const).filter(([, rule], i) => rule !== (i === 0 ? 'let_through' : levels[i - 1])))
+}
+
+function joinHarm(a: Content['harm'], b: Content['harm']): Content['harm'] {
+  // null: nobody looks, and that is no rule that could be stricter
+  if (!a || !b) return b ?? a
+  const away = stricter(['go_on', 'wait'] as const, a.away, b.away)
+  return said({
+    places: each(CONTENT_PLACES, (place) => each(CONTENT_HARMS, (harm) => harmOf(a.places?.[place]?.[harm], b.places?.[place]?.[harm]))),
+    away, says: said({ ...b.says, ...a.says }), tell: a.tell || b.tell ? [...new Set([...(a.tell ?? []), ...(b.tell ?? [])])] : undefined,
+  }) as Harm | undefined ?? {}
+}
+
+/**
+ * `more` adds to `rules`. A rule or a subject whose name is there already stays as it is: somebody may have changed it on purpose. What would let more
+ * through (`readable`, `shownToPeople`) and what belongs to one company alone (`checks`, `models`) is not taken from `more`.
+ */
+export function addRules(rules: OrganizationRules, more: OrganizationRules): OrganizationRules {
+  const [a, b]: [Content, Content] = [rules.content ?? {}, more.content ?? {}]
+  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, harm: ______, ...others } = a
+  const content = said({
+    places: each(CONTENT_PLACES, (place) => each(CONTENT_SHAPES, (kind) => stricter(CONTENT_RULES, a.places?.[place]?.[kind], b.places?.[place]?.[kind]))),
+    marks: each(ORDER_MARKS, (mark) => stricter(MARK_RULES, a.marks?.[mark], b.marks?.[mark])),
+    own: byName(a.own, b.own), topics: byName(a.topics, b.topics),
+    ...others,
+    outsideCheckFails: stricter(OUTSIDE_FAILS, a.outsideCheckFails, b.outsideCheckFails),
+    harm: joinHarm(a.harm, b.harm),
+  }) as Content | undefined
+  return { ...(content && { content }), ...(rules.checks && { checks: rules.checks }), ...(rules.models && { models: rules.models }) }
+}

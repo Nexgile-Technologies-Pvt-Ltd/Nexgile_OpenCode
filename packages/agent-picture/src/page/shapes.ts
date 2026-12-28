@@ -1,5 +1,5 @@
 /** The outline and the icon of each kind of step. Together with the word on the card they tell the kinds apart without a colour. */
-import { AppWindow, Bookmark, Bot, CircleHelp, CirclePlay, Clock, CodeXml, Columns3, Database, Flag, Gauge, GitFork, ListOrdered, Repeat2, Scale, SquareFunction, Table2, UserRound, Workflow, type LucideIcon } from 'lucide-react'
+import { AppWindow, ArrowDownWideNarrow, Bookmark, Bot, CircleHelp, CirclePlay, Clock, CodeXml, Columns3, Database, FilePenLine, Flag, Gauge, GitFork, ListOrdered, Repeat2, Scale, SquareFunction, Table2, Tags, Target, UserRound, Workflow, type LucideIcon } from 'lucide-react'
 import type { StepKind } from '@nexgile/agent-spec/schema'
 import type { FactName } from '../size.ts'
 
@@ -8,7 +8,7 @@ export const START_ICON = CirclePlay
 export const FACT_ICONS: Partial<Record<FactName, LucideIcon>> = { limit: Gauge, approval: UserRound }
 export const KIND_ICONS: Readonly<Record<StepKind, LucideIcon>> = {
   agent: Bot, read: Database, rule: Scale, action: AppWindow, ask: UserRound, choose: GitFork, parallel: Columns3, each: ListOrdered, repeat: Repeat2,
-  wait: Clock, data: Table2, script: CodeXml, code: SquareFunction, remember: Bookmark, workflow: Workflow, end: Flag,
+  classify: Tags, rank: ArrowDownWideNarrow, improve: Target, wait: Clock, data: Table2, script: CodeXml, code: SquareFunction, remember: Bookmark, 'write-file': FilePenLine, workflow: Workflow, end: Flag,
 }
 export const iconOf = (known: StepKind | null): LucideIcon => (known ? KIND_ICONS[known] : CircleHelp)
 
@@ -23,6 +23,12 @@ export function shapeOf(known: StepKind | null, width: number, height: number): 
   switch (known) {
     // Soft, because what it says is never quite the same
     case 'agent': return { outline: rounded(width, height, 22) }
+    // Soft like an agent, because a model decides, with a notch for each class at its right side
+    case 'classify': return { outline: rounded(width, height, 22), more: `M${width - 10} ${height / 2 - 14}H${width - 4}M${width - 10} ${height / 2}H${width - 2}M${width - 10} ${height / 2 + 14}H${width - 4}` }
+    // Soft, with bars that grow shorter: the first one is the best
+    case 'rank': return { outline: rounded(width, height, 22), more: `M${width - 20} ${height / 2 - 12}H${width - 5}M${width - 20} ${height / 2}H${width - 9}M${width - 20} ${height / 2 + 12}H${width - 13}` }
+    // Several answers behind each other
+    case 'improve': return { outline: rounded(width - 5, height - 5, 20, 0, 5), behind: rounded(width - 5, height - 5, 20, 5, 0) }
     case 'read': return { outline: corners([10, 0], [width, 0], [width - 10, height], [0, height]) }
     case 'rule': return { outline: corners([12, 0], [width - 12, 0], [width, height / 2], [width - 12, height], [12, height], [0, height / 2]) }
     case 'action': return { outline: rounded(width, height, 4), more: `M6 0V${height}` }
@@ -40,6 +46,8 @@ export function shapeOf(known: StepKind | null, width: number, height: number): 
     case 'code': return { outline: rounded(width, height, 4), more: `M6 0V${height}M${width - 6} 0V${height}` }
     // A card with a folded corner: what somebody has marked for the next time
     case 'remember': return { outline: corners([0, 0], [width - 14, 0], [width, 14], [width, height], [0, height]), more: `M${width - 14} 0V14H${width}` }
+    // A sheet of paper with its lower corner turned up
+    case 'write-file': return { outline: corners([0, 0], [width, 0], [width, height - 14], [width - 14, height], [0, height]), more: `M${width - 14} ${height}V${height - 14}H${width}` }
     case 'workflow': return { outline: rounded(width - 5, height - 5, 6, 0, 5), behind: rounded(width - 5, height - 5, 6, 5, 0), more: `M6 5V${height}` }
     case 'end': return { outline: rounded(width, height, 28), more: rounded(width - 8, height - 8, 24, 4, 4) }
     case null: return { outline: rounded(width, height, 8) }

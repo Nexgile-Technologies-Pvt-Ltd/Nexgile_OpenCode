@@ -4,7 +4,7 @@
  */
 import { isUndoKey, type ApprovalRequest, type Json, type JsonObject } from '@nexgile/agent-runtime/contracts'
 import { limitsLeft, type LimitLeft } from '@nexgile/agent-runtime/ledger'
-import { stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
+import { filesShown, stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
 import {
   getApproval, getPersonInArea, getRunFacts, listApprovalsOfRequest, listDecisions, listQuestionsAbout, listRuns, namesOfIds,
   type ApprovalRow, type DecisionRow, type Kept, type PersonInArea, type QuestionRow,
@@ -40,6 +40,8 @@ const Decision = z.object({
   /** The role with which they decided. */
   role: z.string().nullable(),
   at: Time,
+  /** The chat program in which they said it, `teams`. Null: in the Console. */
+  channel: z.string().nullable(),
   /** What the person had before them, word for word. */
   saw: z.string(),
 })
@@ -64,7 +66,7 @@ export const ApprovalView = z.object({
   inputFields: Fields,
   /** The data on which it rests. */
   seen: z.array(Seen.extend({ questionFields: Fields, fields: Fields })),
-  /** The files with which the run began. Whoever reads the values here can open them (`files.content`). */
+  /** The files with which the run began and those that were written in it: the last version of each, and the one that the action gets. Whoever reads the values here can open them (`files.content`). */
   files: z.array(FileBehind),
   /** It rests on so many more answers. The record of the run has all of them. */
   seenLeftOut: z.int(),
@@ -74,6 +76,8 @@ export const ApprovalView = z.object({
   checks: z.array(z.object({ name: z.string(), reason: z.string().nullable(), isAway: z.boolean() })),
   /** It rests on documents, and nobody has held what is done to what approved ones say. */
   hasOpenDocuments: z.boolean(),
+  /** A program of the agent has worked out the amount, and no system, no rule, no file and no person has said it. */
+  isCalculated: z.boolean(),
   /** The same was done before, and this person has taken it back. A yes does it once more. */
   takenBack: z.object({ person: z.string().nullable(), at: Time }).nullable(),
   because: z.string().nullable(),
@@ -156,14 +160,14 @@ async function find(runtime: Runtime, area: string, personId: string, id: string
     const questions = await listQuestionsAbout(tx, id)
     const ids = [...(row.handedOverBy === null ? [] : [row.handedOverBy]), ...questions.flatMap(({ toPeople }) => toPeople ?? [])]
     return {
-      row, person, all, decisionsOf, decisions: decisionsOf.get(id) ?? [], questions, files: await filesBehind(tx, row.runId), run: await runOf(tx, run, person), release: facts.release.digest, valuesDeleted: facts.valuesDeleted,
+      row, person, all, decisionsOf, decisions: decisionsOf.get(id) ?? [], questions, files: await filesBehind(tx, runtime.files, row.runId), run: await runOf(tx, run, person), release: facts.release.digest, valuesDeleted: facts.valuesDeleted,
       names: (await namesOfIds(tx, { people: [...new Set(ids)] })).people,
     }
   }, 'inbox.approval')
 }
 
-/** Null: there is no such approval, or it is not this person's business. */
-export async function approvalView(runtime: Runtime, area: string, personId: string, id: string): Promise<ApprovalView | null> {
+/** Null: there is no such approval, or it is not this person's business. `keepsSigns`: it leaves the page of the inbox, so what stands there for people alone does not go with it. */
+export async function approvalView(runtime: Runtime, area: string, personId: string, id: string, { keepsSigns = false }: { keepsSigns?: boolean } = {}): Promise<ApprovalView | null> {
   const found = await find(runtime, area, personId, id)
   if (!found) return null
   const { row, person, run, names } = found
@@ -188,16 +192,16 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   const { changes, hasMore: hasMoreChanges } = request && before ? changesOf(before, (await dataBehind(runtime, area, row.runId, before.observationIds, person)).seen, request, seen) : { changes: [], hasMore: false }
 
   const decisionsOf = (rows: readonly DecisionRow[]): z.input<typeof Decision>[] =>
-    rows.flatMap(({ person: by, personName, answer, reason, wanted, role, at, saw }) =>
+    rows.flatMap(({ person: by, personName, answer, reason, wanted, role, at, channel, saw }) =>
       answer === 'yes' || answer === 'no'
-        ? [{ person: nameOfOutside(outside, by) ?? personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, saw: shows ? saw : '' }]
+        ? [{ person: nameOfOutside(outside, by) ?? personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, channel, saw: shows ? saw : '' }]
         : [])
 
   const view: Omit<ApprovalView, 'trueValues'> = {
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOf(action?.input), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
-    files: shows ? found.files : [],
-    askedBy: row.rule, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), hasOpenDocuments: request?.hasOpenDocuments ?? false, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
+    files: request ? filesShown(found.files, request.input) : [],
+    askedBy: row.rule, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), hasOpenDocuments: request?.hasOpenDocuments ?? false, isCalculated: request?.isCalculated ?? false, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,
@@ -213,7 +217,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     you: rightsOf(row, may, found.decisions.some((d) => d.person === personId && d.answer === 'yes')),
     names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
   }
-  if (!shows || !(may.may || found.decisions.some((d) => d.person === personId))) return { ...view, trueValues: [] }
+  if (!shows || keepsSigns || !(may.may || found.decisions.some((d) => d.person === personId))) return { ...view, trueValues: [] }
   // the names in the package and those of the people who decide here hold no sign
   const { names: ofPackage, run: itsRun, inputFields, limits: left, ...texts } = view
   const { view: shown, trueValues } = await withTrueValues(runtime, { area, caseId: row.caseId }, texts)

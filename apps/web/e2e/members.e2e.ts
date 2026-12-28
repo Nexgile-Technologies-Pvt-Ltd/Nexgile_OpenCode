@@ -11,6 +11,7 @@
 import { randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
+import { allowClipboard, copyElsewhere, pasteElsewhere } from './support/clipboard.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
@@ -311,13 +312,13 @@ test('links instead of emails: one for each address, and the server sends nothin
   await expect(page.locator('[data-invite-address]')).toHaveCount(0)
 })
 
-test('the rows of a sheet are pasted: a department at once, all links copied together, and the plan’s seats say when it is full', async ({ page, org, context, consoleGuard }) => {
+test('the rows of a sheet are pasted: a department at once, all links copied together, and the plan’s seats say when it is full', async ({ page, org, consoleGuard }) => {
   consoleGuard.allow(/status of 402/)
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await allowClipboard(page)
   await page.goto(`${membersPath(org)}#invite`)
   const people = Array.from({ length: 40 }, () => newEmail())
+  await copyElsewhere(page, ['Name\tEmail\tDepartment', ...people.map((email, i) => `Person ${i}\t${email}\tSales`)].join('\r\n'))
   await addresses(page).focus()
-  await page.evaluate(text => navigator.clipboard.writeText(text), ['Name\tEmail\tDepartment', ...people.map((email, i) => `Person ${i}\t${email}\tSales`)].join('\r\n'))
   await page.keyboard.press('ControlOrMeta+V')
   await expect(page.locator('[data-invite-address]')).toHaveCount(40)
   await expect(addresses(page)).toHaveValue('')
@@ -331,7 +332,7 @@ test('the rows of a sheet are pasted: a department at once, all links copied tog
   await expect(page.locator('[data-invite-address]')).toHaveCount(40 - sent)
   await page.locator('[data-invite-copy-all]').getByRole('button', { name: en('web.settings.invite.done.copyAll') }).click()
   await expect(page.locator('[data-invite-copy-all] [role="status"]')).toHaveText(en('cloud.common.copied'))
-  const lines = (await page.evaluate(() => navigator.clipboard.readText())).split(/\r?\n/)
+  const lines = (await pasteElsewhere(page)).split(/\r?\n/)
   expect(lines.map(line => line.split('\t')[0])).toEqual(people.slice(0, sent))
   expect(new Set(lines.map(line => tokenOf(line.split('\t')[1]!))).size).toBe(sent)
   await expectNoSeriousViolations(page)

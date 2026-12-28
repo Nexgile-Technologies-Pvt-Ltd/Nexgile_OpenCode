@@ -103,6 +103,14 @@ describe('a conversation', () => {
     expect(model.requests.at(-1)!.messages).toHaveLength(3)
   })
 
+  test('an agent that a workflow gives an input can be talked with too, and asks for what it needs', async () => {
+    await t.activate((agent) => agent.replace(/^output:$/m, 'input:\n  type: object\n  properties:\n    invoiceId: { type: string, title: The invoice }\n  required: [invoiceId]\noutput:'))
+    const model = t.says(['Which invoice is it?'])
+    const first = await t.begin('Is it paid?')
+    expect(textOf(await t.answer(first))).toBe('Which invoice is it?')
+    expect(heard(model.requests[0]!.messages as never)).toEqual(['user: Is it paid?'])
+  })
+
   test('an answer in a workflow and an answer in a conversation are two things: the package still runs its tests and its workflows', async () => {
     const { digest } = await t.activate()
     const { pkg } = t.w.packages.get(digest)!
@@ -131,15 +139,15 @@ describe('the name of a message', () => {
 
   test('with other words it is refused, and the same key of another person or in another conversation is another message', async () => {
     await t.activate()
-    const first = await t.begin('One', { key: 'k-3' })
-    expect(reasonOf(await start('Two', { key: 'k-3' }))).toBe('other_message')
-    expect(reasonOf(await tell(first.conversation, 'Two', { key: 'k-3' }))).toBe('other_message')
-    const other = await t.begin('Two', { key: 'k-3', person: TOM })
+    const first = await t.begin('One', { key: 'the-key-of-this-message' })
+    expect(reasonOf(await start('Two', { key: 'the-key-of-this-message' }))).toBe('other_message')
+    expect(reasonOf(await tell(first.conversation, 'Two', { key: 'the-key-of-this-message' }))).toBe('other_message')
+    const other = await t.begin('Two', { key: 'the-key-of-this-message', person: TOM })
     expect(other.conversation).not.toBe(first.conversation)
     const second = await t.begin('Something else')
-    expect(await t.send(second.conversation, 'Two', { key: 'k-3' })).toMatchObject({ isNew: true, turn: 2 })
+    expect(await t.send(second.conversation, 'Two', { key: 'the-key-of-this-message' })).toMatchObject({ isNew: true, turn: 2 })
     // the key does not stand in the database, and nobody can try short messages against what does
-    expect(await placesWith(t, 'k-3')).toEqual([])
+    expect(await placesWith(t, 'the-key-of-this-message')).toEqual([])
     const [row] = (await t.w.sql`select body from conversation_turns where run_id = ${first.runId}`) as [{ body: string }]
     expect(row.body).toStartWith('hidden:')
     expect(await placesWith(t, new Bun.CryptoHasher('sha256').update('One').digest('hex'))).toEqual([])

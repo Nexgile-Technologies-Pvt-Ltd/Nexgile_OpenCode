@@ -34,7 +34,7 @@ import { buildMap, levelOf, marksBeside, type PointPlace } from './build.ts'
 import { changeMap } from './change.ts'
 import { FROM_CODE, updateFromCode } from './from-code/propose.ts'
 import { knownOf } from './known.ts'
-import { pointsOf, readMap, type MapOptions } from './read.ts'
+import { pointsOf, readMap, waitingIn, type MapOptions } from './read.ts'
 
 /** Each may read every connected repository and write a suggestion for each part. */
 const FROM_CODE_REQUESTS: readonly RateLimitRule[] = [{ key: 'user', limit: DESIGN_MAP_LIMITS.fromCodePerMinute, windowSeconds: 60 }]
@@ -71,7 +71,8 @@ export function designMapHandlers(deps: AppDeps): Handlers<typeof SPECS_DESIGN_M
                 now: deps.now(),
                 logger: deps.logger,
               })
-              return { level: levelOf(map, query.level, knownOf(map, around)), isBehind: tests && query.show === 'tests' && (await hasFactsBehind(tx, params.projectId)) }
+              const level = levelOf(map, query.level, knownOf(map, around))
+              return { level: level && { ...level, waiting: await waitingIn(tx, level.documents) }, isBehind: tests && query.show === 'tests' && (await hasFactsBehind(tx, params.projectId)) }
             },
             { userId, name: 'specs.designMap.read' },
           )

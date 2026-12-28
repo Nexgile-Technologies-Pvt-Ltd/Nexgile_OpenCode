@@ -5,7 +5,9 @@ import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { AreaSecrets } from '@nexgile/agent-runtime/secrets'
 import { setRunNews, type Store } from '@nexgile/agent-runtime/store'
-import { hasFeature } from './features.ts'
+import { hostsInside } from './alert-problems.ts'
+import { taskCallOf } from './asked/call-backs.ts'
+import { type AreaFeature, hasFeature } from './features.ts'
 import type { KeyCaller } from './http/caller.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -39,13 +41,14 @@ export interface ProgramsBase {
 
 /** A program with a key of this area reads as much: what belongs to one person alone goes to nobody. */
 const readerIn = (area: string): KeyCaller => ({ kind: 'access_key', id: 'webhook', name: 'webhook', area, role: 'operator', worker: null, agent: null, madeBy: 'webhook' })
-/** On the machine of a developer, the programs that are called run on it too. */
-const DEVELOPER_HOSTS = ['localhost', '127.0.0.1', '::1']
 
 export function createPrograms({ settings, store, record, secrets, network, clock, log, runtime }: ProgramsBase): { part: Part; programs: Programs } {
-  const areas = settings.areas.filter(({ id }) => hasFeature(settings, id, 'programs')).map(({ id }) => id)
+  const areasWith = (...features: AreaFeature[]) => settings.areas.filter(({ id }) => features.some((feature) => hasFeature(settings, id, feature))).map(({ id }) => id)
+  const areas = areasWith('programs')
+  // agents of other platforms follow their tasks too
+  const followed = areasWith('programs', 'a2a')
   const { origin, path } = settings.address
-  const sending = { fetch: network.fetch, inside: { insideHosts: [...settings.network.insideHosts, ...(settings.development ? DEVELOPER_HOSTS : [])] } }
+  const sending = { fetch: network.fetch, inside: { insideHosts: hostsInside(settings) } }
   const webhooks = new WebhookDesk({ store, clock, keys: settings.encryptionKeys, secrets, sending, plain: settings.development !== null })
   const calls = new WebhookCalls({
     store, clock, log, areas, desk: webhooks, sending, record, address: `${origin}${path}`,
@@ -53,8 +56,9 @@ export function createPrograms({ settings, store, record, secrets, network, cloc
       const { events: [told] } = await toldOf(runtime(), { area: areaId, runId }, [kept], readerIn(areaId))
       return told?.values === 'shown' && kept.event.type === 'run.finished' ? { output: kept.event.output } : null
     },
+    taskCallOf: async (areaId, of) => await taskCallOf(runtime(), areaId, of),
   })
-  const news = new RunNews({ store, clock, log, areas, onCalls: () => calls.wake() })
+  const news = new RunNews({ store, clock, log, areas: followed, calling: areas, onCalls: () => calls.wake() })
   const [stopped, closing] = [new AbortController(), new AbortController()]
   let work: Promise<unknown> = Promise.resolve()
   return {
@@ -63,8 +67,8 @@ export function createPrograms({ settings, store, record, secrets, network, cloc
     part: {
       name: 'programs',
       start: async () => {
-        await store.asAdministrator((tx) => setRunNews(tx, areas, { series: crypto.randomUUID(), at: clock.now() }), 'programs.set')
-        if (areas.length > 0) work = Promise.all([news.run(stopped.signal), calls.run(stopped.signal)])
+        await store.asAdministrator((tx) => setRunNews(tx, followed, { series: crypto.randomUUID(), at: clock.now() }), 'programs.set')
+        work = Promise.all([...(followed.length > 0 ? [news.run(stopped.signal)] : []), ...(areas.length > 0 ? [calls.run(stopped.signal)] : [])])
       },
       stop: async () => {
         closing.abort()

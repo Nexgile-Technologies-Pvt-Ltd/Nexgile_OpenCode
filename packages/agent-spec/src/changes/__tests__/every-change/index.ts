@@ -12,12 +12,12 @@ export interface OneChange {
 }
 
 export const versionOf = (model: Partial<AgentPackage>): Version => ({
-  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, python: {}, javascript: {}, skills: {}, skillFiles: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {}, ...model },
+  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, python: {}, javascript: {}, skills: {}, templates: {}, skillFiles: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {}, ...model },
   files: new Map(),
   broken: new Set(),
 })
 /** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, a step that reshapes data, steps with code, tables that agents may ask, one whose models have to be in a region, a system of the catalogue, an agent of another platform, and systems that speak XML. */
-export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/letters', 'v1/offer', 'v1/orders', 'v1/bulk-order', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight', 'v1/parcels'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/talks', 'v1/incoming-letters', 'v1/letters', 'v1/offer', 'v1/orders', 'v1/bulk-order', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight', 'v1/parcels'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 /** A skill with every field that one can have. What else its package has, the others have too. */
 const { model: { skills, skillFiles } } = readPackage(example('v1/claims')).package
 models.push({ name: 'v1/claims', model: versionOf({ skills, skillFiles }).model as AgentPackage })
@@ -27,9 +27,11 @@ const LIKE: [RegExp, string[]][] = [
   [/^\d+[smhd]$/, ['7s', '49h']],
   [/^\d+(\.\d+)?$/, ['0.02', '9000.00']],
   [/^\d{4}-\d\d-\d\d$/, ['2026-02-03', '2031-02-03']],
+  [/^\d{4}-\d\d-\d\dT/, ['2027-01-01T10:00:00Z']],
   [/^[A-Z]{3}$/, ['JPY']],
   [/^sha256:/, [`sha256:${'9'.repeat(64)}`]],
   [/^role:/, ['role:somebody-else']],
+  [/\.docx$/, ['another-one.docx']],
   [/^docs:/, ['docs://handbook/all']],
   [/^(action|read|rule|object):/, ['read:another-one', 'action:another-one', 'object:another-one']],
   [/^\d+ .* .* .* /, ['5 7 * * 1']],
@@ -44,7 +46,7 @@ const GROUPS = [
   ['person', 'itself'], ['once', 'never'], ['one', 'first'], ['signature', 'access_key'], ['before_effect', 'any_error'], ['up', 'down'], ['from', 'to', 'both', 'none'], ['done', 'failed', 'waiting'], ['yes', 'no', 'none'],
   ['create', 'update'], ['equals', 'more', 'one_of'], ['in_query', 'row_rules'], ['decimal', 'date', 'email'], ['GET', 'POST', 'PUT', 'DELETE'], ['slow', 'late', 'twice'], ['document', 'code', 'person'], ['key', 'match', 'model'],
   ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents'], ['none', 'connection'],
-  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['1.1', '1.2'], ['python', 'javascript'], ['follows-instructions', 'complete'],
+  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['1.1', '1.2'], ['python', 'javascript'], ['follows-instructions', 'complete'], ['docx', 'pdf'], ['md', 'txt'], ['xlsx', 'csv'],
 ]
 function others(value: unknown): unknown[] {
   if (typeof value === 'number') return [value + 1, Math.max(value - 1, 0)]
@@ -62,6 +64,7 @@ function others(value: unknown): unknown[] {
 const MORE: Record<string, unknown[]> = {
   team: [{ helpers: [{ agent: 'x' }], tools: ['action:y'], at_once: 2 }, { helpers: [{ agent: 'x' }], tools: ['read:y'] }], hands_over: [['x'], ['x', 'z']], budget: [{ money: { amount: '1.00', currency: 'EUR' }, tokens: 9 }],
   mail: [{ texts: { en: { subject: 'Please look', text: 'It waits.' } } }], outside: [{ people: [{ email: 'audit@auditor.test' }] }], allow: [['person'], ['amount', 'text']], page: ['More to read.'],
+  talk: [[{ says: 'And a broken one?', files: [{ name: 'note.txt', text: 'It is broken.' }], answer: { has: ['30 days'], has_not: ['never'], sources: ['read:r'], judge: ['Is it kind?'] } }], [{ says: '', files: [{ name: 'photo.jpg' }] }], ['And a broken one?']],
   chat: [{ open_to: ['role:employee'], time_zone: 'UTC', keep: '30d', max_turns: 9, budget: { money: { amount: '1.00', currency: 'EUR' } } }],
   history: [{ last: 3, older: 'left_out' }, { model: 'second' }, {}], last: [7], older: ['summary', 'left_out'],
   description: ['More words.'], when: ['true'], title: ['Another title'], limit: [{ at_once: 3, per_hour: 9 }, { max: 'none', reason: 'Because.' }, [{ count_of: 'actions', max: 3, per: 'day', for: 'agent' }, { count_of: 'actions', max: 9, per: 'month', for: 'area' }]],
@@ -116,7 +119,7 @@ function* changesOf(value: unknown, tried: Set<string>): Generator<{ what: strin
 }
 
 /** One text each, without fields: `largerChanges` has them. */
-const TEXTS: ReadonlySet<PartName> = new Set(['policies', 'python', 'javascript', 'skillFiles'])
+const TEXTS: ReadonlySet<PartName> = new Set(['policies', 'python', 'javascript', 'skillFiles', 'templates'])
 
 /** All of them, each as a package that holds only the changed file. `parts`: only those. */
 export function* everyChange(parts: readonly PartName[] = Object.keys(PACKAGE_PARTS) as PartName[]): Generator<OneChange> {
@@ -221,5 +224,12 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('another line in a file of a skill', files({ 's/a.md': 'One.' }), files({ 's/a.md': 'Two.' }))
   yield pair('another name of a file of a skill', files({ 's/a.md': 'One.' }), files({ 's/b.md': 'One.' }))
   yield pair('a new file of a skill', versionOf({}), files({ 's/a.md': 'One.' }))
+  const template = (one: Record<string, string>) => versionOf({ templates: one })
+  yield pair('another template under the same name', template({ 'a.docx': 'One.' }), template({ 'a.docx': 'Another.' }))
+  yield pair('another name of a template', template({ 'a.docx': 'One.' }), template({ 'b.docx': 'One.' }))
+  yield pair('a new template', versionOf({}), template({ 'a.docx': 'One.' }))
+  const writes = (one: object) => step({ kind: 'write-file', name: 'a', ...one })
+  yield pair('a text in place of a template', writes({ template: 'a.docx' }), writes({ content: 'One.', as: 'md', language: 'de' }))
+  yield pair('a list in place of a text', writes({ content: 'One.' }), writes({ rows: '${input.a}', columns: [{ field: 'a' }] }))
   yield pair('no policy', policy('p', 'permit (principal, action, resource);'), versionOf({}))
 }

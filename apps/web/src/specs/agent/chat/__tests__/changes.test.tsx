@@ -166,12 +166,23 @@ describe('the store', () => {
     const { client, calls } = fake({ 'specs.agentChats.changes': [() => first, later] })
     const store = createChangesStore(client, target)
     const a = store.reload()
+    await Promise.resolve()
     await store.reload()
     expect(store.snapshot().changes).toBe(later)
     releaseFirst({ ...later, documents: [] })
     await a
     expect(store.snapshot().changes).toBe(later)
     expect(calls[0]).toEqual({ id: 'specs.agentChats.changes', args: { params: { orgId: ORG, chatId: CHAT } } })
+  })
+
+  test('asked for twice in the same moment it is read once; asked for again later it is read again', async () => {
+    const { client, calls } = fake({ 'specs.agentChats.changes': [three(), { ...three(), documents: [] }] })
+    const store = createChangesStore(client, target)
+    await Promise.all([store.reload(), store.reload()])
+    expect(calls).toHaveLength(1)
+    await store.reload()
+    expect(calls).toHaveLength(2)
+    expect(store.snapshot().changes?.documents).toEqual([])
   })
 
   test('a chat gone (404) or a project no longer readable (403) shows nothing; a failed first read says so; a later failure keeps what is shown', async () => {

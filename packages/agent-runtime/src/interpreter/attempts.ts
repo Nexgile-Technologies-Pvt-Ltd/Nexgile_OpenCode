@@ -1,0 +1,47 @@
+/** What the steps that ask a model have in common: whether their input fits before anything is paid, and whether a second attempt can go better. */
+import { checkData, type ObjectData, type Retry } from '@nexgile/agent-spec/schema'
+import type { AgentStepRequest, AgentStepResult } from '../agent-step/index.ts'
+import type { ActionRequest, JsonObject } from '../contracts/index.ts'
+import { knownValues } from './hidden.ts'
+import { StepProblem } from './problems.ts'
+import type { RunStart } from './services.ts'
+import type { Read } from './work.ts'
+import type { WorkflowRun } from './workflow-run.ts'
+
+/** Failures of an agent that a second attempt would only meet again, or must not. */
+export const FINAL_FOR_AGENTS: ReadonlySet<string> = new Set([
+  'content_refused', 'action_unknown', 'not_wanted', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'not_for_agent', 'step_too_large', 'filtered', 'in_circles', 'not_known',
+])
+
+/**
+ * What a step hands on has to be what the other one takes, as for whoever starts a workflow from outside. Of a hidden value, the true one
+ * counts. Reads, actions, code and exact rules look at their input themselves. Call it in the durable step that begins the work.
+ */
+export async function mustFit(run: WorkflowRun, input: Read<JsonObject>, takes: ObjectData | undefined, who: string): Promise<void> {
+  if (takes === undefined) return
+  const { value } = await knownValues(run.services.content, run.scope, (input as { value: JsonObject }).value)
+  const [wrong] = checkData(takes, value)
+  if (wrong) throw new StepProblem('input', `The input does not fit ${who}${wrong.path.length > 0 ? `, at "${wrong.path.join('.')}"` : ''}. ${wrong.message}`)
+}
+
+export function mayGoAgain(retry: Retry | undefined, result: Pick<Extract<AgentStepResult, { kind: 'failed' }>, 'code' | 'receipts'>): boolean {
+  if (FINAL_FOR_AGENTS.has(result.code)) return false
+  // Proven that nothing has happened: the agent has done no action
+  return retry?.errors === 'any_error' || result.receipts.length === 0
+}
+
+
+export const later = (time: Date, ms: number): Date => new Date(time.getTime() + ms)
+
+/** For the gateway: what the systems of a try say without being asked. */
+export const pinnedReads = ({ trial }: RunStart): Pick<ActionRequest, 'pinned'> => (trial?.pins && { pinned: trial.pins.reads }) ?? {}
+
+/** What an agent of this run works on. `key`: its place in the run. */
+export function agentRequest(run: WorkflowRun, { id: stepId, agent: agentId }: { id: string; agent: string }, key: string, input: JsonObject, rests: readonly string[]): AgentStepRequest {
+  const { services, scope, start, checked: { pkg } } = run
+  const { workflow: workflowId, forPerson, startedAt, repeats, trial } = start
+  return services.agents.requestFor({
+    pkg, agentId, key, scope, workflowId, forPerson, input, observationIds: rests, ...run.seen(rests), startedAt,
+    ...(repeats && { origin: repeats.origin }), ...(run.checked.isDeciding(stepId) && { decides: true as const }), ...(trial && { isTrial: true as const }), ...(trial?.model !== undefined && { model: trial.model }), ...pinnedReads(start),
+  })
+}

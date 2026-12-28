@@ -1,0 +1,14 @@
+id: orders-on-time
+title: Orders on time
+description: Of a hundred orders that have left the house, how many left it on the promised day or before.
+object: order
+formula: 100 * count(shipped_day <= promised_day) / count()
+unit: "%"
+day: shipped_day
+where: state == "shipped"
+also: [delivery on time]
+known: { from: 2026-01-01, to: 2026-12-31, is: "79.1762" }
+state: approved
+source: { kind: person, ref: The head of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

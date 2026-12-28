@@ -10,7 +10,7 @@
  * - **Limits**: 50 threads a day for each person, 500 in one project and chat, and those of files.
  */
 import type { OrgTx } from '@nexgile/db'
-import { KNOWLEDGE_SOURCES_PER_PLACE, KNOWLEDGE_THREAD_LIMITS, type ChatConnectionKind } from '@nexgile/platform-client'
+import { KNOWLEDGE_SOURCES_PER_PLACE, KNOWLEDGE_THREAD_LIMITS, type ChatConnectionKind, type MeetingConnectionKind } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { listViewableProjects } from '../../specs/reads.ts'
 import { knowledgeActionsAt, knowledgeActionsIn, memberByAddress } from '../authz.ts'
@@ -102,7 +102,7 @@ export async function saveThread(tx: OrgTx, ctx: KnowledgeContext, thread: Threa
       throw err
     }
   }
-  const sourceId = source?.id ?? (await makeSource(tx, ctx, actor, thread, connection.name, now))
+  const sourceId = source?.id ?? (await makeSource(tx, ctx, actor, { ...thread, readersRule: 'source' }, connection.name, now))
   if (!sourceId) return { refused: 'project_full' }
   await tx.named('knowledge.threads.save')`
     insert into knowledge_threads (id, org_id, source_id, external_id, url, saved_by, saved_at, due)
@@ -118,8 +118,16 @@ export async function saveThread(tx: OrgTx, ctx: KnowledgeContext, thread: Threa
   return { project, again: source?.known ?? false, waits: !goesOn }
 }
 
-/** The project's source of this chat; null when the project has as many sources as it can. */
-async function makeSource(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, { kind, projectId, connectionId }: ThreadToSave, name: string, now: Date): Promise<string | null> {
+export interface PersonsSource {
+  kind: ChatConnectionKind | MeetingConnectionKind
+  projectId: string
+  connectionId: string
+  /** Who reads its files: whoever may there, or everybody of the project. */
+  readersRule: 'source' | 'everyone'
+}
+
+/** The project's source of a chat, or (KNW-6) of the place where people have their meetings; null when the project has as many sources as it can. */
+export async function makeSource(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, { kind, projectId, connectionId, readersRule }: PersonsSource, name: string, now: Date): Promise<string | null> {
   const there = await listSources(tx, projectId)
   if (there.length >= KNOWLEDGE_SOURCES_PER_PLACE) {
     ctx.onLimit?.('knowledge_sources')
@@ -128,7 +136,7 @@ async function makeSource(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActo
   const id = Bun.randomUUIDv7()
   await tx.named('knowledge.threads.make_source')`
     insert into knowledge_sources (id, org_id, project_id, kind, name, state, connection_id, settings, readers_rule, trust, delete_after_days, created_by, created_at, updated_at)
-    values (${id}, ${tx.orgId}, ${projectId}, ${kind}, ${freeSourceName(name, new Set(there.map((s) => s.name.toLowerCase())))}, 'active', ${connectionId}, '{}'::jsonb, 'source', 'conversation', 0, ${actor.userId}, ${now}, ${now})`
+    values (${id}, ${tx.orgId}, ${projectId}, ${kind}, ${freeSourceName(name, new Set(there.map((s) => s.name.toLowerCase())))}, 'active', ${connectionId}, '{}'::jsonb, ${readersRule}, 'conversation', 0, ${actor.userId}, ${now}, ${now})`
   await recordSource(tx, ctx, actor, 'specs.knowledge.source_created', { id, projectId }, { project_id: projectId, kind })
   return id
 }

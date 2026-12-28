@@ -67,7 +67,7 @@ export function Step({ number, name, state, href, current, done, link, children,
     </>
   )
   return (
-    <li {...attributes} data-done={done ? '' : undefined}>
+    <li {...attributes} data-done={done ? '' : undefined} data-open-step={current && href !== undefined ? '' : undefined}>
       {href === undefined ? <p className="spec-step-name" data-current={current ? '' : undefined}>{words}</p> : <ShellLink href={href} aria-current={current ? 'page' : undefined} {...link}>{words}</ShellLink>}
       {children && <div className="spec-step-more">{children}</div>}
     </li>

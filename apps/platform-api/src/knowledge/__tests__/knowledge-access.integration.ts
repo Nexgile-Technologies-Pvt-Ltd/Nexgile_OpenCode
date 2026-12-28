@@ -279,6 +279,8 @@ const TOOLS: Record<string, Entry<Args>> = {
   get_work_item: { shows: () => ({ organisation: place.slug, item: place.item }) },
   list_open_points: { shows: () => ({ organisation: place.slug, project: 'SYN', point: `OP-${place.openPoint}` }) },
   suggest_spec_change: { about: 'plan', ask: (t) => ({ organisation: place.slug, document: place.requirements, kind: 'replace', quote: quoted, text: 'WHEN a parcel arrives THE SYSTEM SHALL name its keeper', note: 'The plan says so', sources: [{ anchor: '1.1', fileId: t.id, quote: SAID }], requestId: requestId() }), reader: 'needs_person' },
+  // PGE-7: a statement of a one-page summary that rests on a file
+  propose_summary: { about: 'plan', ask: (t) => ({ statements: [{ part: 'what', text: 'The depot moves.', sources: [`kb:${t.id}`] }], requestId: requestId() }), reader: 'ok' },
   propose_document: {
     about: 'plan',
     ask: (t) => ({ type: 'spec', title: 'Depot moves', markdown: '# Requirements Document\n\n## Requirement 1: Move\n\n### Acceptance Criteria\n\n1. THE SYSTEM SHALL move the depot in June\n', sources: [{ anchor: '1.1', fileId: t.id, quote: SAID }], summary: 'A spec', requestId: requestId() }),
@@ -293,12 +295,16 @@ const TOOLS: Record<string, Entry<Args>> = {
   check_platform_upgrade: { about: 'plan', ask: (t) => ({ findings: [{ component: place.component, verdict: 'touched', reason: 'It reads the old address', fileId: t.id, quote: SAID }], requestId: requestId() }), reader: 'needs_person' },
   // LNK-1: with a page in `of`, the file is a source without a name for who may not open it (specs/__tests__/connections.integration.ts)
   get_connections: { about: 'plan', ask: (t) => ({ organisation: place.slug, project: 'SYN', of: `knowledge:${t.id}`, depth: 3 }), reader: 'ok', names: true },
-  propose_move: { about: 'plan', ask: (t) => ({ knowledgeFile: t.id, parent: null, summary: 'Out of the folder', requestId: requestId() }), reader: 'ok' },
+  // a source keeps the file: a reader is told so, and nobody else learns that it is there
+  propose_move: { about: 'plan', ask: (t) => ({ knowledgeFile: t.id, parent: null, summary: 'Out of the folder', requestId: requestId() }), reader: 'invalid_input' },
 
   whoami: { none: NO_KNOWLEDGE },
   list_projects: { none: NO_KNOWLEDGE },
   list_work_items: { none: 'an item in a list has no linked files: get_work_item has them' },
   list_done_work_items: { none: 'an item in a list has no linked files: get_work_item has them' },
+  // CWK-8: the item by its key and title, and why it is next
+  get_next_work_item: { none: 'an item in a list has no linked files: get_work_item has them' },
+  start_next_work_item: { none: 'an item in a list has no linked files: get_work_item has them' },
   list_spec_documents: { none: NO_KNOWLEDGE },
   read_spec_document: { rests: () => ({ organisation: place.slug, document: place.requirements }) },
   read_programme_state: { none: 'the numbers of the projects of a programme' },
@@ -382,7 +388,6 @@ const TOOLS: Record<string, Entry<Args>> = {
   propose_test_links: { none: MADE_HERE },
   propose_test_data: { none: 'rows that the service makes up' },
   propose_drawing: { none: MADE_HERE },
-  propose_summary: { none: MADE_HERE },
   read_drawing: { none: MADE_HERE },
   ask_questions: { none: MADE_HERE },
   // what waits is documents, work and comments made here; a clause of a tender goes with its file (home-waits-agent.integration.ts)
@@ -1072,7 +1077,7 @@ describe('files with a confidentiality label', () => {
   ]
 
   /** The tools that name a file as a source of something: what they say when it is not there for the agent. */
-  const PROPOSES: Record<string, string> = { suggest_spec_change: 'source_refused', comment_on_document: 'source_refused', propose_document: 'source_refused', propose_open_point: 'source_refused', propose_move: 'not_found', check_platform_upgrade: 'invalid_input' }
+  const PROPOSES: Record<string, string> = { suggest_spec_change: 'source_refused', comment_on_document: 'source_refused', propose_document: 'source_refused', propose_summary: 'invalid_input', propose_open_point: 'source_refused', propose_move: 'not_found', check_platform_upgrade: 'invalid_input' }
 
   beforeAll(async () => {
     await w.t.admin`insert into knowledge_labels (id, org_id, name, origin, rule) values (${label}, ${A}, 'Falkensee label', 'microsoft', 'search_only')`

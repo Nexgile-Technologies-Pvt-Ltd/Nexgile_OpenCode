@@ -9,18 +9,22 @@
 @import "tailwindcss" source(none);
 
 @source "./**/*.{ts,tsx}";
+/* A test names classes only to look for them. Read as a source, each would be a rule of every page: an example in
+ * has-selectors.test.ts made the browser style the whole page again for each element that was added. */
+@source not "./**/__tests__/**";
 @source "../../../packages/agent-picture/src/page/*.{ts,tsx}";
 @source "../../../packages/app-ui/src/renderer/components/specs/SpecFlowPicker.tsx";
 @source "../../../packages/ui/src/components/ui/LoadingIndicator.tsx";
 @source "../../../packages/ui/src/components/ui/StyledDropdown.tsx";
 /* WEB-18's usage chart (settings/pages/UsageChart.tsx) */
 @source "../../../packages/ui/src/components/charts/ArtifactChart.tsx";
+/* The short tours of Studio (studio/tours) */
+@source "../../../packages/ui/src/components/tour/*.tsx";
 
 @import "../../../packages/ui/src/styles/tokens.css";
 @import "../../../packages/ui/src/styles/base.css";
 @import "./shell/select.css";
-/* SPC-03's spec editor */
-@import "./specs/editor/editor.css";
+@import "../../../packages/ui/src/styles/tour.css";
 /* Last of the shared styles: what a contrast theme of the system leaves out */
 @import "../../../packages/ui/src/styles/forced-colors.css";
 /* A page on paper */

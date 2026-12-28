@@ -165,7 +165,7 @@ describe('which one it is', () => {
     await program.news()
     const { runtimes: own, ours } = await listOf(a)
     expect(own).toEqual([])
-    expect(ours).toEqual({ id: program.id, name: expect.any(String), state: 'connected', takes: ['releases', 'try', 'tests'], areas: [{ id: 'try-out', isTest: true, models: [{ role: 'main', model: 'careful-1' }], files: false, code: 'not_here' }] })
+    expect(ours).toEqual({ id: program.id, name: expect.any(String), state: 'connected', takes: ['releases', 'try', 'tests'], areas: [{ id: 'try-out', isTest: true, models: [{ role: 'main', model: 'careful-1' }], files: false, chat: false, code: 'not_here', pins: false }] })
     const mine = await listOf(home)
     expect([mine.ours, mine.runtimes.some(({ id }) => id === program.id)]).toEqual([null, true])
     program.areas = [TEST_AREA]

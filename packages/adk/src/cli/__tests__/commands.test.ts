@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { unpackPackage } from '@nexgile/agent-spec/release'
 import { TEMPLATE_IDS, TEMPLATES } from '@nexgile/agent-spec/templates'
@@ -10,6 +11,9 @@ import { COMMANDS } from '../commands/index.ts'
 import { ONE_FILE } from '../../../scripts/build.ts'
 import { buildCli, type TestCli } from './cli.ts'
 import { broken, refund } from './exit-codes.ts'
+
+// each command starts a program of its own, and some tests need several, which takes seconds on a busy machine
+setDefaultTimeout(60_000)
 
 /** Links, rights and signals are other things on Windows. */
 const onUnix = test.skipIf(process.platform === 'win32')
@@ -425,8 +429,9 @@ test('the built file needs nothing beside it', () => {
   const alone = join(cwd, 'alone.mjs')
   cpSync(cli.program, alone)
   expect(spawnSync('node', [alone, 'version'], { cwd: '/', encoding: 'utf8' }).stdout).toContain('nexgile-agents')
-  // 1.5 MB of it are the engine of Cedar, which reads the policies, 4.1 MB the packages from outside, and 2.1 MB are ours
-  expect(statSync(alone).size).toBeLessThan(7_900_000)
+  // 1.5 MB of it are the engine of Cedar, which reads the policies, 4.2 MB the packages from outside, and 2.4 MB are ours. Beside that
+  // stand the descriptions of the ready connections, with less than 0.1 MB for each on average, and there will be many more
+  expect(statSync(alone).size).toBeLessThan(8_150_000 + 100_000 * SUMMARIES.length)
 })
 
 test('no new package from outside is in the built file without a word', async () => {

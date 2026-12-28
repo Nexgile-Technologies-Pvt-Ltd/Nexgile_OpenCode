@@ -10,6 +10,7 @@ import type { Times } from '../times.ts'
 import type { ArrangedProps } from './Arranged.tsx'
 import { ARRANGED } from './arranged.ts'
 import type { Found } from './CompareTable.tsx'
+import { roundsOn } from './compare.ts'
 import { differencesInWords } from './compare-words.ts'
 import { PictureTools, searchedIn } from './PictureTools.tsx'
 import { StepsOnPicture } from './StepsOnPicture.tsx'
@@ -26,10 +27,6 @@ export interface BothProps extends Found {
   rounds: ReadonlyMap<string, number>
   onStep(id: string, rounds?: ReadonlyMap<string, number>): void
 }
-
-/** The same rounds, by the keys of the loops in one of the pictures. */
-export const roundsOn = ({ picture }: Pick<ComparedSide, 'picture'>, rounds: BothProps['rounds']): ReadonlyMap<string, number> =>
-  new Map(picture.steps.flatMap(({ key, id }) => (rounds.has(id) ? [[key, rounds.get(id)!] as const] : [])))
 
 export function BothPictures(props: BothProps & { times: Times }): ReactNode {
   return <OpenPage<ArrangedProps> page={ARRANGED}>{(arrange) => <Drawn {...props} arrange={arrange} />}</OpenPage>

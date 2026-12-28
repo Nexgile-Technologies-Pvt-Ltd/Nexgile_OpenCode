@@ -24,10 +24,19 @@ export interface Chosen {
 }
 
 /** The fewest rights with which these actions and starts work. An id that the system does not have needs none. */
-export function rightsNeeded(app: Pick<AppDescription, 'rights' | 'actions' | 'starts'>, { actions, starts }: Chosen = { actions: null, starts: null }): string[] {
-  const of = (all: Readonly<Record<string, { right: string | string[] }>>, chosen: ReadonlySet<string> | null) => Object.entries(all).filter(([id]) => chosen === null || chosen.has(id)).map(([, one]) => one)
-  return fewestRights(app, [...of(app.actions, actions), ...of(app.starts ?? {}, starts)].flatMap(rightsOf))
+export function rightsNeeded(app: Pick<AppDescription, 'rights' | 'actions' | 'starts' | 'fields_of'>, { actions, starts }: Chosen = { actions: null, starts: null }): string[] {
+  const of = <One,>(all: Readonly<Record<string, One>>, chosen: ReadonlySet<string> | null) => Object.entries(all).filter(([id]) => chosen === null || chosen.has(id)).map(([, one]) => one)
+  const used = of(app.actions, actions)
+  // somebody has to say which fields the company has added
+  const looks = app.fields_of !== undefined && used.some((one) => one.own_fields !== undefined) ? [app.fields_of] : []
+  return fewestRights(app, [...used, ...looks, ...of(app.starts ?? {}, starts)].flatMap(rightsOf))
 }
+
+/**
+ * The rights with which one action asks, out of those that a connection asks for as a whole: each one itself, or the larger one that stands for it. A
+ * service that compares the words knows only those.
+ */
+export const rightsOutOf = (app: Rights, needed: readonly string[], all: readonly string[]): string[] => fewestRights(app, needed.map((one) => (all.includes(one) ? one : (all.find((other) => withSmaller(app, other).has(one)) ?? one))))
 
 /** The rights as a service writes them into the answer with a token (RFC 6749, 3.3). Some put a comma between two. */
 export const rightsIn = (scope: string): string[] => scope.split(/[\s,]+/).filter((one) => one !== '')

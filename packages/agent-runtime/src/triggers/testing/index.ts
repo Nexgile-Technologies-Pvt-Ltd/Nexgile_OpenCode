@@ -26,9 +26,9 @@ export const packageTest = (workflow = 'returns', input = '{ order: "A-1" }'): R
   'tests/comes-back.yaml': `id: comes-back\ntitle: An order comes back\nworkflow: ${workflow}\ninput: ${input}\nmust: true\nexpect: { result: taken }\n`,
 })
 
-/** The files of a package with these workflows and nothing else, for `testRelease`. */
-export function packageOf(files: Record<string, string> = workflow(), name = 'orders'): Map<string, Uint8Array> {
-  const manifest = `format: nexgile.agents/v1\nname: ${name}\nversion: "0.0.0"\ntitle: Orders\ndescription: What comes back to the shop.\nowner: role:shop-lead\n`
+/** The files of a package with these workflows and nothing else, for `testRelease`. `head`: more lines of `agent-package.yaml`, such as its `content_rules`. */
+export function packageOf(files: Record<string, string> = workflow(), name = 'orders', head = ''): Map<string, Uint8Array> {
+  const manifest = `format: nexgile.agents/v1\nname: ${name}\nversion: "0.0.0"\ntitle: Orders\ndescription: What comes back to the shop.\nowner: role:shop-lead\n${head}`
   const id = Object.keys(files)[0]!.slice('workflows/'.length, -'.yaml'.length)
   return new Map(Object.entries({ 'agent-package.yaml': manifest, ...packageTest(id), ...files }).map(([path, text]) => [path, new TextEncoder().encode(text)]))
 }

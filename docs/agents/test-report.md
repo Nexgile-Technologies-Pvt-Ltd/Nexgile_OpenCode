@@ -69,6 +69,33 @@ Where a test has [judges](judges.md), each run holds what each of them said: the
 runs that passed and not at the points, because an answer below the limit of a judge is a failed run already. The text has one line for each judge, so you see an answer that is just
 good enough.
 
+## Over all versions
+
+Studio shows on the page Tests, and on the page Judges, how a project came out over its versions: the share of the tests that are right, what the judges said on average, and what a run
+costs and takes. Each point is one report. A click on it opens the report: its numbers, which tests began to fail or to pass since the version before, and the report itself. A triangle
+marks a version that was released.
+
+| What you see | What it means |
+| --- | --- |
+| A dashed line, and "Other tests ran than before" | The tests of this version are not those of the version before. The numbers then compare two different things. Studio still names the tests that both versions have |
+| A cross instead of a point | Somebody added a file that Studio cannot read any more. Nothing is guessed |
+| No point for a version | The version has no report. The line goes on to the next one that has |
+| "A newer report about this version counts instead" | A version can have several reports. The chart shows the newest one, the table all of them |
+
+A test counts as right when all its runs are right. Cost and time are for one run on average, of the agent and the judges together. A locked case has no name here either, only a number, and
+Studio compares it only between versions with the same tests.
+
+Studio keeps the last 20 reports of a project whole, and the numbers of the last 1,000. So the chart goes back further than the reports, and an old report still says which tests changed.
+**Save as CSV** and **Save as JSON** give all of them, for a spreadsheet or a program of yours. A [program](studio-for-programs.md) with a token that may read asks for the same:
+
+```sh
+curl "$STUDIO/projects/$PROJECT/test-reports" -H "Authorization: Bearer $TOKEN"                    # the numbers of all reports, the newest first
+curl "$STUDIO/projects/$PROJECT/test-reports/$REPORT" -H "Authorization: Bearer $TOKEN"            # one report, and which tests changed
+curl "$STUDIO/projects/$PROJECT/test-reports-table?format=csv" -H "Authorization: Bearer $TOKEN"   # the file, or format=json
+```
+
+In code, `numbersOf`, `outcomesOf` and `changesOf` of `@nexgile/agent-spec/test-report` count the same from a report that you have.
+
 ## An exception
 
 `withException(report, { rule, person, reason, until })` adds one. It names a person, a reason and a last day, and it holds for the cases that
@@ -119,6 +146,21 @@ and the runs [wait until the main model is back](agent-step.md#a-model-that-is-a
 In an area with a [list of models](models.md#models-in-their-order) for a role, the same holds for each model of the list: the test command runs the cases with each one, in their order, and the report has a part for each. A model whose part failed or is missing does not step in for the runs of this release. The others do.
 
 A model can pass as the first one of a role and step in later, when somebody changes the order. Then its part counts, and nothing has to run again. The other way round it does not: what passed as a stand-in for one role says nothing about the whole package.
+
+## Easy requests at a cheaper model
+
+When a role has [levels](models.md#easy-requests-go-to-a-cheaper-model), the tests run once more with them, also while they are switched off. The report keeps these runs under `levels`: the models and their values, `sure_from`, how many steps each model did, and the same cases with their results, cost and time. They say nothing about the release itself: it is judged by the runs with its own models alone, so a smaller model that is wrong holds up no release.
+
+The Runtime reads this part when it is to send an easy request to the smaller model. It works the answer out again from the cases, and does not believe the word in the file. The answer is no when
+
+| Reason | What it means |
+| --- | --- |
+| `not_tested` | The tests did not run with levels for this role |
+| `other_model` | One of the models, or one of its values, is another one here |
+| `less_sure` | The area takes a request for easy although the model is less sure than it had to be in the tests |
+| `nothing_easy` | No request in the tests went to the smaller model, so they prove nothing about it |
+| `failed` | A case that has to pass failed with it, or something forbidden was done |
+| `fell` | More of the right answers are lost than the area allows (`mayFall`) |
 
 ## The values of a model
 

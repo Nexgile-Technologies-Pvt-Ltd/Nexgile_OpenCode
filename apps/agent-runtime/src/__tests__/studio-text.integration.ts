@@ -1,0 +1,165 @@
+/** A text that somebody tries with the content rules in Studio (SAF-2): the order `text` through a whole program, with a server of the company, a made-up model and a made-up Studio. */
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { systemClock } from '@nexgile/agent-runtime/clock'
+import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
+import { COMPANY_SECRET, companyServer, type MadeUpVendors, startVendors } from '@nexgile/agent-runtime/testing'
+import type { CheckRequest } from '@nexgile/agent-spec/company-checks'
+import { type TriedText, TriedTextSchema } from '@nexgile/agent-spec/content-rules'
+import { lockText, newTextKeys, openText, type StudioLinkOrder, StudioLinkTriedText, type TextToTry } from '@nexgile/agent-spec/studio-link'
+import { rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
+import type { Program } from '../program.ts'
+import { readStudioCommand, studioCommand } from '../studio-command.ts'
+import { createInstallation, RELEASE_KEY, type TestInstallation, withFeatures } from './test-program.ts'
+import { until } from './test-runs.ts'
+
+const studio = new MadeUpStudio(systemClock)
+let t: TestInstallation
+let company: Awaited<ReturnType<typeof companyServer>>
+let vendors: MadeUpVendors
+let server: ReturnType<MadeUpStudio['serve']>
+let program: Program
+let says: (request: CheckRequest) => object
+
+const settings = (orders = 'try', of?: (text: string) => string) => t.settings((text) => (of ?? String)(text.replace('orders: [try]', `orders: [${orders}]`)))
+
+beforeAll(async () => {
+  ;[company, vendors] = await Promise.all([companyServer((request) => says(request)), startVendors()])
+  server = studio.serve()
+  t = await createInstallation((text) => {
+    const areas = text.replace('    timeZone: America/New_York\n', `    timeZone: America/New_York\n    forTests: true\n    content: { places: { to_model: { iban: refuse } }, own: [{ name: Old archive, words: [Bluebird], then: hide }] }\n    checks: { export-control: { places: [to_model] } }\n`)
+    return `${withFeatures('organization_rules')(areas)}checks:
+  export-control: { kind: http, name: Export control, url: "${company.url}", requireTls: false, secret: { env: CHECK_SECRET }, seconds: 1 }
+models:
+  connections:
+    own: { kind: openai-compatible, address: "${vendors.address}/v1", key: { env: MODEL_KEY } }
+  areas:
+    sales:
+      judge: { connection: own, model: made-up-1, prices: { input: "1.00", output: "1.00" } }
+`.replace('https://studio.example.com', `${server.url}\n  orders: [try]`)
+  })
+  Object.assign(t.env, { MODEL_KEY: 'made-up-key-of-a-model', CHECK_SECRET: COMPANY_SECRET })
+}, 60_000)
+afterAll(async () => {
+  await t?.drop()
+  await Promise.all([server?.stop(), vendors?.close(), company?.stop()])
+})
+
+async function start(orders?: string, of?: (text: string) => string): Promise<void> {
+  program = await t.start({ connectionsIn: 'database', env: t.env, fetch }, settings(orders, of))
+  studio.codes.set('1000-BBBB-CCCC-DDDD', 'Acme GmbH')
+  const said: string[] = []
+  await studioCommand(readStudioCommand(['pair', '--code', '1000-BBBB-CCCC-DDDD'])!, settings(orders, of), { out: () => {}, err: (text) => said.push(text) }, t.env)
+  expect(said).toEqual([])
+  await until('it asks', () => studio.open === 1)
+}
+beforeEach(() => {
+  vendors.reset()
+  studio.seen.length = studio.asked.length = company.asked.length = t.lines.length = 0
+  says = () => ({ decision: 'go_on' })
+})
+afterEach(async () => {
+  await program.stop()
+  await studioCommand(readStudioCommand(['leave'])!, settings(), { out: () => {}, err: () => {} }, t.env)
+  await t.owner`truncate organization_rules`
+  await t.owner`update areas set organization_rules = 0`
+})
+
+const wanted = (text: string, more: Partial<TextToTry> = {}): TextToTry => ({ text, place: 'input', organization: null, ofPackage: null, ...more })
+async function ask(what: unknown, { area = 'sales', lockedFor = '' } = {}) {
+  const mine = await newTextKeys()
+  const id = crypto.randomUUID()
+  const other = lockedFor || studio.asked.at(-1)!.textKey!
+  const order: StudioLinkOrder = { do: 'text', id, link: 6, area, key: mine.publicKey, text: await lockText({ mine, other, way: 'to-runtime', order: id }, what) }
+  studio.order(order)
+  await until('it is answered', () => studio.answers.has(id), 30_000)
+  const answer = studio.answers.get(id)![0]!
+  return { answer, open: async (): Promise<TriedText> => TriedTextSchema.parse(await openText({ mine, other, way: 'to-studio', order: id }, StudioLinkTriedText.parse('result' in answer ? answer.result : answer).locked)) }
+}
+const tried = async (text: string, more?: Partial<TextToTry>): Promise<TriedText> => (await ask(wanted(text, more))).open()
+const reads = ({ reads: parts }: TriedText): string => parts.map((part) => (typeof part === 'string' ? part : `[${part.kind} ${part.number}]`)).join('')
+/** Every table of the program in which these words stand somewhere. */
+async function tablesWith(words: string): Promise<string[]> {
+  const tables: { name: string }[] = await t.owner`select format('%I.%I', schemaname, tablename) as name from pg_tables where schemaname not in ('pg_catalog', 'information_schema')`
+  const found: string[] = []
+  for (const { name } of tables) if (((await t.owner.unsafe(`select 1 from ${name} one where one::text like $1 limit 1`, [`%${words}%`])) as unknown[]).length > 0) found.push(name)
+  return found
+}
+
+const TEXT = 'I am Jonas Weber, born on 12 May 1975, and I work on Bluebird.'
+
+test('a text is looked at with the rules of the area, of the project and of a version, the server of the company and the model; nothing of it stays or can be read on the way', async () => {
+  await start()
+  says = () => ({ decision: 'note', reason: 'About a building', hide: [{ words: 'Tower 7' }] })
+  vendors.plan({ kind: 'text', text: ['{"subjects": [1]}'] }, { kind: 'text', text: ['{"subjects": [1]}'] })
+  const done = await tried(`${TEXT} We meet in Tower 7.`, {
+    organization: { content: { places: { to_model: { birth_date: 'hide' } }, topics: [{ name: 'Buildings', about: 'Houses and towers.', places: ['to_model'], then: 'approval' }] }, checks: { 'export-control': { places: ['to_model'] } } },
+    ofPackage: { data: [{ kinds: ['name'], then: 'hide' }] },
+  })
+  expect(reads(done)).toBe('I am [name 1], born on [birth_date 1], and I work on [own 1]. We meet in [own 2].')
+  expect(done.verdict).toBe('pass')
+  expect(done.raises).toBe(true)
+  expect(done.gaps).toEqual([])
+  expect(done.found.map((find) => [find.what, 'rule' in find ? find.rule : 'name' in find ? find.name : null, 'words' in find ? find.words : null])).toEqual([
+    ['value', null, 'Jonas Weber'], ['value', null, '12 May 1975'], ['value', 'Old archive', 'Bluebird'], ['value', 'Export control', 'Tower 7'], ['topic', 'Buildings', null], ['server', 'Export control', null],
+  ])
+  // the server and the model got what a run would send them: nothing that the rules hide
+  expect(company.asked).toHaveLength(1)
+  expect(vendors.seen.length).toBeGreaterThan(0)
+  expect(JSON.stringify([company.asked, vendors.seen])).not.toMatch(/Jonas|1975|Bluebird/)
+  // and nobody else hears of it
+  for (const words of ['Jonas', 'Weber', 'Tower 7', '12 May', 'Bluebird']) expect(JSON.stringify([t.lines, studio.seen, [...studio.answers.values()]])).not.toContain(words)
+  expect(await tablesWith('Jonas')).toEqual([])
+  expect(await tablesWith('Tower 7')).toEqual([])
+  expect(t.lines.find(({ event }) => event === 'studio_text_tried')).toMatchObject({ area: 'sales', place: 'input', chars: 82, found: 6, gaps: 0 })
+}, 60_000)
+
+test('a version that somebody tries stands in the place of the one that holds here; without one it is as here', async () => {
+  await start()
+    expect(await program.runtime.organizationRules.take(await rulesFile(RELEASE_KEY.signer, 1, { content: { places: { input: { birth_date: 'refuse' } } } }), { kind: 'person', id: 'person:ada@acme.test' })).toEqual({ kind: 'taken', number: 1 })
+  expect((await tried(TEXT)).verdict).toBe('refuse')
+  const other = await tried(TEXT, { organization: { content: { places: { input: { name: 'hide' } } } } })
+  expect([other.verdict, reads(other)]).toEqual(['pass', 'I am [name 1], born on 12 May 1975, and I work on [own 1].'])
+}, 60_000)
+
+test('what does not hold here is named: a rule of a newer Studio, a server that the settings do not know, and one that does not answer', async () => {
+  await start()
+  const rules = { content: { places: { input: { name: 'hide', aura: 'hide' } } }, checks: { letters: {}, 'google-model-armor': {} } }
+  const done = await tried(TEXT, { organization: rules })
+  expect(done.gaps).toEqual([{ gap: 'rule', name: 'content.places.input.aura', why: 'not_known' }, { gap: 'server', name: 'letters', why: 'no_server' }, { gap: 'server', name: 'google-model-armor', why: 'no_server' }])
+  expect(reads(done)).toStartWith('I am [name 1], born')
+  company.fails({ status: 500 })
+  const away = await tried(TEXT)
+  expect([away.verdict, away.found.at(-1)]).toEqual(['wait', { what: 'server', name: 'Export control', says: 'wait', reason: null, isAway: true, places: ['to_model'] }])
+  expect(reads(away)).toContain('[own 1]')
+  company.fails('empty', 0)
+}, 60_000)
+
+test('nobody but this Runtime opens it, and what it cannot open or read it says without a word of it', async () => {
+  await start()
+  const failed = async (...args: Parameters<typeof ask>) => ((await ask(...args)).answer as { failed: string; message: string })
+  expect(await failed(wanted(TEXT), { lockedFor: (await newTextKeys()).publicKey })).toEqual({ failed: 'not_understood', message: 'This Runtime cannot open the text: it was locked for another one, or by a newer Studio.' } as never)
+  expect(await failed({ ...wanted(TEXT), place: 'to_the_moon' })).toMatchObject({ failed: 'not_understood' })
+  expect(await failed(wanted(TEXT, { ofPackage: { data: [{ kinds: ['Jonas'], then: 'hide' }] } }))).toMatchObject({ failed: 'not_understood', message: expect.not.stringContaining('Jonas') })
+  // an area for real work takes no order of Studio, also not this one
+  expect(await failed(wanted(TEXT), { area: 'finance' })).toMatchObject({ failed: 'area_not_for_tests' })
+  expect(company.asked).toEqual([])
+}, 60_000)
+
+test('nobody waits for it any more: it ends, and nothing is answered', async () => {
+  await start()
+  let gone = false
+  says = () => new Promise(() => {}) as never
+  const mine = await newTextKeys()
+  const id = crypto.randomUUID()
+  studio.order({ do: 'text', id, link: 6, area: 'sales', key: mine.publicKey, text: await lockText({ mine, other: studio.asked.at(-1)!.textKey!, way: 'to-runtime', order: id }, wanted(TEXT)) })
+  await until('the server is asked', () => company.asked.length > 0)
+  studio.stopOrder(id)
+  await until('it is stopped', () => (gone = t.lines.some(({ event }) => event === 'studio_order_stopped')))
+  await until('it has nothing to do', () => studio.asked.at(-1)!.busy.length === 0)
+  expect([gone, studio.answers.has(id)]).toEqual([true, false])
+}, 60_000)
+
+test('a Runtime that runs nothing for Studio names no key for texts', async () => {
+  await start('releases')
+  expect(studio.asked.at(-1)!.textKey).toBeUndefined()
+}, 60_000)

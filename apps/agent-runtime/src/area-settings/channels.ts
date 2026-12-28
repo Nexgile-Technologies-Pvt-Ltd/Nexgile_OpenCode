@@ -15,7 +15,7 @@ import { CHANNEL_KIND, channelProblems, type ChannelSettings, programOf } from '
 import { readValue, type Settings } from '../settings.ts'
 
 /** As the settings file writes it: without what goes without saying. */
-export const writeChannel = (settings: ChannelSettings): JsonObject => Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined && value !== false && !(Array.isArray(value) && value.length === 0))) as JsonObject
+export const writeChannel = (settings: ChannelSettings): JsonObject => Object.fromEntries(Object.entries(settings).filter(([name, value]) => value !== undefined && value !== false && !(name === 'approvals' && value === 'none') && !(name !== 'agents' && Array.isArray(value) && value.length === 0))) as JsonObject
 
 export function channelsKind({ areas, signIn }: Pick<Settings, 'areas' | 'signIn'>, clock: Pick<Clock, 'now'>): KeyedKind<ChannelSettings> {
   const byId = new Map(areas.map((area) => [area.id, area]))

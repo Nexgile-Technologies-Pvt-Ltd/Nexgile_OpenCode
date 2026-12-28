@@ -1,0 +1,209 @@
+/** Who may do what with a knowledge base, in words, and the ways to change it for whoever looks after it. */
+import { useEffect, useId, useRef, useState } from 'react'
+import type { TextKey, Texts } from '../../i18n/index.ts'
+import { useConsole, useTexts } from '../../state/console.tsx'
+import { Notice } from '../../ui/Notice.tsx'
+import { visible } from '../../ui/outside.ts'
+import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
+import { momentIn } from '../../ui/time.ts'
+import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import { basesPath } from '../address.ts'
+import { changedIn, differentIn, type SettingName, settingsOf, type Written, writtenOf, type Wrong, wrongIn } from '../settings.ts'
+import { type Allowed, allowedIn, makerName, type OneBase } from '../words.ts'
+import type { OfBase } from './BasePage.tsx'
+import { Refused } from './Refused.tsx'
+import { AccessFields, ApprovalField, NameFields, OwnerField, RuleFields, useChoices } from './SettingsFields.tsx'
+
+const MAY: Record<Allowed['who'], TextKey> = {
+  owner: 'bases.may.owner', editors: 'bases.may.editors', searchers: 'bases.may.searchers', agents: 'bases.may.agents', everyAgent: 'bases.may.agents', administrator: 'bases.may.administrator', watchers: 'bases.may.watchers', others: 'bases.may.others',
+}
+/** `it-team, help-desk`, `it-lead (owner)`, `Everybody else`. */
+function whoText({ t, language }: Texts, { who, roles }: Allowed): string {
+  const names = new Intl.ListFormat(language, { type: 'unit' }).format(roles.map(visible))
+  if (who === 'owner') return t('bases.who.owner', { role: names })
+  if (who === 'agents') return t('bases.who.agents', { count: roles.length, packages: names })
+  return who === 'everyAgent' ? t('bases.who.everyAgent') : who === 'others' ? t('bases.who.others') : names
+}
+
+export function WhoMay(of: OfBase) {
+  const texts = useTexts()
+  const { t, language } = texts
+  const id = useId()
+  const { base } = of
+  const { may, needsApproval, forTests, keepDays, madeBy, madeAt, timeZone, users } = base
+  return (
+    <section aria-labelledby={id}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 id={id} className="text-label-lg font-semibold">
+          {t('bases.who', { title: visible(base.title) })}
+        </h2>
+        {may.set && (
+          <div className="flex flex-wrap gap-2">
+            <Change {...of} />
+            <Delete {...of} />
+          </div>
+        )}
+      </div>
+      <div data-tour-at="who">
+        <Table label={t('bases.who', { title: visible(base.title) })} columns={[{ id: 'who', name: t('bases.who.column'), className: 'sm:w-2/5' }, { id: 'may', name: t('bases.may.column') }]}>
+          {allowedIn(base).map((one) => (
+            <Row key={one.who} data-who={one.who}>
+              <RowName className="max-sm:font-medium">{whoText(texts, one)}</RowName>
+              <Cell>{t(one.who === 'administrator' && one.may?.search ? 'bases.may.administratorReads' : one.who === 'owner' && one.may?.give ? 'bases.may.ownerGives' : MAY[one.who])}</Cell>
+            </Row>
+          ))}
+        </Table>
+      </div>
+      <p className="mt-2 max-w-prose text-label text-secondary">{t('bases.who.documents')}</p>
+      <dl className="mt-6 grid max-w-3xl gap-x-6 gap-y-2 text-label sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+        <Fact name={t('bases.fact.approval')}>{t(needsApproval ? 'bases.fact.approval.yes' : 'bases.fact.approval.no')}</Fact>
+        <Fact name={t('bases.fact.tests')}>{t(forTests ? 'bases.fact.tests.yes' : 'bases.fact.tests.no')}</Fact>
+        <Fact name={t('bases.fact.keeps')}>{t('bases.fact.keeps.days', { count: keepDays })}</Fact>
+        {users.length > 0 && <Fact name={t('bases.fact.users')}>{new Intl.ListFormat(language, { type: 'unit' }).format(users.map(({ title, id: name, kind }) => (kind === 'package' ? visible(title) : `${visible(title)} (${name})`)))}</Fact>}
+        <Fact name={t('bases.fact.made')}>{t('bases.byAt', { who: makerName(texts, madeBy), at: momentIn(language, Date.parse(madeAt), timeZone) })}</Fact>
+      </dl>
+    </section>
+  )
+}
+
+const Fact = ({ name, children }: { name: string; children: string }) => (
+  <>
+    <dt className="text-secondary">{name}</dt>
+    <dd className="min-w-0 wrap-anywhere max-sm:mb-2">{children}</dd>
+  </>
+)
+
+const SETTING: Record<SettingName, TextKey> = {
+  title: 'bases.form.title', about: 'bases.form.about', owner: 'bases.form.owner', editors: 'bases.form.editors', searchers: 'bases.form.searchers', agents: 'bases.form.agents', needsApproval: 'bases.form.needsApproval', forTests: 'bases.form.forTests', keepDays: 'bases.form.keepDays',
+}
+
+/** Only what the person changes is sent. When somebody else was faster, the page says in what, and nothing of theirs is replaced in silence. */
+function Change({ area, base, known }: OfBase) {
+  const texts = useTexts()
+  const { t, language } = texts
+  const { client } = useConsole()
+  const [first, setFirst] = useState<OneBase>(base)
+  const [written, setWritten] = useState<Written>(() => writtenOf(base))
+  const [wrong, setWrong] = useState<Wrong>({})
+  const [isEmpty, setEmpty] = useState(false)
+  const form = useRef<HTMLDivElement>(null)
+  const focusOn = useFocusAfterDrawing()
+  /** Of the base that this person has seen last: with the form, or in what the form says about the changes of others. */
+  const seen = useRef(base.seen)
+  const others = first.seen === base.seen ? [] : differentIn(first, base)
+  // once the form says what the others have changed, the next press goes over it
+  useEffect(() => {
+    seen.current = base.seen
+  }, [base.seen])
+  return (
+    <ReasonDialog
+      label={t('bases.change')}
+      title={t('bases.change.title', { title: visible(first.title) })}
+      confirm={t('bases.change.go')}
+      confirmLook="main"
+      reasonLabel={null}
+      isForm
+      onOpen={() => {
+        setFirst(base)
+        setWritten(writtenOf(base))
+        setWrong({})
+        setEmpty(false)
+        seen.current = base.seen
+      }}
+      isReady={() => {
+        const found = wrongIn(written)
+        setWrong(found)
+        const field = (['title', 'owner', 'keepDays'] as const).find((one) => found[one] !== undefined)
+        if (field) focusOn(() => form.current?.querySelector<HTMLElement>(`[data-field="${field}"] :is(input, select)`))
+        const isNothing = !field && changedIn(first, written) === null
+        setEmpty(isNothing)
+        return !field && !isNothing
+      }}
+      send={() => client('knowledge_bases.set', { params: { area: area.id, base: base.id }, body: { ...changedIn(first, written)!, seen: seen.current } })}
+      failed={(failure) => <Refused failure={failure} />}
+      refresh={() => void known.refresh()}
+      at={known.at}
+      hasArrived={() => {
+        const changed = changedIn(first, written)
+        const now = settingsOf(writtenOf(base))
+        return changed !== null && differentIn({ ...now, ...changed }, now).length === 0
+      }}
+      said={() => t('bases.change.said')}
+      onDone={() => void known.refresh()}
+    >
+      <div ref={form} className="space-y-4">
+        <Fields area={area.id} mayGive={base.may.give} written={written} wrong={wrong} onChange={(more) => setWritten({ ...written, ...more })} />
+        <div role="alert" className="empty:hidden">
+          {others.length > 0 && (
+            <Notice title={t('bases.change.faster')}>
+              <p>{t('bases.change.faster.what', { settings: new Intl.ListFormat(language, { type: 'conjunction' }).format(others.map((one) => t(SETTING[one]))) })}</p>
+              <p>{t('bases.change.faster.next')}</p>
+            </Notice>
+          )}
+        </div>
+        {isEmpty && (
+          <p role="alert" className="text-label font-medium text-destructive">
+            {t('bases.change.nothing')}
+          </p>
+        )}
+      </div>
+    </ReasonDialog>
+  )
+}
+
+function Fields({ area, mayGive, ...fields }: { area: string; mayGive: boolean; written: Written; wrong: Wrong; onChange(more: Partial<Written>): void }) {
+  const { t } = useTexts()
+  const all = { ...fields, choices: useChoices(area) }
+  return (
+    <>
+      <NameFields {...all} />
+      <OwnerField {...all} isOff={!mayGive} {...(!mayGive && { hint: t('bases.form.owner.fixed') })} />
+      <AccessFields {...all} />
+      <ApprovalField {...all} />
+      <RuleFields {...all} />
+    </>
+  )
+}
+
+function Delete({ area, base, known, kept }: OfBase) {
+  const texts = useTexts()
+  const { t } = texts
+  const { client, address } = useConsole()
+  const { users, documents } = base
+  return (
+    <ReasonDialog
+      label={t('bases.delete')}
+      confirmLook="danger"
+      title={t('bases.delete.title', { title: visible(base.title) })}
+      confirm={t('bases.delete.go')}
+      reasonLabel={null}
+      send={() => client('knowledge_bases.delete', { params: { area: area.id, base: base.id } })}
+      failed={(failure) => <Refused failure={failure}>{failure.error?.reason === 'in_use' && users.length > 0 && <Users users={users} />}</Refused>}
+      refresh={() => void known.refresh()}
+      onOpen={() => kept.keep(true)}
+      onClose={() => kept.keep(false)}
+      at={kept.at}
+      hasArrived={() => kept.isGone}
+      said={() => t('bases.delete.said', { title: visible(base.title) })}
+      onDone={() => address.go(basesPath(area.id))}
+    >
+      <p className="text-label">{t('bases.delete.more', { count: documents })}</p>
+      {users.length > 0 && (
+        <Notice title={t('bases.refused.inUse')}>
+          <Users users={users} />
+        </Notice>
+      )}
+    </ReasonDialog>
+  )
+}
+
+const Users = ({ users }: Pick<OneBase, 'users'>) => (
+  <ul className="list-disc ps-5">
+    {users.map(({ package: of, kind, id, title }) => (
+      <li key={`${of} ${kind} ${id}`} className="wrap-anywhere">
+        {visible(title)} ({id})
+      </li>
+    ))}
+  </ul>
+)

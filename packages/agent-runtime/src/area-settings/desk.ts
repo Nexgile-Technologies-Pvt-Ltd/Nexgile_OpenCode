@@ -10,7 +10,7 @@ import { addAreaEvent } from '../record/index.ts'
 import {
   addSetting, addSettingProposal, type AreaTx, endSettingProposal, getNewestSetting, getSetting, getSettingProposal, holdSettings, listOlderSettings, type SettingProposal, type SettingRow, sha256, type Store, unsaveableIn,
 } from '../store/index.ts'
-import { inFile, isOfFileAlone, kindOf, limitOf, type NamedKind, type SettingKinds, type SettingProblem, withChange, withoutChange } from './kinds.ts'
+import { inFile, isInstead, isOfFileAlone, kindOf, limitOf, type NamedKind, type SettingKinds, type SettingProblem, type SettingUsers, withChange, withoutChange } from './kinds.ts'
 import type { LiveSettings, StoredSetting } from './live.ts'
 import { checkSeal, sealSetting } from './seal.ts'
 
@@ -55,6 +55,8 @@ export type SettingRefusal =
   | 'own'
   /** The proposal is not the one that the person has looked at. */
   | 'other_value'
+  /** Something works with it and could not go on, such as a release. The message names it. */
+  | 'in_use'
 
 export type SettingAnswer =
   | { kind: 'changed'; number: number }
@@ -107,11 +109,11 @@ export class SettingsDesk {
     const [named, change] = [kindOf(kinds, name), live.stored(areaId).get(name) ?? null]
     if (!named) return { name, how: null, isLocked: isLocked(areaId, name), second: 'never', forRuns: 'at_once', value: null, file: null, change }
     const { kind, key } = named
-    const isFiles = isOfFileAlone(named, areaId)
+    const isFiles = isOfFileAlone(named, areaId, change?.row.value ?? null)
     // what stands above every area is not a value of this one, and a change of it would take that into it
     const now = live.ownOf(areaId, named.id) as Readonly<Record<string, unknown>>
     const has = !isFiles && (!kind.keyed || Object.hasOwn(now, key!))
-    const file = isFiles ? undefined : inFile(named, areaId)
+    const file = kind.console.how === 'beside' ? undefined : inFile(named, areaId)
     return {
       name, how: kind.console.how === 'stricter' ? 'stricter' : 'free', isLocked: isFiles || isLocked(areaId, name), second: this.asksTwo(areaId, named) ? 'always' : kind.second, forRuns: kind.forRuns,
       value: has ? kind.write(kind.keyed ? now[key!] : now) : null, file: file ? kind.write(file.value) : null, change,
@@ -121,8 +123,9 @@ export class SettingsDesk {
   /** What would hold with this value beside the file of today, as the settings file writes it. Null as a value: without a change. Undefined: nothing would, or this program cannot read it. */
   holding(areaId: string, name: string, value: Json | null): Json | undefined {
     const named = kindOf(this.options.kinds, name)
-    if (!named || isOfFileAlone(named, areaId)) return undefined
+    if (!named || (value !== null && isOfFileAlone(named, areaId, value))) return undefined
     if (value === null) {
+      if (named.kind.console.how === 'beside') return undefined
       const file = withoutChange(named, areaId)
       return file && named.kind.write(file.value)
     }
@@ -148,6 +151,12 @@ export class SettingsDesk {
     return this.make(areaId, { ...input, backTo: null }, { isTried: true })
   }
 
+  /** Why this value could not be saved, as far as it can be said at once: nobody outside is asked, and who else changes it does not count. Null: nothing speaks against it. */
+  problemOf(areaId: string, name: string, value: Json): (SettingAnswer & { kind: 'refused' }) | null {
+    const checked = this.check(areaId, name, value)
+    return 'refused' in checked ? checked.refused : null
+  }
+
   /** Goes back to the value of an older change of this name, or with 0 to what the settings file says. That is a new change: nothing goes. */
   async goBack(areaId: string, input: SettingChange & { to: number }): Promise<SettingAnswer> {
     const { to, ...change } = input
@@ -159,10 +168,14 @@ export class SettingsDesk {
   }
 
   private async make(areaId: string, input: SettingChange & { value: Json | null; backTo: number | null }, { isTried = false, also }: { isTried?: boolean; also?(tx: AreaTx): Promise<void> } = {}): Promise<SettingAnswer> {
+    // another copy of the program may have heard of a change that is not known here yet
+    await this.hear()
     const checked = await this.checkAll(areaId, input.name, input.value)
     if ('refused' in checked) return checked.refused
     const { store, clock } = this.options
+    const users = await usersOf(checked.named, areaId)
     const answer = await store.inArea(areaId, async (tx): Promise<SettingAnswer> => {
+      await users?.hold(tx)
       const place = await holdSettings(tx)
       if (!place) return refuse('unknown', 'There is no such area.')
       const newest = await getNewestSetting(tx, input.name)
@@ -174,6 +187,8 @@ export class SettingsDesk {
       if (waits) return refuse('waits_already', 'A change of this setting waits for a second administrator. Agree to it or refuse it first.')
       // a row that the Runtime has not written holds nowhere, whatever it says
       if (newest ? same(newest.value, input.value) && checkSeal(this.options.keys, areaId, newest) === 'right' : input.value === null) return refuse('unchanged', 'This value holds already.')
+      const needed = await this.neededBy(tx, areaId, checked.named, users, newest, input.value)
+      if (needed) return needed
       const at = clock.now()
       const isForTwo = await this.needsSecond(tx, areaId, checked.named, newest, input.value)
       if (isTried) return isForTwo ? { kind: 'waits', proposal: '' } : { kind: 'changed', number: place.next }
@@ -183,7 +198,7 @@ export class SettingsDesk {
         await addAreaEvent(tx, clock, { type: 'setting.proposed', v: 1, actor: { kind: 'person', id: input.by }, details: { proposal: id, name: input.name, value: settingDigest(input.value), replaces: input.replaces, reason: input.reason } })
         return { kind: 'waits', proposal: id }
       }
-      await this.add(tx, areaId, checked.named, newest, { number: place.next, name: input.name, value: input.value, replaces: input.replaces, backTo: input.backTo, by: input.by, approvedBy: null, at, reason: input.reason })
+      await this.add(tx, areaId, checked, newest, { number: place.next, name: input.name, value: input.value, replaces: input.replaces, backTo: input.backTo, by: input.by, approvedBy: null, at, reason: input.reason })
       await also?.(tx)
       return { kind: 'changed', number: place.next }
     }, 'settings.change')
@@ -196,8 +211,11 @@ export class SettingsDesk {
     const { store, clock } = this.options
     const found = await store.inArea(areaId, (tx) => getSettingProposal(tx, { id }), 'settings.proposal')
     if (!found) return refuse('not_there', 'There is no such proposal.')
+    await this.hear()
     const checked = await this.checkAll(areaId, found.name, found.value)
+    const users = 'refused' in checked ? null : await usersOf(checked.named, areaId)
     const answer = await store.inArea(areaId, async (tx): Promise<SettingAnswer> => {
+      await users?.hold(tx)
       const place = await holdSettings(tx)
       const proposal = place && (await getSettingProposal(tx, { id }))
       if (!place || !proposal) return refuse('not_there', 'There is no such proposal.')
@@ -212,7 +230,9 @@ export class SettingsDesk {
         return behind(newest)
       }
       if ('refused' in checked) return checked.refused
-      await this.add(tx, areaId, checked.named, newest, { number: place.next, name: proposal.name, value: proposal.value, replaces: proposal.replaces, backTo: proposal.backTo, by: proposal.by, approvedBy: by, at, reason: proposal.reason })
+      const needed = await this.neededBy(tx, areaId, checked.named, users, newest, proposal.value)
+      if (needed) return needed
+      await this.add(tx, areaId, checked, newest, { number: place.next, name: proposal.name, value: proposal.value, replaces: proposal.replaces, backTo: proposal.backTo, by: proposal.by, approvedBy: by, at, reason: proposal.reason })
       await endSettingProposal(tx, id, { state: 'approved', by, at, reason: null, number: place.next })
       return { kind: 'changed', number: place.next }
     }, 'settings.agree')
@@ -235,14 +255,21 @@ export class SettingsDesk {
     }, 'settings.refuse')
   }
 
-  /** `check`, and then what somebody outside has to say about the value. */
-  private async checkAll(areaId: string, name: string, value: Json | null): Promise<ReturnType<SettingsDesk['check']>> {
+  /** `check`, and then what somebody outside has to say about the value. `write`: what it brings along from the file, whose place it takes. */
+  private async checkAll(areaId: string, name: string, value: Json | null): Promise<{ named: NamedKind; write?: (tx: AreaTx, by: string) => Promise<void> } | { refused: SettingAnswer & { kind: 'refused' } }> {
     const checked = this.check(areaId, name, value)
-    if ('refused' in checked || value === null || !checked.named.kind.look) return checked
-    const { kind, key } = checked.named
+    if ('refused' in checked || value === null) return checked
+    const { named } = checked
+    const { kind, key } = named
+    const notUsable = (problems: SettingProblem[]) => ({ refused: refuse('not_usable', 'The value cannot be used.', { problems }) })
     const reading = kind.read(areaId, value, key)
-    const problems = reading.ok ? await kind.look!(areaId, reading.value) : reading.problems
-    return problems.length > 0 ? { refused: refuse('not_usable', 'The value cannot be used.', { problems }) } : checked
+    if (!reading.ok) return notUsable(reading.problems)
+    const problems = (await kind.look?.(areaId, reading.value)) ?? []
+    if (problems.length > 0) return notUsable(problems)
+    const newest = this.options.live.stored(areaId).get(name)?.row.value ?? null
+    if (!kind.keyed || !kind.bring || !isInstead(named, value) || isInstead(named, newest) || !inFile(named, areaId)) return checked
+    const brought = await kind.bring(areaId, key!, reading.value)
+    return 'problems' in brought ? notUsable(brought.problems) : { named, write: brought.write }
   }
 
   /** What can be said without the database: whether the name may change here, and whether the program can use the value. */
@@ -251,7 +278,8 @@ export class SettingsDesk {
     if (isOnlyInFile(name.split('.')[0]!)) return { refused: refuse('only_in_file', `"${name.split('.')[0]!}" stands in the settings file of the installation alone. No page changes it.`) }
     const named = kindOf(kinds, name)
     if (!named || named.kind.isThere?.(areaId) === false) return { refused: refuse('unknown', 'There is no such setting.') }
-    if (isOfFileAlone(named, areaId)) return { refused: refuse('locked', `The settings file of the installation names "${name}": what stands there holds, and no page changes it.`) }
+    // whoever gives back what a page has taken over changes a value of the page
+    if (isOfFileAlone(named, areaId, value ?? live.stored(areaId).get(name)?.row.value ?? null)) return { refused: refuse('locked', `The settings file of the installation names "${name}": what stands there holds, and no page changes it.`) }
     if (isLocked(areaId, name)) return { refused: refuse('locked', `The settings file of the installation locks "${name}": what stands there holds, and no page changes it.`) }
     const { kind, key } = named
     const now = (other: string): unknown => live.ownOf(areaId, other)
@@ -289,7 +317,7 @@ export class SettingsDesk {
     // nobody knows what held before a row that the Runtime has not written
     if (newest && checkSeal(this.options.keys, areaId, newest) !== 'right') return true
     let last = newest
-    if (kind.remembers && newest?.value === null) {
+    if (kind.remembers && newest?.value === null && !withoutChange(named, areaId)) {
       ;[last = null] = await listOlderSettings(tx, newest.name, newest.number)
       if (last && checkSeal(this.options.keys, areaId, last) !== 'right') return true
     }
@@ -297,19 +325,30 @@ export class SettingsDesk {
     return now !== undefined && then !== undefined && kind.looser(now, then).length > 0
   }
 
+  /** Why nobody can make this change now: something needs what it takes away. */
+  private async neededBy(tx: AreaTx, areaId: string, named: NamedKind, users: SettingUsers<unknown> | null, newest: SettingRow | null, value: Json | null): Promise<(SettingAnswer & { kind: 'refused' }) | null> {
+    const problems = (await users?.problems(tx, { key: named.key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, { value }) })) ?? []
+    return problems.length > 0 ? refuse('in_use', problems.map(({ message }) => message).join(' ')) : null
+  }
+
+  /** What held until now. Undefined: nothing, or nobody knows it, because the Runtime has not written the newest row. */
+  private before = (areaId: string, named: NamedKind, newest: SettingRow | null): unknown =>
+    newest && checkSeal(this.options.keys, areaId, newest) !== 'right' ? undefined : this.held(areaId, named, newest)
+
   /** What holds with this change as the newest one. Undefined: nothing. */
   private held(areaId: string, named: NamedKind, row: Pick<SettingRow, 'value'> | null): unknown {
     const reading = row === null || row.value === null ? null : named.kind.read(areaId, row.value, named.key)
     return reading?.ok ? withChange(named, areaId, reading.value) : withoutChange(named, areaId)?.value
   }
 
-  private async add(tx: AreaTx, areaId: string, named: NamedKind, newest: SettingRow | null, row: Omit<SettingRow, 'keyId' | 'seal'>): Promise<void> {
+  private async add(tx: AreaTx, areaId: string, { named, write }: { named: NamedKind; write?: (tx: AreaTx, by: string) => Promise<void> }, newest: SettingRow | null, row: Omit<SettingRow, 'keyId' | 'seal'>): Promise<void> {
     await addSetting(tx, { ...row, ...sealSetting(this.options.keys, areaId, row) })
     const { kind, key } = named
     if (kind.keyed && kind.apply) {
-      const before = newest && checkSeal(this.options.keys, areaId, newest) !== 'right' ? undefined : this.held(areaId, named, newest)
-      await kind.apply(tx, { areaId, key: key!, before, after: this.held(areaId, named, row), by: row.approvedBy ?? row.by, at: row.at })
+      await kind.apply(tx, { areaId, key: key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, row), by: row.approvedBy ?? row.by, at: row.at })
     }
+    // another copy of the program can have done it a moment ago, and what stands there since then is newer
+    if (!isInstead(named, newest?.value ?? null)) await write?.(tx, row.approvedBy ?? row.by)
     await addAreaEvent(tx, this.options.clock, {
       type: 'setting.changed',
       v: 1,
@@ -321,6 +360,8 @@ export class SettingsDesk {
   /** This copy of the program works with the new value before the person gets an answer. When it cannot look now, it does so in two seconds. */
   private hear = (): Promise<void> => this.options.live.look().catch(() => {})
 }
+
+const usersOf = async ({ kind }: NamedKind, areaId: string): Promise<SettingUsers<unknown> | null> => (kind.keyed && kind.users ? kind.users(areaId) : null)
 
 const ENDED = { approved: 'somebody has agreed to it', refused: 'somebody has refused it', withdrawn: 'it was taken back', outdated: 'the setting was changed in the meantime' } satisfies Record<Exclude<SettingProposal['state'], 'waits'>, string>
 

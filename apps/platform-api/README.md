@@ -1337,6 +1337,28 @@ stop a run of the kind `check`, too.
 - **Events** `specs.word_change.changed`: ids, counts and codes, never a word. Kill switch `specs.word_changes`. Tests: `word-changes/__tests__/`,
   `packages/spec-model/src/__tests__/word-changes.test.ts`.
 
+**What an old system does, published (OLD-7, `src/specs/old-system-files/`, migration `0506_old_system_files.sql`).** What people read about it:
+[docs/specs/publish-old-system.md](../../docs/specs/publish-old-system.md). All paths are under `/spec-projects/:projectId/old-systems/:systemId/publications`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` | `specs.oldSystemFiles.list` | `specs.document.read` |
+| `POST …/now` | `specs.oldSystemFiles.now` | `specs.document.read`; counts, stores nothing |
+| `POST …` | `specs.oldSystemFiles.publish` | `specs.document.read` (202); the same choice of the same rights asked for meanwhile is the same one |
+| `PUT …/names` | `specs.oldSystemFiles.names` | `specs.project.manage` |
+| `GET …/:publicationId`, `…/changes` | `specs.oldSystemFiles.get`, `.changes` | `specs.document.read` |
+| `GET …/:publicationId/files/:form` | `specs.oldSystemFiles.download` | `specs.document.read` (302); only for who may open all that is in it |
+
+- **One content, four forms.** `collect.ts` reads everything once, with the rights of the person who asked. `form.ts` is the described form of it, and the
+  JSON file is that. `sheets.ts` and `excel.ts` write the workbook, `pages.ts` the pages, `pdf.ts` the PDF, each pure and from the content alone, in a program
+  of its own (`writer.ts`) so that a large system does not stop the service. `docs/specs/publish-old-system.schema.json` is made from `form.ts`; `files.test.ts` compares them.
+- **The same content is the same file.** `compare.ts` works out the check number of the content and what is different from the publishing before with the same choice. Of
+  that one only digests are kept. A publishing with a known number takes the time of the first one, so that its bytes are the same.
+- **The job** (`work.ts`) writes the files to the object storage, then the rows, in one transaction: a run that stops leaves no file. Files go after 30 days, and with a
+  handbook that they quote (`dropFilesQuoting`, called where knowledge is removed).
+- **Events** `specs.old_system_files.changed`; notifications `specs.old_system_files.ready` and `.failed`. Kill switch `specs.old_system_files`: what is made can still be
+  downloaded. Tests: `old-system-files/__tests__/`.
+
 **An old system on one page, with its seven steps (OLD-1, `src/specs/old-system/`, migration `0435_old_systems.sql`).** What people
 read about it: [docs/specs/old-systems.md](../../docs/specs/old-systems.md). All paths are under `/spec-projects/:projectId/old-system`.
 
@@ -1828,12 +1850,34 @@ none has the reason or who is touched. Kill switch `specs.feature_retirement`.
 | `PUT /documents/:documentId/alerts/:kind` `{ answer: later \| not_a_problem \| not_my_part \| show }` | `specs.alerts.answer` |
 | `POST /documents/:documentId/alerts/:kind/tell` | `specs.alerts.tell` |
 
-- `read.ts` has one query for each of the seven kinds, each in a savepoint of its own: one that fails is named in `missing`. No model, no
+- `read.ts` has one query for each of the eight kinds, each in a savepoint of its own: one that fails is named in `missing`. No model, no
   job and no cache: the same functions feed `page_alert` of "Waits for you" (`home-waits/read.ts`) for many pages at once.
 - An alert has its **causes** by their ids. `answers.ts` keeps the causes that "Not now" was said to; an alert with another cause is there
   again. An answer of one person is read by that person only (row-level security); one for everybody has no `user_id`, and is audited.
 - `service.ts` says who may act (`RIGHTS`), and whom `tell` tells: the person who looks after the page (`drift/differences/looked-after.ts`), or
   the project's Owners and Admins.
+
+### The one-page summary (PGE-7)
+
+`src/specs/summaries/`, migration `0509_document_summaries.sql`, guide [docs/specs/one-page-summary.md](../../docs/specs/one-page-summary.md), kill
+switch `specs.one_page_summaries` (with the new screens). The page is a product document; `document_summaries` holds what it is about, what it
+rests on and who said that it is right.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /documents/:documentId/one-page-summary` | `specs.summaries.get` | `specs.document.read` |
+| `PUT /documents/:documentId/one-page-summary` `{ right, seen }` | `specs.summaries.confirm` | `specs.document.edit` |
+| `GET /spec-projects/:projectId/one-page-summaries` | `specs.summaries.list` | `specs.project.view` |
+
+- `sources.ts` reads a page, a phase, a release, an open point, a theme, a work item or a knowledge file as one kind of thing: its title, its
+  address, and a **mark** (a hash of what a summary may say of it), always with the rights of a person. Another mark later is a change.
+- `check.ts` holds statements against the sources they name: `checkStatements` is pure, and the skill harness uses it too. The rules of the page
+  (parts, words, numbers and days) are in `@nexgile/spec-model/one-page-summary`, for the web app as well.
+- `facts.ts` is what the agent gets before it writes. `mcp/tools/propose-summary.ts` is the tool, `specs/agent-chat/proposals.ts` its Create.
+- `service.ts`: `suggestSummary` makes one block suggestion for each part that is different; `behindSources` feeds the alert `summary_behind`
+  (`page-alerts/read.ts`). Audit entries and activity hold ids and a number, never a word of the page.
+- Tests: `src/specs/summaries/__tests__/summaries.integration.ts`, `test/mcp-summary.integration.ts`, and the skill's
+  `test/skill-harness/executive-summary.test.ts`.
 
 ### What a spec touches (IMP-1)
 
@@ -4586,7 +4630,7 @@ People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-p
 
 | Route | Id | Right |
 |---|---|---|
-| `POST /documents/:documentId/files` `{ format, include, timeZone }` | `specs.documentFiles.createForDocument` (202) | `specs.document.read` on the document, also through a share; `approvals` needs `specs.project.view` |
+| `POST /documents/:documentId/files` `{ format, include, timeZone, onePage }` | `specs.documentFiles.createForDocument` (202) | `specs.document.read` on the document, also through a share; `onePage` (`a4` or `letter`, PGE-7) puts everything on one page, or fails with `not_one_page`; `approvals` needs `specs.project.view` |
 | `POST /spec-projects/:projectId/document-files` `{ …, of }` | `specs.documentFiles.create` (202; `of` is a spec, a parity plan (`parityPlanId`, RPL-1), or a page's documents with the filter of "Download as one file") | `specs.document.read` |
 | `GET /document-files/:fileId` | `specs.documentFiles.get` | the person who asked for it (404 for anyone else) |
 | `GET /document-files/:fileId/download` | `specs.documentFiles.download` (302 to a link of 5 minutes) | the same, while they may still read what is in it |
@@ -5671,7 +5715,7 @@ anyone else gets 404, signed out 401.
   `specs.knowledge.folders.delete`). Reading needs `knowledge.read`, changing `knowledge.manage`, as for files; the
   changes have the files' rate limit. A file is filed with `folderId` on the upload, the note or
   `PATCH /knowledge/:fileId` (null takes it out; a move to another place takes it out unless a folder there is given);
-  `GET …/knowledge?folderId=<id>|none` lists one folder. Refusals: 404 with `details.field` (`parentId`, `folderId`)
+  `GET …/knowledge?folderId=<id>|none` lists one folder, `?kind=note` the pages alone (`file`: what is not one). Refusals: 404 with `details.field` (`parentId`, `folderId`)
   for a folder not of the place, 409 `name_taken` (`details.field` `name`), 409 `tree_invalid` (`details.reason`
   `cycle`, or `too_deep` with `max`), 409 `folder_not_empty` (`details.files`, `details.folders`) for a delete, 422
   `limit_reached` (`knowledge_folders`). Every change takes the organisation's knowledge lock, so two at once cannot

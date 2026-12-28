@@ -30,6 +30,7 @@ import { LeftBehindBlock, LeftBehindPanel, useLeftBehind } from '../handover/Lef
 import { HANDOVER_FLAG } from '../handover/model'
 import { PassOnDialog } from '../handover/PassOnDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { WhoLeaves } from '../knowledge/private/WhoLeaves'
 import { loadOrgPeople, matchPeople, personLabel, type OrgPeople } from '../org-people'
 import { orgMembersInvitePath } from '../paths'
 import { addableRoles, canInviteToOrg, memberControls, membersDescription, onlyViews, orgRoleNote, projectAllows, type OrgRoleNote } from '../permissions'
@@ -252,6 +253,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
           description={
             <>
               <p>{t('specs.members.removeDescription')}</p>
+              <WhoLeaves isMe={removing.userId === userId} />
               {mayPassOn && <p>{t('specs.handover.removeFromProject')}</p>}
             </>
           }

@@ -436,9 +436,47 @@ test.describe('the page of a document', () => {
     await expect(editorContent(page)).toBeInViewport()
   })
 
+  test('with letters twice as large a page has half the room: the parts fold as on a small page, stand wider, and an edge follows the mouse', async ({ page, browser, specsTeam }) => {
+    const { team, url } = await shop(await specsTeam(browser, TEAM))
+    await page.setViewportSize({ width: 1700, height: 900 })
+    await openShown(page, team, url(), ready(page))
+    await setFrameWidth(page, 1440)
+    const measured = async (part: 'tree' | 'panel') => Math.round((await (part === 'tree' ? tree(page) : panel(page)).boundingBox())!.width)
+    expect([await measured('tree'), await measured('panel')]).toEqual([206, 360])
+    const letters = (size: string) => page.evaluate((value) => void (document.documentElement.style.fontSize = value), size)
+
+    // 1440 pixels are 960 for letters half as large again: the panel stays, and the tree is a button
+    await letters('24px')
+    await expect(tree(page)).toBeHidden()
+    expect(await measured('panel')).toBe(540)
+    const box = (await edge(page, 'panel').boundingBox())!
+    await page.mouse.move(box.x + 4, box.y + 200)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 64, box.y + 200, { steps: 6 })
+    await page.mouse.up()
+    expect([await measured('panel'), await width(page, 'panel')]).toEqual([480, 320])
+
+    // and 900 are 450: each part is a page of its own, with nothing beside the window
+    await setFrameWidth(page, 900)
+    await letters('32px')
+    await expect(frame(page)).toHaveAttribute('data-phone', '')
+    await expect(panel(page)).toBeHidden()
+    expect(await sideways(page)).toBe(0)
+
+    // As before when the letters are, with the width that the person chose
+    await letters('')
+    await setFrameWidth(page, 1440)
+    await expect(tree(page)).toBeVisible()
+    expect([await measured('tree'), await measured('panel')]).toEqual([206, 320])
+  })
+
   test('with a thumb: every button of the frame is 44 pixels high, and a press opens and closes', async ({ browser, specsTeam }) => {
     test.setTimeout(120_000)
-    const { team, url } = await shop(await specsTeam(browser, TEAM), requirements(3))
+    const { team, url, spec } = await shop(await specsTeam(browser, TEAM), requirements(3))
+    const thread = await clientOf(team).call('specs.comments.createThread', {
+      params: { orgId: team.orgId, documentId: spec.documents.requirements! },
+      body: { anchor: { type: 'quote', quote: { exact: criterion(2, 1) } }, body: 'Which orders are these?' },
+    })
     // A phone: its pointer is a finger
     const context = await browser.newContext({ storageState: await team.owner.page.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, baseURL: new URL(team.owner.page.url()).origin })
     try {
@@ -462,6 +500,18 @@ test.describe('the page of a document', () => {
       expect(await small()).toEqual([])
       expect(await inTree(phone, 'Basket merge').evaluate((element) => element.closest('.tree-row, li')!.getBoundingClientRect().height)).toBeGreaterThanOrEqual(40)
       expect(await sideways(phone)).toBeLessThanOrEqual(0)
+
+      // An answer that was not sent: its mark stands at the icon of the button, however large the button is, and inside the bar
+      await openShown(phone, team, url('requirements', `?thread=${thread.id}`), phone.locator('[data-side-panel-body="comments"]'))
+      await phone.locator('[data-comment-thread-view] [data-comment-input]').fill('Those of the web shop')
+      await phone.locator('[data-frame-close-panel]').tap()
+      const mark = phone.locator('.frame-bar [data-frame-open] .frame-mark')
+      await expect(mark).toBeVisible()
+      const at = await mark.evaluate((element) => {
+        const [its, icon, bar] = [element, element.parentElement!.querySelector('svg')!, element.closest('.frame-bar')!].map((one) => one.getBoundingClientRect())
+        return { isAtIcon: its!.left <= icon!.right && its!.bottom >= icon!.top, isInBar: its!.top >= bar!.top && its!.right <= bar!.right }
+      })
+      expect(at).toEqual({ isAtIcon: true, isInBar: true })
     } finally {
       await context.close()
     }

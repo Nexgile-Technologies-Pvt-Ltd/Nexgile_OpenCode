@@ -1,15 +1,16 @@
 /** Who the caller is, and what they may do where. The first request of the console, and of a program that tests its key. */
-import { getArea, listRuns, rolesInAreas, ROLES, type Store } from '@nexgile/agent-runtime/store'
+import { getArea, listRuns, rolesInAreas, ROLES } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
 import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, DEFAULT_HARM_POLICY, HARM_ANSWERS, textsOf, TOPIC_RULES } from '@nexgile/agent-runtime/content-checks'
 import { AWAY_RULES, CLOUD_KINDS, FOUND_RULES, isCloudKind, USUAL_FOUND } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { linesOf } from '@nexgile/agent-runtime/organization-rules'
 import { z } from 'zod'
-import { AREA_FEATURES, type AreaFeature } from '../features.ts'
+import { AREA_FEATURES, type AreaFeature, hasFeature } from '../features.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, RoleName } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { rulesOfPackages } from '../package-rules.ts'
 import type { Runtime } from '../runtime.ts'
 
 /** The same schema under each name. */
@@ -27,17 +28,18 @@ const Area = z.object({
   name: z.string(),
   roles: z.array(RoleName),
   /** `starts`: there are starts that they see. `runs`: there are runs that they may see, or that they can start. Somebody whose roles only a package names may have neither. */
-  sees: z.object({ starts: z.boolean(), runs: z.boolean() }),
+  sees: z.object({ starts: z.boolean(), runs: z.boolean(), /** Knowledge bases, in an area with this part: for whoever sees which there are, and for whoever has a role that one of them names. */ bases: z.boolean().optional() }),
   features: Features,
 })
 type Area = z.output<typeof Area>
 
 /** Whoever has a role of the Runtime sees them all. */
-async function whatTheySee(store: Store, area: string, roles: readonly string[], personId: string): Promise<Area['sees']> {
-  if (ROLES.some((role) => roles.includes(role))) return { starts: true, runs: true }
+async function whatTheySee({ store, bases, settings }: Runtime, area: string, roles: readonly string[], personId: string): Promise<Area['sees']> {
+  const ofBases = hasFeature(settings, area, 'knowledge') ? { bases: await bases.hasFor(area, roles) } : {}
+  if (ROLES.some((role) => roles.includes(role))) return { starts: true, runs: true, ...ofBases }
   return store.inArea(area, async (tx) => {
     const starts = await hasOpenStart(tx, roles)
-    return { starts, runs: starts || (await listRuns(tx, { forPerson: personId, limit: 1 })).length > 0 }
+    return { starts, runs: starts || (await listRuns(tx, { forPerson: personId, limit: 1 })).length > 0, ...ofBases }
   }, 'me.sees')
 }
 
@@ -47,6 +49,7 @@ const Harm = z.object({
   /** When the small model cannot work: the text waits, or it goes on and the record says that nobody looked. */
   away: z.enum(['wait', 'go_on']),
 })
+const Places = z.array(z.enum(CONTENT_PLACES))
 const Content = z.object({
   /** The rules of the organisation in Studio, or of a unit there, ask for some of it: here it can only be stricter (docs/agents/units.md). */
   fromStudio: z.boolean(),
@@ -104,6 +107,25 @@ const Content = z.object({
     /** What the area lets stay readable or lets people see, and the organisation does not: it counts for nothing. */
     leftOut: z.object({ readable: z.array(z.string()), shownToPeople: z.array(z.enum(CONTENT_SHAPES)) }),
   }).nullable(),
+  /**
+   * What the packages of this area ask of the texts of their own runs, where that is stricter than the lines above (`content_rules` in the head of a
+   * package). Of each package the release that new runs take. Null: the files of a release cannot be read now, so nobody can say.
+   */
+  packages: z.array(z.object({
+    name: z.string(),
+    title: z.string(),
+    version: z.string(),
+    data: z.array(z.object({ kinds: z.array(z.enum(CONTENT_SHAPES)), places: Places, then: z.enum(CONTENT_RULES) })),
+    /** Words and patterns of the package itself, by the names that the record of a run gives them. */
+    own: z.array(z.object({ name: z.string(), places: Places, then: z.enum(CONTENT_RULES) })),
+    topics: z.array(z.object({ name: z.string(), about: z.string(), places: Places, then: z.enum(TOPIC_RULES) })),
+    /** From this level on. */
+    harm: z.array(z.object({ kinds: z.array(z.enum(CONTENT_HARMS)), level: z.enum(HARM_LEVELS), places: Places, then: z.enum(HARM_RULES) })),
+    /** After a sign of a hidden order the next change of its runs waits for a person. */
+    ordersWait: z.boolean(),
+    /** Why the runs of this package wait, while those of the others go on: it asks for what only the small model finds, and that cannot work here now. */
+    waits: z.enum(['too_little_memory', 'does_not_start', 'closed']).nullable(),
+  })).nullable(),
   /** What nobody looks at. */
   limits: z.array(z.enum(CONTENT_CHECK_LIMITS)),
 })
@@ -120,6 +142,9 @@ function checksOf({ settings, areaSettings, companyChecks }: Runtime, area: stri
 function organizationIn({ organizationRules: { held }, areaSettings }: Runtime, area: string): z.input<typeof Content>['organization'] {
   return held && { name: held.version.organization.name, number: held.version.number, ...linesOf(held, areaSettings.ownOf(area, 'content'), areaSettings.of(area, 'content')) }
 }
+
+const packagesIn = async (runtime: Runtime, area: string): Promise<z.input<typeof Content>['packages']> =>
+  (await rulesOfPackages(runtime, area))?.map((one) => ({ ...one, topics: one.topics.map((topic) => ({ ...topic, places: [...topic.places] })) })) ?? null
 
 export const meRoutes = [
   route({
@@ -143,7 +168,7 @@ export const meRoutes = [
         entry.roles.push(role)
         areas.set(area, entry)
       }
-      return { kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, areas: await Promise.all([...areas.values()].map(async (one) => ({ ...one, sees: await whatTheySee(store, one.id, one.roles, caller.id), ...featuresOf(runtime, one.id) }))), version, development }
+      return { kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, areas: await Promise.all([...areas.values()].map(async (one) => ({ ...one, sees: await whatTheySee(runtime, one.id, one.roles, caller.id), ...featuresOf(runtime, one.id) }))), version, development }
     },
   }),
   route({
@@ -159,7 +184,7 @@ export const meRoutes = [
       const content = runtime.areaSettings.of(area, 'content')
       const { places, marks, own, topics, readable, shownToPeople, harm } = content
       const why = asksForMeanings(content) || asksForHarm(content) ? await runtime.meanings.whyNot() : null
-      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
+      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
     },
   }),
 ]

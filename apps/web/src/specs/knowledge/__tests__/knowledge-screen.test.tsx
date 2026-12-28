@@ -1,6 +1,6 @@
 /**
  * KNW-1: what the new Knowledge page says of a file: the symbol of its kind, its one sign, the line of facts and the state beside its name;
- * how far an upload is; where a file or a folder may go. The tree itself is in `tree-model.test.ts` and `tree-store.test.ts`.
+ * how far an upload is. The tree itself is in `tree-model.test.ts` and `tree-store.test.ts`, pages inside pages in `pages-model.test.ts`.
  */
 import { describe, expect, test } from 'bun:test'
 import { AudioLines, Clock, Cloud, CloudAlert, FileText, Folder, FolderOpen, Image, KeyRound, LoaderCircle, Mail, Presentation, Sheet, TriangleAlert, UserSearch } from 'lucide-react'
@@ -8,11 +8,11 @@ import type { KnowledgeFile, KnowledgeFileNeed, KnowledgeFolder, KnowledgeSource
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { placeOf } from '../../components/SpecsPageBoundary'
 import { fileFact, fileState, kindWords } from '../file-facts'
-import { placesFor } from '../folders-model'
-import { AboutKnowledge } from '../KnowledgeMiddle'
+import { AboutKnowledge, isKnowledgeEmpty, KnowledgeFolderPage, type KnowledgeWhere } from '../KnowledgeMiddle'
+import { KnowledgeFileView, type KnowledgeFileViewProps } from '../KnowledgeFileView'
 import { KnowledgeStrip, percentOf, type KnowledgeStripProps } from '../KnowledgeStrip'
 import { kindIcon, knowledgeLook, NEEDS, sourceSaid } from '../tree-look'
-import type { KnowledgeRow } from '../tree-model'
+import type { KnowledgeRow, TreeLevel } from '../tree-model'
 
 const aFile = (over: object = {}): KnowledgeFile =>
   ({
@@ -21,6 +21,19 @@ const aFile = (over: object = {}): KnowledgeFile =>
     documentState: { state: 'unknown', by: null, version: null, personName: null, at: null, word: null, found: null }, withdrawn: null, personalData: null, replacedBy: null, reading: null, attachedTo: null, attachedFiles: 0, ...over,
   }) as unknown as KnowledgeFile
 const item = (over: Partial<KnowledgeTreeItem> = {}): KnowledgeTreeItem => ({ kind: 'file', fileId: 'f', folderId: null, documentId: null, name: 'a.pdf', contentType: 'application/pdf', status: 'ready', below: 0, needs: null, connected: false, ...over })
+
+describe('a place with nothing', () => {
+  const data = (items: KnowledgeTreeItem[] | null, sources: { sources?: unknown[]; shared?: unknown[] } | null = null, state: 'loading' | 'ready' | 'failed' = 'ready') =>
+    ({ state, levels: new Map(items === null ? [] : [['ours/', { items, nextCursor: null }]]), sources: sources && { sources: [], shared: [], ...sources } }) as unknown as Parameters<typeof isKnowledgeEmpty>[0]
+  test('is known once it is read, and has no file, no source and nothing from the organisation', () => {
+    expect(isKnowledgeEmpty(data([]), false, null)).toBe(true)
+    expect(isKnowledgeEmpty(data([], {}), false, null)).toBe(true)
+    for (const [what, one] of Object.entries({ file: data([item()]), source: data([], { sources: [{}] }), shared: data([], { shared: [{}] }), unread: data(null), loading: data([], null, 'loading'), failed: data([], null, 'failed') })) expect([what, isKnowledgeEmpty(one, false, null)]).toEqual([what, false])
+  })
+  test('for a guest who sees a part, by the files of that part', () => {
+    expect([null, 0, 3].map((files) => isKnowledgeEmpty(data([]), true, files))).toEqual([false, true, false])
+  })
+})
 
 describe('a row says what it is', () => {
   test('by the symbol of its kind', () => {
@@ -82,7 +95,7 @@ describe('the line above an open file', () => {
     const words = (over: object) => kindWords(en, aFile(over), 'en')
     expect(words({})).toBe('PDF, 2.4 MB')
     expect(words({ name: 'no ending', sizeBytes: 12 })).toStartWith('File, ')
-    expect(words({ kind: 'note' })).toBe('Note')
+    expect(words({ kind: 'note' })).toBe('Page')
     expect(words({ name: 'call.vtt', contentType: 'text/vtt' })).toBe('Transcript')
     expect(words({ name: 'call.mp3', contentType: 'audio/mpeg', recording: null })).toBe('Recording')
     expect(words({ name: 'call.mp3', contentType: 'audio/mpeg', recording: { seconds: 31 * 60 - 20 } })).toBe('Recording, 31 minutes')
@@ -110,7 +123,7 @@ describe('the line above an open file', () => {
 
 describe('what one just added', () => {
   const none = () => undefined
-  const strip = (over: Partial<KnowledgeStripProps> = {}) => render(<KnowledgeStrip orgSlug="acme" progress={null} problem={null} leftOut={{ problems: [], others: false }} added={[]} erased={null} hrefOf={({ id }) => `/k/${id}`} onShow={none} onSeen={none} {...over} />)
+  const strip = (over: Partial<KnowledgeStripProps> = {}) => render(<KnowledgeStrip orgSlug="acme" progress={null} problem={null} leftOut={{ problems: [], others: false }} added={[]} erased={null} hrefOf={({ id }) => `/k/${id}`} onShow={none} onSeen={none} working={null} news={null} onNewsSeen={none} {...over} />)
   test('is one line: how many, and how many are still being read', () => {
     const files = Array.from({ length: 8 }, (_, i) => aFile({ id: `${i}`, name: `f${i}.pdf`, status: i < 3 ? 'processing' : 'ready' }))
     const html = strip({ added: files })
@@ -120,6 +133,14 @@ describe('what one just added', () => {
     expect(html).not.toContain('data-knowledge-added-without-text')
     expect(textOf(strip({ added: [aFile()] }))).toContain('1 file added.')
     expect(strip({ added: [aFile()] })).not.toContain('data-knowledge-added-reading')
+  })
+  test('KNW-2: what is being done, and what was just done with the way back', () => {
+    expect(strip()).not.toMatch(/data-knowledge-(working|news)/)
+    expect(textOf(strip({ working: 'Copying Plan…' }))).toContain('Copying Plan…')
+    const deleted = strip({ news: { words: 'Plan was deleted, with 2 pages below it.', action: { label: 'Bring back', run: none } } })
+    expect(textOf(deleted)).toContain('Plan was deleted, with 2 pages below it.')
+    expect(deleted).toMatch(/data-knowledge-news-action="">Bring back</)
+    expect(strip({ news: { words: 'Plan is back.' } })).not.toContain('data-knowledge-news-action')
   })
   test('names each file that nobody can search as it is, with the way to the reason', () => {
     const html = strip({ added: [aFile(), aFile({ id: 'x', name: 'locked.pdf', status: 'failed', failedReason: 'password' })] })
@@ -158,17 +179,79 @@ describe('beside the list', () => {
   })
 })
 
-describe('where something can go', () => {
-  const folder = (id: string, parentId: string | null) => ({ id, name: id, parentId, fileCount: 0, folderCount: 0, pageId: null }) as unknown as KnowledgeFolder
-  const chain = ['1', '2', '3', '4', '5'].map((id, i) => folder(id, i === 0 ? null : `${i}`))
-  const told = (folders: KnowledgeFolder[], folderId: string | null) => placesFor(folders, folderId).map((one) => `${'  '.repeat(one.level - 1)}${one.folder.name}${one.isDeep ? ' -' : ''}`)
-  test('a file into every folder, each level by name', () => {
-    expect(told([folder('b', null), ...chain, folder('a', null), folder('z', '1'), folder('C', '1')], null)).toEqual(['1', '  2', '    3', '      4', '        5', '  C', '  z', 'a', 'b'])
+describe('the page of a folder', () => {
+  const none = () => undefined
+  const page = (over: Partial<TreeLevel> = {}, canManage = true, isPrivate = false) =>
+    render(
+      <KnowledgeFolderPage
+        where={{ client: {}, orgId: 'o', orgSlug: 'acme', projectId: 'p', projectKey: 'SHOP', canManage, canDecide: false, canConnect: false, canApprove: false, canAsk: false, isGuest: false, headingRef: null } as unknown as KnowledgeWhere}
+        folderId="x"
+        isPrivate={isPrivate}
+        folders={[{ id: 'x', name: 'Handbook', parentId: null, fileCount: 1, folderCount: 0 } as KnowledgeFolder]}
+        isRead
+        level={{ items: [item()], nextCursor: null, state: 'ready', hidden: 0, noPages: null, ...over }}
+        isWriting={false}
+        onMore={none}
+        adds={{ onAddFiles: none, onNewPage: none, onNewFolder: none }}
+        onWrite={none}
+        onRename={none}
+        onMove={none}
+        onCopy={none}
+        onDelete={none}
+        actionsOf={() => []}
+      />,
+    )
+  test('KNW-2: one that a connected system keeps takes nothing of ours, and says so', () => {
+    const adding = en('specs.knowledge.tree.add.files')
+    expect(page()).toContain('data-knowledge-write')
+    expect(textOf(page())).toContain(adding)
+    expect(page()).not.toContain('data-knowledge-folder-connected')
+    const kept = page({ noPages: 'connected' })
+    expect(textOf(kept)).toContain(en('specs.knowledge.pages.refused.connected'))
+    expect(kept).not.toContain('data-knowledge-write')
+    expect(textOf(kept)).not.toContain(adding)
+    // who may only read had no button to begin with
+    expect(page({ noPages: 'connected' }, false)).not.toContain('data-knowledge-folder-connected')
   })
-  test('a folder neither into itself, nor below itself, nor deeper than five levels', () => {
-    expect(told([...chain, folder('own', null), folder('below', 'own')], 'own')).toEqual(['1', '  2', '    3', '      4 -', '        5 -'])
-    expect(told([...chain, folder('own', null)], 'own')).toEqual(['1', '  2', '    3', '      4', '        5 -'])
-    expect(told(chain, '3')).toEqual(['1', '  2'])
+  test('KNW-3: one that only the person sees says so, and they change it whatever their role; its folders lead to theirs', () => {
+    const [mine, ours] = [true, false].map((isPrivate) => page({ items: [item({ kind: 'folder', fileId: null, folderId: 'y' })] }, false, isPrivate)) as [string, string]
+    expect(textOf(mine)).toContain(en('specs.knowledge.private.name'))
+    expect(mine).toContain('data-knowledge-write')
+    expect(mine).toContain('?only-you=y')
+    expect(textOf(ours)).not.toContain(en('specs.knowledge.private.name'))
+    expect(ours).not.toContain('data-knowledge-write')
+    expect(ours).toContain('?folder=y')
+  })
+  test('KNW-2: on the fifth level files can still be added', () => {
+    const fifth = page({ noPages: 'too_deep' })
+    expect(textOf(fifth)).toContain(en('specs.knowledge.tree.add.files'))
+    expect(fifth).not.toContain('data-knowledge-folder-connected')
+  })
+})
+
+describe('an open page', () => {
+  const none = () => undefined
+  const page = (over: Partial<KnowledgeFileViewProps> = {}) =>
+    render(
+      <KnowledgeFileView
+        {...({ orgSlug: 'acme', projectId: 'p', projectKey: 'SHOP', client: {}, place: { version: null, passage: null }, folders: [], isMeetingAsked: false, connections: null, headingRef: null, onNewBelow: null } as unknown as KnowledgeFileViewProps)}
+        detail={{ file: aFile({ kind: 'note', name: 'Rate limits', documentId: 'd', checks: [] }), versions: [] } as unknown as KnowledgeFileViewProps['detail']}
+        actions={{ orgId: 'o', orgSlug: 'acme', canManage: false, locale: 'en', busy: false } as unknown as KnowledgeFileViewProps['actions']}
+        isPart={false}
+        onRename={none}
+        onMove={none}
+        onCopy={none}
+        onDelete={none}
+        below={<p data-below="" />}
+        {...over}
+      />,
+    )
+  test('is the editor for who works on the whole project, and its text for a guest or who sees a part', () => {
+    expect(page()).toContain('data-knowledge-note-page="d"')
+    expect(page()).toContain('data-below')
+    const read = page({ isPart: true })
+    expect(read).toContain('data-knowledge-file-page="f"')
+    expect(read).not.toContain('data-knowledge-note-page')
   })
 })
 

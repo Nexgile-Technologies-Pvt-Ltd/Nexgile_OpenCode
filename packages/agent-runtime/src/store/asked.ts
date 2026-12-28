@@ -16,7 +16,7 @@ export interface AskedRow {
   /** Broken off, because the run around it was over. */
   canceled: number
   open: number
-  /** Calls of models by this agent itself. */
+  /** Calls of models by this agent itself. Of a run: by its steps that ask a model without an agent. */
   calls: number
   /** Those that used tokens and for whose model nobody had set a price. They are not in `costUsd`. */
   callsWithoutPrice: number
@@ -39,17 +39,21 @@ export async function listAsked(tx: AreaTx, runId: string): Promise<AskedRow[]> 
       select i.workflows, i.id as run_id, i.ended_at, e.number, e.at, e.type,
         -- a long list of observations lies in the object store, and the step with it: the key of the event names it too
         coalesce(e.details ->> 'step', substring(e.key from '^step[.]finished:(.*):[0-9]+$')) as step,
+        e.type = 'model.called' and e.actor_kind = 'workflow' as is_own,
         case when e.type = 'helper.asked' then e.details ->> 'helper' when e.type = 'model.called' then e.actor_id end as agent,
         case when e.type in ('step.started', 'helper.asked') then 'open' when e.type = 'step.finished' then coalesce(e.details ->> 'result', '') end as state,
         e.type = 'helper.asked' or e.type = 'step.started' as is_asked,
         e.type = 'model.called' as is_call, (e.details ->> 'costUsd')::numeric as usd, e.details #>> '{usage,output}' is not null as has_used
       from inside i join run_events e on e.area_id = ${tx.area} and e.run_id = i.id
-      where e.type in ('helper.asked', 'model.called', 'step.finished') or (e.type = 'step.started' and e.details ->> 'kind' = 'agent')
+      where e.type in ('helper.asked', 'model.called', 'step.finished') or (e.type = 'step.started' and e.details ->> 'kind' in ('agent', 'improve'))
+    ), own as (
+      -- a step that asks a model without an agent, such as one that decides between classes: the workflow asks it itself
+      select run_id, count(*) as calls, count(*) filter (where usd is null and has_used) as unpriced, coalesce(sum(usd), 0) as usd from told where is_own group by run_id
     ), asked as (
       select workflows, run_id, step, max(agent) as agent, min(at) as at, bool_or(is_asked) as is_asked,
         (array_agg(state order by number desc) filter (where state is not null))[1] as state, bool_or(ended_at is not null) as is_over,
         count(*) filter (where is_call) as calls, count(*) filter (where is_call and usd is null and has_used) as unpriced, coalesce(sum(usd), 0) as usd
-      from told group by workflows, run_id, step having bool_or(is_asked or is_call)
+      from told where not is_own group by workflows, run_id, step having bool_or(is_asked or is_call)
     ), ended as (
       select a.*, case
         when state = '' then (select s.state from run_steps s where s.area_id = ${tx.area} and s.run_id = a.run_id and s.key = a.step order by s.attempt desc limit 1)
@@ -57,8 +61,8 @@ export async function listAsked(tx: AreaTx, runId: string): Promise<AskedRow[]> 
       from asked a
     ), rows as (
       select workflows, null as place, null as agent, count(*) as times, count(*) filter (where state = 'done') as done, count(*) filter (where state in ('failed', 'overdue')) as failed,
-        count(*) filter (where state = 'canceled') as canceled, count(*) filter (where ended_at is null) as open, 0 as calls, 0 as unpriced, 0 as usd, min(created_at) as at
-      from inside group by workflows
+        count(*) filter (where state = 'canceled') as canceled, count(*) filter (where ended_at is null) as open, coalesce(sum(o.calls), 0) as calls, coalesce(sum(o.unpriced), 0) as unpriced, coalesce(sum(o.usd), 0) as usd, min(created_at) as at
+      from inside i left join own o on o.run_id = i.id group by workflows
       union all
       select workflows, regexp_replace(step, '/([0-9]+|(attempt|back)-[0-9]+(?!/[0-9]))(?=/|$)', '', 'g'), max(agent), count(*) filter (where is_asked), count(*) filter (where is_asked and result = 'done'),
         count(*) filter (where is_asked and result = 'failed'), count(*) filter (where is_asked and result = 'canceled'), count(*) filter (where is_asked and result = 'open'), sum(calls), sum(unpriced), sum(usd), min(at)

@@ -6,7 +6,7 @@ import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { madeUpChannels } from './made-up-channels.ts'
-import { ROUTE_FIXTURES, type RouteFixture } from './route-fixtures.ts'
+import { ROUTE_FIXTURES, type RouteFixture, withPeopleInMemory } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { GRANT, workerConnection } from './worker-calls.ts'
 
@@ -22,6 +22,8 @@ interface Kind {
   isWorker: boolean
   /** The key of an agent of another kit, which can do nothing but use its tools at the open door. */
   isAgent: boolean
+  /** The key of a program that reads what agents cost, and can do nothing else. */
+  readsCosts: boolean
   roles: readonly string[]
 }
 
@@ -30,7 +32,8 @@ let program: Program
 let kinds: Map<string, Kind>
 
 beforeAll(async () => {
-  t = await createInstallation(withFeatures(...AREA_FEATURES))
+  // a database of this machine can be tried: the settings file allows it
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...AREA_FEATURES)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
   program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   kinds = await everybody()
 })
@@ -39,7 +42,7 @@ afterAll(() => t.drop())
 async function everybody(): Promise<Map<string, Kind>> {
   const kinds = new Map<string, Kind>()
   const now = Date.now()
-  const put = (name: string, caller: TestCaller, more: Partial<Kind> = {}) => kinds.set(name, { caller, signedIn: true, isKey: false, isWorker: false, isAgent: false, roles: [], ...more })
+  const put = (name: string, caller: TestCaller, more: Partial<Kind> = {}) => kinds.set(name, { caller, signedIn: true, isKey: false, isWorker: false, isAgent: false, readsCosts: false, roles: [], ...more })
   put('nobody', NOBODY, { signedIn: false })
   for (const role of ROLES) {
     put(`${role} of the area`, await addPerson(program, role, { finance: [role] }), { roles: [role] })
@@ -51,6 +54,7 @@ async function everybody(): Promise<Map<string, Kind>> {
     await workerConnection(program, area)
     put(`key of a worker in ${area}`, await addKey(program, area, 'worker', { worker: GRANT }), { isKey: true, isWorker: true })
     put(`key of an agent of another kit in ${area}`, await addKey(program, area, 'agent', { agent: DOOR }), { isKey: true, isAgent: true })
+    put(`key that only reads costs in ${area}`, await addKey(program, area, 'costs'), { isKey: true, readsCosts: true, roles: area === 'finance' ? ['costs'] : [] })
   }
   put('a role that only a package knows', await addPerson(program, 'lead', { finance: ['finance-lead'] }), { roles: ['finance-lead'] })
   put('signed in, without any role', await addPerson(program, 'new'))
@@ -68,10 +72,11 @@ async function everybody(): Promise<Map<string, Kind>> {
 }
 
 /** The status that the entry of a route means for a caller. */
-function wanted({ who, keys, status, onlyFor, saysNo }: RouteFixture, { signedIn, isKey, isWorker, isAgent, roles }: Kind): number {
+function wanted({ who, keys, costsKey, status, onlyFor, saysNo }: RouteFixture, { signedIn, isKey, isWorker, isAgent, readsCosts, roles }: Kind): number {
   if (who === 'anyone') return status
   if (!signedIn) return 401
   if (isWorker || who === 'worker') return isWorker && who === 'worker' ? status : 403
+  if (readsCosts) return roles.length === 0 && (typeof who !== 'string' || who === 'any_role' || who === 'own') ? 404 : costsKey ? status : 403
   if (isAgent || who === 'outside_agent') return isAgent && who === 'outside_agent' ? status : 403
   if (who === 'own' && isKey) return roles.length === 0 ? 404 : 403
   if (who === 'own') return onlyFor && !onlyFor.some((role) => roles.includes(role)) ? 403 : status
@@ -80,7 +85,7 @@ function wanted({ who, keys, status, onlyFor, saysNo }: RouteFixture, { signedIn
   if (isKey && keys === false) return 403
   if (who !== 'any_role' && !who.some((role) => roles.includes(role))) return 403
   if (!onlyFor || onlyFor.some((role) => roles.includes(role))) return status
-  return saysNo === 'to_all' || (saysNo === 'to_auditor' && roles.includes('auditor')) || (saysNo === true && ROLES.some((role) => roles.includes(role))) ? 403 : 404
+  return saysNo === 'to_all' || (saysNo === 'to_auditor' && roles.includes('auditor')) || (saysNo === 'to_readers' && (roles.includes('auditor') || roles.includes('builder'))) || (saysNo === true && ROLES.some((role) => roles.includes(role))) ? 403 : 404
 }
 
 describe('every route', () => {
@@ -92,7 +97,7 @@ describe('every route', () => {
     for (const { id, who } of ROUTES) {
       const entry = ROUTE_FIXTURES[id]!
       const roles = who.kind === 'roles' ? [...who.roles].sort() : who.kind
-      expect({ id, roles, keys: 'people' in who && who.people ? false : undefined }).toEqual({ id, roles: typeof entry.who === 'string' ? entry.who : ([...entry.who].sort() as Role[]), keys: entry.keys })
+      expect({ id, roles, keys: 'people' in who && who.people ? false : undefined, costsKey: who.kind === 'roles' && who.costsKey }).toEqual({ id, roles: typeof entry.who === 'string' ? entry.who : ([...entry.who].sort() as Role[]), keys: entry.keys, costsKey: entry.costsKey ?? (typeof entry.who === 'string' ? false : undefined) })
     }
   })
 
@@ -109,7 +114,7 @@ describe('every route', () => {
       if (answer.status !== entry.status && route.errorsAs === 'json-rpc') expect(answer.body).toMatchObject({ jsonrpc: '2.0', id: null, error: { code: answer.status, message: expect.any(String), data: { code: expect.any(String) } } })
       else if (answer.status !== entry.status) expect(answer.body.error.code).toBeString()
       expect(answer.headers.get('x-content-type-options')).toBe('nosniff')
-      expect(answer.headers.get('cache-control')).toBe('no-store')
+      expect(answer.headers.get('cache-control')).toBe(entry.cache ?? 'no-store')
     }
     expect(found).toEqual(right)
     // A route is asked by about 45 kinds of callers, each with a request made for it. Alone that takes up to 2.5 seconds, and beside

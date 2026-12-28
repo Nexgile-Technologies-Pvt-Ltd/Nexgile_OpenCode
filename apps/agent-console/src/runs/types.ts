@@ -26,6 +26,8 @@ export interface StepName {
   parent: string | null
   /** The title of the branch of a `choose` or a `parallel` in which it stands. */
   branch?: string
+  /** The titles of the classes between which a step `classify` decides, by their ids. */
+  classes?: Record<string, string>
 }
 
 /**
@@ -47,6 +49,8 @@ export interface RunNames {
   people: Record<string, string>
   /** The access keys of programs. */
   keys: Record<string, string>
+  /** The searches of this run in knowledge bases that this person can ask once more, by the ids of the reads: the page of such a search without its receipt. */
+  searches?: Record<string, (receipt: string) => string>
 }
 
 export const NO_NAMES: RunNames = { release: null, workflows: {}, steps: {}, tools: {}, undo: [], rules: {}, agents: {}, people: {}, keys: {} }

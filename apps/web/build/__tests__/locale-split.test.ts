@@ -3,10 +3,12 @@
  * Specs area's with its page, the shared app's with the workspace page.
  */
 import { describe, expect, test } from 'bun:test'
-import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { dirname, relative, resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
+import { Glob } from 'bun'
 import { build, type Rollup } from 'vite'
-import { APP_BOUNDARIES, localeSplitChunk, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, namedAs, shellModules, splitMessages, studioTextsNobodyNames, webLocaleSplit, type GraphModule } from '../locale-split'
+import { APP_BOUNDARIES, localeSplitChunk, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, namedAs, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
 
 const FIXTURE = resolve(import.meta.dir, 'fixtures/locale-split')
 
@@ -95,6 +97,19 @@ describe('splitMessages', () => {
     expect(studioTextsNobodyNames(messages, [])).toEqual(['studio.registry.nobodyElse'])
   })
 
+  test('a text whose key a module puts together with its beginning in a constant is said; one that a template begins with is not', () => {
+    const messages = { 'specs.agent.chat.helpers.line.begins': 'It begins', 'specs.agent.chat.helpers.state.done': 'done', 'specs.typo': 'Not in DYNAMIC_KEYS' }
+    expect(textsBuiltUnseen(messages, ["const KEY = 'specs.agent.chat.helpers'; t(`${KEY}.line.begins`); t(`specs.agent.chat.helpers.state.${state}`)"])).toEqual(['specs.agent.chat.helpers.line.begins'])
+    expect(textsBuiltUnseen(messages, ["t('specs.agent.chat.helpers.line.begins'); t(`specs.agent.chat.helpers.state.${state}`)"])).toEqual([])
+  })
+
+  test('no page of this app has a text that its strings would miss at first', async () => {
+    const messages = JSON.parse(readFileSync(resolve(import.meta.dir, '../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
+    const src = resolve(import.meta.dir, '../../src')
+    const codes = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(src)].filter((file) => !/__tests__|\.test\./.test(file)).map((file) => readFileSync(resolve(src, file), 'utf8'))
+    expect(textsBuiltUnseen(messages, codes)).toEqual([])
+  })
+
   test('code that only looks like a key (a property path, a sentence) names nothing', () => {
     const { shell } = splitMessages(MESSAGES, ['props.current.view; const note = "See the docs."; a.b.c()'])
     expect(Object.keys(shell)).toEqual([])
@@ -124,7 +139,7 @@ describe('shellModules', () => {
       ['/repo/apps/web/src/specs/home.tsx', { importedIds: [], dynamicallyImportedIds: [] }],
     ])
     expect([...shellModules(withSpecs, ['/repo/apps/web/src/main.tsx'])].sort()).toEqual(['/repo/apps/web/src/account.tsx', '/repo/apps/web/src/main.tsx', '/repo/apps/web/src/specs/deputies.tsx'])
-    expect(SPECS_BOUNDARIES).toEqual(['/apps/web/src/specs/routes.tsx', '/apps/web/src/guest/GuestPages.tsx'])
+    expect(SPECS_BOUNDARIES).toContain('/apps/web/src/specs/routes.tsx')
     expect(STUDIO_BOUNDARIES).toEqual(['/apps/web/src/studio/routes.tsx'])
     const withStudio = new Map<string, GraphModule>([
       ['/repo/apps/web/src/main.tsx', { importedIds: [], dynamicallyImportedIds: ['/repo/apps/web/src/studio/routes.tsx'] }],
@@ -132,6 +147,26 @@ describe('shellModules', () => {
       ['/repo/apps/web/src/studio/home.tsx', { importedIds: [], dynamicallyImportedIds: [] }],
     ])
     expect([...shellModules(withStudio, ['/repo/apps/web/src/main.tsx'])]).toEqual(['/repo/apps/web/src/main.tsx'])
+  })
+
+  test('every page of the Specs area that stands at another address is a boundary and is loaded with the area\'s strings, nowhere without them', () => {
+    const src = resolve(import.meta.dir, '../../src')
+    const pageOf = (file: string, path: string) => `/apps/web/src/${relative(src, resolve(dirname(file), path)).replaceAll('\\', '/')}`
+    const boundary = (page: string) => SPECS_BOUNDARIES.find(one => one === `${page}.tsx` || one === `${page}.ts`)
+    const together = new Set<string>()
+    const without: string[] = []
+    for (const name of new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })) {
+      if (name.includes('__tests__')) continue
+      const file = resolve(src, name)
+      const code = readFileSync(file, 'utf8')
+      const loads = [...code.matchAll(/withSpecsStrings\(i18n, \(\) => import\('([^']+)'\)\)/g)].map(match => match[1]!)
+      for (const path of loads) together.add(boundary(pageOf(file, path)) ?? `${pageOf(file, path)} is not in SPECS_BOUNDARIES`)
+      // `import type` and a test's import do not load a page
+      const others = [...code.replace(/withSpecsStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '').matchAll(/(?:import\(|^import (?!type )[^'\n]* from )'(\.[^']+)'/gm)]
+      without.push(...others.map(match => pageOf(file, match[1]!)).filter(page => boundary(page)).map(page => `${name} loads ${page}`))
+    }
+    expect([...together].sort()).toEqual([...SPECS_BOUNDARIES].sort())
+    expect(without).toEqual([])
   })
 
   test('the mount modules are the workspace page\'s and a creation tab\'s', () => {

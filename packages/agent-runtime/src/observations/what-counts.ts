@@ -6,14 +6,14 @@
  *   Two steps of a workflow that read the same without the run changing anything in between have to have seen the same.
  * - Where nobody can say what a field of the package is in the answers, everything counts.
  */
-import type { Change, Counts, Observation } from '../contracts/index.ts'
+import type { AskedObservation, Change, Counts, Observation } from '../contracts/index.ts'
 import type { Json, JsonObject } from '../contracts/json.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { Eyes, Later } from './later.ts'
 import { NamedValues, recordsIn, valuesNamed, without, type FoundRecord } from './records.ts'
 
 export interface Seen {
-  observation: Observation
+  observation: AskedObservation
   counts: readonly Counts[]
   /** Undefined: it is not kept any more, only its digest. */
   answer: Json | undefined

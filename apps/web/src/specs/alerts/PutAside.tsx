@@ -1,9 +1,11 @@
 /** PGE-6: the alerts of this page that somebody put aside, in its history: who, why and until when, and **Show again** for whoever may. */
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import type { HiddenPageAlert, PageAlertKind } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { PieceButton, usePiecePresses } from '../components/piece-actions'
+import { openTab } from '../editor/DocumentAlerts'
 import { InFrame } from '../editor/DocumentFrame'
 import type { AlertProblem } from './PageAlerts'
 import { hiddenWords } from './words'
@@ -14,8 +16,19 @@ export interface PutAsideProps {
   onShowAgain(kind: PageAlertKind): Promise<void>
 }
 
-export function PutAside(props: PutAsideProps) {
-  return props.rows.length > 0 ? <InFrame part="aside" isLazy><PutAsideList {...props} /></InFrame> : null
+export function PutAside({ onShowAgain, ...props }: PutAsideProps) {
+  const isEmpty = props.rows.length === 0
+  const wasPressed = useRef(false)
+  useEffect(() => {
+    // the last one goes with the press, and the list with it
+    if (isEmpty && wasPressed.current && isFocusLost()) openTab()?.focus({ preventScroll: true })
+    wasPressed.current = false
+  }, [isEmpty])
+  const press = (kind: PageAlertKind) => {
+    wasPressed.current = true
+    return onShowAgain(kind)
+  }
+  return isEmpty ? null : <InFrame part="aside" isLazy><PutAsideList {...props} onShowAgain={press} /></InFrame>
 }
 
 export function PutAsideList({ rows, problem, onShowAgain }: PutAsideProps) {

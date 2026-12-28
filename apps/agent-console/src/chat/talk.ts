@@ -54,10 +54,10 @@ export function withPiece(answer: AnswerMessage, event: Piece): AnswerMessage {
   const before = partsOf(answer, 'tool').find((one) => one.call === call)
   if (event.type === 'tool.began') {
     if (before) return answer
-    return { ...answer, parts: [...answer.parts, { kind: 'tool', id: null, call, tool, title, state: 'works', at: new Date().toISOString(), ms: null }] }
+    return { ...answer, parts: [...answer.parts, { kind: 'tool', id: null, call, tool, title, state: 'works', at: new Date().toISOString(), ms: null, ofTables: false }] }
   }
   const state = event.state !== 'done' ? event.state : tool.kind === 'action' ? 'done' : 'read'
-  const after: Part<'tool'> = { kind: 'tool', id: event.id, call, tool, title, state, at: before?.at ?? new Date().toISOString(), ms: event.ms ?? null }
+  const after: Part<'tool'> = { kind: 'tool', id: event.id, call, tool, title, state, at: before?.at ?? new Date().toISOString(), ms: event.ms ?? null, ofTables: event.ofTables ?? false }
   return { ...answer, parts: before ? answer.parts.map((part) => (part === before ? after : part)) : [...answer.parts, after] }
 }
 
@@ -144,6 +144,22 @@ export class Talk {
   stopped(turns: readonly number[]): void {
     this.#change((answer) => (turns.includes(answer.turn) && !isOver(answer) ? { ...answer, state: 'stopped' } : answer))
     void this.refresh()
+  }
+
+  /** Reads this one message with its answer again, wherever it stands. False: no answer came. */
+  async look(turn: number): Promise<boolean> {
+    try {
+      const { messages, events } = await this.#ask({ after: turn - 1, limit: 1 })
+      this.#take(messages, events)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** The person has said what they think of the answer that this run has made. */
+  marked(run: string, mark: 'good' | 'bad' | null): void {
+    this.#change((answer) => (answer.run === run ? { ...answer, mark } : answer))
   }
 
   async #read(): Promise<void> {

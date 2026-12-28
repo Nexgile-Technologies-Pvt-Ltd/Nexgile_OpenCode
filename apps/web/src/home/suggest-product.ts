@@ -23,6 +23,9 @@ const BUILD = [
 /** Asked now, answered now: it takes back what the words above said about building. */
 const NOW = ['^(?:who|what|which|why|where|how|when (?:is|are|was|do|does|did|will|can)|is|are|do|does|did|can you|could you|please)\\b', 'explain', 'compare', 'summari[sz]e', 'find', 'look up', 'translate', 'draft (?:a|an|the)', 'write (?:a|an|the|me)', 'what is', 'review', 'run the', 'show me', '\\?$']
 
+/** What somebody or something shall be able to do is no task for now: in "customers should find it again" nobody is asked to find anything. */
+const WISHED = /(?<![\p{L}\p{N}])(should|must|shall|needs? to|have to|has to|be able to)(?: (?:also|always|then|still|not|never))? \p{L}+(?: up)?/gu
+
 /** Work on code: the chat asks where it is. Words that are said of other things too ("test", "react") are left out. */
 const CODE = [
   'bugs?', 'fix(?:es|ed)?', 'debug', 'code(?:base)?', 'repo(?:sitor(?:y|ies))?', 'pull requests?', 'merge requests?', 'commits?', 'refactor(?:ing)?', 'unit tests?', 'failing tests?', 'test suite',
@@ -46,7 +49,7 @@ export function suggestProduct(typed: string, offered: readonly HomeProduct[], {
   if (text === '') return files || repository ? 'agents' : null
   const routine = offered.includes('studio') && !repository ? hits(text, ROUTINE) * 2 : 0
   const build = offered.includes('specs') ? hits(text, BUILD) : 0
-  const now = hits(text, NOW)
+  const now = hits(text.replace(WISHED, '$1'), NOW)
   if (routine > 0 && routine >= build && routine > now) return 'studio'
   if (build > now) return 'specs'
   return 'agents'

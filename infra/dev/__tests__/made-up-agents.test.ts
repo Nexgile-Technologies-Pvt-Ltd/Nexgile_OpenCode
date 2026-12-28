@@ -1,4 +1,4 @@
-/** The scripted model as the return desk with its helpers, and as the reader of letters (infra/dev/made-up-agents.ts). */
+/** The scripted model as the return desk with its helpers, the reader of letters, the help desk and the dispatcher (infra/dev/made-up-agents.ts). */
 import { describe, expect, test } from 'bun:test'
 import { playMadeUpAgents } from '../made-up-agents.ts'
 
@@ -81,6 +81,27 @@ describe('the reader of letters', () => {
   test('says why, in both languages', () => {
     const reasons = { 'inv-1001 came three weeks after the day.': 'late', 'Die Lieferung zu inv-1001 kam zu spät.': 'late', 'inv-1001 ist kaputt.': 'broken', 'inv-1001: das ist der falsche Stuhl.': 'wrong-item', 'inv-1001, please.': 'other' }
     for (const [letter, reason] of Object.entries(reasons)) expect([letter, read(letter, CHAIRS).reason]).toEqual([letter, reason])
+  })
+})
+
+describe('the dispatcher, who asks the agent of a freight company', () => {
+  const parcels = tools('ask-freight', 'move-delivery')
+  const QUESTION = { question: 'Where is my parcel?', number: '88213' }
+  const askedBack = 'Refused (asks_back). To answer it, call the same once more with the same input and "answers_question": {"question": "7f.1", "text": "your answer"}.'
+  const after = (input: object, answer: string) => playMadeUpAgents({ messages: [{ role: 'user', content: data(input) }, { role: 'tool', content: answer }], tools: parcels })
+
+  test('asks in the words of the question, and gives the number when it is asked back', () => {
+    expect(ask(parcels, QUESTION)).toEqual({ toolCalls: [{ name: 'ask-freight', arguments: { question: 'Where is my parcel?' } }] })
+    expect(after(QUESTION, askedBack)).toEqual({ toolCalls: [{ name: 'ask-freight', arguments: { question: 'Where is my parcel?', answers_question: { question: '7f.1', text: '88213' } } }] })
+    expect(after({ question: 'Where is my parcel?' }, askedBack)!.toolCalls![0]!.arguments).toMatchObject({ answers_question: { text: 'I do not know its number.' } })
+  })
+  test('orders another day when the question names one', () => {
+    expect(ask(parcels, { question: 'Please bring it on 2027-01-04.', number: '88213' })).toEqual({ toolCalls: [{ name: 'move-delivery', arguments: { number: '88213', day: '2027-01-04' } }] })
+  })
+  test('says what the freight company says, with its files, or that it did nothing', () => {
+    expect(said(ask(parcels, QUESTION, { text: 'It is in Linz.', files: ['file-1'] }))).toEqual({ answer: 'The freight company says: It is in Linz.', papers: ['file-1'] })
+    expect(said(ask(parcels, QUESTION, { text: 'It is in Linz.', files: [] }))).toEqual({ answer: 'The freight company says: It is in Linz.' })
+    expect(said(after(QUESTION, 'Refused (rejected): This is nothing that I do.'))).toEqual({ answer: 'The freight company did not do it. Refused (rejected): This is nothing that I do.' })
   })
 })
 

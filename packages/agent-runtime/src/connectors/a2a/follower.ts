@@ -8,7 +8,7 @@ import { pause } from '../../clock/index.ts'
 import { type Clock, type DurableEngine, type StopQuestion, workerSignal } from '../../contracts/index.ts'
 import { addTrouble, attemptGoesOn, type DueTalk, endTalkWait, giveUpTalk, lookAtTalkNow, type Store, takeDueTalks, takeTalkWaits, type Talk, talkBecame, talkIsTold, talkLooked, waitOf } from '../../store/index.ts'
 import type { A2aConnector } from './connector.ts'
-import { isAtWork, isOver } from './protocol.ts'
+import { isOver, isStillAtWork } from './protocol.ts'
 import { digestOfToken } from './work.ts'
 
 export const FOLLOW_TIMES = {
@@ -130,7 +130,7 @@ export class TaskFollower {
     if (await this.deps.stopped({ areaId, connection: talk.connection, runId: talk.runId })) return this.later(due, this.times.heldMs, false)
     const seen = await agents.stateOf(areaId, talk, this.closing.signal)
     if (this.closing.signal.aborted) return
-    if (seen === null || (seen !== 'gone' && isAtWork(seen.state))) return this.later(due, this.pauseFor(due.looks), seen === null)
+    if (seen === null || (seen !== 'gone' && isStillAtWork(seen, talk))) return this.later(due, this.pauseFor(due.looks), seen === null)
     const state = seen === 'gone' || isOver(seen.state) ? 'over' : 'asks'
     const { taskId, contextId } = seen === 'gone' ? talk : { taskId: seen.id, contextId: seen.contextId }
     if (await store.inArea(areaId, (tx) => talkBecame(tx, talk, { state, taskId, contextId }, clock.now()), 'other_agents.became')) await this.tell(areaId, { ...talk, state }, isWrite)

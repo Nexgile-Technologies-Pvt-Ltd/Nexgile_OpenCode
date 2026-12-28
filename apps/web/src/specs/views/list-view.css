@@ -55,6 +55,8 @@
   & > .work-main { flex: 1 1 calc(100% - 3rem); }
   & > .work-menu { order: 1; }
   & > .work-next { order: 2; flex-basis: 100%; padding: 0 .625rem .5rem 2.125rem; }
+  /* with large letters its words need a second line */
+  & .next-build { height: auto; min-height: var(--control, 1.75rem); padding-block: .25rem; text-align: start; white-space: normal; }
 }
 .work-fold {
   display: flex;
@@ -122,7 +124,7 @@
   & > input { width: 1rem; height: 1rem; opacity: 0; }
   .work-item:hover &, .work-item:focus-within &, .work-list[data-choosing] & { & > input { opacity: 1; } }
   @media (pointer: coarse) {
-    width: 2.5rem;
+    width: 2.75rem;
 
     & > input { width: 1.25rem; height: 1.25rem; opacity: 1; }
   }
@@ -216,7 +218,7 @@
   & .work-columns { display: none; }
   @media (pointer: coarse) {
     & .work-fields { padding-inline-start: 2rem; }
-    & .work-field { min-height: 2.5rem; }
+    & .work-field { min-height: 2.75rem; }
   }
 }
 

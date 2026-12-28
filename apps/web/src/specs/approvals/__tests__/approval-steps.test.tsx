@@ -7,6 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import { DEFAULT_APPROVAL_POLICY, SpecApprovals, type ApprovalPolicy, type ApprovalStep, type ApprovalTemplate, type SpecApprovalStepStatus, type SpecPhaseApproval, type SpecPhaseStatus, VersionCompare } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { renderNew } from '../../__tests__/new-screens'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { ApprovalsSettingsView, templateProblem } from '../ApprovalsSettings'
 import { ApproveSummary } from '../ApproveDialog'
@@ -285,6 +286,9 @@ describe('the Approvals panel with steps', () => {
     expect(text).toContain('The approval of Lena Legal on requirements.md was withdrawn: the text changed')
     expect(text).toContain('The approval of Lena Legal on requirements.md was withdrawn: a step sent the file back')
     expect(text).not.toContain('withdrew their approval')
+    const named = textOf(renderNew(<ApprovalsHistory approvals={value} now={NOW} />))
+    expect(named).toContain('Lena Legal approved Requirements in Legal')
+    expect(named).not.toContain('requirements.md')
   })
 
   test('IMP-1: an approval says how many entries of its impact report nobody had looked at, with a way to the report', () => {

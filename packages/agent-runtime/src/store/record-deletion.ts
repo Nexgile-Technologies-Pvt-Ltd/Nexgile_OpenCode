@@ -7,7 +7,9 @@ import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import type { RecordListRun } from './record-lists.ts'
 import { forgetMemoryOf } from './agent-memory.ts'
 import { forgetTalks } from './a2a-talks.ts'
+import { forgetAskedTasks } from './a2a-tasks.ts'
 import { forgetAsked } from './asked-back.ts'
+import { forgetConnectionWaits } from './connection-tests.ts'
 import { forgetTurns, holdConversationOfCase } from './conversations.ts'
 import { deleteCaseTests, forgetCaseTests } from './case-tests.ts'
 import { forgetScores } from './quality.ts'
@@ -52,6 +54,8 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await forgetHeaders(tx, runIds)
   await forgetAsked(tx, runIds)
   await forgetTalks(tx, runIds)
+  await forgetAskedTasks(tx, runIds)
+  await forgetConnectionWaits(tx, runIds)
   await forgetNotes(tx, runIds)
   await forgetReadPages(tx, runIds)
   await forgetTurns(tx, runIds)
@@ -96,6 +100,8 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   await forgetHeaders(tx, runs)
   await forgetAsked(tx, runs)
   await forgetTalks(tx, runs)
+  await forgetAskedTasks(tx, runs)
+  await forgetConnectionWaits(tx, runs)
   await forgetNotes(tx, runs)
   await forgetReadPages(tx, runs)
   await forgetTurns(tx, runs)
@@ -122,6 +128,8 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   await forgetHeaders(tx, runs)
   await forgetAsked(tx, runs)
   await forgetTalks(tx, runs)
+  await forgetAskedTasks(tx, runs)
+  await forgetConnectionWaits(tx, runs)
   await forgetNotes(tx, runs)
   await forgetReadPages(tx, runs)
   await forgetTurns(tx, runs)

@@ -14,7 +14,7 @@ export function withoutHelpers(pkg: Pick<AgentPackage, 'agents'>, supervisor: Ag
   ].join('\n\n')
   return {
     // the budget of a supervisor held for its helpers too
-    agent: { ...alone, ...words(supervisor.role, `${text}\n`), ...labelsOf(all), ...toolsOf(all, []), ...limitsOf(all.map((agent) => ({ agent, times: 1 })), 0), timeout: supervisor.timeout ?? '10m' },
+    agent: { ...alone, ...words(supervisor.role, `${text}\n`), ...labelsOf(all), ...toolsOf(all, [], supervisor), ...limitsOf(all.map((agent) => ({ agent, times: 1 })), 0), timeout: supervisor.timeout ?? '10m' },
     notes: notesOnModel(supervisor.model, all),
   }
 }

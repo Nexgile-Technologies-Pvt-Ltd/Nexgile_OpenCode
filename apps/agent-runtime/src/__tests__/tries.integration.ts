@@ -462,6 +462,15 @@ describe('what a draft reaches', () => {
     expect(await failed({ input: null })).toEqual(['input_refused', expect.stringContaining('"invoiceId" is missing')])
     expect(await failed({ model: 'huge' })).toEqual(['input_refused', 'The settings of the Runtime name no model "huge" for the area "try-out".'])
   }, 60_000)
+
+  test('the rules of the draft for its texts hold from its first word on, although nobody has installed it yet', async () => {
+    const withRules = (then: string) => draft(replaced('agent-package.yaml', 'owner: role:finance-head', `owner: role:finance-head\ncontent_rules: { data: [{ kinds: [phone], places: [input], then: ${then} }] }`))
+    const start = { start: { workflow: 'same' }, input: { note: 'Call +49 170 5551234' } }
+    expect(await answered(order(start, withRules('refuse')))).toMatchObject({ failed: 'input_refused', message: 'The input has something in it that the rules of the area do not let in: 1 phone number.' })
+    const noteOf = async (archive?: Uint8Array) => ((await resultOf(order(start, archive))).output as { value: { note: string } }).value.note
+    expect(await noteOf(withRules('hide'))).toMatch(/^Call \[phone 1 \w+\]$/)
+    expect(await noteOf()).toBe('Call +49 170 5551234')
+  }, 60_000)
 })
 
 describe('a connection whose settings say where a system is made for each try', () => {
@@ -535,6 +544,84 @@ describe('a connection whose settings say where a system is made for each try', 
     studio.stopOrder(open)
     await over(open, 'canceled', 'made')
   }, 90_000)
+})
+
+describe('pinned answers (FLW-10)', () => {
+  const LISTED = { items: [{ id: 'inv-1', total: '99.00', currency: 'EUR', status: 'paid', description: 'A lamp' }] }
+  const INVOICE = { id: 'inv-1', customerId: 'cus-1001', total: '99.00', currency: 'EUR', status: 'paid', refunded: '0.00' }
+  const pins = (steps: Record<string, unknown>, reads: Record<string, unknown> = {}) => ({ steps: Object.entries(steps).map(([step, output]) => ({ step, output })), reads: Object.entries(reads).map(([read, output]) => ({ read, output })) }) as Order['pins']
+  const statesOf = (id: string) => [...stepsOf(id).values()].map(({ key, state }) => [key, state])
+
+  test('stand there in place of a read, an event and a person; the action is asked for and done as always, and the record says what was pinned', async () => {
+    const invoiceId = await newInvoice(business)
+    const id = order({ link: 5, input: { invoiceId, amount: '900.00' }, pins: pins({ look: INVOICE, paid: { by: 'cash' }, why: { note: 'Broken' } }) })
+    await waits(id, 'pause')
+    expect(step(id, 'look')).toMatchObject({ state: 'pinned', startedAt: null, input: null, output: { value: INVOICE }, tools: [], asks: [] })
+    expect(await say(id, { do: 'go_on', step: 'pause' })).toBeNull()
+    await comesTo(id, 'it asks whether to book', () => asksOf(id, 'book') > 0)
+    expect(refundsOf(business, invoiceId)).toEqual([])
+    studio.say(id, { do: 'decide', ask: openAsk(id, 'book').id, answer: 'yes', reason: null })
+    expect(await resultOf(id)).toMatchObject({ state: 'done', output: { value: { by: 'cash', why: 'Broken', total: '99.00' } } })
+    expect(statesOf(id)).toEqual([['look', 'pinned'], ['pause', 'done'], ['paid', 'pinned'], ['why', 'pinned'], ['book', 'done']])
+    expect(refundsOf(business, invoiceId)).toEqual(['booked'])
+    const { record } = program.runtime
+    const events = (await record.read({ areaId: 'try-out', runId: id, after: 0, limit: 500 })).map(({ event }) => event)
+    expect(events.slice(0, 2)).toMatchObject([{ type: 'run.started' }, { type: 'answers.pinned', steps: ['look', 'paid', 'why'], reads: [] }])
+  }, 60_000)
+
+  test('of a system hold for the agent and for a step: nothing asks it, and each call says that it was pinned', async () => {
+    const answer = { invoiceId: 'inv-1', amount: '0.00', reason: 'late' }
+    vendors.plan({ kind: 'tool', name: 'list-invoices', input: '{"customerId":"cus-77"}' }, { kind: 'text', text: [JSON.stringify(answer)] })
+    const before = business.calls.length
+    const id = order({ link: 5, start: { workflow: 'refund' }, input: { letterId: 'l-7', customerId: 'cus-77', letter: 'Money back.' }, pins: pins({}, { 'list-invoices': LISTED }) })
+    expect(await resultOf(id)).toMatchObject({ state: 'done' })
+    expect(step(id, 'read-letter')).toMatchObject({ state: 'done', output: { value: answer }, tools: [{ kind: 'read', id: 'list-invoices', state: 'done', pinned: true, output: { value: LISTED } }] })
+    expect(business.calls.length).toBe(before)
+    // an agent alone has the pins of the systems too, and none of a step
+    vendors.plan({ kind: 'tool', name: 'list-invoices', input: '{"customerId":"cus-77"}' }, { kind: 'text', text: [JSON.stringify(answer)] })
+    const alone = order({ link: 5, start: { agent: 'letter-reader' }, input: { customerId: 'cus-77', letter: 'Money back.' }, pins: pins({}, { 'list-invoices': LISTED }) })
+    expect(await resultOf(alone)).toMatchObject({ state: 'done' })
+    expect([step(alone, 'agent')!.tools[0]!.pinned, business.calls.length]).toEqual([true, before])
+  }, 60_000)
+
+  test('hold in the runs that a step starts, each at its place: one letter of three has the answer, and two ask the model', async () => {
+    const none = { invoiceId: 'none', amount: '0.00', reason: 'other' }
+    const letters = [1, 2, 3].map((number) => ({ letterId: `pin-${number}`, customerId: 'cus-1001', letter: 'Money back, please.' }))
+    vendors.plan(...[1, 2].map((): VendorPlan => ({ kind: 'text', text: [JSON.stringify(none)] })))
+    const id = order({ link: 5, start: { workflow: 'letters-of-a-day' }, input: { day: '2026-12-01', letters }, pins: pins({ 'one-letter/2>read-letter': none }) })
+    expect(await resultOf(id)).toMatchObject({ state: 'done' })
+    expect([1, 2, 3].map((number) => [step(id, `one-letter/${number}>read-letter`)!.state, step(id, `one-letter/${number}>read-letter`)!.models.length])).toEqual([['done', 1], ['pinned', 0], ['done', 1]])
+  }, 60_000)
+
+  test('in a try that begins in the middle, those of the steps before and of the step itself do not count', async () => {
+    const invoiceId = await newInvoice(business)
+    const mine = pins({ look: INVOICE, paid: { by: 'cash' }, why: { note: 'Broken' } })
+    const first = order({ link: 5, input: { invoiceId, amount: '20.00' }, pins: mine })
+    await waits(first, 'pause')
+    await say(first, { do: 'go_on', step: 'pause' })
+    expect(await resultOf(first)).toMatchObject({ state: 'done' })
+    const again = order({ link: 5, input: { invoiceId, amount: '20.00' }, from: { order: first, step: 'why' }, pins: pins({ look: { ...INVOICE, total: '1.00' }, paid: { by: 'card' }, why: { note: 'Late' } }) })
+    await comesTo(again, 'it asks', () => asksOf(again, 'why') > 0)
+    expect(statesOf(again)).toEqual([['look', 'taken_over'], ['pause', 'taken_over'], ['paid', 'taken_over'], ['why', 'waiting']])
+    expect([step(again, 'look')!.output, step(again, 'paid')!.output]).toMatchObject([{ value: { total: '99.00' } }, { value: { by: 'cash' } }])
+    expect(await stopped(again)).toBe('canceled')
+  }, 60_000)
+
+  test('that cannot hold in this draft are refused with words, before anything is done', async () => {
+    const refused = async (wrong: Order['pins'], more: Partial<Order> = {}) => {
+      const id = order({ link: 5, input: { invoiceId: 'inv-1', amount: '1.00' }, pins: wrong, ...more })
+      const answer = await answered(id)
+      return 'failed' in answer ? [answer.failed, answer.message, stepsOf(id).size] : answer
+    }
+    const said = (text: string) => ['input_refused', expect.stringContaining(text), 0]
+    expect(await refused(pins({ book: { id: 'x' } }))).toEqual(said('The pinned answer of the step "book" cannot be used: it changes something, or gives nothing.'))
+    expect(await refused(pins({ dance: 1 }))).toEqual(said('The pinned answer of the step "dance" cannot be used: the draft does not have it. Take the pin out'))
+    expect(await refused(pins({ look: { ...INVOICE, total: 'much' } }))).toEqual(said('The pinned answer of the step "look" cannot be used: it does not fit any more.'))
+    expect(await refused(pins({}, { 'read-minds': 1 }))).toEqual(said('The pinned answer of the read "read-minds" cannot be used: the draft does not have it.'))
+    expect(await refused(pins({ 'read-letter': {} }), { start: { agent: 'letter-reader' }, input: { customerId: 'c', letter: 'x' } })).toEqual(said('of the step "read-letter" cannot be used: the draft does not have it.'))
+    expect(await refused(pins({ why: { note: 'x'.repeat(101) } }))).toEqual(said('it does not fit any more.'))
+    expect(await refused(pins({}, { 'list-invoices': { items: Array.from({ length: 100 }, () => ({ ...LISTED.items[0]!, description: 'x'.repeat(1_100) })) } }))).toEqual(said('is too large: at most 100 KB can be pinned.'))
+  }, 60_000)
 })
 
 describe('several tries', () => {

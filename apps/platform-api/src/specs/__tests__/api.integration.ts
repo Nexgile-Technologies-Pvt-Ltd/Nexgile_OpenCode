@@ -464,6 +464,7 @@ const CALLERS: readonly Caller[] = [...FIXTURE_PEOPLE, 'anonymous']
 
 const addSourceAs = (who: Person | null, documentId: string) => api(who, 'POST', `/api/v1/orgs/${A}/documents/${documentId}/sources`, { anchor: '#introduction', target: { kind: 'statement', statement: 'Agreed in the kick-off' } })
 
+const arrivalsPath = (s: Pick<Scene, 'projectId'>) => `/api/v1/orgs/${A}/spec-projects/${s.projectId}/arriving-meetings`
 const meetingPath = (s: Pick<Scene, 'projectId' | 'knowledgeFileId'>) => `/api/v1/orgs/${A}/spec-projects/${s.projectId}/meetings/${s.knowledgeFileId}`
 const checksPath = (s: Pick<Scene, 'projectId'>) => `/api/v1/orgs/${A}/spec-projects/${s.projectId}/rule-checks`
 /** RUL-3: the scene's rule waits for this person, whatever they may do. */
@@ -521,9 +522,10 @@ const changeOf = (s: Scene) => changePath(s.projectId, s.changeRequest!.number)
 interface RouteCase {
   /**
    * A project action (its matrix row), `org.read` (every member), `project.create` (organisation writers) or
-   * `org.manage` (the organisation's Owners and Admins: SAG-02's organisation files).
+   * `org.manage` (the organisation's Owners and Admins: SAG-02's organisation files). `project.keep`: whoever sees the
+   * project and may keep something of their own in it, which a Viewer of the organisation may not (KNW-6).
    */
-  action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy'
+  action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy' | 'project.keep'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
   fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; apiCallers?: boolean; codeImport?: boolean }
@@ -936,6 +938,13 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.meetings.read': { action: 'document.suggest', ok: 409, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/read`, {}) },
   'specs.meetings.update': { action: 'project.view', ok: 404, fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${meetingPath(s)}/points/${crypto.randomUUID()}`, { ticked: false }) },
   'specs.meetings.suggest': { action: 'project.view', ok: 404, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/suggest`, { points: [crypto.randomUUID()] }) },
+  // KNW-6: a person's own meetings; no place is connected here (the rest: knowledge/meetings/__tests__)
+  'specs.arrivals.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', arrivalsPath(s)) },
+  'specs.arrivals.series': { action: 'project.keep', ok: 404, call: (s, who) => api(who, 'GET', `${arrivalsPath(s)}/series/${crypto.randomUUID()}`) },
+  'specs.arrivals.choose': { action: 'project.keep', ok: 404, call: (s, who) => api(who, 'POST', `${arrivalsPath(s)}/choices`, { kind: 'ask', connectionId: crypto.randomUUID(), isPrivate: true }) },
+  'specs.arrivals.change': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'PATCH', `${arrivalsPath(s)}/choices/${crypto.randomUUID()}`, { outsideKnow: true }) },
+  'specs.arrivals.stop': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'DELETE', `${arrivalsPath(s)}/choices/${crypto.randomUUID()}`) },
+  'specs.arrivals.answer': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${arrivalsPath(s)}/meetings/${crypto.randomUUID()}`, { answer: 'leave' }) },
   // RUL-3: rules sent to people who know them (the rest of their cases: rule-checks/__tests__/rule-checks.integration.ts)
   'specs.ruleChecks.progress': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'GET', checksPath(s)) },
   'specs.ruleChecks.areas': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'GET', `${checksPath(s)}/areas`) },
@@ -1205,6 +1214,8 @@ const MATRIX: Record<string, RouteCase> = {
   // SPC-11: the views (a shared view is changed by its owner and the project's admins: `project.manage` here)
   'specs.workItems.groups': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items/groups?groupBy=status`) },
   'specs.workItems.next': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items/next`) },
+  // CWK-7: the words that stand for the models of the organisation
+  'specs.modelWords.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/model-words`) },
   'specs.workItems.export': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items/export.csv?columns=key,title`) },
   'specs.workItems.bulk': {
     action: 'workItem.write',
@@ -1657,8 +1668,8 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
   if (route.action === 'org.read') return route.ok
   if (route.action === 'project.create') return FIXTURE_ROLES[caller].orgRole === 'viewer' ? 403 : route.ok
   if (route.action === 'org.manage') return FIXTURE_ROLES[caller].orgRole === 'owner' || FIXTURE_ROLES[caller].orgRole === 'admin' ? route.ok : 403
-  // SPJ-1: any role on the project, and an organisation role that may create projects
-  if (route.action === 'project.copy') return !FIXTURE_EFFECTIVE_ROLES[caller] ? 404 : FIXTURE_ROLES[caller].orgRole === 'viewer' ? 403 : route.ok
+  // SPJ-1, KNW-6: any role on the project, and an organisation role that may create projects
+  if (route.action === 'project.copy' || route.action === 'project.keep') return !FIXTURE_EFFECTIVE_ROLES[caller] ? 404 : FIXTURE_ROLES[caller].orgRole === 'viewer' ? 403 : route.ok
   const role = FIXTURE_EFFECTIVE_ROLES[caller]
   if (!role) return 404
   return specsActionsOf(role, FIXTURE_ROLES[caller].orgRole).includes(route.action) ? route.ok : 403
@@ -1666,7 +1677,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { SPECS_SUMMARY_ROUTES, SPECS_DRAWING_ROUTES, SPECS_FEEDBACK_MAIL_ROUTES, SPECS_OFFER_ROUTES, SPECS_SKILL_PROPOSAL_ROUTES, SPECS_FEEDBACK_SENDER_ROUTES, SPECS_FEEDBACK_ALARM_ROUTES, SPECS_AUTOMATION_OVERVIEW_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_RULE_VERDICT_ROUTES, SPECS_RULE_SAMPLE_ROUTES, SPECS_WORD_CHANGE_ROUTES, SPECS_AUTOMATION_NOTE_ROUTES, SPECS_THEME_VERDICT_ROUTES, SPECS_THEME_ANSWER_ROUTES, SPECS_CONTENTS_ROUTES, KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_RESULT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_TEST_DATA_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_LINE_TEST_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_SYSTEMS_ROUTES, SPECS_TICKET_LEVELS_ROUTES, SPECS_TICKET_FIELDS_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
+    const { SPECS_SUMMARY_ROUTES, SPECS_DRAWING_ROUTES, SPECS_FEEDBACK_MAIL_ROUTES, SPECS_OFFER_ROUTES, SPECS_SKILL_PROPOSAL_ROUTES, SPECS_FEEDBACK_SENDER_ROUTES, SPECS_FEEDBACK_ALARM_ROUTES, SPECS_AUTOMATION_OVERVIEW_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_RULE_VERDICT_ROUTES, SPECS_RULE_SAMPLE_ROUTES, SPECS_WORD_CHANGE_ROUTES, SPECS_OLD_SYSTEM_FILE_ROUTES, SPECS_AUTOMATION_NOTE_ROUTES, SPECS_THEME_VERDICT_ROUTES, SPECS_THEME_ANSWER_ROUTES, SPECS_CONTENTS_ROUTES, KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_RESULT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_TEST_DATA_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_LINE_TEST_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_SYSTEMS_ROUTES, SPECS_TICKET_LEVELS_ROUTES, SPECS_TICKET_FIELDS_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1739,6 +1750,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_TICKET_LEVELS_ROUTES) && !(id in SPECS_TICKET_FIELDS_ROUTES) &&
             // the systems that a project's agent asks, with their own (src/knowledge/__tests__/connected-systems.integration.ts, connected-system-people.integration.ts)
             !(id in SPECS_SYSTEMS_ROUTES) &&
+            // KNW-6: a person's own sign-in where their meetings are belongs to no project (src/knowledge/meetings/__tests__/arriving-meetings-choices.integration.ts)
+            !['specs.arrivals.signIn', 'specs.arrivals.disconnect'].includes(id) &&
             !(id in SPECS_FEEDBACK_ROUTES) &&
             // SCP-8: business cases take the feedback.* actions, with their own (src/feedback/__tests__/theme-cases.integration.ts)
             !(id in SPECS_THEME_CASES_ROUTES) &&
@@ -1815,16 +1828,18 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_RULE_SAMPLE_ROUTES) &&
             // OLD-6's too (src/specs/word-changes/__tests__/word-changes.integration.ts)
             !(id in SPECS_WORD_CHANGE_ROUTES) &&
+            // OLD-7's too: what is in the files decides who gets them (src/specs/old-system-files/__tests__/old-system-files.integration.ts)
+            !(id in SPECS_OLD_SYSTEM_FILE_ROUTES) &&
             // OLD-1's too (old-system.integration.ts)
             !(id in SPECS_OLD_SYSTEM_ROUTES) &&
             // CWK-5: a public address of a picture, and a link that names no organisation, with their own (test/handoff-films.integration.ts)
             !['specs.cloudRuns.publicPicture', 'specs.cloudRuns.find'].includes(id) &&
             // LRN-1's have their own role test (src/automations/__tests__/overview.integration.ts)
             !(id in SPECS_AUTOMATION_OVERVIEW_ROUTES) &&
-            // PGE-7's have their own role test (summaries.integration.ts)
-            !(id in SPECS_SUMMARY_ROUTES) &&
             // KNW-5's have their own role test, with guests and a person's draft (drawings.integration.ts)
             !(id in SPECS_DRAWING_ROUTES) &&
+            // PGE-7's too (summaries/__tests__/summaries.integration.ts)
+            !(id in SPECS_SUMMARY_ROUTES) &&
             // OLD-8's too, with an API token (src/testing/test-data/__tests__/test-data.integration.ts)
             !(id in SPECS_TEST_DATA_ROUTES) &&
             !(id in SPECS_FORK_ROUTES) &&

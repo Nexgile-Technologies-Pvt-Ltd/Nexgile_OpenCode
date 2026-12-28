@@ -1,12 +1,12 @@
 /**
  * What the files of a package may say, for the assistant's model (STU-3): the pages that people read, docs/agents/package-format.md,
- * expressions.md, questions.md, scripts.md and xml.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
+ * expressions.md, questions.md, scripts.md, scores.md and xml.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
  */
 import { readFileSync } from 'node:fs'
 import { STUDIO_FORMAT_PARTS, type StudioFormatPart } from '@nexgile/platform-client'
 
 interface Texts {
-  page?: 'package-format' | 'expressions' | 'questions' | 'scripts' | 'xml'
+  page?: 'package-format' | 'expressions' | 'questions' | 'scripts' | 'scores' | 'xml'
   /** Headings of the page. A part has the text under each of them, up to the next heading. */
   headings: readonly string[]
 }
@@ -20,28 +20,33 @@ interface Part extends Texts {
 
 const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   basics: { about: 'the files of a package, the words that hold everywhere, the head and the shapes of data', headings: ['The files', 'Words that hold everywhere', 'The head', 'Shapes of data', 'What the text holds'] },
-  agents: { about: 'an agent: its instructions, tools, answer and budget', headings: ['Agents', 'Skills'] },
+  agents: { about: 'an agent: its instructions, tools, answer and budget', headings: ['Agents'] },
+  skills: { about: 'a skill: what an agent reads only when a case needs it', headings: ['Skills'] },
   workflows: { about: 'a workflow: a whole example, and what starts it', headings: ['Workflows', 'Starting a workflow'] },
   steps: { about: 'the kinds of steps, but for those with a part of their own, and the form of a question to a person', headings: ['The kinds of steps', 'The form of a question'] },
   data: { about: 'two kinds of steps: "data", which sorts, groups, joins and cuts lists and texts into named results, and "remember", which keeps a value for the next run', kinds: ['data', 'remember'], headings: [] },
+  scores: { about: 'three kinds of steps with a score: "classify", which says to which class something belongs and how sure that is, "rank", which puts a list in the order of what counts, and "improve", where an agent answers several times until a judge or a rule finds one good enough', kinds: ['classify', 'rank', 'improve'], headings: [], also: { page: 'scores', headings: ['Which one is it?', 'What comes first?', 'Until it is good enough'] } },
   map: { about: 'the business map: what every entry says, objects and links', headings: ['The business map', 'What every entry says', 'Business objects', 'Links'] },
   reads: { about: 'reads and rules, with decision tables', headings: ['Reads', 'Rules'] },
   questions: { about: 'tables that agents may be asked about: what a question may do with each column, words that people use, which rows each role sees, and conditions over rows', page: 'questions', headings: ['A table that may be asked', 'Which rows a person sees', 'A condition over rows', 'A number with one meaning'] },
   numbers: { about: 'a number with one meaning, such as turnover: every field of its file', headings: ['Numbers'] },
   documents: { about: 'the documents of a package that a read can search, and the facts out of them, for questions whose answer goes over several documents', headings: ['Documents', 'Facts'] },
   actions: { about: 'actions: key, check, limit and approval', headings: ['Actions'] },
+  templates: { about: 'a step that writes a file: a letter, a table or slides from a template of the package, or from a text or a list', kinds: ['write-file'], headings: ['Templates'] },
   scripts: { about: 'a step with a few lines of Python or JavaScript of its own: its fields and its file, what it gets, gives and can use, and its limits', kinds: ['script'], headings: ['Scripts'], also: { page: 'scripts', headings: ['What it gets and what it gives', 'What it can use', 'Limits'] } },
-  calls: { about: 'the calls of reads and actions, connections, models and policies', headings: ['Calls', 'Connections and models', 'Policies'] },
+  calls: { about: 'the calls of reads and actions: what is sent, and what comes back', headings: ['Calls'] },
+  connections: { about: 'the connections and models that a package names, and policies', headings: ['Connections and models', 'Policies'] },
   xml: { about: 'the calls of a system that is older than JSON: what is sent as XML or SOAP, how an answer in XML becomes a value, and a table (CSV) or a text as the answer of a read', page: 'xml', headings: ['Send XML', 'Send SOAP', 'How XML becomes a value', 'Read a table or a text', 'Character sets'] },
   tests: { about: 'tests of a package, with their documents, and the limits of the format', headings: ['Tests', 'The documents of a test', 'A file in a test', 'Limits of the format'] },
   judges: { about: 'judges of answers: the ready ones, questions to a model with a scale, and checks by a program, for tests of texts that agents write', headings: ['Judges', 'Checks by a program'] },
+  talks: { about: 'simulated users who talk with an agent, what they want of it, and a test with several messages', headings: ['Simulated users', 'Wishes'] },
   expressions: { about: 'values, signs, money, days, missing values and what a step knows', page: 'expressions', headings: ['Values from the case', 'Values that you write', 'Signs', 'Types do not change by themselves', 'Money', 'A value that is missing', 'Days', 'Texts with values', 'What a step knows', 'Limits'] },
   functions: { about: 'every function that an expression has: for texts, numbers, days, lists and objects', page: 'expressions', headings: ['Functions'] },
   lists: { about: 'filter, order, cut and add up a list with one expression, and what a condition in a decision table can say', page: 'expressions', headings: ['Lists', 'Decision tables'] },
 }
 
-/** The parts and what each is about. Those of steps with code only where Studio offers such steps. */
-export const formatPartsAbout = (hasScripts: boolean): string[] => STUDIO_FORMAT_PARTS.filter((part) => hasScripts || part !== 'scripts').map((part) => `${part}: ${PARTS[part].about}`)
+/** The parts and what each is about. Those of steps with code, and of steps that write files, only where Studio offers such steps. */
+export const formatPartsAbout = ({ hasScripts = false, hasFiles = false }: { hasScripts?: boolean; hasFiles?: boolean }): string[] => STUDIO_FORMAT_PARTS.filter((part) => (hasScripts || part !== 'scripts') && (hasFiles || part !== 'templates')).map((part) => `${part}: ${PARTS[part].about}`)
 
 /** The fields of one kind of step: from its name in bold up to the next one. */
 const fieldsOf = (kind: string): RegExp => new RegExp(`^\\*\\*\`kind: ${kind}\`\\*\\*\\n[\\s\\S]*?(?=^\\*\\*\`kind: |(?![\\s\\S]))`, 'm')

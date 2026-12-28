@@ -1,13 +1,16 @@
 /**
  * An Ask the agent answer, drawn (answer.ts reads it): Markdown as elements, never HTML; images as their alt text,
- * never loaded; links with their full address, opened in a new tab only on a click; citations as chips.
+ * never loaded; links with their full address, opened in a new tab only on a click, and those to a page of the app in
+ * the same tab; citations as chips.
  */
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Lock } from 'lucide-react'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { ShellLink } from '../../components/parts'
 import { ListItem } from '../../comments/markdown'
 import { CodeText, Diagram, type DiagramProps } from '../../design-docs/Diagram'
-import { answerBlocks, citationHref, citationLabel, type AnswerInline, type AnswerList, type ChatPlace } from './answer'
+import { answerBlocks, appPageOf, citationHref, citationLabel, type AnswerInline, type AnswerList, type ChatPlace } from './answer'
 
 export interface AnswerMarkdownProps {
   text: string
@@ -25,21 +28,27 @@ export interface AnswerMarkdownProps {
 }
 
 function Chip({ citation, place, onCiteHere }: { citation: AgentChatCitation; place: ChatPlace | null; onCiteHere?: AnswerMarkdownProps['onCiteHere'] }) {
-  const label = citationLabel(citation)
+  const { t } = useTranslation()
+  // KNW-3: a page that nobody else sees has a lock
+  const isPrivate = 'private' in citation && citation.private === true
+  const label = isPrivate ? t('specs.agent.chat.privateChip', { page: citationLabel(citation) }) : citationLabel(citation)
   const href = citationHref(citation, place)
   const className = 'mx-0.5 inline-flex max-w-full items-center rounded-full bg-accent/10 px-1.5 align-baseline text-[0.85em] font-medium text-accent'
   if (!href) {
     return (
       <span className={className} data-citation={citation.kind} title={label}>
+        {isPrivate && <Lock aria-hidden="true" className="mr-1 size-3 shrink-0" />}
         <span className="truncate">{label}</span>
       </span>
     )
   }
   if (citation.kind === 'code') {
-    // a file on GitHub: a new tab, with nothing of this page passed on
+    // a file on GitHub: a new tab, with nothing of this page passed on. A path that does not fit loses its folders first: several files of an answer often lie in one
+    const name = label.lastIndexOf('/', label.length - (citation.release?.length ?? 0) - 1)
     return (
       <a href={href} className={`${className} underline-offset-2 hover:underline`} data-citation="code" title={label} target="_blank" rel="noopener noreferrer">
-        <span className="truncate">{label}</span>
+        <span className="min-w-0 shrink-[999] truncate">{label.slice(0, name)}</span>
+        <span className="min-w-0 truncate" data-citation-file="">{label.slice(name)}</span>
       </a>
     )
   }
@@ -62,6 +71,7 @@ function Chip({ citation, place, onCiteHere }: { citation: AgentChatCitation; pl
         if (citation.kind === 'doc' && onCiteHere && onCiteHere(citation)) e.preventDefault()
       }}
     >
+      {isPrivate && <Lock aria-hidden="true" className="mr-1 size-3 shrink-0" />}
       <span className="truncate">{label}</span>
     </ShellLink>
   )
@@ -82,8 +92,17 @@ function Inline({ parts, citations, place, onCiteHere }: { parts: AnswerInline[]
             {p.text}
           </code>
         )
-      case 'link':
-        // the full address shows, so nobody follows a link without seeing where it goes
+      case 'link': {
+        const page = p.href ? appPageOf(p.href) : null
+        // a page of the app: the shell navigates, and the chat stays open beside it
+        if (page) {
+          return (
+            <ShellLink key={i} href={page} className="text-accent underline underline-offset-2" data-answer-page="">
+              {p.text}
+            </ShellLink>
+          )
+        }
+        // any other: the full address shows, so nobody follows a link without seeing where it goes
         return p.href ? (
           <span key={i} data-answer-link="">
             <a href={p.href} target="_blank" rel="noopener noreferrer" className="text-accent underline underline-offset-2">
@@ -96,6 +115,7 @@ function Inline({ parts, citations, place, onCiteHere }: { parts: AnswerInline[]
             {p.text}
           </span>
         )
+      }
       case 'image':
         // never an <img>: only the alt text
         return p.alt ? (

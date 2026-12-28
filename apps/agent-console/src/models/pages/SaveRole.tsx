@@ -8,6 +8,7 @@ import { visible } from '../../ui/outside.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { asksForTests, draftOf, keyOf, type ModelsOfArea, type Role, valueOf } from '../draft.ts'
+import { levelsAskForTests } from '../levels.ts'
 import type { Line } from '../standing.ts'
 import type { Edit, Saved } from './RoleCard.tsx'
 
@@ -101,6 +102,7 @@ export function SaveRole({ area, me, role, setting, edit, lines, known, takeNew,
           <ul className="list-disc space-y-1 ps-5 text-label">
             <li>{t('models.save.when')}</li>
             {waits.length > 0 && <li className="wrap-anywhere">{t('models.save.untested', { models: new Intl.ListFormat(language).format(waits.map(({ one }) => `${visible(one.model)} (${visible(one.connection)})`)), count: waits.length })}</li>}
+            {levelsAskForTests(edit.draft, setting.value) && <li className="wrap-anywhere">{t('models.levels.save.tests', { model: visible(edit.draft.models[0]!.model) })}</li>}
             {asksForTests(edit.draft, setting.value) && role.agents > 0 && <li>{t('models.save.tests', { count: role.agents })}</li>}
           </ul>
         </ReasonDialog>

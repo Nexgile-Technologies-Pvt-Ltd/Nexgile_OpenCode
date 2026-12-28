@@ -327,7 +327,7 @@ function OneChange({ area, change: { does, before, after, wasThere, at, run, by,
   return (
     <>
       <p className="break-words text-secondary">
-        {t(`keeps.did.${what}`, { who: by === null ? t('keeps.did.aRun') : by.name === null ? t('undo.somebody') : visible(by.name), at: momentIn(language, Date.parse(at)) })}
+        {t(`keeps.did.${what}`, { who: by === null ? t('keeps.did.aRun') : by.name === null ? t('shell.somebody') : visible(by.name), at: momentIn(language, Date.parse(at)) })}
         {run !== null && (
           <>
             {' '}

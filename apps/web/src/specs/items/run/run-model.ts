@@ -6,7 +6,7 @@
 import { isActiveCloudRunStatus, isShownStep, type CloudRun, type CloudRunStep, type CloudRunStepModel, type CloudRunStepName, type CloudRunStepReason, type CloudRunStepState, type WorkItemDetail } from '@nexgile/platform-client'
 import { formatList, formatNumber, numberFormat, startSentence } from '../../../format'
 import { MODEL_KIND_NAMES } from '../../model-words/model-words'
-import { awaitsPullRequest, threadGoesOn, waitsForRoom, waitsForTurn, waitsForWork } from '../cloud-run-model'
+import { awaitsPullRequest, threadGoesOn, waitsForOthers, waitsForRoom, waitsForTurn, waitsForWork } from '../cloud-run-model'
 
 type T = (key: string, values?: Record<string, unknown>) => string
 
@@ -97,11 +97,19 @@ export function dollars(amount: number, locale: string): string {
   return numberFormat(locale, { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', minimumFractionDigits: Number.isInteger(amount) ? 0 : digits, maximumFractionDigits: digits }).format(amount)
 }
 
+/**
+ * The agents finished work, and it cost nothing: a model without a known price (one of a server of one's own). "$0 of $5" would say that the
+ * limit holds, and it stops nothing then. What a step costs is counted with it, so a run with a price has some as soon as something is built.
+ */
+export const withoutPrice = (run: Pick<CloudRun, 'steps' | 'seesCosts' | 'spentUsd' | 'status'>): boolean =>
+  run.seesCosts && (run.spentUsd ?? 0) === 0 && (run.status === 'finished' || run.steps.some((step) => step.step === 'build' && step.state === 'done'))
+
 /** "18 minutes, $1.40 of $5"; only the time for who may not see costs, and nothing before the first step began. */
-export function effortWords(run: Pick<CloudRun, 'steps' | 'seesCosts' | 'spentUsd' | 'budgetUsd'>, now: number, t: T, locale: string): string {
+export function effortWords(run: Pick<CloudRun, 'steps' | 'seesCosts' | 'spentUsd' | 'budgetUsd' | 'status'>, now: number, t: T, locale: string): string {
   if (!run.steps.some((step) => step.startedAt !== null)) return ''
   const time = timeWords(secondsOfRun(run, now), t, locale)
   if (!run.seesCosts) return startSentence(time, locale)
+  if (withoutPrice(run)) return startSentence(t('specs.cloudRun.time.andUnknownCost', { time }), locale)
   return startSentence(t('specs.cloudRun.time.andCost', { time, spent: dollars(run.spentUsd ?? 0, locale), limit: dollars(run.budgetUsd, locale) }), locale)
 }
 
@@ -279,15 +287,22 @@ export const showsModel = (run: Pick<CloudRun, 'model' | 'steps'>): boolean => r
 /** The run's pull request as the item knows it; null while it does not. */
 export type PullRequestState = 'open' | 'draft' | 'merged' | 'closed' | null
 
+/**
+ * The part of a pull request's address that says which one it is. The run has it from the workspace and the item from the Git host: capital
+ * letters may differ, and the host where a server has two names.
+ */
+const pathOf = (url: string | null): string | null => (url && URL.canParse(url) ? new URL(url).pathname.replace(/\/+$/, '').toLowerCase() : null)
+
 export function pullRequestStateOf(item: Pick<WorkItemDetail, 'links'> | null, run: Pick<CloudRun, 'prUrl'>): PullRequestState {
-  const link = item?.links.find((l) => l.kind === 'pull_request' && l.ref.url === run.prUrl)
+  const path = pathOf(run.prUrl)
+  const link = path === null ? undefined : item?.links.find((l) => l.kind === 'pull_request' && pathOf(l.ref.url) === path)
   return link?.kind === 'pull_request' ? link.ref.state : null
 }
 
 /** What the run is for the person who reads it. */
 export type RunStage = 'waits' | 'starting' | 'works' | 'asks' | 'ready' | 'merged' | 'closed' | 'finished' | 'stopped' | 'failed'
 
-export function stageOf(run: CloudRun, pullRequest: PullRequestState = null): RunStage {
+export function stageOf(run: CloudRun, now: number, pullRequest: PullRequestState = null): RunStage {
   switch (run.status) {
     case 'queued':
       return waitsForWork(run) || waitsForRoom(run) ? 'waits' : 'starting'
@@ -296,7 +311,7 @@ export function stageOf(run: CloudRun, pullRequest: PullRequestState = null): Ru
     case 'needs_you':
       return 'asks'
     case 'running':
-      return waitsForTurn(run) ? 'waits' : 'works'
+      return waitsForOthers(run, now) ? 'waits' : waitsForTurn(run) ? 'starting' : 'works'
     case 'finished':
       if (threadGoesOn(run) === 'asks') return 'asks'
       if (threadGoesOn(run) === 'works') return 'works'

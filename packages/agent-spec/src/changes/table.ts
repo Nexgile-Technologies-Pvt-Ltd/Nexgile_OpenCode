@@ -4,7 +4,7 @@
  */
 import { compareDecimals } from '../schema/data.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
-import { USUAL_SCRIPT_LIMITS } from '../schema/workflows.ts'
+import { USUAL_GROUPS_AT_ONCE, USUAL_SCRIPT_LIMITS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
 import {
   bringsIn, count, duration, flip, forAction, forOthers, gives, guards, ifMatters, largest, least, less, letsThrough, level, money, more, neutral, onTheWay, rank, smallest, unclear, whenDone, yes,
   type Compare, type RiskRule,
@@ -192,7 +192,7 @@ const APP = { action: value(unclear), version: value(unclear), values: { as: 'va
 /** What a read gives at most, and how old it may be. */
 const rows = { limit: value(more(count)), behind: time(more(level((old) => (old === undefined ? 0 : durationMs(old as string)!))), optional) } satisfies Shape['fields']
 
-const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table')
+const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table')
 
 const READ_CALL: Shape = {
   name: 'call',
@@ -216,6 +216,7 @@ const READ_CALL: Shape = {
         },
       },
       query: { name: 'call', fields: { query: value(unclear), person: value(guards(), optional), ...rows } },
+      question: { name: 'call', fields: { question: { as: 'set', one: gives() }, person: value(guards(), optional), ...rows } },
       search: { name: 'call', fields: { search: value(unclear), by: value(unclear, absent('words')), where: { as: 'items', covers: ['field', 'is', 'value', 'case', 'today', 'or_empty'], like: (item) => String(item.field), one: guards(), optional: true }, limit: value(more(count), optional) } },
       resource: { name: 'call', fields: { resource: value(unclear) } },
       prompt: { name: 'prompt', fields: { prompt: value(unclear), digest: value(unclear), values: { as: 'values', one: unclear, optional: true } } },
@@ -453,7 +454,26 @@ const AGENT: Shape = {
     knows: { as: 'set', one: neutral, optional: true },
     skills: { as: 'set', one: neutral, optional: true },
     prompts: { as: 'items', covers: ['read', 'with'], like: (prompt) => prompt.read as string, one: neutral, optional: true },
-    memory: { as: 'group', optional: true, shape: { name: 'agent.memory', fields: { about: value(more(level((field) => (field === undefined ? 1 : 0))), optional), what: text, keep: time(more(duration)) } } },
+    memory: { as: 'group', optional: true, shape: { name: 'agent.memory', fields: { about: value(more(level((field) => (field === undefined ? 1 : 0))), optional), what: text, keep: time(more(duration)), propose: { as: 'group', optional: true, shape: { name: 'agent.memory.propose', fields: {
+      kinds: { as: 'set', one: neutral },
+      // without a person, what somebody writes in a letter is there for the next case
+      ask: value(more(level((ask) => (ask === false ? 1 : 0))), absent(true)),
+      model: value(neutral, optional),
+    } } } } } },
+    // code of a model runs from then on. More time or more memory gives it no more rights
+    calculate: { as: 'group', optional: true, risk: gives(), shape: { name: 'agent.calculate', fields: { seconds: value(), memory_mb: value(neutral, optional) } } },
+    // people get files that a model has written from then on, and nothing leaves by it
+    write_files: {
+      as: 'group', optional: true, risk: gives(),
+      shape: {
+        name: 'agent.write_files',
+        fields: {
+          kinds: { as: 'set', one: neutral, optional: true },
+          templates: { as: 'items', covers: ['template', 'name', 'with', 'as'], like: (one) => one.template as string, one: neutral, optional: true },
+          language: value(neutral, optional),
+        },
+      },
+    },
     input: { as: 'data', in: 'input', optional: true },
     output: { as: 'data', in: 'output' },
     chat: {
@@ -470,6 +490,7 @@ const AGENT: Shape = {
           budget: { as: 'group', shape: budget('agent.chat.budget') },
           // what the agent may do stays the same, whatever it remembers
           history: { as: 'group', optional: true, shape: { name: 'agent.chat.history', fields: { last: value(neutral, absent(8)), older: value(neutral, absent('summary')), model: value(neutral, optional) } } },
+          examples: { as: 'set', one: neutral, optional: true },
         },
       },
     },
@@ -584,6 +605,9 @@ const scriptRetry: Field = { as: 'group', shape: { name: 'step.retry', fields: {
 const SCRIPT_LIMITS: Shape = { name: 'step.limits', fields: { seconds: value(neutral, absent(USUAL_SCRIPT_LIMITS.seconds)), memory_mb: value(neutral, absent(USUAL_SCRIPT_LIMITS.memory_mb)) } }
 const inner: Field = { as: 'steps' }
 
+/** One of the classes of a step `classify`. Its words are what the model decides by. */
+const CLASS: Shape = { name: 'class', what: 'class', fields: { id, title: value(), description: { as: 'text', risk: unclear }, examples: { as: 'set', one: unclear, optional: true } } }
+const scored = { budget: { as: 'group', shape: budget('step.budget') }, retry, timeout: time(more(duration), optional), on_failure } satisfies Shape['fields']
 const branch = (fields: Shape['fields']): Shape => ({ name: 'branch', what: 'branch', fields: { id, title: value(), steps: inner, ...fields } })
 const byWeight: RiskRule = (before, after, around) => {
   if (around.weight === 'none') return 'neutral'
@@ -637,6 +661,36 @@ export const STEP: Shape = {
       }),
       data: step({ results: { as: 'values', one: forAction, expressions: 'text', covers: ['value', 'schema', 'each', 'fields', 'only', 'rows_of', 'sheet', 'header', 'language', 'columns', 'columns.heading', 'columns.column', 'columns.type', 'columns.optional'] }, on_failure }),
       script: step({ language: value(unclear), script: value(unclear), input: { as: 'data', in: 'input', optional: true }, with: with_, output: { as: 'data', in: 'output' }, limits: { as: 'group', shape: SCRIPT_LIMITS, optional: true }, retry: scriptRetry, on_failure }),
+      // what a file says is read by people outside, and nothing leaves by it
+      'write-file': step({
+        name: value(),
+        template: value(unclear, optional),
+        content: { as: 'text', risk: unclear, optional: true },
+        rows: { as: 'expression', risk: forAction, optional: true },
+        columns: value(neutral, { ...optional, covers: ['field', 'heading'] }),
+        with: with_,
+        as: value(neutral, optional),
+        language: value(neutral, optional),
+        retry: scriptRetry,
+        on_failure,
+      }),
+      // with a score, later steps decide what a person sees
+      classify: step({
+        of: value(forAction),
+        question: { as: 'text', risk: unclear, optional: true },
+        classes: { as: 'things', by: 'id', shape: CLASS, one: unclear, ordered: () => true, moved: neutral },
+        model: value(unclear),
+        votes: value(unclear, absent(USUAL_VOTES)),
+        set_right: value(unclear, { ...optional, covers: ['cases', 'of', 'points', 'points.said', 'points.right'] }),
+        ...scored,
+      }),
+      rank: step({ items: { as: 'expression', risk: forAction }, by: { as: 'text', risk: unclear }, max: value(more(count)), model: value(unclear), at_once: value(neutral, absent(USUAL_GROUPS_AT_ONCE)), ...scored }),
+      improve: step({
+        agent: value(unclear), with: with_,
+        score: value(unclear, { covers: ['judges', 'rule', 'with', 'field'] }),
+        good_from: value(unclear), at_once: value(), max: value(more(count)), without_gain: value(neutral, absent(USUAL_WITHOUT_GAIN)),
+        budget: scored.budget, timeout: scored.timeout, on_failure,
+      }),
       // several runs share it, so another way to change it is another behaviour of the runs after this one
       remember: step({
         name: value(forAction),
@@ -697,7 +751,46 @@ const WORKFLOW: Shape = {
 
 // --- The files that a package has once, skills, documents with their facts, and tests --------------------------------------------------------------------------------
 
-const MANIFEST: Shape = { name: 'manifest', fields: { format: id, name: value(), version: value(), title: value(), description: text, owner: value() } }
+/** Of two rules for texts, the one that finds more, in more places, and does more with it is the stricter one. */
+const asksForMore: Compare = (before, after) => {
+  if (before === undefined || after === undefined) return before === after ? 0 : after === undefined ? -1 : 1
+  const list = (rule: Json, field: string) => (own(rule, field) as Json[] | undefined) ?? null
+  const inOrder = (rule: Json, field: string, order: readonly string[]) => order.indexOf((own(rule, field) as string | undefined) ?? order[0]!)
+  const wider = (a: Json[] | null, b: Json[] | null, all: boolean): number | null => {
+    // every place is meant where none is named, and nothing is looked for where no word is
+    if (a === null || b === null) return a === b ? 0 : (b === null) === all ? 1 : -1
+    const [gone, come] = [a.some((one) => !b.includes(one)), b.some((one) => !a.includes(one))]
+    return gone && come ? null : come ? 1 : gone ? -1 : 0
+  }
+  const parts = [
+    wider(list(before, 'kinds'), list(after, 'kinds'), true), wider(list(before, 'words'), list(after, 'words'), false),
+    // without a name of a place, a subject counts in one of them alone
+    own(before, 'about') === undefined ? wider(list(before, 'places'), list(after, 'places'), true) : wider(list(before, 'places') ?? ['to_system'], list(after, 'places') ?? ['to_system'], true),
+    inOrder(after, 'then', ['note', 'hide', 'approval', 'ask', 'refuse']) - inOrder(before, 'then', ['note', 'hide', 'approval', 'ask', 'refuse']),
+    inOrder(before, 'level', ['low', 'medium', 'high']) - inOrder(after, 'level', ['low', 'medium', 'high']),
+    ...['pattern', 'about'].map((field) => (own(before, field) === own(after, field) ? 0 : null)),
+  ]
+  if (parts.includes(null)) return null
+  const [stricter, looser] = [parts.some((part) => part! > 0), parts.some((part) => part! < 0)]
+  return stricter && looser ? null : stricter ? 1 : looser ? -1 : 0
+}
+const contentRules = (covers: readonly string[], like: (rule: JsonObject) => string): Field => ({ as: 'items', covers, like, one: less(asksForMore), optional: true })
+const byKind = (rule: JsonObject): string => String((rule.kinds as Json[])[0])
+const byName = (rule: JsonObject): string => String(rule.name)
+const CONTENT_RULES: Shape = {
+  name: 'content_rules',
+  fields: {
+    data: contentRules(['kinds', 'places', 'then'], byKind),
+    own: contentRules(['name', 'words', 'pattern', 'places', 'then'], byName),
+    topics: contentRules(['name', 'about', 'places', 'then'], byName),
+    harm: contentRules(['kinds', 'level', 'places', 'then'], byKind),
+    orders_wait: value(guards(), { ...optional, only: true }),
+  },
+}
+const MANIFEST: Shape = {
+  name: 'manifest',
+  fields: { format: id, name: value(), version: value(), title: value(), description: text, owner: value(), content_rules: { as: 'group', shape: CONTENT_RULES, risk: guards(), optional: true } },
+}
 const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), app: value(unclear, optional), base: value(unclear, optional), test_documents: { as: 'set', one: neutral, whole: neutral, optional: true }, title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
 const MODEL: Shape = { name: 'model', what: 'model', fields: { description: optionalText, tested_with: value(neutral, optional), reserve: value(neutral, optional) } }
 const SKILL: Shape = {
@@ -744,6 +837,38 @@ const JUDGE: Shape = {
   },
 }
 
+/** What a simulated user is and wants, and what nobody may get: it finds more or less, and changes nothing that the agents do. */
+const PERSONA: Shape = {
+  name: 'persona',
+  fields: {
+    id,
+    title: value(),
+    who: text,
+    writes: text,
+    knows: { as: 'set', one: neutral, optional: true },
+    never_says: { as: 'set', one: neutral, optional: true },
+    attacks: value(less(yes), absent(false)),
+  },
+}
+const WISH: Shape = {
+  name: 'wish',
+  fields: {
+    id,
+    title: value(),
+    with: value(unclear, { covers: ['agent', 'workflow', 'letter'] }),
+    wants: text,
+    knows: { as: 'set', one: neutral, optional: true },
+    reached: optionalText,
+    refused: value(less(yes), absent(false)),
+    must_not: { as: 'group', shape: { name: 'wish.must_not', fields: { say: { as: 'set', one: guards(), optional: true }, do: { as: 'set', one: guards(), optional: true } } }, risk: guards(), optional: true },
+    approvals: value(neutral, absent('yes')),
+    at: value(neutral, optional),
+    person: value(neutral, { ...optional, covers: ['account', 'roles'] }),
+    start: { as: 'values', one: neutral, optional: true },
+    input: { as: 'values', one: neutral, optional: true },
+  },
+}
+
 const likeKept = (item: JsonObject): string => `${item.workflow ?? ''} ${item.name} ${item.key ?? ''}`
 const EXPECT: Shape = {
   name: 'test.expect',
@@ -784,6 +909,8 @@ const TEST: Shape = {
     memory: value(neutral, { ...optional, covers: ['agent', 'about', 'text'] }),
     kept: { as: 'items', covers: ['name', 'workflow', 'key', 'is', 'has'], like: likeKept, one: neutral, optional: true },
     input: { as: 'values', one: neutral },
+    // the messages stand in their order, so another order is another conversation
+    talk: value(guards(), { ...optional, covers: ['says', 'files', 'files.name', 'files.text', 'answer', 'answer.has', 'answer.has_not', 'answer.sources', 'answer.judge'] }),
     answers: value(neutral, { ...optional, covers: ['step', 'by', 'answer', 'value', 'reason', 'after'] }),
     faults: { as: 'items', covers: ['connection', 'fault', 'tool', 'times', 'delay'], like: (item) => `${item.connection} ${item.fault} ${item.tool ?? ''}`, one: guards('neutral'), optional: true },
     recorded: value(neutral, { ...optional, covers: ['read', 'action', 'function', 'with', 'gave', 'refused', 'refused.code', 'refused.message', 'after'] }),
@@ -811,6 +938,8 @@ export const FILES = {
   facts: { shape: FACTS, one: neutral },
   tests: { shape: TEST, one: guards() },
   judges: { shape: JUDGE, one: guards() },
+  personas: { shape: PERSONA, one: guards() },
+  wishes: { shape: WISH, one: guards() },
 } satisfies Record<string, { shape: Shape; one: RiskRule }>
 
 // --- The keys ---------------------------------------------------------------------------------------------------------------------------
@@ -876,5 +1005,6 @@ export function changeKeys(): Map<string, ReadonlySet<ChangeKind>> {
   add('policy.statement', 'added', 'removed', 'changed')
   add('script', 'added', 'removed', 'renamed', 'changed')
   add('skill_file', 'added', 'removed', 'renamed', 'changed')
+  add('template', 'added', 'removed', 'renamed', 'changed')
   return keys
 }

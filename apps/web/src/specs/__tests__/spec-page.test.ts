@@ -29,6 +29,11 @@ describe('the spec page', () => {
     expect(shownDocumentKind(null, spec(), false)).toBe('requirements')
     expect(shownDocumentKind('requirements', approved, false)).toBe('requirements')
     expect(shownDocumentKind('requirements', approved, true)).toBe('design')
+    // the last approval leads nowhere else: the text that was just agreed to stays, whoever gave it
+    const all = spec({ workflow: { approvals: { requirements: at, design: at, tasks: at } } })
+    for (const own of [true, false]) expect(shownDocumentKind('tasks', all, own)).toBe('tasks')
+    // a phase that was reopened waits again
+    expect(shownDocumentKind('tasks', spec({ workflow: { approvals: { requirements: at } } }), true)).toBe('design')
     // the document it showed is no longer there
     expect(shownDocumentKind('requirements', spec({ documents: approved.documents.filter(d => d.kind !== 'requirements') }), false)).toBe(defaultDocumentKind(spec({ documents: approved.documents.filter(d => d.kind !== 'requirements') })))
     expect(shownDocumentKind('requirements', spec({ documents: [] }), false)).toBeNull()

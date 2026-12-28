@@ -3,6 +3,7 @@
  * dot, such as `models.main`. What each one does is in kinds.ts; a new one has a line in both, and a row in docs/agents/area-settings.md.
  */
 export const SETTINGS_OF_PAGES = {
+  alerts: 'many',
   budgets: 'many',
   channels: 'many',
   checks: 'one',
@@ -16,11 +17,13 @@ export const SETTINGS_OF_PAGES = {
   pageOwners: 'one',
   quality: 'many',
   testsFromCases: 'one',
+  usage: 'one',
+  work: 'one',
 } as const satisfies Record<string, 'one' | 'many'>
 export type SettingOfPages = keyof typeof SETTINGS_OF_PAGES
 
 /** What gives rights, reads secrets, names a place on the machine or decides what of this program is there at all. */
-export const SETTINGS_OF_THE_FILE = ['connectionHosts', 'conversations', 'documentsFolder', 'events', 'features', 'files', 'forTests', 'hashKeys', 'locked', 'mcpServers', 'modelLabels', 'name', 'recordDays', 'releasesFolder', 'roles', 'timeZone', 'twoPeople'] as const
+export const SETTINGS_OF_THE_FILE = ['connectionHosts', 'conversations', 'documentsFolder', 'events', 'features', 'files', 'forTests', 'hashKeys', 'locked', 'mcpServers', 'memory', 'modelLabels', 'name', 'recordDays', 'releasesFolder', 'roles', 'timeZone', 'twoPeople'] as const
 
 /** `content`, `models` for all of them, or `models.main`. */
 export function isSettingName(name: string): boolean {

@@ -18,6 +18,7 @@ import { GIT_ROUTES } from './schemas/git.ts'
 import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
 import { KNOWLEDGE_CONNECTION_ROUTES } from './schemas/knowledge-connections.ts'
 import { KNOWLEDGE_MAIL_ROUTES } from './schemas/knowledge-mail.ts'
+import { KNOWLEDGE_MEETING_ROUTES } from './schemas/knowledge-meetings.ts'
 import { KNOWLEDGE_THREAD_ROUTES } from './schemas/knowledge-threads.ts'
 import { KNOWLEDGE_PRIVATE_ROUTES } from './schemas/knowledge-private.ts'
 import { KNOWLEDGE_TREE_ROUTES } from './schemas/knowledge-tree.ts'
@@ -60,9 +61,17 @@ import { STUDIO_REGISTRY_ROUTES } from './schemas/studio-registry.ts'
 import { STUDIO_PIPELINE_ROUTES } from './schemas/studio-pipeline.ts'
 import { STUDIO_PROGRESS_ROUTES } from './schemas/studio-progress.ts'
 import { STUDIO_STORE_ROUTES } from './schemas/studio-store.ts'
+import { STUDIO_CONTENT_RULES_ROUTES } from './schemas/studio-content-rules.ts'
+import { STUDIO_RULE_TRY_ROUTES } from './schemas/studio-rule-tries.ts'
+import { STUDIO_CASE_TEST_ROUTES } from './schemas/studio-case-tests.ts'
+import { STUDIO_TREND_ROUTES } from './schemas/studio-test-trend.ts'
+import { STUDIO_CLASS_ROUTES } from './schemas/studio-classes.ts'
 import { STUDIO_JUDGE_ROUTES } from './schemas/studio-judges.ts'
+import { STUDIO_ROUND_ROUTES } from './schemas/studio-rounds.ts'
+import { STUDIO_SYSTEMS_ROUTES } from './schemas/studio-systems.ts'
 import { STUDIO_TABLES_ROUTES } from './schemas/studio-tables.ts'
 import { STUDIO_TEXT_ROUTES } from './schemas/studio-texts.ts'
+import { STUDIO_SKILL_ROUTES } from './schemas/studio-skills.ts'
 import { STUDIO_GIT_ROUTES } from './schemas/studio-git.ts'
 import { STUDIO_MAP_ROUTES } from './schemas/studio-map.ts'
 import { STUDIO_LINK_ROUTES } from './schemas/studio-link.ts'
@@ -72,6 +81,8 @@ import { STUDIO_RELEASE_ROUTES } from './schemas/studio-releases.ts'
 import { STUDIO_TESTS_ROUTES } from './schemas/studio-tests.ts'
 import { STUDIO_TRIES_ROUTES } from './schemas/studio-tries.ts'
 import { STUDIO_TRY_FILE_ROUTES } from './schemas/studio-try-files.ts'
+import { STUDIO_TOUR_ROUTES } from './schemas/studio-tours.ts'
+import { STUDIO_TRY_PIN_ROUTES } from './schemas/studio-try-pins.ts'
 import { SPECS_ROUTES } from './schemas/specs.ts'
 import { SETUP_HANDOVER_ROUTES } from './schemas/setup-handovers.ts'
 import { SPECS_HOME_ROUTES } from './schemas/specs-home.ts'
@@ -91,6 +102,7 @@ import { SPECS_OLD_SPECS_ROUTES } from './schemas/specs-old-specs.ts'
 import { SPECS_CODE_SORTS_ROUTES } from './schemas/specs-code-sorts.ts'
 import { SPECS_RULE_VERDICT_ROUTES } from './schemas/specs-rule-verdicts.ts'
 import { SPECS_RULE_SAMPLE_ROUTES } from './schemas/specs-rule-samples.ts'
+import { SPECS_OLD_SYSTEM_FILE_ROUTES } from './schemas/specs-old-system-files.ts'
 import { SPECS_WORD_CHANGE_ROUTES } from './schemas/specs-word-changes.ts'
 import { SPECS_OLD_SYSTEM_ROUTES } from './schemas/specs-old-system.ts'
 import { SPECS_FORK_ROUTES } from './schemas/specs-forks.ts'
@@ -258,6 +270,7 @@ export const ROUTES = {
   ...SPECS_SOURCE_QUESTIONS_ROUTES,
   ...SPECS_FIGMA_ROUTES,
   ...SPECS_SYSTEMS_ROUTES,
+  ...KNOWLEDGE_MEETING_ROUTES,
   ...SPECS_PUBLISHING_ROUTES,
   ...SPECS_OPEN_POINT_ROUTES,
   ...SPECS_CHANGE_REQUEST_ROUTES,
@@ -275,6 +288,7 @@ export const ROUTES = {
   ...SPECS_RULE_VERDICT_ROUTES,
   ...SPECS_RULE_SAMPLE_ROUTES,
   ...SPECS_WORD_CHANGE_ROUTES,
+  ...SPECS_OLD_SYSTEM_FILE_ROUTES,
   ...SPECS_OLD_SYSTEM_ROUTES,
   ...SPECS_FORK_ROUTES,
   ...SPECS_COMPARISON_ROUTES,
@@ -412,11 +426,19 @@ export const ROUTES = {
   ...STUDIO_DOCUMENT_ROUTES,
   ...STUDIO_STORE_ROUTES,
   ...STUDIO_TEXT_ROUTES,
+  ...STUDIO_SKILL_ROUTES,
   ...STUDIO_AGENT_ROUTES,
   ...STUDIO_REGISTRY_ROUTES,
   ...STUDIO_PROGRESS_ROUTES,
   ...STUDIO_GIT_ROUTES,
+  ...STUDIO_CASE_TEST_ROUTES,
+  ...STUDIO_TREND_ROUTES,
   ...STUDIO_JUDGE_ROUTES,
+  ...STUDIO_ROUND_ROUTES,
+  ...STUDIO_CLASS_ROUTES,
+  ...STUDIO_CONTENT_RULES_ROUTES,
+  ...STUDIO_RULE_TRY_ROUTES,
+  ...STUDIO_SYSTEMS_ROUTES,
   ...STUDIO_TABLES_ROUTES,
   ...STUDIO_MAP_ROUTES,
   ...STUDIO_PROJECT_ROUTES,
@@ -426,6 +448,8 @@ export const ROUTES = {
   ...STUDIO_TESTS_ROUTES,
   ...STUDIO_TRIES_ROUTES,
   ...STUDIO_TRY_FILE_ROUTES,
+  ...STUDIO_TOUR_ROUTES,
+  ...STUDIO_TRY_PIN_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

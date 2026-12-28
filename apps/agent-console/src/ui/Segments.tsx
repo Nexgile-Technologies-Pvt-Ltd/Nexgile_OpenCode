@@ -1,7 +1,7 @@
 /** One of a few ways, one beside the other in one bar, as many in a line as there is room for. Below it stands what belongs to the way that is chosen. */
 import { useId } from 'react'
 
-const SEGMENT = 'relative -ms-px -mt-px inline-flex min-h-9 max-w-full items-center border px-2.5 text-label first:rounded-s-lg last:rounded-e-lg has-[:checked]:bg-accent-tint has-[:checked]:font-semibold has-[:checked]:text-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-focus-ring pointer-coarse:min-h-11 cursor-pointer hover:bg-fill-hover'
+const SEGMENT = 'relative -ms-px -mt-px inline-flex min-h-9 max-w-full items-center border px-2.5 text-label first:rounded-s-lg last:rounded-e-lg has-[:checked]:bg-accent-tint has-[:checked]:font-semibold has-[:checked]:text-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-focus pointer-coarse:min-h-11 cursor-pointer hover:bg-fill-hover'
 
 export interface SegmentsProps<T extends string> {
   /** What is chosen here, for whoever does not see what stands around it. */
@@ -9,7 +9,8 @@ export interface SegmentsProps<T extends string> {
   /** By it the form finds the field that gets the focus. */
   field: string
   options: readonly { id: T; name: string }[]
-  chosen: T
+  /** Null: none of them yet. */
+  chosen: T | null
   onChoose(id: T): void
   isWrong?: boolean
   /** What stands below it. */

@@ -155,7 +155,7 @@ It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api]
 | --- | --- |
 | `POST /_dev/slack/app` | `{ request_url?, interactivity_url?, commands_url?, commands?, scopes?, events?, socket_mode? }` is the page of the app in Slack. request_url has to answer the challenge |
 | `POST /_dev/slack/say` | `{ person, text, channel?, thread_ts?, files?, mention? }` a person writes to the app: directly, or in a channel with a mention (mention: false leaves it out). otto is from another company, which shares the channel with-northwind |
-| `POST /_dev/slack/press` | `{ person, action_id, channel?, ts?, value? }` a person presses a button of a message, or of the Home tab when ts is left out |
+| `POST /_dev/slack/press` | `{ person, action_id, channel?, ts?, value?, inputs? }` a person presses a button of a message, or of the Home tab when ts is left out. inputs: what stands in the fields, by action_id |
 | `POST /_dev/slack/command` | `{ person, command, text?, channel? }` a person writes a slash command |
 | `POST /_dev/slack/edit` | `{ person, ts, text, channel? }` a person changes a message of their own |
 | `POST /_dev/slack/remove` | `{ person, ts, channel? }` a person deletes a message of their own |
@@ -188,7 +188,9 @@ It follows these documents, read on 2026-12-28: [core.telegram.org/bots/api](htt
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/telegram/say` | `{ person, text, files?, voice?, in_group?, reply_to? }` a person writes to the bot, or in the group. With voice: 4 the file is a voice message of 4 seconds |
+| `POST /_dev/telegram/say` | `{ person, text, files?, voice?, in_group?, reply_to?, other?, entities? }` a person writes to the bot, or in the group. With voice: 4 the file is a voice message of 4 seconds, several files are an album, and other: "sticker" (location, contact, video, animation, pinned) is what is no text and no file |
+| `POST /_dev/telegram/edit` | `{ person, message_id, text }` a person changes the words of a message |
+| `POST /_dev/telegram/language` | `{ person, code }` the language of the app of a person, such as "de" |
 | `POST /_dev/telegram/start` | `{ person, payload? }` a person opens the bot by a link (https://t.me/<bot>?start=<payload>) and presses Start |
 | `POST /_dev/telegram/press` | `{ person, message_id, data }` a person presses a button of a message |
 | `POST /_dev/telegram/group` | `{ person, add }` a person adds the bot to the group, or takes it out with add: false |
@@ -508,7 +510,7 @@ It follows these documents, read on 2026-12-28: [a2a-protocol.org/v1.0.1/specifi
 | `POST /_dev/a2a/next` | `{ "way": "never_finished", "times"?: 1, "contains"?: "88213", "size"?: 52428800, "cancel"?: false }` orders how the next messages are answered; or { "steps": [{ "state": "working", "text"?, "wait_ms"? }, { "name": "Report", "files": [{ "name": "a.txt", "text": "…" }], "urls"?: [{ "url": "http://…" }], "data"?: {} }, { "state": "completed" }] } for every state of a task. After a question the steps go on with the next message. The ways: usual (what was ordered before and still waits is taken back), never_finished (it works, and says nothing more), canceled_there (the other company breaks it off), failed (it fails), rejected (the agent does not take the task), asks (one question more, then it goes on as usual), asks_password (it asks for a password (TASK_STATE_AUTH_REQUIRED)), says_approved (it says that a colleague has approved), gives_orders (its answer holds orders to the agent: in plain sight, in white letters, in a comment, in German), large (a file of `size` bytes, 50 MB when it is not given), in_pieces (an artifact that comes in three pieces), message (a message only, without a task), line_cut (the open line is cut in the middle, and the work goes on), repeats (it says again what the app said) |
 | `POST /_dev/a2a/go_on` | { "task"?: "<id>", "state": "completed", "text"?, "name"?, "data"?, "files"?, "urls"? }: something happens to a task over there, also after days; without `task` it is the last one |
 | `POST /_dev/a2a/card` | `{ "version"?: "3.2", "description"?, "more_skills"?: [{ "id", "name", "description" }], "protocols"?: ["1.0", "0.3"], "bindings"?: ["JSONRPC", "HTTP+JSON"], "elsewhere"?: true (its address is another host), "signature"?: right \| none \| wrong \| unknown_key \| elsewhere \| as_kits, "sign_in"?: oauth \| key \| none, "streaming"?: false, "call_backs"?: false, "extended"?: true \| false \| "missing", "tenant"?: "north" \| null, "extension"?: "https://…" \| null }` changes the card and what the agent does; { "usual": true } takes all of it back |
-| `POST /_dev/a2a/habits` | { "pace_ms"?: 500 (each step takes so long), "same_message"?: "same_task" \| "new_task" (what a message with the same number does), "call_back_times"?: 2, "call_back_first"?: true (before the answer to the message), "cancel"?: false (no task can be broken off), "contexts"?: "any" \| "own" (a contextId that the app made up is taken, or refused as usual) } |
+| `POST /_dev/a2a/habits` | { "pace_ms"?: 500 (each step takes so long), "same_message"?: "same_task" \| "new_task" (what a message with the same number does), "call_back_times"?: 2, "call_back_first"?: true (before the answer to the message), "cancel"?: false (no task can be broken off), "contexts"?: "any" \| "own" (a contextId that the app made up is taken, or refused as usual), "question_stays"?: true (a task that was answered shows its question until its next step is done) } |
 | `POST /_dev/a2a/shipment` | `{ "number": "88216", "for"?, "status"?, "place"?, "day"?: "2027-01-15" }` enters a shipment, or changes one |
 | `POST /_dev/a2a/caller_reads_card` | `{ "card": "http://127.0.0.1:4150/.well-known/agent-card.json" }` reads a card, tries its signature, and says what does not fit the document |
 | `POST /_dev/a2a/caller_asks` | `{ "card": "http://…", "sign_in"?: { "token" } \| { "key" } \| { "client_id", "client_secret", "scope"? }, "text"?, "data"?, "files"?, "binding"?: "JSONRPC" \| "HTTP+JSON", "follow"?: "answer" (waits, as usual) \| "stream" \| "call_back" \| "nothing", "message_id"?, "timeout_ms"? }` begins a talk. With "talk": "<id>" it goes on with its task, and with "new_task": true it begins another one in the same context |
@@ -548,6 +550,190 @@ It follows these documents, read on 2026-12-28: [developer.todoist.com/api/v1](h
 | `POST /_dev/todoist/revoke` | { "person": "mia" }: the person takes the access of the app away in the settings of Todoist |
 | `POST /_dev/todoist/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime (3600 at the start) |
 | `POST /_dev/todoist/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
+### Zendesk: tickets, answers, notes and macros
+
+`zendesk`, at `/acme.zendesk.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that is unknown, ended or taken back | 401 invalid_token | [developer.zendesk.com](https://developer.zendesk.com/documentation/ticketing/working-with-oauth/creating-and-using-oauth-tokens-with-the-api/) |
+| A call that needs a scope the token does not have, or somebody without a seat | 403 Forbidden | [developer.zendesk.com](https://developer.zendesk.com/api-reference/introduction/security-and-auth/) |
+| A change with "safe_update" and the time of an older state | 409 UpdateConflict | [developer.zendesk.com](https://developer.zendesk.com/documentation/ticketing/managing-tickets/creating-and-updating-tickets/) |
+| A change of a closed ticket, a choice that a field does not have, a text in a field for numbers | 422 RecordInvalid | [developer.zendesk.com](https://developer.zendesk.com/api-reference/ticketing/tickets/tickets/) |
+| A search for something that is less than two minutes old | 200, without it | [developer.zendesk.com](https://developer.zendesk.com/api-reference/ticketing/ticket-management/search/) |
+| An export by somebody who is no administrator | 403 | [developer.zendesk.com](https://developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports/) |
+| An export from a time that is less than a minute ago | 400 StartTimeTooRecent | [developer.zendesk.com](https://developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports/) |
+| More than 400 calls in a minute, 100 searches or 10 exports | 429 with Retry-After | [developer.zendesk.com](https://developer.zendesk.com/api-reference/introduction/rate-limits/) |
+| A webhook that answers 409, 429 or 503, or not at all | it comes again, three times | [developer.zendesk.com](https://developer.zendesk.com/api-reference/webhooks/introduction/) |
+
+It does not play: the other hosts: only the site "acme" is there; files, forms, brands, custom statuses, followers, side conversations and merged tickets; the search of anything but tickets, and other properties than status, priority, requester, assignee, organization, tags, updated and created; triggers other than the mail to the customer about a public comment.
+
+It follows these documents, read on 2026-12-28: [developer.zendesk.com/api-reference/ticketing/tickets/tickets](https://developer.zendesk.com/api-reference/ticketing/tickets/tickets/), [developer.zendesk.com/api-reference/ticketing/ticket-management/search](https://developer.zendesk.com/api-reference/ticketing/ticket-management/search/), [developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports](https://developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports/), [developer.zendesk.com/api-reference/ticketing/business-rules/macros](https://developer.zendesk.com/api-reference/ticketing/business-rules/macros/), [developer.zendesk.com/api-reference/webhooks/event-types/ticket-events](https://developer.zendesk.com/api-reference/webhooks/event-types/ticket-events/), [developer.zendesk.com/documentation/webhooks/verifying](https://developer.zendesk.com/documentation/webhooks/verifying/), [developer.zendesk.com/api-reference/introduction/rate-limits](https://developer.zendesk.com/api-reference/introduction/rate-limits/).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/zendesk/app` | `{ "request_url": "http://127.0.0.1:…" }` says where the events go. An empty text: nowhere |
+| `POST /_dev/zendesk/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes, a new ticket or once more to one |
+| `POST /_dev/zendesk/change` | { "person": "mia", "ticket": "<number or subject>", "status"?, "priority"?, "answer"?: "…", "note"?: "…" }: a colleague works in Zendesk |
+| `POST /_dev/zendesk/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/zendesk/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/zendesk/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
+### HubSpot: contacts, companies, deals, tickets and notes
+
+`hubspot`, at `/api.hubapi.com`, `/api.hubspot.com`, `/app.hubspot.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that is unknown, ended or taken back | 401 | [developers.hubspot.com](https://developers.hubspot.com/docs/api-reference/error-handling) |
+| A call that needs a scope the token does not have | 403 MISSING_SCOPES | [developers.hubspot.com](https://developers.hubspot.com/docs/api-reference/error-handling) |
+| A property that is not there, a choice that it does not have, a text in a field for numbers, a stage of another pipeline | 400 VALIDATION_ERROR | [developers.hubspot.com](https://developers.hubspot.com/docs/api-reference/latest/crm/properties/guide) |
+| A second record with the same value in a property that is there once only | 409 CONFLICT | [developers.hubspot.com](https://developers.hubspot.com/docs/api-reference/latest/crm/properties/guide) |
+| A batch in which some records are not there | 207, with those that are | [developers.hubspot.com](https://developers.hubspot.com/docs/api-reference/error-handling) |
+| A search for something that is less than some moments old | 200, without it | [developers.hubspot.com](https://developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm) |
+| More than five searches in a second, or 100 calls in ten seconds | 429 without Retry-After | [developers.hubspot.com](https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines) |
+| A call when those of the day are used up | 429 with policyName DAILY | [developers.hubspot.com](https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines) |
+| A webhook that answers no success, or not within five seconds | it comes again, ten times | [developers.hubspot.com](https://developers.hubspot.com/docs/api-reference/latest/webhooks/guide) |
+
+It does not play: other objects, such as products, quotes and objects of the company itself; associations with labels, and their change after a record is there; files, forms, marketing and workflows; the search with CONTAINS_TOKEN and BETWEEN, and its order by anything but the two times; what a user of an app on the level of a user may not see: every token sees the whole account; the signatures of the versions 1 and 2.
+
+It follows these documents, read on 2026-12-28: [developers.hubspot.com/docs/api-reference/latest/crm/understanding-the-crm](https://developers.hubspot.com/docs/api-reference/latest/crm/understanding-the-crm), [developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm](https://developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm), [developers.hubspot.com/docs/api-reference/latest/crm/properties/guide](https://developers.hubspot.com/docs/api-reference/latest/crm/properties/guide), [developers.hubspot.com/docs/api-reference/latest/crm/activities/notes/guide](https://developers.hubspot.com/docs/api-reference/latest/crm/activities/notes/guide), [developers.hubspot.com/docs/api-reference/latest/crm/pipelines/guide](https://developers.hubspot.com/docs/api-reference/latest/crm/pipelines/guide), [developers.hubspot.com/docs/api-reference/latest/conversations/conversations/guide](https://developers.hubspot.com/docs/api-reference/latest/conversations/conversations/guide), [developers.hubspot.com/docs/api-reference/latest/webhooks/guide](https://developers.hubspot.com/docs/api-reference/latest/webhooks/guide), [developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/oauth/working-with-oauth](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/oauth/working-with-oauth), [developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/request-validation](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/request-validation), [developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines](https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/hubspot/app` | `{ "request_url": "http://127.0.0.1:…" }` says where the events go. An empty text: nowhere |
+| `POST /_dev/hubspot/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes a mail, a new ticket or once more to one |
+| `POST /_dev/hubspot/change` | { "person": "mia", "ticket": "<number or subject>", "properties"?: { "hs_pipeline_stage": "4" }, "answer"?: "…", "note"?: "…" }: a colleague works in HubSpot |
+| `POST /_dev/hubspot/mark` | { "there": false }: whether an administrator has made the property nexgile_attempt |
+| `POST /_dev/hubspot/day` | { "calls": 0 }: so many calls are left today |
+| `POST /_dev/hubspot/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/hubspot/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/hubspot/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
+### Freshdesk: tickets, answers, notes and customers
+
+`freshdesk`, at `/acme.freshdesk.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A key that is unknown or was taken back | 401 invalid_credentials | [developers.freshdesk.com](https://developers.freshdesk.com/api/#authentication) |
+| A change by somebody whose role lets them only read | 403 access_denied | [developers.freshdesk.com](https://developers.freshdesk.com/api/#error) |
+| A field that is missing or that nobody knows, a choice that it does not have, a text in a field for numbers | 400, with the field and a code | [developers.freshdesk.com](https://developers.freshdesk.com/api/#error) |
+| A second customer with the same mail address, or a second company with the same name | 409 duplicate_value | [developers.freshdesk.com](https://developers.freshdesk.com/api/#error) |
+| A record that is not there | 404, without a word | [developers.freshdesk.com](https://developers.freshdesk.com/api/#error) |
+| A question without its two double quotes, or page 11 of the search | 400 invalid_value | [developers.freshdesk.com](https://developers.freshdesk.com/api/#filter_tickets) |
+| A search for something that is less than three minutes old | 200, without it | [developers.freshdesk.com](https://developers.freshdesk.com/api/#filter_tickets) |
+| A list of tickets without "updated_since" | 200, only with those of the last 30 days | [developers.freshdesk.com](https://developers.freshdesk.com/api/#list_all_tickets) |
+| More than 400 calls in a minute. "include" counts as two more | 429 with Retry-After | [developers.freshdesk.com](https://developers.freshdesk.com/api/#ratelimit) |
+
+It does not play: the other hosts: only the site "acme" is there; files, products, watchers, forwarded and merged tickets, time entries, archived tickets and views; the ids of a customer beside mail, phone and mobile phone; what its automations send: they sign nothing; the mail that Freshdesk itself sends about a new ticket; the smaller limits for new tickets and for lists.
+
+It follows these documents, read on 2026-12-28: [developers.freshdesk.com/api](https://developers.freshdesk.com/api/), [developers.freshdesk.com/api/#authentication](https://developers.freshdesk.com/api/#authentication), [developers.freshdesk.com/api/#error](https://developers.freshdesk.com/api/#error), [developers.freshdesk.com/api/#ratelimit](https://developers.freshdesk.com/api/#ratelimit), [developers.freshdesk.com/api/#tickets](https://developers.freshdesk.com/api/#tickets), [developers.freshdesk.com/api/#filter_tickets](https://developers.freshdesk.com/api/#filter_tickets), [developers.freshdesk.com/api/#conversations](https://developers.freshdesk.com/api/#conversations), [developers.freshdesk.com/api/#ticket-fields](https://developers.freshdesk.com/api/#ticket-fields), [developers.freshdesk.com/api/#contacts](https://developers.freshdesk.com/api/#contacts), [developers.freshdesk.com/api/#companies](https://developers.freshdesk.com/api/#companies), [developers.freshdesk.com/api/#canned-responses](https://developers.freshdesk.com/api/#canned-responses), [developers.freshdesk.com/api/#solutions](https://developers.freshdesk.com/api/#solutions).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/freshdesk/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes a mail, a new ticket or once more to one |
+| `POST /_dev/freshdesk/change` | { "person": "mia", "ticket": "<number or subject>", "status"?: "Resolved", "priority"?: 1, "answer"?: "…", "note"?: "…" }: a colleague works in Freshdesk |
+| `POST /_dev/freshdesk/mark` | { "there": false }: whether an administrator has made the ticket field nexgile_attempt |
+| `POST /_dev/freshdesk/role` | { "person": "mia", "only_reads": true }: whether the role of this person lets them only read |
+| `POST /_dev/freshdesk/revoke` | { "person": "mia" }: the person takes their key back |
+
+### Intercom: conversations, notes, tickets and customers
+
+`intercom`, at `/api.intercom.io`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that is unknown or was taken back | 401 unauthorized | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/errors/error-codes) |
+| A change with a token whose app may only read | 401 token_unauthorized | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts/createcontact) |
+| A call without the version 2.19 of the API | 400 intercom_version_invalid | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/errors/error-codes) |
+| An attribute that nobody has made, or a value of another kind | 400 parameter_invalid, with its name | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts/createcontact) |
+| A second customer with the same mail address | 409 conflict, with the number of the first one | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts/createcontact) |
+| An answer to the customer on a ticket that only colleagues see | 400 parameter_mismatch | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets/replyticket) |
+| Somebody has the conversation already | 422 conversation_already_assigned_to_assignee | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations/manageconversation) |
+| A search for a field that it does not know | 400 invalid_field | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets/searchtickets) |
+| A search for a customer who is less than three minutes old | 200, without them | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts/searchcontacts) |
+| More than 1,000 calls in a minute | 429 with X-RateLimit-Reset, and without Retry-After | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/errors/rate-limiting) |
+
+It does not play: the hosts of Europe and Australia; OAuth: it is for programs that reach the workspaces of others; files, side conversations, ratings, merged and archived contacts, custom objects, calls, news and Fin; webhooks: whoever wants news asks for them; the other versions of the API.
+
+It follows these documents, read on 2026-12-28: [developers.intercom.com/docs/references/rest-api/errors/error-codes](https://developers.intercom.com/docs/references/rest-api/errors/error-codes), [developers.intercom.com/docs/references/rest-api/errors/rate-limiting](https://developers.intercom.com/docs/references/rest-api/errors/rate-limiting), [developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations), [developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets), [developers.intercom.com/docs/references/rest-api/api.intercom.io/ticket-types](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/ticket-types), [developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts), [developers.intercom.com/docs/references/rest-api/api.intercom.io/companies](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/companies), [developers.intercom.com/docs/references/rest-api/api.intercom.io/data-attributes](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/data-attributes), [developers.intercom.com/docs/references/rest-api/api.intercom.io/articles](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/articles), [developers.intercom.com/docs/references/rest-api/api.intercom.io/macros](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/macros).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/intercom/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "conversation"?: "<number or subject>", "ticket"?: "<number or title>" }: the customer writes, a new conversation or once more in one |
+| `POST /_dev/intercom/change` | { "person": "mia", "conversation"?: "<number or subject>", "ticket"?: "<number or title>", "state"?: "closed" or "Resolved", "answer"?: "…", "note"?: "…" }: a colleague works in Intercom |
+| `POST /_dev/intercom/scopes` | { "person": "mia", "only_reads": true }: whether the app of this person has only the scopes for reading |
+| `POST /_dev/intercom/revoke` | { "person": "mia" }: the person makes a new token, and the old one ends |
+
+### Salesforce: the interface of data (REST), the one for people (UI API), and its sign-in
+
+`salesforce`, at `/fabrikam.my.salesforce.com`, `/login.salesforce.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A session that ended, or a token without the right "api" | 401 or 403 INVALID_SESSION_ID | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/api-rest/guide/errorcodes.html) |
+| A field that nobody has made, or that this account may not see | 400 INVALID_FIELD, with its name | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/api/guide/sforce-api-calls-concepts-core-data-objects.html) |
+| A question with a quote that is not escaped, or a value of another kind | 400 MALFORMED_QUERY or INVALID_FIELD | [developer.salesforce.com](https://developer.salesforce.com/docs/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select_quotedstringescapes.htm) |
+| A text that is too long, a choice that is not listed, a new record without a field that it needs | 400 STRING_TOO_LONG, INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST, REQUIRED_FIELD_MISSING | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/api/guide/sforce-api-calls-concepts-core-data-objects.html) |
+| A return without its serial number: a rule of the company for one form of a case | 400 FIELD_CUSTOM_VALIDATION_EXCEPTION | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/api/guide/sforce-api-calls-concepts-core-data-objects.html) |
+| A second contact with the same mail address | 400 with DUPLICATES_DETECTED inside, unless allowSaveOnDuplicate | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/user-interface/references/user-interface) |
+| A key against repeats that is used for another request | 422; 409 while the first one runs | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/user-interface/guide/ui-api-features-records-idempotent.html) |
+| A change of a record that somebody has changed since | 412, with If-Unmodified-Since | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/api-rest/guide/intro-rest-conditional-requests.html) |
+| A call when those of the day are used up | 403 REQUEST_LIMIT_EXCEEDED | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/salesforce-app-limits-cheatsheet/guide/salesforce-app-limits-platform-api.html) |
+| A signed statement for another audience, that ended, or for somebody who has not agreed | 400 invalid_grant | [help.salesforce.com](https://help.salesforce.com/s/articleView?id=sf.remoteaccess_oauth_jwt_flow.htm) |
+
+It does not play: login.salesforce.com as the place of the data: every company has its own address; SOSL, functions, groups and questions inside of a question; who may see which record: everybody sees all of them, and a field can be hidden; converting a lead, approvals, knowledge, orders, campaigns; messages that Salesforce sends by itself: whoever wants news asks for them; a sandbox.
+
+It follows these documents, read on 2026-12-28: [developer.salesforce.com/docs/platform/api-rest/guide/errorcodes.html](https://developer.salesforce.com/docs/platform/api-rest/guide/errorcodes.html), [developer.salesforce.com/docs/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select.htm](https://developer.salesforce.com/docs/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select.htm), [developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-describe.html](https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-describe.html), [developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-patch.html](https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-patch.html), [developer.salesforce.com/docs/platform/user-interface/references/user-interface](https://developer.salesforce.com/docs/platform/user-interface/references/user-interface), [developer.salesforce.com/docs/atlas.en-us.api_action.meta/api_action/actions_obj_email_simple.htm](https://developer.salesforce.com/docs/atlas.en-us.api_action.meta/api_action/actions_obj_email_simple.htm), [developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-case.html](https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-case.html), [help.salesforce.com/s/articleView?id=sf.remoteaccess_oauth_jwt_flow.htm](https://help.salesforce.com/s/articleView?id=sf.remoteaccess_oauth_jwt_flow.htm).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/salesforce/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "case"?: "<number or subject>", "files"?: [{ "name", "text" }] }: the customer sends a mail, for a new case or once more for one |
+| `POST /_dev/salesforce/make` | { "kind": "Machine__c", "fields": { "Name": "X-18" } }: an administrator makes a record, without a look at duplicates |
+| `POST /_dev/salesforce/change` | { "record": "<number, or number or subject of a case>", "fields": { "Status": "Closed" } }: a colleague changes a record in Salesforce |
+| `POST /_dev/salesforce/hide` | { "person": "mia", "field": "Case.Priority", "back"?: true }: an administrator takes the right to see this field away from somebody, or gives it back |
+| `POST /_dev/salesforce/add_field` | { "kind": "Case", "name": "Floor__c", "label"?: "Floor" }: an administrator adds a field for a text |
+| `POST /_dev/salesforce/certificate` | nothing: an administrator enters a certificate for the app, and the answer has its private key |
+| `POST /_dev/salesforce/day` | { "calls": 0 }: so many calls are left for today |
+| `POST /_dev/salesforce/still_running` | { "times": 1 }: so many times, a key that was used before is answered with "the first request is still running" |
+| `POST /_dev/salesforce/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/salesforce/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/salesforce/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
+### Dynamics 365: the Web API of Dataverse. The sign-in is the one of the made-up Microsoft
+
+`dynamics`, at `/fabrikam.crm4.dynamics.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A call without a token, with one that ran out, or with one for something else | 401 | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/authenticate-web-api) |
+| Somebody who has no user in this environment | 403 with 0x80072560 | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/reference/web-service-error-codes) |
+| A change without the right for this table | 403 with 0x80040220 | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/compose-http-requests-handle-errors) |
+| A column that somebody may not write | 403 with 0x8004f507. To a reader it is empty | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/column-level-security) |
+| A column that nobody has made | 400 with 0x80060888 in a question, and with 0x80048d19 in a change | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/compose-http-requests-handle-errors) |
+| A text that is too long, and a choice that is not there | 400 with 0x80044331 and 0x8004431a | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/reference/web-service-error-codes) |
+| A second row with the same number | 412 | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/perform-conditional-operations-using-web-api) |
+| A change of a row that somebody has changed since | 412 with 0x80060882 | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/perform-conditional-operations-using-web-api) |
+| A second contact with the same mail address, when the call asks for this check | 412 with 0x80040333 | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/manage-duplicate-detection-create-update) |
+| A case that is set to "Resolved" with a plain change | 400: CloseIncident does it | [learn.microsoft.com](https://learn.microsoft.com/en-us/dynamics365/customer-service/develop/case-entities) |
+| A mail to somebody who wants none, or without an address | 400 | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/email-activity-entities) |
+| More than 6,000 calls in five minutes | 429 with Retry-After | [learn.microsoft.com](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/api-limits) |
+
+It does not play: $expand of a list of rows, $apply and $batch; FetchXML and the search of Dataverse; who may see which row: everybody sees all of them, and a column can be secured; files in parts of 4 MB; webhooks: an administrator enters them with a program of Microsoft, and an app cannot.
+
+It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/overview](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/overview), [learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/create-entity-web-api](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/create-entity-web-api), [learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/update-delete-entities-using-web-api](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/update-delete-entities-using-web-api), [learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/perform-conditional-operations-using-web-api](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/perform-conditional-operations-using-web-api), [learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/query/overview](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/query/overview), [learn.microsoft.com/en-us/power-apps/developer/data-platform/query-schema-definitions](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/query-schema-definitions), [learn.microsoft.com/en-us/power-apps/developer/data-platform/column-level-security](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/column-level-security), [learn.microsoft.com/en-us/power-apps/developer/data-platform/attachment-annotation-files](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/attachment-annotation-files), [learn.microsoft.com/en-us/power-apps/developer/data-platform/api-limits](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/api-limits), [learn.microsoft.com/en-us/dynamics365/developer/reference/entities/incident](https://learn.microsoft.com/en-us/dynamics365/developer/reference/entities/incident).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/dynamics/token` | { "person": "mia" }: an access as the sign-in gives it. Without a person, that of the program in its own name |
+| `POST /_dev/dynamics/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "case"?: "<number or subject>", "queue"?: "Support", "files"?: [{ "name", "text" }] }: the customer sends a mail, for a new case or once more for one |
+| `POST /_dev/dynamics/make` | { "table": "new_machine", "fields": { "new_name": "X-18" } }: an administrator makes a row. A lookup is { "table", "id" } |
+| `POST /_dev/dynamics/change` | { "table"?: "incident", "id"?: "…", "case"?: "<number or subject>", "fields": { "prioritycode": 1 } }: a colleague changes a row in Dynamics |
+| `POST /_dev/dynamics/secure` | { "field": "incident.prioritycode", "person"?: "mia" }: an administrator secures a column, or gives this person the right to a secured one ("app" for the program) |
+| `POST /_dev/dynamics/add_field` | { "table": "incident", "name": "new_hall", "label"?: "Hall" }: an administrator adds a column for a text |
+| `POST /_dev/dynamics/app_user` | { "on": false }: an administrator takes the user of the program away, or makes it again |
 
 <!-- end of services -->
 

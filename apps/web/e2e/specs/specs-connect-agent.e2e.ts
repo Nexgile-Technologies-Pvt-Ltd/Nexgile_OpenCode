@@ -21,6 +21,7 @@ import { workItemSkillFiles } from '@nexgile/spec-model/skills/coding-agent/work
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { inItemMenu } from './support/item-screen.ts'
 import { clientOf, createProject, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
 const connectPath = (orgSlug: string) => `${specsPaths.home(orgSlug)}/connect-agent`
@@ -80,7 +81,7 @@ test('a work item’s "Work on this in your editor" opens the page with the veri
   await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Wire the login form' } })
   await page.goto(specsPaths.item(team.orgSlug, 'CA', 'CA-1'))
   await expect(page.locator('[data-work-item]')).toHaveAttribute('data-work-item', 'CA-1')
-  await page.locator('[data-item-connect-agent]').click()
+  await inItemMenu(page, '[data-item-connect-agent]')
   await expect(page).toHaveURL(new RegExp(`${connectPath(team.orgSlug)}$`))
   await expect(setup(page)).toHaveAttribute('data-connect-agent-setup', 'claude-code:oauth')
   // "Verified with Claude Code <version> …" while its OAuth row of the record is under 90 days old, then "Not verified yet"

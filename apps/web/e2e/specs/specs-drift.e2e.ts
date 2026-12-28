@@ -41,7 +41,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { caretAtEndOf, editorSpec, seedDocument, storedMarkdown, type EditorSpec } from './support/spec-editor.ts'
 import { BASKET_JOB, basketJob, basketShop, DESIGN as DESIGN_OF_BASKET, QUESTION, REQUIREMENT } from './support/differences.ts'
-import { clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -296,12 +296,14 @@ test.describe('drift checks with runner containers', () => {
     await expect.poll(said, { timeout: 30_000 }).toContain(question)
     expect(await said()).toContain(QUESTION)
     const page = team.owner.page
-    await openShown(page, team, specsPaths.project(team.orgSlug, shop.project.key), page.locator('[data-waits-none]'))
+    // the home may have other things that wait, such as criteria without a test, and not this one
+    await openShown(page, team, specsPaths.project(team.orgSlug, shop.project.key), page.locator('[data-waits]'))
+    const line = page.getByRole('listitem').filter({ hasText: QUESTION })
+    await expect(line).toHaveCount(0)
 
     // merged: the open home has the line, without anybody asking for it
     const merged = Date.now()
     await fakeGithub.mergePullRequest(repo, number)
-    const line = page.getByRole('listitem').filter({ hasText: QUESTION })
     await expect(line).toContainText('The requirement says 90 days, the design says 90 days, the code says 60 days', { timeout: 120_000 })
     console.log(`[dft] the line stood on the open home ${Date.now() - merged} ms after the merge`)
     await line.locator('[data-wait-go]').click()
@@ -668,6 +670,8 @@ async function driftProject(team: SpecsTeam, todo: PushRepository, key: string, 
 test('SYNC-1.2: Add Detect code drift asks before its first check (what it reads, the cost, where a run stops; keyboard, 320 px, axe), then starts it and links its run; a repository with nothing to read adds it without asking; a Viewer reads it', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  // the card under Recommended; on the new screens it is the line "Compare code and documents", which asks in its own words (specs-automation-lines)
+  if (HAS_NEW_SCREENS) await setNewScreens(team, false)
   const todo = await githubTodo(team, fakeGithub)
   const { hello } = todo
   const { project, demo } = await driftProject(team, todo, 'DA', hello)
@@ -822,12 +826,18 @@ test.describe('drift on push with runner containers', () => {
     const threadsOn = async (documentId: string) => (await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: { status: 'all' } })).items
     const mark = async (documentId: string) => (await threadsOn(documentId)).map(t => [t.kind, t.status, t.difference?.number, t.comments[0]!.body.split('\n')[0]])
 
-    // Add with the first run, from the page
+    // Add with the first run, from the page; on the new screens the line "Compare code and documents" is switched on, with its first run
     await page.goto(automationsPage(team.orgSlug, project.key))
-    const card = page.locator(`[data-recommended="${DRIFT}"]`)
-    await card.locator('[data-recommended-add]').click()
-    await card.locator('[data-recommended-first-run-confirm]').click()
-    await expect(page.locator('[data-recommended-added-status] [data-recommended-first-run-status="started"]')).toBeVisible()
+    if (HAS_NEW_SCREENS) {
+      await page.getByRole('switch', { name: en('specs.automations.lines.compare.name'), exact: true }).click()
+      await page.locator('[data-line-ask="compare"] [data-line-yes]').click()
+      await expect(page.locator('[data-lines-said] a')).toHaveAttribute('href', /\/automations\/runs\//)
+    } else {
+      const card = page.locator(`[data-recommended="${DRIFT}"]`)
+      await card.locator('[data-recommended-add]').click()
+      await card.locator('[data-recommended-first-run-confirm]').click()
+      await expect(page.locator('[data-recommended-added-status] [data-recommended-first-run-status="started"]')).toBeVisible()
+    }
     const automationId = (await client.call('specs.automations.list', { params: at })).items[0]!.id
     const runsOf = async () => (await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId }, query: { limit: 25 } })).items
     const startedAt = Date.now()
@@ -871,7 +881,8 @@ test.describe('drift on push with runner containers', () => {
     // the comments panel of the design: the mark, and the way to the difference
     await page.goto(`${specsPaths.project(team.orgSlug, project.key)}/design/todo`)
     await openPanel(page, 'comments')
-    await page.locator('[data-comment-thread-author]').first().click()
+    // on the new screens a mark with a kind is a card, and its words open the thread
+    await page.locator(HAS_NEW_SCREENS ? '[data-finding-open]' : '[data-comment-thread-author]').first().click()
     const thread = page.locator('[data-comment-thread-view]')
     await expect(thread).toContainText('The code says something else: 100 items.')
     await expect(thread).toContainText(`Source: commit ${commit.slice(0, 7)}, ${todo.file}`)

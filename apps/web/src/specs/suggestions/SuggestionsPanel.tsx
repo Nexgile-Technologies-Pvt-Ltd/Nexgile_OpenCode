@@ -40,10 +40,13 @@ import { focusSoon } from '@nexgile/ui/focus-soon'
 import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
 import { ShellLink } from '../components/parts'
+import { choosingWords } from '../editor/chosen-words'
 import { uncoverText } from '../editor/document-frame'
+import { showPlace } from '../editor/reveal'
 import type { SpecDocumentContext } from '../editor/registries'
 import { shownText } from '../editor/shown-text'
 import { asksForRequest, WriteRequestLink } from '../change-requests/WriteRequestLink'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useLinkedInView } from '../hooks/useStaysInSight'
 import { askForSuggestion, useAskedSuggestion } from './asked'
 import { lockedFileOf, useDecideRight } from './decide'
@@ -67,6 +70,7 @@ import {
   matches,
   noteOf,
   ofAgentChat,
+  ofAgentJob,
   ofDriftCheck,
   shortChange,
   shortText,
@@ -76,6 +80,7 @@ import {
   type PanelFilter,
 } from './panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from './records'
+import { filtersKeyOf } from './review-model'
 import { useReviewStore, type ReviewStore } from './review-state'
 import { basisOf, SuggestionBasis } from './SuggestionBasis'
 import { sourcesStoreFor, useSourcesSnapshot } from '../sources/store'
@@ -135,6 +140,9 @@ export interface SuggestionsPanelViewProps {
   /** AGT-2.4: where a suggestion's chat is (`chatLinkOf`), or null when it has none the person may open. */
   chatHref?(record: Suggestion): string | null
   onClearChat?(): void
+  /** DFT-6: the agent job whose suggestions alone are shown (the address's `?job=<id>`): the changes of one answer for several differences. */
+  job?: { id: string } | null
+  onClearJob?(): void
   /** SRC-16: the sources that wait with the document's suggestions, and the page's path for the links to their passages. */
   proposed?: readonly RequirementSource[]
   pathname?: string
@@ -339,10 +347,11 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
   const compact = props.compactEmpty && empty && !props.error
   const drift = props.drift ?? null
   const chat = props.chat ?? null
-  const shown = props.pending.filter((r) => matches(r, props.filter) && ofDriftCheck(r, drift?.id ?? null) && ofAgentChat(r, chat?.id ?? null))
-  const filtered = props.filter.author !== null || props.filter.source !== null || drift !== null || chat !== null
+  const job = props.job ?? null
+  const shown = props.pending.filter((r) => matches(r, props.filter) && ofDriftCheck(r, drift?.id ?? null) && ofAgentChat(r, chat?.id ?? null) && ofAgentJob(r, job?.id ?? null))
+  const filtered = props.filter.author !== null || props.filter.source !== null || drift !== null || chat !== null || job !== null
   const driftName = drift ? (drift.name ?? t('specs.suggestions.panel.thisDriftCheck')) : null
-  const linkName = driftName ?? (chat ? t('specs.suggestions.panel.thisChat') : null)
+  const linkName = driftName ?? (chat ? t('specs.suggestions.panel.thisChat') : job ? t('specs.suggestions.panel.thisJob') : null)
   const bulkText = (decision: Decision) =>
     linkName !== null ? t(decision === 'accept' ? 'specs.suggestions.panel.acceptAllFrom' : 'specs.suggestions.panel.rejectAllFrom', { name: linkName, count: shown.length }) : bulkLabel(props.filter, decision, shown.length, props.options, t)
   return (
@@ -390,6 +399,16 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
           <span>{t('specs.suggestions.panel.chatShown')}</span>
           {props.onClearChat && (
             <SecondaryButton className="ml-auto h-7 px-2 text-label-sm" onClick={props.onClearChat} data-suggestions-chat-clear="">
+              {t('specs.suggestions.panel.showAll')}
+            </SecondaryButton>
+          )}
+        </div>
+      )}
+      {job !== null && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-border px-2 py-1 text-label-sm" data-suggestions-job={job.id}>
+          <span>{t('specs.suggestions.panel.jobShown')}</span>
+          {props.onClearJob && (
+            <SecondaryButton className="ml-auto h-7 px-2 text-label-sm" onClick={props.onClearJob} data-suggestions-job-clear="">
               {t('specs.suggestions.panel.showAll')}
             </SecondaryButton>
           )}
@@ -494,10 +513,8 @@ export function showSuggestion(editor: Editor | null, id: string): boolean {
   const s = suggestionsIn(editor.state.doc, id).get(id)
   if (!s) return false
   uncoverText()
-  editor.chain().setTextSelection({ from: s.from, to: s.to }).focus().scrollIntoView().run()
-  const at = editor.view.domAtPos(s.from)
-  const node = at.node.nodeType === 1 ? (at.node as HTMLElement) : at.node.parentElement
-  node?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  choosingWords(editor, s).focus().scrollIntoView().run()
+  showPlace(editor.view, s.from, 'smooth')
   return true
 }
 
@@ -525,6 +542,7 @@ async function asMine<T>(ids: readonly string[], ask: () => Promise<T>, decidedO
 
 export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: SuggestionsPanelDeps }) {
   const { t } = useTranslation()
+  const documentName = useDocumentNames()
   const { client } = deps
   const records = useMemo(() => deps.records ?? suggestionRecordsFor(client, ctx.orgId, ctx.documentId), [client, ctx.documentId, ctx.orgId, deps.records])
   // re-renders when the records change (the list is read below)
@@ -541,6 +559,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   latestRemember.current = remember
   const driftId = review.filters.drift
   const chatId = review.filters.chat
+  const jobId = review.filters.job
   // AGT-2.4: the Agent page of this document's project (ProjectFrame names it), for a suggestion's chat
   const { session } = useSession()
   const me = session?.user.id ?? null
@@ -554,7 +573,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set())
   // a bulk decision waiting for its confirmation, under the filters it counted: a change of them (here, in the review
   // bar, or a chat's link followed while the document is open, EDT-1.2) drops it
-  const filtersKey = `${review.filters.author}|${review.filters.source}|${chatId}|${driftId}`
+  const filtersKey = filtersKeyOf(review.filters)
   const [asked, setAsked] = useState<{ decision: Decision; under: string } | null>(null)
   const confirming = asked !== null && asked.under === filtersKey ? asked.decision : null
   const setConfirming = useCallback((decision: Decision | null) => setAsked(decision === null ? null : { decision, under: filtersKey }), [filtersKey])
@@ -692,7 +711,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const decideAll = useCallback(
     (decision: Decision, shownIds: readonly string[]) => {
       setConfirming(null)
-      const body = driftId !== null || chatId !== null ? idsBulkBody(shownIds, decision) : bulkBody(shownFilter, decision)
+      const body = driftId !== null || chatId !== null || jobId !== null ? idsBulkBody(shownIds, decision) : bulkBody(shownFilter, decision)
       void run(async () => {
         const at = Date.now()
         const decidedIn = (answer: DecideSuggestionsResult) => answer.decided.map((d) => d.id)
@@ -704,7 +723,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
         setOutcome(bulkOutcome(result, decision))
       }, shownIds)
     },
-    [chatId, client, ctx.documentId, ctx.orgId, driftId, records, run, setConfirming, shownFilter],
+    [chatId, client, ctx.documentId, ctx.orgId, driftId, jobId, records, run, setConfirming, shownFilter],
   )
 
   return (
@@ -723,7 +742,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       busy={busy}
       changed={changed}
       confirming={confirming}
-      lockedFile={lockedFileOf(ctx)}
+      lockedFile={lockedFileOf(ctx, documentName)}
       reopening={reopening}
       onReopen={setReopening}
       error={error?.key ?? null}
@@ -743,6 +762,11 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       chatHref={(record) => chatLinkOf(record, me, askPage)}
       onClearChat={() => {
         review.store.set({ chat: null })
+        setConfirming(null)
+      }}
+      job={jobId === null ? null : { id: jobId }}
+      onClearJob={() => {
+        review.store.set({ job: null })
         setConfirming(null)
       }}
       onShow={(id) => void showSuggestion(ctx.editor, id)}

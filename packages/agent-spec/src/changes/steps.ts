@@ -6,7 +6,7 @@ import { promptReadsOf } from '../schema/agents.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { Json } from '../schema/values.ts'
-import { listsInside, stepsBefore, walkSteps, workflowsOf, type Step, type Workflow } from '../schema/workflows.ts'
+import { agentOfStep, listsInside, stepsBefore, walkSteps, workflowsOf, type Step, type Workflow } from '../schema/workflows.ts'
 import { byId, compareFields, note, pairNamed, thing, type At, type Sink } from './compare.ts'
 import { holdingSteps, reachOf, type Reach } from './reach.ts'
 import type { Weight } from './risk.ts'
@@ -71,7 +71,7 @@ function weightOf(steps: readonly Step[], { agents, holding }: Sides, except?: R
   for (const step of steps) {
     let own: Weight = 'none'
     if (!except?.has(step.id)) {
-      if (step.kind === 'action' || step.kind === 'workflow' || (step.kind === 'agent' && agents.some((side) => mayAct(side, step.agent)))) own = 'does'
+      if (step.kind === 'action' || step.kind === 'workflow' || (agentOfStep(step) !== null && agents.some((side) => mayAct(side, agentOfStep(step)!)))) own = 'does'
       else if (step.kind === 'ask' || step.kind === 'rule' || holding.has(step.id)) own = 'guards'
     }
     const inside = listsInside(step)
@@ -111,12 +111,34 @@ export function decidingParts({ agents, actions, workflows }: Pick<AgentPackage,
     const { matters } = reachOf(workflow, (step) => weightOf([step], sides), started.has(workflow.id))
     walkSteps(workflow, (step) => {
       if (!matters.has(step.id)) return
-      if (step.kind === 'agent') withAgent(step.agent)
-      else if (step.kind === 'read') found.add(`reads/${step.read}`)
+      const agent = agentOfStep(step)
+      if (agent !== null) withAgent(agent)
+      // the judges only choose between what the agent has written, and a rule that scores it stands there as a rule
+      if (step.kind === 'improve' && 'rule' in step.score) found.add(`rules/${step.score.rule}`)
+      if (step.kind === 'read') found.add(`reads/${step.read}`)
       else if (step.kind === 'rule') found.add(`rules/${step.rule}`)
     })
   }
   return found
+}
+
+/**
+ * The steps of a workflow whose result an action uses, or what decides about one, also through others (MDL-3). What an agent does with its own
+ * actions does not count here: that is no result of its step.
+ */
+export function decidingSteps({ agents, workflows }: Pick<AgentPackage, 'agents' | 'workflows'>, workflow: Workflow): ReadonlySet<string> {
+  const sides = sidesOf([workflow], [agents])
+  const isUsed = Object.values(workflows).some((other) => startedBy(other).includes(workflow.id))
+  return reachOf(workflow, (step) => weightOf([step], sides), isUsed).feeds
+}
+
+/** The workflows that this one starts. */
+export function startedBy(workflow: Workflow): string[] {
+  const ids: string[] = []
+  walkSteps(workflow, (step) => {
+    if (step.kind === 'workflow') ids.push(step.workflow)
+  })
+  return ids
 }
 
 /** `names`: the older workflow with the ids that its steps have now. `isUsed`: another workflow gets its output. */

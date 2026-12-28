@@ -61,7 +61,7 @@ test('a name that nobody knows is a mistake, with its line and the names that ex
 })
 
 test('a database that is new needs the switch, and the two that were there before need none', () => {
-  const warehouses: Record<string, string> = { snowflake: 'host: acme-eu1.example.test, database: SHOP, warehouse: AGENTS, sign_in: key_pair, user: READER', databricks: 'host: acme-eu1.example.test, warehouse_id: 4b9b953939869799, catalog: shop, client_id: agents', bigquery: 'project: acme-sales, location: EU, sign_in: key' }
+  const warehouses: Record<string, string> = { redshift: 'host: asks.abc123.eu-central-1.redshift.amazonaws.com, database: shop, user: reader', snowflake: 'host: acme-eu1.example.test, database: SHOP, warehouse: AGENTS, sign_in: key_pair, user: READER', databricks: 'host: acme-eu1.example.test, warehouse_id: 4b9b953939869799, catalog: shop, client_id: agents', bigquery: 'project: acme-sales, location: EU, sign_in: key' }
   const connection = (system: string, more = '') => `connections: { shop: { kind: sql, settings: { system: ${system}, ${warehouses[system] ?? 'host: db.acme.test, database: SHOP, user: reader'} }, secret: { env: NEXGILE_SHOP_PASSWORD } } }${more}`
   const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.shop.settings.system`
   for (const system of ['postgresql', 'sqlserver']) expect(read(connection(system)).areas[0]!.connections).toHaveLength(1)
@@ -82,6 +82,13 @@ test('BigQuery needs no secret where the machine signs in, and one for a key fil
   expect(problemOf(connection(', sign_in: key'))).toContain('connections.shop.secret')
 })
 
+test('an agent of another platform needs its own switch', () => {
+  const connection = (more = '') => `connections: { freight: { kind: a2a, settings: { url: https://freight.acme.test, sign_in: bearer, skills: { find-shipment: reads } }, secret: { env: NEXGILE_SHOP_PASSWORD } } }${more}`
+  const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.freight.kind`
+  for (const features of ['', '\n    features: [connections, mcp]']) expect(problemOf(connection(features))).toBe(`${field} (${LINE}): is an agent of another platform, and those are off in this area. Write "features: [a2a]" beside "connections" to switch them on`)
+  expect(read(connection('\n    features: [a2a]')).areas[0]!.connections).toMatchObject([{ name: 'freight', kind: 'a2a' }])
+})
+
 test('a new way to sign in over HTTP needs the switch too, and the ways that were there before need none', () => {
   const connection = (settings: string, more = '') => `connections: { dock: { kind: http, settings: { url: https://dock.acme.test/api, ${settings} }${settings.includes('machine') ? '' : ', secret: { env: NEXGILE_SHOP_PASSWORD }'} } }${more}`
   const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.dock.settings`
@@ -90,6 +97,7 @@ test('a new way to sign in over HTTP needs the switch too, and the ways that wer
   const ROWS: [settings: string, at: string][] = [
     ['sign_in: none, client_certificate: true', 'client_certificate'],
     ['sign_in: bearer, ca: "-----BEGIN CERTIFICATE-----"', 'ca'],
+    ['sign_in: key_as_user', 'sign_in'],
     ['sign_in: { signed_token: { algorithm: ES256 } }', 'sign_in.signed_token'],
     ['sign_in: { aws: { service: execute-api, region: eu-central-1 } }', 'sign_in.aws'],
     ['sign_in: { aws: { service: execute-api, region: eu-central-1, access: machine } }', 'sign_in.aws'],
@@ -102,18 +110,18 @@ test('a new way to sign in over HTTP needs the switch too, and the ways that wer
     for (const features of ['', '\n    features: [files]']) expect(problemOf(connection(settings, features))).toStartWith(`${field}.${at} (${LINE}): `)
     if (!settings.includes('ca:')) expect(read(connection(settings, '\n    features: [connections]')).areas[0]!.connections).toMatchObject([{ name: 'dock', kind: 'http' }])
   }
-  expect(problemOf(connection(ROWS[2]![0]))).toBe(`${field}.sign_in.signed_token (${LINE}): is a new part of connections over HTTP, which is off in this area. Write "features: [connections]" beside "connections" to switch it on`)
+  expect(problemOf(connection(ROWS[3]![0]))).toBe(`${field}.sign_in.signed_token (${LINE}): is a new part of connections over HTTP, which is off in this area. Write "features: [connections]" beside "connections" to switch it on`)
 })
 
 describe('what the API says of them', () => {
-  const person = (roles: string[], area = 'finance'): Caller => ({ kind: 'person', id: 'p', name: 'P', email: null, signInId: 's', signedInAt: new Date(0), areas: new Map([[area, new Set(roles)]]) })
+  const person = (roles: string[], area = 'finance'): Caller => ({ kind: 'person', id: 'p', name: 'P', email: null, groups: [], signInId: 's', signedInAt: new Date(0), areas: new Map([[area, new Set(roles)]]) })
   const things = (feature?: Route['feature'], more: Partial<Route> = {}): Route => ({ ...route({ id: 'things.list', method: 'GET', path: '/api/v1/areas/:area/things', who: { kind: 'roles', roles: ['operator'] }, summary: 'Things', answer: z.object({ things: z.number() }), handle: async () => ({ things: 1 }) }), ...(feature ? { feature } : {}), ...more })
 
   function ask(features: string, table: readonly Route[], caller: Caller) {
     const settings = features === '' ? parseSettings(SOUND, { folder: '/tmp', env: ENV }) : read(`features: ${features}`)
-    // the row of the area, its content rules and those of the organisation are all that a route here asks for
+    // the row of the area, its content rules, those of the organisation and those of the packages are all that a route here asks for
     const store = { inArea: async (area: string) => ({ id: area, name: 'Finance', timeZone: 'Europe/Berlin' }) }
-    const runtime = { settings, areaSettings: { of: () => settings.areas[0]!.content }, organizationRules: { held: null }, store, version: '1.2.3', log: jsonLog(() => {}) } as unknown as Runtime
+    const runtime = { settings, areaSettings: { of: () => settings.areas[0]!.content }, organizationRules: { held: null }, releases: { activeReleases: async () => [] }, store, version: '1.2.3', log: jsonLog(() => {}) } as unknown as Runtime
     const answer = requestHandler(runtime, new RouteTable(table), async () => caller)
     return async (path: string, body?: unknown) => {
       const response = await answer(new Request(`https://tools.example.com/agents${path}`, { method: body ? 'POST' : 'GET', headers: { origin: 'https://tools.example.com', 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }))

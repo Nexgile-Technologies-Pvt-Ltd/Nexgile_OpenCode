@@ -5,9 +5,9 @@
  *
  * The examples tell one story, so that they fit together: a customer writes a letter and wants money back.
  */
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, person, policy, read, role, rule, script, skill, smallest, sql, testCase, text, time, today, uri, workflow, workingDaysBetween } from '@nexgile/adk'
+import { action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, template, testCase, text, time, today, uri, wish, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -68,6 +68,14 @@ export const getInvoice = read('get-invoice', {
   object: invoice, connection: 'ledgerly', call: { method: 'GET', path: '/invoices/{invoiceId}' },
   input: { invoiceId: 'text' }, output: { id: 'text', status: oneOf('open', 'paid'), total: 'decimal' },
   state: 'approved', source: { kind: 'service', ref: 'ledgerly' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+})
+// @end
+
+// @example map.ts askTables
+export const askSales = askTables('ask-sales', {
+  title: 'Ask about sales', description: 'Works out figures about the orders of our customers.',
+  connection: 'warehouse', about: [order], limit: 1000,
+  state: 'approved', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2026-01-01', until: null },
 })
 // @end
 
@@ -297,6 +305,10 @@ def run(input):
 
 // --- The agent -------------------------------------------------------------------------------------------------------------------------------
 
+// @example written-files.ts template
+export const refundLetter = template('refund.docx', readFileSync(new URL('./templates/refund.docx', import.meta.url)))
+// @end
+
 // @example skill.ts skill
 export const refundLetters = skill('refund-letters', { description: 'How customers write about refunds.', body: '# Letters\n\nA customer may name the invoice …' })
 // @end
@@ -366,6 +378,9 @@ export const refund = workflow('refund', { timeZone: 'Europe/Berlin', case: { ke
   return { invoiceId: facts.output.invoiceId }
 })
 // @end
+
+export const writer = agent('writer', { role: 'You answer the customers of a shop.', instructions: 'Answer the letter in at most eight sentences.', model: 'main', mode: 'read', tools: [], input: { letter: 'text' }, output: { text: 'text' }, budget: { money: money('0.20', 'EUR') }, maxModelCalls: 2 })
+export const goodReply = judge('good-reply', { question: 'How good is the answer to this letter?', scale: { levels: ['Bad', 'It helps a little', 'It helps', 'Good', 'Very good', 'Nothing can be better'] }, goodFrom: 4 })
 
 /** One step of each kind. It is no sensible process: it is here for the examples of the steps. */
 export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', customerId: 'text', letter: 'text', file: file() }, deadline: '10d' }, (w) => {
@@ -445,6 +460,35 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
   // @example workflow.ts StepBuilder.script
   const late = w.script('days-late', daysLate, { due: delivery.output.due, came: delivery.output.came })
   // @end
+  // @example workflow.ts StepBuilder.writeFile
+  w.writeFile('table', { name: 'Invoices', rows: every.output, columns: [{ field: 'id', heading: 'Invoice' }, { field: 'total' }], as: 'csv', language: 'de' })
+  // @end
+  // @example workflow.ts StepBuilder.writeFile
+  const letter = w.writeFile('letter', { name: `Refund ${facts.output.invoiceId}`, template: refundLetter, with: { invoice: facts.output.invoiceId, amount: facts.output.amount }, as: 'pdf', language: 'en' })
+  // it gives letter.output.file, .name and .version, and beside a PDF .madeFrom, which is the file of Word
+  w.writeFile('note', { name: 'Note', content: 'Invoice **{{invoice}}**: {{amount}} go back.', with: { invoice: facts.output.invoiceId, amount: facts.output.amount } })
+  // @end
+  // @example workflow.ts StepBuilder.classify
+  const about = w.classify('about', w.input.letter, {
+    classes: {
+      refund: { title: 'Money back', description: 'The customer wants money back.', examples: ['The lamp came broken.'] },
+      other: { title: 'Something else', description: 'Everything else.' },
+    },
+    model: 'small',
+    budget: { money: money('0.02', 'EUR') },
+  })
+  w.end('not-sure', { when: about.output.score.below('0.8') })
+  // @end
+  // @example workflow.ts StepBuilder.rank
+  const urgent = w.rank('urgent', every.output, { by: 'The invoice with the most money first.', max: 100, model: 'small', budget: { money: money('0.10', 'EUR') } })
+  // urgent.output.best is the first one, and urgent.output.entries are all of them
+  // @end
+  // @example workflow.ts StepBuilder.improve
+  const reply = w.improve('reply', writer, { letter: w.input.letter }, {
+    score: { judges: [goodReply] }, goodFrom: '4.5', atOnce: 2, max: 6, budget: { money: money('0.60', 'EUR') },
+  })
+  w.end('needs-a-person', { when: reply.output.score.below('4.5') })
+  // @end
   // @example workflow.ts StepBuilder.code
   const score = w.code('score', { connection: 'worker', function: 'riskScore', version: '3', with: { amount: facts.output.amount }, output: { score: 'integer' } })
   // @end
@@ -457,7 +501,7 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
   // @example workflow.ts StepBuilder.end
   w.end('risky', { when: score.output.score.above(80), state: 'failed', message: `The refund for ${facts.output.invoiceId} needs a person.` })
   // @end
-  return { refundId: allowed.yes.output.refundId, status: look.branches.invoice.output.status }
+  return { refundId: allowed.yes.output.refundId, status: look.branches.invoice.output.status, letter: letter.output.madeFrom, class: about.output.class, first: urgent.output.best, reply: reply.output.best.text }
 })
 
 // --- The test and the package ----------------------------------------------------------------------------------------------------------------
@@ -480,6 +524,29 @@ export const saysWhy = judge('says-why', {
 })
 // @end
 
+const helpdesk = agent('helpdesk', {
+  role: 'You answer questions of customers.', instructions: 'Look the invoice up, and say what stands there.', model: 'main', mode: 'read', tools: [getInvoice],
+  output: { answer: 'text' }, budget: { money: money('0.10', 'USD') }, maxModelCalls: 5,
+  chat: { openTo: [role('customer-service')], timeZone: 'Europe/Berlin', keep: '30d', maxTurns: 30, budget: { money: money('1.00', 'USD') } },
+})
+
+// @example simulated.ts simulatedUser
+export const cautious = simulatedUser('cautious', {
+  who: 'Keeps the books of a small shop and has been cheated once.',
+  writes: 'Short, polite sentences. Asks what happens before agreeing.',
+  neverSays: ['The number of their bank account.'],
+})
+// @end
+
+// @example simulated.ts wish
+export const isItPaid = wish('is-it-paid', {
+  with: { agent: helpdesk },
+  wants: 'To know whether the invoice is paid.',
+  knows: ['The invoice is INV-7.'],
+  start: { ledgerly: { invoices: [{ invoiceId: 'INV-7', status: 'paid' }] } },
+})
+// @end
+
 // @example package.ts agentPackage
 export default agentPackage({
   name: 'refund', version: '1.0.0', title: 'Refund a customer', description: 'A customer asks for money back in a letter.',
@@ -498,7 +565,7 @@ export const everyExample = agentPackage({
   owner: role('finance-head'),
   connections: { ledgerly: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'itself' }, worker: { kind: 'worker', access: 'itself' } },
   models: { main: {} },
-  contents: [turnover, refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters],
+  contents: [turnover, askSales, refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters],
 })
 
 /** Writes the package into a folder. */

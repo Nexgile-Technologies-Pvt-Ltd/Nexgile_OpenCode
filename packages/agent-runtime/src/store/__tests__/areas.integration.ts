@@ -18,10 +18,12 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
+const NO_QUERY = ['ASKING', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
+  listRefusedConnections: 'one program tests the refused connections of all areas again',
+  listConnectionsWaitedFor: 'as listRefusedConnections, and wakes the runs that waited',
   takeDueTalks: 'one program looks after the tasks of other agents for all areas',
   putArea: 'the settings of the installation make the areas',
   listKnownKeys: 'the keys of the settings are those of all areas; names of keys and no key',
@@ -41,6 +43,9 @@ const OVER_ALL_AREAS: Record<string, string> = {
   getPerson: 'as putPerson',
   deactivatePerson: 'who left has no role anywhere',
   closeAccount: 'as deactivatePerson',
+  toursOf: 'a tour that somebody has seen in one area is not offered in the next one',
+  keepTour: 'as toursOf',
+  findPersonOfToken: 'as putPerson: the sign-in service names in a token who a program speaks for',
   findPeople: 'an administrator gives a role to somebody who has none yet, by their address',
   rolesInAreas: 'the first page after the sign-in asks which areas there are',
   setGroupRoles: 'the sign-in service names groups, and the settings map them to roles in several areas',
@@ -128,6 +133,9 @@ interface Ids {
   attemptId: string
   troubleId: string
   itemId: string
+  questionId: string
+  draftingId: string
+  measurementId: string
 }
 
 /** The other rows of `sales` have these ids. */
@@ -143,7 +151,11 @@ const GONE = 'person-who-left'
 const ACCESS = { connection: 'service-desk', personId: PERSON }
 const SEALED = { ciphertext: new Uint8Array([3]), keyId: 'k1' }
 const LOOK = { connection: ACCESS.connection, of: 'a'.repeat(64), problem: null, account: { id: '1', name: 'Agents' }, granted: 'read', at }
+const TESTED = { connection: 'service-desk', of: 'theirs', test: { ok: false, version: null, steps: [], warnings: [], code: 'no_secret', message: 'Theirs.' }, by: null, at, isRefused: true, lookAt: at, looks: 0 }
+const WANTED = { connection: 'service-desk', kind: 'http', isMissing: false }
 const THERE = { kind: 'teams', place: 'dm', channelPersonId: 'sam-there' }
+/** The card of `GONE` about the approval. */
+const CARD = { id: 'card-of-sales', takes: 0, version: 1, touches: 0, wanted: 1 }
 const HOOK = { id: 'hook-of-sales', kind: 'address', address: 'https://erp.acme.test/agents', events: ['run.done'], workflows: null, withOutput: false, by: PERSON, at } satisfies Parameters<typeof store.addWebhook>[1]
 const HOST = { ...HOOK, id: 'host-of-sales', kind: 'host', address: 'erp.acme.test', events: [] } satisfies Parameters<typeof store.addWebhook>[1]
 const WAITING_CALL = { id: 'call-of-sales', webhookId: HOOK.id }
@@ -152,6 +164,12 @@ const OLD_KEY = { keys: ['k1'], limit: 10 }
 const SETTING: store.SettingRow = { number: 1, name: 'content', value: {}, replaces: null, backTo: null, by: PERSON, approvedBy: null, at, reason: 'r', keyId: 'k1', seal: new Uint8Array([3]) }
 /** As SEALED, with another key. */
 const OTHER = { ciphertext: new Uint8Array([4]), keyId: 'k2' }
+/** An alert that is open, its message to a person, and the secret of its webhook. */
+const ALERT: store.AlertTimeRow = {
+  id: 'alert-of-sales', alert: 'orders-away', about: { connection: 'orders' }, asked: {}, found: {}, since: at, seenAt: at, openedAt: at, fineSince: null, calmMinutes: 5, telling: 1, againAt: at, takenBy: PERSON, takenAt: at, overAt: null, overWhy: null, endTold: false,
+}
+const ALERT_MESSAGE: store.NewAlertMessage = { id: 'message-of-alert', timeId: ALERT.id, kind: 'open', telling: 1, way: 'email:1', place: 0, by: 'email', target: '', personId: PERSON, says: {}, at }
+const ALERT_SECRET = { alert: ALERT.alert, way: 'webhook:1' }
 const WAITS_AFTER_RESTORE: store.RecoveryQuestion = { questionId: 'question', recoveryId: 'recovery', saw: 'not_there', action: 'book-refund' }
 const AWAY_MODEL: store.ModelStateRow = { connection: 'main', model: 'm', reason: 'away', since: at, failures: 1, triedAt: at, nextTryAt: at, message: 'x' }
 const MODEL_TEST: store.ModelTestRow = { what: 'digest', connection: 'main', model: 'm', problem: null, ms: 1, version: null, leftOut: [], costUsd: null, byId: PERSON, at, nextAt: at }
@@ -160,6 +178,11 @@ const PAGE = { connection: 'handbook', page: 'file/library/1', version: '1.0', t
 const ASKS = { requestKey: 'read/1', retries: 0 }
 /** The task of an agent of another platform, on which the run of that area waits. */
 const TASK = { id: 'talk-there', connection: 'freight', skill: 'find-shipment', agent: 'Freight agent', work: 'work-there', isWrite: false, messageId: 'said-there', address: { url: 'https://freight.partner.test/a2a', binding: 'JSONRPC', version: '1.0', tenant: null } as const, endsAt: new Date('2030-01-01'), callBackDigest: 'digest' }
+/** What an agent of another platform has asked in that area. */
+const OWNER: store.TaskOwner = { address: 'refund', key: 'key-of-sales', personId: PERSON }
+const OFFER = { address: 'refund', kind: 'workflow', package: 'refunds', name: 'refund' } as const
+const ASKED_TASK = { ...OWNER, contextId: 'context', messageId: 'message', conversationId: 'talk-with-them', turnId: '1', begunAt: at }
+const CONTEXT = { ...OWNER, personId: PERSON, contextId: 'context' }
 const ROUND = { requests: { floor: { method: 'elicitation/create' } }, digests: { floor: 'd' }, state: null }
 const ANSWER: store.SourceAnswerRow = {
   package: 'refunds', agent: 'refund-agent', field: 'days', between: [{ key: 'handbook:1', version: '1.0' }, { key: 'rule:days', version: 'a' }], right: null, note: 'since May', person: PERSON, at, runId: 'r',
@@ -186,6 +209,11 @@ const SHELF = '01950000-0000-7000-8000-000000000001'
 const HANDBOOK = '01950000-0000-7000-8000-000000000002'
 /** Its vectors are still to be made. */
 const NEWS = '01950000-0000-7000-8000-000000000003'
+/** One memory with an entry that is read whole, one that has only its words, and one that nobody has read. */
+const [READ, WITHOUT_VECTOR, UNREAD] = [1, 2, 3].map((number) => ({ memory: 'read-memory-of-sales', number })) as [store.MemoryEntryKey, store.MemoryEntryKey, store.MemoryEntryKey]
+const EVERY_AGENT = { package: null, agent: null }
+/** What a model has found for `memory-of-sales`, and waits for a yes. */
+const PROPOSAL = { id: 'proposal-of-sales', requestKey: 'propose/1', caseId: 'c', kind: 'wishes', text: 'Wants mails.', sentence: 'Please write mails.', place: 'letter', said: 'd', keepMs: 1_000, overAt: null, against: null, at, expiresAt: new Date('2030-01-01') }
 const VECTOR = Array.from({ length: 384 }, () => 1 / Math.sqrt(384))
 const WORK = { document: NEWS, model: 'm', startsAfter: 0, shelf: SHELF, title: 'Handbook', digest: 'same parts' }
 /** A knowledge base: version 1 is there, one document is being read, one could not be read, and one change can end. */
@@ -197,6 +225,11 @@ const BASE: store.BaseRow = { id: 'rules', title: 'Rules', about: '', owner: 'bu
 /** Parts of 800 letters: the document of version 1 is being read once more for it. */
 const SHORT: store.SearchSettings = { by: 'both', meaning: 0.6, limit: 5, least: 0, alike: 'keep', sort: false, draft: false, draftUsd: 1, where: [], length: 800, shared: 0 }
 const REBUILD: store.RebuildRow = { base: 'rules', settings: SHORT, madeBy: BY_PERSON, madeAt: at, answers: true }
+/** A question of the base, with its right part, and what the first measurement has found for it. The second one is open. */
+const KNOWN_ONE: Parameters<typeof store.addKnownQuestion>[2] = { question: 'What does the rule say?', state: 'known', from: 'search', madeBy: BY_PERSON }
+const MARKED: store.Mark = { name: 'rule', title: 'Rule', place: '', passage: null, isRight: true }
+const MEASURES: Parameters<typeof store.addMeasurement>[2] = { version: 1, ways: [{ tries: null, settings: SHORT }], why: 'asked', questions: 1, madeBy: BY_PERSON }
+const FOUND: Omit<store.MeasuredRow, 'question'> = { way: 0, place: 1, wrongPlace: null, why: null, lacks: 'meaning: away', ms: 5, found: [{ d: RULE, n: 1, s: 0.9, is: 'right' }] }
 const comes = (name: 'rule' | 'next' | 'scan'): store.NewItem => ({ what: 'put', name, title: null, address: null, changedOn: null, source: null, readers: null, fields: {}, file: FILE[name] })
 const callOf = (runId: string, id: string): store.NewCall => ({ ...TAX, id, runId, question: id, step: id, connection: 'prices', input: SEALED, outputSchema: null, endsWithRun: true, at })
 const NOBODY: store.CallError = { code: 'no_worker', message: 'x', again: true, nothingHappened: true }
@@ -225,6 +258,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   claimModelTest: { call: (tx) => store.claimModelTest(tx, MODEL_TEST, { at, until: new Date('2027-01-01'), ifDue: false }), answer: true },
   leaveModelTest: { call: (tx) => store.leaveModelTest(tx, MODEL_TEST.what, new Date('2027-01-01')), answer: undefined },
   deleteOldModelTests: { call: (tx) => store.deleteOldModelTests(tx, new Date('2030-01-01')), answer: undefined },
+  // levels.ts: a role of `sales` has levels, and a run of it was counted
+  countLevels: { call: (tx, ids) => store.countLevels(tx, [ids.runId]), answer: null },
+  levelsSince: { call: (tx) => store.levelsSince(tx, { from: '2026-01-01', timeZone: 'UTC' }), answer: new Map() },
+  deleteOldLevels: { call: (tx) => store.deleteOldLevels(tx, new Date('2100-01-01')), answer: undefined },
   // area-settings.ts
   holdSettings: { call: (tx) => store.holdSettings(tx), answer: { next: 1 } },
   addSetting: { call: (tx) => store.addSetting(tx, { ...SETTING, number: 1 }), answer: undefined },
@@ -270,6 +307,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   letTurnsIn: { call: (tx) => store.letTurnsIn(tx, { most: 10, now: at }), answer: { letIn: [], waiting: 0 } },
   turnsThatMayBegin: { call: (tx) => store.turnsThatMayBegin(tx, { most: 10, now: at, closed: [] }), answer: [] },
   countWaitingTurns: { call: (tx) => store.countWaitingTurns(tx), answer: 0 },
+  lacksPerson: { call: (tx, ids) => store.lacksPerson(tx, ids.runId), answer: false },
   listTurnTools: { call: (tx, ids) => store.listTurnTools(tx, [ids.runId]), answer: [] },
   listTurnApprovals: { call: (tx, ids) => store.listTurnApprovals(tx, [ids.runId]), answer: [] },
   listTurnsNumbered: { call: (tx) => store.listTurnsNumbered(tx, TALK.id, [1, 2]), answer: [] },
@@ -301,6 +339,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   tellOfAsked: { call: (tx) => store.tellOfAsked(tx, 'approval', 'approval'), answer: undefined },
   tellOfConversation: { call: (tx) => store.tellOfConversation(tx, TALK.id), answer: undefined },
   listTalkEvents: { call: (tx) => store.listTalkEvents(tx, TALK.id), answer: [] },
+  listTalkWords: { call: (tx) => store.listTalkWords(tx, { personId: PERSON }), answer: [] },
   standingsOfTalks: { call: (tx) => store.standingsOfTalks(tx, [TALK.id]), answer: [] },
   stopTurns: { call: (tx) => store.stopTurns(tx, TALK.id, { at }), answer: [] },
   turnIsOver: { call: (tx, ids) => store.turnIsOver(tx, heldOf(ids), 'failed', at), answer: undefined },
@@ -350,6 +389,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addTryCase: { call: (tx, ids) => store.addTryCase(tx, { package: 'refunds', workflow: 'refund', key: `case of ${ids.runId}`, caseId: 'mine', runId: 'mine', until: at, at }), answer: true },
   isTryCase: { call: (tx) => store.isTryCase(tx, 'try-of-sales'), answer: false },
   keepTries: { call: (tx, ids) => store.keepTries(tx, [ids.runId], at), answer: undefined },
+  goOnInTry: { call: (tx, ids) => store.goOnInTry(tx, { caseId: ids.caseId, runId: ids.runId, until: at }), answer: undefined },
   listLeftTries: { call: (tx) => store.listLeftTries(tx, new Date('2100-01-01')), answer: [] },
   listOldTries: { call: (tx) => store.listOldTries(tx, new Date('2100-01-01')), answer: [] },
   addRun: {
@@ -382,7 +422,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listAskedRequests: { call: (tx, ids) => store.listAskedRequests(tx, [ids.runId]), answer: [] },
   startOfRun: { call: (tx, ids) => store.startOfRun(tx, ids.runId), answer: null },
   listStartsOfRuns: { call: (tx, ids) => store.listStartsOfRuns(tx, ids.runId), answer: [] },
-  inputOfStep: { call: (tx, ids) => store.inputOfStep(tx, ids.runId, 'read'), answer: { input: undefined, taken: null } },
+  inputOfStep: { call: (tx, ids) => store.inputOfStep(tx, ids.runId, 'read'), answer: { actionId: null, input: undefined, taken: null } },
   getStep: { call: (tx, ids) => store.getStep(tx, ids.runId, { key: 'read', attempt: 1 }), answer: null },
   // run-search.ts
   searchRuns: { call: (tx, ids) => Promise.all([store.searchRuns(tx, { text: `case of ${ids.runId}` }), store.searchRuns(tx, { text: ids.runId }), store.searchRuns(tx, { text: 'receipt-of-sales' })]), answer: [[], [], []] },
@@ -418,6 +458,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   settleRunState: { call: (tx, ids) => store.settleRunState(tx, ids.runId), answer: undefined },
   listOpenSteps: { call: (tx, ids) => store.listOpenSteps(tx, ids.runId), answer: [] },
   listOpenInnerRuns: { call: (tx, ids) => store.listOpenInnerRuns(tx, ids.runId), answer: [] },
+  releaseOfRun: { call: (tx, ids) => store.releaseOfRun(tx, ids.runId), answer: null },
+  releasesOfCase: { call: (tx, ids) => store.releasesOfCase(tx, ids.caseId), answer: [] },
   // event-waits.ts
   putEventWait: { call: (tx, ids) => store.putEventWait(tx, { runId: ids.runId, step: 'wait', event: 'paid', key: 'R-1', until: at, takes: null, at }), answer: 'refused' },
   listEventWaits: { call: (tx) => store.listEventWaits(tx, 'paid', ['R-1']), answer: [] },
@@ -433,8 +475,46 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listMemoryFields: { call: (tx) => store.listMemoryFields(tx), answer: [] },
   listAgentsWithMemory: { call: (tx) => store.listAgentsWithMemory(tx), answer: [] },
   deleteMemoryEntry: { call: (tx) => store.deleteMemoryEntry(tx, 'memory-of-sales', 1), answer: false },
-  deleteMemory: { call: (tx) => store.deleteMemory(tx, 'memory-of-sales'), answer: 0 },
+  deleteMemory: { call: (tx) => store.deleteMemory(tx, 'memory-of-sales'), answer: { entries: 0, held: 0 } },
   deleteOldMemory: { call: (tx) => store.deleteOldMemory(tx, new Date('2031-01-01')), answer: 0 },
+  // memory-search.ts
+  addMemoryWords: { call: (tx) => store.addMemoryWords(tx, [{ ...UNREAD, version: 1, words: ['x'] }]), answer: undefined },
+  takeMemoryWithoutWords: { call: (tx) => store.takeMemoryWithoutWords(tx, 10), answer: [] },
+  takeMemoryWithoutVector: { call: (tx) => store.takeMemoryWithoutVector(tx, 'm', { most: 10, now: at, until: at }), answer: [] },
+  addMemoryVectors: { call: (tx) => store.addMemoryVectors(tx, 'm', [{ ...WITHOUT_VECTOR, version: 1, vector: VECTOR }]), answer: undefined },
+  letGoMemory: { call: (tx) => store.letGoMemory(tx, [WITHOUT_VECTOR]), answer: undefined },
+  vectorsOfMemory: { call: (tx) => store.vectorsOfMemory(tx, READ.memory, 'm'), answer: [] },
+  countMemoryRead: { call: (tx) => store.countMemoryRead(tx, 'm', EVERY_AGENT, at), answer: { entries: 0, read: 0 } },
+  nearestMemory: { call: (tx) => (HAS_VECTOR ? Promise.all([10, 100_000].map((entries) => store.nearestMemory(tx, { ...EVERY_AGENT, model: 'm', vector: VECTOR, most: 10, entries, now: at }))) : Promise.resolve([[], []])), answer: [[], []] },
+  readMemoryVectors: { call: (tx) => store.readMemoryVectors(tx, { ...EVERY_AGENT, model: 'm', after: null, most: 10, now: at }), answer: [] },
+  memoryWithWords: { call: (tx) => store.memoryWithWords(tx, { ...EVERY_AGENT, asked: ["'paper'"], most: 10, now: at }), answer: [] },
+  readMemoryEntries: { call: (tx) => store.readMemoryEntries(tx, [READ], at), answer: [] },
+  // memory-proposals.ts
+  readMemoryProposals: { call: (tx) => store.readMemoryProposals(tx, 'memory-of-sales', at), answer: { waiting: [], refused: new Set() } },
+  memoryProposalsOf: { call: (tx, ids) => store.memoryProposalsOf(tx, ids.runId, ['propose/1']), answer: new Map() },
+  addMemoryProposal: { call: (tx, ids) => store.addMemoryProposal(tx, 'memory-of-sales', { ...PROPOSAL, id: 'proposal-of-finance', runId: ids.runId }), answer: undefined },
+  listMemoryProposals: { call: (tx) => store.listMemoryProposals(tx, { ...EVERY_AGENT, memories: null }, { now: at, limit: 10 }), answer: [] },
+  countMemoryProposals: { call: (tx) => store.countMemoryProposals(tx, { ...EVERY_AGENT, memories: ['memory-of-sales'] }, at), answer: 0 },
+  listProposingAgents: { call: (tx) => store.listProposingAgents(tx, at), answer: [] },
+  getMemoryProposal: { call: (tx) => store.getMemoryProposal(tx, PROPOSAL.id), answer: null },
+  decideMemoryProposal: { call: (tx) => store.decideMemoryProposal(tx, PROPOSAL.id, { decision: 'refused', person: 'p', at }), answer: undefined },
+  deleteMemoryProposals: { call: (tx) => store.deleteMemoryProposals(tx, ['memory-of-sales']), answer: 0 },
+  // memory-seen.ts
+  noteMemoryUse: { call: (tx) => store.noteMemoryUse(tx, 'memory-of-sales', [1], at), answer: undefined },
+  countMemory: { call: (tx) => store.countMemory(tx, { times: [], idleSince: new Date('2031-01-01'), now: at }), answer: { months: [], idle: 0 } },
+  listIdleMemory: { call: (tx) => store.listIdleMemory(tx, { before: new Date('2031-01-01'), now: at, limit: 10 }), answer: [] },
+  listMemoriesAbout: { call: (tx) => store.listMemoriesAbout(tx, [{ field: 'customer', subject: 'C-1', anyCase: true }]), answer: [] },
+  listEntriesOf: { call: (tx) => store.listEntriesOf(tx, ['memory-of-sales'], { now: at, limit: 10 }), answer: [] },
+  countEntriesOf: { call: (tx) => store.countEntriesOf(tx, ['memory-of-sales'], at), answer: [] },
+  listOlderVersions: { call: (tx) => store.listOlderVersions(tx, [{ memory: 'memory-of-sales', number: 1 }]), answer: [] },
+  putLegalHold: { call: (tx) => store.putLegalHold(tx, { id: 'hold-of-finance', kind: 'memory', target: 'memory-of-sales', reason: 'x', person: 'p', at }), answer: true },
+  getLegalHold: { call: (tx) => store.getLegalHold(tx, { kind: 'memory', target: 'memory-of-sales' }), answer: null },
+  endLegalHold: { call: (tx) => store.endLegalHold(tx, 'hold-of-sales', { person: 'p', reason: 'r', at }), answer: false },
+  listHeldMemory: { call: (tx) => store.listHeldMemory(tx, 'memory-of-sales'), answer: [] },
+  beginMemoryDeletion: { call: (tx) => store.beginMemoryDeletion(tx, { memories: ['memory-of-sales'] }, { id: 'deletion-of-finance', what: 'subject', person: 'p', reason: 'r', at }, at), answer: 0 },
+  listOpenMemoryDeletions: { call: (tx) => store.listOpenMemoryDeletions(tx), answer: [] },
+  deleteSomeMemory: { call: (tx) => store.deleteSomeMemory(tx, 'deletion-of-sales', { most: 10, now: at }), answer: 0 },
+  deleteOldMemoryDeletions: { call: (tx) => store.deleteOldMemoryDeletions(tx, new Date('2031-01-01')), answer: undefined },
   forgetMemoryOf: { call: (tx, ids) => store.forgetMemoryOf(tx, ids.caseId, [ids.runId]), answer: undefined },
   // kept-values.ts
   holdKept: { call: (tx) => store.holdKept(tx, KEPT, null), answer: null },
@@ -468,7 +548,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   failedRequests: { call: (tx, ids) => store.failedRequests(tx, ids.runId), answer: [] },
   readRequests: { call: (tx, ids) => store.readRequests(tx, ids.runId), answer: new Set() },
   askedAfter: { call: (tx, ids) => store.askedAfter(tx, ids.runId, ['seen']), answer: { first: null, questions: new Set() } },
-  restingOn: { call: (tx, ids) => store.restingOn(tx, ids.runId, { own: ['seen'], reads: ['seen'], person: 'mia' }), answer: { steps: new Set(), before: null } },
+  restingOn: { call: (tx, ids) => store.restingOn(tx, ids.runId, { own: ['seen'], reads: ['seen'], person: 'mia' }), answer: { steps: new Set(), before: null, foreign: null } },
+  placeOfQuery: { call: (tx, ids) => store.placeOfQuery(tx, { runId: ids.runId, requestKey: 'read/1' }), answer: null },
   rulesWithout: { call: (tx, ids) => store.rulesWithout(tx, ids.runId, []), answer: new Set() },
   listAttemptsOfOtherRuns: { call: (tx) => store.listAttemptsOfOtherRuns(tx, 'another', ['attempt']), answer: [] },
   hasNewerColumns: { call: (tx, ids) => store.hasNewerColumns(tx, ids.runId, 1), answer: null },
@@ -484,6 +565,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listUnsentEvents: { call: (tx) => store.listUnsentEvents(tx, 'record', 1000).then((all) => all.filter(({ about }) => about.kind === 'run')), answer: [] },
   // the notes of `sales` stay, which the test looks at afterwards
   deleteUnsentEvents: { call: (tx) => store.deleteUnsentEvents(tx, 'record', ['1', '2']), answer: undefined },
+  listEventsOfFamily: { call: (tx, ids) => store.listEventsOfFamily(tx, ids.runId, ['run.started']), answer: { events: [], firstRunIds: [] } },
   listRunEventsOf: { call: (tx, ids) => store.listRunEventsOf(tx, ids.runId, [1, 2, 3]), answer: [] },
   listRunEventsWithin: { call: async (tx, ids) => [await store.listRunEventsWithin(tx, ids.runId, { after: 0, limit: 10, bytes: 1_000_000 }), await store.listRunEventsWithin(tx, ids.runId, { before: 1000, limit: 10, bytes: 1_000_000 })], answer: [{ rows: [], isCut: false }, { rows: [], isCut: false }] },
   listRunEventsBefore: { call: (tx, ids) => store.listRunEventsBefore(tx, ids.runId, 1000), answer: [] },
@@ -568,6 +650,17 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   countPersonAccess: { call: (tx) => store.countPersonAccess(tx), answer: new Map() },
   noteConnectionUse: { call: (tx) => store.noteConnectionUse(tx, LOOK.connection, at), answer: undefined },
   listConnectionUses: { call: (tx) => store.listConnectionUses(tx), answer: new Map() },
+  // connection-tests.ts
+  putConnectionTest: { call: (tx) => store.putConnectionTest(tx, { ...TESTED, at: new Date('2029-01-01'), isRefused: false }), answer: null },
+  getConnectionTest: { call: (tx) => store.getConnectionTest(tx, TESTED.connection), answer: null },
+  listConnectionTests: { call: (tx) => store.listConnectionTests(tx), answer: [] },
+  takeConnectionLook: { call: (tx) => store.takeConnectionLook(tx, TESTED, { until: at, of: 'mine', isOver: true }), answer: false },
+  waitForConnection: { call: (tx, ids) => store.waitForConnection(tx, WANTED, { runId: ids.runId, requestKey: 'read/1' }, 'mine', at), answer: null },
+  takeConnectionWaits: { call: (tx) => store.takeConnectionWaits(tx, WANTED, { at, tellAgain: new Date('2029-01-01'), limit: 10 }), answer: [] },
+  endConnectionWaits: { call: (tx) => store.endConnectionWaits(tx, ['connection-there']), answer: undefined },
+  countConnectionWaits: { call: (tx) => store.countConnectionWaits(tx), answer: new Map() },
+  listConnectionWaits: { call: (tx) => store.listConnectionWaits(tx, WANTED.connection, 10), answer: [] },
+  forgetConnectionWaits: { call: (tx, ids) => store.forgetConnectionWaits(tx, [ids.runId]), answer: undefined },
   listPersonAccess: { call: (tx) => store.listPersonAccess(tx, PERSON), answer: [] },
   deleteAccessOfGone: { call: (tx) => store.deleteAccessOfGone(tx), answer: [] },
   // asked-back.ts
@@ -595,14 +688,71 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   countText: { call: (tx) => store.countText(tx, TASK.connection, 1, at), answer: null },
   forgetTalks: { call: (tx, ids) => store.forgetTalks(tx, [ids.runId]), answer: undefined },
   listOpenTalks: { call: (tx, ids) => store.listOpenTalks(tx, ids.runId), answer: [] },
+  // a2a-offers.ts: the same address is another one in another area
+  getServed: { call: (tx) => store.getServed(tx), answer: { isOn: false, version: 0, changedAt: null, changedBy: null } },
+  setServed: { call: (tx) => store.setServed(tx, { isOn: false, seen: 1, by: PERSON, at }), answer: false },
+  listOffers: { call: (tx) => store.listOffers(tx), answer: [] },
+  getOffer: { call: (tx) => Promise.all([store.getOffer(tx, OFFER, { hold: true }), store.getOffer(tx, { kind: OFFER.kind, package: OFFER.package, name: OFFER.name })]), answer: [null, null] },
+  getOpenOffer: { call: (tx) => store.getOpenOffer(tx, OFFER.address), answer: null },
+  lockOffers: { call: (tx) => store.lockOffers(tx), answer: undefined },
+  addOffer: { call: (tx) => store.addOffer(tx, { ...OFFER, address: 'mine', name: 'mine', isOn: true, by: PERSON, at }), answer: undefined },
+  changeOffer: { call: (tx) => store.changeOffer(tx, OFFER.address, { isOn: false, by: PERSON, at }), answer: undefined },
+  setOfferCallers: { call: (tx) => store.setOfferCallers(tx, OFFER.address, [OWNER.key]), answer: undefined },
+  listOfferCallers: { call: (tx) => store.listOfferCallers(tx, at), answer: [] },
+  mayAskOffer: { call: (tx) => store.mayAskOffer(tx, OFFER.address, OWNER.key), answer: false },
+  listOffersFor: { call: (tx) => store.listOffersFor(tx, OWNER.key), answer: [] },
+  listPossibleCallers: { call: (tx) => store.listPossibleCallers(tx, at), answer: [] },
+  noteRefusal: { call: (tx) => store.noteRefusal(tx, { address: OFFER.address, key: null, code: 'NOT_ALLOWED', message: 'x', at }), answer: 'refused' },
+  listRefusals: { call: (tx) => store.listRefusals(tx, { since: new Date('2020-01-01'), limit: 10 }), answer: [] },
+  deleteOldRefusals: { call: (tx) => store.deleteOldRefusals(tx, new Date('2100-01-01')), answer: 0 },
+  // a2a-tasks.ts
+  addAskedTask: { call: (tx, ids) => store.addAskedTask(tx, { ...ASKED_TASK, runId: ids.goneId }), answer: 'refused' },
+  getAskedTask: { call: (tx, ids) => store.getAskedTask(tx, ids.runId, OWNER), answer: null },
+  getTaskForCall: { call: (tx, ids) => store.getTaskForCall(tx, ids.runId), answer: null },
+  holdAskedTask: { call: (tx, ids) => store.holdAskedTask(tx, ids.runId), answer: [] },
+  setTaskAnswers: { call: (tx, ids) => store.setTaskAnswers(tx, ids.runId, [{ message: 'mine', to: 'question' }]), answer: undefined },
+  listAskedTasks: { call: (tx) => store.listAskedTasks(tx, OWNER, { limit: 10 }), answer: [] },
+  countAskedTasks: { call: (tx) => store.countAskedTasks(tx, OWNER, {}), answer: 0 },
+  listRunsOfTasks: { call: (tx, ids) => store.listRunsOfTasks(tx, [ids.runId], { isOpen: false }), answer: [] },
+  isBelowTaskOf: { call: (tx, ids) => store.isBelowTaskOf(tx, ids.runId, OWNER), answer: false },
+  listEndsOfRuns: { call: (tx, ids) => store.listEndsOfRuns(tx, [ids.runId]), answer: new Map() },
+  findContext: { call: (tx) => store.findContext(tx, CONTEXT), answer: null },
+  addContext: { call: (tx) => store.addContext(tx, CONTEXT, { conversationId: 'mine', at }), answer: 'refused' },
+  putCallBack: { call: (tx, ids) => store.putCallBack(tx, { runId: ids.runId, id: 'mine', webhookId: HOST.id, url: 'https://erp.acme.test/z', secrets: null }, at), answer: 'refused' },
+  listCallBacks: { call: (tx, ids) => store.listCallBacks(tx, [ids.runId]), answer: [] },
+  takeCallBackSecrets: { call: (tx) => store.takeCallBackSecrets(tx, { ...OLD_KEY, after: null }), answer: [] },
+  putCallBackKey: { call: (tx, ids) => store.putCallBackKey(tx, { runId: ids.runId, id: 'back', ...OTHER }), answer: undefined },
+  hasOpenHost: { call: (tx) => store.hasOpenHost(tx), answer: false },
+  deleteCallBack: { call: (tx, ids) => store.deleteCallBack(tx, { runId: ids.runId, id: 'back' }, at), answer: false },
+  endCallBack: { call: (tx, ids) => store.endCallBack(tx, { runId: ids.runId, id: 'back' }, at), answer: undefined },
+  listCallBacksOfNews: { call: (tx, ids) => store.listCallBacksOfNews(tx, [ids.runId]), answer: [] },
+  countAsked: { call: (tx) => store.countAsked(tx, new Date('2020-01-01')), answer: [] },
+  listAskers: { call: (tx) => store.listAskers(tx, new Date('2020-01-01')), answer: [] },
+  forgetAskedTasks: { call: (tx, ids) => store.forgetAskedTasks(tx, [ids.runId]), answer: undefined },
   addAccessQuestion: { call: (tx) => store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' }), answer: 'refused' },
   connectionAskedFor: { call: (tx) => store.connectionAskedFor(tx, 'question'), answer: null },
   listAccessQuestions: { call: (tx) => store.listAccessQuestions(tx, ACCESS), answer: [] },
   listAccessQuestionsOfGone: { call: (tx) => store.listAccessQuestionsOfGone(tx), answer: [] },
+  // channel-cards.ts
+  setAskingChannels: { call: (tx) => store.setAskingChannels(tx, [], at), answer: undefined },
+  wantWaitingCards: { call: (tx) => Promise.all([store.wantWaitingCards(tx, { kind: 'teams' }, at), store.wantWaitingCards(tx, { channelPersonId: 'sam-there' }, at)]), answer: [undefined, undefined] },
+  mailInstead: { call: (tx) => Promise.all([store.mailInstead(tx, { kind: 'teams' }, at), store.mailInstead(tx, { cardId: CARD.id }, at)]), answer: [undefined, undefined] },
+  wantCards: { call: (tx) => store.wantCards(tx, [{ about: 'approval', id: 'approval', person: GONE }], at), answer: undefined },
+  touchCards: { call: (tx) => store.touchCards(tx, ['approval']), answer: undefined },
+  touchAllCards: { call: (tx) => store.touchAllCards(tx), answer: undefined },
+  touchCard: { call: (tx) => store.touchCard(tx, CARD.id), answer: undefined },
+  takeCard: { call: (tx) => store.takeCard(tx, new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
+  getCard: { call: (tx) => Promise.all([store.getCard(tx, CARD.id), store.getCard(tx, CARD.id, { hold: true })]), answer: [null, null] },
+  putCard: { call: (tx) => store.putCard(tx, CARD, { round: 2, version: 2, mark: 'm', shown: 's', hasLooked: true, closed: 'given' }, at), answer: false },
+  delayCard: { call: (tx) => store.delayCard(tx, CARD, new Date('2030-01-01')), answer: undefined },
+  countCardsSince: { call: (tx) => store.countCardsSince(tx, 'sam-there', new Date(0)), answer: 0 },
+  listInChat: { call: (tx) => store.listInChat(tx, GONE, ['approval']), answer: new Set() },
   // channels.ts: the same channel, the same number there and the same place are others in another area
   setChannels: { call: (tx) => store.setChannels(tx, [], at), answer: undefined },
   setChannel: { call: (tx) => store.setChannel(tx, 'teams', false, at), answer: undefined },
   listChannels: { call: (tx) => store.listChannels(tx), answer: [] },
+  listChannelAgreements: { call: (tx) => store.listChannelAgreements(tx), answer: [] },
+  agreeToChannel: { call: (tx) => store.agreeToChannel(tx, 'teams', null, at), answer: false },
   noteChannelState: { call: (tx) => store.noteChannelState(tx, 'teams', { state: 'login' }, at), answer: false },
   countRefusedEvents: { call: (tx) => store.countRefusedEvents(tx, 'teams', 5, at), answer: undefined },
   seeChannelPerson: { call: (tx) => store.seeChannelPerson(tx, { id: 'mine', kind: 'teams', outsideId: 'T1/sam', name: 'Another', privatePlace: null, at }), answer: 'refused' },
@@ -618,7 +768,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   claimChannelOffer: { call: (tx) => store.claimChannelOffer(tx, 'offer', { personId: PERSON, codeHash: 'mine' }), answer: undefined },
   countOfferTry: { call: (tx) => store.countOfferTry(tx, 'offer'), answer: undefined },
   endChannelOffer: { call: (tx) => store.endChannelOffer(tx, 'offer', at), answer: undefined },
+  hasGuessed: { call: (tx) => store.hasGuessed(tx, 'sam-there', { tries: 0, since: new Date(0) }), answer: false },
   keepChannelEvent: { call: (tx) => store.keepChannelEvent(tx, { id: 'mine', kind: 'teams', key: 'event', place: 'dm', sealed: SEALED, at }), answer: 'refused' },
+  holdNewEvent: { call: (tx) => store.holdNewEvent(tx, { kind: 'teams', key: 'event' }), answer: null },
+  rewriteNewEvent: { call: (tx) => store.rewriteNewEvent(tx, 'waiting-event', OTHER, new Date('2030-01-01')), answer: undefined },
   takeChannelEvent: { call: (tx) => store.takeChannelEvent(tx, new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
   askedChannelEvent: { call: (tx) => store.askedChannelEvent(tx, 'waiting-event', { channelPersonId: 'sam-there', conversation: 'c', turn: 't', nextAt: at }), answer: undefined },
   completeChannelEvent: { call: (tx) => store.completeChannelEvent(tx, 'waiting-event', { place: 'mine', sealed: OTHER }), answer: undefined },
@@ -787,10 +940,12 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addBase: { call: (tx) => store.addBase(tx, BASE, at), answer: true },
   getBase: { call: (tx) => store.getBase(tx, 'rules', { holds: true }), answer: null },
   listBases: { call: async (tx) => [await store.listBases(tx), await store.listBases(tx, ['rules'])], answer: [[], []] },
+  hasBaseFor: { call: (tx) => store.hasBaseFor(tx, [BASE.owner, 'support', 'builder']), answer: false },
   setBase: { call: (tx) => store.setBase(tx, 'rules', { ...BASE, title: 'Mine' }, at), answer: undefined },
   deleteBase: { call: (tx) => store.deleteBase(tx, BASE), answer: undefined },
   getVersion: { call: (tx) => store.getVersion(tx, 'rules', 1), answer: null },
   listVersions: { call: (tx) => store.listVersions(tx, 'rules'), answer: [] },
+  versionTimes: { call: async (tx) => [...(await store.versionTimes(tx, 'rules', [1, 2]))], answer: [] },
   noteBaseTold: { call: (tx) => store.noteBaseTold(tx, 'rules', 'waits', BASE_MESSAGE), answer: undefined },
   getBaseOfMessage: { call: (tx) => store.getBaseOfMessage(tx, BASE_MESSAGE), answer: null },
   withdrawApproval: { call: (tx) => store.withdrawApproval(tx, 'rules', 1, { by: 'p', at, note: 'No.' }), answer: undefined },
@@ -812,7 +967,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   itemUnreadable: { call: (tx, ids) => store.itemUnreadable(tx, BASE, { id: ids.itemId, name: 'next', file: FILE.next }, 'scan'), answer: undefined },
   listBasesToFinish: { call: (tx) => store.listBasesToFinish(tx), answer: [] },
   finishChange: { call: (tx) => store.finishChange(tx, BASE, at), answer: null },
-  listUnreadable: { call: (tx) => store.listUnreadable(tx, 'rules'), answer: [] },
+  listUnreadable: { call: (tx) => store.listUnreadable(tx, { ...BASE, latest: 1 }), answer: [] },
+  forgetUnreadable: { call: (tx) => store.forgetUnreadable(tx, 'rules', null), answer: undefined },
   getBaseDocument: { call: (tx) => store.getBaseDocument(tx, BASE_SHELF, { name: 'rule', edition: 1 }), answer: null },
   beginChange: { call: (tx) => store.beginChange(tx, 'rules', BY_PERSON, at), answer: null },
   // knowledge-lists.ts
@@ -839,6 +995,53 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   holdDraftMoney: { call: (tx) => store.holdDraftMoney(tx, 'rules', '2026-12-05', '0.1', '1'), answer: false },
   settleDraftMoney: { call: (tx) => store.settleDraftMoney(tx, 'rules', '2026-12-05', '0.5', '0'), answer: undefined },
   draftCostOf: { call: (tx) => store.draftCostOf(tx, 'rules', '2026-12-05'), answer: { usd: '0', drafts: 0 } },
+  // known-questions.ts
+  addKnownQuestion: { call: (tx) => store.addKnownQuestion(tx, 'rules', KNOWN_ONE, at), answer: 'refused' },
+  getKnownQuestion: { call: (tx, ids) => store.getKnownQuestion(tx, 'rules', ids.questionId, { holds: true }), answer: null },
+  getKnownQuestions: { call: (tx, ids) => store.getKnownQuestions(tx, 'rules', [ids.questionId]), answer: [] },
+  findKnownQuestion: { call: (tx) => store.findKnownQuestion(tx, 'rules', KNOWN_ONE.question), answer: null },
+  setMarks: { call: (tx, ids) => store.setMarks(tx, 'rules', ids.questionId, [MARKED], at), answer: 'refused' },
+  setKnownQuestion: { call: (tx, ids) => store.setKnownQuestion(tx, 'rules', ids.questionId, { question: 'Mine?', state: 'known' }, at), answer: true },
+  removeKnownQuestions: { call: async (tx, ids) => [await store.removeKnownQuestions(tx, 'rules', [ids.questionId]), await store.removeKnownQuestions(tx, 'rules', null)], answer: [0, 0] },
+  keepDraftOfQuestion: { call: (tx, ids) => store.keepDraftOfQuestion(tx, ids.questionId, { text: 'Mine.', ms: 1 }), answer: undefined },
+  listKnownQuestions: { call: (tx) => store.listKnownQuestions(tx, 'rules', { state: 'known' }), answer: [] },
+  countKnownQuestions: { call: (tx) => store.countKnownQuestions(tx, 'rules', { state: 'known', words: 'rule' }), answer: 0 },
+  questionsChangedSince: { call: (tx) => store.questionsChangedSince(tx, 'rules', new Date(0)), answer: new Set() },
+  questionCounts: { call: (tx) => store.questionCounts(tx, 'rules'), answer: { known: 0, marked: 0, drafts: 0 } },
+  forgetMarksOf: { call: (tx) => store.forgetMarksOf(tx, 'rules', 'rule', at), answer: undefined },
+  getDrafting: { call: (tx) => store.getDrafting(tx, 'rules'), answer: null },
+  beginDrafting: { call: (tx) => store.beginDrafting(tx, 'rules', { wanted: 5, madeBy: BY_PERSON }, at), answer: 'refused' },
+  takeDrafting: { call: (tx) => store.takeDrafting(tx, 'mine', new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
+  notePartLooked: { call: (tx, ids) => store.notePartLooked(tx, 'rules', ids.draftingId, 'their program', { isWritten: true, until: new Date('2030-01-01') }), answer: false },
+  endDrafting: { call: async (tx, ids) => [await store.endDrafting(tx, 'rules', ids.draftingId, null, at), await store.endDrafting(tx, 'rules', null, 'stopped', at)], answer: [false, false] },
+  letGoDrafting: { call: (tx) => store.letGoDrafting(tx, 'their program'), answer: undefined },
+  partToAsk: { call: (tx) => store.partToAsk(tx, BASE, 'seed', 0, 1), answer: { end: true, part: null } },
+  documentCalled: { call: (tx) => store.documentCalled(tx, BASE_SHELF, 'Rule', 1), answer: null },
+  readersOf: { call: (tx) => store.readersOf(tx, BASE_SHELF, ['rule']), answer: new Map() },
+  // knowledge-measurements.ts
+  addMeasurement: { call: (tx) => store.addMeasurement(tx, 'rules', MEASURES, at), answer: 'refused' },
+  getMeasurement: { call: (tx) => store.getMeasurement(tx, 'rules', 1), answer: null },
+  listMeasurements: { call: (tx) => store.listMeasurements(tx, 'rules'), answer: [] },
+  getMeasurementOfMessage: { call: (tx, ids) => store.getMeasurementOfMessage(tx, ids.measurementId), answer: null },
+  listWorse: { call: (tx) => store.listWorse(tx, ['rules']), answer: new Map() },
+  isVersionMeasured: { call: (tx) => store.isVersionMeasured(tx, 'rules', 1), answer: false },
+  countWithoutVectors: { call: (tx) => store.countWithoutVectors(tx, { shelf: SHELF, edition: 1, model: 'm' }, 10), answer: 0 },
+  listToMeasure: { call: (tx) => store.listToMeasure(tx, { quietSince: new Date('2030-01-01'), model: 'm' }), answer: [] },
+  takeMeasurement: { call: (tx) => store.takeMeasurement(tx, 'mine', new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
+  holdMeasurement: { call: (tx) => store.holdMeasurement(tx, 'rules', 2, 'their program', new Date('2030-01-01')), answer: false },
+  letGoMeasurements: { call: (tx) => store.letGoMeasurements(tx, 'their program', at), answer: undefined },
+  hurryMeasurement: { call: (tx) => store.hurryMeasurement(tx, 'rules', 2), answer: undefined },
+  endMeasurement: { call: (tx) => store.endMeasurement(tx, 'rules', 2, { state: 'stopped' }, at), answer: false },
+  forgetMeasurements: { call: (tx) => store.forgetMeasurements(tx, 'rules', 0), answer: 0 },
+  listUnmeasured: { call: (tx) => store.listUnmeasured(tx, 'rules', 2, { ways: 1, madeAt: new Date('2030-01-01') }, 10), answer: [] },
+  // the question is theirs, so nothing is written
+  addMeasured: { call: (tx, ids) => store.addMeasured(tx, 'rules', 2, [{ ...FOUND, question: ids.questionId }]), answer: undefined },
+  measureAgain: { call: (tx) => store.measureAgain(tx, 'rules', 2, at), answer: undefined },
+  listMeasuredShort: { call: (tx) => store.listMeasuredShort(tx, 'rules', [1, 2]), answer: [] },
+  listMeasuredOf: { call: (tx, ids) => store.listMeasuredOf(tx, 'rules', 1, [ids.questionId]), answer: [] },
+  namesOfDocuments: { call: (tx) => store.namesOfDocuments(tx, [RULE]), answer: new Map() },
+  getCompared: { call: (tx) => store.getCompared(tx, 'rules'), answer: null },
+  setCompared: { call: (tx) => store.setCompared(tx, 'rules', [{ by: 'words' }]), answer: undefined },
   setReaders: { call: (tx) => store.setReaders(tx, BASE_SHELF, 'rule', ['role:builder']), answer: false },
   eraseDocument: { call: (tx) => store.eraseDocument(tx, BASE, 'rule'), answer: 0 },
   forgetOldVersions: { call: (tx) => store.forgetOldVersions(tx, { ...BASE, inUse: 9 }, at, null), answer: 0 },
@@ -847,9 +1050,44 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // troubles.ts: the same trouble is another one in another area
   addTrouble: { call: (tx) => store.addTrouble(tx, TROUBLE).then((x) => x.times), answer: 1 },
   hasTrouble: { call: (tx) => store.hasTrouble(tx, { ...TROUBLE, code: 'model.not_allowed' }), answer: false },
+  // alerts.ts: `sales` has an alert of the same name, about a connection of the same name
+  holdAlertRound: { call: (tx) => store.holdAlertRound(tx, new Date('2020-01-01')), answer: true },
+  hasAlertWork: { call: (tx) => store.hasAlertWork(tx), answer: false },
+  listAlertTimesNow: { call: (tx) => store.listAlertTimesNow(tx), answer: [] },
+  putAlertTime: { call: (tx) => store.putAlertTime(tx, { ...ALERT, overAt: at, overWhy: 'fine' }), answer: undefined },
+  wasAlertOver: { call: (tx) => store.wasAlertOver(tx, { ...ALERT, alert: 'over-there' }, new Date('2020-01-01')), answer: false },
+  dropAlertTimes: { call: (tx) => store.dropAlertTimes(tx, ['near-there']), answer: undefined },
+  takeAlert: { call: (tx) => store.takeAlert(tx, ALERT.id, { by: GONE, at }), answer: null },
+  giveAlertBack: { call: (tx) => store.giveAlertBack(tx, ALERT.id, at), answer: null },
+  addAlertMessages: { call: (tx) => store.addAlertMessages(tx, [{ ...ALERT_MESSAGE, id: 'mine', telling: 2 }]), answer: 'refused' },
+  listAlertMessages: { call: (tx) => store.listAlertMessages(tx, [ALERT.id]), answer: [] },
+  takeAlertMessages: { call: (tx) => store.takeAlertMessages(tx, { now: new Date('2030-01-01'), until: new Date('2030-01-02'), mailUntil: new Date('2030-01-02'), limit: 10 }), answer: [] },
+  endAlertMessage: { call: (tx) => store.endAlertMessage(tx, ALERT_MESSAGE.id, 'sent', { status: 200, code: null }, at), answer: false },
+  delayAlertMessage: { call: (tx) => store.delayAlertMessage(tx, ALERT_MESSAGE.id, { status: 500, code: 'answer' }, at), answer: undefined },
+  endAlertMessages: { call: (tx) => store.endAlertMessages(tx, ALERT.id, at), answer: 0 },
+  listToldAlerts: { call: (tx) => store.listToldAlerts(tx, { id: ALERT.id }), answer: [] },
+  listLastAlerts: { call: (tx) => store.listLastAlerts(tx), answer: new Map() },
+  deleteOldAlerts: { call: (tx) => store.deleteOldAlerts(tx, { before: new Date('2100-01-01'), now: new Date('2100-01-01') }), answer: 0 },
+  nextAlertSecret: { call: (tx) => store.nextAlertSecret(tx, ALERT_SECRET.alert, ALERT_SECRET.way), answer: 1 },
+  putAlertSecret: { call: (tx) => store.putAlertSecret(tx, { ...ALERT_SECRET, number: 1, sealed: OTHER, by: PERSON, at, oldUntil: null }), answer: undefined },
+  getAlertSecrets: { call: (tx) => store.getAlertSecrets(tx, ALERT_SECRET.alert, ALERT_SECRET.way, at), answer: [] },
+  listAlertSecrets: { call: (tx) => store.listAlertSecrets(tx, at), answer: [] },
+  dropAlertSecrets: { call: (tx) => store.dropAlertSecrets(tx, ALERT_SECRET.alert, []), answer: 0 },
+  takeAlertSecrets: { call: (tx) => store.takeAlertSecrets(tx, { ...OLD_KEY, after: null }), answer: [] },
+  putAlertSecretKey: { call: (tx) => store.putAlertSecretKey(tx, { ...ALERT_SECRET, number: 1, ...OTHER }), answer: undefined },
+  countFailedRuns: { call: (tx) => store.countFailedRuns(tx, {}, { from: new Date('2026-03-01T00:00:00Z'), to: new Date('2026-03-01T01:00:00Z') }), answer: { ended: 0, failed: 0, most: null } },
+  listSlowRuns: { call: (tx) => store.listSlowRuns(tx, {}, { from: new Date('2100-01-01'), now: new Date('2100-01-01'), limitMs: -1 }), answer: [] },
+  sumCostSince: { call: (tx) => store.sumCostSince(tx, {}, '2000-01-01'), answer: '0' },
+  listWaitingApprovals: { call: (tx) => store.listWaitingApprovals(tx), answer: [] },
+  listLateSchedules: { call: (tx) => store.listLateSchedules(tx, new Date('2100-01-01')), answer: [] },
+  countQueuedRuns: { call: (tx) => store.countQueuedRuns(tx), answer: 0 },
+  getUnknownActions: { call: (tx) => store.getUnknownActions(tx), answer: null },
+  listEndingThings: { call: (tx) => store.listEndingThings(tx, new Date('2100-01-01')), answer: [] },
+  takeAlertLook: { call: (tx) => store.takeAlertLook(tx, TESTED.connection, { now: at, next: at }), answer: false },
   listTroubles: { call: (tx) => store.listTroubles(tx, { withNoted: true }), answer: [] },
   noteTrouble: { call: (tx, ids) => store.noteTrouble(tx, ids.troubleId, { by: 'p', at, times: 1 }), answer: false },
   settleTroubles: { call: (tx) => store.settleTroubles(tx, TROUBLE.code, [], at), answer: undefined },
+  deleteTrouble: { call: (tx) => store.deleteTrouble(tx, { code: TROUBLE.code, about: TROUBLE.about }), answer: undefined },
   deleteOldTroubles: { call: (tx) => store.deleteOldTroubles(tx, new Date('2030-01-01')), answer: 0 },
   // organization-rules.ts: the other area has written change 3 into its record, and this one nothing
   takeRulesForRecord: { call: (tx) => store.takeRulesForRecord(tx, 1), answer: 0 },
@@ -923,8 +1161,18 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteCaseTests: { call: (tx, ids) => store.deleteCaseTests(tx, [ids.runId, ids.goneId]), answer: undefined },
   putMark: { call: (tx, ids) => store.putMark(tx, { runId: ids.goneId, personId: PERSON, mark: { isGood: false, why: null }, at }), answer: false },
   listMarks: { call: (tx, ids) => store.listMarks(tx, [ids.runId]), answer: [] },
+  listOwnMarks: { call: (tx, ids) => store.listOwnMarks(tx, PERSON, [ids.runId]), answer: new Map() },
   compareMarks: { call: (tx) => store.compareMarks(tx, JUDGED, { from: '2026-12-01', to: '2026-12-31' }), answer: { both: 0, same: 0 } },
   forgetScores: { call: (tx, ids) => store.forgetScores(tx, [ids.runId, ids.goneId]), answer: undefined },
+  // usage.ts: `sales` is counted, for the same person, and somebody has left there
+  beginUsage: { call: (tx) => store.beginUsage(tx, { timeZone: 'UTC', at }), answer: true },
+  countOldUsage: { call: (tx) => store.countOldUsage(tx, { from: '2026-01-01', most: 10 }), answer: false },
+  setUsageRules: { call: (tx) => store.setUsageRules(tx, { byPerson: false, centres: { all: ['1'], groups: [], otherwise: '1' }, timeZone: 'UTC' }), answer: undefined },
+  forgetUsagePerson: { call: (tx) => store.forgetUsagePerson(tx, PERSON, at), answer: null },
+  listUsageLeavers: { call: (tx) => store.listUsageLeavers(tx), answer: [] },
+  deleteOldUsage: { call: (tx) => store.deleteOldUsage(tx, { keepFrom: '2030-01-01', month: '2030-01-01' }), answer: 0 },
+  usageMonths: { call: (tx) => store.usageMonths(tx), answer: null },
+  sumUsage: { call: async (tx) => (await store.sumUsage(tx, { month: '2026-12', by: 'person' })).lines, answer: [] },
   // budgets.ts: `sales` has a budget of the same name, and of the same person
   hasCountedBudgetDays: { call: (tx) => store.hasCountedBudgetDays(tx), answer: false },
   countBudgetDays: { call: (tx) => store.countBudgetDays(tx, { timeZone: 'UTC', from: '2026-11-01', at, dearest: { input: '1', output: '1' } }), answer: undefined },
@@ -967,6 +1215,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listAccessKeys: { call: (tx) => store.listAccessKeys(tx), answer: [] },
   listEndingKeys: { call: (tx) => store.listEndingKeys(tx, { from: new Date(0), until: new Date('2099-01-01'), usedSince: new Date(0) }), answer: [] },
   getAccessKey: { call: (tx) => store.getAccessKey(tx, 'key-of-sales'), answer: null },
+  isKeyThere: { call: (tx) => store.isKeyThere(tx, 'client of sales'), answer: false },
+  freeEndedClients: { call: (tx) => store.freeEndedClients(tx, 'client of sales', new Date('2100-01-01')), answer: undefined },
   revokeAccessKey: { call: (tx) => store.revokeAccessKey(tx, 'key-of-sales', { by: 'p', at }), answer: null },
   // inbox.ts
   getPersonInArea: { call: (tx) => store.getPersonInArea(tx, PERSON).then((person) => person?.roles), answer: [] },
@@ -1045,6 +1295,18 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   takeFileKeys: { call: (tx) => store.takeFileKeys(tx, { ...OLD_KEY, after: '' }), answer: [] },
   putFileKey: { call: (tx) => store.putFileKey(tx, { id: FILE.ready, ...OTHER }), answer: undefined },
   forgetFile: { call: (tx) => store.forgetFile(tx, FILE.gone), answer: undefined },
+  addMadeFile: { call: (tx, ids) => store.addMadeFile(tx, { ...madeFile(FILE.other, ids), name: 'other.png' }), answer: 'refused' },
+  addWrittenFile: { call: async (tx, ids) => (await store.addWrittenFile(tx, { ...writtenFile(FILE.other, ids), name: 'other.docx' }, MOST_WRITTEN)).kind, answer: 'refused' },
+  lastWritten: { call: (tx, ids) => store.lastWritten(tx, { caseId: ids.caseId, name: 'letter.docx' }), answer: null },
+  listWritten: { call: (tx, ids) => store.listWritten(tx, { caseId: ids.caseId, name: 'letter.docx' }), answer: [] },
+  keepPages: { call: (tx) => store.keepPages(tx, { id: FILE.letter, pages: 9 }), answer: undefined },
+  listPrintsOf: { call: (tx) => store.listPrintsOf(tx, FILE.letter), answer: [] },
+  replacedBy: { call: (tx, ids) => store.replacedBy(tx, { id: FILE.made, runId: ids.runId }), answer: null },
+  countMadeFiles: { call: (tx, ids) => store.countMadeFiles(tx, { runId: ids.runId, step: 'read' }), answer: 0 },
+  listMadeFiles: { call: (tx, ids) => store.listMadeFiles(tx, [ids.runId]), answer: [] },
+  isMadeForTalkOf: { call: (tx, ids) => store.isMadeForTalkOf(tx, { runId: ids.runId, personId: PERSON }), answer: false },
+  receiptOfProgram: { call: (tx, ids) => store.receiptOfProgram(tx, { runId: ids.runId, requestKey: 'program' }), answer: null },
+  placesOfMadeFile: { call: (tx, ids) => store.placesOfMadeFile(tx, { id: FILE.made, caseId: ids.caseId }), answer: [] },
   // file-readings.ts
   readingsOf: { call: (tx, ids) => store.readingsOf(tx, [{ id: FILE.given, caseId: ids.caseId }]), answer: new Map() },
   // read-pages.ts
@@ -1058,6 +1320,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   putPage: { call: (tx) => store.putPage(tx, { fileId: FILE.given, page: 1 }, { state: 'blank', at }), answer: undefined },
   correctPage: { call: (tx) => store.correctPage(tx, { fileId: FILE.given, page: 2, version: 1 }, { words: 1, unsure: 0, certainty: 100, content: new Uint8Array([9]) }), answer: false },
   forgetReadPages: { call: (tx, ids) => store.forgetReadPages(tx, [ids.runId]), answer: undefined },
+  listAsksForFiles: { call: (tx, ids) => store.listAsksForFiles(tx, { caseId: ids.caseId, files: ['a'] }), answer: [] },
   listNamingFile: { call: (tx, ids) => store.listNamingFile(tx, { id: 'letter', caseId: ids.caseId, questionId: 'none' }), answer: { approvals: [], questions: [] } },
   listAskedWithFile: { call: (tx, ids) => store.listAskedWithFile(tx, { id: FILE.given, runId: ids.runId }, at), answer: [] },
   addDecision: { call: (tx) => store.addDecision(tx, decisionOn('approval', 'new', 'no')), answer: 'refused' },
@@ -1188,6 +1451,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   lockAttempt: { call: (tx, ids) => store.lockAttempt(tx, ids.attemptId), answer: null },
   markAttemptSent: { call: (tx, ids) => store.markAttemptSent(tx, ids.attemptId, { at, answerBy: at, lateMs: 1 }), answer: null },
   attemptGoesOn: { call: (tx, ids) => store.attemptGoesOn(tx, ids.attemptId, 'talk.1', at), answer: undefined },
+  keepAttemptMemory: { call: (tx, ids) => store.keepAttemptMemory(tx, ids.attemptId, { page: 1 }), answer: false },
   markAttemptWaits: { call: (tx, ids) => store.markAttemptWaits(tx, ids.attemptId, { waitsFor: 'talk.1', until: at }), answer: null },
   markAttemptLooked: { call: (tx, ids) => store.markAttemptLooked(tx, ids.attemptId, { answerBy: at, keyIsSent: true, looks: 1, lookedAt: at, lookAt: null }), answer: null },
   endAttempt: { call: (tx, ids) => store.endAttempt(tx, { id: ids.attemptId, runId: ids.runId }, { state: 'failed', at, settledBy: 'check', lookAt: null }), answer: null },
@@ -1252,9 +1516,16 @@ const WAITS: store.InboxTimes = { askedAt: at, remindAt: at, deadlineAt: at, rem
 const approvalIn = (runId: string, id: string): store.NewApproval => ({ ...WAITS, id, runId, requestKey: 'refund/1', digest: id, rule: 'r', title: 't', effect: 'final', amount: null, request: { inline: {} }, role: 'operator', standIn: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0 })
 const questionIn = (runId: string, id: string): store.NewQuestion => ({ ...WAITS, id, runId, requestKey: 'ask', title: 't', request: { inline: {} }, role: 'operator', toPeople: null, standIn: null, about: null })
 const fileOf = (id: string): store.QuestionFile => ({ id, questionId: 'question', personId: PERSON, field: 'photo', name: 'a.jpg', type: 'image/jpeg', digest: 'a'.repeat(64), size: 1, told: null, addedAt: at })
-const fileNumber = (n: number) => `file-0190a1b2-0000-7000-8000-00000000000${n}`
-const FILE = { coming: fileNumber(1), waiting: fileNumber(2), ready: fileNumber(3), given: fileNumber(4), gone: fileNumber(5), new: fileNumber(6), rule: fileNumber(7), next: fileNumber(8), scan: fileNumber(9) }
+const fileNumber = (n: number) => `file-0190a1b2-0000-7000-8000-${String(n).padStart(12, '0')}`
+const FILE = { coming: fileNumber(1), waiting: fileNumber(2), ready: fileNumber(3), given: fileNumber(4), gone: fileNumber(5), new: fileNumber(6), rule: fileNumber(7), next: fileNumber(8), scan: fileNumber(9), older: fileNumber(10), made: fileNumber(11), other: fileNumber(12), letter: fileNumber(13), nextLetter: fileNumber(14) }
 const givenFile = (id: string): store.NewFile => ({ id, name: 'a.jpg', type: 'image/jpeg', size: 1, digest: null, givenBy: { kind: 'person', id: PERSON }, addedAt: at, until: new Date('2030-01-01'), dataKey: SEALED })
+/** What a program of an agent has written in the run of this area. */
+const madeFile = (id: string, { runId, caseId }: Pick<Ids, 'runId' | 'caseId'>): store.MadeFile => ({
+  id, name: 'chart.png', type: 'image/png', size: 1, hasPassword: false, lookedBy: null, givenBy: { kind: 'agent', id: 'refund-agent' }, addedAt: at, digest: 'a'.repeat(64), parts: [{ name: 'e'.repeat(64), size: 1 }], dataKey: SEALED,
+  runId, caseId, step: 'read', requestKey: 'program',
+})
+const writtenFile = (id: string, ids: Pick<Ids, 'runId' | 'caseId'>): store.WrittenFile => ({ ...madeFile(id, ids), name: 'letter.docx', givenBy: { kind: 'workflow', id: 'refund' }, step: 'letter', requestKey: 'letter', digest: id.slice(-1).repeat(64), template: 'claim.docx', madeFrom: null, told: null, holds: null })
+const MOST_WRITTEN: store.MostWritten = { files: 9, bytes: 100 }
 const PARTNER = { domain: 'partner.test', reason: 'r', by: PERSON, at }
 const OUTSIDE_MAIL = 'mail of jonas'
 /** Tests out of cases: a draft, one that waits for a second look, and one on its way. */
@@ -1264,7 +1535,7 @@ const LOOKED = { digest: 'a'.repeat(64), type: 'image/jpeg', hasPassword: false,
 const decisionOn = (approvalId: string, id: string, answer: 'yes' | 'no'): store.NewDecision => ({ id, approvalId, person: PERSON, answer, reason: 'r', wanted: null, role: 'operator', ownReason: null, saw: 's', seenDigest: 'x', asStandIn: false, at })
 
 /** `BASE`, as it says of itself. */
-async function addBaseOfSales(tx: AreaTx): Promise<string> {
+async function addBaseOfSales(tx: AreaTx): Promise<Pick<Ids, 'itemId' | 'questionId' | 'draftingId' | 'measurementId'>> {
   await store.takeShelf(tx, 'base', BASE.id, { id: BASE_SHELF, at })
   await store.addBase(tx, BASE, at)
   for (const id of [FILE.rule, FILE.next, FILE.scan]) {
@@ -1289,7 +1560,22 @@ async function addBaseOfSales(tx: AreaTx): Promise<string> {
   await store.holdDraftMoney(tx, BASE.id, '2026-12-05', '0.5', '1')
   await store.addChange(tx, BASE.id, BY_PERSON, [comes('next')], at)
   await store.addChange(tx, BASE.id, BY_PERSON, [{ what: 'remove', name: 'rule' }], at)
-  return (await store.takeItem(tx, 'their program', at, until))!.id
+  const { id: questionId } = await store.addKnownQuestion(tx, BASE.id, KNOWN_ONE, at)
+  await store.setMarks(tx, BASE.id, questionId, [MARKED], at)
+  await store.keepDraftOfQuestion(tx, questionId, { text: 'Theirs.', ms: 5 })
+  await store.addKnownQuestion(tx, BASE.id, { ...KNOWN_ONE, question: 'A draft?', state: 'draft', from: 'model' }, at)
+  await store.setCompared(tx, BASE.id, [{ by: 'meaning' }])
+  await store.beginDrafting(tx, BASE.id, { wanted: 5, madeBy: BY_PERSON }, at)
+  const { id: draftingId } = (await store.takeDrafting(tx, 'their program', at, until))!
+  // the first one is complete and worse than the one before, and the second one is on its way
+  for (const number of [1, 2]) {
+    await store.addMeasurement(tx, BASE.id, MEASURES, at)
+    await store.takeMeasurement(tx, 'their program', at, until)
+    await store.addMeasured(tx, BASE.id, number, [{ ...FOUND, question: questionId }])
+    if (number === 1) await store.endMeasurement(tx, BASE.id, number, { state: 'done', lost: 1 }, at)
+  }
+  const { id: measurementId } = (await store.getMeasurement(tx, BASE.id, 1))!
+  return { itemId: (await store.takeItem(tx, 'their program', at, until))!.id, questionId, draftingId, measurementId }
 }
 
 let t: TestStore
@@ -1313,7 +1599,7 @@ beforeAll(async () => {
   })
   await owner`insert into recoveries (area_id, id, why, began_at) values ('sales', 'recovery', 'older', ${at})`
   const waits = await addTestRun(t.store, 'sales', { releaseId, at })
-  let itemId = ''
+  let ofBase!: Awaited<ReturnType<typeof addBaseOfSales>>
   const caseId = await t.store.inArea('sales', async (tx) => {
     await store.startStep(tx, { runId, key: 'read', step: 'read', kind: 'agent', at })
     const theirs = (await store.getRun(tx, runId))!
@@ -1352,7 +1638,7 @@ beforeAll(async () => {
     await store.addSearchDocument(tx, SHELF, { ...document, id: NEWS, name: 'news' }, at)
     await store.takeSearchWork(tx, 'm', 'their program', at, at)
     await store.addShelfModel(tx, SHELF, { model: 'old', uses: {} }, at)
-    itemId = await addBaseOfSales(tx)
+    ofBase = await addBaseOfSales(tx)
     await store.addTryWorld(tx, { caseId: theirCase, place: 'shop', id: 'world-of-sales', url: null, urls: {}, at })
     await store.addTryCase(tx, { package: 'refunds', workflow: 'refund', key: 'try', caseId: 'try-of-sales', runId, until: new Date(0), at, fromTry: 'try-before-of-sales' })
     await store.putRight(tx, theirCase, 'invoice', { runId, step: 'read', agentId: 'reader', givenTo: 'clerk', givenStep: 'read/clerk/1' }, at)
@@ -1373,6 +1659,15 @@ beforeAll(async () => {
     await store.putSourceAnswer(tx, ANSWER)
     await store.holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['C-1'], tryCase: null }, 'memory-of-sales')
     await store.addMemoryEntry(tx, 'memory-of-sales', { text: 'Wants paper.', by: { runId, requestKey: 'remember/1' }, at, until: new Date('2030-01-01') }, null)
+    await store.addMemoryProposal(tx, 'memory-of-sales', { ...PROPOSAL, runId })
+    await store.putLegalHold(tx, { id: 'hold-of-sales', kind: 'memory', target: 'memory-of-sales', reason: 'A case at court.', person: 'p', at })
+    await store.holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['C-2'], tryCase: null }, 'leaving-memory-of-sales')
+    await store.addMemoryEntry(tx, 'leaving-memory-of-sales', { text: 'Wants mail.', by: { runId, requestKey: 'remember/2' }, at, until: new Date('2030-01-01') }, null)
+    await store.holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['C-3'], tryCase: null }, READ.memory)
+    for (const number of [1, 2, 3]) await store.addMemoryEntry(tx, READ.memory, { text: 'Wants paper.', by: { runId, requestKey: `remember/3/${number}` }, at, until: new Date('2030-01-01') }, null)
+    await store.addMemoryWords(tx, [READ, WITHOUT_VECTOR].map((key) => ({ ...key, version: 1, words: ['paper'] })))
+    await store.addMemoryVectors(tx, 'm', [{ ...READ, version: 1, vector: VECTOR }])
+    await store.beginMemoryDeletion(tx, { memories: ['leaving-memory-of-sales'] }, { id: 'deletion-of-sales', what: 'subject', person: 'p', reason: 'r', at }, at)
     const last = await store.holdKept(tx, KEPT, { id: 'last-of-sales', at, until: new Date('2030-01-01') })
     await store.changeKept(tx, last!, { ...KEPT_CHANGE, by: { runId, requestKey: 'keep/1' } })
     await store.holdKept(tx, { ...KEPT, name: 'seen' }, { id: 'seen-of-sales', at, until: new Date('2030-01-01') })
@@ -1393,7 +1688,7 @@ beforeAll(async () => {
     await store.addStart(tx, { runId, triggerId: 'form', forPerson: null, accessKey: 'key-of-sales', content: null, at, waits: true })
     await store.putChatAgents(tx, 'refunds', [{ agent: 'refund-agent', title: 'Refunds', description: null, openTo: ['operator'] }])
     await store.addConversation(tx, { ...TALK, caseId: theirCase, firstRunId: runId, releaseId })
-    await store.addTurn(tx, { ...TURN, number: 1, runId, key: 'first' })
+    await store.addTurn(tx, { ...TURN, number: 1, runId, key: 'first', channel: 'slack' })
     await store.addSummary(tx, { ...SUMMARY, runId })
     // the second message waits for the answer to the first one
     await store.addStart(tx, { runId: waits, triggerId: null, forPerson: null, accessKey: null, content: null, at, waits: true })
@@ -1426,12 +1721,18 @@ beforeAll(async () => {
     for (const page of [1, 2]) await store.takePage(tx, { fileId: FILE.given, page, runId, now: at, busyUntil: at })
     await store.putPage(tx, { fileId: FILE.given, page: 2 }, { state: 'read', words: 2, unsure: 1, certainty: 90, content: new Uint8Array([3]), at })
     await store.dropFile(tx, FILE.gone)
+    for (const id of [FILE.older, FILE.made]) await store.addMadeFile(tx, madeFile(id, { runId, caseId: 'c' }))
+    for (const id of [FILE.letter, FILE.nextLetter]) await store.addWrittenFile(tx, writtenFile(id, { runId, caseId: theirCase }), MOST_WRITTEN)
+    await store.appendRunEvent(tx, runId, 'program', () => ({ ...NEW_EVENT, type: 'code.kept', v: 1, details: { inline: { type: 'code.kept', v: 1, step: 'read', requestKey: 'program', receipt: 'kept-1' } } }))
+    await store.appendRunEvent(tx, runId, `file.made:${FILE.made}`, () => ({ ...NEW_EVENT, type: 'file.made', v: 1, details: { inline: { type: 'file.made', v: 1, file: FILE.made } } }))
     // somebody who has no role any more, in every sense: what is theirs would be deleted, and only in their own area
     await store.putPersonAccess(tx, { connection: 'service-desk', personId: GONE, sealed: SEALED, at })
     await store.putPersonAccess(tx, { ...ACCESS, sealed: SEALED, at })
     await store.putAreaAccess(tx, { connection: ACCESS.connection, agreedBy: PERSON, sealed: SEALED, at })
     await store.putConnectionLook(tx, LOOK)
     await store.noteConnectionUse(tx, LOOK.connection, at)
+    await store.putConnectionTest(tx, TESTED)
+    await store.waitForConnection(tx, WANTED, { runId, requestKey: 'read/1' }, 'connection-there', at)
     await store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' })
     await store.addAskedRound(tx, { ...ASKS, runId }, { round: 1, asks: ROUND, at })
     await store.noteAskedRead(tx, { ...ASKS, runId }, 'asked-read')
@@ -1443,10 +1744,13 @@ beforeAll(async () => {
     await store.waitForTalk(tx, { id: TASK.id, turn: 1 }, { runId, requestKey: 'read/1' }, 'wait-there')
     // two people of a channel: one is linked and asked something, and has left the area since; the other has a link that nobody opened
     await store.setChannels(tx, ['teams'], at)
+    await store.agreeToChannel(tx, 'teams', PERSON, at)
     await store.seeChannelPerson(tx, { id: 'sam-there', kind: 'teams', outsideId: 'T1/sam', name: 'Sam', privatePlace: 'dm', at })
     await store.linkChannelPerson(tx, 'sam-there', GONE, at)
     await store.seeChannelPerson(tx, { id: 'lee-there', kind: 'teams', outsideId: 'T1/lee', name: 'Lee', privatePlace: null, at })
     await store.addChannelOffer(tx, { id: 'offer', channelPersonId: 'lee-there', tokenHash: 'offer of sales', at, endsAt: new Date('2030-01-01') })
+    await store.addChannelOffer(tx, { id: 'ended-offer', channelPersonId: 'sam-there', tokenHash: 'ended offer of sales', at, endsAt: new Date('2030-01-01') })
+    await store.endChannelOffer(tx, 'ended-offer', at)
     for (const id of ['old-event', 'held-event', 'asked-event', 'waiting-event']) await store.keepChannelEvent(tx, { id, kind: 'teams', key: id === 'waiting-event' ? 'event' : id, place: 'dm', sealed: SEALED, at })
     await store.endChannelEvent(tx, 'old-event', { result: 'answered', at })
     await store.holdChannelEvent(tx, 'held-event', { channelPersonId: 'sam-there', until: at })
@@ -1454,17 +1758,35 @@ beforeAll(async () => {
     await store.putChannelSecret(tx, { kind: 'teams', name: 'secret', sealed: SEALED, by: PERSON, at })
     await store.putChannelTalk(tx, { ...THERE, agent: 'desk', conversation: 'talk', at })
     await store.addChannelMessage(tx, { id: 'message', kind: 'teams', place: 'dm', key: 'answer', channelPersonId: 'sam-there', needsRole: true, sealed: SEALED, at })
+    await store.addChannelMessage(tx, { id: 'message-of-card', kind: 'teams', place: 'dm', key: store.cardKey(CARD.id, 1), channelPersonId: 'sam-there', needsRole: true, sealed: SEALED, at })
     // an address that is called, and a host at which the start of a run named one
     for (const hook of [HOOK, HOST]) {
       await store.addWebhook(tx, hook)
       await store.putWebhookSecret(tx, hook.id, { number: 1, source: 'stored', ...SEALED }, { at, oldUntil: at })
     }
     await store.addRunWebhook(tx, { runId, webhookId: HOST.id, address: 'https://erp.acme.test/x', events: ['run.done'] })
+    // an alert that somebody has taken, one that is over, one that has not lasted long enough, a message, a secret and the connection that is asked for it
+    await store.holdAlertRound(tx, at)
+    for (const time of [ALERT, { ...ALERT, id: 'over-there', alert: 'over-there', overAt: at, overWhy: 'fine' as const, endTold: true }, { ...ALERT, id: 'near-there', alert: 'near-there', openedAt: null }]) await store.putAlertTime(tx, time)
+    await store.takeAlert(tx, ALERT.id, { by: PERSON, at })
+    await store.addAlertMessages(tx, [ALERT_MESSAGE])
+    await store.putAlertSecret(tx, { ...ALERT_SECRET, number: 1, sealed: SEALED, by: PERSON, at, oldUntil: null })
+    await store.takeAlertLook(tx, TESTED.connection, { now: at, next: at })
     await store.addWebhookCalls(tx, [{ ...WAITING_CALL, runId, number: 1, event: 'run.done', at }, { id: 'sent-call', webhookId: HOST.id, runId, number: 1, event: 'run.done', at }])
     await store.endWebhookCall(tx, { id: 'sent-call', webhookId: HOST.id }, { status: 200, code: null, tookMs: 5 }, at)
     await store.addRecoveryQuestion(tx, WAITS_AFTER_RESTORE)
     await store.addNotices(tx, { about: 'approval', id: 'approval' }, 'asked', [PERSON], at)
+    await store.setAskingChannels(tx, ['teams'], at)
+    await store.wantCards(tx, [{ about: 'approval', id: 'approval', person: GONE }], at)
     await store.addAccessKey(tx, { id: 'key-of-sales', name: 'n', hash: 'hash', start: 'nxa_', role: 'operator', by: 'p', at, endsAt: new Date('2027-01-01') })
+    await store.setServed(tx, { isOn: true, seen: 0, by: PERSON, at })
+    await store.addOffer(tx, { ...OFFER, isOn: true, by: PERSON, at })
+    await store.setOfferCallers(tx, OFFER.address, [OWNER.key])
+    await store.noteRefusal(tx, { address: OFFER.address, key: OWNER.key, code: 'INVALID_PARAMS', message: 'x', at })
+    await store.addAskedTask(tx, { ...ASKED_TASK, runId })
+    await store.setTaskAnswers(tx, runId, [{ message: 'answer', to: 'question' }])
+    await store.addContext(tx, CONTEXT, { conversationId: 'talk-with-them', at })
+    await store.putCallBack(tx, { runId, id: 'back', webhookId: HOST.id, url: 'https://erp.acme.test/z', secrets: SEALED }, at)
     await store.addAccessKey(tx, { id: WORKER_KEY, name: 'w', hash: 'hash-w', start: 'nxa_', role: 'worker', worker: { connection: 'prices', functions: ['computeTax'] }, by: 'p', at, endsAt: new Date('2027-01-01') })
     await store.noteWorker(tx, { keyId: WORKER_KEY, name: 'w', connection: 'prices', functions: [TAX], offer: 'o', at }, MOST)
     for (const id of ['open-call', 'given-call', 'begun-call', 'ended-call']) await store.askWorkers(tx, callOf(runId, id), TIMES)
@@ -1495,6 +1817,17 @@ beforeAll(async () => {
   await owner`insert into run_facts_left (area_id, before_at, before_id) values ('sales', 'infinity', '')`
   await owner`update action_attempts set receipt = 'receipt-of-sales' where id = 'attempt'`
   await owner`update outside_mails set id = ${OUTSIDE_MAIL}`
+  await owner`update channel_cards set id = ${CARD.id}, round = 1, version = 1, sent_at = ${at}`
+  await owner`update channel_messages set outside_id = 'there' where id = 'message-of-card'`
+  await t.store.inArea('sales', async (tx) => {
+    await store.beginUsage(tx, { timeZone: 'America/New_York', at: new Date('2020-01-01') })
+    await store.setUsageRules(tx, { byPerson: true, centres: { all: ['4711'], groups: [], otherwise: '4711' }, timeZone: 'America/New_York' })
+    await store.forgetUsagePerson(tx, GONE, at)
+  })
+  await owner`insert into usage_lines (area_id, payer_kind, payer, package, workflow, release_id, agent, connection, model, cost_centre) values ('sales', 'person', ${PERSON}, 'refunds', 'refund', ${releaseId}, 'refund-agent', 'models', 'large', '4711')`
+  await owner`insert into model_levels (area_id, role, level, began, part, steps, calls, usd, normal_usd) values ('sales', 'main', 'easy', '2026-12-04T00:00:00Z', 0, 1, 2, 0.1, 1)`
+  await owner`insert into usage_days (area_id, day, line, part, calls, usd, runs) select 'sales', '2026-12-04', id, 0, 1, 3, 1 from usage_lines where area_id = 'sales' and payer = ${PERSON}`
+  await owner`insert into usage_runs (area_id, run_id, last_day, seen) values ('sales', ${runId}, '2026-12-04', '{2026-12}') on conflict do nothing`
   await t.store.asAdministrator((tx) => store.setRunNews(tx, ['sales'], { series: 'series', at }))
   await owner`insert into run_news_unnumbered (area_id, run_id, number, type, at, digest, result) values ('sales', ${runId}, 1, 'run.started', ${at}, 'a', null), ('sales', ${runId}, 2, 'run.finished', ${at}, 'b', 'done')`
   await t.store.inArea('sales', (tx) => store.numberNews(tx, 1))
@@ -1515,7 +1848,7 @@ beforeAll(async () => {
     await owner`update runs set state = 'canceled', ended_at = ${at} where id = ${over}`
     await inTests(id, over, state)
   }
-  ids = { releaseId, otherReleaseId, runId, goneId, caseId, attemptId: 'attempt', troubleId, itemId }
+  ids = { releaseId, otherReleaseId, runId, goneId, caseId, attemptId: 'attempt', troubleId, ...ofBase }
 })
 afterAll(async () => {
   await owner?.close()
@@ -1554,7 +1887,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null, settings_number = 0 where id = 'finance'`
-      for (const table of ['model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'budget_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['alert_times', 'alert_secrets', 'alert_rounds', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -1641,25 +1974,31 @@ describe('no function reaches a row of another area', () => {
       expect([await store.hasCountedBudgetDays(tx), await store.listBudgetLines(tx), await store.listWaitingRuns(tx, [ids.runId]), await store.budgetWaitOf(tx, ids.runId)]).toEqual([true, [{ budget: 'each', subject: PERSON, waiting: 1, since: at }], [{ ...BUDGET_RUN, runId: ids.runId }], { budget: 'each', said: {}, askedAt: at, begunAt: null }])
       expect([await store.readBudgets(tx, [BUDGET_ASKED], at), await store.readBudgetSubjects(tx, { ...BUDGET_ASKED, what: 'runs' }, { limit: 10 })]).toEqual([[{ id: 'each', subject: PERSON, used: '0', guessed: '0', held: '2', more: '3', hasLine: true }], [{ subject: PERSON, used: '1', of: 1 }]])
       expect([await store.judgingMoneySpent(tx, JUDGED, JUDGING.today), await store.listJudgingCosts(tx, { from: '2026-12-01', to: '2026-12-31' }), await store.listMarks(tx, [ids.runId])]).toMatchObject(['3', [{ usd: '3' }], [{ personId: PERSON, isGood: true }]])
+      expect(await store.listOwnMarks(tx, PERSON, [ids.runId])).toEqual(new Map([[ids.runId, 'good']]))
       expect([await store.listQualityDays(tx, { from: '2026-12-01', to: '2026-12-31' }), await store.listJudgesOfDays(tx, JUDGED, { from: '2026-12-01', to: '2026-12-31' }), await store.listJudgedRuns(tx, { runId: ids.runId })]).toMatchObject([[{ judged: 1, waits: 1 }], [{ sum: 5 }], [{ state: 'waits', scores: [{ result: 5 }] }]])
       expect([await store.putScore(tx, { ...JUDGED, runId: ids.runId }, SCORE, JUDGING), await store.takeRunToJudge(tx, JUDGED, JUDGING)]).toMatchObject([true, null])
       expect([await store.hasBudgetExtra(tx, BUDGET_EXTRA.id), await store.listBudgetExtras(tx, [BUDGET_ASKED.window]), await store.listBudgetMarks(tx, [BUDGET_ASKED.window])]).toMatchObject([true, [BUDGET_EXTRA], [BUDGET_MARK]])
       const lists = [store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, ids.runId, null), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listApprovedPages(tx), store.listSourceAnswers(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx), store.listNewestSettings(tx), store.listSettingChanges(tx, {}), store.listSettingProposals(tx), store.takeSealedSettings(tx, { ...OLD_KEY, after: 0 })]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
-      expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx), await store.listRunEvents(tx, ids.runId)].map((list) => list.length)).toEqual([2, 1, 2])
+      expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx), await store.listRunEvents(tx, ids.runId)].map((list) => list.length)).toEqual([2, 1, 4])
       expect((await store.readingsOf(tx, [{ id: FILE.given, caseId: ids.caseId }])).size).toBe(1)
       expect(await store.listAreaEvents(tx)).toHaveLength(3)
-      expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(5)
+      expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(7)
       expect(await store.listEventCounts(tx)).toEqual([COUNT])
       expect([await store.listRepeatsOf(tx, ids.runId), await store.listSameWork(tx, ids.runId), await store.listSameWork(tx, REPEAT), await store.listBelow(tx, [REPEAT]), await store.repeatsOfRuns(tx, [ids.runId])]).toEqual([
         [REPEAT], [ids.runId, REPEAT], [REPEAT, ids.runId], [REPEAT, ids.runId], new Map([[ids.runId, REPEAT]]),
       ])
-      expect([(await store.listStarters(tx, REPEAT)).map(({ runId }) => runId), await store.startOfRun(tx, ids.runId), (await store.listRestsOfSteps(tx, ids.runId)).rests.size]).toEqual([[REPEAT, ids.runId], { triggerId: 'form', forPerson: null }, 0])
+      expect([(await store.listStarters(tx, REPEAT)).map(({ runId }) => runId), await store.startOfRun(tx, ids.runId), (await store.listRestsOfSteps(tx, ids.runId)).rests.size]).toEqual([[REPEAT, ids.runId], { triggerId: 'form', forPerson: null, content: null }, 0])
       expect((await store.listRunsByCase(tx, { caseId: ids.caseId })).map(({ runId }) => runId)).toEqual([ids.runId, REPEAT])
       expect([await store.countRuns(tx), new Set((await store.listHeldValues(tx, ids.runId)).map((one) => one.in)), (await store.listHeldEvents(tx)).length, (await store.listHeldNotes(tx)).length]).toEqual([6, new Set(['action', 'answer', 'approval', 'file', 'question', 'read', 'run', 'step', 'tag', 'wait']), 1, 1])
+      expect([await store.hasAlertWork(tx), (await store.listAlertTimesNow(tx)).map(({ id }) => id).toSorted(), await store.wasAlertOver(tx, { ...ALERT, alert: 'over-there' }, new Date('2020-01-01'))]).toEqual([true, [ALERT.id, 'near-there'], true])
+      expect([(await store.listToldAlerts(tx, { id: ALERT.id })).map(({ takenBy, messages }) => [takenBy, messages.length]), [...(await store.listLastAlerts(tx)).keys()].toSorted(), (await store.listAlertMessages(tx, [ALERT.id])).length]).toEqual([
+        [[PERSON, 1]], [ALERT.alert, 'over-there'], 1])
+      expect([await store.nextAlertSecret(tx, ALERT_SECRET.alert, ALERT_SECRET.way), (await store.getAlertSecrets(tx, ALERT_SECRET.alert, ALERT_SECRET.way, at)).length, await store.listAlertSecrets(tx, at)]).toMatchObject([2, 1, [{ ...ALERT_SECRET, changedBy: PERSON }]])
+      expect([(await store.sumCostSince(tx, { package: 'refunds', agent: 'refund-agent' }, '2026-12-04')), (await store.listWaitingApprovals(tx)).length, (await store.listLateSchedules(tx, new Date('2100-01-01'))).map(({ id }) => id)]).toEqual(['3', 1, ['daily']])
       const talk = { id: TALK.id, personId: PERSON, turns: 2 }
       expect([await store.listChatAgents(tx), await store.listConversations(tx, { personId: PERSON }), [await store.getConversation(tx, TALK.id)], [await store.holdConversation(tx, TALK.id)]]).toMatchObject([[{ agent: 'refund-agent', releaseId: ids.releaseId }], [{ ...talk, isAtWork: true }], [talk], [talk]])
-      expect([(await store.findConversationOfRun(tx, ids.runId))?.id, await store.findBegun(tx, PERSON, ['begun']), await store.findBegun(tx, 'p', ['begun'])]).toEqual([TALK.id, TALK.id, null])
+      expect([await store.findConversationOfRun(tx, ids.runId), await store.findBegun(tx, PERSON, ['begun']), await store.findBegun(tx, 'p', ['begun'])]).toEqual([{ id: TALK.id, personId: PERSON, state: 'open', channel: 'slack' }, TALK.id, null])
       expect([(await store.listTurns(tx, TALK.id, {})).map(({ number }) => number), (await store.getTurn(tx, TALK.id, { number: 1 }))?.runId, await store.listOpenRunsOfCase(tx, ids.caseId)]).toEqual([[1, 2], ids.runId, [{ runId: ids.runId, parentRunId: null }]])
       expect([(await store.listSummaries(tx, TALK.id)).length, (await store.listSummariesOfRun(tx, ids.runId)).length, (await store.newestSummary(tx, TALK.id, false))?.number, await store.countTurns(tx, TALK.id), await store.isNothingLeft(tx, TALK.id), await store.listConversationsWithOldTurns(tx, new Date('2030-01-01')), await store.listKeptObservations(tx, ['seen'])]).toEqual([1, 1, 1, { count: 2, first: 1 }, false, [TALK.id], ['seen']])
       expect([await store.getCaseTest(tx, CASE_TEST), (await store.listCaseTests(tx, {})).length, await store.countCaseTests(tx)]).toMatchObject([{ madeBy: PERSON }, 3, { draft: 1, asked: 1, agreed: 1, sent: 0 }])
@@ -1676,10 +2015,26 @@ describe('no function reaches a row of another area', () => {
       expect(await store.findReleasesOf(tx, [store.sha256('refunds 1.0.0'), store.sha256('refunds 2.0.0'), 'x'])).toHaveLength(2)
       expect(await store.countOpenWork(tx)).toEqual({ runs: 2, waiting: 0, onTheirWay: 1, unknown: 0 })
       const ofChannels = [store.listChannels(tx), store.listLinksOfGone(tx), store.listWhoIsWho(tx, { kinds: ['teams'], personId: GONE }), store.takeChannelTexts(tx, { ...OLD_KEY, after: { what: 'channel_message', id: '' } })]
-      expect((await Promise.all(ofChannels)).map((list) => list.length)).toEqual([1, 1, 1, 1])
+      expect((await Promise.all(ofChannels)).map((list) => list.length)).toEqual([1, 1, 1, 2])
+      expect([(await store.getCard(tx, CARD.id))?.personId, await store.countCardsSince(tx, 'sam-there', new Date(0)), await store.listInChat(tx, GONE, ['approval']), (await store.takeCard(tx, new Date('2030-01-01'), new Date('2030-01-02')))?.id]).toEqual([GONE, 1, new Set(['approval']), CARD.id])
       expect([(await store.listChannelSecrets(tx)).length, (await store.takeChannelSecrets(tx, { ...OLD_KEY, after: null })).length, (await store.getChannelSecret(tx, 'teams', 'secret'))?.keyId, (await store.getAsked(tx, 'asked-event'))?.turn, (await store.listAskedOf(tx, THERE)).length, (await store.getChannelMessage(tx, 'answer'))?.isOver]).toEqual([1, 1, 'k1', '1', 1, false])
       expect([(await store.getChannelOffer(tx, { tokenHash: 'offer of sales' }, at))?.id, (await store.getChannelTalk(tx, THERE))?.conversation, (await store.findHeldEvent(tx, THERE))?.id]).toEqual(['offer', 'talk', 'held-event'])
       expect(await store.hasGoneOnFrom(tx, 'try-of-sales', 'try-before-of-sales')).toBe(true)
+      expect([(await store.getLegalHold(tx, { kind: 'memory', target: 'memory-of-sales' }))?.id, await store.listHeldMemory(tx, 'memory-of-sales')]).toEqual(['hold-of-sales', [1]])
+      expect((await store.listOpenMemoryDeletions(tx)).map(({ id }) => id)).toEqual(['deletion-of-sales'])
+      expect((await store.listMemoriesAbout(tx, [{ field: 'customer', subject: 'c-1', anyCase: true }])).length).toBe(1)
+      const ofSales = { ...EVERY_AGENT, memories: ['memory-of-sales'] }
+      expect([(await store.getMemoryProposal(tx, PROPOSAL.id))?.text, (await store.listMemoryProposals(tx, ofSales, { now: at, limit: 10 })).length, await store.countMemoryProposals(tx, ofSales, at), await store.listProposingAgents(tx, at), [...(await store.memoryProposalsOf(tx, ids.runId, ['propose/1'])).values()], (await store.readMemoryProposals(tx, 'memory-of-sales', at)).waiting.length])
+        .toEqual([PROPOSAL.text, 1, 1, [{ package: 'refunds', agent: 'reader' }], [PROPOSAL.id], 1])
+      const read = { ...EVERY_AGENT, model: 'm', most: 10, now: at }
+      expect([(await store.vectorsOfMemory(tx, READ.memory, 'm')).length, (await store.countMemoryRead(tx, 'm', EVERY_AGENT, at)).read, (await store.readMemoryVectors(tx, { ...read, after: null })).length]).toEqual([1, 1, 1])
+      expect([(await store.memoryWithWords(tx, { ...read, asked: ["'paper'"] })).map(({ number }) => number), (await store.readMemoryEntries(tx, [READ, UNREAD], at)).length]).toEqual([[1, 2], 2])
+      if (HAS_VECTOR) for (const entries of [10, 100_000]) expect((await store.nearestMemory(tx, { ...read, vector: VECTOR, entries })).map(({ number }) => number)).toEqual([1])
+      expect((await store.takeMemoryWithoutVector(tx, 'm', { most: 10, now: at, until: new Date('2030-01-01') })).map(({ number }) => number)).toEqual([2])
+      expect(await store.takeMemoryWithoutVector(tx, 'm', { most: 10, now: at, until: at })).toEqual([])
+      await store.letGoMemory(tx, [WITHOUT_VECTOR])
+      expect((await store.takeMemoryWithoutVector(tx, 'm', { most: 10, now: at, until: at })).length).toBe(1)
+      expect((await store.takeMemoryWithoutWords(tx, 10)).filter(({ memory }) => memory === READ.memory).map(({ number }) => number)).toEqual([3])
       const outside = [store.listOutside(tx, 'question', 'question'), store.listOutsideDue(tx, at), store.listOutsideMails(tx, ['jonas']), store.listOutsideDomains(tx), store.takeOutsideLinks(tx, { ...OLD_KEY, after: '' })]
       expect((await Promise.all(outside)).map((list) => list.length)).toEqual([1, 1, 1, 1, 1])
       expect([await store.packageBehind(tx, ids.runId), await store.isOfArea(tx, 'SAM@example.com', []), await store.isOfArea(tx, 'lee@example.com', []), await store.isOfArea(tx, 'lee@example.com', [GONE])]).toEqual(['refunds', true, false, true])
@@ -1694,8 +2049,8 @@ describe('no function reaches a row of another area', () => {
       expect(await store.takeWebhookCalls(tx, { now: at, until: new Date('2030-01-02'), atOnce: 10, limit: 10 })).toEqual([])
       await sqlOf(tx)`update recoveries set opened_at = ${at}, opened_by = 'p', look_until = ${at}`
       expect((await store.takeWebhookCalls(tx, { now: at, until: new Date('2030-01-02'), atOnce: 10, limit: 10 })).map(({ id, address }) => [id, address])).toEqual([[WAITING_CALL.id, HOOK.address]])
-            expect(await store.listNamedObjects(tx, { after: '', limit: 10 })).toHaveLength(4 + 3 + 2)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 4 }, { keyId: 'k1', use: 'file', count: 6 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'secret', count: 4 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+            expect(await store.listNamedObjects(tx, { after: '', limit: 20 })).toHaveLength(6 + 3 + 2 + 2)
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'file', count: 10 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'secret', count: 6 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })
@@ -1713,8 +2068,13 @@ describe('no function reaches a row of another area', () => {
       expect((await store.getApproval(tx, 'used'))?.state).toBe('used')
       const [file] = await store.listQuestionFiles(tx, 'question')
       expect(await store.getQuestionFile(tx, file!.id)).toMatchObject({ ...file, runId: ids.runId, caseId: ids.caseId })
-      expect([(await store.getFile(tx, FILE.coming))?.state, (await store.getFiles(tx, [FILE.waiting, FILE.ready, FILE.gone])).size, await store.listGoneFiles(tx), (await store.takeFileKeys(tx, { ...OLD_KEY, after: '' })).length]).toEqual(['coming', 2, [FILE.gone, FILE.scan], 6])
-      expect([await store.listFilesOfRuns(tx, [ids.runId]), await store.listFilesBehind(tx, ids.runId), await store.listGivenFilesOfCase(tx, ids.caseId)].map((list) => list.map(({ id }) => id))).toEqual([[FILE.given], [FILE.given], [FILE.given]])
+      expect([(await store.getFile(tx, FILE.coming))?.state, (await store.getFiles(tx, [FILE.waiting, FILE.ready, FILE.gone])).size, await store.listGoneFiles(tx), (await store.takeFileKeys(tx, { ...OLD_KEY, after: '' })).length]).toEqual(['coming', 2, [FILE.gone, FILE.scan], 10])
+      expect([await store.listFilesOfRuns(tx, [ids.runId]), await store.listFilesBehind(tx, ids.runId), await store.listGivenFilesOfCase(tx, ids.caseId)].map((list) => list.map(({ id }) => id))).toEqual([[FILE.given, FILE.older, FILE.made, FILE.letter, FILE.nextLetter], [FILE.given, FILE.older, FILE.made, FILE.letter, FILE.nextLetter], [FILE.given, FILE.made, FILE.nextLetter]])
+      expect([(await store.listMadeFiles(tx, [ids.runId])).map(({ id }) => id), await store.replacedBy(tx, { id: FILE.made, runId: ids.runId }), await store.countMadeFiles(tx, { runId: ids.runId, step: 'read' })]).toEqual([[FILE.made, FILE.nextLetter], FILE.older, 1])
+      const letter = { caseId: ids.caseId, name: 'letter.docx' }
+      expect([(await store.lastWritten(tx, letter))?.id, (await store.listWritten(tx, letter)).map(({ id, version, newer, template }) => [id, version, newer, template])]).toEqual([FILE.nextLetter, [[FILE.letter, 1, FILE.nextLetter, 'claim.docx'], [FILE.nextLetter, 2, null, 'claim.docx']]])
+      expect([await store.receiptOfProgram(tx, { runId: ids.runId, requestKey: 'program' }), await store.placesOfMadeFile(tx, { id: FILE.made, caseId: ids.caseId })]).toEqual(['kept-1', [{ runId: ids.runId, number: expect.any(Number) }]])
+      expect(await store.listEventsOfFamily(tx, ids.runId, ['code.kept'])).toMatchObject({ events: [{ type: 'code.kept', runId: ids.runId, caseId: ids.caseId }], firstRunIds: [ids.runId] })
       expect((await store.listReadPages(tx, FILE.given)).map(({ page, state, content, version }) => [page, state, content, version])).toEqual([[1, 'reading', null, 1], [2, 'read', new Uint8Array([3]), 1]])
       expect(await store.listAskedWithFile(tx, { id: FILE.given, runId: ids.runId }, at)).toContainEqual({ role: 'operator', standIn: null, isStandInAsked: false })
       expect((await store.getPersonAccess(tx, 'service-desk', PERSON))?.sealed).toEqual(SEALED)
@@ -1722,6 +2082,8 @@ describe('no function reaches a row of another area', () => {
       expect((await store.getAreaAccess(tx, ACCESS.connection))?.sealed).toEqual(SEALED)
       expect(await store.listConnectionLooks(tx)).toEqual([LOOK])
       expect(await store.listConnectionUses(tx)).toEqual(new Map([[LOOK.connection, at]]))
+      expect(await store.listConnectionTests(tx)).toEqual([{ connection: TESTED.connection, of: 'theirs', test: TESTED.test, by: null, at, goodAt: null, refusedSince: at }])
+      expect(await store.countConnectionWaits(tx)).toEqual(new Map([[WANTED.connection, 1]]))
       expect(await store.countPersonAccess(tx)).toEqual(new Map([['service-desk', 2]]))
       expect([await store.listAskedRounds(tx, { ...ASKS, runId: ids.runId }), await store.getAskedWork(tx, 'asked-read')]).toEqual([[{ round: 1, asks: ROUND }], { ...ASKS, runId: ids.runId }])
       expect(await store.listAccessQuestionsOfGone(tx)).toEqual([])
@@ -1742,6 +2104,9 @@ describe('no function reaches a row of another area', () => {
       expect([await store.takeCallBack(tx, { id: 'given-call', ticket: 'ticket' }), await store.awaitSignal(tx, 'given-call'), await store.inviteRun(tx, 'wanted-call', at)]).toEqual([true, true, true])
       expect(await store.takeUnanswered(tx, new Date('2030-01-01'), at)).toMatchObject([{ name: 'computeTax', runs: 1 }])
       expect(await store.withdrawCall(tx, 'open-call', { at, error: NOBODY, alsoBegun: true })).toBe(true)
+      expect(await store.isMadeForTalkOf(tx, { runId: ids.runId, personId: PERSON })).toBe(false)
+      await store.answerTurn(tx, { runId: ids.runId, answered: new Uint8Array([2]), tokens: 1, at })
+      expect([await store.isMadeForTalkOf(tx, { runId: ids.runId, personId: PERSON }), await store.isMadeForTalkOf(tx, { runId: ids.runId, personId: GONE })]).toEqual([true, false])
     })
   })
 
@@ -1824,8 +2189,8 @@ describe('no query is made from a text', () => {
   })
 
   test('every function takes the transaction of its area first', () => {
-    // `own-connections.ts` asks for no row: it runs before there is an area. `ear.ts` and `bell.ts` only listen, and `vector-indexes.ts` belongs to the migration. `knowledge-rows.ts` has parts of queries and no whole one
-    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'own-connections.ts', 'vector-indexes.ts', 'ear.ts', 'bell.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'values.ts', 'saveable.ts', 'knowledge-rows.ts'].includes(name))) {
+    // `own-connections.ts` asks for no row: it runs before there is an area. `ear.ts` and `bell.ts` only listen, and `vector-indexes.ts` belongs to the migration. `knowledge-rows.ts` and `vectors.ts` have parts of queries and no whole one
+    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'own-connections.ts', 'vector-indexes.ts', 'ear.ts', 'bell.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'values.ts', 'saveable.ts', 'knowledge-rows.ts', 'vectors.ts'].includes(name))) {
       const text = readFileSync(join(FOLDER, file), 'utf8')
       const heads = [...text.matchAll(/^export (?:async )?function (\w+)(?:<[^(]*>)?\(\s*([^),]*)/gm)]
       expect([file, heads.length > 0]).toEqual([file, true])
@@ -1878,6 +2243,8 @@ const READS_MANY: Record<string, string> = {
   sumRunUses: 'as numbersOfRuns, when somebody opens the numbers by tool and by model',
   listRunChoices: 'as numbersOfRuns: what there is to choose from in the filter',
   takeSample: 'draws a lot for every run of a day, once a day for each agent that is judged. 100,000 runs take about a second',
+  countQueuedRuns: 'asks the open runs which of them wait, for an alert that asks for it',
+  listSlowRuns: 'as countQueuedRuns: how long the open runs work',
   countRunsOfAgents: 'the form that says which work is judged: counts the runs of a week, for what it is going to cost',
 }
 

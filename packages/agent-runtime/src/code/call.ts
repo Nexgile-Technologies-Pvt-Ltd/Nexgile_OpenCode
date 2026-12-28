@@ -8,6 +8,7 @@ import { untilContinued } from '../stops/index.ts'
 import { sha256 } from '../store/index.ts'
 import { checkIn, checkOut, hidden, type KnownFiles, type NoteOfContent } from './content.ts'
 import type { CodeDesk } from './desk.ts'
+import { FolderFileLost } from './lost.ts'
 
 export interface CodeCall {
   ctx: DurableContext
@@ -30,12 +31,28 @@ export interface CodeCall {
    * in the record. It is asked anew each time that the program begins, because no true value is ever kept.
    */
   known?: () => Promise<KnownFiles>
+  /** Of an agent, whose files can be large: in place of `files`. They are fetched each time that the program begins, and stand in no saved step. */
+  folder?: { list: readonly CodeFile[]; open(): Promise<readonly BoxFile[]> }
+  /** Puts away what the program gave before its answer is saved. The answer then has this in `kept`, and its files without their bytes. */
+  keep?(ran: RanCode): Promise<Json>
   /** The hosts that the program may reach. Without them it has no network. */
   sites?: readonly string[]
   /** Less than what the server allows. What is not named has the limit of the server, and more is refused. */
   limits?: Partial<BoxLimits>
+  /** An agent goes on with less: where `limits` has more than the server allows, that of the server holds. */
+  takesLess?: boolean
   /** When the time of the run is over. */
   until?: Date | null
+}
+
+/** What a program gave that began, as the content checks let it go on. */
+export interface RanCode {
+  /** Null: it was broken off. */
+  exit: number | null
+  output: string
+  errors: string
+  files: readonly BoxFile[]
+  times: BoxTimes
 }
 
 /** A file that the program has written, as it can be kept. */
@@ -47,8 +64,8 @@ export interface FileOut extends CodeFile {
 /** What a program printed and wrote was checked as everything that comes from outside. */
 export type CodeAnswer =
   /** It came to its end by itself, with an error of its own when `exit` is not 0. */
-  | { kind: 'ended'; exit: number; output: string; errors: string; files: FileOut[]; times: BoxTimes }
-  | { kind: 'broke_off'; limit: BoxLimit; most: number; output: string; errors: string; times: BoxTimes }
+  | { kind: 'ended'; exit: number; output: string; errors: string; files: FileOut[]; times: BoxTimes; kept?: Json }
+  | { kind: 'broke_off'; limit: BoxLimit; most: number; output: string; errors: string; times: BoxTimes; kept?: Json }
   /** The box died three times in a row. */
   | { kind: 'lost'; message: string }
   | { kind: 'refused'; code: CodeRefusal; message: string }
@@ -56,7 +73,8 @@ export type CodeAnswer =
 export const inBytes = ({ name, content }: Pick<FileOut, 'name' | 'content'>): BoxFile => ({ name, bytes: new Uint8Array(Buffer.from(content, 'base64')) })
 
 const MB = 1024 * 1024
-const LIMIT_WORDS: Record<BoxLimit, (most: number) => string> = {
+/** "The program was broken off: " and one of these. */
+export const LIMIT_WORDS: Record<BoxLimit, (most: number) => string> = {
   time: (seconds) => `it took longer than ${seconds} ${seconds === 1 ? 'second' : 'seconds'}`,
   memory: (bytes) => `it needed more than ${Math.floor(bytes / MB)} MB of memory`,
   processes: (most) => `it began more than ${most} processes at once`,
@@ -94,8 +112,9 @@ type Saved = Ran | { is: 'stopped'; stopId: string } | { is: 'later'; why: 'away
 
 /** Runs the program and gives what became of it. It rejects only when the run is canceled, or when its own record cannot be written. */
 export async function runCode(desk: CodeDesk, call: CodeCall): Promise<CodeAnswer> {
-  const { ctx, key, step, language, writtenBy, program, files = [], sites = [], until = null } = call
-  await write(desk, call, 'asked', { type: 'code.asked', v: 1, step, requestKey: key, language, writtenBy, program, files: files.map(({ name, bytes }) => ({ name, bytes: bytes.byteLength, digest: sha256(bytes) })), sites: [...sites] })
+  const { ctx, key, step, language, writtenBy, program, files = [], folder, sites = [], until = null } = call
+  const list = folder?.list ?? files.map(({ name, bytes }) => ({ name, bytes: bytes.byteLength, digest: sha256(bytes) }))
+  await write(desk, call, 'asked', { type: 'code.asked', v: 1, step, requestKey: key, language, writtenBy, program, files: list.map(({ name, bytes, digest }) => ({ name, bytes, digest })), sites: [...sites] })
   const { answer, way, limits, notes } = await untilOver(desk, call, until)
   for (const note of notes) await write(desk, call, note.place === 'to_system' ? 'content-in' : 'content-out', { type: 'content.checked', v: 1, step: null, requestKey: key, ...note })
   const ran = answer.kind === 'ended' || answer.kind === 'broke_off' ? answer : null
@@ -143,24 +162,44 @@ async function untilOver(desk: CodeDesk, call: CodeCall, until: Date | null): Pr
   }
 }
 
+/** What a program needs to begin, without its place in a run. */
+type Call = Omit<CodeCall, 'ctx' | 'actor' | 'step' | 'until'>
+
+/**
+ * A person lets a program of a run run once more, to see whether the same comes out. The rules, the limits and the checks of the content hold as
+ * they do in a run; nothing of it goes into the run or its record, and nobody waits for a place in the line.
+ */
+export async function runAside(desk: CodeDesk, call: Call, signal: AbortSignal): Promise<CodeAnswer | { kind: 'not_now'; why: 'stopped' | 'busy' | 'away' }> {
+  const saved = await once(desk, call, false, signal, true)
+  return saved.is === 'over' ? saved.answer : { kind: 'not_now', why: saved.is === 'stopped' ? 'stopped' : saved.why }
+}
+
 /** The program changes nothing outside of its box, so whatever went wrong on our side, it may begin again: for about eight minutes. */
 const optionsOf = ({ limits }: CodeCall): StepOptions => ({ timeoutMs: (limits?.seconds ?? 3600) * 1000 + AROUND_MS, attempts: 10, backoffMs: 1_000, retryOn: 'any_error' })
 
-async function once(desk: CodeDesk, call: CodeCall, isAgain: boolean, signal: AbortSignal): Promise<Saved> {
+async function once(desk: CodeDesk, call: Call, isAgain: boolean, signal: AbortSignal, isAside = false): Promise<Saved> {
   const { scope, workflowId, agentId, calledBy, key, language, program, files = [], sites = [], writtenBy } = call
   const { boxes, stops, content } = desk.options
   const off = await desk.whyOff(scope.areaId)
   if (off || !boxes) return refused(off!.code, off!.message)
   const agents = [agentId, calledBy].flatMap((id) => (typeof id === 'string' ? [{ agentId: id }] : []))
   for (const about of agents.length === 0 ? [{}] : agents) {
-    const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, ...about }, { scope, step: key, again: isAgain })
+    const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, ...about }, isAside ? undefined : { scope, step: key, again: isAgain })
     if (stop) return { is: 'stopped', stopId: stop.stopId }
   }
   const service = await desk.service()
   if (!service) return { is: 'later', why: 'away', message: 'The service of the sealed boxes does not answer.' }
   const limits: BoxLimits = { ...service.limits, ...call.limits }
+  if (call.takesLess) for (const name of Object.keys(limits) as Array<keyof BoxLimits>) limits[name] = Math.min(limits[name], service.limits[name])
   const known = await call.known?.()
-  let box: BoxCall = { language, program, files: known?.files ?? files, sites, limits, writtenBy }
+  let opened: readonly BoxFile[] | undefined
+  try {
+    opened = await call.folder?.open()
+  } catch (error) {
+    if (error instanceof FolderFileLost) return refused('bad_call', error.message)
+    throw error
+  }
+  let box: BoxCall = { language, program: known?.program ?? program, files: opened ?? known?.files ?? files, sites, limits, writtenBy }
   const notes: NoteOfContent[] = []
   if (sites.length > 0) {
     // what the program can send out is looked at as the input of an action is
@@ -178,8 +217,10 @@ async function once(desk: CodeDesk, call: CodeCall, isAgain: boolean, signal: Ab
   if (seen.note) notes.push(seen.note)
   if (!seen.shown) return refused('content', 'What the program has printed or written holds something that the rules of the area do not let in.', notes)
   const { output, errors, files: written } = known ? hidden(known, seen.shown) : seen.shown
-  if (end.kind === 'broke_off') return { ...ran, answer: { kind: 'broke_off', limit: end.limit, most: limits[LIMIT_OF[end.limit]], output, errors, times: end.times }, notes }
-  const kept = written.map(({ name, bytes }) => ({ name, bytes: bytes.byteLength, digest: sha256(bytes), content: Buffer.from(bytes).toString('base64') }))
   // a program that a signal has ended has no number of its own: a shell says it so
-  return { ...ran, answer: { kind: 'ended', exit: end.code ?? 128 + (end.signal ?? 0), output, errors, files: kept, times: end.times }, notes }
+  const exit = end.kind === 'ended' ? (end.code ?? 128 + (end.signal ?? 0)) : null
+  const kept = call.keep && { kept: await call.keep({ exit, output, errors, files: written, times: end.times }) }
+  if (end.kind === 'broke_off') return { ...ran, answer: { kind: 'broke_off', limit: end.limit, most: limits[LIMIT_OF[end.limit]], output, errors, times: end.times, ...kept }, notes }
+  const out = written.map(({ name, bytes }) => ({ name, bytes: bytes.byteLength, digest: sha256(bytes), content: kept ? '' : Buffer.from(bytes).toString('base64') }))
+  return { ...ran, answer: { kind: 'ended', exit: exit!, output, errors, files: out, times: end.times, ...kept }, notes }
 }

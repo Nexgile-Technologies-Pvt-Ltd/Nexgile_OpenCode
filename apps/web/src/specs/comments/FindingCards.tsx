@@ -240,7 +240,7 @@ function FindingCard({ finding, name, isGone, hintId, choice, active, placeAt, p
         <span className="min-w-0 wrap-anywhere">
           <button
             type="button"
-            className="rounded-sm text-start underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-8"
+            className="rounded-sm text-start underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11"
             aria-label={t('specs.comments.kinds.of', { action: place ? placeName(place, t) : where, name })}
             onClick={() => onOpen(finding.id)}
             data-finding-open=""

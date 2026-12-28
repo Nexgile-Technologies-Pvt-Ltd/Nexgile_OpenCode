@@ -25,6 +25,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'other-agents': () => import('./other-agents.integration.ts'),
   'own-documents': () => import('./own-documents.integration.ts'),
   'person-access': () => import('./person-access.integration.ts'),
+  pinned: () => import('./pinned.integration.ts'),
   'rows-read': () => import('./rows-read.integration.ts'),
   shared: () => import('./shared.integration.ts'),
   'sign-ins': () => import('./sign-ins.integration.ts'),
@@ -38,8 +39,8 @@ const FILES: Record<string, () => Promise<unknown>> = {
   version: () => import('./version.integration.ts'),
   workers: () => import('./workers.integration.ts'),
 }
-/** Those that have no run of an agent, and one that only measures. */
-const NOT_HERE = ['any-order', 'any-order-workers', 'in-a-conversation', 'speed']
+/** Those that have no run of an agent, one whose runs are all talks, one that only measures, and one whose runs wait for a repair, which no conversation does. */
+const NOT_HERE = ['any-order', 'any-order-workers', 'asked', 'in-a-conversation', 'repairs', 'speed']
 
 test('every test of the gateway is here', () => {
   const files = readdirSync(import.meta.dir).flatMap((name) => /^(.+)\.integration\.ts$/.exec(name)?.[1] ?? [])

@@ -11,6 +11,7 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 1. Stop | A [stop](stops.md) covers the run, the workflow, the agent, the release, the tool, the connection or the area. When a key is revoked, the open runs of its releases have such a stop | `stopped` |
 | 2. Who | The release is not here any more, the agent is not in it, or the person for whom it happens has no role in the area any more | `not_valid` |
 | 3. Tool | The file of the agent does not name the tool, or the agent only reads. A workflow may use the actions of its own steps | `not_named` |
+| 3. Person | The connection is used with the [account of a person](person-access.md), and nobody is named. The same holds for a limit for each person | `no_person` |
 | 3. Access | The area does not let the agent or the workflow use the [connection](identities.md) of the tool | `no_access` |
 | 4. State | The action, its object, the read of its check or a rule that the agent decides with is not approved, is outdated, or does not hold today (in the time zone of the area). A last day of the run's own release does not count when the active one has [the same with a later day](map-watch.md#a-run-that-is-open-longer-than-an-entry-holds) | `not_approved`, `outdated` |
 | 5. Input | It does not fit the schema, has a field too many, or a [check of the content](content-checks.md) refuses it. A read is also refused when a text in its input holds the character 0 or half of a character: the Runtime keeps what it asked beside [what it saw](observations.md), and its database takes no such text. The system is not asked | `bad_input`, `content` |
@@ -44,11 +45,11 @@ When it could not be made because the object store, the database or a key servic
 | `refused` | Nothing happened | An agent can try something else |
 | `waiting` | A person has to say yes | Ask again with the `approvalId` after the signal |
 | `needs_access` | The person for whom it happens has to [connect their account](person-access.md) first, or an operator has to say after [a restore](restore.md) whether it was done already. With `isAsked`, the system has asked [something back](mcp.md#a-server-that-asks-back) and has done nothing yet. They are asked with the question `questionId`. Nothing happened, and nothing counts against a limit | Ask again with the same request after the signal of the question |
-| `needs_worker` | The system is an [action worker](workers.md), and none is there that can take the call now. Nothing left, and nothing counts against a limit | Ask again with the same request after the signal `workerSignal(waitId)` |
+| `needs_worker` | The system is an [action worker](workers.md), and none is there that can take the call now. With `broken`, the system refuses the sign-in of this connection, and the run [waits until it is repaired](connections.md#runs-wait-until-it-is-repaired). Nothing left, and nothing counts against a limit. Or the call had left before, and nobody can look now what became of it | Ask again with the same request after the signal `workerSignal(waitId)` |
 | `failed` | Proven: nothing happened. Also when the system takes [no more calls for now](#when-a-system-takes-no-more-calls) | It can be asked again |
 | `unknown` | Nobody can say whether it happened | A person looks. It is never sent again by itself |
 
-A yes of the business system is not enough: when the look does not show it, the result is `unknown` with the problem `not_shown`. When the look itself fails, it is `unknown` as well, never `failed`.
+A yes of the business system is not enough: when the look does not show it, the result is `unknown` with the problem `not_shown`. When the look itself fails, it is `unknown` as well, never `failed`. Two looks are no answer yet: one that the system turned away because it takes no more calls for now, and one of a [ready connection](ready-connections.md) that says that nobody can tell yet. After the first one the run waits and looks again. After the second one the `check` of the package can prove that it has happened, and never that it has not.
 
 A request that is sent again after a restart, with the same `requestKey`, gets what became of it, also when a stop or another policy came since. It is never told that something was refused which was done.
 
@@ -69,6 +70,8 @@ What happens with a call that got no answer depends on the business system:
 | No answer | Sent again with the same key: 3 times at most, within 12 hours. One that never reached the system says nothing about those before it, and the next one goes all the same | Never sent again |
 | Then | The look decides | The look decides: at once, then after 1, 2, 4, 8 … seconds, and a last time when late answers are over (`check.late`, 5 minutes when the action says nothing) |
 | Still not clear | `unknown` | `unknown` |
+
+An action of a ready connection can take several requests. It is still one attempt: what the connection has to know for the next try, such as the number of a draft, lies beside the attempt (`writeDown` of the ledger, [a function](ready-connections.md#a-function-in-code)), so a restart in between changes nothing.
 
 A function of an [action worker](workers.md#use-it-in-a-package) always gets the key. An attempt is one call of it, so asking again gives what became of that call, and the function does not run a second time. When no worker had begun with it, nothing has happened, whatever became of the first try to ask: the run waits for a worker and gets a new attempt. After [a restore](restore.md) the Runtime does not know its calls any more: then it only looks what became of the attempt.
 
@@ -101,6 +104,7 @@ When many cases run at once, a business system says "too many calls" (HTTP 429),
 - **Then the case waits.** The step does its read or its action again after 10, 20, 40 and 60 seconds, and after that every 60 seconds, for up to an hour. Each pause is up to half shorter, by chance, so that cases that were sent away together do not come back together. None of this counts as an attempt of `retry`, so a system that takes 100 calls in a minute gets 1,000 cases done in a while, and nobody has to look at them. The page of the run says what the step waits for and until when. The record says "too many calls" once for an action, however often it was sent away.
 - **The case stays in hand while it waits.** A person can cancel it, its `deadline` and the one of the step hold, it goes on after a restart, and a yes that a person gave still counts. Each attempt looks at the limits and the data anew.
 - **After an hour it is `failed`** with the code `too_many_calls`. Then `retry` and `on_failure` of the step decide.
+- **When the calls of a whole day are used up**, as Salesforce and HubSpot count them, the code is `day_used_up`. The [description of a ready connection](ready-connections.md#when-a-system-refuses) says how to know it. Nothing else is sent to this system for a while, the cases ask again after 7 to 15 minutes, and they do this for up to 26 hours. The operators have one entry for the connection, `connection.day_used_up`, however many cases wait. It goes by itself with the first call that works again.
 - **An agent** waits in the same way and as long. Without what it wanted to read it would decide with less, so the model hears of it only after the hour.
 - **The second look** at the data behind an action was not possible. So nobody hears that a record is gone. Nothing is done, and the run waits until the look is possible.
 

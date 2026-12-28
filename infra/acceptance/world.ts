@@ -94,7 +94,7 @@ await free.stop(true)
 const address = `http://127.0.0.1:${runtimePort}`
 
 const settingsFile = join(folder, RUNTIME_SETTINGS_FILE)
-const settings = Bun.YAML.parse(runtimeSettings({ runtime: runtimePort, console: runtimePort, business: business.port, businessTls: runtimePort, apps: runtimePort, boxes: runtimePort, mcp: runtimePort, model: model.port, signIn: Number(new URL(signIn.issuer).port), postgres: Number(port || 5432) }, CLIENT.id)) as any
+const settings = Bun.YAML.parse(runtimeSettings({ runtime: runtimePort, console: runtimePort, business: business.port, businessTls: runtimePort, apps: runtimePort, boxes: runtimePort, mcp: runtimePort, warehouses: runtimePort, model: model.port, signIn: Number(new URL(signIn.issuer).port), postgres: Number(port || 5432) }, CLIENT.id)) as any
 const { finance } = settings.areas
 settings.signIn.issuer = signIn.issuer
 finance.connections.stockly.settings.database = warehouse.name
@@ -102,6 +102,8 @@ finance.connections.stockly.settings.database = warehouse.name
 finance.forTests = false
 // two people lead the finance team, so that both can decide at the same moment
 finance.roles['finance-lead'] = { people: ['owner@acme.test', 'editor@acme.test'] }
+// Mia writes packages here, beside her work
+finance.roles.builder = { people: ['editor@acme.test', 'member@acme.test'] }
 
 /** Where the tests of a draft get their databases. */
 const TESTS_DATABASE = 'AGENTS_TEST_DATABASE_URL', TESTS_DATABASE_OWNER = 'AGENTS_TEST_DATABASE_OWNER_URL'

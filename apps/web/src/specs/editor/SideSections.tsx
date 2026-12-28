@@ -56,9 +56,9 @@ export function SideSections({ ctx }: { ctx: SpecDocumentContext }) {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
   const [asked, setAsked] = useState<Asked | null>(null)
   const fold = (id: string, isOpen: boolean) => setUnfolded((was) => new Set(isOpen ? [...was, id] : [...was].filter((one) => one !== id)))
-  const go = useCallback((id: string, by: RevealedBy) => {
+  const go = useCallback((id: string, by: RevealedBy, isQuiet = by === 'mark') => {
     setUnfolded((was) => new Set([...was, id]))
-    setAsked((was) => ({ id, count: (was?.count ?? 0) + 1, isQuiet: by === 'mark' }))
+    setAsked((was) => ({ id, count: (was?.count ?? 0) + 1, isQuiet }))
     reveal?.(placeOfPanel(id).tab, by)
   }, [reveal])
 
@@ -70,7 +70,7 @@ export function SideSections({ ctx }: { ctx: SpecDocumentContext }) {
     seen.current = request.seq
     // with room it stands beside its line, and the open tab stays
     if (request.isAtLine && hasMargin && lineOf(ctx, commentStoreFor(platform, ctx.orgId, ctx.documentId)) !== null) return
-    go(request.id, request.isByLink ? 'link' : request.isQuiet ? 'mark' : 'person')
+    go(request.id, request.isByLink ? 'link' : request.isQuiet || request.isBeside ? 'mark' : 'person', request.isQuiet)
   }, [request, go, hasMargin, ctx])
   const search = useShellSearch()
   const searched = useRef<string | null>(null)
@@ -137,8 +137,8 @@ export function SideSections({ ctx }: { ctx: SpecDocumentContext }) {
 function Section({ panel, ctx, isOpen, onFold, elementRef }: { panel: SpecSidePanel; ctx: SpecDocumentContext; isOpen: boolean; onFold: ((isOpen: boolean) => void) | null; elementRef(element: HTMLElement | null): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const title = t(panel.titleKey)
-  const { hasOwnHeading } = placeOfPanel(panel.id)
+  const { hasOwnHeading, titleKey = panel.titleKey } = placeOfPanel(panel.id)
+  const title = t(titleKey)
   // folded again it stays as it is, with what was typed in it
   const wasOpen = useRef(false)
   wasOpen.current ||= isOpen

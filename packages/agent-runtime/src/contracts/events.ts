@@ -3,7 +3,7 @@ import type { ApprovalDecision } from './approvals.ts'
 import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
-import type { ModelName, ModelUsage } from './model.ts'
+import type { ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
 import type { ExchangeMark, ReadUse } from './tools.ts'
 
@@ -19,6 +19,8 @@ export type RunEvent =
   | FileGiven
   | FileCame
   | FileSent
+  | FileMade
+  | FileWritten
   | FileRead
   | FileReadWhole
   | FileRows
@@ -29,14 +31,19 @@ export type RunEvent =
   | StepRetried
   | RunRepeated
   | StepsTaken
+  | AnswersPinned
   | HelperAsked
   | RuleDecided
+  | AnswerScored
   | MemoryUsed
+  | MemoryProposed
   | KeptFound
   | SourcesCompared
   | CodeAsked
   | CodeEnded
+  | CodeKept
   | ModelCalled
+  | ModelLevelSaid
   | ActionAsked
   | ActionDone
   | ActionRefused
@@ -54,6 +61,7 @@ export type RunEvent =
   | OutsideAnswered
   | OutsideEnded
   | ContentChecked
+  | DatabaseAsked
   | OtherAgentTold
   | OtherAgentAnswered
   | ConversationHeard
@@ -144,6 +152,50 @@ interface FileSent {
   mediaType: string
   size: number
   digest: string
+}
+
+/** A file that a program of an agent has written, such as a chart or a table, belongs to the case from now on (SBX-3), one event for each. */
+interface FileMade {
+  type: 'file.made'
+  v: 1
+  step: string
+  /** That of the program: its `code.asked` has the text. */
+  requestKey: string
+  file: string
+  name: string
+  /** By a look into the file: `image/png`. */
+  mediaType: string
+  size: number
+  /** SHA-256 of the file. */
+  digest: string
+  /** The program that found no virus in it. Null: the area names none. */
+  lookedBy: string | null
+  /** The file of this step that had the same name, and in whose place this one is now. */
+  replaces: string | null
+}
+
+/** The Runtime wrote a file from data (FIL-4), for a step of a workflow or for an agent. It belongs to the case. */
+interface FileWritten {
+  type: 'file.written'
+  v: 1
+  step: string
+  file: string
+  /** With the signs of what the area hides, as everywhere in the record. */
+  name: string
+  mediaType: string
+  size: number
+  /** SHA-256 of the file. */
+  digest: string
+  /** The program that found no virus in it. Null: the area names none. */
+  lookedBy: string | null
+  /** A file with the name of an earlier one in this case is its next version. Counted from 1. */
+  version: number
+  /** False: the version is one of before, because this file would have been the same, byte for byte. */
+  isNew: boolean
+  /** The template of the package that was filled. Null: it was written from a text or from a list. */
+  template: string | null
+  /** Of a PDF: the file that it was made of. */
+  madeFrom: string | null
 }
 
 /** The text of the pictures in a file was recognised, so that an agent can read it (FIL-2), once for each file. The words themselves lie with the file. */
@@ -283,6 +335,19 @@ interface StepsTaken {
 }
 
 /**
+ * Somebody tries a draft with pinned answers (FLW-10): these steps of the run are not done, and these systems are not asked. What they give stands
+ * where it always does, in `step.finished` and `action.done`.
+ */
+interface AnswersPinned {
+  type: 'answers.pinned'
+  v: 1
+  /** The places of the steps, such as `check/2`, or `pay>check` in the run that the step `pay` starts. */
+  steps: string[]
+  /** The reads of the package. */
+  reads: string[]
+}
+
+/**
  * An agent hands a task over to a helper of its team. The helper then works in a step of its own, with `step.started` (kind `helper`) and
  * `step.finished`: a call that was refused has them too. Who asked is the actor of this event.
  */
@@ -312,6 +377,33 @@ interface RuleDecided {
   output: JsonObject
 }
 
+/** What one judge said about an answer, on its own scale. */
+export interface JudgeSaid {
+  judge: string
+  result: number
+  least: number
+  most: number
+  reason: string
+}
+
+/** One of several answers of an agent to the same input got its score (FLW-6). What became of the others, and which one went on, stands in the output of the step. */
+interface AnswerScored {
+  type: 'answer.scored'
+  v: 1
+  step: string
+  /** Counted from 1 through all rounds. */
+  number: number
+  round: number
+  answer: Json
+  /** As a text: `4.6`. */
+  score: Decimal
+  /** The highest score that there is. Null: the rule that scored it names none. */
+  most: Decimal | null
+  reason: string
+  /** Empty when a rule has scored it. */
+  judges: JudgeSaid[]
+}
+
 /** What the runs before have kept, as this one has found it when it began (#2084). What a step looks up or changes stands in the output of the step. */
 interface KeptFound {
   type: 'kept.found'
@@ -334,10 +426,34 @@ interface MemoryUsed {
   memory: string | null
   /** The entries that the model got or wrote: `3.1` is the first version of the third one. */
   entries: string[]
+  /** The agent asked with words, in an area that finds entries by their meaning: how many of `entries`, the best ones first, were found and by what. The others are what comes next. */
+  found?: { words: number; meaning: number; both: number }
+  /** Why only words were compared, such as `no_model` or `away`. Without it, the meaning was compared, too. */
+  only_words?: string
+  /** Whose vectors were compared, or would have been. */
+  model?: string
   /** Why nothing was kept, or null. `known`: the same text stood there already. */
   refused: 'known' | 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'changed' | null
   input: JsonObject
   /** `texts`: what the model got. */
+  output: JsonObject
+}
+
+/** After the answer of an agent, a model looked through the case for what is worth keeping (#2081). At most three facts. */
+interface MemoryProposed {
+  type: 'memory.proposed'
+  v: 1
+  step: string
+  /** The number of the memory. Null: nothing was compared with it or written there. */
+  memory: string | null
+  /** Why nothing was looked for, or why the model gave nothing that can be used. Null: it answered. */
+  without: string | null
+  /**
+   * What became of each one. `waits`: for a person. `kept`: at once, as the package says. `known`: an entry says it already, and `waited`: a proposal
+   * does. `left_out`: `why` says the reason, such as `no_sentence`. `try`: in a try nobody is asked.
+   */
+  facts: Array<{ as: 'waits' | 'kept' | 'known' | 'waited' | 'left_out' | 'try'; proposal?: string; entry?: string; against?: string; why?: string }>
+  /** `facts`: in the same order, what the model wrote, and the sentence of the case that says it. */
   output: JsonObject
 }
 
@@ -426,7 +542,18 @@ interface CodeEnded {
   files: CodeFile[]
 }
 
-type ModelCalled = ModelCalled1 | ModelCalled2
+/** What a program of an agent has given is kept as an answer of its own (SBX-3), so that a decision and an action can rest on it, as on a read. */
+interface CodeKept {
+  type: 'code.kept'
+  v: 1
+  step: string
+  /** That of the program: its `code.ended` says what came out. */
+  requestKey: string
+  /** The number of the observation. */
+  receipt: string
+}
+
+type ModelCalled = ModelCalled1 | ModelCalled2 | ModelCalled3
 
 interface ModelCalled1 {
   type: 'model.called'
@@ -448,6 +575,30 @@ interface ModelCalled2 extends Omit<ModelCalled1, 'v'> {
   passedOver: Array<{ connection: string; model: string; reason: string; since: Time | null }>
 }
 
+/** The model for easy or for hard requests answered, or the one that says how hard a request is (MDL-3). */
+interface ModelCalled3 extends Omit<ModelCalled1, 'v'> {
+  v: 3
+  level: 'easy' | 'hard' | 'decides'
+  /** What the same tokens cost with the model of the role. `"0"`: without levels nobody would have asked. Null: nobody set a price. */
+  normalUsd: Decimal | null
+}
+
+/** How hard the request of an agent step is, so which model works on it (MDL-3). A step can move up in the middle, and never down. */
+interface ModelLevelSaid {
+  type: 'model.level'
+  v: 1
+  step: string
+  role: string
+  level: RequestLevel
+  /** `again`: the model of this level writes its answer once more, because the last one had another shape. */
+  by: 'rule' | 'model' | 'moved' | 'again'
+  why: string
+  /** How sure the small model was, from 0 to 1: "0.92". Null when it was not asked. */
+  sure: string | null
+  /** What the answers that nobody used cost with the model of the role: they have saved nothing. */
+  lostUsd: Decimal | null
+}
+
 /**
  * An agent or a step asked the gateway. Each one is followed by one of done, refused, failed or unknown. Only when the step may try again
  * (`retry` of the package), a `failed` stands there for each try that went wrong before.
@@ -465,7 +616,7 @@ interface ActionAsked {
   undoes: string | null
 }
 
-type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4
+type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4 | ActionDone5
 
 interface ActionDone1 {
   type: 'action.done'
@@ -488,13 +639,19 @@ interface ActionDone2 extends Omit<ActionDone1, 'v'> {
 interface ActionDone3 extends Omit<ActionDone2, 'v'> {
   v: 3
   /** Those that a read has found, also what could not be used. Their text is in `output`. */
-  documents: Omit<SourceDocument, 'parts'>[]
+  documents: Omit<SourceDocument, 'parts' | 'places'>[]
 }
 
 interface ActionDone4 extends Omit<ActionDone3, 'v'> {
   v: 4
   /** What a read took over at a system where each question costs money. Null everywhere else. */
   used: ReadUse | null
+}
+
+interface ActionDone5 extends Omit<ActionDone4, 'v'> {
+  v: 5
+  /** This request did not do it: another one had done it with the same key before, as the run that this one repeats. It was not done a second time. */
+  before: boolean
 }
 
 interface ActionRefused1 {
@@ -595,7 +752,7 @@ type ApprovalAsked = ApprovalAsked1 | ApprovalAsked2 | ApprovalAsked3
  * One person said yes or no, written at that moment. Of two people the first one ends nothing, so without this event nothing but a row of
  * the database would say that they were there.
  */
-interface ApprovalSaid {
+interface ApprovalSaid1 {
   type: 'approval.said'
   v: 1
   approvalId: string
@@ -610,6 +767,14 @@ interface ApprovalSaid {
   /** What stood on the page for this person, word for word. */
   saw: string
 }
+
+/** `channel` is the chat program in which they said it, such as `teams`: `saw` is then what stood on the card there. Null: in the Console or over the API. */
+interface ApprovalSaid2 extends Omit<ApprovalSaid1, 'v'> {
+  v: 2
+  channel: string | null
+}
+
+type ApprovalSaid = ApprovalSaid1 | ApprovalSaid2
 
 interface ApprovalDecided1 {
   type: 'approval.decided'
@@ -645,7 +810,7 @@ interface QuestionAsked {
   deadline: Time
 }
 
-interface QuestionAnswered {
+interface QuestionAnswered1 {
   type: 'question.answered'
   v: 1
   questionId: string
@@ -653,6 +818,14 @@ interface QuestionAnswered {
   answer: Json
   person: string | null
 }
+
+/** `channel` as in `approval.said`. */
+interface QuestionAnswered2 extends Omit<QuestionAnswered1, 'v'> {
+  v: 2
+  channel: string | null
+}
+
+type QuestionAnswered = QuestionAnswered1 | QuestionAnswered2
 
 /** Why somebody outside was not asked, although the package names them. `twice`: the address stands there twice. */
 export const NOT_ASKED = ['address', 'twice', 'domain', 'account', 'no_mail', 'content'] as const
@@ -724,7 +897,34 @@ interface OutsideEnded {
   by: string | null
 }
 
-/** A check of the content found something, or could not look at a part (SHP-3). Without either there is no event. */
+/**
+ * A question in plain language has gone to a database (DAT-5), one event for each query. It is the text that the program wrote, never the one of the
+ * model: that one stands in the input of the same request.
+ */
+interface DatabaseAsked {
+  type: 'database.asked'
+  v: 1
+  requestKey: string
+  /** Of the package. */
+  connection: string
+  /** `postgresql`, `snowflake`, … */
+  system: string
+  /** With a sign such as `$1` in the place of each value. */
+  sql: string
+  /** As texts. What the area hides stands here as a sign, and the address of the person who asks as "person.email". */
+  values: string[]
+  /** The business objects, links and numbers of the map that it rests on. */
+  tables: string[]
+  links: string[]
+  numbers: string[]
+  /** Whose rows it reads. */
+  person: string
+  /** Year-month-day: what "today" was in it. */
+  today: string
+  /** The most lines of the answer, and what the database may read for it by its own word. Null: it does not say that. */
+  limits: { rows: number; bytes: number | null }
+}
+
 /** A text of ours has gone to an agent of another platform (OPN-3), one event for each. With signs in place of what the area hides, and of what the other agent is not told. */
 interface OtherAgentTold {
   type: 'other_agent.told'
@@ -765,6 +965,7 @@ interface OtherAgentAnswered {
   isCut?: true
 }
 
+/** A check of the content found something, or could not look at a part (SHP-3). Without either there is no event. */
 interface ContentChecked {
   type: 'content.checked'
   v: 1
@@ -885,6 +1086,8 @@ export const RUN_EVENTS = {
   'file.given': [1],
   'file.came': [1],
   'file.sent': [1],
+  'file.made': [1],
+  'file.written': [1],
   'file.read': [1, 2],
   'file.rows': [1],
   'file.corrected': [1],
@@ -894,31 +1097,37 @@ export const RUN_EVENTS = {
   'step.retried': [1],
   'run.repeated': [1],
   'steps.taken': [1],
+  'answers.pinned': [1],
   'helper.asked': [1],
   'rule.decided': [1],
+  'answer.scored': [1],
   'memory.used': [1],
+  'memory.proposed': [1],
   'kept.found': [1],
   'sources.compared': [1],
   'code.asked': [1],
   'code.ended': [1],
-  'model.called': [1, 2],
+  'code.kept': [1],
+  'model.called': [1, 2, 3],
+  'model.level': [1],
   'action.asked': [1],
-  'action.done': [1, 2, 3, 4],
+  'action.done': [1, 2, 3, 4, 5],
   'action.refused': [1, 2],
   'action.failed': [1, 2],
   'action.unknown': [1, 2],
   'action.looked_for': [1],
   'approval.asked': [1, 2, 3],
-  'approval.said': [1],
+  'approval.said': [1, 2],
   'approval.decided': [1, 2],
   'question.asked': [1],
-  'question.answered': [1],
+  'question.answered': [1, 2],
   'outside.asked': [1],
   'outside.sent': [1],
   'outside.opened': [1],
   'outside.answered': [1],
   'outside.ended': [1],
   'content.checked': [1],
+  'database.asked': [1],
   'other_agent.told': [1],
   'other_agent.answered': [1],
   'conversation.heard': [1],

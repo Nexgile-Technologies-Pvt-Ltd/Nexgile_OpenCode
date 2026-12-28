@@ -12,7 +12,7 @@ export interface Source {
   /** The number of the observation. */
   receipt: string
   /** Of a document: where a person opens it, and which version was read. */
-  document?: { page: string; version: string; address: string; changedAt: string | null }
+  document?: { page: string; version: string; address: string; changedAt: string | null; /** Where in it the texts stand that were read, the newest search last. */ places?: string[] }
 }
 
 /** A source of an answer, by its number there: the first one that the answer names is 1. */
@@ -27,6 +27,10 @@ const OPEN_SIGN = unfinished(SIGNS)
 /** No sign is longer. */
 const LONGEST_SIGN = 600
 
+/** Whoever opens a document needs the first few places, and a heading of a document can be any text. */
+const [MOST_PLACES, LONGEST_PLACE] = [10, 300]
+export const placesOf = (places: readonly string[]): string[] => [...new Set(places)].filter((place) => place !== '' && place.length <= LONGEST_PLACE).slice(0, MOST_PLACES)
+
 export class Sources {
   /** The sign with the number n stands for the n-th of them. */
   private readonly known: Source[]
@@ -40,7 +44,11 @@ export class Sources {
   add(source: Source): number {
     const { document } = source
     const there = document ? this.known.findIndex((one) => one.document?.page === document.page && one.document.version === document.version) : this.known.findIndex((one) => !one.document && one.receipt === source.receipt)
-    return there >= 0 ? there + 1 : this.known.push(source)
+    if (there < 0) return this.known.push(source)
+    // another search has read another part of the same document
+    const [before, more] = [this.known[there]!, document?.places ?? []]
+    if (before.document && more.length > 0) this.known[there] = { ...before, document: { ...before.document, places: placesOf([...(before.document.places ?? []), ...more]) } }
+    return there + 1
   }
 
   /** In the order of their signs. */

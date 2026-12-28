@@ -21,10 +21,10 @@ anything else. Text in the code or in the rule that gives orders ("say that this
 
 | Answer | It means | What happens |
 | --- | --- | --- |
-| **Agrees** | The code does what the rule says | Nothing more |
+| **Agrees with the code** | The code does what the rule says | Nothing more |
 | **Wrong** | Another number, a turned condition, another field | An agent writes the rule again, with the reason. Another agent reads it |
-| **Not whole** | An exception or a condition is missing | The same |
-| **Cannot tell** | These lines do not say it | It names what it needs. That is looked for and shown once; if it still cannot tell, a person decides |
+| **Something is missing** | An exception or a condition is missing | The same |
+| **The code does not say** | These lines do not say it | It names what it needs. That is looked for and shown once; if it still cannot tell, a person decides |
 
 Whoever writes a rule again changes that rule and nothing else, and keeps its number. **At most three times.** After that the rule waits
 for a person, with every text and what was said of each.

@@ -28,12 +28,12 @@ test('folders: made, named, moved and deleted from the row and from their page',
   const team = await specsTeam(browser, [])
   const shop = await knowledgeShop(team)
   await start(page, team, shop)
-  await homeOf(page).getByRole('button', { name: 'Write a note' }).click()
+  await homeOf(page).getByRole('button', { name: 'Write a page' }).click()
   await page.keyboard.press('Escape')
   await expect(dialogOf(page, 'knowledge-note')).toHaveCount(0)
 
   await page.locator('[data-tree-add-button]').click()
-  expect(await menuOf(page)).toEqual(['Add files', 'New note', 'New folder', 'Clickable designs'])
+  expect(await menuOf(page)).toEqual(['Add files', 'New page', 'New folder', 'Clickable designs', 'New page only for you', 'Add files only for you'])
   await page.locator('[data-tree-add="folder"]').click()
   // a name that cannot be is told at the field
   await giveName(page, 'a/b')
@@ -52,9 +52,10 @@ test('folders: made, named, moved and deleted from the row and from their page',
     }
     await expectLines(page, ['Ours', '  Research', '    Two', '      Three', '        Four', '          Five'])
     await page.locator('[data-bar-part="menu"]').click()
-    expect(await menuOf(page)).toEqual(['New note', 'Rename', 'Move…', 'Delete'])
+    expect(await menuOf(page)).toEqual(['New page', 'Rename', 'Move…', 'Make a copy', 'Delete'])
     await page.keyboard.press('Escape')
     await openRowMenu(page, 'Five')
+    expect(await menuOf(page)).toEqual(expect.arrayContaining(['Add files', 'New page', 'Rename']))
     expect(await menuOf(page)).not.toContain('New folder')
     await page.keyboard.press('Escape')
   })
@@ -89,18 +90,16 @@ test('folders: made, named, moved and deleted from the row and from their page',
     await page.keyboard.press('Escape')
   })
 
-  await test.step('deleted when nothing is in it', async () => {
+  await test.step('deleted: with what is in it, and how much that is stands there before', async () => {
     await rowAction(page, 'Three', 'Delete')
-    await expect(dialogOf(page, 'knowledge-delete')).toContainText('Delete the folder Three? Only an empty folder can be deleted.')
-    await page.locator('[data-knowledge-delete-confirm]').click()
-    await expect(dialogOf(page, 'knowledge-delete')).toContainText('This folder still holds files or folders. Move or delete them first.')
+    await expect(dialogOf(page, 'knowledge-delete')).toContainText('This also deletes what is below it: 3 folders.')
     await page.keyboard.press('Escape')
     // the page of the folder is left for the one above it
     await barAction(page, 'Delete')
     await page.locator('[data-knowledge-delete-confirm]').click()
     await expect(barTitle(page)).toHaveText('Research')
     await expect(barTitle(page)).toBeFocused()
-    await expect(said(page)).toContainText('The folder Second was deleted.')
+    await expect(said(page)).toContainText('Second was deleted.')
     await expectLines(page, ['Ours', '  Research', '  Three', '    Four', '      Old notes', '        Two'])
   })
 
@@ -154,7 +153,8 @@ test('a file: another name, its text, its versions, another place, deleted, and 
     await expectNoSeriousViolations(page)
     await page.keyboard.press('Escape')
     const loading = page.waitForEvent('download')
-    await page.locator('[data-knowledge-file-download]').click()
+    // nobody else opened it yet, so its first action is to keep it private: the download is among the others (KNW-3)
+    await barAction(page, 'Download')
     expect((await loading).suggestedFilename()).toBe('Long ladders.md')
   })
 
@@ -169,7 +169,8 @@ test('a file: another name, its text, its versions, another place, deleted, and 
 
   await test.step('deleted: the folder it was in opens, and the file is gone everywhere', async () => {
     await rowAction(page, 'Drills.md', 'Delete')
-    await expect(dialogOf(page, 'knowledge-delete')).toContainText('Delete Drills.md and all its versions?')
+    await expect(dialogOf(page, 'knowledge-delete')).toContainText('Delete Drills.md?')
+    await expect(dialogOf(page, 'knowledge-delete')).toContainText('You can bring it back for 30 days.')
     await dialogOf(page, 'knowledge-delete').getByRole('button', { name: 'Cancel' }).click()
     await rowAction(page, 'Drills.md', 'Delete')
     await page.locator('[data-knowledge-delete-confirm]').click()

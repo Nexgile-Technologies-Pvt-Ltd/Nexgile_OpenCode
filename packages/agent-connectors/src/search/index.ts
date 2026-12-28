@@ -54,8 +54,14 @@ interface Line {
 }
 interface Entry extends Omit<Found, 'score'> {
   group: Group
+  /** The words of the system's name. */
+  name: string[]
   lines: Line[]
 }
+
+const NONE: ReadonlySet<string> = new Set()
+/** Less than the name of a system in the text is worth. */
+const OF_THE_COMPANY = 0.3
 
 export class CatalogueSearch {
   private readonly entries: Entry[]
@@ -66,14 +72,15 @@ export class CatalogueSearch {
     const line = (weight: number, text: string): Line => ({ weight, words: wordsIn(text) })
     this.entries = apps.flatMap((app): Entry[] => {
       const { id, group } = app
+      const name = wordsIn(app.name)
       // the name of the system decides between two that can do the same
       const own = [line(1, app.name), ...both(app.words).map((one) => line(0.35, one))]
-      const part = (kind: 'action' | 'start') => ({ id: name, title, words, about }: { id: string; title: AppSummary['short']; words: AppSummary['words']; about?: AppSummary['short'] }): Entry => ({
-        app: id, group, id: name, kind,
+      const part = (kind: 'action' | 'start') => ({ id: part, title, words, about }: { id: string; title: AppSummary['short']; words: AppSummary['words']; about?: AppSummary['short'] }): Entry => ({
+        app: id, group, name, id: part, kind,
         lines: [...own, line(1, title.en), line(1, title.de), ...both(words).map((one) => line(0.95, one)), ...(about ? [line(0.4, about.en), line(0.4, about.de)] : [])],
       })
       return [
-        { app: id, group, id: null, kind: 'app', lines: [line(1, app.name), ...both(app.words).map((one) => line(0.9, one)), line(0.9, app.short.en), line(0.9, app.short.de)] },
+        { app: id, group, name, id: null, kind: 'app', lines: [line(1, app.name), ...both(app.words).map((one) => line(0.9, one)), line(0.9, app.short.en), line(0.9, app.short.de)] },
         ...app.actions.map(part('action')),
         ...app.starts.map(part('start')),
       ]
@@ -81,29 +88,48 @@ export class CatalogueSearch {
     for (const { lines } of this.entries) for (const word of new Set(lines.flatMap(({ words }) => words))) this.common.set(word, (this.common.get(word) ?? 0) + 1)
   }
 
-  /** The best ones first. Without a text, nothing: the page shows its groups then. */
-  find(text: string, { kinds, group, most = 20 }: { kinds?: readonly Found['kind'][]; group?: Group; most?: number; language?: Language } = {}): Found[] {
+  /**
+   * The best ones first. Without a text, nothing: the page shows its groups then. `connected`: the systems that are there already. Many systems have
+   * tickets and customers, and then those of the company come first, unless the text names another one.
+   */
+  find(text: string, { kinds, group, most = 20, connected = NONE }: { kinds?: readonly Found['kind'][]; group?: Group; most?: number; language?: Language; connected?: Pick<ReadonlySet<string>, 'has'> } = {}): Found[] {
     const asked = [...new Set(wordsIn(text))]
     if (asked.length === 0) return []
-    const worth = new Map(asked.map((word) => [word, this.worthOf(word)]))
+    // most words stand in many entries, so each is compared once
+    const near = new Map(asked.map((word) => [word, this.near(word)]))
+    const like = (word: string, there: string): number => near.get(word)!.get(there) ?? 0
+    const worth = new Map(asked.map((word) => [word, this.worthOf(near.get(word)!)]))
     const whole = [...worth.values()].reduce((sum, one) => sum + one, 0)
     return this.entries
       .filter((entry) => (!kinds || kinds.includes(entry.kind)) && (!group || entry.group === group))
-      .map(({ app, id, kind, lines }): Found => {
+      .map(({ app, id, kind, name, lines }): Found => {
         let score = 0
-        for (const word of asked) score += worth.get(word)! * Math.max(0, ...lines.map((line) => line.weight * Math.max(0, ...line.words.map((there) => likeness(word, there)))))
+        for (const word of asked) score += worth.get(word)! * Math.max(0, ...lines.map((line) => line.weight * Math.max(0, ...line.words.map((there) => like(word, there)))))
         // a line that is said in full means more than its words here and there
-        const said = Math.max(0, ...lines.map(({ weight, words }) => (words.length === 0 ? 0 : (weight * words.filter((there) => asked.some((word) => likeness(word, there) >= 0.6)).length ** 1.5) / words.length)))
-        return { app, id, kind, score: score / whole + 0.35 * said }
+        const said = Math.max(0, ...lines.map(({ weight, words }) => (words.length === 0 ? 0 : (weight * words.filter((there) => asked.some((word) => like(word, there) >= 0.6)).length ** 1.5) / words.length)))
+        // whoever writes the name of a system means that one
+        const isNamed = name.length > 0 && name.every((there) => asked.some((word) => like(word, there) >= 0.7))
+        return { app, id, kind, score: score / whole + 0.35 * said + (isNamed ? 0.5 : 0) }
       })
       .filter(({ score }) => score > 0.25)
+      .map((found) => (connected.has(found.app) ? { ...found, score: found.score + OF_THE_COMPANY } : found))
       .sort((a, b) => b.score - a.score || (a.app < b.app ? -1 : a.app > b.app ? 1 : 0) || ((a.id ?? '') < (b.id ?? '') ? -1 : 1))
       .slice(0, most)
   }
 
-  private worthOf(word: string): number {
+  /** The words of the catalogue that are like this one. */
+  private near(word: string): Map<string, number> {
+    const found = new Map<string, number>()
+    for (const there of this.common.keys()) {
+      const like = likeness(word, there)
+      if (like > 0) found.set(there, like)
+    }
+    return found
+  }
+
+  private worthOf(near: ReadonlyMap<string, number>): number {
     let count = 0
-    for (const [there, times] of this.common) if (likeness(word, there) >= 0.6) count += times
+    for (const [there, like] of near) if (like >= 0.6) count += this.common.get(there)!
     return Math.log(1 + this.entries.length / (1 + count)) + 0.1
   }
 }

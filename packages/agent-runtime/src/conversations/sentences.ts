@@ -29,6 +29,7 @@ const CODES: Record<string, AnswerProblem['code']> = {
   bad_request: 'model_not_ready',
   filtered: 'model_refused',
   too_many_calls: 'too_much',
+  day_used_up: 'too_much',
   too_long: 'too_much',
   too_slow: 'too_much',
   in_circles: 'too_much',

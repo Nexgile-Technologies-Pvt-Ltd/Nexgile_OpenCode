@@ -49,7 +49,7 @@
 }
 
 [data-agent-drawer] [data-chat-new] {
-  min-height: 2rem;
+  min-height: var(--control, 2rem);
   border-color: transparent;
 }
 
@@ -105,11 +105,14 @@
 }
 
 [data-agent-drawer] [data-chat-skill-suggestions] {
-  order: -1;
   display: grid;
   align-items: stretch;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .5rem;
+}
+
+[data-agent-drawer] [data-chat-form] > [data-chat-skill-suggestions] {
+  order: -1;
   border-bottom: 1px solid var(--border);
   padding-bottom: .875rem;
   margin-bottom: .125rem;
@@ -163,6 +166,170 @@
   box-shadow: 0 0 0 3px var(--accent-tint);
 }
 
+/* #1854: in a chat that is under way the box keeps its place at the lower end, over what is read there. The chat fills the panel, so that
+   the box stands there from the second question on, however short the chat is. In a low window (a phone on its side, a large zoom) it
+   would leave no room for the chat: there it follows the text. */
+[data-agent-drawer-body]:has(.chat-dock) {
+  display: flex;
+  flex-direction: column;
+  /* whether what sticks to the end stands on this space or over it differs between browsers */
+  padding-block-end: 0;
+
+  & > [data-agent-chat],
+  & > [data-agent-chat] > [data-chat-column] {
+    flex: 1 0 auto;
+  }
+}
+
+[data-agent-drawer] [data-chat-dock] {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .5rem;
+  margin: auto -.875rem 0;
+  border-top: 1px solid var(--border);
+  background: var(--background);
+  padding: .625rem .875rem .875rem;
+
+  & > [data-chat-form] {
+    gap: .5rem;
+    padding: .625rem;
+  }
+
+  & [data-chat-question] {
+    min-height: 3.5rem;
+    padding: .5rem .625rem;
+  }
+
+  /* what comes while somebody types comes above the box: the box and its buttons stay under the finger */
+  & :is([data-chat-queue-hint], [data-chat-hint], [data-chat-plan-first-hint]) {
+    order: -1;
+  }
+
+  & [data-chat-actions] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem .375rem;
+  }
+
+  & :is([data-chat-mention], [data-chat-attach]) {
+    min-width: 2.125rem;
+    padding: 0;
+  }
+
+  & :is([data-chat-send], [data-chat-queue]) {
+    order: 1;
+    width: auto;
+    margin-inline-start: auto;
+  }
+
+  & [data-chat-steer] {
+    order: 2;
+  }
+
+  & [data-chat-model-wrap] {
+    order: 3;
+    width: 100%;
+  }
+
+  @media (pointer: coarse) {
+    & :is([data-chat-streaming], [data-chat-actions]) :is(button, label) {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+    }
+  }
+}
+
+/* PGE-3: the suggestions of a new chat beside a document are small buttons over its box, two lines of them at most. */
+[data-chat-dock] > [data-chat-skill-suggestions] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .375rem;
+  max-height: 4.25rem;
+  overflow-y: auto;
+  scrollbar-width: none;
+
+  & > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  & > [data-chat-skill-suggestion] {
+    min-height: 1.75rem;
+    border-color: transparent;
+    border-radius: .5rem;
+    background: var(--accent-tint);
+    padding: .25rem .5rem;
+    color: var(--accent-text);
+
+    &:is(:hover, [aria-pressed=true]) { border-color: var(--accent); }
+  }
+
+  /* a thumb hits what a pointer hits, and the chat keeps the larger half */
+  @media (width < 48rem) {
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+
+    & > [data-chat-skill-suggestion] {
+      flex: none;
+      max-width: 14rem;
+      min-height: 2.75rem;
+      white-space: nowrap;
+    }
+  }
+}
+
+@media (width < 48rem) {
+  [data-agent-drawer] [data-chat-dock] [data-chat-actions] > :is(button, label) { min-height: 2.75rem; }
+  [data-chat-dock] [data-agent-chip] button { min-width: 2.75rem; min-height: 2.75rem; margin-block: -.5rem; }
+  [data-agent-drawer] [data-chat-dock] :is([data-chat-mention], [data-chat-attach]) { min-width: 2.75rem; }
+}
+
+/* Under several cards, or in a low window, the box stays whole and the chat keeps what is left */
+.agent-drawer-seated > [data-agent-drawer-body] { container: agent-seat / size; }
+
+@container agent-seat (height < 30rem) {
+  [data-chat-dock] [data-chat-hint]:not(.text-destructive) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Where the panel is not as narrow as on the smallest phone it is low because of the cards over it, and the list of the chats is to be seen */
+@container agent-seat (height < 22rem) or ((height < 28rem) and (width > 19rem)) {
+  [data-chat-dock] > [data-chat-skill-suggestions] { display: none; }
+}
+
+/* The box may stand over the list of the chats too, not over the open one alone */
+.agent-drawer-seated [data-chat-column]:has(.chat-dock) { display: contents; }
+
+@media (height >= 36rem) {
+  [data-agent-drawer] [data-chat-dock] {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 5;
+  }
+
+  /* no room for both: it follows the text here too */
+  @container agent-seat (height < 17rem) {
+    .agent-drawer-seated [data-chat-dock] { position: static; }
+  }
+
+  /* What gets the focus is not left under the box, in the chat and in the list of the chats (useDockSpace). The panel has the
+     measure, and not `:has(…) a`: with that, each element added anywhere styles every link and button of the page again
+     (shell/__tests__/has-selectors.test.ts) */
+  [data-agent-drawer-body]:has(.chat-dock) { --chat-dock-room: 18rem; }
+  [data-agent-drawer-body] :is(a, button, summary, input, textarea, select, [tabindex]):not([data-chat-dock] *) {
+    scroll-margin-block-end: var(--chat-dock-space, var(--chat-dock-room, 0px));
+  }
+}
+
 [data-agent-drawer] [data-chat-hint] {
   line-height: 1.5;
   font-size: .75rem;
@@ -206,7 +373,7 @@
   grid-column: 2 / -1;
 }
 
-[data-agent-drawer] [data-chat-actions]:has(input[data-chat-plan-first-switch]):not(:has(select[data-chat-model])) [data-chat-send] {
+[data-agent-drawer] [data-chat-actions]:has(input[data-chat-plan-first-switch]):not(:has(select[data-chat-model], select[data-chat-model-wait])) [data-chat-send] {
   grid-row: 2;
 }
 
@@ -230,7 +397,7 @@
     gap: .375rem;
   }
   [data-agent-drawer] [data-chat-skill-suggestion] {
-    min-height: 2rem;
+    min-height: var(--control, 2rem);
     padding-block: .375rem;
   }
   [data-agent-drawer] [data-chat-actions] {

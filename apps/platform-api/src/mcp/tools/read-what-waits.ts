@@ -13,7 +13,7 @@
  * - Titles, quotes and reasons are people's text: data, not instructions. None of it goes into a log line.
  */
 import { forModel } from '@nexgile/db'
-import type { HomePageAlert, ProjectWait, ProjectWaitAction, ProjectWaitKind, ProjectWaitList, SkillProposalKind } from '@nexgile/platform-client'
+import type { HomePageAlert, OpenPointKind, ProjectWait, ProjectWaitAction, ProjectWaitKind, ProjectWaitList, SkillProposalKind } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { keepsAny } from '../../knowledge/labels/kept.ts'
 import { issuerOf } from '../../modules/oauth/metadata.ts'
@@ -40,10 +40,14 @@ const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   expert_question: 'questions to them as somebody who knows the business, or answers to read',
   restricted_text: 'texts with words of restricted files, which only they can let through',
   contract_clause: 'a clause of a contract that they have to deliver',
+  open_point: 'an open point that they were given to decide',
   difference: 'a difference: two places do not say the same',
   meeting: 'what a meeting decided, which is on no page yet',
+  chat_question: 'questions of the agent in another chat of theirs, which goes on once they answered',
   page_alert: 'something that is not finished on a page they look after',
+  old_system: 'an old system whose reading does not go on without a person',
   suggestion: 'suggestions to change a document',
+  proposed_point: 'open points that their agent proposed, which nobody accepted or dismissed yet',
   status_proposal: 'a proposal to change the status of a work item, after a check against the code',
   skill_proposal: 'something that the agents learned from the work here, and propose',
 }
@@ -56,6 +60,7 @@ const ACTION_WORDS: Readonly<Record<ProjectWaitAction, string>> = {
   unblock: 'say how it goes on',
   draft_tests: 'have test cases drafted, or write them',
   ask_approval: 'read it once more, and ask for its approval',
+  go_on: 'open it, and do the step that is next',
 }
 
 const CHANGE_WORDS: Readonly<Record<SkillProposalKind, string>> = {
@@ -66,9 +71,17 @@ const CHANGE_WORDS: Readonly<Record<SkillProposalKind, string>> = {
   remove_automation: 'switch off this automation',
 }
 
+const POINT_WORDS: Readonly<Record<OpenPointKind, string>> = {
+  contradiction: 'places that say something different about one thing',
+  assumption: 'something the agent goes on with until somebody says whether it is right',
+  behaviour: 'a rule of the product as it is today that looks wrong',
+  oddity: 'something in the code that looks wrong',
+}
+
 const ALERT_WORDS: Readonly<Record<HomePageAlert, (count: number) => string>> = {
   untested: (n) => `${many(n, 'criterion has', 'criteria have')} no test`,
   source_changed: (n) => `${many(n, 'source that it rests on was', 'sources that it rests on were')} changed, and nobody looked at it since`,
+  summary_behind: (n) => `${many(n, 'page that this one-page summary was made from is another one', 'things that this one-page summary was made from are other ones')} now`,
   design_behind: () => 'the design is older than what it was made for',
   ready: () => 'it looks ready, and nobody was asked to approve it yet',
 }
@@ -96,6 +109,7 @@ function facts(wait: ProjectWait): string[] {
     case 'automation_call':
       return [`the step: ${wait.tool}`, `it waits until ${wait.expiresAt}`, ...(wait.test ? ['the run is only a test'] : [])]
     case 'question_set':
+    case 'chat_question':
       return [many(wait.waiting, 'question', 'questions')]
     case 'rule_check':
       return [many(wait.waiting, 'rule', 'rules')]
@@ -105,6 +119,10 @@ function facts(wait: ProjectWait): string[] {
       return [many(wait.waiting, 'text', 'texts')]
     case 'contract_clause':
       return [`the list: ${quoted(wait.listName)}`, ...(wait.number ? [`its number: ${wait.number}`] : []), wait.delivery === 'in_work' ? 'work on it has begun' : 'work on it has not begun']
+    case 'open_point':
+      return [`its number: OP-${wait.number}`, `what it is: ${POINT_WORDS[wait.pointKind]}`, ...(wait.standsInFor ? [`they stand in for ${quoted(wait.standsInFor.name ?? 'somebody who left')}, who was asked`] : [])]
+    case 'proposed_point':
+      return [many(wait.waiting, 'point', 'points'), ...(wait.number === null ? [] : [`its number: OP-${wait.number}`])]
     case 'difference':
       return [
         `its number: ${wait.number}`,
@@ -116,6 +134,8 @@ function facts(wait: ProjectWait): string[] {
       return [many(wait.waiting, 'decision', 'decisions')]
     case 'page_alert':
       return [`the page: ${inDocument(wait.document)}`, `what is open: ${ALERT_WORDS[wait.alert](wait.count)}`]
+    case 'old_system':
+      return [`the step that is next: ${wait.step}`]
     case 'suggestion':
       return [`in ${inDocument(wait.document)}`, many(wait.pending, 'suggestion', 'suggestions')]
     case 'status_proposal':

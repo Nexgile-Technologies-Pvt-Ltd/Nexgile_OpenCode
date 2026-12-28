@@ -3,16 +3,22 @@
  * link-service.ts and service.ts. Every function runs in the caller's organisation transaction.
  */
 import { forNobody, type OrgTx } from '@nexgile/db'
-import { STUDIO_LINK_LIMITS, type StudioLinkAsk, type StudioLinkDay } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_LIMITS, type StudioLinkAsk, type StudioLinkDay, takesOrder } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS as L, type StudioTestRuntime, type StudioRuntime, type StudioRuntimeNumbers, type StudioRuntimeState } from '@nexgile/platform-client'
 import { textList } from '../lists.ts'
 import { unitColumns, unitJoin, unitOfThing, type InUnit, type UnitId } from '../units/store.ts'
 
 /** A clock that is wrong by less than this is not worth a word: nothing of ours needs it. */
 const CLOCK_SHOWN_MS = 60_000
+/** The number of the messages from which on a try takes pinned answers. */
+export const LINK_OF_PINS = 5
+/** From here on a Runtime looks at a text that somebody tries with the content rules (SAF-2), when it has said with which key. */
+export const LINK_OF_TEXTS = 6
+/** The number from which on somebody can talk with an agent in a try. */
+export const LINK_OF_CHAT = 7
 
 /** What a Runtime said of itself, as it stands in `said`. */
-export type Said = Pick<StudioLinkAsk, 'takes' | 'health' | 'areas' | 'releases'>
+export type Said = Pick<StudioLinkAsk, 'takes' | 'health' | 'areas' | 'releases' | 'contentRules' | 'textKey'>
 
 export interface RuntimeRow extends InUnit {
   id: string
@@ -46,6 +52,8 @@ export interface Hidden {
 }
 export const NOTHING_HIDDEN: Hidden = { digests: new Set(), packages: new Set() }
 
+const looksAtTexts = ({ link, said }: RuntimeRow): boolean => (link ?? 0) >= LINK_OF_TEXTS && 'areas' in said && said.textKey !== undefined && takesOrder(said.takes, 'text')
+
 export function runtimeJson(r: RuntimeRow, now: number, hidden: Hidden = NOTHING_HIDDEN): StudioRuntime {
   const said = 'areas' in r.said ? r.said : null
   return {
@@ -63,7 +71,7 @@ export function runtimeJson(r: RuntimeRow, now: number, hidden: Hidden = NOTHING
     takes: said?.takes ?? [],
     health: said?.health ?? null,
     // not its databases: they are for those who may see a project (tables/places.ts)
-    areas: said?.areas.map(({ databases: _, ...area }) => ({ ...area, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)), models: area.models ?? [], files: area.files ?? false, code: area.code ?? 'not_here' })) ?? [],
+    areas: said?.areas.map(({ databases: _, systems: __, ...area }) => ({ ...area, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)), models: area.models ?? [], files: area.files ?? false, chat: area.chat ?? false, code: area.code ?? 'not_here', pins: area.isTest && (r.link ?? 0) >= LINK_OF_PINS, texts: area.isTest && looksAtTexts(r) })) ?? [],
     ...unitOfThing(r),
   }
 }
@@ -71,7 +79,7 @@ export function runtimeJson(r: RuntimeRow, now: number, hidden: Hidden = NOTHING
 /** Ours, as other organisations see it. */
 export function testRuntimeJson(r: RuntimeRow, now: number): StudioTestRuntime {
   const { id, name, state, takes, areas } = runtimeJson(r, now)
-  return { id, name, state, takes, areas: areas.map(({ id: area, isTest, models, files, code }) => ({ id: area, isTest, models, files, code })) }
+  return { id, name, state, takes, areas: areas.map(({ id: area, isTest, models, files, chat, code, pins }) => ({ id: area, isTest, models, files, chat, code, pins })) }
 }
 
 const runtimesWith = (tx: OrgTx) => tx.fragment`
@@ -128,7 +136,7 @@ export async function countRuntimes(tx: OrgTx): Promise<number> {
 
 /** What the Runtime says of itself, at the moment it was heard. */
 export async function storeSaid(tx: OrgTx, id: string, ask: StudioLinkAsk, at: Date): Promise<void> {
-  const said: Said = { takes: ask.takes, health: ask.health, areas: ask.areas, releases: ask.releases }
+  const said: Said = { takes: ask.takes, health: ask.health, areas: ask.areas, releases: ask.releases, ...(ask.contentRules && { contentRules: ask.contentRules }), ...(ask.textKey && { textKey: ask.textKey }) }
   await tx.named('studio.runtimes.said')`
     update studio_runtimes set last_seen_at = ${at}, version = ${ask.version}, link = ${ask.link}, said = ${JSON.stringify(said)}::text::jsonb, clock_behind_ms = ${ask.clockBehindMs}, clock_wrong_at = null
     where org_id = ${tx.orgId} and id = ${id}`

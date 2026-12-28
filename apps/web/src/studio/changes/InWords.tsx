@@ -104,11 +104,11 @@ function Makers({ change: { by, sure }, versions }: { change: StudioChange; vers
   if (!first) return null
   if (others.length === 0) return <p dir="auto" className="wrap-anywhere">{makerLine(t, first)}</p>
   const list = (some: readonly StudioVersion[]) => <ul role="list" className="ms-4 flex flex-col">{some.map((version) => <li key={version.version} dir="auto" className="wrap-anywhere">{makerLine(t, version)}</li>)}</ul>
-  if (!sure) return <details><summary className={`w-fit cursor-pointer rounded-sm ${FOCUS}`}>{t('studio.changes.maker.oneOf', { count: by.length })}</summary>{list([first, ...others])}</details>
+  if (!sure) return <details><summary className={`w-fit cursor-pointer rounded-sm py-1 ${FOCUS}`}>{t('studio.changes.maker.oneOf', { count: by.length })}</summary>{list([first, ...others])}</details>
   return (
     <>
       <p dir="auto" className="wrap-anywhere">{makerLine(t, first)}</p>
-      <details><summary className={`w-fit cursor-pointer rounded-sm ${FOCUS}`}>{t('studio.changes.maker.before', { count: others.length })}</summary>{list(others)}</details>
+      <details><summary className={`w-fit cursor-pointer rounded-sm py-1 ${FOCUS}`}>{t('studio.changes.maker.before', { count: others.length })}</summary>{list(others)}</details>
     </>
   )
 }

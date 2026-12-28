@@ -62,9 +62,10 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { pressStep } from './support/document-actions.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openInbox, openShown, openSpec, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, documentCalled, expect, HAS_NEW_SCREENS, openInbox, openShown, openSpec, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 import { homeSays, waitsAtHome, wayFromHome } from './support/waits.ts'
 import { openPanel } from './support/side-panel.ts'
+import { openFilters } from './support/own-bar.ts'
 
 const hex = () => randomBytes(3).toString('hex')
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -79,6 +80,10 @@ async function expectRepositoriesToRead(page: Page): Promise<void> {
   await expect(page.locator('[data-repositories-settings]')).toContainText(en('specs.project.repositories.whoManages'))
   await expect(page.locator('[data-repository-search], [data-connect-repository]')).toHaveCount(0)
 }
+/** The place of the features while there is none, what it says to whoever may write, and its button for the form. */
+const noSpecs = HAS_NEW_SCREENS ? '[data-place-empty="specs"]' : '[data-specs-empty="specs"]'
+const noSpecsYet = en(HAS_NEW_SCREENS ? 'specs.help.empty.requirements.heading' : 'specs.project.specs.emptyCreate')
+const write = en(HAS_NEW_SCREENS ? 'specs.help.empty.requirements.write' : 'specs.project.specs.newSpec')
 const newSpecDialog = (page: Page) => page.locator('[data-settings-dialog="new-spec"]')
 /** `GET …/spec-projects/by-key/:key` answers 404 for a free key (the New project page's check), which browsers log. */
 const KEY_CHECK = /\/api\/v1\/orgs\/[^/]+\/spec-projects\/by-key\//
@@ -259,6 +264,8 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   const project = await createProject(team, { name: teamSpecs, key: 'TS' })
 
   // The colleague's Specs home is open (specsTeam signed them in there) and has nothing yet
+  // specsTeam switches the new screens on after that: a page that is open follows within a minute, a loaded one at once
+  if (HAS_NEW_SCREENS) await editor.page.reload()
   await expect(editor.page.locator('[data-specs-empty="projects"]')).toBeVisible()
   await markPage(editor.page)
 
@@ -286,8 +293,8 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   // They create a feature spec, Requirements-First
   await projectRow(editor.page, 'TS').getByRole('link', { name: teamSpecs }).click()
   await showFeatures(editor.page)
-  await expect(editor.page.locator('[data-specs-empty="specs"]')).toContainText(en('specs.project.specs.emptyCreate'))
-  await editor.page.getByRole('button', { name: en('specs.project.specs.newSpec') }).click()
+  await expect(editor.page.locator(noSpecs)).toContainText(noSpecsYet)
+  await editor.page.getByRole('button', { name: write }).click()
   const dialog = newSpecDialog(editor.page)
   await expect(dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true })).toBeFocused()
   await dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true }).fill('Dark mode toggle')
@@ -297,14 +304,22 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   await expect(editor.page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'TS', 'dark-mode-toggle')}`)
   // exact: the document's own first line holds the name too, once it is there
   await expect(editor.page.getByRole('heading', { level: 1, name: 'Dark mode toggle', exact: true })).toBeVisible()
-  const waiting = en('specs.project.phaseWaiting', { file: 'requirements.md' })
-  expect(waiting).toBe('Waiting for requirements.md approval')
+  const waiting = en('specs.project.phaseWaiting', { file: documentCalled('requirements') })
+  expect(waiting).toBe(HAS_NEW_SCREENS ? 'Waiting for Requirements approval' : 'Waiting for requirements.md approval')
   // the page tells a document nobody wrote yet from one that waits for approval; the list below does not
-  await expect(editor.page.locator('[data-workflow-status]')).toHaveText(en('specs.approvals.bar.starter', { file: 'requirements.md' }))
+  await expect(editor.page.locator('[data-workflow-status]')).toHaveText(en('specs.approvals.bar.starter', { file: documentCalled('requirements') }))
   await expect(editor.page.locator('[data-document-tab="requirements"]')).toHaveAttribute('aria-current', 'page')
-  await editor.page.locator('[data-breadcrumb-project]').click()
+  if (!HAS_NEW_SCREENS) await editor.page.locator('[data-breadcrumb-project]').click()
+  await showFeatures(editor.page)
   const row = editor.page.locator('[data-spec-row="dark-mode-toggle"]')
   await expect(row.locator('[data-spec-phase]')).toHaveText(waiting)
+  // the filter above the list calls it the same, and finds it by that
+  await openFilters(editor.page)
+  const phaseFilter = editor.page.locator('[data-filter="phase"]')
+  await expect(phaseFilter.locator('option[value="requirements"]')).toHaveText(waiting)
+  await phaseFilter.selectOption({ label: waiting })
+  await expect(row).toBeVisible()
+  await phaseFilter.selectOption('all')
   await expect(row.locator('[data-spec-type]')).toHaveAttribute('data-spec-type', 'feature')
   await expect(editor.page.locator('[data-spec-list][data-ready]')).toBeVisible()
   await expectSamePage(editor.page)
@@ -585,7 +600,7 @@ test('Repositories: before a GitHub installation the empty state links to Git se
   await page.goto(specsPaths.settings(team.orgSlug, 'RP', 'repositories'))
   const empty = page.locator('[data-specs-empty="no-installation"]')
   await expect(empty).toContainText(en('specs.project.repositories.noInstallation'))
-  await expect(empty.getByRole('link', { name: en('specs.project.repositories.gitSettings') })).toHaveAttribute('href', `/o/${team.orgSlug}/settings/git`)
+  await expect(empty.getByRole('link', { name: en('specs.project.repositories.connectGit') })).toHaveAttribute('href', `/o/${team.orgSlug}/settings/git`)
   await shot(page, 'empty-no-installation')
   await expectNoSeriousViolations(page)
 
@@ -615,7 +630,7 @@ test('Repositories: before a GitHub installation the empty state links to Git se
   // New spec offers the connected repository
   await page.goto(specsPaths.project(team.orgSlug, 'RP'))
   await showFeatures(page)
-  await page.getByRole('button', { name: en(HAS_NEW_SCREENS ? 'specs.help.empty.requirements.write' : 'specs.project.specs.newSpec') }).click()
+  await page.getByRole('button', { name: write }).click()
   const repository = newSpecDialog(page).getByLabel(en('specs.project.newSpec.repository'), { exact: true })
   await expect(repository.locator('option')).toHaveText([en('specs.project.newSpec.noRepository'), helloWorld.fullName])
 })
@@ -970,10 +985,8 @@ test('the empty states: no projects with and without the right to create, no spe
   await createProject(team, { name: `Empty ${hex()}`, key: 'EM', visibility: 'organisation' })
   await page.goto(specsPaths.project(team.orgSlug, 'EM'))
   await showFeatures(page)
-  const noSpecs = HAS_NEW_SCREENS ? '[data-place-empty="specs"]' : '[data-specs-empty="specs"]'
-  const write = HAS_NEW_SCREENS ? en('specs.help.empty.requirements.write') : en('specs.project.specs.newSpec')
   const ownerSpecs = page.locator(noSpecs)
-  await expect(ownerSpecs).toContainText(en(HAS_NEW_SCREENS ? 'specs.help.empty.requirements.heading' : 'specs.project.specs.emptyCreate'))
+  await expect(ownerSpecs).toContainText(noSpecsYet)
   await expect(ownerSpecs.getByRole('button', { name: write })).toBeVisible()
   await shot(page, 'empty-specs-can-create')
   await expectNoSeriousViolations(page)

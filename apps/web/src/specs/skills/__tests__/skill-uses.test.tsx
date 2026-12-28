@@ -9,8 +9,9 @@ import { SKILL_USE_FACTS, type SkillSummary, type SkillUseList, type SkillUseMon
 import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { specsProblem } from '../../specs-errors'
-import { areaOf, isBare, isBegun, isLeft, monthUses, ratingOf, shownSkills, SKILL_AREA_KEYS, SKILL_AREAS, skillsQuery, skillsShownOf, usedInYear, usedMost, usedNow, usesBySkill, usesByWay, type SkillsShown } from '../skill-list'
-import { AREA_ICONS, SkillsHome, type SkillsBodyProps } from '../SkillsHome'
+import { areaOf, isBegun, isLeft, monthUses, ratingOf, shownSkills, SKILL_AREA_KEYS, SKILL_AREAS, skillsQuery, skillsShownOf, usedInYear, usedMost, usedNow, usesBySkill, usesByWay, type SkillsShown } from '../skill-list'
+import { AREA_ICONS } from '../area-icons'
+import { SkillsHome, type SkillsBodyProps } from '../SkillsHome'
 import { SkillUse } from '../SkillUsePanel'
 import { SKILL_ISSUE_KEYS } from '../skills-model'
 import type { SkillUsesState } from '../use-skill-uses'
@@ -98,26 +99,15 @@ describe('what the address keeps', () => {
 describe('a project where nobody began with skills', () => {
   const came = skill(1, 'write-requirements', { source: 'builtin/write-requirements' })
   const guide = skill(2, 'agent-operating-guide', { source: 'builtin/agent-operating-guide', protected: true })
-  const unused = list([row(1, {}), row(2, {})])
 
-  test('it has only what came with it, and none of it was used', () => {
-    expect(isBare([came, guide], unused)).toBe(true)
-    expect(isBare([], null)).toBe(true)
-  })
-
-  test('without the numbers it is not known', () => {
-    expect(isBare([came, guide], null)).toBe(false)
-  })
-
-  test('one use is a beginning, though it was a year ago or of a skill that is deleted', () => {
-    expect(isBare([came, guide], list([row(1, { '2026-01': 1 }), row(2, {})]))).toBe(false)
-    expect(isBare([came, guide], list([row(1, {}), row(9, { '2026-12': 1 }, { skill: { id: id(9), name: null, title: null, deleted: true } })]))).toBe(false)
+  test('it has only what came with it', () => {
+    expect(isBegun([came, guide])).toBe(false)
+    expect(isBegun([])).toBe(false)
   })
 
   test('one that somebody wrote, took from the library or changed is a beginning', () => {
     for (const own of [skill(3, 'house-style'), skill(3, 'house-style', { source: 'library/house-style' }), { ...came, changedHere: true }]) {
       expect(isBegun([came, guide, own])).toBe(true)
-      expect(isBare([came, guide, own], unused)).toBe(false)
     }
     expect(isBegun([came, guide, skill(4, 'its-own', { protected: true })])).toBe(false)
   })
@@ -214,7 +204,6 @@ describe('the page', () => {
         project: { id: id(900), key: 'NEX' },
         items: [],
         numbers: numbersOf(list([])),
-        isBare: over.items === undefined,
         onReadNumbers: () => {},
         shown: shown(),
         onShow: () => {},
@@ -289,17 +278,43 @@ describe('the page', () => {
     expect(markup).not.toContain('data-place-empty')
   })
 
-  test('nobody began with skills here: what they are for stands above the list, with the ways that this person can go', () => {
+  test('no skill at all: what they are for, with the ways that this person can go; as soon as there is one, the list alone', () => {
     const ways = (over: Partial<SkillsBodyProps>) => {
-      const markup = page({ isBare: true, ...over })
-      return ['see_other', 'add', 'write'].filter((way) => textOf(markup).includes(en(`specs.help.empty.skills.${way}`, { count: items.length }))).concat(markup.includes('data-empty-note') ? 'who' : [], markup.includes('data-skill-area') ? 'list' : [])
+      const markup = page(over)
+      return ['add', 'write'].filter((way) => textOf(markup).includes(en(`specs.help.empty.skills.${way}`))).concat(markup.includes('data-empty-note') ? 'who' : [], markup.includes('data-skill-area') ? 'list' : [])
     }
     const deeds = { onNew: () => {}, onAddBuiltin: () => {} }
-    expect(ways({ items, deeds })).toEqual(['see_other', 'write', 'list'])
-    expect(ways({ items })).toEqual(['see_other', 'who', 'list'])
     expect(ways({ items: [], deeds })).toEqual(['add', 'write'])
     expect(ways({ items: [] })).toEqual(['who'])
-    expect(page({ items, isBare: false, deeds })).not.toContain('data-place-empty')
+    const came = [skill(1, 'write-requirements', { source: 'builtin/write-requirements' })]
+    expect(ways({ items: came, deeds })).toEqual(['list'])
+    expect(page({ items: came, deeds })).not.toContain('data-place-empty')
+  })
+
+  test('a filter is there when it leaves some of the skills and not all, or while it is on', () => {
+    const filtersOf = (over: Partial<SkillsBodyProps>) => [...page({ items, numbers: numbersOf(uses), ...over }).matchAll(/data-skills-only="(\w+)"/g)].map((m) => m[1])
+    expect(filtersOf({})).toEqual(['unused', 'changed', 'update'])
+    // nobody used one, none is changed, none is newer
+    const came = [skill(1, 'write-requirements'), skill(2, 'draft-tests')]
+    expect(filtersOf({ items: came, numbers: numbersOf(list([row(1, {}), row(2, {})])) })).toEqual([])
+    expect(page({ items: came })).not.toContain(`aria-label="${en('specs.skills.home.only')}"`)
+    expect(filtersOf({ items: came, numbers: numbersOf(list([row(1, { '2026-12': 1 }), row(2, {})])) })).toEqual(['unused'])
+    // an address from before: it can be switched off
+    expect(filtersOf({ items: came, shown: shown({ only: ['changed'] }) })).toEqual(['changed'])
+    // not known yet
+    expect(filtersOf({ items: came, numbers: { status: 'loading', uses: null } })).toEqual([])
+  })
+
+  test('the numbers that the address needs are still being read: neither "nothing fits" nor another order', () => {
+    const loading: SkillUsesState = { status: 'loading', uses: null }
+    for (const asked of [shown({ only: ['unused'] }), shown({ order: 'used' }), shown({ order: 'rated' })]) {
+      const markup = page({ items, numbers: loading, shown: asked })
+      expect(markup).toContain('data-skills-tools')
+      expect(textOf(markup)).toContain(en('specs.skills.page.loading'))
+      expect(markup).not.toContain('data-nothing-found')
+      expect(markup).not.toContain('data-skill-area')
+    }
+    expect(page({ items, numbers: loading, shown: shown({ order: 'newest' }) })).toContain('data-skill-area')
   })
 
   test('sorted by newest a row says when the skill was added, in place of the thumbs', () => {

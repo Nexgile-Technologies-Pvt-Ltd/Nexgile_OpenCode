@@ -5,13 +5,14 @@ import { lengthIn } from '../../runs/lengths.ts'
 import type { Times } from '../../runs/times.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
-import { visible } from '../../ui/outside.ts'
 import { type AnswerMessage, type Part, partsOf } from '../talk.ts'
-import { usedInWords } from '../words.ts'
+import { toolTitle, usedInWords } from '../words.ts'
 import type { TalkPlace } from './Card.tsx'
 
 /** Loaded when somebody opens a line: few do. */
-const BEHIND = { path: 'chat/behind-tool', load: async () => (await withLateTexts(import('./BehindTool.tsx'), 'chat')).BehindTool }
+const BEHIND = { path: 'chat/behind-tool', load: async () => (await withLateTexts(import('./BehindTool.tsx'), 'chat', 'inbox.data')).BehindTool }
+/** Loaded with the first answer about tables. */
+export const TABLE = { path: 'chat/table', load: async () => (await withLateTexts(import('./TableCard.tsx'), 'chat', 'figures')).TableCard }
 
 export interface ToolLinesProps {
   place: TalkPlace
@@ -40,24 +41,27 @@ export function ToolLines({ place, conversation, answer, times }: ToolLinesProps
 }
 
 function ToolLine({ place, conversation, tool, waits, times }: Omit<ToolLinesProps, 'answer'> & { tool: Part<'tool'>; /** Somebody has to answer first. */ waits: boolean }) {
-  const { t, language } = useTexts()
+  const texts = useTexts()
+  const { t, language } = texts
   const [isOpen, setOpen] = useState(false)
   const { kind } = tool.tool
   const state = tool.state === 'read' ? null : t(waits ? 'chat.tool.waits' : `chat.tool.${tool.state}`)
+  // the name of a file is known when it has been read
+  const isUnread = kind === 'file' && tool.state !== 'read'
   const line = (
     <>
-      <span className="font-medium break-words">{visible(tool.title)}</span>
+      <span className="font-medium break-words">{isUnread ? t('chat.tool.file') : toolTitle(texts, tool)}</span>
       <span className="text-secondary">
-        {[kind === 'read' || kind === 'action' ? null : t(`chat.tool.kind.${kind}`), state, tool.ms === null ? null : lengthIn(language, tool.ms)].filter((part) => part !== null).map((part) => ` · ${part}`)}
+        {[kind === 'read' || kind === 'action' || kind === 'code' || kind === 'write' || isUnread ? null : t(`chat.tool.kind.${kind}`), state, tool.ms === null ? null : lengthIn(language, tool.ms)].filter((part) => part !== null).map((part) => ` · ${part}`)}
       </span>
     </>
   )
-  // of a rule, a helper or a piece of know-how nothing more is kept than that it was used
-  if (tool.id === null || (kind !== 'read' && kind !== 'action')) return <p>{line}</p>
+  // of a rule, a helper or a piece of know-how nothing more is kept than that it was used, and a file stands below the answer
+  if (tool.id === null || (kind !== 'read' && kind !== 'action' && kind !== 'code')) return <p>{line}</p>
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="min-h-6 cursor-pointer pointer-coarse:min-h-11">{line}</summary>
-      {isOpen && <OpenPage page={BEHIND} area={place.area.id} conversation={conversation} id={tool.id} times={times} />}
+      {isOpen && (tool.ofTables ? <OpenPage page={TABLE} area={place.area.id} conversation={conversation} id={tool.id} /> : <OpenPage page={BEHIND} area={place.area.id} conversation={conversation} id={tool.id} times={times} />)}
     </details>
   )
 }

@@ -42,6 +42,10 @@ export const DOCUMENT_NAME_KEYS = {
   tasks: 'specs.approvals.document.tasks',
 } as const satisfies Record<SpecDocKind, string>
 
+/** What a sentence calls a document of a spec. On the new screens it is the name on its tab (`hooks/useDocumentNames.ts`). */
+export type DocumentName = (kind: SpecDocKind) => string
+export const documentFileName: DocumentName = (kind) => SPEC_DOC_FILE_NAMES[kind]
+
 /** The workflow as `@nexgile/spec-model` reads it (the API's has the same fields). */
 export function workflowState(spec: Pick<Spec, 'workflow'>): SpecWorkflowState {
   return spec.workflow as SpecWorkflowState
@@ -55,11 +59,8 @@ export function phaseOf(spec: Pick<Spec, 'workflow'>): PhaseFilter {
 }
 
 /** The phase's words: "Waiting for requirements.md approval", "All phases approved", "No approval steps". */
-export function phaseWords(spec: Pick<Spec, 'workflow'>): Words {
-  const phase = phaseOf(spec)
-  if (phase === 'noGates') return { key: 'specs.project.noGates' }
-  if (phase === 'allApproved') return { key: 'specs.project.allApproved' }
-  return { key: 'specs.project.phaseWaiting', values: { file: SPEC_DOC_FILE_NAMES[phase] } }
+export function phaseWords(spec: Pick<Spec, 'workflow'>, documentName: DocumentName = documentFileName): Words {
+  return phaseFilterWords(phaseOf(spec), documentName)
 }
 
 /** The flow's words, with the design level for Design-First ("Design-First (High-Level Design)"). */
@@ -78,11 +79,9 @@ export function phaseChoices(specs: readonly Pick<Spec, 'workflow'>[]): PhaseFil
   return order.filter(choice => seen.has(choice))
 }
 
-export const PHASE_FILTER_KEYS: Record<PhaseFilter, string> = {
-  requirements: 'specs.project.filter.phaseRequirements',
-  bugfix: 'specs.project.filter.phaseBugfix',
-  design: 'specs.project.filter.phaseDesign',
-  tasks: 'specs.project.filter.phaseTasks',
-  allApproved: 'specs.project.allApproved',
-  noGates: 'specs.project.noGates',
+/** A choice of the phase filter, in the words that the list says beside each spec (`phaseWords`). */
+export function phaseFilterWords(choice: PhaseFilter, documentName: DocumentName = documentFileName): Words {
+  if (choice === 'noGates') return { key: 'specs.project.noGates' }
+  if (choice === 'allApproved') return { key: 'specs.project.allApproved' }
+  return { key: 'specs.project.phaseWaiting', values: { file: documentName(choice) } }
 }

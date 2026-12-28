@@ -185,6 +185,12 @@ COPY --from=speech-package /speech/node_modules/ /app/node_modules/
 # install in place of an npm package (packages/curry, for bash-parser) (infra/tests/image-rules.test.ts checks it).
 COPY packages/agent-connectors/src packages/agent-connectors/src
 COPY packages/agent-connectors/scripts packages/agent-connectors/scripts
+# SAF-2: the content checks of the agent Runtime alone, with which Studio tries a rule on a text. Its package is no dependency of platform-api: that would
+# bring its engine and the drivers of its databases. packages/agent-runtime/src/content-checks/alone/__tests__/imports.test.ts says when a file is missing.
+COPY packages/agent-runtime/src/clock packages/agent-runtime/src/clock
+COPY packages/agent-runtime/src/content-checks packages/agent-runtime/src/content-checks
+COPY packages/agent-runtime/src/contracts packages/agent-runtime/src/contracts
+RUN test -e node_modules/@nexgile/agent-runtime || ln -s ../../packages/agent-runtime node_modules/@nexgile/agent-runtime
 COPY packages/agent-ontology/src packages/agent-ontology/src
 COPY packages/agent-ontology/bench packages/agent-ontology/bench
 COPY packages/agent-resources/src packages/agent-resources/src
@@ -212,7 +218,7 @@ COPY packages/text-vectors/src packages/text-vectors/src
 COPY packages/ui/src packages/ui/src
 COPY apps/platform-api/src apps/platform-api/src
 # STU-3: the guide of the package format, which Studio's assistant reads
-COPY docs/agents/package-format.md docs/agents/expressions.md docs/agents/questions.md docs/agents/scripts.md docs/agents/xml.md docs/agents/
+COPY docs/agents/package-format.md docs/agents/expressions.md docs/agents/questions.md docs/agents/scripts.md docs/agents/scores.md docs/agents/xml.md docs/agents/
 # OPS-10: the launch status, run as a one-off task of this image (`bun scripts/launch-status.ts`) for launch:check
 COPY apps/platform-api/scripts/launch-status.ts apps/platform-api/scripts/launch-status.ts
 # OPS-13: the abuse detector's blocklist, read when the worker starts (so a deploy reloads it)

@@ -46,7 +46,7 @@ import { LoadingStatus } from '../../../shell/LoadingState'
 import { SpecsIcon } from '../../components/SpecsIcon'
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, Bot, ChevronDown, Info, Paperclip } from 'lucide-react'
+import { ArrowUp, AtSign, Bot, ChevronDown, Info, Lock, Paperclip } from 'lucide-react'
 import { AGENT_CHAT_LIMITS, externalUrlHost, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -98,14 +98,14 @@ import type { CodeReads } from '../../code/CodeReadState'
 import { useReads } from '../../code/use-code-reads'
 import { codeReadKey, isGettingCode, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
 import { AnswerCode, CodeRepositoriesLine } from './CodeRepositories'
-import { useKeepPlace } from './keep-place'
+import { useDockSpace, useKeepPlace } from './keep-place'
 import { KnowledgeRead } from './KnowledgeRead'
 import { PersonMessage } from './PersonMessage'
 import { QuotedCode } from './QuotedCode'
 import { ChatHistoryList, ChatMenu, RenameChatDialog, type ChatAction, type ChatMenuItem } from './ChatHistory'
-import { QuestionBox, type SkillOffer } from './SkillPicker'
+import { QuestionBox, SuggestedSkills, type SkillOffer } from './SkillPicker'
 import { draftLines } from '../../feedback/case-model'
-import { skillOfSent, skillsSourceFor, skillTitles, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
+import { skillOfSent, skillsSourceFor, skillTitles, suggestedSkills, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
 import { SpecStarters } from './SpecStarters'
 import { cardsInOrder, createdTogether } from './structure'
 import { canShareChat } from './share'
@@ -167,8 +167,11 @@ export interface AskAgentViewProps {
   onFollow?(): void
   /** AGT-1: the drawer puts the focus in the question box. */
   questionRef?: Ref<HTMLTextAreaElement>
-  /** AGT-1: `split` (the project's Agent page) puts the chat list beside the chat from 768 px; `stack` (the drawer) above it. */
-  layout?: 'stack' | 'split'
+  /**
+   * AGT-1: `split` (the project's Agent page) puts the chat list beside the chat from 768 px; `stack` (the drawer) above it. PGE-3: `dock` (the
+   * panel of a document page) is that of the drawer, with the question box at the lower end of the panel from the first question on.
+   */
+  layout?: 'stack' | 'split' | 'dock'
   /** AGT-4.3: the organisation (a sent file's link names it). */
   orgId?: string
   /** AGT-4.3: the `@` picker (`at`: where the typed `@` is in the question, removed once an item is chosen). */
@@ -677,7 +680,8 @@ function ProposalCard({
   const { t } = useTranslation()
   const applied = proposal.applied
   const line = proposalLine(proposal, t)
-  const href = createdHref(proposal, place)
+  const notesHavePages = useNewScreens()
+  const href = createdHref(proposal, place, { notesHavePages })
   // an answer can propose twenty documents: each "Create" says of which proposal it is
   const aboutId = useId()
   const Button = proposal.kind === 'delete' ? DangerButton : PrimaryButton
@@ -876,6 +880,12 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       {(message.keptFiles ?? 0) > 0 && (
         <p className="text-label-sm text-foreground/70" data-answer-kept-files={message.keptFiles}>
           {t('specs.agent.chat.keptFiles', { count: message.keptFiles })}
+        </p>
+      )}
+      {(message.privateFiles ?? 0) > 0 && (
+        <p className="flex gap-1.5 text-label-sm text-foreground/70" data-answer-private-files={message.privateFiles}>
+          <Lock aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <span>{t('specs.agent.chat.privateFiles', { count: message.privateFiles })}</span>
         </p>
       )}
       {message.repositoriesNotRead && message.repositoriesNotRead.length > 0 && (
@@ -1179,6 +1189,30 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   const messages = inChatOrder(summary ? state.messages.filter((m) => !m.summary) : state.messages)
   const goOn = memory && state.chatId !== null && !state.opening ? { chatId: state.chatId, part: memory, busy: state.busy, isAnswering: streaming !== null } : null
   const isFull = goOn !== null && isChatFull(state.messages)
+  // #1854: on the new screens the box of a chat that is under way keeps its place at the lower end of the panel, with Cancel (agent-drawer.css).
+  // Beside a document (PGE-3) that of a new chat stands there too
+  const isUnderWay = state.messages.length > 0
+  const isDocked = !props.setup && !isFull && (props.layout === 'dock' || (props.progress !== undefined && props.layout !== 'split' && isUnderWay))
+  const dockSpace = useDockSpace(isDocked)
+  // there it says what is wrong and how much room is left, and what everybody read before the first question is for screen readers
+  const isQuiet = isDocked && isUnderWay && !tooLong && !waiting && !failed && !gone && chars < AGENT_CHAT_LIMITS.messageChars * 0.8
+  const working = streaming && (
+    <div className="flex items-center gap-2" data-chat-streaming="">
+      <span className="text-label-sm text-foreground/70" role={props.progress ? 'status' : undefined} data-chat-connecting-again={props.progress?.connectingAgain || undefined}>
+        {t(props.progress?.connectingAgain ? 'specs.agent.chat.progress.connectingAgain' : streaming.summary ? 'specs.agent.chat.summary.writing' : 'specs.agent.chat.answering')}
+      </span>
+      <SecondaryButton className="h-7 px-2 text-label-sm" disabled={state.busy} onClick={props.onCancel} data-chat-cancel="">
+        {t('specs.agent.chat.cancel')}
+      </SecondaryButton>
+    </div>
+  )
+  // in a chat that is under way they stand over the box, and scroll away with the answer
+  const onSuggested = (skill: ChatSkill | null) => {
+    onChooseSkill?.(skill)
+    // the question is still to be written
+    if (skill) document.getElementById(questionId)?.focus()
+  }
+  const suggestions = isDocked && offer && onChooseSkill && <SuggestedSkills skills={suggestedSkills(offer.state.skills, offer.categories)} chosen={state.skill} onChoose={onSuggested} />
   return (
     <>
       {props.setup}
@@ -1280,22 +1314,19 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       <p className="sr-only" aria-live="polite" data-chat-code-live="">
         {openingLiveWords(state.messages, t)}
       </p>
-      {streaming && (
-        <div className="flex items-center gap-2" data-chat-streaming="">
-          <span className="text-label-sm text-foreground/70" role={props.progress ? 'status' : undefined} data-chat-connecting-again={props.progress?.connectingAgain || undefined}>
-            {t(props.progress?.connectingAgain ? 'specs.agent.chat.progress.connectingAgain' : streaming.summary ? 'specs.agent.chat.summary.writing' : 'specs.agent.chat.answering')}
-          </span>
-          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={state.busy} onClick={props.onCancel} data-chat-cancel="">
-            {t('specs.agent.chat.cancel')}
-          </SecondaryButton>
-        </div>
-      )}
+      {!isDocked && working}
       {goOn && memory?.memory?.continuedIn && <WentOn chat={memory.memory.continuedIn} onOpen={props.onOpen} />}
       {goOn && !isFull && <GoOnOffer {...goOn} messageCount={state.messages.length} locale={props.locale} />}
       {props.held}
       {props.changes}
       {!props.setup && props.code && <CodeRepositoriesLine state={props.code} reads={props.codeReads} locale={props.locale} onRetry={props.onRetryCode} />}
       {props.keepQuestions}
+      {isDocked && <div data-chat-end="" />}
+      {isUnderWay && !streaming && suggestions}
+      {/* one element for both places: the box keeps its focus and its caret when the first question is asked */}
+      <div ref={dockSpace} className={isDocked ? 'chat-dock' : 'contents'} {...(isDocked ? { 'data-chat-dock': '' } : {})}>
+      {isDocked && working}
+      {!isUnderWay && suggestions}
       {!props.setup && props.chip}
       {problem !== null && where === 'question' && <ChatProblem problem={problem} />}
       {!props.setup && isFull && <ChatFull {...goOn} locale={props.locale} />}
@@ -1306,7 +1337,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
           data-chat-form=""
           {...(dropping ? { 'data-chat-dropping': '' } : {})}
         >
-          <label htmlFor={questionId} className="text-label-sm font-medium">
+          <label htmlFor={questionId} className={isDocked ? 'sr-only' : 'text-label-sm font-medium'}>
             {t('specs.agent.chat.questionLabel')}
           </label>
           <BoxChips state={state} locale={props.locale} {...(props.onRemoveReference ? { onRemoveReference: props.onRemoveReference } : {})} {...(props.onRemoveFile ? { onRemoveFile: props.onRemoveFile } : {})} />
@@ -1317,9 +1348,10 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
             onDraft={onQuestion}
             onPaste={onPaste}
             onSubmit={submit}
-            placeholder={t(refsOn ? 'specs.agent.chat.questionPlaceholderRefs' : 'specs.agent.chat.questionPlaceholder')}
+            placeholder={state.skill ? t('specs.agent.chat.skills.placeholder', { title: state.skill.title }) : t(refsOn ? 'specs.agent.chat.questionPlaceholderRefs' : 'specs.agent.chat.questionPlaceholder')}
             tooLong={tooLong}
             offer={offer}
+            isDocked={isDocked}
             chosen={state.skill}
             {...(onChooseSkill ? { onChoose: onChooseSkill } : {})}
             {...(props.questionRef ? { questionRef: props.questionRef } : {})}
@@ -1332,7 +1364,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
               </p>
             ))}
           </div>
-          <p id={hintId} className={`text-label-sm ${tooLong ? 'text-destructive' : 'text-foreground/65'}`} data-chat-hint="">
+          <p id={hintId} className={isQuiet ? 'sr-only' : `text-label-sm ${tooLong ? 'text-destructive' : 'text-foreground/65'}`} data-chat-hint="">
             {t(tooLong ? 'specs.agent.chat.tooLong' : props.layout === 'split' ? 'specs.agent.chat.hint' : 'specs.agent.drawer.hint', { count: formatNumber(chars, { locale: props.locale }), max: formatNumber(AGENT_CHAT_LIMITS.messageChars, { locale: props.locale }) })}
             {waiting && <> {t('specs.agent.chat.files.wait')}</>}
             {failed && <span data-chat-files-failed=""> {t('specs.agent.chat.files.removeFailed')}</span>}
@@ -1350,7 +1382,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
             </p>
           )}
           {queue.on && (
-            <p id={`${ids.hintId}-queue`} className="text-label-sm text-foreground/70" data-chat-queue-hint="">
+            <p id={`${ids.hintId}-queue`} className={isDocked && chars === 0 && !queue.full && !streaming?.summary ? 'sr-only' : 'text-label-sm text-foreground/70'} data-chat-queue-hint="">
               {queue.full
                 ? t('specs.agent.chat.queue.full', { max: formatNumber(AGENT_CHAT_LIMITS.queuedPerChat, { locale: props.locale }) })
                 : streaming?.summary
@@ -1377,15 +1409,15 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
               </PrimaryButton>
             )}
             {refsOn && (
-              <SecondaryButton className="h-7 px-2 text-label-sm" aria-haspopup="dialog" onClick={() => props.onOpenPicker?.(null)} data-chat-mention="">
-                {t('specs.agent.chat.refs.add')}
+              <SecondaryButton className="h-7 px-2 text-label-sm" aria-haspopup="dialog" {...(isDocked ? { title: t('specs.agent.chat.refs.add') } : {})} onClick={() => props.onOpenPicker?.(null)} data-chat-mention="">
+                {isDocked ? <><AtSign aria-hidden className="size-4" /><span className="sr-only">{t('specs.agent.chat.refs.add')}</span></> : t('specs.agent.chat.refs.add')}
               </SecondaryButton>
             )}
             {filesOn && (
               <>
-                <SecondaryButton className="h-7 px-2 text-label-sm" onClick={() => fileInput.current?.click()} data-chat-attach="">
-                  {props.layout !== 'split' && <Paperclip aria-hidden className="size-3.5" />}
-                  {t('specs.agent.chat.files.attach')}
+                <SecondaryButton className="h-7 px-2 text-label-sm" {...(isDocked ? { title: t('specs.agent.chat.files.attach') } : {})} onClick={() => fileInput.current?.click()} data-chat-attach="">
+                  {props.layout !== 'split' && <Paperclip aria-hidden className={isDocked ? 'size-4' : 'size-3.5'} />}
+                  {isDocked ? <span className="sr-only">{t('specs.agent.chat.files.attach')}</span> : t('specs.agent.chat.files.attach')}
                 </SecondaryButton>
                 <input
                   ref={fileInput}
@@ -1432,6 +1464,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
           </div>
         </form>
       )}
+      </div>
     </>
   )
 }
@@ -1446,7 +1479,7 @@ export interface AskAgentProps {
   /** SGN-7: the person has a role on a part of the project only: its skills and its code are not offered. */
   part?: boolean
   /** DOC-7: a new chat offers to write, order or update the specification (`SpecStarters.tsx`). */
-  starters?: boolean
+  starters?: AskAgentViewProps['starters']
   place: ChatPlace | null
   onCiteHere?: AskAgentViewProps['onCiteHere']
   /** ACC-2: the project whose agent's readiness decides between the question box and the setup card. */

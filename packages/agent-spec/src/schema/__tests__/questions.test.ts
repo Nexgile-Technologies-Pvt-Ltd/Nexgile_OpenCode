@@ -1,6 +1,6 @@
 /** What a table says about questions, and the numbers with one meaning: what the format takes, and each of its limits. */
 import { describe, expect, test } from 'bun:test'
-import { NumberSchema, ObjectSchema, PACKAGE_LIMITS as L, readPart, sameWord, type Problem } from '../index.ts'
+import { NumberSchema, ObjectSchema, PACKAGE_LIMITS as L, QUERY_CHARACTERS, QUESTION_INPUT, QUESTION_OUTPUT, readPart, ReadSchema, sameWord, type Problem } from '../index.ts'
 import { fixture } from './fixtures.ts'
 
 const { objects, numbers } = fixture('sales')
@@ -134,5 +134,51 @@ describe('a number', () => {
     expect([number({ unit: 'x'.repeat(L.unit) }).length, number({ unit: 'x'.repeat(L.unit + 1) }).length]).toEqual([0, 1])
     expect([number({ formula: 'x'.repeat(L.expression) }).length, number({ formula: 'x'.repeat(L.expression + 1) }).length]).toEqual([0, 1])
     expect([number({ also: many(L.otherNames, (index) => `w${index}`) }).length, number({ also: many(L.otherNames + 1, (index) => `w${index}`) }).length]).toEqual([0, 1])
+  })
+})
+
+describe('a read that lets an agent ask about tables', () => {
+  const ask = fixture('figures').reads['ask-figures']!
+  const read = (change: (read: Any) => void): string[] => {
+    const copy = structuredClone(ask) as Any
+    change(copy)
+    const result = readPart(ReadSchema, copy)
+    return result.ok ? [] : said(result.problems)
+  }
+
+  test('gets and gives the same in every package', () => {
+    expect([ask.input, ask.output]).toEqual([QUESTION_INPUT, QUESTION_OUTPUT] as never)
+    expect(read((one) => { one.input.properties.query = { type: 'string', title: 'What is asked', description: 'One SELECT.', maxLength: 500 } })).toEqual([])
+    // what an agent does not need can be left out
+    expect(read((one) => { delete one.output.properties.more; delete one.output.properties.facts; delete one.output.properties.columns.items.properties.unit })).toEqual([])
+  })
+
+  test('says what is wrong with another shape', () => {
+    const input = 'input wrong_value: The input of a question is: { type: object, properties: { query: { type: string } }, required: [query] }.'
+    expect(read((one) => { one.input = { type: 'object', properties: {} } })).toEqual([input])
+    expect(read((one) => { delete one.input.required })).toEqual([input])
+    expect(read((one) => { one.input.properties.query = { type: 'integer' } })).toEqual([input])
+    expect(read((one) => { one.input.properties.region = { type: 'string' } })[0]).toStartWith('input.properties.region wrong_value: A question gets one field: "query"')
+    expect(read((one) => { one.output = { type: 'array', items: { type: 'string' } } })).toEqual(['output.type wrong_value: A question gives an object with "columns" and "rows".'])
+    expect(read((one) => { one.output.properties.sum = { type: 'string' } })).toEqual(['output.properties.sum wrong_value: A question gives "columns", "rows", "more", "facts", and no "sum".'])
+    expect(read((one) => { one.output.properties.rows = { type: 'array', items: { type: 'string' } } })[0]).toStartWith('output.properties.rows wrong_value: "rows" of a question is a list of lists')
+    // a list that ends too early would lose lines without a word
+    expect(read((one) => { one.output.properties.rows.maxItems = 10 })[0]).toStartWith('output.properties.rows wrong_value')
+    expect(read((one) => { one.output.properties.rows.items.items.nullable = false })[0]).toStartWith('output.properties.rows wrong_value')
+    expect(read((one) => { one.output.properties.columns.items.required = ['title', 'unit'] })[0]).toStartWith('output.properties.columns wrong_value')
+    expect(read((one) => { one.output.required = ['columns', 'rows', 'facts'] })).toEqual(['output.required wrong_value: "facts" is not there in each answer. Take it out of "required".'])
+    expect(read((one) => { one.output.required = ['columns'] })).toEqual(['output wrong_value: The output of a question has "rows", also in "required".'])
+  })
+
+  test('has no object of its own, names each table once, and keeps its limits', () => {
+    expect(read((one) => { one.object = 'order' })).toEqual(['object wrong_value: A question goes over several objects, and they stand in "question". Take "object" out.'])
+    expect(read((one) => { one.call.question = ['order', 'customer', 'order'] })).toEqual(['call.question.2 wrong_value: "order" stands here twice.'])
+    expect(read((one) => { one.call.question = [] })).toHaveLength(1)
+    expect(read((one) => { one.call.question = many(L.askedTables, (index) => `o${index}`) })).toEqual([])
+    expect(read((one) => { one.call.question = many(L.askedTables + 1, (index) => `o${index}`) })).toHaveLength(1)
+    expect(read((one) => { one.call.limit = L.readRows })).toEqual([])
+    expect(read((one) => { one.call.limit = L.readRows + 1 })).toHaveLength(1)
+    expect(read((one) => { one.call.person = 'in_query' })).toHaveLength(1)
+    expect(QUERY_CHARACTERS).toBe(10_000)
   })
 })

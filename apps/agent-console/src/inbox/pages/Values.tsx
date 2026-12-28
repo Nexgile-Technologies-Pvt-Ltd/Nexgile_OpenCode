@@ -3,14 +3,13 @@
  * everything is text: no link, no format, no sign that nobody sees, and nothing that reaches out of the box over a part of our page. The one
  * link that can stand there is ours: to a file that a person gave with an answer.
  */
+import { decimalIn, type Fields, moneyIn, type Row, rowsOf } from '@nexgile/agent-spec/values'
 import { useId, useState, type ReactNode } from 'react'
 import { lookAlikes, nameOfSign, partsOf } from '@nexgile/agent-spec/signs'
 import type { Times } from '../../runs/times.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { visible } from '../../ui/outside.ts'
-import { decimalIn, moneyIn } from '../money.ts'
-import { rowsOf, type Fields, type Row } from '../rows.ts'
 import { filesIn, GivenFiles } from './GivenFiles.tsx'
 
 /** So many lines at first, and so many more with each click. */
@@ -132,6 +131,15 @@ function LookAlikes({ text }: { text: string }) {
   const letters = lookAlikes(text)
   return letters.length > 0 && <span className="font-medium text-destructive">{t('inbox.values.lookAlike', { letters: letters.map((letter) => `${letter} (${nameOfSign(letter)})`).join(', ') })}</span>
 }
+
+/** The whole of a text from outside, for a place that has room for it. */
+export const OutsideText = ({ text }: { text: string }) => (
+  <>
+    <Signs text={text} />
+    {lookAlikes(text).length > 0 && ' '}
+    <LookAlikes text={text} />
+  </>
+)
 
 const MOST_MARKS = 1000
 const SPACES = { ' ': ['␣', 'space'], '\n': ['↵', 'line'], '\t': ['⇥', 'tab'] } as const

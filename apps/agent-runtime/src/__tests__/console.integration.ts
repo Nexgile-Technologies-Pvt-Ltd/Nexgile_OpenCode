@@ -30,7 +30,7 @@ const get = (path: string, init: RequestInit = {}) => fetch(`${withPath}${path}`
 
 describe('its pages', () => {
   test('every address of a page gets the document, with the path of the Runtime in it: with and without a slash, and behind a proxy that cuts the path off', async () => {
-    for (const url of [withPath, `${withPath}/`, `${withPath}/areas/finance/inbox/a%2F1?x=1`, `${withPath}/signed-in`, `${withPath}/answer/finance`, `${new URL(withPath).origin}/areas/finance`]) {
+    for (const url of [withPath, `${withPath}/`, `${withPath}/areas/finance/inbox/a%2F1?x=1`, `${withPath}/signed-in`, `${withPath}/answer/finance`, `${withPath}/work`, `${withPath}/work/finance/chat/new/helpdesk/refunds`, `${new URL(withPath).origin}/areas/finance`]) {
       const response = await fetch(url, { redirect: 'manual' })
       expect([url, response.status, response.headers.get('content-type')]).toEqual([url, 200, 'text/html; charset=utf-8'])
       const text = await response.text()
@@ -95,7 +95,7 @@ describe('what is not a page', () => {
   })
 
   test('an address that no page has: 404, for a person in words of the Console and for a program as from every route', async () => {
-    for (const path of ['/inbox', '/signed-in/x', '/areas', '/index.html']) {
+    for (const path of ['/inbox', '/signed-in/x', '/works', '/areas', '/index.html']) {
       const seen = await get(path, { headers: { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' } })
       expect([path, seen.status, (await seen.text()).includes('<base href="/agents/">')]).toEqual([path, 404, true])
       expect((await get(path, { headers: { accept: 'text/html', 'if-none-match': seen.headers.get('etag')! } })).status).toBe(404)

@@ -83,6 +83,14 @@ export async function putPerson(tx: AdminTx, person: { id: string; issuer: strin
   return row!
 }
 
+/** Whom the sign-in service names in a token: by its own number for them, or by theirs in the directory of Microsoft Entra. Null: nobody who was ever here. */
+export async function findPersonOfToken(tx: AdminTx, { issuer, subject, directoryId }: { issuer: string; subject: string; directoryId: string | null }): Promise<PersonRow | null> {
+  const rows = await sqlOf(tx)<PersonRow>`
+    select id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt" from people
+    where issuer = ${issuer} and (subject = ${subject} or directory_id = ${directoryId}::text) order by subject = ${subject} desc limit 1`
+  return rows[0] ?? null
+}
+
 /** The name and the address as the sign-in service says them now. It is no visit of the person. */
 export async function renamePerson(tx: AdminTx, personId: string, now: { name: string; email: string | null }): Promise<void> {
   await sqlOf(tx)`update people set name = ${now.name}, email = ${now.email} where id = ${personId} and (name, email) is distinct from (${now.name}, ${now.email}::text)`
@@ -119,6 +127,26 @@ export async function findPeople(tx: AdminTx, email: string): Promise<PersonRow[
       select id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt" from people
       where lower(email) = lower(${email}) and deactivated_at is null order by last_seen_at desc nulls last, id limit 20`,
   )
+}
+
+export interface PersonTour {
+  tour: string
+  /** Where they left it. Null: they were offered it, or it is over. */
+  step: string | null
+  /** The page of the Console on which that step stood. */
+  address: string | null
+}
+
+/** The tours of the Console that a person was offered, and whether they want none to come by itself any more. */
+export async function toursOf(tx: AdminTx, personId: string): Promise<{ tours: PersonTour[]; quiet: boolean }> {
+  const rows = all(await sqlOf(tx)<PersonTour & { quiet: boolean }>`select tour, step, address, quiet from person_tours where person_id = ${personId} order by tour`)
+  return { tours: rows.map(({ quiet: _, ...tour }) => tour), quiet: rows.some(({ quiet }) => quiet) }
+}
+
+export async function keepTour(tx: AdminTx, { personId, tour, step, address, quiet, at }: PersonTour & { personId: string; quiet: boolean; at: Date }): Promise<void> {
+  await sqlOf(tx)`
+    insert into person_tours (person_id, tour, step, address, quiet, changed_at) values (${personId}, ${tour}, ${step}, ${address}, ${quiet}, ${at})
+    on conflict (person_id, tour) do update set step = excluded.step, address = excluded.address, quiet = person_tours.quiet or excluded.quiet, changed_at = excluded.changed_at`
 }
 
 /** What a person may do in every area: one of the five roles, or one that packages name. */
@@ -250,6 +278,8 @@ export interface FoundKey {
   worker: WorkerGrant | null
   /** Only for the role `agent`. */
   agent: DoorGrant | null
+  /** Only for a program that comes with a token of the sign-in service. */
+  clientId: string | null
   createdBy: string
   lastUsedAt: Date | null
 }
@@ -258,7 +288,7 @@ export interface FoundKey {
 export async function findAccessKey(tx: AdminTx, keyHash: string, now: Date): Promise<FoundKey | null> {
   const row = one(
     await sqlOf(tx)<Omit<FoundKey, 'worker' | 'agent'> & { worker: string | null; agent: string | null }>`
-      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.created_by as "createdBy", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
+      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.client_id as "clientId", k.created_by as "createdBy", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
       where k.key_hash = ${keyHash} and k.revoked_at is null and k.ends_at > ${now} and a.closed_at is null`,
   )
   return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant) }
@@ -919,4 +949,35 @@ export async function takeDueTalks(tx: AdminTx, due: { now: Date; until: Date; l
     update a2a_talks t set look_at = ${due.until}, is_given_up = due.is_given_up from due where t.area_id = due.area_id and t.id = due.id
     returning t.area_id as "areaId", ${talkColumns(tx)}, is_write as "isWrite", looks, silences, begun_at as "begunAt"`
   return rows.map(({ areaId, isWrite, looks, silences, begunAt, ...talk }) => ({ areaId, isWrite, looks, silences, begunAt, talk: toTalk(talk) }))
+}
+
+export interface RefusedConnection {
+  areaId: string
+  connection: string
+  /** A digest of what was tested. */
+  of: string
+  lookAt: Date
+  looks: number
+}
+
+/** The connections whose sign-in a system refuses, so that somebody looks whether they are repaired. */
+export async function listRefusedConnections(tx: AdminTx): Promise<RefusedConnection[]> {
+  return all(
+    await sqlOf(tx)<RefusedConnection>`
+      select area_id as "areaId", connection, tested_what as of, look_at as "lookAt", looks from connection_tests where refused_since is not null order by look_at, area_id, connection`,
+  )
+}
+
+/**
+ * For which connections runs wait that nothing holds up: none of them is refused. Whether the settings have it now is for the caller to say. Before
+ * that, the waits of runs that are over go. `tellAgain`: a signal that was on its way before then and never came counts as not sent.
+ */
+export async function listConnectionsWaitedFor(tx: AdminTx, tellAgain: Date): Promise<Array<{ areaId: string; connection: string; kind: string }>> {
+  await sqlOf(tx)`delete from connection_waits w using runs r where r.area_id = w.area_id and r.id = w.run_id and r.ended_at is not null`
+  return all(
+    await sqlOf(tx)<{ areaId: string; connection: string; kind: string }>`
+      select distinct w.area_id as "areaId", w.connection, w.kind from connection_waits w
+      where (w.told_at is null or w.told_at < ${tellAgain}) and not exists (select 1 from connection_tests t where t.area_id = w.area_id and t.connection = w.connection and t.refused_since is not null)
+      order by 1, 2, 3`,
+  )
 }

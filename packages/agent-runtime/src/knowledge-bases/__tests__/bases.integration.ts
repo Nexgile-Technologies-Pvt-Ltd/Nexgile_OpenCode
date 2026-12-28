@@ -58,7 +58,7 @@ describe('A knowledge base', () => {
     expect(await refused(w.bases.make(AREA, OLGA, { id: 'other', ...RULES }))).toBe('not_allowed')
     expect((await w.record()).at(-1)).toEqual({ type: 'base.made', by: 'britta', details: { base, owner: 'finance-head', editors: ['editors'], searchers: ['clerk'], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365 } })
     // an empty one answers with nothing
-    expect(await w.searching.search(AREA, SVEN, base, { question: 'refund', by: 'both' })).toEqual({ version: 0, parts: [], more: false, under: [], underCount: 0, alike: [], without: null, sortedBy: null, notSorted: null, draft: null, notDrafted: null, ms: 0 })
+    expect(await w.searching.search(AREA, SVEN, base, { question: 'refund', by: 'both' })).toEqual({ version: 0, mayNot: false, known: null, parts: [], more: false, isHeld: false, under: [], underCount: 0, least: 0, alike: [], waiting: 0, without: null, sortedBy: null, notSorted: null, draft: null, notDrafted: null, ms: 0 })
     expect(await w.bases.documents(AREA, SVEN, base)).toEqual({ version: 0, documents: [], count: 0 })
     expect(await w.bases.versions(AREA, OLGA, base)).toEqual([])
   })
@@ -71,7 +71,7 @@ describe('A knowledge base', () => {
     const asked = { question: 'refund', by: 'both' as const }
     const all: Array<(by: Asker, id: string) => Promise<unknown>> = [
       (by, id) => w.bases.get(AREA, by, id), (by, id) => w.bases.set(AREA, by, id, { title: 'x' }), (by, id) => w.bases.remove(AREA, by, id), (by, id) => w.bases.change(AREA, by, id, { put: [text('a', 'b')] }),
-      (by, id) => w.bases.put(AREA, by, id, { key: 'a' }, { name: 'a.md', size: 1, bytes: byThemselves(new Uint8Array([65])) }), (by, id) => w.bases.changes(AREA, by, id), (by, id) => w.bases.getChange(AREA, by, id, 1), (by, id) => w.bases.unreadable(AREA, by, id),
+      (by, id) => w.bases.put(AREA, by, id, { key: 'a' }, { name: 'a.md', size: 1, bytes: byThemselves(new Uint8Array([65])) }), (by, id) => w.bases.changes(AREA, by, id), (by, id) => w.bases.getChange(AREA, by, id, 1), (by, id) => w.bases.unreadable(AREA, by, id), (by, id) => w.bases.forgetUnreadable(AREA, by, id, null),
       (by, id) => w.bases.documents(AREA, by, id), (by, id) => w.bases.document(AREA, by, id, 'rules'), (by, id) => w.bases.file(AREA, by, id, 'rules'), (by, id) => w.bases.setReaders(AREA, by, id, 'rules', null), (by, id) => w.bases.erase(AREA, by, id, 'rules'),
       (by, id) => w.bases.versions(AREA, by, id), (by, id) => w.bases.approve(AREA, by, id, 1, { until: '2099-01-01', note: null }), (by, id) => w.bases.withdraw(AREA, by, id, null), (by, id) => w.bases.refuse(AREA, by, id, 'no'), (by, id) => w.bases.back(AREA, by, id, 1),
       (by, id) => w.searching.search(AREA, by, id, asked),
@@ -128,7 +128,7 @@ describe('A knowledge base', () => {
   })
 
   test('that gets the name of a deleted one goes on with its numbers, so an address of an old record opens nothing else', async () => {
-    const opened = (version: number) => w.bases.document(AREA, SVEN, base, 'limits', version).then(({ texts }) => texts.map(({ text }) => text).join())
+    const opened = (version: number) => w.bases.document(AREA, SVEN, base, 'limits', version).then(({ texts }) => texts?.map(({ text }) => text).join())
     await make()
     await change([text('limits', 'We refund 80 euros.')])
     await change([text('limits', 'We refund 95 euros.')])
@@ -189,7 +189,7 @@ describe('Documents', () => {
     expect(titles).toEqual([['page', 'taxis'], ['pdf', 'Hotels'], ['prices', 'prices'], ['word', 'Travel rules']])
     for (const [key, name, bytes, words] of files) {
       const { texts, about } = await w.bases.document(AREA, SVEN, base, key)
-      expect(texts.map(({ text }) => text).join('\n')).toContain(words)
+      expect(texts?.map(({ text }) => text).join('\n')).toContain(words)
       expect(about.bytes).toBe(bytes.length)
       const file = await w.bases.file(AREA, SVEN, base, key)
       expect(file!.name).toBe(name)
@@ -269,7 +269,7 @@ describe('Documents', () => {
     await make()
     const now = async (name = 'limits') => {
       const { title, about: { address }, texts } = await w.bases.document(AREA, EDDIE, base, name)
-      return [title, address, texts.map(({ text }) => text).join()]
+      return [title, address, texts?.map(({ text }) => text).join()]
     }
     await change([text('limits', 'We refund 80 euros.', { title: 'The limits', address: 'https://intranet.acme.test/limits' })])
     await change([text('limits', 'We refund 85 euros.')])
@@ -329,6 +329,21 @@ describe('Documents', () => {
     expect(await w.bases.unreadable(AREA, EDDIE, base)).toEqual([])
     expect(await names()).toEqual(['limits', 'locked'])
     expect((await w.bases.get(AREA, EDDIE, base)).state).toBe('ready')
+  }, 30_000)
+
+  test('that nobody can read leave the list when somebody has seen it, and no document goes with them', async () => {
+    await make()
+    await change([text('locked', 'We refund 80 euros.')])
+    await w.bases.change(AREA, EDDIE, base, { put: [text('empty', ' '), text('bare', ' ')] })
+    await send('locked', 'locked.pdf', pdfFile([{ lines: ['Nobody reads this.'] }], { password: 'x' }))
+    await w.read()
+    expect((await w.bases.unreadable(AREA, EDDIE, base)).map(({ name, isThere }) => [name, isThere])).toEqual([['bare', false], ['empty', false], ['locked', true]])
+    await w.bases.forgetUnreadable(AREA, EDDIE, base, 'locked')
+    expect((await w.bases.unreadable(AREA, EDDIE, base)).map(({ name }) => name)).toEqual(['bare', 'empty'])
+    expect(await names()).toEqual(['locked'])
+    await expect(w.bases.forgetUnreadable(AREA, SVEN, base, null)).rejects.toMatchObject({ code: 'not_allowed' })
+    await w.bases.forgetUnreadable(AREA, EDDIE, base, null)
+    expect(await w.bases.get(AREA, EDDIE, base)).toMatchObject({ state: 'ready', unreadable: 0, documents: 1, latest: 1 })
   }, 30_000)
 
   test('that were there before stay as they are when the next text cannot be read', async () => {
@@ -553,7 +568,14 @@ describe('Readers of a document', () => {
     expect(await refused(w.bases.file(AREA, SVEN, base, 'board'))).toBe('not_there')
     // an editor sees that it is there, and reads it only with the right to
     expect(await names(EDDIE)).toEqual(['board', 'hers', 'open'])
-    expect(await refused(w.bases.document(AREA, EDDIE, base, 'board'))).toBe('not_there')
+    expect(await w.bases.document(AREA, EDDIE, base, 'board')).toMatchObject({ title: 'board', readers: ['role:finance-head'], texts: null })
+    expect((await w.bases.document(AREA, EDDIE, base, 'open')).texts).toHaveLength(1)
+    expect(await refused(w.bases.file(AREA, EDDIE, base, 'board'))).toBe('not_there')
+    // an administrator changes every base, and reads those that name one of their roles
+    expect((await w.bases.document(AREA, ADA, base, 'open')).texts).toBeNull()
+    expect(await refused(w.bases.file(AREA, ADA, base, 'open'))).toBe('not_allowed')
+    // whoever only sees which bases there are gets no document
+    expect(await refused(w.bases.document(AREA, BRITTA, base, 'open'))).toBe('not_allowed')
     // nobody but the person herself: a key is no person
     expect((await w.searching.search(AREA, ROBOT, base, { question: 'note for Sven', by: 'words' })).parts).toEqual([])
     // the next text keeps its readers, unless the change says others

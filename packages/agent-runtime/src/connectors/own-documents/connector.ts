@@ -74,13 +74,13 @@ export function createOwnDocuments(source: FactSource, { now = () => new Date(),
         const words = searchWords(question)
         if (words.length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is searched.')
         const at = now().toISOString()
-        const answer = by === 'words' || searched === null ? null : await searched.index.ask({ areaId: call.areaId, release: searched.release, question, by, limit, signal })
+        const answer = by === 'words' || searched === null ? null : await searched.index.ask({ areaId: call.areaId, release: searched.release, forRelease: searched.release, question, by, limit, signal })
         const telling = tellingWords(words)
         const found = answer ? fromIndex(answer.parts, answer.more, schema) : await answerOf(telling.join(' '), await fitting(telling, shelved(), signal), limit, schema, { signal })
         return {
           kind: 'done', at, version: null, output: fitted(schema, found.output, SYSTEM), more: found.more,
           notes: notesOf(NOTHING, by, answer, found),
-          documents: [...found.shown].map((one) => foundOf(one, null)),
+          documents: [...found.shown].map((one) => foundOf(one, null, [], found)),
         }
       }, outer, signal)
     },

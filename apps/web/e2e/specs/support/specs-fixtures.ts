@@ -45,6 +45,7 @@ import { ConsoleGuard } from '../../support/guards.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED, rescueCutLoads } from '../../support/load.ts'
 import { signedInRequestContext, signInAs } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
+import { en } from '../../support/session-checks.ts'
 import { buildBigProject, type BigProject, type BigProjectOptions } from './big-project.ts'
 import { commentsBeside } from './side-panel.ts'
 
@@ -233,10 +234,16 @@ export async function apiTokenOf(team: Pick<SpecsTeam, 'orgId'>, email: string, 
 /** Whether this run has the new screens on for every team. */
 export const HAS_NEW_SCREENS = process.env.NEXGILE_E2E_NEW_SCREENS === '1'
 
+/** What a sentence calls a document of a spec: the name on its tab on the new screens, its file before them. */
+export const documentCalled = (kind: 'requirements' | 'bugfix' | 'design' | 'tasks'): string => (HAS_NEW_SCREENS ? en(`specs.approvals.document.${kind}`) : `${kind}.md`)
+
 /** Switches the new screens on or off for the team's organisation, and waits until its people are told so. An open page follows within a minute, a loaded one at once. */
 export async function setNewScreens(team: SpecsTeam, isOn: boolean): Promise<void> {
+  const areOn = async () => (await clientOf(team).call('me.get', {})).productFlags?.[team.orgId]?.['specs.new_screens'] === true
+  // A flag names at most 1,000 organisations, so one that has what the test wants already is not added
+  if ((await areOn()) === isOn) return
   await setFlag('specs.new_screens', ...(isOn ? ['--enabled', 'true', '--allow-org', team.orgSlug] : ['--deny-org', team.orgSlug]))
-  await expect.poll(async () => (await clientOf(team).call('me.get', {})).productFlags?.[team.orgId]?.['specs.new_screens'] === true, { timeout: 60_000 }).toBe(isOn)
+  await expect.poll(areOn, { timeout: 60_000 }).toBe(isOn)
 }
 
 /** The people of a team whose pages have a console guard: the owner and the members. */

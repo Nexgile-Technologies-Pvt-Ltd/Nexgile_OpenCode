@@ -28,7 +28,7 @@ describe('a search in the documents of a package', () => {
   test('gives the part that fits, with its place, its version and its day', async () => {
     const { output, documents, notes, more } = await ask('How many days do I have to return a lamp?')
     expect(output[0]).toEqual({ title: 'Returns of the shop', address: 'documents/returns.md', version: expect.stringMatching(/^[0-9a-f]{12}$/), changed_at: '2027-01-02T00:00:00Z', place: 'Returns > Time', text: 'A lamp can be returned within 30 days.' })
-    expect(documents).toEqual([{ page: 'documents/returns', title: 'Returns of the shop', address: 'documents/returns.md', version: output[0]!.version!, changedAt: '2027-01-02T00:00:00Z', why: null, parts: [] }])
+    expect(documents).toEqual([{ page: 'documents/returns', title: 'Returns of the shop', address: 'documents/returns.md', version: output[0]!.version!, changedAt: '2027-01-02T00:00:00Z', why: null, parts: [], places: ['Returns > Time', 'Returns > Exceptions'] }])
     expect([notes, more]).toEqual([[], false])
   })
 

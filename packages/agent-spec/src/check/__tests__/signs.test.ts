@@ -25,11 +25,17 @@ const SIGNS = {
   'a letter of tags': '\u{e0041}', 'a Korean filler': '\u3164', 'a line separator': '\u2028', 'a variation': '\u{e0101}', 'a sign of nobody': '\ue000', 'a blank braille': '\u2800', 'a bell': '\x07',
 }
 
+test('a template is no text, whatever its bytes look like', () => {
+  expect(inFile('templates/claim.docx', 'PK\u0003\u0004 re\u200bfund')).toEqual([])
+  expect(inFile('policies/claim.cedar', '// re\u200bfund')).toHaveLength(1)
+})
+
 describe('a sign that nobody sees', () => {
   test('is found in every word of every file, whatever it is, with line and column', () => {
     let tries = 0
     for (const base of ['refund', 'complaints', 'everything'] as const) {
       for (const [file, content] of good(base)) {
+        if (file.startsWith('templates/')) continue
         const lines = text(content).split('\n')
         const signs = Object.values(SIGNS)
         for (const [index, line] of lines.entries()) {

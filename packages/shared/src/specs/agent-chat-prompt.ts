@@ -827,10 +827,10 @@ export interface AgentChatPromptInput {
   testLinksAvailable?: boolean;
   /** OLD-8: the turn may make up test data (`propose_test_data`: `specs.test_data` and `specs.tests` on). Only with `writesAvailable`. */
   testDataAvailable?: boolean;
-  /** PGE-7: the turn may write one-page summaries (`propose_summary`: `specs.summaries` on). Only with `writesAvailable`. */
-  summariesAvailable?: boolean;
   /** KNW-5: the turn may make clickable designs and slides (`propose_drawing`: `specs.drawings` on). Only with `writesAvailable`. */
   drawingsAvailable?: boolean;
+  /** PGE-7: the turn may write one-page summaries (`propose_summary`: `specs.one_page_summaries` on, and the new screens). Only with `writesAvailable`. */
+  summariesAvailable?: boolean;
   /**
    * DFT-2: the turn may report what the code and the documents, or two documents, say differently (`report_difference`:
    * `specs.drift_differences` on, for a person who sees the whole project). Only with `writesAvailable`.
@@ -1110,13 +1110,13 @@ export const AGENT_CHAT_TEST_LINKS_TOOL_LINE =
 export const AGENT_CHAT_TEST_DATA_TOOL_LINE =
   "- propose_test_data: made-up rows that test rules, when the person asks for test data. Read the rules in their document first and the tables where the project has them (read_config_tables, the code of its database), then call it without a plan to read how one is written. You write the plan, the service makes the rows. Never copy a row or a value out of a file with the data of real people. Say in your answer which rows stand beside which limit, and what the rules left open. The rows are a draft until the person keeps them.";
 
-/** PGE-7: the line of the instructions on one-page summaries. */
-export const AGENT_CHAT_SUMMARIES_TOOL_LINE =
-  '- propose_summary: a one-page summary of the product, a folder or a spec for managers, a page of its own and a draft until the person says that it is right. Read the skill executive-summary first. Every statement names its source; what no page says is not decided yet, never made up.';
-
 /** KNW-5: the line of the instructions on clickable designs and slides. */
 export const AGENT_CHAT_DRAWINGS_TOOL_LINE =
   '- propose_drawing: a clickable design of a requirement, or slides (at most 20) of what the person names: a page of its own under Knowledge, one self-contained HTML page (CSS and script inline, nothing loaded from another site). Each part of a design that shows an acceptance criterion says so with data-criterion="1.2"; each slide is one <section data-slide>. It is a draft until the person keeps it on its page: give them the link. For a change, read it with read_drawing first, comments included, and give its id as drawing with the version you changed and one line on what is different. A wireframe that has to stand inside the document itself is propose_wireframe. When the person wants a design taken into the text, read the drawing and the document, and suggest only what is different with suggest_spec_change.';
+
+/** PGE-7: the line of the instructions on the one-page summary for people who decide. */
+export const AGENT_CHAT_SUMMARY_TOOL_LINE =
+  '- propose_summary: one page of at most 350 words for people who decide, about the product, a folder or one spec, when the person asks for a one-page summary, an executive summary or a page for the board or a manager. Read the skill executive-summary first. Call it without statements for the facts, then with all statements, each with the references it rests on. What no page says is left out: the page then reads "Not decided yet", and you ask one question about it. A summary that exists is changed with its id as summary, never with suggest_spec_change.';
 
 /** DFT-2: the line of the instructions on what the code and the documents say differently. */
 export const AGENT_CHAT_DIFFERENCES_TOOL_LINE =
@@ -1690,7 +1690,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.testLinksAvailable === true ? [AGENT_CHAT_TEST_LINKS_TOOL_LINE] : []),
       ...(input.testDataAvailable === true ? [AGENT_CHAT_TEST_DATA_TOOL_LINE] : []),
       ...(input.drawingsAvailable === true ? [AGENT_CHAT_DRAWINGS_TOOL_LINE] : []),
-      ...(input.summariesAvailable === true ? [AGENT_CHAT_SUMMARIES_TOOL_LINE] : []),
+      ...(input.summariesAvailable === true ? [AGENT_CHAT_SUMMARY_TOOL_LINE] : []),
       ...(input.itemChangesAvailable === true ? [AGENT_CHAT_ITEM_CHANGES_TOOL_LINE] : []),
       ...(input.wireframesAvailable === true ? [AGENT_CHAT_WIREFRAMES_TOOL_LINE] : []),
       ...(input.contractsAvailable === true ? [AGENT_CHAT_CONTRACTS_TOOL_LINE] : []),

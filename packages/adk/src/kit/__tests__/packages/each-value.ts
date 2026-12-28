@@ -4,7 +4,8 @@
  * The types of the kit are written by hand. That this file compiles shows that they take each value that the format takes.
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
-import { action, agent, agentPackage, date, dateTime, document, email, fields, file, judge, kept, link, list, money, number, object, read, role, rule, sql, testCase, time, workflow } from '@nexgile/adk'
+import { CONTENT_HARMS, CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
+import { action, agent, agentPackage, askTables, date, dateTime, document, email, fields, file, judge, kept, link, list, money, number, object, read, role, rule, sql, testCase, time, wish, workflow } from '@nexgile/adk'
 import type { ColumnSpec, Language } from '@nexgile/adk'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
 import { COLUMN_TYPES, JUDGE_LANGUAGES, READY_JUDGES } from '@nexgile/agent-spec/schema'
@@ -91,6 +92,9 @@ export const fieldsOfText = document('fields-of-text', { title: 'Every field', f
 
 export const findByQuery = read('find-by-query', { connection: 'warehouse', call: { query: 'select PART_NO as "partId" from store.parts where PART_NO = :partId', person: 'row_rules', limit: 1 }, input: PART_ID, output: { partId: 'text' }, state: 'approved', ...OWNED, source: FOUND })
 
+/** A question about tables with every field that it can have. */
+export const askParts = askTables('ask-parts', { connection: 'warehouse', about: [part], person: 'row_rules', limit: 5, behind: '1d', state: 'approved', ...OWNED, source: FOUND })
+
 /** Who else answers when an agent of another platform asks something back. The package with parcels has the agent that asked. */
 const CARRIER = { digest: `sha256:${'0'.repeat(64)}` } as const
 export const askCarrier = read('ask-carrier', { connection: 'carrier', call: ({ input }) => ({ skill: 'find', ...CARRIER, message: input.partId, asksBack: 'person' }), input: PART_ID, output: { text: 'text' }, state: 'approved', ...OWNED, source: FOUND })
@@ -140,9 +144,10 @@ export const keeper = agent('keeper', {
   model: 'main',
   mode: 'read',
   tools: [hasPart],
+  writeFiles: { kinds: ['docx', 'xlsx', 'pptx', 'pdf', 'md', 'txt', 'csv'] },
   input: PART_ID,
   output: { there: 'boolean' },
-  chat: { openTo: [role('employee')], timeZone: 'UTC', keep: '1d', maxTurns: 5, budget: { money: money('0.50', 'EUR') }, history: { older: 'left_out' } },
+  chat: { openTo: [role('employee')], timeZone: 'UTC', keep: '1d', maxTurns: 5, budget: { money: money('0.50', 'EUR') }, history: { older: 'left_out' }, examples: ['Is the part there?'] },
   budget: { money: money('0.10', 'EUR') },
   maxModelCalls: 5,
 })
@@ -181,6 +186,8 @@ export const store = workflow(
       outside: { people: [{ email: 'store@partner.test' }], files: ['${input.photo}'] },
     })
     w.remember('count', counted, { put: 7 })
+    for (const as of ['docx', 'pdf', 'pptx', 'md', 'txt'] as const) w.writeFile(`text-${as}`, { name: 'Part', content: 'The part {{partId}}.', with: with_, as })
+    for (const as of ['xlsx', 'csv'] as const) w.writeFile(`table-${as}`, { name: 'Parts', rows: '${steps.find.output}', as })
     w.end('stored')
   },
 )
@@ -213,13 +220,25 @@ export const judged = testCase('judged', {
   },
 })
 
+/** What people say who are asked for an approval. */
+const wishes = (['yes', 'no', 'none'] as const).map((approvals) => wish(`part-${approvals}`, { with: { workflow: store, letter: 'partId' }, wants: 'To know where the part is.', approvals }))
+
 export default agentPackage({
   name: 'each-value',
   version: '1.0.0',
   title: 'Each value',
   description: 'Each fixed value and each form of a value that the format takes.',
   owner: LEAD,
+  contentRules: {
+    data: [
+      { kinds: CONTENT_SHAPES.filter((kind) => kind !== 'secret'), places: ['to_model'], then: 'note' },
+      { kinds: ['secret'], places: ['to_system'], then: 'refuse' },
+      { kinds: ['card'], places: ['input'], then: 'ask' },
+    ],
+    topics: (['note', 'approval', 'refuse'] as const).map((then) => ({ name: `What to ${then}`, about: `Something that this package wants to ${then}.`, then })),
+    harm: (['low', 'medium', 'high'] as const).map((level, index) => ({ kinds: CONTENT_HARMS, level, then: (['note', 'ask', 'refuse'] as const)[index]! })),
+  },
   connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, tellCarrier, waits, judged],
+  contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, tellCarrier, waits, judged, ...wishes],
 })

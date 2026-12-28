@@ -3,7 +3,8 @@
  * work as everywhere): **Default** first (naming the organisation's default connection and its model), then the
  * models of each shared connection in a group of its name. A chat's model that is no longer offered stays shown,
  * marked, with a line under the box that the default answers until another is chosen. Shown while
- * `specs.agent_chat_models` is on and there is something to choose (`pickerShape`, chat-models.ts).
+ * `specs.agent_chat_models` is on and there is something to choose (`pickerShape`, chat-models.ts). While the first list is
+ * read its place is held, so that the button that sends the question does not move away from a finger when it comes.
  */
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -26,7 +27,17 @@ export function ModelPicker({ state, value, disabled, onChange, onFocus }: Model
   const id = useId()
   const noteId = `${id}-note`
   const { show, unavailable } = pickerShape(state, value)
-  if (!show) return null
+  if (!show) {
+    const isComing = state.list === null && (state.status === 'idle' || state.status === 'loading')
+    if (!isComing) return null
+    return (
+      <div aria-hidden="true" className="invisible flex">
+        <label className="inline-flex items-center">
+          <select disabled className="h-7 border text-label-sm" data-chat-model-wait="" />
+        </label>
+      </div>
+    )
+  }
   const list = state.list
   const fallback = list?.default ?? null
   const defaultLabel = fallback

@@ -1,6 +1,7 @@
 /**
  * `areas/<area>/cost`: what the calls of models cost, day by day and by agent, workflow and model. The days stand in the address (docs/agents/console.md).
- * In an area with budgets they stand below it, and `areas/<area>/cost/budgets` opens the page there.
+ * In an area with budgets they stand below it, and `areas/<area>/cost/budgets` opens the page there. In one with the reports of its use, the page
+ * shows a month (`usage/pages/MonthOfCost.tsx`), and the days when the address asks for them.
  */
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { CHOICES, daysOf, MOST_DAYS, periodOf, type Cost as Sum, type Costs, type Period } from '../agents/cost.ts'
@@ -9,9 +10,12 @@ import { StopButton } from '../agents/pages/StopButton.tsx'
 import { maySetStops, useStops } from '../agents/pages/StopsThatHold.tsx'
 import { dollarsIn } from '../agents/words.ts'
 import { AroundBudgets, BUDGETS_ID } from '../budgets/pages/AroundBudgets.tsx'
+import { Beside } from '../budgets/pages/Beside.tsx'
 import { Section } from '../inbox/pages/parts.tsx'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
+import { MonthOfCost } from '../usage/pages/MonthOfCost.tsx'
+import { asksForDays } from '../usage/report.ts'
 import { Button } from '../ui/Button.tsx'
 import { FIELD } from '../ui/field.ts'
 import { Link, LinkButton } from '../ui/Link.tsx'
@@ -27,7 +31,25 @@ const EVERY_MS = 60_000
 /** Of agents, workflows or models, before somebody asks for the others. */
 const FIRST_ROWS = 20
 
-export function Cost({ area, me, rest: [part] }: ConsolePageProps) {
+export function Cost(props: ConsolePageProps) {
+  const { address } = useConsole()
+  const { area, me, rest: [part] } = props
+  if (!area.features?.includes('usage') || asksForDays(address.query())) return <DaysOfCost {...props} />
+  return (
+    <MonthOfCost
+      area={area}
+      me={me}
+      around={({ month, beside, end }) => (
+        <WithBudgets area={area} me={me} isWanted={part === 'budgets'} beside={beside} end={end}>
+          <NearLimits area={area.id} />
+          <div>{month}</div>
+        </WithBudgets>
+      )}
+    />
+  )
+}
+
+function DaysOfCost({ area, me, rest: [part] }: ConsolePageProps) {
   const { t } = useTexts()
   const { address } = useConsole()
   usePlace()
@@ -44,7 +66,11 @@ export function Cost({ area, me, rest: [part] }: ConsolePageProps) {
       actions={
         <div className="flex flex-wrap gap-2 empty:hidden">
           {area.features?.includes('budgets') && <LinkButton to={`${areaPath(area.id, 'cost', 'budgets')}${asked.size > 0 ? `?${asked.toString()}` : ''}`} onClick={() => document.getElementById(BUDGETS_ID)?.focus()}>{t('problems.to.cost')}</LinkButton>}
-          {maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }]} stops={stops} onStopped={() => void stops.refresh()} />}
+          {maySetStops(area.roles) && (
+            <span data-tour-at="stop" className="inline-flex">
+              <StopButton area={area.id} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }]} stops={stops} onStopped={() => void stops.refresh()} />
+            </span>
+          )}
         </div>
       }
     >
@@ -56,6 +82,14 @@ export function Cost({ area, me, rest: [part] }: ConsolePageProps) {
           end={
             <p className="text-label text-secondary">
               {t('agents.cost.zone', { zone: now.data.timeZone })} {t('agents.cost.what')}
+              {area.features?.includes('usage') && (
+                <>
+                  {' '}
+                  <Link to={areaPath(area.id, 'cost')} className="underline underline-offset-2">
+                    {t('usage.toMonths')}
+                  </Link>
+                </>
+              )}
             </p>
           }
         >
@@ -72,6 +106,14 @@ export function Cost({ area, me, rest: [part] }: ConsolePageProps) {
 
 function WithBudgets({ children, end, ...rest }: Parameters<typeof AroundBudgets>[0]) {
   if (rest.area.features?.includes('budgets')) return <AroundBudgets end={end} children={children} {...rest} />
+  if (rest.beside) {
+    return (
+      <Beside after={rest.beside}>
+        {children}
+        {end}
+      </Beside>
+    )
+  }
   return (
     <div className="max-w-3xl space-y-8">
       {children}
@@ -180,7 +222,7 @@ function OfPeriod({ area, period, today }: { area: AreaOfMe; period: Period; tod
 function Total({ from, to, total }: { from: string; to: string; total: Sum }) {
   const { t, language } = useTexts()
   return (
-    <section aria-label={t('agents.cost.total')}>
+    <section aria-label={t('agents.cost.total')} data-tour-at="spent">
       <p className="text-label text-secondary">{from === to ? dayIn(language, from) : `${dayIn(language, from)} – ${dayIn(language, to)}`}</p>
       {total.calls === 0 ? (
         <Notice>{t('agents.cost.none')}</Notice>

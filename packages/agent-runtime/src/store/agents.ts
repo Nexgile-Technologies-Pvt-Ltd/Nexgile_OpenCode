@@ -41,13 +41,13 @@ export async function sumCosts(tx: AreaTx, { from, to, timeZone, agent }: CostQu
   type Row = Omit<Cost, 'tokensIn' | 'tokensOut'> & { tokensIn: string; tokensOut: string; set: number; day: string | null; package: string | null; agent: string | null; workflow: string | null; connection: string | null; model: string | null }
   const rows = all(await sqlOf(tx)<Row>`
     with calls as (
-      select e.run_id, to_char(e.at at time zone ${timeZone}, 'YYYY-MM-DD') as day, r.package, r.workflow, e.actor_id as agent,
+      select e.run_id, to_char(e.at at time zone ${timeZone}, 'YYYY-MM-DD') as day, r.package, r.workflow, case when e.actor_kind = 'agent' then e.actor_id end as agent,
         e.details #>> '{model,connection}' as connection, e.details #>> '{model,model}' as model, (e.details ->> 'costUsd')::numeric as usd,
         (e.details #>> '{usage,input}')::bigint + (e.details #>> '{usage,cacheRead}')::bigint + (e.details #>> '{usage,cacheWrite}')::bigint as tokens_in, (e.details #>> '{usage,output}')::bigint as tokens_out
       from run_events e join runs r on r.area_id = e.area_id and r.id = e.run_id
       where e.area_id = ${tx.area} and e.type = 'model.called'
         and e.at >= ${from}::text::date::timestamp at time zone ${timeZone} and e.at < (${to}::text::date + 1)::timestamp at time zone ${timeZone}
-        and (${agent?.id ?? null}::text is null or (e.actor_id = ${agent?.id ?? null} and r.package = ${agent?.package ?? null}))
+        and (${agent?.id ?? null}::text is null or (e.actor_kind = 'agent' and e.actor_id = ${agent?.id ?? null} and r.package = ${agent?.package ?? null}))
     )
     select grouping(day, agent, workflow, model)::int as set, day, package, agent, workflow, connection, model,
       trim_scale(coalesce(sum(usd), 0))::text as "costUsd", count(*)::int as calls, (count(*) filter (where usd is null and tokens_out is not null))::int as "callsWithoutPrice",
@@ -60,7 +60,8 @@ export async function sumCosts(tx: AreaTx, { from, to, timeZone, agent }: CostQu
   return {
     total: costOf(of(0b1111)[0]!),
     days: of(0b0111).map((row) => ({ day: row.day!, ...costOf(row) })),
-    agents: of(0b1011).map((row) => ({ package: row.package!, agent: row.agent!, ...costOf(row) })),
+    // a step that asks a model without an agent has its cost in that of the workflow
+    agents: of(0b1011).filter(({ agent: id }) => id !== null).map((row) => ({ package: row.package!, agent: row.agent!, ...costOf(row) })),
     workflows: of(0b1101).map((row) => ({ package: row.package!, workflow: row.workflow!, ...costOf(row) })),
     models: of(0b1110).map((row) => ({ connection: row.connection, model: row.model, ...costOf(row) })),
   }

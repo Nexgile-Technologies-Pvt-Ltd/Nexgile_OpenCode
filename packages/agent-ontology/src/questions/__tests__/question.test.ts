@@ -1,0 +1,111 @@
+import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { askableOf, checkQuestion, rowsFor } from '@nexgile/agent-spec/asked'
+import { readPackage } from '@nexgile/agent-spec/files'
+import { DATABASE_ENGINES, type DatabaseEngine, type TableDescription } from '../../from-sql/index.ts'
+import { daysLeft } from '../days-left.ts'
+import { partRead, QUESTION_SQL, writeQuestion, type QuestionTable, type WrittenQuestion } from '../index.ts'
+
+const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/figures')
+const FIGURES = (() => {
+  const files = readdirSync(FOLDER, { recursive: true, encoding: 'utf8' }).filter((path) => statSync(join(FOLDER, path)).isFile())
+  const read = readPackage(new Map(files.map((path) => [path.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(FOLDER, path)))])))
+  if (!read.ok) throw new Error(read.problems[0]!.message)
+  return read.package.model
+})()
+const TODAY = '2027-06-01'
+const ASKABLE = askableOf(FIGURES, Object.keys(FIGURES.objects), TODAY)
+
+/** As a reader describes them: by the shape that the entry says. */
+const described = (id: string): TableDescription => {
+  const { table, fields } = FIGURES.objects[id]!
+  const [schema, name] = table!.split('.') as [string, string]
+  const column = (field: string) => {
+    const { type, format, column: own = field } = fields[field] as { type: string; format?: string; column?: string }
+    const [kind, written] = type === 'integer' ? ['integer', 'integer'] : type === 'boolean' ? ['boolean', 'boolean'] : format === 'decimal' ? ['decimal', 'numeric(14,2)'] : format === 'date' ? ['date', 'date'] : format === 'date-time' ? ['moment', 'timestamp with time zone'] : ['text', 'character varying(80)']
+    return { name: own, kind, type: written, nullable: true, scale: 2 }
+  }
+  return { schema, name, kind: 'table', columns: Object.keys(fields).map(column), key: null, unique: [], references: [] } as unknown as TableDescription
+}
+const write = (text: string, { engine = 'postgresql' as DatabaseEngine, roles = ['finance-lead'], limit = 1000, clock = null as string | null } = {}): WrittenQuestion => {
+  const found = checkQuestion(text, ASKABLE, { today: TODAY, limit })
+  if (!found.ok) throw new Error(found.problems[0]!.message)
+  const tables = found.question.tables.map(({ as, id }): [string, QuestionTable] => {
+    const { fields, zone } = ASKABLE.tables.find((one) => one.id === id)!
+    return [as, { alias: as, fields, table: described(id), clocks: { from: 'UTC', to: clock ?? zone ?? 'UTC' }, seen: rowsFor(FIGURES.objects[id]!, roles)!.where }]
+  })
+  return writeQuestion(QUESTION_SQL[engine], found.question, new Map(tables), { today: TODAY, person: { id: 'u-7', email: 'mia@acme.test' } })
+}
+const textOf = ({ parts }: WrittenQuestion): string => parts.map((part) => (typeof part === 'string' ? part : `{${part}}`)).join('')
+
+describe('the query of a question', () => {
+  test('holds the rows of the person, the condition of the number, and one more line than the limit', () => {
+    const written = write("select region, turnover from order where region <> 'FR' group by region order by 2 desc limit 3", { roles: ['sales-person'] })
+    expect(textOf(written)).toBe([
+      'select r."region" as "region", (coalesce(sum(r."net_amount"), 0))::text as "sum_net_amount"', 'from (', '  select case when btrim(t0."ctry_cd"::text) <> \'\' then t0."ctry_cd" end as "region", t0."net_amt"::numeric as "net_amount"', '  from "trade"."orders" t0',
+      '  where lower(t0."rep_mail") = lower({0})', '    and (t0."ctry_cd" is null or not (t0."ctry_cd" = {1})) and (t0."st" is null or not (t0."st" = {2}))'.replace(/^( {4}and )(.*)$/, '$1($2)'), ') r', 'group by r."region"',
+      'order by coalesce(sum(r."net_amount"), 0) desc, case when r."region" is null then 1 else 0 end, r."region"', 'limit 4',
+    ].join('\n'))
+    expect(written.values).toEqual(['mia@acme.test', 'FR', 'cancelled'])
+    expect(written.names).toEqual(['region', 'sum_net_amount'])
+  })
+
+  test('stays short: the clock of a zone by its name, or only its changes between the days of the question', () => {
+    const query = "select date_trunc('month', order_day), turnover from order where during('this year', 'last year') group by 1"
+    expect(textOf(write(query))).toContain(`(t0."ord_ts" at time zone 'Europe/Berlin')`)
+    for (const engine of DATABASE_ENGINES) expect([engine, textOf(write(query, { engine })).length < 2_500]).toEqual([engine, true])
+    // nobody can write another word where the zone stands
+    expect(textOf(write(query, { clock: 'America/New_York' }))).toContain("at time zone 'America/New_York')")
+    expect(() => write(query, { clock: "Europe/Berlin' or 1 = 1 --" })).toThrow()
+  })
+
+  test('the days that a condition lets through', () => {
+    const left = (where: string) => { const found = checkQuestion(`select count(*) from order where ${where}`, ASKABLE, { today: TODAY, limit: 9 }); if (!found.ok) throw new Error(where); const { first, last } = daysLeft(found.question.where, 't0.order_day'); return `${first}..${last}` }
+    expect([left("order_day >= '2026-01-01' and order_day < '2026-02-01'"), left("'2026-01-01' <= order_day and region = 'DE'"), left("order_day in ('2026-01-01', '2026-03-01')"), left("during(order_day, 'last month')")]).toEqual(['2026-01-01..2026-02-01', '2026-01-01..9999-12-31', '2026-01-01..2026-03-01', '2027-05-01..2027-05-31'])
+    // what says nothing about the days lets every one of them through, and so does "or" beside it and "not"
+    for (const open of ["region = 'DE'", "order_day = '2026-01-01' or region = 'DE'", "not order_day = '2026-01-01'", "order_day <> '2026-01-01'", "shipped_day = '2026-01-01'", 'order_day is null']) expect([open, left(open)]).toEqual([open, '0001-01-01..9999-12-31'])
+    expect(left("(order_day > '2027-01-01' and order_day < '2026-01-01') or order_day = '2025-05-05'")).toBe('2025-05-05..2025-05-05')
+  })
+
+  test('is one SELECT in the words of each database, and holds no text of the question', () => {
+    for (const engine of DATABASE_ENGINES) {
+      const written = write("select c.name as \"x; drop\", date_trunc('month', o.order_day) as when, turnover, orders_on_time from order o join customer c where c.name like '%zz9%' and o.region = 'DACH' group by 1, 2 having count(*) > 7 order by 3 desc limit 12", { engine, roles: ['sales-person'] })
+      const text = textOf(written)
+      expect([engine, /^select (top \(?13\)? )?/i.test(text), text.match(/\bselect\b/gi)!.length, /zz9|DACH|drop|'DE'|;|--/.test(text)]).toEqual([engine, true, 2, false])
+      expect([...new Set(written.values)].sort()).toEqual(['AT', 'CH', 'DE', 'cancelled', 'mia@acme.test', 'shipped', 'zz9'])
+      // each place once and in this order: some databases count the places and not their names
+      expect([engine, written.parts.filter((part) => typeof part === 'number')]).toEqual([engine, written.values.map((_, at) => at)])
+      expect(text).toMatch(/13/)
+    }
+  })
+
+  test('has a condition for the rows of a joined table where it is joined, so that a line without a partner stays', () => {
+    const text = textOf(write('select c.name, count(o.order_no) from customer c left join order o on o.customer = c.customer_no group by c.name', { roles: ['sales-de'] }))
+    expect(text).toContain('left join "trade"."orders" t1 on t1."cust_id" = t0."cust_id" and t1."ctry_cd" = {0}\n) r')
+    expect(text).not.toContain('where')
+  })
+})
+
+describe('what comes back', () => {
+  test('is a word for each part of a day', () => {
+    const [monday, months] = [1, 12]
+    expect([partRead('year', 2027), partRead('quarter', 2027 * 4 + 1), partRead('month', 2027 * months + 11), partRead('day', 0), partRead('day', 46_172), partRead('weekday', monday), partRead('month_of_year', 3)]).toEqual(['2027', '2027-Q2', '2027-12', '1900-01-01', '2026-06-01', '1', '3'])
+    // the first week of 1900 has its Monday on the 1st. That of 2026 begins in 2025, and 2026 has 53 of them
+    expect([partRead('week', 0), partRead('week', 6574), partRead('week', 6573), partRead('week', 6626), partRead('week', 6627)]).toEqual(['1900-W01', '2026-W01', '2025-W52', '2026-W53', '2027-W01'])
+  })
+
+  test('has as many digits as the number needs, and those that the query asks for', () => {
+    const cells = (text: string, ...given: Array<string | null>) => write(text).read(given)
+    expect(cells('select sum(net_amount), count(*) from order', '4812330.10', '12')).toEqual(['4812330.1', '12'])
+    expect(cells('select avg(net_amount) from order', '100', '3')).toEqual(['33.33'])
+    expect(cells('select round(avg(net_amount), 0) from order', '101', '2')).toEqual(['51'])
+    expect(cells('select orders_on_time from order', '2', '3')).toEqual(['66.6667'])
+    // of no row there is no average, and divided by zero is no number
+    expect(cells('select avg(net_amount), min(net_amount) from order', '0', '0', null)).toEqual([null, null])
+    expect(cells('select max(order_day), blocked from order o join customer c group by c.blocked', '1', '46172')).toEqual(['2026-06-01', 'true'])
+    expect(cells("select case when net_amount > 5 then 'more' when net_amount > 2 then 'some' end as size, count(*) from order group by 1", '2', '5')).toEqual([null, '5'])
+    expect(cells("select case when net_amount > 5 then 'more' when net_amount > 2 then 'some' end as size, count(*) from order group by 1", '1', '5')).toEqual(['some', '5'])
+    expect(cells('select opened from complaint', String(46_172 * 1440 + 125))).toEqual(['2026-06-01 02:05'])
+  })
+})

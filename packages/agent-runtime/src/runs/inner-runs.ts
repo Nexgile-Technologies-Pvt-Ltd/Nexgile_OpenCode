@@ -1,6 +1,6 @@
 /** Runs that a step of another run starts: each has a row, a record and an id of its own, in the case and on the release of its parent. */
 import type { Clock, DurableEngine, Json } from '../contracts/index.ts'
-import { CannotRun, cancelRun, checkedWorkflow, type InnerRuns, type InterpreterServices, PROGRAM, type Releases, type Repeats, type RunStart, startedBefore } from '../interpreter/index.ts'
+import { CannotRun, cancelRun, checkedWorkflow, type InnerRuns, type InterpreterServices, PROGRAM, type Releases, type Repeats, type RunStart, startedBefore, trialInside } from '../interpreter/index.ts'
 import { addRun, type AreaTx, FINAL_RUN_STATES, getRun, holdRun, listOpenInnerRuns, listSameWork, listStartsOfRuns, type RunState, sha256, type Store } from '../store/index.ts'
 import { RunIsOver, type StoredJournal } from './journal.ts'
 
@@ -35,7 +35,7 @@ export class StoredInnerRuns implements InnerRuns {
     const known = parent.repeats && (await store.inArea(areaId, tx => this.before(tx, parent, key), 'runs.repeated-inner'))
     const { repeats } = known ?? {}
     const start: RunStart = {
-      ...above, ...(trial && { trial: trial.model === undefined ? {} : { model: trial.model } }), scope: { ...scope, runId }, workflow, input, rests, content: null, startedBy: { kind: 'workflow', id: parent.workflow }, startedAt: (known?.startedAt ?? at).toISOString(), level: parent.level + 1, parentRunId, ...(repeats && { repeats }),
+      ...above, ...(trial && { trial: trialInside(trial, key) }), scope: { ...scope, runId }, workflow, input, rests, content: null, startedBy: { kind: 'workflow', id: parent.workflow }, startedAt: (known?.startedAt ?? at).toISOString(), level: parent.level + 1, parentRunId, ...(repeats && { repeats }),
     }
     const kept = await store.keep(areaId, `runs/${runId}`, input)
     const deadlineMs = await this.deadlineOf(start)

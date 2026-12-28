@@ -21,6 +21,19 @@ export interface Part {
 /** What a project has, in the order in which it goes. A table that hangs on a project and is not here has few rows for each: `purge.integration.ts` knows them. */
 export const PARTS: readonly Part[] = [
   {
+    // each up to some hundred kilobytes
+    table: 'studio_class_cases', rows: 200,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_class_cases')`
+      delete from studio_class_cases where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_class_cases where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_class_measurements', rows: 50,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_class_measurements')`
+      delete from studio_class_measurements where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_class_measurements where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_chat_documents', rows: 200,
     go: (tx, id, rows) => tx.named('studio.projects.purge_chat_documents')`
       delete from studio_chat_documents where org_id = ${tx.orgId} and ctid = any(array(
@@ -68,10 +81,29 @@ export const PARTS: readonly Part[] = [
         where t.org_id = ${tx.orgId} and t.project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_try_pins', rows: 100,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_try_pins')`
+      delete from studio_try_pins where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_try_pins where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_tries', rows: 500,
     go: (tx, id, rows) => tx.named('studio.projects.purge_tries')`
       delete from studio_tries where org_id = ${tx.orgId} and ctid = any(array(
         select ctid from studio_tries where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_round_talks', rows: 20,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_round_talks')`
+      delete from studio_round_talks where org_id = ${tx.orgId} and ctid = any(array(
+        select t.ctid from studio_rounds w join studio_round_talks t on t.org_id = w.org_id and t.round_id = w.id
+        where w.org_id = ${tx.orgId} and w.project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_rounds', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_rounds')`
+      delete from studio_rounds where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_rounds where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
     table: 'studio_runtime_orders', rows: 20,
@@ -85,6 +117,13 @@ export const PARTS: readonly Part[] = [
       delete from studio_test_cases where org_id = ${tx.orgId} and ctid = any(array(
         select c.ctid from studio_test_sets s join studio_test_cases c on c.org_id = s.org_id and c.set_id = s.id
         where s.org_id = ${tx.orgId} and s.project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    // each up to a megabyte
+    table: 'studio_case_tests', rows: 20,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_case_tests')`
+      delete from studio_case_tests where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_case_tests where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
     table: 'studio_map_decisions', rows: 1_000,
@@ -119,6 +158,12 @@ export const PARTS: readonly Part[] = [
       update studio_releases set project_id = null, was_private = exists (select 1 from studio_projects p where p.org_id = ${tx.orgId} and p.id = ${id} and (p.access = 'people' or p.unit_id is not null))
       where org_id = ${tx.orgId} and ctid = any(array(
         select ctid from studio_releases where org_id = ${tx.orgId} and project_id = ${id} and state = 'taken_back' limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_test_numbers', rows: 100,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_test_numbers')`
+      delete from studio_test_numbers where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_test_numbers where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
     table: 'studio_test_reports', rows: 20,
@@ -184,6 +229,12 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
       delete from studio_store_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_store_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
+    // each up to a megabyte
+    table: 'studio_text_files', rows: 50,
+    go: (tx, rows) => tx.named('studio.org.purge_text_files')`
+      delete from studio_text_files where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_text_files where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
     // each up to a fifth of a megabyte
     table: 'studio_text_versions', rows: 100,
     go: (tx, rows) => tx.named('studio.org.purge_texts')`
@@ -204,6 +255,17 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
     table: 'studio_judge_answers', rows: 50,
     go: (tx, rows) => tx.named('studio.org.purge_judge_answers')`
       delete from studio_judge_answers where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_judge_answers where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_rule_examples', rows: 500,
+    go: (tx, rows) => tx.named('studio.org.purge_rule_examples')`
+      delete from studio_rule_examples where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_rule_examples where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    // each up to a few megabytes, with its signed file
+    table: 'studio_content_rules', rows: 10,
+    go: (tx, rows) => tx.named('studio.org.purge_content_rules')`
+      delete from studio_content_rules where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_content_rules where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
     table: 'studio_judge_measurements', rows: 100,

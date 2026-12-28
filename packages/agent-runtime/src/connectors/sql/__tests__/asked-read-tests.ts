@@ -1,0 +1,156 @@
+/**
+ * A question that a model asks (DAT-5), through the connector as the gateway asks it: the tree goes in, and the lines come back that somebody counts by hand
+ * (`testing/answers.ts`). The same for every system. What each part of a query becomes is held against more questions in `ontology-checks/__tests__/asked-tests.ts`.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import type { CheckedQuestion } from '@nexgile/agent-spec/asked'
+import { rowsFor } from '@nexgile/agent-spec/asked'
+import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
+import { askableFor, askedOperation, type Asks } from '../../../gateway/asked.ts'
+import { answerOf, type AnswerTable } from '../../../testing/answers.ts'
+import { columnIn, FIGURE_TABLES, FIGURES_TODAY, FIGURES_ZONE, figureMap, figureRows, figureStatements, type FigureTable } from '../../../testing/figures.ts'
+import type { SqlConnection, SqlConnector, SystemName } from '../index.ts'
+import type { AskedOperation } from '../operation.ts'
+import type { SystemShop } from './systems-world.ts'
+import { callOf } from './world.ts'
+
+export interface AskedShop {
+  system: SystemName
+  connector: SqlConnector
+  /** A test adds its own. */
+  connections: Record<string, SqlConnection>
+  run(statement: string): Promise<unknown>
+  /** A table as it stands in a statement, and a name of a column. */
+  t(table: string): string
+  q(name: string): string
+  /** Lets the account of the connection read it. */
+  grant(table: string): Promise<unknown>
+  rename(table: string, name: string): string
+  close(): Promise<void>
+}
+
+export const MIA = { id: 'u-7', email: 'Mia@Acme.test' }
+const QUERIES = [
+  'select turnover', "select date_trunc('month', order_day) as month, turnover from order where region = 'DACH' and during('this year', 'last year') group by 1 order by 1", 'select region, orders_on_time, average_order from order group by region order by 2',
+  "select c.segment, count(*), sum(net_amount) from order o join customer c on o.customer = c.customer_no where c.name <> 'O''Neill Pumps' group by c.segment order by 3 desc", 'select order_no, order_day, net_amount, state, shipped_day from order order by net_amount desc limit 7',
+  "select name, city, since, blocked from customer where blocked and name like '%o%'", "select reason, count(*) from complaint where opened >= '2026-01-01' group by reason order by 2 desc, 1", 'select sum(net_amount) from order where order_no = \'nothing\'', "select count(*) from customer where city is null or city = 'Zürich'",
+]
+/** They say before a question how much it would read. */
+const SAYS_BEFORE: readonly SystemName[] = ['postgresql', 'mysql', 'mariadb', 'snowflake', 'bigquery']
+
+export function askedReadTests(system: SystemName, openShop: () => Promise<AskedShop>, orders = 300): void {
+  const rows = figureRows(orders)
+  const nameOf = (table: FigureTable): string => `asked_${table.replace('-', '_')}s`
+  const map = figureMap()
+  const objects = Object.fromEntries(FIGURE_TABLES.map((table) => [table, { ...map.objects[table]!, table: `shop.${nameOf(table)}` }]))
+  const asks: Asks = { map: { objects, links: map.links, numbers: map.numbers }, ids: [...FIGURE_TABLES], limit: 1000, others: {}, entries: [] }
+  /** Where a table gets large in a moment. The made-up warehouses have tests of their own for what a question costs. */
+  const grows = system === 'postgresql' || system === 'mysql' || system === 'mariadb'
+  let shop: AskedShop
+
+  const operationOf = (query: string, roles = ['finance-lead'], own: Partial<Asks> = {}): AskedOperation => {
+    const made = askedOperation({ ...asks, ...own }, askableFor(asks, new Set(), roles), { true: query, shown: query }, { ...MIA, roles }, () => FIGURES_TODAY)
+    if (!made.ok) throw new Error(made.message)
+    return made.operation
+  }
+  const ask = (operation: AskedOperation, connection = 'warehouse'): Promise<ToolOutcome> => shop.connector.read({ ...callOf(operation as unknown as JsonObject, { query: 'not looked at here' }, { outputSchema: null }), connection })
+  const done = async (operation: AskedOperation, connection?: string): Promise<Extract<ToolOutcome, { kind: 'done' }>> => {
+    const outcome = await ask(operation, connection)
+    if (outcome.kind !== 'done') throw new Error(`${outcome.kind} ${outcome.code}: ${outcome.message}`)
+    return outcome
+  }
+  const linesOf = ({ output }: Extract<ToolOutcome, { kind: 'done' }>) => (output as { rows: Array<Array<string | null>> }).rows
+  const byHand = (question: CheckedQuestion, roles = ['finance-lead']) =>
+    answerOf(question, (id): AnswerTable => ({ fields: objects[id]!.fields, rows: rows[id as FigureTable], zone: objects[id]!.questions!.time_zone ?? 'UTC', seen: rowsFor(objects[id]!, roles)!.where }), { today: FIGURES_TODAY, person: MIA })
+  const sorted = (lines: unknown[]) => lines.map((line) => JSON.stringify(line)).sort()
+
+  beforeAll(async () => {
+    shop = await openShop()
+    for (const statement of figureStatements(system, rows, (table) => shop.t(`shop.${nameOf(table)}`), (name) => shop.q(name))) await shop.run(statement)
+    for (const table of FIGURE_TABLES) await shop.grant(`shop.${nameOf(table)}`)
+  }, 240_000)
+  afterAll(() => shop?.close(), 60_000)
+
+  describe(`a question that a model asks ${system}`, () => {
+    test('has the lines that somebody counts by hand, and says what was asked and how long it took', async () => {
+      for (const query of QUERIES) {
+        const operation = operationOf(query)
+        const outcome = await done(operation)
+        const wanted = byHand(operation.asks).slice(0, operation.asks.limit)
+        expect([query, sorted(linesOf(outcome))]).toEqual([query, sorted(wanted)])
+        const { asked, used } = outcome
+        expect(asked!.system).toBe(system)
+        expect(asked!.sql).toStartWith('select ')
+        expect(asked!.mostBytes).toBe(SAYS_BEFORE.includes(system) ? 500_000_000 : null)
+        // what somebody wrote into the question is beside the query, and never in it
+        for (const text of ['DACH', 'Neill', 'nothing', 'Zürich']) if (query.includes(text)) { expect(asked!.sql).not.toContain(text); if (text !== 'DACH') expect(asked!.values.join()).toContain(text) }
+        expect(used!.ms).toBeGreaterThanOrEqual(0)
+        if (SAYS_BEFORE.includes(system)) expect(used!.statedBytes).toBeNumber()
+        expect(outcome.version).toBeNull()
+      }
+    }, 90_000)
+
+    test('its columns say what they are, and one line more than the limit is only told', async () => {
+      const { output, more } = await done(operationOf("select date_trunc('month', order_day) as month, turnover, avg(net_amount) as mean from order group by 1 order by 1 limit 3"))
+      expect((output as JsonObject).columns).toEqual([
+        { title: 'month', kind: 'month' }, { title: 'Turnover', kind: 'number', unit: 'EUR', number: 'turnover', how: 'sum' }, { title: 'mean', kind: 'number', unit: 'EUR', how: 'average' },
+      ])
+      expect([linesOf({ output } as never).length, more, (output as JsonObject).more]).toEqual([3, true, true])
+      const all = await done(operationOf('select region, count(*) from order group by region'))
+      expect([all.more, 'more' in (all.output as JsonObject)]).toEqual([false, false])
+    }, 60_000)
+
+    test('gives the rows of the roles, also behind a link and in a sum', async () => {
+      for (const roles of [['sales-de'], ['sales-person'], ['sales-at', 'sales-person']]) {
+        for (const query of ['select region, count(*), sum(net_amount) from order group by region', 'select c.name, turnover from order o join customer c on o.customer = c.customer_no group by c.name']) {
+          const operation = operationOf(query, roles)
+          expect([roles, sorted(linesOf(await done(operation)))]).toEqual([roles, sorted(byHand(operation.asks, roles))])
+        }
+      }
+    }, 60_000)
+
+    test('the connection can allow fewer lines, and then there are more', async () => {
+      const { settings, password } = shop.connections.warehouse!
+      shop.connections.few = { settings: { ...settings, most_rows: 5 }, password }
+      const outcome = await done(operationOf('select order_no from order order by order_no'), 'few')
+      expect([linesOf(outcome).length, outcome.more, outcome.asked!.values.includes('6')]).toEqual([5, true, false])
+    }, 60_000)
+
+    test('a table that has changed since is looked at again, and one that is not as the map says is not asked', async () => {
+      const query = 'select count(*) from product'
+      const [table, name] = [`shop.${nameOf('product')}`, nameOf('product')]
+      const [[before]] = linesOf(await done(operationOf(query))) as [[string]]
+      await shop.run(shop.rename(table, 'asked_elsewhere'))
+      const gone = await ask(operationOf(query))
+      expect(gone).toMatchObject({ kind: 'refused', code: 'map_outdated' })
+      expect((gone as { message: string }).message).toStartWith('The table of "product" is not as the business map describes it, so nobody can ask about it now.')
+      expect((gone as { message: string }).message).not.toContain('asked_elsewhere')
+      await shop.run(shop.rename('shop.asked_elsewhere', name))
+      expect(linesOf(await done(operationOf(query)))).toEqual([[before!]])
+    }, 60_000)
+
+    test.skipIf(!grows)('a question that would read more than the connection allows is not asked, and it says what makes it smaller', async () => {
+      const { settings, password } = shop.connections.warehouse!
+      shop.connections.small = { settings: { ...settings, most_megabytes: 1 }, password }
+      expect(linesOf(await done(operationOf('select count(*) from order'), 'small'))).toEqual([[String(orders)]])
+      const [table, names] = [shop.t(`shop.${nameOf('product')}`), Object.entries(objects.product!.fields).map(([name, field]) => shop.q((field as { column?: string }).column ?? name)).join(', ')]
+      const [key] = names.split(', ') as [string]
+      await shop.run(`insert into ${table} (${names}) select concat(a.${key}, b.${key}, c.${key}, d.${key}), ${names.split(', ').slice(1).map((name) => `a.${name}`).join(', ')} from ${table} a, ${table} b, ${table} c, ${table} d`)
+      await shop.run(`analyze ${system === 'postgresql' ? '' : 'table '}${table}`)
+      const outcome = await ask(operationOf("select count(*) from product where name = 'Pump 10'"), 'small')
+      expect(outcome).toMatchObject({ kind: 'refused', code: 'too_expensive' })
+      expect((outcome as { message: string }).message).toMatch(/ says that this question would read \d[\d.]* MB, and the connection allows 1 MB for one question\. It was not asked\. .* It gets smaller with a time, such as the last month or with one group of rows instead of all of them\.$/)
+      // nothing has gone to the database, so the record says nothing of a query
+      expect(outcome.asked).toBeUndefined()
+      const { used } = await done(operationOf("select count(*) from product where name = 'Pump 10'"))
+      expect(used!.statedBytes).toBeGreaterThan(1_000_000)
+      if (system === 'postgresql') expect(used!.readBytes).toBe(used!.statedBytes!)
+    }, 60_000)
+  })
+}
+
+/** A shop of the common frame, on a server that goes with it. */
+export const askedShopOf = (shop: SystemShop, stop: () => Promise<unknown>): AskedShop => ({
+  system: shop.system, connector: shop.connector, connections: shop.connections as AskedShop['connections'], q: shop.q, t: shop.t, run: (statement) => shop.run(statement), grant: (table) => shop.grant(table), rename: shop.rename,
+  close: async () => { await shop.close(); await stop() },
+})

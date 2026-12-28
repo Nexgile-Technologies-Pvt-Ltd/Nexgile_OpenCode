@@ -6,12 +6,9 @@
  * what was asked and by when, and what nobody recorded is said in the result of the test.
  */
 import { example } from '@nexgile/agent-spec/make-tests'
-import { type Action, type AgentPackage, type DataSchema, durationMs, fitData, type ObjectData, type PackageTest, type Read, type Recorded, sentData } from '@nexgile/agent-spec/schema'
+import { type Action, type AgentPackage, type DataSchema, DOCUMENT_KINDS, durationMs, fitData, type ObjectData, type PackageTest, type Read, type Recorded, sentData } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, ToolOutcome } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
-
-/** What a test holds itself, in `start` or in the package: these documents are searched as in every test. */
-export const DOCUMENTS: ReadonlySet<string> = new Set(['documents', 'knowledge', 'sharepoint'])
 
 /** The kind of connection that stands in place of each of them: the simplest one, because no call is ever sent. */
 export const RECORDED_AS = 'http' as const
@@ -19,7 +16,7 @@ export const RECORDED_AS = 'http' as const
 /** The connections of a package whose systems this test answers for, or none when it holds no recorded answers. */
 export function recordedConnections(pkg: AgentPackage, test: Pick<PackageTest, 'recorded'>): string[] {
   if (!test.recorded) return []
-  return Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (DOCUMENTS.has(kind) ? [] : [name]))
+  return Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (DOCUMENT_KINDS.has(kind) ? [] : [name]))
 }
 
 /** The field of an `operation` that names the tool whose answer is wanted. */

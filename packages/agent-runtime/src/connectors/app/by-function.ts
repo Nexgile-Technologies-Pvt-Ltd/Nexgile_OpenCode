@@ -1,0 +1,106 @@
+/**
+ * An action for which the catalogue has a function, because it takes more than one request (`packages/agent-connectors/src/run`). The function gets
+ * the input and a way to ask the system, and never the secret. What came of its requests decides what is known about the whole:
+ *
+ * - The system said no, or nobody heard it, before anything was changed: nothing has happened.
+ * - A part was changed, and then it went wrong: nobody knows. With `repeat: key` the ledger lets the same function run again, and it goes on from
+ *   what it has written down.
+ */
+import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, type PrepareParts } from '@nexgile/agent-connectors/run'
+import type { ActionDescription, AppRequest } from '@nexgile/agent-connectors/schema'
+import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolCall } from '../../contracts/index.ts'
+import { CallFailure } from '../failure.ts'
+import { fileOf, readFile } from './body.ts'
+
+/** One request of the function, and what came of it. */
+export interface Answered {
+  status: number
+  value: Json | undefined
+  headers: Headers
+  at: Date
+  notes: string[]
+  file: AskedAnswer['file']
+}
+export type AskSystem = (request: AppRequest, values: JsonObject, how: AskHow, isRead: boolean) => Promise<Answered>
+
+/** What came of a request, as a function reads it. */
+export const answerFor = ({ status, value, headers, file }: Answered): AskedAnswer => ({ status, value, version: headers.get('etag'), headerOf: (name) => headers.get(name), file })
+
+/** `note` and the rest as for a function that prepares a request. */
+export interface FunctionCall extends Omit<PrepareParts, 'ask'> {
+  kind: 'read' | 'write'
+  /** `make-file of Todoist` */
+  what: string
+  named: AppFunction
+  action: Pick<ActionDescription, 'code'>
+  limit: number
+  call: Pick<ToolCall, 'files' | 'memory'>
+  ask: AskSystem
+  signal: AbortSignal
+}
+
+/** What it writes down are numbers of what it has made, and no more. */
+const MOST_WRITTEN = 4_000
+
+/** A mistake in a function of the catalogue. */
+export class WrongFunction extends Error {}
+
+export async function byFunction({ kind, what, named, action, limit, call: { files, memory }, ask, signal, ...parts }: FunctionCall): Promise<Omit<Answered, 'status' | 'file'> & { files: CameAlong[] }> {
+  let last: Answered | null = null
+  let isChanged = false
+  const came: CameAlong[] = []
+  const notSent = (code: string) => (message: string) => new CallFailure(isChanged ? 'not_known' : kind === 'read' ? 'refused' : 'not_sent', code, message)
+  try {
+    const value = await named({
+      ...parts,
+      limit,
+      known: memory?.known ?? null,
+      async ask(request, values = parts.input, how = {}) {
+        const isRead = request.method === 'GET' || request.method === 'HEAD'
+        if (kind === 'read' && !isRead && request.method !== 'POST') throw new WrongFunction(`The function "${action.code}" for ${what} changes something, and this is a read.`)
+        const changes = kind === 'write' && !isRead && how.prepares !== true
+        try {
+          last = await ask(request, values, how, isRead || kind === 'read')
+        } catch (error) {
+          // only a clear no is one: whatever else came of a change, it may have happened
+          if (changes && !(error instanceof CallFailure && (error.kind === 'refused' || error.kind === 'not_sent'))) isChanged = true
+          throw error
+        }
+        isChanged ||= changes && last.status < 400
+        return answerFor(last)
+      },
+      file: (id): AppFile => {
+        const file = fileOf(files, String(id), notSent('bad_input'))
+        const { name, mediaType: type, size, digest } = file
+        return { name, type, size, digest, read: () => readFile(file, signal) }
+      },
+      // "Invoice 11/2026" is a name over there and no way into a folder, and nothing of it may be lost
+      keep: ({ name, type, bytes }) => placeOfFile(came.push({ name: name?.replaceAll(/[/\\]/g, '-') ?? null, mediaType: type, bytes }) - 1),
+      async writeDown(noted) {
+        if (kind === 'read' || JSON.stringify(noted).length > MOST_WRITTEN) throw new WrongFunction(`The function "${action.code}" for ${what} writes down what nobody can keep.`)
+        await memory?.write(noted).catch(() => {
+          throw notSent('not_written')('What the next try needs could not be written down, so nothing more was asked of the system.')
+        })
+      },
+    })
+    const { at = new Date(), headers = new Headers(), notes = [] } = (last ?? {}) as Partial<Answered>
+    return { value, at, headers, notes, files: came }
+  } catch (error) {
+    if (error instanceof WrongFunction) throw error
+    const failure = error instanceof BadInput ? notSent('bad_input')(error.message)
+      // it did not find in an answer what has to be there
+      : error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The system gave an answer that "${action.code}" of the catalogue does not expect for ${what}.`)
+      : error
+    if (!(failure instanceof CallFailure) || kind === 'read') throw failure
+    // a part of the work is done, so a no to the next part is no no to the whole
+    if (isChanged) throw failure.kind === 'not_known' || failure.kind === 'unusable' ? failure : new CallFailure('not_known', failure.code, `A part of this was done, and then it went wrong. ${failure.message}`)
+    // it was a question that went wrong, and nothing was changed before it
+    throw beforeChange(failure)
+  }
+}
+
+/** A question before a change that went wrong: whatever came of it, nothing was changed. */
+export function beforeChange(failure: unknown): unknown {
+  if (!(failure instanceof CallFailure) || (failure.kind !== 'not_known' && failure.kind !== 'unusable')) return failure
+  return new CallFailure('not_sent', failure.code, `Nothing was changed. Before the change, something was asked, and that went wrong. ${failure.message}`, failure.mayPass, failure.waitMs)
+}

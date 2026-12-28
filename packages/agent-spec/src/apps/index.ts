@@ -14,11 +14,27 @@ export interface AppActionFacts {
   isList: boolean
   /** The system knows our key, so the same work is not done twice when an answer is lost. */
   takesKey: boolean
+  /** How long the system may need until it finds what is new: `check.late` of an action that says nothing about it. */
+  late?: string
   /** The action of the same system that takes it back, or null. */
   undo: string | null
   input: ObjectData
   output: DataSchema
+  /** Fields that a company has added over there: the package names them by itself. */
+  own?: OwnFieldsFacts
   rights: Array<{ name: string; title: string }>
+}
+
+/** `input` and `output` are fields of the action, which hold the company's fields as an object. */
+export interface OwnFieldsFacts {
+  /** Of which kind of record they are: the one that a field of the input names, or always the same one. */
+  of: { field: string } | { kind: string }
+  input?: string
+  output?: string
+  /** The action makes a new record: what the company needs in one is needed here. */
+  isNew?: true
+  /** The fields over there that other fields of the input fill, by the names of those. The system refuses one that comes twice. */
+  filled?: Readonly<Record<string, string>>
 }
 
 export interface AppStartFacts {
@@ -88,6 +104,21 @@ export function valuesFor({ values = {} }: Pick<AppCall, 'values'>, fields: read
   return { ...Object.fromEntries(byName.map((name) => [name, `\${input.${name}}`])), ...values }
 }
 
+/** The company's fields that a package names within one of its schemas. Null: it names none. */
+export function ownIn(schema: DataSchema | null, name: string | undefined): ObjectData['properties'] | null {
+  const one = schema?.type === 'array' ? schema.items : schema
+  const group = name !== undefined && one?.type === 'object' && Object.hasOwn(one.properties, name) ? one.properties[name] : undefined
+  return group?.type === 'object' ? group.properties : null
+}
+
+/** The schema of an action with these fields in the group that is open for the company's own ones. */
+export function withOwn<Schema extends DataSchema>(schema: Schema, name: string | undefined, fields: ObjectData['properties'] | null): Schema {
+  if (name === undefined || fields === null) return schema
+  if (schema.type === 'array') return { ...schema, items: withOwn(schema.items, name, fields) }
+  if (schema.type !== 'object' || schema.properties[name]?.type !== 'object') return schema
+  return { ...schema, properties: { ...schema.properties, [name]: { ...schema.properties[name], properties: fields } } }
+}
+
 /** The schema with only those fields that the other one has too, however deep. */
 export function sharedFields(schema: DataSchema, other: DataSchema): DataSchema {
   if (schema.type === 'array' && other.type === 'array') return { ...schema, items: sharedFields(schema.items, other.items) }
@@ -97,3 +128,4 @@ export function sharedFields(schema: DataSchema, other: DataSchema): DataSchema 
 }
 
 export * from './entry.ts'
+export * from './own.ts'

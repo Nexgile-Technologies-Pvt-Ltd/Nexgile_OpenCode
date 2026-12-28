@@ -42,7 +42,7 @@ export function ItemOnScreen({ org, project, client, part, contextTick, onRead, 
   const input = useRef<HTMLInputElement>(null)
   const canWrite = itemRights(project.allowed).edit
   const context = useItemContext({ orgId: org.orgId, projectId: project.id, itemKey: item.key, canWrite, feedback: !part, client, reload: contextTick, onChanged: onRead })
-  const targets = useTicketTargets({ orgId: org.orgId, itemKey: item.key, client, on: canWrite && !part && item.ticket === null && item.status !== 'canceled' })
+  const targets = useTicketTargets({ orgId: org.orgId, itemKey: item.key, client, on: canWrite && !part && !item.ticket && item.status !== 'canceled' })
   const testsOn = useFlag('specs.tests', org.orgId)
   const lines = useLineTests({ orgId: org.orgId, projectId: project.id, item, isOn: testsOn, reload: contextTick, client, onStale: onRead })
   const find = useCallback<LinesTests['find']>(

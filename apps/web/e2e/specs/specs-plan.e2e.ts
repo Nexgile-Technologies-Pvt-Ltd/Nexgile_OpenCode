@@ -13,7 +13,8 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { inDocumentMenu } from './support/document-actions.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, documentCalled, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { aboveList } from './support/work-items.ts'
 
 const VIEWER = 'viewer@acme.test'
 
@@ -81,13 +82,13 @@ test('a spec becomes an epic with its stories and tasks, from the approval to th
   // Somebody who may not approve reads what the plan waits for
   const viewer = team.people[VIEWER]!.page
   await openShown(viewer, team, planPath(team, target), viewer.locator('[data-plan-tree]'))
-  await expect(viewer.locator('[data-plan-waits-approval]')).toHaveText(en('specs.plan.waitsApproval', { file: 'tasks.md' }))
+  await expect(viewer.locator('[data-plan-waits-approval]')).toHaveText(en('specs.plan.waitsApproval', { file: documentCalled('tasks') }))
   await expect(viewer.locator('[data-plan-approve], [data-plan-make]')).toHaveCount(0)
 
   // The owner approves from here; the items arrive on both pages without a reload
   await page.locator('[data-plan-approve]').press('Enter')
   const dialog = page.locator('[data-settings-dialog="approve-phase"]')
-  await expect(dialog.locator('[data-approve-summary]')).toContainText('tasks.md')
+  await expect(dialog.locator('[data-approve-summary]')).toContainText(documentCalled('tasks'))
   await dialog.locator('[data-approve-confirm]').press('Enter')
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('[data-plan-task][data-status="ready"]')).toHaveCount(4, { timeout: 30_000 })
@@ -115,8 +116,8 @@ test('a spec becomes an epic with its stories and tasks, from the approval to th
   // The project's epics: this one with its stories, and what belongs to no spec
   await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Renew the certificate' } })
   await page.setViewportSize({ width: 1280, height: 800 })
-  await openShown(page, team, `${specsPaths.project(team.orgSlug, target.project.key)}/items`, page.locator('[data-view-kind="epics"]'))
-  await page.locator('[data-view-kind="epics"]').click()
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, target.project.key)}/items`, page.locator('[data-view-kind="epics"], [data-page-bar-menu]').first())
+  await (await aboveList(page, '[data-view-kind="epics"]')).click()
   const epic = page.locator(`[data-epic="${target.spec.slug}"]`)
   await expect(epic.locator('[data-plan-progress]')).toHaveText(en('specs.plan.doneOf_other', { done: 1, count: 4 }))
   await expect(page.locator('[data-epics-alone] [data-plan-progress]')).toHaveText(en('specs.plan.doneOf_one', { done: 0, count: 1 }))
@@ -141,5 +142,5 @@ test('a project without a spec says where one begins', async ({ page, browser, s
   const project = await createProject(team, { name: 'Empty', key: 'EMP' })
   await openShown(page, team, `${specsPaths.project(team.orgSlug, project.key)}/items/epics`, page.locator('[data-epics-empty]'))
   await page.getByRole('link', { name: en('specs.plan.epics.emptyLink') }).click()
-  await expect(page).toHaveURL(url => url.pathname === `/o/${team.orgSlug}/specs/start`)
+  await expect(page).toHaveURL(url => url.pathname === (HAS_NEW_SCREENS ? `${specsPaths.project(team.orgSlug, project.key)}/new` : `/o/${team.orgSlug}/specs/start`))
 })

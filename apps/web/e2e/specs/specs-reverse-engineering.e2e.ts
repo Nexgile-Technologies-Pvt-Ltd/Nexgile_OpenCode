@@ -1034,7 +1034,7 @@ test.describe('BRN-2.2: Reverse engineering one area at a time, with runner cont
     expect(coverage).toContain('Not covered: `scripts`, `src/accounts`, `src/checkout`.')
     // the page's address ends the counts, so the report gives it as the tool did
     const page = /^The Code coverage page \(on the project's Design page\): (\S+)$/m.exec(coverage)?.[1]
-    expect(page, 'the coverage page address').toMatch(new RegExp(`/o/${team.orgSlug}/specs/${run.key}/design$`))
+    expect(page, 'the coverage page address').toMatch(new RegExp(`/o/${team.orgSlug}/specs/${run.key}/design\\?view=text$`))
     const report = run.report!
     expect(report).toContain(page!)
     for (const named of ['`src/checkout`', '`src/accounts`', 'Cart and checkout (`src/checkout`), left for a later run', 'Accounts (`src/accounts`), left for a later run']) expect(report).toContain(named)
@@ -1047,7 +1047,8 @@ test.describe('BRN-2.2: Reverse engineering one area at a time, with runner cont
     // the Code coverage panel shows the report's numbers
     const [, covered, files, documents] = /: (\d+) of (\d+) files covered \(\d+%\) by (\d+) documents\./.exec(report)!
     // the report's address opens the Design page with the panel
-    await ana.goto(new URL(page!).pathname)
+    const { pathname, search } = new URL(page!)
+    await ana.goto(`${pathname}${search}`)
     const panel = ana.locator('[data-code-coverage] [data-coverage-repo$="/shop-demo"]')
     await expect(panel.locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', `${covered}/${files}/${documents}`, { timeout: 60_000 })
     await expect(panel.locator('[data-coverage-uncovered]')).toHaveAttribute('data-coverage-uncovered', 'scripts src/accounts src/checkout')

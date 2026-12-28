@@ -3,7 +3,7 @@
  * It lies at the lower edge of the text on the new screens; `ReviewBar.tsx` is the bar of the screens before.
  *
  * - "**1** of 4 changes" counts what stands in the text, in its order, under the filters of the Suggestions panel and the address (a
- *   chat, a drift check). What is decided leaves the number when it leaves the text, so bar, text and the agent's box are never apart.
+ *   chat, a drift check, one answer for several differences). What is decided leaves the number when it leaves the text, so bar, text and the agent's box are never apart.
  * - The change that is shown is decided where it stands (`ChangeCard.tsx`). After a decision the same button of the next one has the
  *   focus, and after the last one **Next**, so nine changes in three documents take eleven presses.
  * - **Reject all** and **Accept all** are for the open document. For every document of a chat they are in the menu and ask once.
@@ -19,11 +19,10 @@ import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { ArrowRight, Check, ChevronDown, ChevronUp, CircleCheck, Undo2, X } from 'lucide-react'
 import type { PendingSuggestionsDocuments, PlatformClient, Suggestion } from '@nexgile/platform-client'
-import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { suggestionsIn } from '@nexgile/spec-editor'
 import { isMac } from '@/lib/platform'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
-import { navigateShell, useShellPath } from '../../shell/router'
+import { navigateShell, useShellPath, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import type { ChatPlace } from '../agent/chat/answer'
 import { outcomeWords } from '../agent/chat/changes'
@@ -33,12 +32,14 @@ import { requestApprove, useSpecApprovals } from '../approvals/store'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { MoreMenu, type PageBarGroup } from '../components/PageBar'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { choosingWords } from '../editor/chosen-words'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
-import { projectOfPath, suggestionOf } from '../paths'
+import { backToOldSystemPath, differencesPath, keepOldSystem, projectOfPath, suggestionOf } from '../paths'
 import { sourcesStoreFor, useSourcesSnapshot } from '../sources/store'
 import { installChangeCard, type ChangeCardView } from './change-card'
 import { ChangeCard, sourcesOfChange } from './ChangeCard'
 import { bringIntoView } from './change-view'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { lockedFileOf, useDecideRight } from './decide'
 import { decidesHere, isMine, useDecidedHere, waitsAgain } from './decided-here'
 import { ASKED_ONE_BY_ONE, BAR_ARIA_KEY, barKeyLabel, changeAfter, changedDocumentName, describeChange, isBarKey, wentWords } from './dock-model'
@@ -48,7 +49,7 @@ import { useMarksInDocument, withMarks } from './marks-in-document'
 import { clearOpenChanges, goThrough, openChangeOf, setOpenChanges, useGoingTo, wentThrough } from './open-review'
 import { bulkOutcome, idsBulkBody, inDocumentOrder } from './panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from './records'
-import { currentIndex, NO_REVIEW_FILTERS, nextDocumentHref, passes, pendingDocumentsQuery, REVIEW_ARIA_KEYS, reviewKeyLabel, reviewKeyOf, reviewList, stepIndex, type ReviewCurrent, type ReviewKey } from './review-model'
+import { currentIndex, filtersKeyOf, isFiltered, NO_REVIEW_FILTERS, nextDocumentHref, passes, pendingDocumentsQuery, REVIEW_ARIA_KEYS, reviewKeyLabel, reviewKeyOf, reviewList, stepIndex, type ReviewCurrent, type ReviewKey } from './review-model'
 import { useReviewStore, type ReviewStore } from './review-state'
 import { undoDecision, undoWords } from './undo-decision'
 import { decidedCounts, useDecided, type DecidedEntry, type Decision, type UndoStack } from './undo-stack'
@@ -80,6 +81,8 @@ export interface ReviewDockViewProps {
   place: { position: number; documents: number } | null
   /** The next document with changes; null: none is known. */
   next: { name: string } | null
+  /** Where the person came from, once nothing is left anywhere: its name. */
+  back: string | null
   /** What the person accepted and rejected, said once nothing is left. */
   decided: Record<Decision, number>
   /** What **Undo** brings back, in words; null when there is nothing. */
@@ -98,6 +101,7 @@ export interface ReviewDockViewProps {
   onStep(delta: 1 | -1): void
   onDecideAll(decision: Decision): void
   onNext(): void
+  onBack(): void
   onUndo(): void
   onApprove(): void
   onShowAll(): void
@@ -149,6 +153,7 @@ export function ReviewDockView(props: ReviewDockViewProps) {
   const { accept: accepted, reject: rejected } = props.decided
   const decidedWords = [accepted > 0 && t('specs.suggestions.dock.accepted', { count: accepted }), rejected > 0 && t('specs.suggestions.dock.rejected', { count: rejected })].filter(Boolean).join(', ')
   const isWaiting = busy !== null
+  const place = props.place !== null && props.place.documents > 1 ? props.place : null
   return (
     <section aria-label={t('specs.suggestions.dock.label', { keys: barKeyLabel(mac) })} aria-keyshortcuts={BAR_ARIA_KEY} aria-busy={isWaiting || props.nextBusy || props.isReading} tabIndex={-1} className="review-dock dark" data-review-dock="" data-dock-done={isDone || undefined}>
       {props.note !== null && props.note.words.length > 0 && (
@@ -203,9 +208,9 @@ export function ReviewDockView(props: ReviewDockViewProps) {
           </div>
         )}
         <div className="review-dock-end">
-          {(props.place !== null || props.next !== null) && (
+          {(place !== null || props.next !== null) && (
             <div className="review-dock-documents">
-              {props.place !== null && props.place.documents > 1 && <span className="review-dock-place" data-dock-place={`${props.place.position}/${props.place.documents}`}>{t('specs.suggestions.dock.place', props.place)}</span>}
+              {place !== null && <span className="review-dock-place" data-dock-place={`${place.position}/${place.documents}`}>{t('specs.suggestions.dock.place', place)}</span>}
               {props.next !== null && (
                 <DockButton look="next" busy={props.nextBusy} hint={t('specs.suggestions.dock.nextDocumentHint', { name: props.next.name })} onClick={props.onNext} data={{ 'data-dock-next-document': '' }}>
                   <span>{t('specs.suggestions.dock.nextDocument', { name: props.next.name })}</span>
@@ -213,6 +218,12 @@ export function ReviewDockView(props: ReviewDockViewProps) {
                 </DockButton>
               )}
             </div>
+          )}
+          {isDone && props.next === null && props.back !== null && (
+            <DockButton look="next" onClick={props.onBack} data={{ 'data-dock-back': '' }}>
+              <span>{t('specs.suggestions.dock.back', { name: props.back })}</span>
+              <ArrowRight aria-hidden="true" />
+            </DockButton>
           )}
           {props.menu.some((group) => group.entries.some(Boolean)) && <MoreMenu menu={props.menu} className="review-dock-button" label={t('specs.suggestions.dock.more')} data={{ 'data-look': 'icon', 'data-dock-menu': '' }} />}
           {isDone && <DockButton look="icon" label={t('specs.suggestions.dock.close')} onClick={props.onClose} data={{ 'data-dock-close': '' }}><X aria-hidden="true" /></DockButton>}
@@ -266,47 +277,69 @@ const NO_IDS: ReadonlySet<string> = new Set()
 /** So long a press is not taken for a change that came under the person's hand because the one before it went. */
 const JUMPED_MS = 600
 
-/** The caret goes into a change, or it is pressed: that one is shown. While a button of the mouse is held, nothing may move under it. */
+/** So long after a press a second one makes it a double click. */
+const SECOND_PRESS_MS = 350
+
+/**
+ * The caret goes into a change, or it is pressed: that one is shown. Its card moves the lines below it, so nothing may move while a
+ * button of the mouse is held, nor until a double click had its time: the second press has to meet the word that the first one met.
+ */
 function useChosenInText(editor: Editor | null, choose: (ids: readonly { id: string; from: number }[]) => void): void {
   const latest = useRef(choose)
   latest.current = choose
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
     const dom = editor.view.dom
+    /** From the press until no second one comes any more. */
+    let isPressed = false
     let isHeld = false
-    let isDue = false
+    /** What the press leads to, once it is over. */
+    let due: (() => void) | null = null
+    let timer: ReturnType<typeof setTimeout> | undefined
     const read = () => {
+      due = null
       if (editor.isDestroyed || !editor.view.hasFocus()) return
       const pos = editor.state.selection.from
       latest.current([...suggestionsIn(editor.state.doc)].filter(([, m]) => pos >= m.from && pos <= m.to).map(([id, m]) => ({ id, from: m.from })))
     }
     const onSelection = () => {
-      if (isHeld) isDue = true
+      if (isPressed) due = read
       else read()
     }
     const onDown = () => {
-      isHeld = true
+      isPressed = isHeld = true
+      clearTimeout(timer)
+    }
+    const release = () => {
+      isHeld = false
+      timer = setTimeout(() => {
+        isPressed = false
+        due?.()
+      }, SECOND_PRESS_MS)
     }
     const onUp = (event: PointerEvent) => {
       if (!isHeld) return
-      isHeld = false
-      if (isDue) read()
-      isDue = false
+      release()
       // a text that cannot be typed in has no caret
       if (editor.isDestroyed || editor.isEditable || !(event.target instanceof Element) || event.target.closest('.spec-change-card')) return
       const pressed = event.target.closest<HTMLElement>('[data-suggestion-ids], [data-suggestion-id]')
       const ids = pressed ? (pressed.dataset.suggestionIds ?? pressed.dataset.suggestionId ?? '').split(' ') : []
-      const all = ids.length > 0 ? suggestionsIn(editor.state.doc) : new Map()
-      latest.current(ids.flatMap((id) => (all.has(id) ? [{ id, from: all.get(id)!.from }] : [])))
+      due = () => {
+        due = null
+        if (editor.isDestroyed) return
+        const all = ids.length > 0 ? suggestionsIn(editor.state.doc) : new Map()
+        latest.current(ids.flatMap((id) => (all.has(id) ? [{ id, from: all.get(id)!.from }] : [])))
+      }
     }
     const onLeave = () => {
-      isHeld = false
+      if (isHeld) release()
     }
     editor.on('selectionUpdate', onSelection)
     dom.addEventListener('pointerdown', onDown)
     window.addEventListener('pointerup', onUp, true)
     window.addEventListener('pointercancel', onLeave, true)
     return () => {
+      clearTimeout(timer)
       editor.off('selectionUpdate', onSelection)
       dom.removeEventListener('pointerdown', onDown)
       window.removeEventListener('pointerup', onUp, true)
@@ -344,8 +377,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const index = currentIndex(list, current, positions)
   const shown: Suggestion | null = index >= 0 ? (list[index] ?? null) : null
   const shownId = shown?.id ?? null
-  const filtersKey = `${filters.author}|${filters.source}|${filters.chat}|${filters.drift}`
-  const isFiltered = filters.author !== null || filters.source !== null || filters.chat !== null || filters.drift !== null
+  const filtersKey = filtersKeyOf(filters)
 
   // the text comes over its own connection: before its marks are there, "nothing waits" would be wrong
   const hasMarks = useRef(false)
@@ -360,7 +392,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   // shown once something waits, or the address names a filter, and from then on until the document is approved or the person closes it
   const [wasShown, setWasShown] = useState(false)
   const [isClosed, setClosed] = useState(false)
-  const isWanted = marks.size > 0 || isFiltered || (wasShown && !ctx.locked)
+  const isWanted = marks.size > 0 || isFiltered(filters) || (wasShown && !ctx.locked)
   if (isWanted && !wasShown) setWasShown(true)
   if (isClosed && list.length > 0) setClosed(false)
   const isVisible = isWanted && !(isClosed && list.length === 0)
@@ -409,7 +441,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     setCurrent({ id, from: m?.from ?? 0 })
     sightNext.current = id
     if (how.focus) focusNext.current = { id, on: how.focus }
-    if (how.select && m && editor && !editor.isDestroyed) editor.chain().setTextSelection({ from: m.from, to: m.to }).focus(undefined, { scrollIntoView: false }).run()
+    if (how.select && m && editor && !editor.isDestroyed) choosingWords(editor, m).focus(undefined, { scrollIntoView: false }).run()
   }
   useEffect(() => {
     if (sightNext.current !== null && sightNext.current === shownId && host?.isConnected) {
@@ -422,7 +454,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
       if (list.length > 0 && Date.now() < next.until) return
       focusNext.current = null
       const bar = dock()
-      ;(bar?.querySelector<HTMLElement>('[data-dock-next-document]') ?? bar)?.focus({ preventScroll: true })
+      ;(bar?.querySelector<HTMLElement>('[data-dock-next-document], [data-dock-back]') ?? bar)?.focus({ preventScroll: true })
       return
     }
     if (next.id !== shownId || !host?.isConnected) return
@@ -445,6 +477,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   })
 
   // ── the other documents ────────────────────────────────────────────────────
+  const search = useShellSearch()
   const place: ChatPlace | null = useMemo(() => {
     const p = typeof window === 'undefined' ? null : projectOfPath(window.location.pathname)
     return p ? { orgSlug: p.orgSlug, projectKey: p.key } : null
@@ -475,7 +508,8 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   // ── deciding ───────────────────────────────────────────────────────────────
   const right = useDecideRight(client, ctx)
   const canDecide = right === 'yes'
-  const lockedFile = lockedFileOf(ctx)
+  const documentName = useDocumentNames()
+  const lockedFile = lockedFileOf(ctx, documentName)
   const [busy, setBusy] = useState<DockBusy>(null)
   /** One press decides once, also before the page is drawn again. */
   const isAtWork = useRef(false)
@@ -639,6 +673,8 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   })
 
   // ── going on ───────────────────────────────────────────────────────────────
+  const oldSystem = place && backToOldSystemPath(place.orgSlug, place.projectKey, search)
+  const back = !place ? null : filters.job !== null ? { name: t('specs.differences.title'), href: differencesPath(place.orgSlug, place.projectKey) } : oldSystem ? { name: t('specs.oldSystem.title'), href: oldSystem } : null
   const goNext = () => {
     if (isLeaving || place === null) return
     setLeaving(true)
@@ -650,7 +686,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         if (!canRead.current) return
         // somebody decided the rest meanwhile
         if (!doc) return announce(t('specs.suggestions.dock.allDecided'))
-        const href = nextDocumentHref(doc, place, filters)
+        const href = nextDocumentHref(doc, place, filters, keepOldSystem(search))
         if (href === null) return failed()
         goThrough(doc.documentId)
         navigate(href)
@@ -674,7 +710,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   useEffect(() => {
     if (isPlaced.current || !isCounted) return
     isPlaced.current = true
-    if (isGoing || !isFiltered || first === null || suggestionOf(window.location.search) || new URLSearchParams(window.location.search).has('thread')) return
+    if (isGoing || !isFiltered(filters) || first === null || suggestionOf(window.location.search) || new URLSearchParams(window.location.search).has('thread')) return
     show(first.id)
   })
 
@@ -772,10 +808,11 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         nextBusy={isLeaving}
         place={ahead?.place ?? null}
         next={nextDocument ? { name: changedDocumentName(nextDocument, t) } : null}
-        decided={decidedCounts(decidedHere, { chatId: nextDocument === null ? filters.chat : null, documentId })}
+        back={back?.name ?? null}
+        decided={decidedCounts(decidedHere, { chatId: nextDocument === null ? (filters.chat ?? filters.job) : null, documentId })}
         undo={last && undoWords(last, t)}
         undoWaits={unanswered > 0}
-        approveFile={approvePhase ? SPEC_DOC_FILE_NAMES[approvePhase] : null}
+        approveFile={approvePhase ? documentName(approvePhase) : null}
         note={note}
         problem={problem?.key ?? null}
         problemAction={problem && problem.ids.length > 0 ? <WriteRequestLink errorKey={problem.key} suggestionIds={problem.ids} documentId={documentId} /> : null}
@@ -786,6 +823,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         onStep={(delta) => step(delta, 'bar')}
         onDecideAll={decideAll}
         onNext={goNext}
+        onBack={() => back && navigate(back.href)}
         onUndo={() => undo(last)}
         onApprove={() => approvePhase && ctx.specId && requestApprove(ctx.specId, approvePhase)}
         onShowAll={() => filterStore.set(NO_REVIEW_FILTERS)}

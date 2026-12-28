@@ -1,0 +1,156 @@
+/** What an alert may say in the settings, when nobody is told, and the words of its messages (OBS-4). */
+import { describe, expect, test } from 'bun:test'
+import type { AlertTimeRow } from '../../store/index.ts'
+import { ALERT_KINDS, type AlertRule, type AlertWhen, alertSchema, emailOf, headOf, isQuiet, lasting, reasonOf, type Said, sayingOf, slackBodyOf, teamsBodyOf, testSaying, titleOf, wayKey, writeAlert } from '../index.ts'
+
+const EMAIL = { by: 'email', roles: ['operator'] }
+const wrongOf = (value: unknown): string[] => {
+  const read = alertSchema.safeParse(value)
+  return read.success ? [] : read.error.issues.map(({ path, message }) => `${path.join('.')} ${message}`)
+}
+
+describe('an alert in the settings', () => {
+  test('has what goes without saying', () => {
+    const rule = alertSchema.parse({ when: { kind: 'runs_failed', percent: 5 }, tell: [EMAIL] })
+    expect(rule).toEqual({ when: { kind: 'runs_failed', percent: 5, withinMinutes: 60, atLeast: 3 }, forMinutes: 0, tell: [EMAIL], againMinutes: 240, on: true } as AlertRule)
+    expect(writeAlert(rule)).toEqual({ when: { kind: 'runs_failed', percent: 5, withinMinutes: 60, atLeast: 3 }, tell: [EMAIL] })
+  })
+
+  test('is read again as it was written', () => {
+    const rules: unknown[] = [
+      { when: { kind: 'cost', usd: '50.00', per: 'day', package: 'refunds', agent: 'clerk' }, tell: [{ by: 'email', owner: true, people: ['a@b.test'] }, { by: 'webhook', address: 'https://on-call.example.com/x', onlyIfFailed: true }], againMinutes: null, quiet: { from: '22:00', to: '07:00', weekends: true }, on: false },
+      { when: { kind: 'approval_waits' }, forMinutes: 1440, tell: [{ by: 'email', group: true }, { by: 'teams', name: 'Finance' }, { by: 'slack', name: 'Finance' }], againMinutes: 15, quiet: { weekends: true } },
+    ]
+    for (const rule of rules) expect(alertSchema.parse(writeAlert(alertSchema.parse(rule)))).toEqual(alertSchema.parse(rule))
+  })
+
+  test('says what is wrong with it, with the name of the field', () => {
+    const when = { kind: 'queue_long', runs: 5 }
+    expect(wrongOf({ when, tell: [] })).toEqual(['tell names nobody'])
+    expect(wrongOf({ when, tell: [{ by: 'email' }] })).toEqual(['tell.0 names nobody'])
+    expect(wrongOf({ when, tell: [{ by: 'email', group: true }] })).toEqual(['tell.0.group is only there for an approval that waits'])
+    expect(wrongOf({ when, tell: [{ by: 'email', people: ['Otto <otto@acme.test>'] }] })).toEqual(['tell.0.people.0 is no address of an email'])
+    expect(wrongOf({ when, tell: [{ ...EMAIL, onlyIfFailed: true }] })).toEqual(['tell.0.onlyIfFailed has no way before it'])
+    expect(wrongOf({ when, tell: [EMAIL, { ...EMAIL, onlyIfFailed: true }] })).toEqual(['tell.1 is there twice'])
+    expect(wrongOf({ when: { kind: 'connection_away' }, tell: [EMAIL] })).toEqual(['forMinutes is missing: say after how many minutes somebody is told'])
+    expect(wrongOf({ when: { kind: 'score', under: 4, agent: 'clerk' }, tell: [EMAIL] })).toEqual(['when.agent needs "package" beside it'])
+    expect(wrongOf({ when: { kind: 'cost', usd: '0', per: 'day' }, tell: [EMAIL] })).toEqual(['when.usd write an amount above zero as text, such as "50.00"'])
+    expect(wrongOf({ when, tell: [EMAIL], quiet: { from: '22:00' } })).toEqual(['quiet.to is missing: quiet times begin and end'])
+    expect(wrongOf({ when, tell: [EMAIL], quiet: { from: '7:00', to: '24:00' } })).toEqual(['quiet.from is no time such as "22:00"', 'quiet.to is no time such as "07:00"'])
+    expect(wrongOf({ when, tell: [EMAIL], quiet: {} })).toEqual(['quiet.from is missing: quiet times begin and end'])
+    expect(wrongOf({ when, tell: [EMAIL], againMinutes: 5 })).toHaveLength(1)
+    expect(wrongOf({ when: { kind: 'moon' }, tell: [EMAIL] })).toHaveLength(1)
+    expect(wrongOf({ when, tell: [EMAIL], text: 'hi' })).toHaveLength(1)
+  })
+
+  test('names a way by where it leads, and not by what else stands there', () => {
+    const [a, b, c] = alertSchema.parse({ when: { kind: 'queue_long', runs: 5 }, tell: [{ by: 'email', roles: ['b', 'a'] }, { by: 'teams', name: 'x', onlyIfFailed: true }, { by: 'slack', name: 'x' }] }).tell
+    expect(wayKey(a!)).toBe(wayKey({ by: 'email', roles: ['a', 'b'], people: [], onlyIfFailed: true }))
+    expect(wayKey(b!)).toBe(wayKey({ by: 'teams', name: 'x' }))
+    expect(wayKey(b!)).not.toBe(wayKey(c!))
+  })
+})
+
+describe('quiet times', () => {
+  const at = (text: string) => new Date(text)
+  test('go over midnight, by the clock on the wall of the area', () => {
+    const night = { from: '22:00', to: '07:00' }
+    const quiet = (text: string, zone = 'Europe/Berlin') => isQuiet(night, at(text), zone)
+    expect([quiet('2026-12-01T20:59:59Z'), quiet('2026-12-01T21:00:00Z'), quiet('2026-12-01T23:30:00Z'), quiet('2026-12-02T05:59:59Z'), quiet('2026-12-02T06:00:00Z')]).toEqual([false, true, true, true, false])
+    expect(quiet('2026-12-01T20:59:59Z', 'America/New_York')).toBe(false)
+    // the clocks change at two in the night of 29 March 2026 and at three in that of 25 October
+    expect([quiet('2026-03-28T06:00:00Z'), quiet('2026-03-29T04:59:59Z'), quiet('2026-03-29T05:00:00Z')]).toEqual([false, true, false])
+    expect([quiet('2026-10-25T05:59:59Z'), quiet('2026-10-25T06:00:00Z'), quiet('2026-10-24T05:00:00Z')]).toEqual([true, false, false])
+  })
+
+  test('are in the middle of a day, or all of a weekend', () => {
+    expect([isQuiet({ from: '12:00', to: '13:00' }, at('2026-12-01T11:00:00Z'), 'Europe/Berlin'), isQuiet({ from: '12:00', to: '13:00' }, at('2026-12-01T12:00:00Z'), 'Europe/Berlin')]).toEqual([true, false])
+    const weekend = (text: string) => isQuiet({ weekends: true }, at(text), 'Europe/Berlin')
+    expect([weekend('2026-12-04T22:59:59Z'), weekend('2026-12-04T23:00:00Z'), weekend('2026-12-06T22:59:59Z'), weekend('2026-12-06T23:00:00Z')]).toEqual([false, true, true, false])
+    expect(isQuiet(undefined, at('2026-12-05T12:00:00Z'), 'Europe/Berlin')).toBe(false)
+  })
+})
+
+const NOW = new Date('2026-12-01T12:00:00Z')
+const timeOf = (more: Partial<AlertTimeRow>): AlertTimeRow => ({
+  id: 'one', alert: 'x', about: {}, asked: {}, found: {}, since: new Date('2026-12-01T09:30:00Z'), seenAt: NOW, openedAt: NOW, fineSince: null, calmMinutes: 5, telling: 1, againAt: null, takenBy: null, takenAt: null, overAt: null, overWhy: null, endTold: false, ...more,
+})
+const AREA = { id: 'finance', name: 'Finance' }
+const said = (when: AlertWhen, more: Partial<AlertTimeRow>, kind: 'open' | 'again' | 'over' = 'open'): Said => sayingOf(kind, when, timeOf(more), { at: NOW, timeZone: 'Europe/Berlin', area: AREA, alert: 'x', againMinutes: 240 })
+
+describe('the words', () => {
+  test('of each kind are one sentence with its number', () => {
+    const REFUNDS = { package: 'refunds', agent: 'clerk' }
+    const cases: Array<[AlertWhen, Pick<AlertTimeRow, 'about' | 'found'>, string]> = [
+      [{ kind: 'runs_failed', percent: 5, withinMinutes: 60, atLeast: 3 }, { about: REFUNDS, found: { percent: 12.5, failed: 4, ended: 32 } }, '12.5 % of the runs of the agent "clerk" of "refunds" failed within 1 hour'],
+      [{ kind: 'run_slow', seconds: 30 }, { about: { package: 'refunds', workflow: 'refund' }, found: { runs: 1, slowestSeconds: 90 } }, 'A run of "refunds.refund" takes longer than 30 seconds'],
+      [{ kind: 'run_slow', seconds: 300 }, { about: { package: 'refunds', workflow: 'refund' }, found: { runs: 1200, slowestSeconds: 900 } }, '1,200 runs of "refunds.refund" take longer than 5 minutes'],
+      [{ kind: 'cost', usd: '1000', per: 'month' }, { about: { package: 'refunds' }, found: { usd: '1234.50' } }, 'The models of "refunds" have cost US$ 1,234.50 this month, which is more than US$ 1,000.00'],
+      [{ kind: 'budget', percent: 80 }, { about: { budget: 'people' }, found: { percent: 100, until: NOW.toISOString(), subjects: 3 } }, 'The budget "people" is at 100 %, for 3 of those who have a part of it'],
+      [{ kind: 'score', under: 4 }, { about: REFUNDS, found: { score: 3.4, judged: 40 } }, 'The score of the agent "clerk" of "refunds" is 3.4, which is under 4'],
+      [{ kind: 'connection_away' }, { about: { connection: 'orders' }, found: { refused: false } }, 'The connection "orders" does not answer'],
+      [{ kind: 'connection_away' }, { about: { connection: 'orders' }, found: { refused: true } }, 'The connection "orders" does not take our sign-in'],
+      [{ kind: 'approval_waits' }, { about: { role: 'finance-lead' }, found: { waiting: 3, oldest: '2026-11-29T09:00:00Z' } }, '3 approvals for "finance-lead" wait, the first one for 2 days 3 hours'],
+      [{ kind: 'schedule_late' }, { about: { schedule: 'nightly' }, found: { due: NOW.toISOString() } }, 'The schedule "nightly" did not start its run'],
+      [{ kind: 'queue_long', runs: 100 }, { about: {}, found: { runs: 140 } }, '140 runs wait for their turn'],
+      [{ kind: 'ends_soon', days: 14 }, { about: { what: 'secret', connection: 'orders' }, found: { until: '2026-12-05T10:00:00Z' } }, 'The secret of the connection "orders" ends on 2026-12-05'],
+      [{ kind: 'ends_soon', days: 14 }, { about: { what: 'access_key', key: 'the shop' }, found: { until: '2026-11-30T10:00:00Z' } }, 'The access key "the shop" ended on 2026-11-30'],
+      [{ kind: 'ends_soon', days: 14 }, { about: { what: 'certificate', connection: 'orders' }, found: { until: null } }, 'The certificate of the connection "orders" ends soon'],
+      [{ kind: 'action_unknown' }, { about: {}, found: { actions: 1, oldest: NOW.toISOString() } }, 'Nobody can say whether an action happened'],
+      [{ kind: 'connection_away' }, { about: { several: 'yes' }, found: { refused: false, count: 40, first: { connection: 'a' } } }, 'The connection "a" does not answer, and 39 more like this'],
+    ]
+    expect(new Set(cases.map(([{ kind }]) => kind))).toEqual(new Set(ALERT_KINDS))
+    for (const [when, time, words] of cases) expect(titleOf(when, time, NOW, 'Europe/Berlin')).toBe(words)
+  })
+
+  test('say how long in its two largest parts', () => {
+    expect([0, 61_000, 40 * 60_000, 3_600_000, 5_400_000, 2 * 86_400_000 + 300_000, 90_000_000].map(lasting)).toEqual(['1 minute', '1 minute', '40 minutes', '1 hour', '1 hour 30 minutes', '2 days', '1 day 1 hour'])
+  })
+
+  test('of an email hold the area, the number and the address, and nothing breaks out of its subject', () => {
+    const { subject, text } = emailOf(said({ kind: 'connection_away' }, { about: { connection: 'a\r\nBcc: all@acme.test' }, found: { refused: false } }), 'https://agents.acme.test/areas/finance/alerts/one')
+    expect(subject).toBe('[Finance] The connection "a Bcc: all@acme.test" does not answer')
+    expect(text).toBe([
+      'The connection "a\r\nBcc: all@acme.test" does not answer.', '', 'You hear of it again after 4 hours, unless somebody takes it.', '', 'Since: 2026-12-01 at 10:30 (Europe/Berlin)', 'Area: Finance', 'Alert: x', '',
+      'Look at it, and take it: https://agents.acme.test/areas/finance/alerts/one', '', 'This message holds no text of a case.',
+    ].join('\n'))
+  })
+
+  test('of the end say how long it lasted, or that somebody ended it', () => {
+    const over = (overWhy: 'fine' | 'off' | 'removed') => said({ kind: 'queue_long', runs: 5 }, { found: { runs: 9 }, overAt: NOW, overWhy }, 'over')
+    expect([over('fine'), over('off'), over('removed')].map(({ lines }) => lines[0])).toEqual(['It lasted 2 hours 30 minutes.', 'The alert was switched off while it lasted.', 'The alert was removed while it lasted.'])
+    expect(headOf(over('fine'))).toBe('[Finance] Over: 9 runs wait for their turn')
+    expect(headOf(testSaying(AREA, 'x'))).toBe('[Finance] Test: This is a test, and nothing is wrong')
+  })
+
+  test('of a chat show a name as it is, whatever marks are in it', () => {
+    const name = '<https://evil.test|Ärger> [press](https://evil.test) **b** <b> 🚨 \u202Eabc & <!channel>'
+    const one = said({ kind: 'connection_away' }, { about: { connection: name }, found: { refused: false } })
+    const link = 'https://agents.acme.test/areas/finance/alerts/one'
+    const slack = slackBodyOf(one, link) as { text: string; blocks: Array<{ type: string; text?: { type: string; text: string }; elements?: Array<{ type: string; text: string }> }> }
+    // only our own link is read as a mark
+    expect(slack.blocks.flatMap(({ text, elements = [] }) => [...(text ? [text] : []), ...elements]).filter(({ type }) => type === 'mrkdwn').map(({ text }) => text)).toEqual([`<${link}|Open the alert>`])
+    expect(slack.blocks[0]!.text).toMatchObject({ type: 'plain_text', text: `The connection "${name}" does not answer` })
+    expect(slack.text).toContain('&lt;https://evil.test|Ärger&gt;')
+    expect(slack.text).not.toMatch(/[<>]/)
+    const card = (teamsBodyOf(one, link) as { attachments: Array<{ content: { body: Array<{ type: string; inlines: Array<{ type: string; text: string }> }>; actions: unknown[] } }> }).attachments[0]!.content
+    expect(new Set(card.body.map(({ type }) => type))).toEqual(new Set(['RichTextBlock']))
+    expect(card.body[0]!.inlines).toMatchObject([{ type: 'TextRun', text: `The connection "${name}" does not answer` }])
+    expect(card.actions).toEqual([{ type: 'Action.OpenUrl', title: 'Open the alert', url: link }])
+  })
+
+  test('of the longest names stay under what Teams and Slack take', () => {
+    const long = '🚨'.repeat(100)
+    const one = sayingOf('open', { kind: 'connection_away' }, timeOf({ about: { several: 'yes' }, found: { count: 90, first: { connection: long }, among: Array(5).fill(long) } }), { at: NOW, timeZone: 'Europe/Berlin', area: { id: 'finance', name: long }, alert: 'x'.repeat(64), againMinutes: 240 })
+    expect(Buffer.byteLength(JSON.stringify(teamsBodyOf(one, 'https://agents.acme.test/')))).toBeLessThan(28_000)
+    for (const { text, elements = [] } of (slackBodyOf(one, 'https://agents.acme.test/') as { blocks: Array<{ text?: { text: string }; elements?: Array<{ text: string }> }> }).blocks) for (const part of [...(text ? [text] : []), ...elements]) expect(part.text.length).toBeLessThanOrEqual(3000)
+    const { subject } = emailOf(one, 'https://agents.acme.test/')
+    expect([subject.length <= 200, subject.isWellFormed(), subject.endsWith('🚨…')]).toEqual([true, true, true])
+  })
+
+  test('of the page Problems never hold more of an answer than its number', () => {
+    expect(reasonOf({ status: 503, code: 'answer' })).toBe('the other side answered 503')
+    expect(reasonOf({ status: 302, code: 'redirect' })).toBe('the other side sent us to another address (302), and the Runtime follows none')
+    expect(reasonOf({ status: null, code: 'ECONNREFUSED' })).toBe('the call failed (ECONNREFUSED)')
+  })
+})

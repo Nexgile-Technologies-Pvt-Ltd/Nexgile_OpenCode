@@ -54,6 +54,7 @@ test('files that need somebody: one sign, the reason on their page, what to do, 
     await expect(stripOf(page)).toContainText('5 files added.')
     await page.locator('[data-knowledge-added-close]').click()
     await expect(page.locator('[data-knowledge-added]')).toHaveCount(0)
+    await expect(barTitle(page)).toBeFocused()
   })
 
   await test.step('it could not be read: why, and once more', async () => {
@@ -66,7 +67,7 @@ test('files that need somebody: one sign, the reason on their page, what to do, 
     await expect(signOf(page, 'broken.pdf')).toHaveAttribute('title', 'Could not be read')
     await openRowMenu(page, 'broken.pdf')
     // while it is read once more there is nothing to try again: the line comes back with the answer
-    await expect.poll(() => menuOf(page), { timeout: READ_MS }).toEqual(['Read it again', 'Rename', 'Move…', 'Move up', 'Move down', 'Move under the one before', 'Move one level up', 'Delete', 'Open in a new tab'])
+    await expect.poll(() => menuOf(page), { timeout: READ_MS }).toEqual(['Read it again', 'Rename', 'Move…', 'Make a copy', 'Move up', 'Move down', 'Move under the one before', 'Move one level up', 'Delete', 'Open in a new tab'])
     await page.keyboard.press('Escape')
   })
 
@@ -191,7 +192,7 @@ test('who may only read, a file for one person, and the same people on a phone',
     await viewer.keyboard.press('Alt+ArrowDown')
     await rowOf(viewer, 'For all.md').getByRole('link').click()
     await viewer.locator('[data-bar-part="menu"]').click()
-    expect(await menuOf(viewer)).toEqual(['About this file'])
+    expect(await menuOf(viewer)).toEqual(['Find what was decided', 'About this file'])
     await viewer.keyboard.press('Escape')
     await expect(aboutOf(viewer).getByRole('button')).toHaveCount(0)
     await expectNoSeriousViolations(viewer)
@@ -240,6 +241,30 @@ test('on a phone the list comes first and a file is a page; nothing is cut at 39
       await page.keyboard.press('Escape')
     })
   }
+
+  await test.step('over the text and on a phone, "+" and the menu of a row stand at their buttons, and the list stays behind them', async () => {
+    const add = page.locator('[data-tree-add-button]')
+    for (const [width, height] of [[900, 700], [320, 700]] as const) {
+      await page.setViewportSize({ width, height })
+      await openShown(page, team, shop.path, page.locator('[data-document-frame]'))
+      if (!(await add.isVisible())) await page.locator('[data-frame-open-tree]').click()
+      await add.click()
+      await expect.poll(async () => Math.abs((await page.getByRole('menu').boundingBox())!.y - (await add.boundingBox())!.y)).toBeLessThan(60)
+      await page.keyboard.press('Escape')
+      await expect(add).toBeFocused()
+      await openRowMenu(page, 'Short.md')
+      await expect(rowOf(page, 'Short.md')).toBeInViewport()
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('menu')).toHaveCount(0)
+      await expect(rowOf(page, 'Short.md')).toBeInViewport()
+      // a page made from here is what shows then
+      await add.click()
+      await page.locator('[data-tree-add="page"]').click()
+      await giveName(page, `Made at ${width}`)
+      await expect(barTitle(page)).toHaveText(`Made at ${width}`)
+      await expect(page.locator('.document-tree')).not.toBeInViewport()
+    }
+  })
 
   await test.step('a sentence is searched on the phone: the names stand first, and one press leads to what the files say', async () => {
     await openShown(page, team, shop.path, page.locator('.document-tree'))
@@ -334,7 +359,7 @@ test('slow answers: a press counts once, a waiting state is shown, and a reload 
     await barAction(page, 'Delete')
     await page.locator('[data-knowledge-delete-confirm]').dblclick()
     await expect(homeOf(page)).toBeVisible()
-    expect(sent.filter((one) => one.startsWith('DELETE'))).toHaveLength(1)
+    expect(sent).toEqual(['POST deletions'])
   })
 })
 

@@ -1,11 +1,14 @@
 /** The area, and what the person may do in it. */
 import { type TextKey, withLateTexts } from '../i18n/index.ts'
-import { useAnswer, useNow, useTexts } from '../state/console.tsx'
 import { OpenPage } from '../shell/OpenPage.tsx'
+import { useAnswer, useNow, useTexts } from '../state/console.tsx'
 import { Page } from '../ui/Page.tsx'
 import { clockIn } from '../ui/time.ts'
 import { ContentRules } from './ContentRules.tsx'
 import type { ConsolePageProps, Feature } from './index.ts'
+
+/** With what an administrator writes in it, for an area whose agents talk with employees. */
+const LOOK = { path: 'overview/look', load: async () => (await withLateTexts(import('./WorkLook.tsx'), 'content.change', 'look')).WorkLook }
 
 const ROLES: Record<string, { name: TextKey; does: TextKey }> = {
   builder: { name: 'role.builder', does: 'role.builder.does' },
@@ -20,6 +23,7 @@ const RULES = { path: 'overview/rules', load: async () => (await withLateTexts(i
 
 const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   a2a: { name: 'part.a2a', does: 'part.a2a.does' },
+  alerts: { name: 'part.alerts', does: 'part.alerts.does' },
   budgets: { name: 'part.budgets', does: 'part.budgets.does' },
   channels: { name: 'part.channels', does: 'part.channels.does' },
   chat: { name: 'part.chat', does: 'part.chat.does' },
@@ -35,10 +39,13 @@ const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   outside_index: { name: 'part.outsideIndex', does: 'part.outsideIndex.does' },
   programs: { name: 'part.programs', does: 'part.programs.does' },
   quality: { name: 'part.quality', does: 'part.quality.does' },
+  questions: { name: 'part.questions', does: 'part.questions.does' },
   runs: { name: 'part.runs', does: 'part.runs.does' },
   sealed_box: { name: 'part.sealedBox', does: 'part.sealedBox.does' },
   settings: { name: 'part.settings', does: 'part.settings.does' },
   signs: { name: 'part.signs', does: 'part.signs.does' },
+  tours: { name: 'part.tours', does: 'part.tours.does' },
+  usage: { name: 'part.usage', does: 'part.usage.does' },
 }
 
 /** What an administrator switched on for this area alone. Nothing here where nothing is on. */
@@ -84,6 +91,7 @@ export function Overview({ area, me }: ConsolePageProps) {
       {known.data && <p className="mt-6 text-label text-secondary">{t('overview.timeZone', { zone: known.data.timeZone, time: clockIn(language, now, known.data.timeZone) })}</p>}
       {known.data?.features && <NewParts features={known.data.features} />}
       {known.data?.features?.includes('organization_rules') && <OpenPage page={RULES} area={area.id} refresh={() => void known.refresh()} />}
+      {known.data?.features?.includes('chat') && <OpenPage page={LOOK} area={area} me={me} />}
       {known.data && <ContentRules area={area} me={me} content={known.data.content} refresh={() => void known.refresh()} />}
     </Page>
   )

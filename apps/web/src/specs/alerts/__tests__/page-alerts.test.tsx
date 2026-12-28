@@ -1,5 +1,5 @@
 /**
- * PGE-6 without a browser: the words of each of the seven kinds, their order among the other cards of a page, the reasons of "Not now", the
+ * PGE-6 without a browser: the words of each kind, their order among the other cards of a page, the reasons of "Not now", the
  * list in the history, which events are a reason to ask again, and the cards themselves (0, 1, 2, 3 and 9, folded while the agent works).
  * The presses are in `e2e/specs/specs-document-alerts.e2e.ts`; what is an alert, the server decides (`page-alerts.integration.ts`).
  */
@@ -8,8 +8,9 @@ import { PAGE_ALERT_KINDS, PAGE_ALERT_REASONS, PageAlert, type HiddenPageAlert, 
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { SENTENCE_LIMIT, TITLE_LIMIT } from '../../components/piece-text'
-import { DocumentAlertsView, STOPS_THE_PERSON, type DocumentAlert } from '../../editor/DocumentAlerts'
+import { DocumentAlertsView, newWords, STOPS_THE_PERSON, type DocumentAlert } from '../../editor/DocumentAlerts'
 import { PageList } from '../../editor/page-list'
+import type { SideTab } from '../../editor/side-panel-places'
 import { alertHref, alertOf, asksForChanges, docChangesHref, docVersionOf } from '../../paths'
 import { PutAsideList } from '../PutAside'
 import { gapOf, hasPageAlerts, OTHER_GAP_MS, OWN_GAP_MS } from '../usePageAlerts'
@@ -26,6 +27,7 @@ const ALERTS: { [K in PageAlertKind]: Extract<PageAlert, { kind: K }> } = {
   flags: { ...common, kind: 'flags', count: 6, threadId: ID(1), kinds: [{ kind: 'contradicts', count: 1 }, { kind: 'missing', count: 3 }, { kind: 'unclear', count: 2 }] },
   untested: { ...common, kind: 'untested', count: 5, criteria: ['1.1', '1.2', '2.1'], of: 9 },
   source_changed: { ...common, kind: 'source_changed' },
+  summary_behind: { ...common, kind: 'summary_behind', count: 2, titles: ['Saved basket', 'Payments'], gone: 0 },
   design_behind: { ...common, kind: 'design_behind', because: 'requirements', source: { documentId: ID(2), kind: 'requirements', versionId: ID(3) }, spec: null },
   ready: { ...common, kind: 'ready', phase: 'requirements' },
 }
@@ -40,6 +42,7 @@ describe('the words', () => {
       flags: ['6 open flags on this page', '1 contradicts, 3 missing, and 2 unclear.'],
       untested: ['5 criteria have no test', 'No test checks 1.1, 1.2, 2.1 and 2 more.'],
       source_changed: ['A source of this page has changed', 'See whether this page still says the right thing.'],
+      summary_behind: ['2 sources changed', 'Saved basket and Payments are newer than this page.'],
       design_behind: ['The design is out of date', 'The requirements were changed on Dec 20, 2026, after the design was written.'],
       ready: ['Ready for approval', 'Nothing is open on this page. Ask somebody to approve it.'],
     })
@@ -146,18 +149,30 @@ describe('what was put aside', () => {
 
 describe('the cards', () => {
   const card = (n: number, weight: number, over: Partial<DocumentAlert> = {}): DocumentAlert => ({ id: `card-${n}`, weight, kind: 'warning', title: `Card ${n}`, text: 'Something.', main: { label: 'Decide', onPress: () => undefined }, ...over })
-  const drawn = (alerts: DocumentAlert[], isWorking = false) => {
+  const drawn = (alerts: DocumentAlert[], isWorking = false, hasLittleRoom = false, tab: SideTab = 'agent') => {
     const list = new PageList<DocumentAlert>()
     list.give('test', alerts)
-    return render(<DocumentAlertsView list={list} isWorking={isWorking} />)
+    return render(<DocumentAlertsView list={list} tab={tab} isWorking={isWorking} hasLittleRoom={hasLittleRoom} />)
   }
   const ids = (html: string) => [...html.matchAll(/data-document-alert="([^"]+)"/g)].map((m) => m[1])
 
   test('0, 1, 2, 3 and 9 of them: two are drawn, and a button says how many more there are', () => {
     const many = (n: number) => drawn(Array.from({ length: n }, (_, i) => card(i, 60 - i)))
-    expect(many(0)).toBe('')
+    expect([textOf(many(0)), many(0).includes('<section')]).toEqual(['', false])
     expect([1, 2, 3, 9].map((n) => [ids(many(n)).length, /data-document-alerts-more="(\d+)"/.exec(many(n))?.[1]])).toEqual([[1, undefined], [2, undefined], [2, '1'], [2, '7']])
     expect(textOf(many(9))).toContain('7 more')
+  })
+
+  test('over the chat on a phone: the heaviest one, and a button for the others', () => {
+    const inChat = (n: number) => drawn(Array.from({ length: n }, (_, i) => card(i, 60 + i)), false, true)
+    expect([1, 2, 9].map((n) => [ids(inChat(n)), /data-document-alerts-more="(\d+)"/.exec(inChat(n))?.[1]])).toEqual([[['card-0'], undefined], [['card-1'], '1'], [['card-8'], '8']])
+  })
+
+  test('what a tab offers itself has no card over that tab, and makes room for the next one', () => {
+    const cards = [{ ...card(1, 64), offeredOn: 'comments' as const }, card(2, 62), card(3, 60)]
+    expect(ids(drawn(cards))).toEqual(['card-1', 'card-2'])
+    expect(ids(drawn(cards, false, false, 'comments'))).toEqual(['card-2', 'card-3'])
+    expect(drawn(cards.slice(0, 1), false, false, 'comments')).not.toContain('<section')
   })
 
   test('while the agent works one line stands for them, and what stops the person stays', () => {
@@ -168,7 +183,7 @@ describe('the cards', () => {
     expect(textOf(drawn([card(1, 64)], true))).toContain('1 thing needs you')
     // nothing to fold: no line
     expect(drawn([card(3, STOPS_THE_PERSON)], true)).not.toContain('data-document-alerts-folded')
-    expect(drawn([], true)).toBe('')
+    expect(textOf(drawn([], true))).toBe('')
   })
 
   test('a line for what went wrong is no card: it is not counted, and it says nothing of "no problems"', () => {
@@ -178,6 +193,21 @@ describe('the cards', () => {
     expect(alone).not.toContain('data-alert-card')
     expect(textOf(alone)).toBe('What is open on this page could not be read. Try again')
     expect(ids(drawn([card(1, 64), card(2, 63), line]))).toEqual(['card-1', 'card-2', 'card-9'])
+  })
+
+  test('a screen reader hears of a card once: not when it is unfolded again, but when its words are others, or when it went and is back', () => {
+    const known = new Map<string, string>()
+    const say = (...all: Array<[string, string, boolean]>) => newWords(known, all)
+    expect(say()).toBe('')
+    expect(say(['flags', '1 open flag', true], ['untested', '3 criteria', true])).toBe('1 open flag. 3 criteria')
+    expect(say(['flags', '1 open flag', true], ['untested', '3 criteria', true])).toBeNull()
+    // folded while the agent works, then unfolded
+    expect([say(['flags', '1 open flag', false], ['untested', '3 criteria', false]), say(['flags', '1 open flag', true], ['untested', '3 criteria', true])]).toEqual([null, null])
+    // one that lies behind "1 more" is said when it comes out
+    expect([say(['flags', '2 open flags', true], ['source', 'A source', false]), say(['flags', '2 open flags', true], ['source', 'A source', true])]).toEqual(['2 open flags', 'A source'])
+    expect([say(['source', 'A source', true]), say(['flags', '2 open flags', true], ['source', 'A source', true])]).toEqual([null, '2 open flags'])
+    // another page has the same words: nothing is left of the one before
+    expect([say(), say(['source', 'A source', true])]).toEqual(['', 'A source'])
   })
 
   test('"Not now" is a button with a list of reasons, named after its card; a problem is said on the card', () => {

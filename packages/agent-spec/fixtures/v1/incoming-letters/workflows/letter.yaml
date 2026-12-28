@@ -1,0 +1,90 @@
+id: letter
+title: Answer a letter
+time_zone: Europe/Berlin
+case: { key: "${input.number}", keep: 90d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    number: { type: string, title: Number of the letter, minLength: 1, maxLength: 40 }
+    letter: { type: string, title: The letter, minLength: 1, maxLength: 20000 }
+    earlier:
+      type: array
+      title: Earlier answers
+      maxItems: 100
+      items:
+        type: object
+        properties:
+          id: { type: string, maxLength: 40 }
+          text: { type: string, maxLength: 5000 }
+        required: [id, text]
+  required: [number, letter, earlier]
+steps:
+  - id: about
+    title: What is it about?
+    kind: classify
+    of: ${input.letter}
+    classes:
+      - { id: order, title: Order, description: The customer wants to buy something., examples: ["Please send us 200 pieces of M8x40."] }
+      - { id: question, title: Question, description: The customer wants to know something., examples: ["Do you deliver on Saturdays?"] }
+      - { id: complaint, title: Complaint, description: Something went wrong for the customer., examples: ["The lamp came broken."] }
+      - { id: invoice, title: Invoice, description: An invoice or a reminder that we should pay. }
+      - { id: other, title: Something else, description: "Everything else, such as advertising." }
+    model: small
+    budget: { money: { amount: "0.02", currency: EUR } }
+
+  - id: sure
+    title: Is it sure enough?
+    kind: choose
+    branches:
+      - id: not-sure
+        title: A person says it
+        when: ${steps.about.output.score} < 0.8
+        steps:
+          - id: who-says
+            title: A person says what it is about
+            kind: ask
+            to: role:service-clerk
+            question: |
+              What is this letter about? The model says "${steps.about.output.class}", but it is not sure.
+
+              ${input.letter}
+            form:
+              - { id: about, label: What is it about?, kind: choice, required: true, options: [{ value: answer, label: It needs an answer }, { value: none, label: It needs none }] }
+            deadline: 2d
+          - id: none
+            title: Does it need an answer?
+            kind: choose
+            branches:
+              - id: needs-none
+                title: It needs none
+                when: ${steps.who-says.output.about} == "none"
+                steps:
+                  - { id: laid-down, title: Laid down, kind: end, result: no-answer }
+            otherwise: { steps: [] }
+    otherwise: { steps: [] }
+
+  - id: best
+    title: The best earlier answer first
+    kind: rank
+    items: ${input.earlier}
+    by: The earlier answer that fits best to this letter stands first. What counts is that it answers the same question.
+    max: 100
+    model: small
+    budget: { money: { amount: "0.10", currency: EUR } }
+
+  - id: write
+    title: Write the answer
+    kind: improve
+    agent: writer
+    with: { letter: "${input.letter}", earlier: "${steps.best.output.best.text}" }
+    score: { judges: [good-answer] }
+    good_from: "4.5"
+    at_once: 2
+    max: 6
+    budget: { money: { amount: "0.60", currency: EUR } }
+
+  - { id: done, title: Written, kind: end, result: written }
+output: { about: "${steps.about.output.class}", answer: "${steps.write.output.best.answer}", score: "${steps.write.output.score}" }
+deadline: 5d

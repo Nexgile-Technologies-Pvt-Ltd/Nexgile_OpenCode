@@ -125,6 +125,11 @@ export class MemoryRoom implements Room {
   private readonly asks = new Map<string, OpenAsk & { deadline: Date; endsAt: Date }>()
   /** The approvals to which somebody has said yes. */
   private readonly saidYes = new Set<string>()
+  // the workflows of the double know no conversations: those of the program do
+  say = () => Promise.reject(new Error('Nobody talks here.'))
+  said = async () => []
+  question = () => Promise.reject(new Error('Nobody reads a form here.'))
+  signed = async (_: string, value: Json): Promise<Json> => value
   private readonly run: ReturnType<typeof runnableOf>
   /** What was kept when the test began. */
   private readonly keptBefore: Map<string, Json>

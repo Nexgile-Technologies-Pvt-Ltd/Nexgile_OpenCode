@@ -12,6 +12,7 @@ import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, SecondaryButton } from '.
 import { serverNow } from '../../server-clock'
 import { ShellLink } from '../components/parts'
 import { openSheet } from '../components/sheet-address'
+import { sideValues } from '../differences/side-words'
 import { useDifference } from '../differences/useDifference'
 import { foundWords, standingWords } from '../do-not-touch/mark-words'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -45,11 +46,14 @@ export function MapFirstLine({ orgId, at, project, client, level }: MapFirstLine
   const why = (one: DesignMapMark) => <ShellLink href={openPointPath(at.orgSlug, at.projectKey, one.number)} className={SECONDARY_BUTTON_CLASS} data-map-first-why={one.number}>{t('specs.designMap.line.why')}</ShellLink>
   const mayDecide = difference ? difference.may.codeWrong || difference.may.textWrong || difference.may.notADifference || difference.may.ask : !problem && projectAllows(project, 'document.edit')
   const decide = number !== null && <ShellLink href={differencePath(at.orgSlug, at.projectKey, number)} className={mayDecide ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS} data-map-first-decide={number}>{t(mayDecide ? 'specs.designMap.line.decide' : 'specs.designMap.line.read')}</ShellLink>
+  // which side says what: "The design: midnight · The code: 03:10"
+  const values = difference ? sideValues(difference, t) : []
+  const sides = values.length > 0 && <span dir="auto" data-map-first-sides="">{values.join(' · ')}</span>
   let line: { title: string; says: ReactNode; facts: ReactNode; buttons: ReactNode }
   if (mark) line = {
     title: t('specs.designMap.line.touch', { title: mark.title }),
-    says: mark.why,
-    facts: <><span>{[...standingWords(t, mark), foundWords(t, mark, serverNow())].join(' ')}</span> {more}</>,
+    says: mark.why || sides,
+    facts: <>{mark.why && sides && <>{sides}<br /></>}<span>{[...standingWords(t, mark), foundWords(t, mark, serverNow())].join(' ')}</span> {more}</>,
     buttons: <>{why(mark)}{decide}</>,
   }
   else if (shown.is === 'missing') {
@@ -63,7 +67,7 @@ export function MapFirstLine({ orgId, at, project, client, level }: MapFirstLine
   } else line = {
     title: shown.is === 'difference' && shown.box ? t('specs.designMap.line.difference', { name: shown.box.name }) : t('specs.designMap.line.differenceNowhere'),
     says: difference && <span data-map-first-question="">{difference.question}</span>,
-    facts: more,
+    facts: (sides || more) && <>{sides} {more}</>,
     buttons: decide,
   }
   const Icon = mark ? ICONS.mark : ICONS[shown.is]

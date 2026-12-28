@@ -100,7 +100,7 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
   }, 240_000)
   afterAll(() => started?.stop(), 30_000)
 
-  const isWarehouse = systemOf({ system } as SqlSettings).inCloud !== undefined
+  const isOverHttp = systemOf({ system } as SqlSettings).inCloud?.addressOf !== undefined
 
   describe(`the tests of every connector, with a proxy before ${system}`, () => {
     connectorTests(async () => {
@@ -109,7 +109,7 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
       await shop.run(`create table ${t('shop.people')} (${q('id')} ${types.text}${shop.key}, ${q('name')} ${types.text}, ${q('internal')} ${types.text})`)
       await shop.run(shop.insertMany('shop.people', ['id', 'name', 'internal'], ["'r-1', 'Ada ✓ 你好', 'secret'"]))
       await shop.grant('shop.people')
-      const proxy = await startProxy({ host: shop.settings.host, port: shop.settings.port! }, Buffer.from(marks), isWarehouse)
+      const proxy = await startProxy({ host: shop.settings.host, port: shop.settings.port! }, Buffer.from(marks), isOverHttp)
       shop.connections.people = { settings: { ...shop.settings, host: '127.0.0.1', port: proxy.port }, password: shop.secret }
       // a new connection can take longer than a test about a slow read waits
       expect((await shop.connector.look('sales', 'people', { needs: [], queries: [] })).ok).toBe(true)
@@ -406,7 +406,9 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
       })
 
       test('files, signs of every language, a text of 100,000 letters and one without a letter', async () => {
-        const [long, sought] = ['ä你🧾x'.repeat(25_000), 'ä你🧾x'.repeat(2_000)]
+        // ten bytes
+        const signs = 'ä你🧾x'
+        const [long, sought] = [signs.repeat(Math.min(25_000, Math.floor((shop.longestText ?? 250_000) / 10))), signs.repeat(2_000)]
         await shop.run(`create table ${shop.t('shop.texts')} (${c('id')} ${shop.types.int}${shop.key}, ${c('v')} ${shop.types.long}, ${c('photo')} ${shop.types.photo})`)
         await shop.grant('shop.texts')
         const values = ['退款 استرداد 🧾 é "\\/\n', '', long, null, sought]
@@ -425,21 +427,24 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
       })
 
       test('an answer that is too large is refused, and the next read works', async () => {
-        await shop.run(`create table ${shop.t('shop.large')} (${c('id')} ${shop.types.int}${shop.key}, ${c('v')} ${shop.types.long})`)
+        await shop.run(`create table ${shop.t('shop.large')} (${c('id')} ${shop.types.int}, ${c('v')} ${shop.types.long})`)
         await shop.grant('shop.large')
-        await shop.insert('shop.large', { id: 1, v: 'x'.repeat(3_000_000) })
-        await shop.run(`insert into ${shop.t('shop.large')} (${c('id')}, ${c('v')}) select 2, concat(${c('v')}, ${c('v')}) from ${shop.t('shop.large')}`)
-        const one = (id: number) => read({ table: 'shop.large', columns: { id: 'id', v: 'v' }, where: [{ column: 'id', is: 'equals', value: id }], limit: 5 }, {}, NATURAL)
+        // 3 MB in one text, or in as many as it takes, and then twice of it
+        const { longestText } = shop
+        for (let left = 3_000_000; left > 0; left -= longestText ?? left) await shop.insert('shop.large', { id: 1, v: 'x'.repeat(longestText ?? left) })
+        const twice = `insert into ${shop.t('shop.large')} (${c('id')}, ${c('v')}) select 2, ${longestText === undefined ? `concat(${c('v')}, ${c('v')})` : c('v')} from ${shop.t('shop.large')} where ${c('id')} = 1`
+        for (let times = longestText === undefined ? 1 : 2; times > 0; times--) await shop.run(twice)
+        const one = (id: number) => read({ table: 'shop.large', columns: { id: 'id', v: 'v' }, where: [{ column: 'id', is: 'equals', value: id }], limit: 200 }, {}, NATURAL)
         expect(codeOf(await one(1))).toBe('done')
         expect(codeOf(await one(2))).toBe('refused too_large')
-        expect(codeOf(await read(query(`select a.${c('v')} as a, b.${c('v')} as b from ${shop.t('shop.large')} a, ${shop.t('shop.large')} b`), {}, NATURAL))).toBe('refused too_large')
+        expect(codeOf(await read(query(`select a.${c('v')} as a, b.${c('v')} as b from ${shop.t('shop.large')} a, ${shop.t('shop.large')} b`, { limit: 1000 }), {}, NATURAL))).toBe('refused too_large')
         expect(codeOf(await read(BY_ID, { id: 'r-1' }))).toBe('done')
       }, 30_000)
     })
 
     describe('nothing can change the query or the data', () => {
       test('more than 30 attacks through a value: the server gets the same text each time, and finds exactly this value', async () => {
-        const proxy = await startProxy({ host: shop.settings.host, port: shop.settings.port! }, Buffer.from(marks), isWarehouse)
+        const proxy = await startProxy({ host: shop.settings.host, port: shop.settings.port! }, Buffer.from(marks), isOverHttp)
         shop.connections.watched = { settings: { ...shop.settings, host: '127.0.0.1', port: proxy.port, at_once: 1 }, password: shop.secret }
         try {
           const inQuery = query(`select ${c('order_no')} as id from ${orders()} where ${c('order_no')} = :id`)
@@ -638,7 +643,7 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
         expect(await attempt(nobody)).toBe('refused no_login')
         expect(await attempt({}, shop.wrongSecret)).toBe('refused no_login')
         expect(await attempt({ port: 1 })).toBe('not_sent not_reachable')
-        expect(await attempt({ host: 'nothing.invalid' })).toBe('not_sent not_reachable')
+        expect(await attempt({ host: 'nothing.invalid' }, shop.secretAt?.('https://nothing.invalid'))).toBe('not_sent not_reachable')
         expect(await attempt({ system: system === 'mysql' ? 'mariadb' : 'mysql' })).toMatch(/^(refused|not_sent) /)
         expect(await attempt({})).toBe('done')
       }, 30_000)

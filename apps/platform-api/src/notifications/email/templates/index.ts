@@ -5,7 +5,7 @@
  * payload and the organisation's slug, never a URL from the payload (the invitation's `acceptUrl` is PLT-04's and is
  * checked to be on `PLATFORM_PUBLIC_URL` like every link).
  */
-import { WORKSPACE_FAILURE_REASONS, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
+import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
 import { plainDate } from '@nexgile/spec-model/urgent-fix'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
 import { inSpaceWording, renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
@@ -35,6 +35,9 @@ const CONNECTED_SYSTEM: Readonly<Record<NotificationPayload<'knowledge.connectio
   slack: 'web.settings.connections.kind.slack',
   teams: 'web.settings.connections.kind.teams',
   mcp: 'web.settings.connections.kind.mcp',
+  teams_meetings: 'web.settings.connections.kind.teamsMeetings',
+  zoom_meetings: 'web.settings.connections.kind.zoomMeetings',
+  google_meet: 'web.settings.connections.kind.googleMeet',
 }
 
 const enc = encodeURIComponent
@@ -665,6 +668,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.knowledge_source.withdrawal': (data, ctx) => knowledgeSourceEmail('withdrawal', data, ctx),
   'specs.knowledge_source.asked': knowledgeSourceAskedEmail,
   'specs.meeting.asked': meetingAskedEmail,
+  'specs.meeting.waits': meetingWaitsEmail,
+  'specs.meeting.sign_in': meetingSignInEmail,
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
@@ -680,6 +685,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.standards.exception_requested': (data, ctx) => standardExceptionEmail('exception_requested', data, ctx),
   'specs.standards.exception_decided': (data, ctx) => standardExceptionEmail(data.decision === 'approved' ? 'exception_approved' : 'exception_rejected', data, ctx),
   'specs.standards.exception_ending': (data, ctx) => standardExceptionEmail('exception_ending', data, ctx),
+  'specs.old_system_files.ready': (data, ctx) => oldSystemFilesEmail('ready', data, ctx),
+  'specs.old_system_files.failed': (data, ctx) => oldSystemFilesEmail('failed', data, ctx),
   'specs.document_file.ready': (data, ctx) => documentFileEmail('ready', data, ctx),
   'specs.document_file.failed': (data, ctx) => documentFileEmail('failed', data, ctx),
   'specs.urgent_fix.assigned': (data, ctx) => urgentFixEmail('assigned', data, ctx),
@@ -719,6 +726,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'skills.version.decided': (data, ctx) => skillVersionEmail(data.decision, data, ctx),
   'studio.release.waits': (data, ctx) => studioReleaseEmail('waits', data, ctx),
   'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
+  'studio.rules.waits': (data, ctx) => studioRulesEmail('waits', data, ctx),
+  'studio.rules.decided': (data, ctx) => studioRulesEmail(data.what, data, ctx),
   'studio.agents.nobody': agentsOfNobodyEmail,
   'studio.unit.no_administrator': unitOfNobodyEmail,
   'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
@@ -1198,6 +1207,25 @@ function meetingAskedEmail(data: NotificationPayload<'specs.meeting.asked'>, ctx
   }
 }
 
+/** The recipient's own meetings (KNW-6): `/o/:orgSlug/specs/:projectKey/knowledge?meetings=arriving`. */
+const arrivingMeetingsPath = (ctx: RenderContext, projectKey: string): string => `${orgPath(ctx)}/specs/${enc(projectKey)}/knowledge?meetings=arriving`
+
+/** KNW-6: which meeting is said by its day and time alone. */
+function meetingWaitsEmail(data: NotificationPayload<'specs.meeting.waits'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.specs.meeting.waits`
+  const params = { projectKey: data.projectKey, date: longDate(data.on), time: `${data.on.slice(11, 16)} UTC` }
+  const subject: Msg = { key: `${base}.${data.kind}.subject`, params }
+  return { subject, heading: subject, paragraphs: [{ key: `${base}.${data.kind}.body`, params }], action: { label: { key: `${base}.action` }, href: arrivingMeetingsPath(ctx, data.projectKey) }, reason: reason(ctx) }
+}
+
+/** KNW-6: where the recipient signs in again, and until when nothing is lost. */
+function meetingSignInEmail(data: NotificationPayload<'specs.meeting.sign_in'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.specs.meeting.sign_in`
+  const params = { projectKey: data.projectKey, system: String(ctx.t(CONNECTED_SYSTEM[data.system])), days: ARRIVING_MEETING_LIMITS.lookBackDays }
+  const subject: Msg = { key: `${base}.subject`, params }
+  return { subject, heading: subject, paragraphs: [{ key: `${base}.body`, params }], action: { label: { key: `${base}.action` }, href: arrivingMeetingsPath(ctx, data.projectKey) }, reason: reason(ctx) }
+}
+
 /** The page of a test case (TST-1): `/o/:orgSlug/specs/:projectKey/tests/cases/:number`. */
 export function testCasePath(ctx: RenderContext, data: { projectKey: string; caseKey: string }): string {
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/tests/cases/${enc(data.caseKey.replace(/^TC-/, ''))}`
@@ -1230,6 +1258,19 @@ function testRunEmail(data: NotificationPayload<'specs.test_run.assigned'>, ctx:
     heading: subject,
     paragraphs: [{ key: `${P}.specs.test_run.assigned.body`, params }],
     action: { label: { key: `${P}.specs.test_run.action` }, href: testRunPath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** OLD-7: the page of what was published of an old system (never its name). */
+function oldSystemFilesEmail(kind: 'ready' | 'failed', data: NotificationPayload<'specs.old_system_files.ready'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey }
+  const subject: Msg = { key: `${P}.specs.old_system_files.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.old_system_files.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.old_system_files.${kind}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/old-system/publish?system=${enc(data.systemId)}` },
     reason: reason(ctx),
   }
 }
@@ -1299,12 +1340,12 @@ function urgentFixEmail(kind: 'assigned' | 'draft_ready' | 'due' | 'overdue', da
 function differencesEmail({ projectKey, differences, number, elsewhere }: NotificationPayload<'specs.drift.differences_waiting'>, ctx: RenderContext): EmailBody {
   const params = { projectKey, count: differences }
   const subject: Msg = { key: `${P}.specs.drift.differences_waiting.subject`, params }
-  const home = `${orgPath(ctx)}/specs/${enc(projectKey)}`
+  const list = `${orgPath(ctx)}/specs/${enc(projectKey)}/differences`
   return {
     subject,
     heading: subject,
     paragraphs: [{ key: `${P}.specs.drift.differences_waiting.body`, params }, ...(elsewhere ? [{ key: `${P}.specs.drift.differences_waiting.elsewhere`, params: { count: elsewhere, projectKey } }] : [])],
-    action: number === null ? { label: { key: `${P}.specs.drift.action` }, href: home } : { label: { key: `${P}.specs.drift.actionOne` }, href: `${home}/differences/${number}` },
+    action: number === null ? { label: { key: `${P}.specs.drift.action` }, href: `${list}?show=mine` } : { label: { key: `${P}.specs.drift.actionOne` }, href: `${list}/${number}` },
     reason: reason(ctx),
   }
 }
@@ -1321,7 +1362,7 @@ function personLeftEmail({ projectKey, personName, differences, pages }: Notific
       ...(differences > 0 ? [{ key: `${P}.specs.drift.person_left.differences`, params: { count: differences } }] : []),
       ...(pages > 0 ? [{ key: `${P}.specs.drift.person_left.pages`, params: { count: pages } }] : []),
     ],
-    action: { label: { key: `${P}.specs.drift.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}` },
+    action: { label: { key: `${P}.specs.drift.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}/differences` },
     reason: reason(ctx),
   }
 }
@@ -1347,7 +1388,7 @@ function newCodeEmail(kind: 'weekly' | 'waiting', projectKey: string, counts: Re
     subject,
     heading: subject,
     paragraphs: [{ key: `${P}.specs.new_code.${kind}.body`, params }],
-    action: { label: { key: `${P}.specs.new_code.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}/design#new-code` },
+    action: { label: { key: `${P}.specs.new_code.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}/design?view=text#new-code` },
     reason: reason(ctx),
   }
 }
@@ -1448,6 +1489,19 @@ function studioReleaseEmail(kind: 'waits' | NotificationPayload<'studio.release.
     heading: subject,
     paragraphs: [{ key: `${P}.studio.release.${kind}.body`, params }],
     action: { label: { key: `${P}.studio.release.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/releases?release=${enc(data.releaseId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** SAF-1 (#2033): that a version of the organisation's content rules waits for the recipient, or what became of it. What it says is read on its page. */
+function studioRulesEmail(kind: 'waits' | NotificationPayload<'studio.rules.decided'>['what'], data: NotificationPayload<'studio.rules.waits'>, ctx: RenderContext): EmailBody {
+  const params = { number: data.number, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.rules.${kind}.subject`, params } : { key: `${P}.studio.rules.${kind}.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.rules.${kind}.body`, params }],
+    action: { label: { key: `${P}.studio.rules.action` }, href: `${orgPath(ctx)}/studio/content-rules` },
     reason: reason(ctx),
   }
 }

@@ -10,10 +10,11 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 import { i18n } from '@nexgile/shared/i18n'
 import type { FlagKey } from '@nexgile/platform-client'
-import { loadAppStrings, loadSpecsStrings, loadStudioStrings } from '../app-strings'
+import { loadAppStrings, loadStudioStrings, withSpecsStrings } from '../app-strings'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 import { GUEST_INVITE_PATH } from '../guest/paths'
 import { SETUP_STEP_PATH } from '../setup-step/steps'
+import { withEditorStyles } from '../specs/editor/editor-styles'
 
 /**
  * The part of the product a page belongs to. Crash reports carry it as the `area` tag (with the
@@ -110,11 +111,8 @@ const CoworkPage = lazy(loadCowork)
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
 const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage').then(module => ({ default: module.WorkspaceCreationPage })))
 
-/** The Specs area with its strings, which the build keeps out of the shell's (build/locale-split.ts). */
-async function loadSpecs() {
-  const [page] = await Promise.all([import('../specs/routes'), loadSpecsStrings(i18n)])
-  return page
-}
+/** The Specs area with its strings and the styles of its documents, which the shell does not load at its start (build/locale-split.ts). */
+const loadSpecs = withEditorStyles(withSpecsStrings(i18n, () => import('../specs/routes')))
 const SpecsArea = lazy(loadSpecs)
 /** The Studio area (STU-1) with its strings: neither is in what the shell loads at its start (build/guards.ts holds that). */
 async function loadStudio() {
@@ -138,15 +136,10 @@ export function warmProduct(area: keyof typeof productLoaders): void {
   void productLoaders[area]().catch(() => warmed.delete(area))
 }
 /** A guest's pages show documents with the Specs area's parts, and need its strings. */
-const GuestPages = lazy(async () => {
-  const [page] = await Promise.all([import('../guest/GuestPages'), loadSpecsStrings(i18n)])
-  return page
-})
-
-const RunLinkPage = lazy(async () => {
-  const [page] = await Promise.all([import('../specs/items/run/RunLinkPage'), loadSpecsStrings(i18n)])
-  return page
-})
+const GuestPages = lazy(withEditorStyles(withSpecsStrings(i18n, () => import('../guest/GuestPages'))))
+/** Two pages of the area that stand at an address of their own. */
+const RunLinkPage = lazy(withSpecsStrings(i18n, () => import('../specs/items/run/RunLinkPage')))
+const MemberAnswerPage = lazy(withSpecsStrings(i18n, () => import('../specs/question-sets/MemberAnswerPage')))
 
 /** The development runner (`/__dev/runner`) and the shared pieces of the Specs pages: in a development build only, never in production. */
 const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
@@ -155,7 +148,7 @@ const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
       // A creation's own tab (WEB-09's Open in browser) on the development server
       { name: 'devRunnerCreation', pattern: `${DEV_RUNNER_PATH}/creation`, page: lazy(() => import('../dev/DevRunnerPage').then(module => ({ default: module.DevCreationPage }))), signIn: false, area: 'frames', fullScreen: true },
       // UIK-3: every shared piece in all its states, light and dark (docs/specs/screen-pieces.md)
-      { name: 'devPieces', pattern: '/dev/pieces', page: lazy(async () => (await Promise.all([import('../dev/PiecesPage'), loadSpecsStrings(i18n)]))[0]), signIn: false, area: 'specs', fullScreen: true },
+      { name: 'devPieces', pattern: '/dev/pieces', page: lazy(withSpecsStrings(i18n, () => import('../dev/PiecesPage'))), signIn: false, area: 'specs', fullScreen: true },
     ]
   : []
 
@@ -179,7 +172,7 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'guestChangeRequest', pattern: '/shared/:orgSlug/changes/:requestId', page: GuestPages, signIn: true, area: 'specs' },
   // SCP-6: the questions somebody was asked, a guest and a member of the organisation
   { name: 'guestQuestions', pattern: '/shared/:orgSlug/questions/:setId', page: GuestPages, signIn: true, area: 'specs' },
-  { name: 'answerQuestions', pattern: '/answer/:orgSlug/:setId', page: lazy(() => import('../specs/question-sets/MemberAnswerPage')), signIn: true, area: 'specs' },
+  { name: 'answerQuestions', pattern: '/answer/:orgSlug/:setId', page: MemberAnswerPage, signIn: true, area: 'specs' },
   // CWK-5: the link of a pull request to the film of a run, which names nothing but the run
   { name: 'runLink', pattern: '/run/:runId', page: RunLinkPage, signIn: true, area: 'specs' },
   // A step of an organisation's setup handed to a colleague (docs/cloud/setup.md): the link of the email

@@ -8,7 +8,7 @@ import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { studioEnv } from '../env.ts'
 import { actorOf } from '../projects/routes.ts'
-import { createText, deleteText, getText, getVersion, listTexts, takeText, textsOfProject, writeText } from './service.ts'
+import { createText, deleteText, getText, getVersion, listTexts, takeText, type TextsEnv, textsOfProject, writeText } from './service.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
@@ -18,9 +18,9 @@ const EDIT = { action: 'studio.package.edit', orgFrom: 'params.orgId' } as const
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the change (none when nothing changed)' } as const
 
 export function studioTextHandlers(deps: AppDeps): Handlers<typeof STUDIO_TEXT_ROUTES> {
-  const env = studioEnv(deps)
+  const env: TextsEnv = { ...studioEnv(deps), library: (who) => deps.flags.isEnabled('studio.gaps.lib', who) }
   return {
-    'studio.texts.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx) => listTexts(orgScope(ctx).tx) },
+    'studio.texts.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx) => listTexts(env, orgScope(ctx).tx, actorOf(ctx)) },
     'studio.texts.create': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => createText(env, orgScope(ctx).tx, actorOf(ctx), body) },
     'studio.texts.get': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => getText(orgScope(ctx).tx, params.textId) },
     'studio.texts.write': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => writeText(env, orgScope(ctx).tx, actorOf(ctx), params.textId, body) },

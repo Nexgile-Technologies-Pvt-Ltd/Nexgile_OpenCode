@@ -89,7 +89,7 @@ beforeAll(async () => {
   w.parts.connectors = { of: async (area, name) => (name === 'archive' ? archive : of(area, name)) }
   files = new Files({ store, keys: w.keys, clock: w.people.clock, rulesOf: () => USUAL_FILE_RULES, onError: (error) => { throw error } })
   w.parts.cameAlong = new StoredCameAlong({ store, files, clock: w.parts.clock, record: w.record })
-  w.parts.filesToSend = new StoredFilesToSend({ store, keys: w.keys, texts: new StoredCaseFiles({ store, keys: w.keys }), mustBeRead: () => mustBeRead() })
+  w.parts.filesToSend = new StoredFilesToSend({ store, keys: w.keys, texts: new StoredCaseFiles({ store, keys: w.keys }), mustBeRead: async () => mustBeRead() })
 }, 30_000)
 afterAll(async () => {
   await files?.stop()

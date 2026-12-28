@@ -1,0 +1,20 @@
+id: order-line
+title: Order lines
+description: The products of an order, one row for each of them.
+table: trade.order_lines
+key: [order_no, line_no]
+fields:
+  order_no: { type: string, title: Order number, column: ord_no, agents_may: [show, join] }
+  line_no: { type: integer, title: Line, column: pos, agents_may: [show] }
+  product: { type: string, title: Product, description: The number of the product., column: prod_id, agents_may: [show, join] }
+  pieces: { type: integer, title: Pieces, column: qty, also: [quantity], agents_may: [show, add_up] }
+  line_amount: { type: string, format: decimal, currency: EUR, title: Line amount, description: What the customer pays for this line without tax., column: amt, agents_may: [show, add_up] }
+questions:
+  connection: warehouse
+  also: [items]
+  rows:
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: warehouse, place: trade.order_lines }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

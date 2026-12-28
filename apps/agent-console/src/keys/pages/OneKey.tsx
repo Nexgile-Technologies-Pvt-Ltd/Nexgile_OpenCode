@@ -44,13 +44,13 @@ export function OneKey({ area, access, now, mayTakeBack, ...change }: OneKeyProp
     <li className="px-4 py-3">
       <p className="font-medium break-words">{visible(access.name)}</p>
       <p className="text-label text-secondary">
-        {t(`role.${access.role}`)} · <code className="font-mono text-mono-ui">{access.start}…</code>
+        {t(`role.${access.role}`)} · {access.clientId === null ? <code className="font-mono text-mono-ui">{access.start}…</code> : t('keys.for.client', { client: visible(access.clientId) })}
       </p>
       {worker && <p className="text-label break-words">{t('keys.for.worker', { connection: worker.connection, functions: visible(worker.functions.join(', ')) })}</p>}
       {agent && <p className="text-label break-words">{t('keys.for.agent', agent)}</p>}
       <p className="text-label">{t(text, { at: moment(at) })}</p>
       <p className="text-label text-secondary">
-        {t('keys.madeBy', { who: access.createdByName === null ? t('undo.somebody') : visible(access.createdByName), at: moment(access.createdAt) })}{' '}
+        {t('keys.madeBy', { who: access.createdByName === null ? t('shell.somebody') : visible(access.createdByName), at: moment(access.createdAt) })}{' '}
         {access.lastUsedAt === null ? t('keys.neverUsed') : t('keys.usedAt', { at: moment(access.lastUsedAt) })}
       </p>
       {mayTakeBack && !isOver && <TakeBack area={area} access={access} {...change} />}
@@ -61,7 +61,7 @@ export function OneKey({ area, access, now, mayTakeBack, ...change }: OneKeyProp
 function TakeBack({ area, access, at, refresh, onTaken, onLost }: Omit<OneKeyProps, 'now' | 'mayTakeBack'>) {
   const { t } = useTexts()
   const { client } = useConsole()
-  const { id: key, name, role } = access
+  const { id: key, name, role, clientId } = access
   const [state, setState] = useState<'idle' | 'asks' | 'sends' | Lost | ApiError>('idle')
   const wasAsked = useRef(false)
   const takeBack = async (): Promise<void> => {
@@ -96,8 +96,8 @@ function TakeBack({ area, access, at, refresh, onTaken, onLost }: Omit<OneKeyPro
       </Lingers>
       <Lingers isShown={state !== 'idle'}>
         <Question
-          text={t(role === 'worker' ? 'keys.takeBack.worker' : 'keys.takeBack.more')}
-          sure={t('keys.takeBack.sure')}
+          text={t(role === 'worker' ? 'keys.takeBack.worker' : clientId !== null ? 'keys.takeBack.client' : 'keys.takeBack.more')}
+          sure={t(clientId !== null ? 'keys.takeBack' : 'keys.takeBack.sure')}
           isSending={state === 'sends'}
           onSure={() => void takeBack()}
           onBack={() => setState('idle')}

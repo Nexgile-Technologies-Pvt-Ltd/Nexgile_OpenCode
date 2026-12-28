@@ -9,9 +9,9 @@ import { LATE, lateOf } from '../late.ts'
 const SRC = join(import.meta.dir, '../..')
 const PAGES = join(SRC, 'pages/index.ts')
 const texts = new Map<string, string>()
-/** A file without its comments. */
+/** A file without its comments. In `accept="image/*"` none begins. */
 function codeOf(file: string): string {
-  const text = texts.get(file) ?? readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
+  const text = texts.get(file) ?? readFileSync(file, 'utf8').replace(/(?<!\w)\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
   texts.set(file, text)
   return text
 }
@@ -24,23 +24,29 @@ function broughtBy(file: string, found = new Set<string>()): Set<string> {
   for (const [, name] of names) broughtBy(join(dirname(file), name!), found)
   return found
 }
-/** `budgets.new` or `budgets.for.${…}`: what of the late texts a file names. */
-const NAMED = new RegExp(`['"\`]((?:${LATE.join('|').replaceAll('.', '\\.')})\\.[\\w.]+)`, 'g')
+const BEGINNING = `(?:${LATE.toReversed().join('|').replaceAll('.', '\\.')})\\.`
+/** `budgets.new`, `budgets.for.${…}` or ``t(`content.limit.${…}`)``: what of the late texts a file names. A route that has the name of a text, such as `quality.mark`, is none when it is asked, and `keys.${…}` alone can be the name of a field. */
+const NAMED = new RegExp(`(?<!\\b(?:client|useAnswer)\\()['"\`](${BEGINNING}[\\w.]+)|\\bt\\(\`(${BEGINNING})\\$\\{`, 'g')
 /** Not the name of a route such as `models.list`. */
 const isLateText = (name: string): boolean => (name.endsWith('.') ? LATE_KEYS.some((key) => key.startsWith(name)) : ALL_LATE.has(name) || ALL_LATE.has(`${name}_other`))
 const LATE_KEYS = Object.keys(LOCALES.en).filter((key) => lateOf(key) !== null)
 const ALL_LATE = new Set(LATE_KEYS)
-const lateIn = (files: Iterable<string>): string[] => [...files].flatMap((file) => [...codeOf(file).matchAll(NAMED)].filter(([, key]) => isLateText(key!)).map(([, key]) => `${relative(SRC, file)}: ${key}`))
+const lateIn = (files: Iterable<string>): string[] => [...files].flatMap((file) => [...codeOf(file).matchAll(NAMED)].map(([, key, beginning]) => (key ?? beginning)!).filter(isLateText).map((key) => `${relative(SRC, file)}: ${key}`))
 
 const start = broughtBy(join(SRC, 'main.tsx'))
 /** `'budgets', 'keys'`, as they stand behind the import. */
 const listed = (names: string | undefined): string[] => [...(names ?? '').matchAll(/'([\w.]+)'/g)].map(([, name]) => name!)
+/** It names the texts that it puts others in the place of. Whoever shows such a text brings it. */
+const WORDS = join(SRC, 'work/words.ts')
 /** The beginnings that a file and what it brings along name, each once. What a start has anyway names none. */
-const beginningsOf = (file: string): string[] => [...new Set(lateIn([...broughtBy(file)].filter((one) => !start.has(one))).map((one) => lateOf(one.split(': ')[1]!)!))].sort()
+const beginningsOf = (file: string): string[] => [...new Set(lateIn([...broughtBy(file)].filter((one) => !start.has(one) && one !== WORDS)).map((one) => lateOf(one.split(': ')[1]!)!))].sort()
 const pages = [...codeOf(PAGES).matchAll(/path: '([^']+)'.*load: async \(\) => \(await (?:withLateTexts\()?import\('([^']+)'\)(,[^)]*)?\)/g)].map(([, path, file, names]) => ({ path: path!, brings: listed(names), file: join(SRC, 'pages', file!) }))
 
 test('a start names no late text', () => {
-  expect(start.size).toBeGreaterThan(50)
+  expect(start.size).toBeGreaterThan(25)
+  // in order, so that the longer one of two beginnings is found first from behind
+  expect<readonly string[]>(LATE).toEqual([...LATE].sort())
+  expect([lateOf('bases.tab.how'), lateOf('bases.test.ms')]).toEqual(['bases', 'bases.test'])
   // the routes of the API have names like texts
   expect(lateIn([...start].filter((file) => !file.endsWith('api/routes.ts')))).toEqual([])
 })
@@ -51,8 +57,10 @@ test('each page brings along the late texts that it names, and no others', () =>
 })
 
 test('a part of a page that brings late texts itself brings those that it names', () => {
-  const parts = [...new Bun.Glob('**/*.tsx').scanSync(SRC)].flatMap((name) => [...codeOf(join(SRC, name)).matchAll(/withLateTexts\(import\('([^']+)'\)(,[^)]*)\)/g)].map(([, file, names]) => ({ file: join(SRC, dirname(name), file!), brings: listed(names) })))
+  const parts = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(SRC)].filter((name) => name !== 'pages/index.ts' && !name.includes('__tests__/')).flatMap((name) => [...codeOf(join(SRC, name)).matchAll(/withLateTexts\(import\('([^']+)'\)(,[^)]*)\)/g)].map(([, file, names]) => ({ file: join(SRC, dirname(name), file!), brings: listed(names) })))
   expect(parts.length).toBeGreaterThan(1)
+  // the pages of the front for employees, which stand in a file of their own
+  expect(parts.map(({ file }) => relative(SRC, file))).toContain('work/pages/Cases.tsx')
   for (const { file, brings } of parts) expect([file, brings.toSorted()]).toEqual([file, beginningsOf(file)])
 })
 

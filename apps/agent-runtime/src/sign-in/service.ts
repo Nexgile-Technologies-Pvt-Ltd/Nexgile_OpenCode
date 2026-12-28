@@ -18,6 +18,13 @@ const KEEP_MS = 3_600_000
 /** Signatures with a public key alone. With a shared secret, everybody who knows it could write a token. */
 const ALGORITHMS = ['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512', 'ES256', 'ES384', 'ES512', 'EdDSA']
 const MOST_GROUPS = 5000
+/** Anybody can send a token with a key that nobody knows. The service is asked for new ones this often because of it, and no more. */
+const NEW_KEYS_MS = 60_000
+/** So much later a token still counts, because clocks differ. */
+const CLOCKS_DIFFER_S = 60
+/** What a signed token can be besides one for access. A token of another kind was not made to be shown to others. */
+const OTHER_TOKENS = ['ID', 'Refresh', 'Offline', 'Logout']
+const ACCESS_TOKEN_TYPES = [undefined, 'JWT', 'AT+JWT', 'APPLICATION/AT+JWT']
 
 export class ServiceDown extends Error {
   override readonly name = 'ServiceDown'
@@ -97,11 +104,32 @@ function claimOf(claims: Record<string, unknown>, name: string): unknown {
   return value
 }
 
+/** Whom an access token stands for (OPN-4). */
+export interface ProvenProgram {
+  /** The name that the service has for the program which got the token. */
+  client: string
+  /** Null: the program came for itself. */
+  person: { subject: string; directoryId: string | null } | null
+  endsAt: Date
+}
+
+/**
+ * Whether a program got this token for itself. There is no word for it in the standards: RFC 9068 says that `sub` then names the program, and the
+ * others are what Entra ID, Auth0 and Keycloak do. Whatever does not say so clearly counts as the token of a person, and that person has to be known here.
+ */
+function isOwnToken({ sub, oid, scp, idtyp, gty, preferred_username, sid, session_state }: JWTPayload, client: string): boolean {
+  if (sub === client || sub === `${client}@clients` || idtyp === 'app' || gty === 'client-credentials') return true
+  if (oid !== undefined && oid === sub && scp === undefined && idtyp === undefined) return true
+  // a person who took such a name for themselves has a session
+  return preferred_username === `service-account-${client.toLowerCase()}` && sid === undefined && session_state === undefined
+}
+
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 
 export class SignInService {
   private discovery: { value: Discovery; at: number } | null = null
   private keys: { value: JSONWebKeySet; at: number } | null = null
+  private newKeysAt = Number.NEGATIVE_INFINITY
 
   constructor(
     private readonly settings: SignInSettings,
@@ -155,27 +183,68 @@ export class SignInService {
     return this.keys.value
   }
 
-  private async verify(token: string, nonce: string | null): Promise<JWTPayload> {
+  /** What a token says that the service has signed for `audience`. `fromAnybody`: whoever sent it did not get it from here. */
+  private async signed(token: string, { audience, fromAnybody }: { audience: string; fromAnybody: boolean }): Promise<JWTPayload> {
     const { issuer } = await this.find()
     const check = async (keys: JSONWebKeySet) =>
-      (await jwtVerify(token, createLocalJWKSet(keys), { issuer, audience: this.settings.clientId, algorithms: ALGORITHMS, clockTolerance: 60, currentDate: new Date(this.now()), requiredClaims: ['sub', 'exp', 'iat'] })).payload
+      (await jwtVerify(token, createLocalJWKSet(keys), { issuer, audience, algorithms: ALGORITHMS, clockTolerance: CLOCKS_DIFFER_S, currentDate: new Date(this.now()), requiredClaims: ['sub', 'exp', 'iat'] })).payload
     let claims: JWTPayload
     try {
       const keys = await this.keySet(false)
       claims = await check(keys).catch(async (err: unknown) => {
         // a key that is new since the last look
-        if (!(err instanceof errors.JWKSNoMatchingKey)) throw err
+        if (!(err instanceof errors.JWKSNoMatchingKey) || (fromAnybody && this.now() - this.newKeysAt < NEW_KEYS_MS)) throw err
+        if (fromAnybody) this.newKeysAt = this.now()
         return check(await this.keySet(true))
       })
     } catch (err) {
       if (err instanceof ServiceDown) throw err
       throw new SignInRefused('bad_token', `The token of the sign-in service cannot be trusted (${err instanceof errors.JOSEError ? err.code : 'unknown error'}).`)
     }
+    if (!claims.sub || claims.sub.length > 255) throw new SignInRefused('bad_token', 'The sign-in service does not say who this is.')
+    return claims
+  }
+
+  private async verify(token: string, nonce: string | null): Promise<JWTPayload> {
+    const claims = await this.signed(token, { audience: this.settings.clientId, fromAnybody: false })
     if (nonce !== null && claims.nonce !== nonce) throw new SignInRefused('bad_token', 'The token of the sign-in service belongs to another sign-in.')
     // a token for several clients has to name the one that asked for it
     if (Array.isArray(claims.aud) && claims.aud.length > 1 && claims.azp !== this.settings.clientId) throw new SignInRefused('bad_token', 'The token of the sign-in service was made for another program.')
-    if (!claims.sub || claims.sub.length > 255) throw new SignInRefused('bad_token', 'The sign-in service does not say who this is.')
     return claims
+  }
+
+  /** Whether programs can come with a token of the service, and where they get one. Null: the settings do not say so, or the service was not there yet. */
+  async forPrograms(): Promise<{ tokenUrl: string; scopes: readonly string[]; describedAt: string } | null> {
+    const { programs, issuer } = this.settings
+    if (!programs) return null
+    try {
+      return { tokenUrl: (await this.find()).token_endpoint, scopes: programs.scopes, describedAt: `${issuer}/.well-known/openid-configuration` }
+    } catch (err) {
+      if (err instanceof ServiceDown) return null
+      throw err
+    }
+  }
+
+  /** Who stands behind an access token that a program has brought. `SignInRefused`: it was not made for this Runtime, or it does not hold. */
+  async programOf(token: string): Promise<ProvenProgram> {
+    const { programs } = this.settings
+    if (!programs) throw new SignInRefused('bad_token', 'This Runtime takes no token of the sign-in service.')
+    const claims = await this.signed(token, { audience: programs.audience, fromAnybody: true })
+    const { azp, appid, client_id, cid, typ, cnf, nonce, at_hash, c_hash, sub, tid, oid } = claims
+    const kind = (JSON.parse(Buffer.from(token.split('.')[0]!, 'base64url').toString('utf8')) as { typ?: unknown }).typ
+    const isForAccess = ACCESS_TOKEN_TYPES.includes(typeof kind === 'string' ? kind.toUpperCase() : (kind as undefined)) && !OTHER_TOKENS.includes(typ as string) && [nonce, at_hash, c_hash].every((one) => one === undefined)
+    if (!isForAccess) throw new SignInRefused('bad_token', 'This is a token of the sign-in service, but none for access.')
+    // whoever stole such a token could not use it where the proof beside it is looked at, and here nobody looks at it
+    if (cnf !== undefined) throw new SignInRefused('bad_token', 'This token only holds together with a proof, which this Runtime does not take.')
+    const client = [azp, appid, client_id, cid].find((one): one is string => typeof one === 'string' && one !== '' && one.length <= 300)
+    if (client === undefined) throw new SignInRefused('bad_token', 'This token does not say which program got it.')
+    const directoryId = typeof tid === 'string' && typeof oid === 'string' && oid !== '' && this.isTenant(tid) ? directoryIdOf(tid, oid) : null
+    return { client, person: isOwnToken(claims, client) ? null : { subject: sub!, directoryId }, endsAt: new Date((claims.exp! + CLOCKS_DIFFER_S) * 1000) }
+  }
+
+  /** Only a service that signs for this one tenant can say who somebody is in it: https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference */
+  private isTenant(tid: string): boolean {
+    return new URL(this.settings.issuer).pathname.split('/').includes(tid)
   }
 
   private async tokens(form: Record<string, string>): Promise<Tokens> {
@@ -234,8 +303,7 @@ export class SignInService {
       groups: [...new Set(groups)].slice(0, MOST_GROUPS),
       namesGroups: given !== undefined,
       groupsLeftOut: groups.length > MOST_GROUPS || (given === undefined && ((isObject(names) && groupsClaim in names) || all.hasgroups === true)),
-      // only a service that signs for this one tenant can say it: https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference
-      ...(typeof tid === 'string' && typeof oid === 'string' && oid !== '' && new URL(this.settings.issuer).pathname.split('/').includes(tid) && { directoryId: directoryIdOf(tid, oid) }),
+      ...(typeof tid === 'string' && typeof oid === 'string' && oid !== '' && this.isTenant(tid) && { directoryId: directoryIdOf(tid, oid) }),
       refreshToken,
     }
   }

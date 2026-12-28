@@ -210,9 +210,10 @@ export const isWritingRules = (s: Pick<ChatSkill, 'source'>): boolean => typeof 
  * - SCP-10: Bring copies together, which works on two documents; its button is in the project's settings, Variants;
  * - SCP-14: Link requirements to goals, which works on every requirement of the project; its button is on the page Goals;
  * - DSI-7: Describe AI behaviour, for a feature that uses AI only; **AI behaviour** in the document's toolbar offers it;
- * - KNW-5: Clickable designs and slides; the document's menu and the page of a drawing offer it.
+ * - KNW-5: Clickable designs and slides; the document's menu and the page of a drawing offer it;
+ * - PGE-7: One-page summary; the menu of the product overview, of a folder and of a spec offers it.
  */
-const MENU_ONLY: ReadonlySet<string> = new Set(['builtin/bring-copies-together', 'builtin/clickable-design', 'builtin/compare-releases', 'builtin/data-migration-mapping', 'builtin/demand-list', 'builtin/describe-ai-behavior', 'builtin/link-to-goals', 'builtin/missing-topics', 'builtin/parity', 'builtin/quality-targets', 'builtin/questions-for-roles'])
+const MENU_ONLY: ReadonlySet<string> = new Set(['builtin/bring-copies-together', 'builtin/clickable-design', 'builtin/compare-releases', 'builtin/data-migration-mapping', 'builtin/demand-list', 'builtin/describe-ai-behavior', 'builtin/executive-summary', 'builtin/link-to-goals', 'builtin/missing-topics', 'builtin/parity', 'builtin/quality-targets', 'builtin/questions-for-roles'])
 
 /**
  * The page's suggested skills: those of its categories, in the categories' order, then by title; at most four. The

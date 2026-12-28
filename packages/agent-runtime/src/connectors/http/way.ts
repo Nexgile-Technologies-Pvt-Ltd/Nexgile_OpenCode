@@ -4,7 +4,7 @@
  * ServiceNow (KDL-3) and for SharePoint (KDL-2) go this way.
  */
 import type { z } from 'zod'
-import type { JsonObject, ToolCall, ToolOutcome } from '../../contracts/index.ts'
+import { isBusy, type JsonObject, type ToolCall, type ToolOutcome } from '../../contracts/index.ts'
 import { NoRoom } from '../../engine/large.ts'
 import type { Fetch } from '../../http/index.ts'
 import { cleaned, readable } from '../access.ts'
@@ -13,7 +13,7 @@ import type { OldSecret } from '../../secrets/index.ts'
 import { CallFailure, clockWords, mayWriteAgain, networkFailure, outcomeOf, SIGN_IN_NEEDED } from '../failure.ts'
 import { problemIn } from '../settings.ts'
 import type { Uses } from '../test-over-http.ts'
-import { failureIn } from './answer.ts'
+import { failureIn, type Means } from './answer.ts'
 import { Gate, MOST_WAIT_MS } from './gate.ts'
 import type { HttpRequest } from './request.ts'
 import { DEFAULT_AT_ONCE, type HttpSettings } from './settings.ts'
@@ -62,6 +62,8 @@ export interface OpenSystem<S> {
   hide(secret: string): void
   /** What the access may do, in the words of the service that gave it. Null: nobody has said so. */
   scope(): Promise<string | null>
+  /** The same system with other settings, such as a sign-in in the name of one person. The secret stays the one of the connection. */
+  as(settings: S): OpenSystem<S>
   /** One request. `take` gets a good answer; any other one is a `CallFailure`. */
   send<T>(request: HttpRequest, take: Take<T>, options?: SendOptions): Promise<T>
   /** The same, and once more when a failure may pass: a read always, a write only when nothing came of it (`mayWriteAgain`). */
@@ -78,12 +80,18 @@ export interface SendOptions {
   hasKey?: boolean
   /** An address that is not the system's own gets no secret. */
   withoutSignIn?: boolean
+  /** What a bad status means here, for a system whose answers say more than it. */
+  means?: Means
   /** Ends this request before the call is over. */
   signal?: AbortSignal
   /** `take` gets an answer that leads to another address, too. Without this, a read follows it inside the same system. */
   takesRedirects?: true
   /** `take` gets an answer with one of these statuses too: its protocol says there why it did not do it. */
   takesStatus?: readonly number[]
+  /** For a write: doing it twice is as doing it once, so it goes again when a failure may pass. */
+  mayRepeat?: boolean
+  /** For a write: nobody sees anything of it, such as a draft. When its answer is lost, nothing is open. */
+  prepares?: boolean
 }
 
 /** The first try and two more. */
@@ -104,6 +112,7 @@ interface Under {
   mayWait(): number
   takesRedirects: boolean
   takesStatus: readonly number[]
+  means: Means | undefined
 }
 
 type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs'> & {
@@ -138,53 +147,64 @@ export class HttpWay<S extends WaySettings> {
     let isCalled = false
     /** Whether something is on its way whose end nobody has seen. */
     let hasLeft = false
+    /** Whether a write has asked the system something that changes nothing. */
+    let wasAsked = false
     const tell = (what: 'sent' | 'refused') => {
       hasLeft = what === 'sent'
       isCalled = true
+    }
+
+    const tellAsked = (isRead: boolean) => () => {
+      wasAsked = true
+      isCalled ||= !isRead
     }
 
     const outcome = async (): Promise<ToolOutcome> => {
       try {
         signal.throwIfAborted()
         const connection = await deadline.within(this.settingsOf(call))
-        const { settings, secret, own: ownSecret = null } = connection
+        const { secret, own: ownSecret = null } = connection
         const hide = (one: string) => void secrets.push(one)
         for (const one of [secret, ownSecret]) if (one !== null) hide(one)
         const gate = this.gateOf(call.areaId, call.connection, name)
-        // one for the whole call: what one request has learned about a token holds for the others
-        let own: SignIn | null = null
-        const signInOnce = (): SignIn => (own ??= this.signIns.of(connection, call, name, hide))
-        const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [] } = {}) => {
-          const signIn: SignIn = withoutSignIn ? async () => null : signInOnce()
-          const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, mayWait: () => deadline.mayWaitMs, tell: isRead && way === 'write' ? () => {} : tell }
-          return this.sent(request, signIn, gate, settings, under, take)
-        }
-        return await work({
-          settings,
-          name,
-          signal,
-          hide,
-          scope: async () => (await within(signInOnce()(), signal))?.scope ?? null,
-          send,
-          async ask(request, take, options) {
-            for (let attempt = 1; ; attempt++) {
-              try {
-                return await send(request, take, options)
-              } catch (error) {
-                const isRead = options?.isRead ?? way === 'read'
-                const mayTryAgain = error instanceof CallFailure && error.mayPass && attempt < TRIES && (isRead || !isCalled || mayWriteAgain(error, options?.hasKey === true))
-                if (!mayTryAgain) throw error
-                const wait = Math.max(WAIT_MS * attempt ** 2, error.waitMs ?? 0)
-                // when a write would come back too late, what is known of it now says more: nothing happened
-                if (wait > MOST_WAIT_MS || (!isRead && wait > deadline.mayWaitMs)) throw error
-                await paused(wait, options?.signal ? AbortSignal.any([signal, options.signal]) : signal)
+        const openWith = (settings: S): OpenSystem<S> => {
+          // one for the whole call: what one request has learned about a token holds for the others
+          let own: SignIn | null = null
+          const signInOnce = (): SignIn => (own ??= this.signIns.of({ ...connection, settings }, call, name, hide))
+          const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [], prepares = false, means } = {}) => {
+            const signIn: SignIn = withoutSignIn ? async () => null : signInOnce()
+            const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, means, mayWait: () => deadline.mayWaitMs, tell: way === 'write' && (isRead || prepares) ? tellAsked(isRead) : tell }
+            return this.sent(request, signIn, gate, settings, under, take)
+          }
+          return {
+            settings,
+            name,
+            signal,
+            hide,
+            scope: async () => (await within(signInOnce()(), signal))?.scope ?? null,
+            as: openWith,
+            send,
+            async ask(request, take, options) {
+              for (let attempt = 1; ; attempt++) {
+                try {
+                  return await send(request, take, options)
+                } catch (error) {
+                  const isRead = options?.isRead ?? way === 'read'
+                  const mayTryAgain = error instanceof CallFailure && error.mayPass && attempt < TRIES && (isRead || options?.mayRepeat === true || !isCalled || mayWriteAgain(error, options?.hasKey === true))
+                  if (!mayTryAgain) throw error
+                  const wait = Math.max(WAIT_MS * attempt ** 2, error.waitMs ?? 0)
+                  // when a write would come back too late, what is known of it now says more: nothing happened
+                  if (wait > MOST_WAIT_MS || (!isRead && wait > deadline.mayWaitMs)) throw error
+                  await paused(wait, options?.signal ? AbortSignal.any([signal, options.signal]) : signal)
+                }
               }
-            }
-          },
-        })
+            },
+          }
+        }
+        return await work(openWith(connection.settings))
       } catch (error) {
         if (error instanceof CallFailure) return outcomeOf(error, way)
-        const over = deadline.outcomeOf(error, `The system "${call.connection}"`, { hasLeft, call: way })
+        const over = deadline.outcomeOf(error, `The system "${call.connection}"`, { hasLeft, wasAsked, call: way })
         if (over) return over
         throw error
       } finally {
@@ -220,7 +240,7 @@ export class HttpWay<S extends WaySettings> {
   }
 
   /** One request with its sign-in, behind the gate of the system. `take` gets a good answer. */
-  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, takesRedirects, takesStatus }: Under, take: Take<T>): Promise<T> {
+  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, takesRedirects, takesStatus, means }: Under, take: Take<T>): Promise<T> {
     /** The secret that goes first was refused, and the other one of two is on its way. */
     let isOther = false
     /** With what this request goes once more after a no to its sign-in. */
@@ -244,11 +264,11 @@ export class HttpWay<S extends WaySettings> {
         const at = this.now()
         tell('sent')
         const response = await follow(fetch, ready, { way, signal, system, takesRedirects }, (url) => access?.signed({ ...request, url }, this.now(), (one) => void secrets.push(one)) ?? { ...request, url })
-        const failure = (takesRedirects && isMoved(response)) || takesStatus.includes(response.status) ? null : withClock(await failureIn(response, system, at, secrets), access, response, at)
+        const failure = (takesRedirects && isMoved(response)) || takesStatus.includes(response.status) ? null : withClock(await failureIn(response, system, at, secrets, means), access, response, at)
         const taken = failure ?? (await taking(take(response, at, secrets)))
         if (!(taken instanceof CallFailure)) return taken.value
         if (taken.kind === 'refused') tell('refused')
-        if (taken.waitMs !== null) gate.pause(taken.waitMs)
+        if (taken.waitMs !== null) gate.pause(taken.waitMs, isBusy(taken.code) ? taken.code : undefined)
         const after = taken.kind === 'refused' && taken.code === SIGN_IN_NEEDED ? afterNo(access) : null
         if (!after) throw taken
         next = after

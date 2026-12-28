@@ -1,0 +1,140 @@
+id: claim-delivery
+title: Claim a short delivery
+description: What came is compared with what was ordered. The supplier gets a letter as a PDF, with a table for their own program.
+time_zone: Europe/Berlin
+case: { key: "${input.order}", keep: 365d }
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-the-goods-desk, kind: api }
+input:
+  type: object
+  properties:
+    order: { type: string, title: Number of the order, minLength: 1, maxLength: 40 }
+    delivered: { type: string, title: Day of the delivery, format: date }
+    supplier:
+      type: object
+      properties:
+        id: { type: string, title: Number of the supplier, minLength: 1, maxLength: 40 }
+        name: { type: string, title: Name, minLength: 1, maxLength: 200 }
+        street: { type: string, title: Street, maxLength: 200 }
+        city: { type: string, title: Town, minLength: 1, maxLength: 200 }
+        contact: { type: string, title: Who the letter speaks to, maxLength: 200 }
+      required: [id, name, city]
+    lines:
+      type: array
+      title: The parts of the delivery
+      maxItems: 5000
+      items:
+        type: object
+        properties:
+          part: { type: string, title: Number of the part, minLength: 1, maxLength: 40 }
+          name: { type: string, title: Name, maxLength: 200 }
+          ordered: { type: integer, title: Ordered, minimum: 0 }
+          came: { type: integer, title: Came, minimum: 0 }
+          price: { type: string, title: Price of one, format: decimal, currency: EUR }
+          note: { type: string, title: What the goods desk wrote, maxLength: 500 }
+        required: [part, name, ordered, came, price]
+  required: [order, delivered, supplier, lines]
+kept:
+  sentence:
+    description: What the letter has to say as well, until it is written again.
+    schema: { type: string, maxLength: 1000 }
+    key: ${run.caseId}
+    keep: 30d
+steps:
+  - id: compare
+    title: Compare what came with the order
+    kind: data
+    results:
+      counted:
+        each: ${input.lines}
+        fields: { missing: "${item.ordered} - ${item.came}", value: "(${item.ordered} - ${item.came}) * ${item.price}" }
+      short: 'where(${steps.compare.output.counted}, "missing", ">", 0)'
+      total: 'sum(${steps.compare.output.short}, "value")'
+      today: today()
+      answer_by: date_add(${steps.compare.output.today}, 10, "working_days")
+
+  - { id: complete, title: Nothing is missing, kind: end, when: "len(${steps.compare.output.short}) == 0", result: complete, message: "All parts of the order ${input.order} came." }
+
+  - id: table
+    title: Write the table for the supplier
+    description: The workbook calculates by itself, so the supplier can change a number and see what comes out.
+    kind: write-file
+    name: Differences ${input.order}
+    template: differences.xlsx
+    with: { order: "${input.order}", supplier: "${input.supplier.name}", delivered: "${input.delivered}", lines: "${steps.compare.output.short}" }
+
+  - id: until-it-is-right
+    title: Write the letter until it is right
+    kind: repeat
+    until: ${steps.look.output.answer} == 'send'
+    max: 5
+    steps:
+      - { id: sentence, title: Does the letter have to say something as well?, kind: remember, name: sentence, look: true }
+      - id: letter
+        title: Write the letter
+        description: In the second round it is version 2 of the same file.
+        kind: write-file
+        name: Letter to ${input.supplier.name}
+        template: claim.docx
+        as: pdf
+        language: en
+        retry: { attempts: 3, wait: 30s }
+        with:
+          order: ${input.order}
+          day: ${steps.compare.output.today}
+          delivered: ${input.delivered}
+          supplier: ${input.supplier}
+          lines: ${steps.compare.output.short}
+          total: ${steps.compare.output.total}
+          answer_by: ${steps.compare.output.answer_by}
+          wish: ${steps.sentence.output.value}
+      - id: look
+        title: Is the letter right?
+        kind: ask
+        to: role:purchasing
+        question: Letter ${steps.letter.output.version} for the order ${input.order} claims ${steps.compare.output.total}. Is it right? The letter is ${steps.letter.output.file} and its table is ${steps.table.output.file}.
+        form:
+          - { id: answer, label: Is it right?, kind: choice, required: true, options: [{ value: send, label: "Yes, it can go to the finance lead" }, { value: again, label: "No, it has to say something as well" }] }
+          - { id: sentence, label: What it has to say as well, help: The supplier reads this sentence as you write it., kind: text, max_length: 1000 }
+        deadline: 2d
+        stand_in: role:purchasing-lead
+      - { id: keep-sentence, title: Keep the sentence for the next letter, kind: remember, when: "not is_missing(${steps.look.output.sentence})", name: sentence, set: "${steps.look.output.sentence}" }
+    output: { letter: "${steps.letter.output.file}", version: "${steps.letter.output.version}" }
+
+  - id: send
+    title: Send the claim to the supplier
+    kind: action
+    action: send-claim
+    with:
+      supplierId: ${input.supplier.id}
+      order: ${input.order}
+      total: ${steps.compare.output.total}
+      letter: ${steps.until-it-is-right.output.letter}
+      table: ${steps.table.output.file}
+    on_failure: stop
+
+  - id: note
+    title: Write a note for the goods desk
+    kind: write-file
+    name: Note ${input.order}
+    content: |
+      # Claim for order {{order}}
+
+      {{supplier}} was asked for {{total}} euros until {{answer_by}}.
+
+      {{#lines}}
+      - {{missing}} of {{part}}, {{name}}{{#note}}: {{note}}{{/note}}
+      {{/lines}}
+
+      Please put the parts that still come on the shelf **"Claims"**, and not with the others.
+    as: md
+    with: { order: "${input.order}", supplier: "${input.supplier.name}", total: "${steps.compare.output.total}", answer_by: "${steps.compare.output.answer_by}", lines: "${steps.compare.output.short}" }
+
+  - { id: claimed, title: The claim is out, kind: end, result: claimed, message: "${input.supplier.name} has the claim." }
+output:
+  total: ${steps.compare.output.total}
+  letter: ${steps.until-it-is-right.output.letter}
+  table: ${steps.table.output.file}
+  note: ${steps.note.output.file}
+deadline: 30d

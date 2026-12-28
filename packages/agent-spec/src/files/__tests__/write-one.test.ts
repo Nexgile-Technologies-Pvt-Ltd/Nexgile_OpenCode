@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { filePath, partOfPath, type PartName } from '../../schema/index.ts'
-import { valueOfFile, writeFile } from '../index.ts'
+import { valueOfFile, wordsOf, writeFile } from '../index.ts'
 import { readYaml } from '../yaml.ts'
 import { bytes, example, examples, textOf } from './helpers.ts'
 import { pick, randomFrom } from './random.ts'
@@ -96,6 +96,11 @@ describe('writing one file (ONT-6)', () => {
     expect(read('a: 1')).toBe(first)
     for (const text of ['b: 1', 'c: 1', 'd: 1', 'e: 1']) read(text)
     expect(read('a: 1')).not.toBe(first)
+  })
+  test('words that are no bytes of a file are refused', () => {
+    const [good, bad] = [wordsOf(new Uint8Array([0, 1, 2])), 'data:application/octet-stream;base64,AAEC!']
+    expect(writeFile('templates', 'a.docx', good)).toEqual({ ok: true, text: good })
+    for (const [part, id] of [['templates', 'a.docx'], ['skillFiles', 'a/b.png']] as const) expect(writeFile(part, id, bad)).toMatchObject({ ok: false, problems: [{ code: 'wrong_value', message: expect.stringContaining('only Base64') }] })
   })
   test('is refused when it is larger than a file may be', () => {
     expect(writeFile('rules', 'refund-allowed', { ...value(RULE), description: 'x'.repeat(1024 * 1024) }, undefined, { draft: true })).toMatchObject({ ok: false, problems: [{ code: 'too_large' }] })

@@ -98,6 +98,8 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'decision-log': true,
   'demand-list': true,
   'design-system': true,
+  // executive-summary.test.ts
+  'executive-summary': true,
   'detect-code-drift': true,
   'draft-test-cases': true,
   'duplicate-check': true,

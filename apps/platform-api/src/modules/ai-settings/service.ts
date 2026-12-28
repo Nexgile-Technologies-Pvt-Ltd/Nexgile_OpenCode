@@ -11,6 +11,8 @@
  * - `PATCH` and `PUT ai-policy` compare `expectedVersion` with the row's version first: another answers 409
  *   `conflict` with `{ reason: 'version_conflict', currentVersion }` and changes nothing.
  * - Deleting the connection the policy names as its default clears that default (and raises the policy's version).
+ * - The first connection, when it reaches every workspace, becomes the default by itself: without one no agent of Specs could answer,
+ *   although somebody has just connected a model. Nobody has looked at the policies by that (`updatedAt` stays null).
  * - The last error a workspace reported for a connection (`lastError`, errors.ts) is shown to owners and admins. A new
  *   key, or a change of the provider, address or models, clears it and sets `errors_from_version` to the new version,
  *   so a report from a runner still on the settings before does not count.
@@ -100,6 +102,7 @@ interface PolicyRow {
   allow_workspace_connections: boolean
   default_connection_slug: string | null
   version: number
+  updated_by: string | null
   updated_at: Date
 }
 
@@ -147,7 +150,7 @@ function policyOf(r: PolicyRow | undefined): AiPolicy {
     allowWorkspaceConnections: r.allow_workspace_connections,
     defaultConnectionSlug: r.default_connection_slug,
     version: Number(r.version),
-    updatedAt: iso(r.updated_at),
+    updatedAt: r.updated_by === null ? null : iso(r.updated_at),
   }
 }
 
@@ -179,7 +182,7 @@ const columns = (tx: OrgTx) =>
 /** The organisation's AI policy (the defaults before its first change), in the caller's transaction. */
 export async function readAiPolicy(tx: OrgTx): Promise<AiPolicy> {
   const rows = await tx.named('ai_settings.policy_get')<PolicyRow>`
-    select allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, version, updated_at
+    select allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, version, updated_by, updated_at
     from org_ai_policies where org_id = ${tx.orgId}`
   return policyOf(rows[0])
 }
@@ -300,7 +303,19 @@ export class AiSettingsService {
       workspaces: row.workspace_scope === 'selected' ? workspaceIds.length : 0,
       models: models.length,
     })
+    if (Number(count?.n ?? 0) === 0 && body.workspaceScope === 'all') await this.takeAsDefault(tx, actor, body.slug, now)
     return connectionOf(row, workspaceIds, true)
+  }
+
+  /** The organisation's first connection answers for the agents, unless the policy names another one or Nexgile's own model does it already. */
+  private async takeAsDefault(tx: OrgTx, actor: AiSettingsActor, slug: string, now: Date): Promise<void> {
+    if ((await hostedModelState(tx, this.o.hostedModel)).inUse) return
+    const taken = await tx.named('ai_settings.policy_first_default')`
+      insert into org_ai_policies (org_id, default_connection_slug, version, updated_by, updated_at) values (${tx.orgId}, ${slug}, 1, null, ${now})
+      on conflict (org_id) do update set default_connection_slug = excluded.default_connection_slug, version = org_ai_policies.version + 1, updated_at = excluded.updated_at
+        where org_ai_policies.default_connection_slug is null
+      returning version`
+    if (taken.length > 0) await this.audit(tx, actor, 'ai_policy.updated', { type: 'organization', id: tx.orgId }, { changed: ['default_connection_slug'], default_connection_slug: slug })
   }
 
   async update(tx: OrgTx, actor: AiSettingsActor, connectionId: string, body: UpdateAiConnectionBody): Promise<AiConnection> {
@@ -402,7 +417,9 @@ export class AiSettingsService {
     // A form that read no policy (version 0) overwrites nobody's change while the stored one holds nothing, whatever
     // its version: the row the switch of Nexgile's model made must not refuse the organisation's first policy
     const readNothingAndNothingIsThere = body.expectedVersion === 0 && holdsNoPolicy(current)
-    if (current.version !== body.expectedVersion && !readNothingAndNothingIsThere) throw versionConflict(current.version)
+    // nor does one that names the default itself, while the first connection alone made it (`takeAsDefault`)
+    const choosesTheFirstDefault = body.expectedVersion === 0 && body.defaultConnectionSlug !== null && holdsNoPolicy({ ...current, defaultConnectionSlug: null }) && current.updatedAt === null
+    if (current.version !== body.expectedVersion && !readNothingAndNothingIsThere && !choosesTheFirstDefault) throw versionConflict(current.version)
     if (body.defaultConnectionSlug !== null) {
       const found = await tx.named('ai_settings.policy_default_exists')`select 1 from org_ai_connections where org_id = ${tx.orgId} and slug = ${body.defaultConnectionSlug}`
       if (found.length === 0) refuseIssues([{ path: 'body.defaultConnectionSlug', message: 'web.settings.ai.defaultConnectionUnknown' }])
@@ -445,7 +462,7 @@ export class AiSettingsService {
       details.changed.push('default_connection_slug')
       details.default_connection_slug = next.defaultConnectionSlug
     }
-    if (details.changed.length === 0 && current.version > 0) return current
+    if (details.changed.length === 0 && current.updatedAt !== null) return current
 
     const now = new Date(this.o.now())
     const [row] = await tx.named('ai_settings.policy_put')<PolicyRow>`
@@ -458,7 +475,7 @@ export class AiSettingsService {
         allow_workspace_connections = excluded.allow_workspace_connections, default_connection_slug = excluded.default_connection_slug, version = org_ai_policies.version + 1, updated_by = excluded.updated_by,
         updated_at = excluded.updated_at
       returning allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, version,
-        updated_at`
+        updated_by, updated_at`
     await this.bump(tx, now)
     await this.audit(tx, actor, 'ai_policy.updated', { type: 'organization', id: tx.orgId }, details)
     return policyOf(row)

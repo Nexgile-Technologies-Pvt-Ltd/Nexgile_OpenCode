@@ -67,7 +67,7 @@ function SideCard({ side, d, isInside }: { side: SideView; d: Difference; isInsi
       data-difference-side={place.kind}
       data-difference-alone={isAlone ? '' : undefined}
     >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <div className="flex min-h-6 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h3 className="flex items-center gap-2 text-label font-semibold">
           <Icon aria-hidden="true" className="size-4 shrink-0" />
           {t(SIDE_TITLES[place.kind])}

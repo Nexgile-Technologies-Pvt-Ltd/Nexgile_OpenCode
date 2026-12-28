@@ -1,7 +1,7 @@
 /** The bot for Microsoft Teams (CHN-2) on a real PostgreSQL, against the made-up Teams of `infra/dev`: whatever people do there, and whatever Microsoft refuses. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { DEV_ENTRA } from '../../../../../../infra/dev/fake-apps.ts'
-import { listChannels } from '../../../store/index.ts'
+import { listChannels, noteChannelState } from '../../../store/index.ts'
 import { saying } from '../../testing/index.ts'
 import type { Turn } from '../../talks.ts'
 import type { SignsIn } from '../../channel.ts'
@@ -221,6 +221,18 @@ describe('what Microsoft refuses', () => {
     await say('Was it paid?')
     await later()
     expect(w.said(MIA)).toHaveLength(4)
+  })
+
+  test('the page names the tenant when the settings do, and not its number', async () => {
+    const [bot, inArea] = [() => w.desk.lookAtBot('finance', 'teams'), () => w.t.store.inArea('finance', listChannels)]
+    await w.t.store.inArea('finance', (tx) => noteChannelState(tx, 'teams', { state: 'works', bot: 'Before', place: 'acme.onmicrosoft.com' }, w.clock.now()))
+    // a message that goes out says nothing about the bot
+    await w.t.store.inArea('finance', (tx) => noteChannelState(tx, 'teams', { state: 'works' }, w.clock.now()))
+    expect(await inArea()).toMatchObject([{ bot: 'Before', place: 'acme.onmicrosoft.com' }])
+    await bot()
+    expect(await inArea()).toMatchObject([{ state: 'works', bot: 'Finance agents', place: null }])
+    const named = w.channel.about.bind({ bot: { name: 'Finance agents', tenant: 'acme.onmicrosoft.com' }, service: { signIn: () => Promise.resolve() } })
+    expect(await named()).toEqual({ bot: 'Finance agents', place: 'acme.onmicrosoft.com' })
   })
 
   test('the secret is wrong: the channel says so, and what waited goes out with the right one', async () => {

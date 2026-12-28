@@ -6,6 +6,10 @@
  *   line, with the provider's known models as buttons), for a server of the organisation's own what each model can do and
  *   costs (`AiModelDetailsFields`), the default model, the API key (a password field) and "All
  *   workspaces" or chosen workspaces. Save with a problem shows every field's reason and sends nothing.
+ * - Add with `short` (the agent's setup card): the provider and its key come first, and the rest (name, address, models,
+ *   workspaces) is folded under More choices with what most people keep. The name is the provider's, a key that says
+ *   whose it is (`sk-ant-…`) picks its provider until the person picked one, and More choices opens by itself for a
+ *   provider that needs an address or models, and for a mistake inside it.
  * - Edit: the same without the key (`PATCH` with the version the page read; 409 `version_conflict` shows
  *   `web.settings.ai.changedElsewhere` with the edits kept and Reload, which shows the stored connection).
  * - Replace key: a password field; the new key reaches every workspace in scope at their next heartbeat.
@@ -17,6 +21,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from './components/SettingsLoading'
 import type { AiConnection, AiProviderType, Workspace } from '@nexgile/platform-client'
+import { ChevronRight } from 'lucide-react'
 import { useErrorSummary } from '../pages/error-summary'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
@@ -38,11 +43,14 @@ import {
   hasProblems,
   linesOf,
   modelsRequired,
+  needsMoreThanKey,
   orgPresetOptions,
+  presetOfKey,
   presetOption,
   PROVIDER_TYPE_KEYS,
   reloadedConnectionForm,
   slugFromName,
+  suggestedName,
   takesModelDetails,
   updateBody,
   withPreset,
@@ -58,28 +66,42 @@ const INPUT = 'rounded-md border bg-background px-3 text-label-sm text-foregroun
 /** At most this many workspaces are read for the picker (five pages of 100, the server's page size). */
 const WORKSPACE_PAGES = 5
 
+/** The fields the short form shows at once; a mistake in any other opens More choices. */
+const SHORT_FIELDS: ReadonlySet<string> = new Set<ConnectionField>(['presetId', 'apiKey'])
+
 export interface ConnectionDialogProps {
   /** Edit this connection; absent: Add connection. */
   editing?: AiConnection | null
   /** The slugs in the list: a new connection's slug is not one of them. */
   takenSlugs: readonly string[]
+  /** Add only: ask for the provider and its key, the rest under More choices. */
+  short?: boolean
   onSaved(connection: AiConnection, mode: 'add' | 'edit'): void
   /** Reload after a conflict: the list is read again and the dialog shows the stored connection. */
   onReload(): Promise<AiConnection | null>
   onClose(): void
 }
 
-export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload, onClose }: ConnectionDialogProps) {
+export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort = false, onSaved, onReload, onClose }: ConnectionDialogProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
   const mode = editing ? 'edit' : 'add'
-  const nameInput = useRef<HTMLInputElement>(null)
+  const short = asksShort && mode === 'add'
+  const firstField = useRef<HTMLInputElement & HTMLSelectElement>(null)
   // showModal() initially focuses the scrollable region. Start typing in the first field instead.
-  useLayoutEffect(() => { nameInput.current?.focus({ preventScroll: true }) }, [])
+  useLayoutEffect(() => { firstField.current?.focus({ preventScroll: true }) }, [])
   const presets = useMemo(() => orgPresetOptions(), [])
   const [stored, setStored] = useState<AiConnection | null>(editing)
-  const [form, setForm] = useState<ConnectionForm>(() => (editing ? connectionFormOf(editing) : emptyConnectionForm()))
+  const [form, setForm] = useState<ConnectionForm>(() => {
+    if (editing) return connectionFormOf(editing)
+    const empty = emptyConnectionForm()
+    return short ? { ...empty, name: suggestedName(empty.presetId, takenSlugs, presets) } : empty
+  })
+  const [showsMore, setShowsMore] = useState(false)
+  // Short: whether the person picked the provider, and wrote the name, by hand
+  const [picked, setPicked] = useState(false)
+  const [named, setNamed] = useState(false)
   const [touched, setTouched] = useState<ReadonlySet<ConnectionField> | 'all'>(() => new Set())
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<AiProblem | null>(null)
@@ -105,16 +127,35 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
     if (problem && !problem.conflict) setProblem(null)
   }
 
+  /** Picks a provider. Short: its name with it, and More choices where the provider has more to ask. */
+  function pick(presetId: string) {
+    const next = withPreset(form, presetId)
+    change(current => ({ ...withPreset(current, presetId), ...(short && !named ? { name: suggestedName(presetId, takenSlugs, presets) } : {}) }), 'presetId')
+    if (short && needsMoreThanKey(next, presets)) setShowsMore(true)
+  }
+
+  function typeKey(apiKey: string) {
+    change({ apiKey }, 'apiKey')
+    const owner = short && !picked ? presetOfKey(apiKey, presets) : undefined
+    if (owner && owner.id !== form.presetId) pick(owner.id)
+  }
+
   function close() {
     if (busy) return
     setForm(current => ({ ...current, apiKey: '' }))
     onClose()
   }
 
+  /** The summary's links and the focus need the field in the page. */
+  function openMoreFor(fields: readonly string[]) {
+    if (fields.some(field => !SHORT_FIELDS.has(field))) setShowsMore(true)
+  }
+
   async function save() {
     if (running.current) return
     if (hasProblems(problems)) {
       setTouched('all')
+      openMoreFor(Object.keys(problems))
       // WEB-12: the summary, and the first field in error takes the focus
       errors.show(true)
       return
@@ -136,7 +177,10 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
     } catch (error) {
       const found = aiProblem(error)
       if (!found.silent) setProblem(found)
-      if (!found.silent && found.fieldReasons) errors.show(true)
+      if (!found.silent && found.fieldReasons) {
+        openMoreFor(Object.keys(found.fieldReasons))
+        errors.show(true)
+      }
       if (!found.fieldReasons && !found.conflict && !found.notAllowed && !found.gone && !found.retryAfterSeconds && found.key.startsWith('web.common.unexpected')) {
         reportSettingsProblem(error, 'ai')
       }
@@ -180,78 +224,86 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
   const shareable = presets.filter(option => !option.problem)
   const refused = presets.filter(option => option.problem)
 
-  return (
-    <SettingsDialog
-      name={mode === 'add' ? 'add-ai-connection' : 'edit-ai-connection'}
-      wide
-      scrollBody
-      title={mode === 'add' ? t('web.settings.ai.addTitle') : t('web.settings.ai.editTitle', { name: stored?.name ?? '' })}
-      description={<p>{mode === 'add' ? t('web.settings.ai.addDescription') : t('web.settings.ai.editDescription')}</p>}
-      busy={busy}
-      onClose={close}
-      onSubmit={() => void save()}
-      actions={
-        <>
-          <SecondaryButton onClick={close} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy || unchanged} aria-disabled={busy || unchanged} data-ai-connection-save="">
-            {busy ? t('web.settings.ai.saving') : t('web.settings.ai.save')}
-          </PrimaryButton>
-        </>
-      }
-    >
-      {problem?.conflict && (
-        <div role="alert" className="flex flex-col gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive" data-ai-conflict="">
-          <span>{t('web.settings.ai.changedElsewhere')}</span>
-          <div>
-            <SecondaryButton onClick={() => void reload()} disabled={busy}>{t('web.settings.ai.reload')}</SecondaryButton>
-          </div>
-        </div>
+  // Its key says whose it is: which provider it picked, or that another one is chosen
+  const keyOwner = short && form.presetId !== 'custom' ? presetOfKey(form.apiKey, presets) : undefined
+
+  const nameField = (
+    <Field id={`${id}-name`} label={t('web.settings.ai.name')} hint={slug ? t('web.settings.ai.nameHint', { slug: workspaceSlugOf(slug) }) : undefined} error={words(shown('name'))}>
+      {described => (
+        <input
+          id={`${id}-name`}
+          ref={short ? undefined : firstField}
+          value={form.name}
+          disabled={busy}
+          maxLength={120}
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={shown('name') ? true : undefined}
+          aria-describedby={described}
+          data-ai-field="name"
+          onChange={(event) => {
+            setNamed(true)
+            change({ name: event.target.value }, 'name')
+          }}
+          className={`h-9 ${INPUT} ${shown('name') ? 'border-destructive' : 'border-border'}`}
+        />
       )}
-
-      {errors.summary}
-      <Field id={`${id}-name`} label={t('web.settings.ai.name')} hint={slug ? t('web.settings.ai.nameHint', { slug: workspaceSlugOf(slug) }) : undefined} error={words(shown('name'))}>
-        {described => (
-          <input
-            id={`${id}-name`}
-            ref={nameInput}
-            value={form.name}
-            disabled={busy}
-            maxLength={120}
-            autoComplete="off"
-            spellCheck={false}
-            aria-invalid={shown('name') ? true : undefined}
-            aria-describedby={described}
-            data-ai-field="name"
-            onChange={event => change({ name: event.target.value }, 'name')}
-            className={`h-9 ${INPUT} ${shown('name') ? 'border-destructive' : 'border-border'}`}
-          />
-        )}
-      </Field>
-
-      <Field id={`${id}-preset`} label={t('web.settings.ai.provider')} error={words(shown('presetId'))}>
-        {described => (
-          <select
-            id={`${id}-preset`}
-            value={form.presetId}
-            disabled={busy}
-            aria-invalid={shown('presetId') ? true : undefined}
-            aria-describedby={described}
-            data-ai-field="preset"
-            onChange={event => change(current => withPreset(current, event.target.value), 'presetId')}
-            className={`h-9 ${INPUT} ${shown('presetId') ? 'border-destructive' : 'border-border'}`}
-          >
-            {/* An organisation's own preset this build no longer lists still shows (Edit) */}
-            {!preset && <option value={form.presetId}>{form.presetId}</option>}
-            {shareable.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-            {refused.length > 0 && (
-              <optgroup label={t('web.settings.ai.cannotShare')}>
-                {refused.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-              </optgroup>
-            )}
-          </select>
-        )}
-      </Field>
-
+    </Field>
+  )
+  const providerField = (
+    <Field id={`${id}-preset`} label={t('web.settings.ai.provider')} error={words(shown('presetId'))}>
+      {described => (
+        <select
+          id={`${id}-preset`}
+          ref={short ? firstField : undefined}
+          value={form.presetId}
+          disabled={busy}
+          aria-invalid={shown('presetId') ? true : undefined}
+          aria-describedby={described}
+          data-ai-field="preset"
+          onChange={(event) => {
+            setPicked(true)
+            pick(event.target.value)
+          }}
+          className={`h-9 ${INPUT} ${shown('presetId') ? 'border-destructive' : 'border-border'}`}
+        >
+          {/* An organisation's own preset this build no longer lists still shows (Edit) */}
+          {!preset && <option value={form.presetId}>{form.presetId}</option>}
+          {shareable.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+          {refused.length > 0 && (
+            <optgroup label={t('web.settings.ai.cannotShare')}>
+              {refused.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </optgroup>
+          )}
+        </select>
+      )}
+    </Field>
+  )
+  const keyField = mode === 'add' && (
+    <Field id={`${id}-key`} label={t('web.settings.ai.apiKey')} hint={t(short ? 'web.settings.ai.apiKeyHintShort' : 'web.settings.ai.apiKeyHint')} error={words(shown('apiKey'))}>
+      {described => (
+        <input
+          id={`${id}-key`}
+          type="password"
+          value={form.apiKey}
+          placeholder={short ? preset?.keyPlaceholder : undefined}
+          disabled={busy}
+          autoComplete="off"
+          spellCheck={false}
+          autoCapitalize="none"
+          data-1p-ignore=""
+          data-lpignore="true"
+          aria-invalid={shown('apiKey') ? true : undefined}
+          aria-describedby={described}
+          data-ai-field="apiKey"
+          onChange={event => typeKey(event.target.value)}
+          className={`h-9 font-mono ${INPUT} ${shown('apiKey') ? 'border-destructive' : 'border-border'}`}
+        />
+      )}
+    </Field>
+  )
+  const modelFields = (
+    <>
       {preset && preset.providerTypes.length > 1 && (
         <Field id={`${id}-api`} label={t('web.settings.ai.api')} error={words(shown('providerType'))}>
           {described => (
@@ -362,37 +414,89 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
           </select>
         )}
       </Field>
+    </>
+  )
+  const scopeFields = (
+    <WorkspaceScope
+      id={`${id}-scope`}
+      form={form}
+      busy={busy}
+      error={words(shown('workspaceIds'))}
+      onChange={next => change(next, 'workspaceIds')}
+    />
+  )
 
-      {mode === 'add' && (
-        <Field id={`${id}-key`} label={t('web.settings.ai.apiKey')} hint={t('web.settings.ai.apiKeyHint')} error={words(shown('apiKey'))}>
-          {described => (
-            <input
-              id={`${id}-key`}
-              type="password"
-              value={form.apiKey}
-              disabled={busy}
-              autoComplete="off"
-              spellCheck={false}
-              autoCapitalize="none"
-              data-1p-ignore=""
-              data-lpignore="true"
-              aria-invalid={shown('apiKey') ? true : undefined}
-              aria-describedby={described}
-              data-ai-field="apiKey"
-              onChange={event => change({ apiKey: event.target.value }, 'apiKey')}
-              className={`h-9 font-mono ${INPUT} ${shown('apiKey') ? 'border-destructive' : 'border-border'}`}
-            />
-          )}
-        </Field>
+  return (
+    <SettingsDialog
+      name={mode === 'add' ? 'add-ai-connection' : 'edit-ai-connection'}
+      wide
+      scrollBody
+      title={short ? t('web.settings.ai.connectTitle') : mode === 'add' ? t('web.settings.ai.addTitle') : t('web.settings.ai.editTitle', { name: stored?.name ?? '' })}
+      description={<p>{short ? t('web.settings.ai.connectDescription') : mode === 'add' ? t('web.settings.ai.addDescription') : t('web.settings.ai.editDescription')}</p>}
+      busy={busy}
+      onClose={close}
+      onSubmit={() => void save()}
+      actions={
+        <>
+          <SecondaryButton onClick={close} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton>
+          <PrimaryButton type="submit" disabled={busy || unchanged} aria-disabled={busy || unchanged} data-ai-connection-save="">
+            {busy ? t('web.settings.ai.saving') : t(short ? 'web.settings.ai.connect' : 'web.settings.ai.save')}
+          </PrimaryButton>
+        </>
+      }
+    >
+      {problem?.conflict && (
+        <div role="alert" className="flex flex-col gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive" data-ai-conflict="">
+          <span>{t('web.settings.ai.changedElsewhere')}</span>
+          <div>
+            <SecondaryButton onClick={() => void reload()} disabled={busy}>{t('web.settings.ai.reload')}</SecondaryButton>
+          </div>
+        </div>
       )}
 
-      <WorkspaceScope
-        id={`${id}-scope`}
-        form={form}
-        busy={busy}
-        error={words(shown('workspaceIds'))}
-        onChange={next => change(next, 'workspaceIds')}
-      />
+      {errors.summary}
+      {short ? (
+        <>
+          {providerField}
+          {keyField}
+          {keyOwner && (
+            <p role="status" className="text-label-sm text-foreground/80" data-ai-key-owner={keyOwner.id}>
+              {t(keyOwner.id === form.presetId ? 'web.settings.ai.keyOwner' : 'web.settings.ai.keyOfAnother', { provider: keyOwner.label })}
+            </p>
+          )}
+          <div className="flex flex-col gap-4 border-t border-border pt-3">
+            <button
+              type="button"
+              aria-expanded={showsMore}
+              aria-controls={showsMore ? `${id}-more` : undefined}
+              disabled={busy}
+              onClick={() => setShowsMore(!showsMore)}
+              className="flex min-h-9 items-center gap-1.5 self-start rounded-md pe-2 text-label-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11"
+              data-ai-more=""
+            >
+              <ChevronRight aria-hidden="true" className={`size-4 shrink-0 motion-safe:transition-transform ${showsMore ? 'rotate-90' : 'rtl:rotate-180'}`} />
+              {t('web.settings.ai.moreChoices')}
+            </button>
+            {showsMore ? (
+              <div id={`${id}-more`} className="flex flex-col gap-4">
+                {nameField}
+                {modelFields}
+                {scopeFields}
+              </div>
+            ) : (
+              <p className="-mt-3 text-label-sm text-foreground/65">{t('web.settings.ai.moreChoicesHint')}</p>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          {nameField}
+          {providerField}
+          {modelFields}
+          {keyField}
+          {scopeFields}
+        </>
+      )}
 
       {problem && !problem.conflict && !problem.fieldReasons && <ProblemNotice problem={problem} />}
       {problem?.fieldReasons && <ProblemNotice problem={{ key: 'web.settings.ai.checkFields' }} />}

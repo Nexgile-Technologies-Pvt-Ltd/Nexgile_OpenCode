@@ -13,7 +13,7 @@
  */
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDown, ArrowUp, FilePlus2, FolderInput, FolderMinus, FolderPlus, IndentDecrease, IndentIncrease, Layers3, ListTree, Pencil, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, FilePlus2, FolderInput, FolderMinus, FolderPlus, IndentDecrease, IndentIncrease, Layers3, ListTree, Pencil, ScrollText, Trash2 } from 'lucide-react'
 import { SPEC_CONTENTS_LIMITS, SPEC_TREE_LIMITS, type MoveContentsBody, type SpecFolder, type SpecProjectDetail } from '@nexgile/platform-client'
 import { navigateShell, useShellHash, useShellPath } from '../../shell/router'
 import { useMoveQuestion } from '../areas/PartReaders'
@@ -29,7 +29,9 @@ import { useLastRead } from '../hooks/useLastRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { contentsPath, featurePath, featuresPath, projectDocPath, designDocPath, startChangePath } from '../paths'
 import { mayChangeFeatures, projectAllows, seesNewChange } from '../permissions'
+import { useMakeSummary } from '../summaries/ask-agent'
 import { documentLook } from './document-look'
+import { WaitingTreeLink } from '../differences/WaitingLinks'
 import { DeleteFolderDialog, FolderDialog, MoveDialog } from './FolderDialogs'
 import { arrowMove, dropOn, entryOf, zoneAt, type PartMove } from './model'
 import { movedWords, refusedWords, stayedWords } from './move-words'
@@ -271,6 +273,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
 
   // ── what a row can do ───────────────────────────────────────────────────────
   const mayRename = projectAllows(project, 'document.edit') && !tree.partial
+  const makeSummary = useMakeSummary({ client, orgId, orgSlug, projectId: project.id, projectKey: project.key }, mayCreate, (problem) => problem && say(t(problem.key, problem.values), true))
   const actionsOf = (row: TreeRow): RowAction[] => {
     const { node } = row
     const steps = (isDeep: boolean): RowAction[] => [
@@ -288,6 +291,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
       const { folder } = node
       return [
         ...(mayCreate ? [{ id: 'newSpec', label: t('specs.newChange.here'), icon: FilePlus2, run: () => navigateShell(startChangePath(orgSlug, project.key, { folderId: folder.id })) }] : []),
+        ...(makeSummary ? [{ id: 'summary', label: t('specs.summary.action'), icon: ScrollText, run: () => makeSummary({ kind: 'folder', id: folder.id, title: folder.name }) }] : []),
         ...(tree.mayEdit
           ? [
               ...(row.level < SPEC_CONTENTS_LIMITS.depth ? [{ id: 'newFolder', label: t('specs.contents.row.newFolder'), icon: FolderPlus, run: () => onDialog({ is: 'newFolder', parentId: folder.id }) }] : []),
@@ -361,6 +365,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
         <ListTree aria-hidden="true" className="size-4 shrink-0" />
         {t('specs.contents.fullIndex')}
       </ShellLink>
+      <WaitingTreeLink client={client} orgId={orgId} orgSlug={orgSlug} project={project} />
       {question}
     </div>
   )

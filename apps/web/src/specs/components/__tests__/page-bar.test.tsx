@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { Bot } from 'lucide-react'
 import { render } from '../../__tests__/fixtures'
 import { PageBar, type PageBarActions, type PageBarProps } from '../PageBar'
-import { FACT_MIN, STATE_MAX, TITLE_MIN, fitBar, type BarFit, type BarWidths } from '../page-bar-fit'
+import { FACT_MIN, STATE_MAX, TITLE_MIN, fitBar, mainFirst, type BarFit, type BarWidths } from '../page-bar-fit'
 
 const WIDTHS: BarWidths = { room: 1200, gap: 8, title: 200, state: 90, fact: 300, people: 60, actions: [120, 140], menu: 28 }
 const at = (room: number, more: Partial<BarWidths> = {}, hasMenu = true) => fitBar({ ...WIDTHS, ...more, room }, hasMenu)
@@ -41,6 +41,13 @@ describe('what stands in the line', () => {
     expect(order).toEqual([[], ['fact'], ['fact', 'people'], ['fact', 'people', 'second'], ['fact', 'people', 'second', 'first']])
   })
 
+  test('the main button is kept longest, wherever in the line it stands', () => {
+    const [agent, main] = [{ id: 'agent', primary: false }, { id: 'new', primary: true }]
+    for (const line of [[agent, main], [main, agent]]) expect(mainFirst(line, button => button.primary)).toEqual([main, agent])
+    // without one the line itself is the order
+    expect(mainFirst([agent, { id: 'search', primary: false }], button => button.primary).map(button => button.id)).toEqual(['agent', 'search'])
+  })
+
   test('the fact is cut before it goes, and never to less than a few words', () => {
     const whole = 200 + 90 + 300 + 60 + 120 + 140 + 28 + 6 * 8
     expect(at(whole).fact).toBe('whole')
@@ -72,6 +79,16 @@ describe('what stands in the line', () => {
         }
       }
     }
+  })
+
+  test('with letters twice as large the limits are twice as wide too, so the bar still holds what it says', () => {
+    const twice = (w: BarWidths): BarWidths => ({ ...w, gap: w.gap * 2, title: w.title * 2, state: w.state * 2, fact: w.fact * 2, people: w.people * 2, actions: w.actions.map(width => width * 2), menu: w.menu * 2, letters: 2 })
+    // the same bar, seen from half as far away: the same parts leave at twice the width
+    for (let room = 150; room <= 1200; room += 7) expect(fitBar({ ...twice(WIDTHS), room: room * 2 }, true)).toEqual(at(room))
+    // 96 pixels hold no words of this size: the fact would be drawn 192 wide, and the bar would be wider than the page
+    const room = 400 + 180 + 120 + 240 + 280 + 56 + 6 * 16 + FACT_MIN
+    expect(fitBar({ ...twice(WIDTHS), room }, true).fact).toBe('hidden')
+    expect(fitBar({ ...twice(WIDTHS), room: room + FACT_MIN }, true).fact).toBe('cut')
   })
 
   test('a very long name does not push the other parts out; a short bar cuts the name last', () => {

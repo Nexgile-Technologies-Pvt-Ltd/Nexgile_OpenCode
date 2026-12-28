@@ -1,0 +1,280 @@
+{
+  "format": "nexgile-old-system",
+  "version": 1,
+  "check": "e01fa49a7baab0e5560568607a8009f181194b1f5a5dfa387267c557ea89b27b",
+  "madeAt": "2026-12-28T14:05:00.000Z",
+  "system": {
+    "id": "0199f3a0-0000-7000-8000-000000000009",
+    "name": "Policy administration",
+    "project": "POL"
+  },
+  "choice": {
+    "rules": "all",
+    "areas": null
+  },
+  "people": "numbered",
+  "counts": {
+    "rules": 3,
+    "all": 3,
+    "states": {
+      "confirmed": 1,
+      "read": 1,
+      "concluded": 1,
+      "observed": 0,
+      "without_evidence": 0
+    },
+    "differences": 1,
+    "leftOut": 0
+  },
+  "repositories": [
+    {
+      "name": "acme/policy",
+      "commits": [
+        {
+          "commit": "3f9c1d7a5b2e4c6088d1f0a9b7c5e3d2146f8a0b",
+          "places": 3
+        }
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "id": "0199f3a0-0000-7000-8000-000000000002",
+      "name": "claims",
+      "title": "Claims",
+      "version": 4,
+      "rules": 1,
+      "confirmed": 0,
+      "differences": 0
+    },
+    {
+      "id": "0199f3a0-0000-7000-8000-000000000001",
+      "name": "unpaid-policies",
+      "title": "Unpaid policies",
+      "version": 7,
+      "rules": 2,
+      "confirmed": 1,
+      "differences": 1
+    }
+  ],
+  "rules": [
+    {
+      "id": "0199f3a0-0000-7000-8000-00000000000b",
+      "ref": "REQ-CLM-001",
+      "area": "0199f3a0-0000-7000-8000-000000000002",
+      "heading": "Limits",
+      "text": "A claim above 5,000 euros needs the approval of a second clerk.",
+      "kind": "business",
+      "state": "read",
+      "reason": null,
+      "confirmed": null,
+      "checked": "agrees",
+      "otherwise": [],
+      "code": [
+        {
+          "repository": "acme/policy",
+          "path": "cobol/CLMAPR.cbl",
+          "from": 210,
+          "to": 218,
+          "commit": "3f9c1d7a5b2e4c6088d1f0a9b7c5e3d2146f8a0b",
+          "url": "https://github.com/acme/policy/blob/3f9c1d7a5b2e4c6088d1f0a9b7c5e3d2146f8a0b/cobol/CLMAPR.cbl#L210-L218",
+          "test": false
+        }
+      ],
+      "handbook": {
+        "file": "Handbook 2009.docx",
+        "heading": [
+          "Claims",
+          "Approval"
+        ],
+        "page": 12,
+        "quote": "Claims above 5,000 euros are approved by two clerks."
+      },
+      "handbookLeftOut": false,
+      "differences": [],
+      "tests": [
+        {
+          "key": "TC-14",
+          "title": "A claim of 5,001 euros waits for the second clerk"
+        }
+      ]
+    },
+    {
+      "id": "0199f3a0-0000-7000-8000-00000000000c",
+      "ref": "REQ-UNP-001",
+      "area": "0199f3a0-0000-7000-8000-000000000001",
+      "heading": "The end of a policy",
+      "text": "A policy that was unpaid for 61 days ends, unless the customer is older than 80. Then a person decides.",
+      "kind": "business",
+      "state": "confirmed",
+      "reason": null,
+      "confirmed": {
+        "by": "Expert 1",
+        "at": "2026-12-12T09:41:00.000Z"
+      },
+      "checked": "agrees",
+      "otherwise": [],
+      "code": [
+        {
+          "repository": "acme/policy",
+          "path": "cobol/PCLM120.cbl",
+          "from": 482,
+          "to": 485,
+          "commit": "3f9c1d7a5b2e4c6088d1f0a9b7c5e3d2146f8a0b",
+          "url": "https://github.com/acme/policy/blob/3f9c1d7a5b2e4c6088d1f0a9b7c5e3d2146f8a0b/cobol/PCLM120.cbl#L482-L485",
+          "test": false
+        }
+      ],
+      "handbook": null,
+      "handbookLeftOut": false,
+      "differences": [
+        1
+      ],
+      "tests": []
+    },
+    {
+      "id": "0199f3a0-0000-7000-8000-00000000000d",
+      "ref": "REQ-UNP-002",
+      "area": "0199f3a0-0000-7000-8000-000000000001",
+      "heading": "The end of a policy",
+      "text": "The night run ends policies before it writes the letters.",
+      "kind": "mixed",
+      "state": "concluded",
+      "reason": "The job calls PCLM120 in its second step and the program for letters in its fourth.",
+      "confirmed": null,
+      "checked": "waits",
+      "otherwise": [
+        {
+          "by": "Expert 2",
+          "at": "2026-12-12T10:07:00.000Z",
+          "right": null,
+          "codeWrong": false
+        }
+      ],
+      "code": [
+        {
+          "repository": "acme/policy",
+          "path": "jcl/NIGHTRUN.jcl",
+          "from": 14,
+          "to": 31,
+          "commit": "3f9c1d7a5b2e4c6088d1f0a9b7c5e3d2146f8a0b",
+          "url": "https://github.com/acme/policy/blob/3f9c1d7a5b2e4c6088d1f0a9b7c5e3d2146f8a0b/jcl/NIGHTRUN.jcl#L14-L31",
+          "test": false
+        }
+      ],
+      "handbook": null,
+      "handbookLeftOut": false,
+      "differences": [],
+      "tests": []
+    }
+  ],
+  "differences": [
+    {
+      "number": 1,
+      "kind": "value",
+      "state": "decided",
+      "title": "After how many days does an unpaid policy end?",
+      "amount": null,
+      "rule": "0199f3a0-0000-7000-8000-00000000000c",
+      "area": "0199f3a0-0000-7000-8000-000000000001",
+      "today": {
+        "text": "A policy that was unpaid for 61 days ends, unless the customer is older than 80. Then a person decides.",
+        "code": [
+          {
+            "repository": "acme/policy",
+            "path": "cobol/PCLM120.cbl",
+            "from": 482,
+            "to": 485,
+            "commit": "3f9c1d7a5b2e4c6088d1f0a9b7c5e3d2146f8a0b",
+            "url": "https://github.com/acme/policy/blob/3f9c1d7a5b2e4c6088d1f0a9b7c5e3d2146f8a0b/cobol/PCLM120.cbl#L482-L485"
+          }
+        ]
+      },
+      "handbook": [
+        {
+          "file": "Handbook 2009.docx",
+          "heading": [
+            "Payment",
+            "Reminders"
+          ],
+          "page": 41,
+          "quote": "After 90 days without payment the policy ends."
+        }
+      ],
+      "leftOut": false,
+      "decision": {
+        "outcome": "code",
+        "reason": "The handbook was never changed after 2009.",
+        "by": "Expert 1",
+        "at": "2026-12-12T09:44:00.000Z"
+      },
+      "openPoint": null
+    }
+  ],
+  "sample": {
+    "number": 1,
+    "drawnAt": "2026-12-10T08:00:00.000Z",
+    "endedAt": "2026-12-12T16:30:00.000Z",
+    "seed": "8d2f6a1c",
+    "population": 2,
+    "size": 2,
+    "graded": 2,
+    "goal": {
+      "share": 0.97,
+      "within": 0.03
+    },
+    "figure": null,
+    "layers": [
+      {
+        "area": null,
+        "money": true,
+        "rules": 1,
+        "graded": 1,
+        "figure": null
+      },
+      {
+        "area": null,
+        "money": false,
+        "rules": 1,
+        "graded": 1,
+        "figure": null
+      }
+    ],
+    "grades": [
+      {
+        "place": 1,
+        "rule": "0199f3a0-0000-7000-8000-00000000000c",
+        "ref": "REQ-UNP-001",
+        "area": "Unpaid policies",
+        "text": "A policy that was unpaid for 61 days ends, unless the customer is older than 80. Then a person decides.",
+        "now": "same",
+        "answers": [
+          {
+            "by": "Expert 1",
+            "answer": "right",
+            "right": null,
+            "at": "2026-12-12T09:41:00.000Z",
+            "counts": true
+          }
+        ]
+      },
+      {
+        "place": 2,
+        "rule": "0199f3a0-0000-7000-8000-00000000000b",
+        "ref": "REQ-CLM-001",
+        "area": "Claims",
+        "text": "A claim above 5,000 euros needs an approval.",
+        "now": "words",
+        "answers": [
+          {
+            "by": "Expert 2",
+            "answer": "nearly",
+            "right": "It is the approval of a second clerk.",
+            "at": "2026-12-12T10:02:00.000Z",
+            "counts": true
+          }
+        ]
+      }
+    ]
+  }
+}

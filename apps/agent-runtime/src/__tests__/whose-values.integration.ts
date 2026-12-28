@@ -37,8 +37,7 @@ beforeAll(async () => {
   values = new MadeUpValues(SEED, microsoft)
   const { url } = values
   boxes = await answeringBoxes((call) => values.script(call))
-  t = await createInstallation((text) => `${withFeatures('memory')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    features: [sealed_box]
-    connections:
+  t = await createInstallation((text) => `${withFeatures('files', 'memory', 'sealed_box')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
       mine: { kind: http, settings: { url: "${url}", sign_in: { person: { authorize_url: "${url}/authorize", token_url: "${url}/token", client_id: agents, client_in: body } } }, secret: { env: CLIENT } }
       ours: { kind: http, settings: { url: "${url}", sign_in: bearer }, secret: { env: ACCOUNT } }
       far: { kind: worker }
@@ -201,7 +200,7 @@ const NAME = /\.(subject|caseKey)$/
 const PAGE = /^\/pages \.pages\.(title|address|note)$|^\/pages\/answers \.answers\.(said\.(title|address)|note)$/
 /** Whoever looks at a decision again sees on what it rests, and nothing else of the run. */
 const DECISION = /^\/runs\/[^/ ]+\/decision(\/page)? /
-/** `asked`: the role that this question is for, when it is the page of one. */
+/** Lea decides, so she reads on what it rests, on the page and in the files of the case. `asked`: the role that this question is for, when it is the page of one. */
 function mayRead(name: Name, mark: string, place: string, asked: string | null): boolean {
   if (AUDITORS.has(name)) return true
   const [cls, person] = mark.split('-') as [keyof Marks, string]
@@ -209,7 +208,7 @@ function mayRead(name: Name, mark: string, place: string, asked: string | null):
   // the text of a question is for whoever is asked, and whoever has the same role reads what was answered
   if (asked !== null && ASKED[asked]!.includes(name)) return true
   if (name === 'rita') return DECISION.test(place)
-  if (!OPERATORS.has(name) && !(name === 'lea' && place.startsWith('/approvals/'))) return false
+  if (!OPERATORS.has(name) && !(name === 'lea' && /^\/(approvals|files)\//.test(place))) return false
   return cls !== 'own' || CALLED_WITH.test(place) || (asked?.startsWith('role:') === true && /^\S+ \.(text|title)\b/.test(place))
 }
 
@@ -219,9 +218,9 @@ const found = new Map<string, string>()
 const read = new Set<string>()
 /** What became of the decisions by approved documents. */
 const compared = new Map<string, Set<string>>()
-async function look(name: Name, path: string, asked: string | null = null): Promise<void> {
-  const { body } = await get(name, path)
-  const page = path.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '…')
+async function look(name: Name, path: string, asked: string | null = null, method: 'GET' | 'POST' = 'GET'): Promise<void> {
+  const { body } = await call(program, who[name], method, `${AREA}${path}`)
+  const page = path.replace(/(?:file-)?[0-9a-f]{8}-[0-9a-f-]{27}/g, '…').replace(/programs\/\d+/, 'programs/…')
   for (const { mark, at } of marksAt(body)) {
     read.add(`${name} ${page}`)
     if (!mayRead(name, mark, `${path} ${at}`, asked)) found.set(`${name} ${page} ${at} ${mark.replace(/\d+/g, '')}`, `${path} ${mark}`)
@@ -230,8 +229,10 @@ async function look(name: Name, path: string, asked: string | null = null): Prom
 
 async function lookAt(run: string): Promise<void> {
   const { body } = await get('ada', `/runs/${run}/events`)
-  const [approvals, actions, unknown, questions] = [new Set<string>(), new Set<string>(), new Set<string>(), new Map<string, string>()]
-  for (const { event } of body.events) {
+  const [approvals, actions, unknown, questions, made, programs] = [new Set<string>(), new Set<string>(), new Set<string>(), new Map<string, string>(), new Map<string, { number: number; isFirst: boolean }>(), new Set<number>()]
+  for (const { event, number, actor } of body.events) {
+    if ((event.type === 'file.made' || event.type === 'file.written') && !made.has(event.file)) made.set(event.file, { number, isFirst: event.isNew !== false })
+    if (event.type === 'code.ended' && actor.kind === 'agent') programs.add(number)
     if (event.approvalId) approvals.add(event.approvalId)
     if (event.type === 'question.asked') questions.set(event.questionId, event.role)
     if (event.type === 'action.done') actions.add(event.receipt)
@@ -239,11 +240,20 @@ async function lookAt(run: string): Promise<void> {
     if (event.type === 'sources.compared') compared.set(event.result, (compared.get(event.result) ?? new Set()).add(`${run} ${event.step}`))
   }
   for (const name of Object.keys(who) as Name[]) {
-    for (const part of ['', '/events', '/agents', '/check', '/export', '/decision', '/decision/page']) await look(name, `/runs/${run}${part}`)
+    for (const part of ['', '/events', '/agents', '/check', '/export', '/decision', '/decision/page', '/files']) await look(name, `/runs/${run}${part}`)
     for (const id of approvals) for (const part of ['', '/now', '/steps', '/alike']) await look(name, `/approvals/${id}${part}`)
     for (const [id, role] of questions) await look(name, `/questions/${id}`, role)
     for (const id of actions) await look(name, `/actions/${id}`)
     for (const id of unknown) await look(name, `/unknown-results/${id}`)
+    const seen = made.size === 0 ? [] : ((await get(name, `/runs/${run}/events`)).body.events ?? [])
+    for (const [id, { number, isFirst }] of made) {
+      for (const part of ['', '/table', '/content']) await look(name, `/files/${id}${part}`)
+      // whoever reads in the record what was written opens the file too, and nobody else does but Lea, who decides
+      const [isSeen, isOpen] = [seen.some((one: { number: number; values: string }) => one.number === number && one.values === 'shown'), (await get(name, `/files/${id}`)).status === 200]
+      // what another run of the case has written before is open to whoever reads it there
+      if (isSeen !== isOpen && name !== 'lea' && !(isOpen && !isFirst)) found.set(`${name} /files/… is ${isOpen ? 'open' : 'closed'}, and its event is ${isSeen ? 'shown' : 'hidden'}`, `${run} ${number}`)
+    }
+    for (const number of programs) await look(name, `/runs/${run}/programs/${number}/again`, null, 'POST')
   }
 }
 

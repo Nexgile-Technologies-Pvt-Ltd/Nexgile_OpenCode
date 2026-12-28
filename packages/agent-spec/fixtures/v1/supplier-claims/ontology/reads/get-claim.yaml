@@ -1,0 +1,20 @@
+id: get-claim
+title: Look whether a claim is out
+object: claim
+connection: suppliers
+call: { method: GET, path: "/claims/{order}" }
+input:
+  type: object
+  properties:
+    order: { type: string, minLength: 1, maxLength: 40 }
+  required: [order]
+output:
+  type: object
+  properties:
+    order: { type: string }
+    state: { type: string, enum: [none, sent] }
+  required: [order, state]
+state: approved
+source: { kind: service, ref: suppliers, place: "GET /claims/{order}" }
+owner: role:purchasing-lead
+valid: { from: 2026-12-01, until: null }

@@ -9,12 +9,12 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { PlatformApiError, SPEC_FEATURE_LIMITS, type PlatformErrorCode, type FeatureChange, type FeatureTreeNode, type ProjectDocumentSummary, type SpecFeature } from '@nexgile/platform-client'
 import { formatDate } from '../../../format'
-import { en, render, rowNames, textOf } from '../../__tests__/fixtures'
+import { en, i18n, render, rowNames, textOf } from '../../__tests__/fixtures'
 import { NEW_SPEC_DEFAULTS, newSpecBody } from '../../new-spec-form'
 import { NewSpecFields } from '../../components/NewSpecDialog'
 import { ChangesList } from '../ChangesPanel'
 import { FeatureFields, FeaturePicker } from '../FeatureDialogs'
-import { FeatureList, readTreeQuery, treeQueryHref, type FeatureListProps } from '../FeaturesPage'
+import { FeatureList, featuresInBar, readTreeQuery, treeQueryHref, type FeatureListProps } from '../FeaturesPage'
 import { changeStateLine, checkFeature, featureFile, featureNameOf, featureProblem, moveProblem, NEW_FEATURE_DEFAULTS, newFeatureBody, updateLine, updatePending, updateReasonKey, withTitle } from '../model'
 import { SpecFeaturesValue } from '../SpecFeaturesField'
 
@@ -90,8 +90,16 @@ function list(o: Partial<FeatureListProps> = {}): string {
 describe('the Features page', () => {
   test('MAP-4: how the features work inside is one press away, for readers too, and on the screens of before it is not there', () => {
     expect(list()).not.toContain('data-feature-designs-open')
-    for (const mayEdit of [true, false]) expect(textOf(list({ onDesigns: noop, mayCreate: mayEdit, mayEdit, mayDelete: mayEdit }))).toContain('How features work inside')
-    expect(list({ onDesigns: noop, state: { status: 'ready', nodes: [], error: null } })).not.toContain('data-feature-designs-open')
+    const designs = (count: number, mayCreate: boolean) => featuresInBar(i18n.t, { count, mayCreate, onNew: noop, onDesigns: noop }).entries?.filter(Boolean)
+    for (const mayCreate of [true, false]) expect(designs(1, mayCreate)).toMatchObject([{ id: 'designs', label: 'How features work inside', data: { 'data-feature-designs-open': '' } }])
+    // nothing to work inside yet
+    expect(designs(0, true)).toEqual([])
+  })
+  test('the bar has New feature for who may make one, until the project is full; without a feature the empty place has it', () => {
+    const button = (count: number, mayCreate = true) => featuresInBar(i18n.t, { count, mayCreate, onNew: noop, onDesigns: noop }).action
+    expect(button(1)).toMatchObject({ id: 'new', label: 'New feature' })
+    expect(button(SPEC_FEATURE_LIMITS.perProject - 1)).toBeTruthy()
+    for (const none of [button(SPEC_FEATURE_LIMITS.perProject), button(0), button(1, false)]) expect(none).toBeFalsy()
   })
   test('DOC-2.2: a tree of the features with their sub-features, then their specs (open first), their files and unread marks', () => {
     const html = list()

@@ -10,6 +10,7 @@ import { createHash, createSign } from 'node:crypto'
 import { join } from 'node:path'
 import { DEV_GITHUB, DEV_GITLAB } from '../fake-issues.ts'
 import { DEV_CONFLUENCE, DEV_CONFLUENCE_PUBLISHER, DEV_FIGMA, DEV_JIRA, DEV_LIBRARY, DEV_NOTION, DEV_PEOPLES_LIBRARY, DEV_SHAREPOINT, DEV_SLACK, DEV_TEAMS, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
+import { DEV_MEETINGS } from '../fake-meeting-places.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
 
@@ -65,7 +66,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'policies', 'signins', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'github', 'githubissue', 'gitlab', 'gitlabissue', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'policies', 'signins', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'github', 'githubissue', 'gitlab', 'gitlabissue', 'meeting', 'meetingaccounts', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
     // SRC-14: a list and pages beside its libraries, one of them a draft; the pages are a list of their own (SRC-6.3)
     const { id } = (await graph(handbook())).body
@@ -316,6 +317,69 @@ describe('the library where each person signs in', () => {
     expect([found.includes('POL-20'), found.includes('POL-31')]).toEqual([true, false])
     const signins = await own('/_dev/signins', { signOut: 'Eddie Editor' })
     expect(signins.body).toEqual({ people: [], calls: [{ tool: 'search', arguments: { query: 'payment supplier' }, person: 'Eddie Editor' }] })
+  })
+})
+
+describe('where people have their meetings', () => {
+  const at = (host: string, path: string, init: RequestInit = {}) => fetch(`${docs.server.url}${path}`, { ...init, headers: { 'x-fake-host': host, ...(init.headers as Record<string, string>) }, redirect: 'manual' })
+  const SIGN_IN = {
+    teams_meetings: { host: 'login.microsoftonline.com', path: `/${DEV_MEETINGS.teams_meetings.tenant}/oauth2/v2.0/token`, scope: 'https://graph.microsoft.com/Calendars.ReadBasic' },
+    zoom_meetings: { host: 'zoom.us', path: '/oauth/token', scope: '' },
+    google_meet: { host: 'oauth2.googleapis.com', path: '/token', scope: 'https://www.googleapis.com/auth/calendar.events.owned.readonly' },
+  }
+  const verifier = 'v'.repeat(43)
+  const pageOf = (kind: keyof typeof DEV_MEETINGS, redirect: string) =>
+    `${docs.server.url}/_dev/sign-in?${new URLSearchParams({ place: kind, response_type: 'code', client_id: DEV_MEETINGS[kind].clientId, redirect_uri: redirect, state: 'a"b', scope: SIGN_IN[kind].scope, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' })}`
+  const accessAt = async (kind: keyof typeof DEV_MEETINGS, address: string): Promise<string> => {
+    const redirect = 'http://localhost:5180/back'
+    const back = await fetch(`${pageOf(kind, redirect)}&as=${encodeURIComponent(address)}`, { redirect: 'manual' })
+    const code = new URL(back.headers.get('location')!).searchParams.get('code')!
+    const { clientId, secret } = DEV_MEETINGS[kind]
+    const form = { grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier, client_id: clientId, client_secret: secret }
+    const { host, path } = SIGN_IN[kind]
+    const headers = kind === 'zoom_meetings' ? { authorization: `Basic ${Buffer.from(`${clientId}:${secret}`).toString('base64')}` } : {}
+    return ((await (await at(host, path, { method: 'POST', headers, body: new URLSearchParams(kind === 'zoom_meetings' ? { ...form, client_id: '', client_secret: '' } : form) })).json()) as { access_token: string }).access_token
+  }
+
+  it('shows a page for each place to choose who one is, says what to enter, and sends nobody to another machine', async () => {
+    const { meetings } = (await own('/_dev')).body
+    expect(Object.keys(meetings)).toEqual(['note', ...Object.keys(DEV_MEETINGS)])
+    for (const kind of Object.keys(DEV_MEETINGS) as Array<keyof typeof DEV_MEETINGS>) {
+      expect(meetings[kind]).toMatchObject(DEV_MEETINGS[kind])
+      expect(meetings[kind].meetings).toEqual(['Weekly', 'Kick-off, customer service', 'Shop: questions of a customer'])
+      const shown = await (await fetch(pageOf(kind, 'http://localhost:5180/back'))).text()
+      const names = [...shown.matchAll(/href="\?([^"]*)">([^<]+)</g)].map((m) => m[2])
+      expect(names.slice(0, 5)).toEqual(['Olivia Owner', 'Adam Admin', 'Eddie Editor', 'Mia Member', 'Victor Viewer'])
+      expect(names.at(-1)).toBe('Do not allow it')
+      const denied = new URL((await fetch(`${pageOf(kind, 'http://localhost:5180/back')}&as=`, { redirect: 'manual' })).headers.get('location')!)
+      expect([denied.origin, denied.searchParams.get('error'), denied.searchParams.get('state')]).toEqual(['http://localhost:5180', 'access_denied', 'a"b'])
+      const elsewhere = await fetch(`${pageOf(kind, 'https://evil.test/back')}&as=owner@acme.test`, { redirect: 'manual' })
+      expect(elsewhere.headers.get('location') ?? '').not.toContain('evil.test')
+    }
+  })
+
+  it('gives a person their own meetings; commands hold one more, change and forget it, and end a sign-in', async () => {
+    const access = await accessAt('google_meet', 'owner@acme.test')
+    const events = async (token = access) => {
+      const answer = await at('www.googleapis.com', `/calendar/v3/calendars/primary/events?${new URLSearchParams({ timeMin: new Date(Date.now() - 20 * 86_400_000).toISOString(), timeMax: new Date().toISOString(), singleEvents: 'true' })}`, { headers: { authorization: `Bearer ${token}` } })
+      return answer.status === 200 ? ((await answer.json()) as { items: Array<{ summary: string }> }).items.map((e) => e.summary) : answer.status
+    }
+    const before = ['Weekly', 'Weekly', 'Kick-off, customer service', 'Weekly', 'Shop: questions of a customer']
+    expect(await events()).toEqual(before)
+    expect(await events(await accessAt('google_meet', 'viewer@acme.test'))).toEqual([])
+    const made = await own('/_dev/meeting', { place: 'google_meet', name: 'One more', by: 'owner@acme.test', with: ['editor@acme.test', 'guest@customer.test'], lines: [['Olivia Owner', 'Good morning.']] })
+    expect(made.status).toBe(200)
+    expect(await events()).toEqual([...before, 'One more'])
+    expect((await own('/_dev/meeting', { place: 'google_meet', id: made.body.id, rename: 'Another name', isGone: true })).body.name).toBe('Another name')
+    expect(await events()).toEqual(before)
+    expect((await own('/_dev/meeting', { place: 'nowhere', name: 'x', by: 'owner@acme.test' })).status).toBe(400)
+    expect((await own('/_dev/meetingaccounts', { place: 'google_meet', signOut: 'owner@acme.test' })).body.people).not.toContain('owner@acme.test')
+    expect(await events()).toBe(401)
+    // Teams and Zoom let the same person in with their own access
+    for (const [kind, host, path] of [['teams_meetings', 'graph.microsoft.com', '/v1.0/me/calendarView?startDateTime=2026-01-01T00:00:00Z&endDateTime=2036-01-01T00:00:00Z'], ['zoom_meetings', 'api.zoom.us', `/v2/users/me/recordings?from=${new Date(Date.now() - 20 * 86_400_000).toISOString().slice(0, 10)}&to=${new Date().toISOString().slice(0, 10)}`]] as const) {
+      const headers = { authorization: `Bearer ${await accessAt(kind, 'owner@acme.test')}` }
+      expect([kind, (await at(host, path, { headers })).status]).toEqual([kind, 200])
+    }
   })
 })
 

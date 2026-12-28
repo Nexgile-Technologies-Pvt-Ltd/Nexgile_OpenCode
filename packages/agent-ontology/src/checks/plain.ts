@@ -16,7 +16,7 @@ export function plainRows(connection: SqlConnection, sql: PlainSql, questions: Q
   const value = (table: TableDescription, name: string): string => sql.value(`f.${sql.quoted(name)}`, sortIn(table, name))
   /** What nobody has filled in, whether the system writes nothing there or a text without a letter, is null. */
   const filledIn = (table: TableDescription, name: string): string => valueOrNull(sql, value(table, name), sortIn(table, name))
-  const onlyWhen = (when: { column: string } | undefined): string[] => (when ? [`${sql.asText(`f.${sql.quoted(when.column)}`)} = ${sql.place(1)}`] : [])
+  const onlyWhen = (table: TableDescription, when: { column: string } | undefined): string[] => (when ? [`${sql.asText(`f.${sql.quoted(when.column)}`, sortIn(table, when.column))} = ${sql.place(1)}`] : [])
   /** The first ones in the order of their texts. Without a column that may be shown, only how many there are. */
   async function examples(count: number, names: readonly string[], sorts: readonly ColumnSort[], withs: string, from: string, values: readonly string[]): Promise<Shown[]> {
     if (count === 0) return []
@@ -57,7 +57,7 @@ export function plainRows(connection: SqlConnection, sql: PlainSql, questions: Q
       const shown = show.map((name) => `v${columns.indexOf(name)}`)
       const values = when ? [when.equals] : []
       return withFewer(ROWS, (limit) => answered(async () => {
-        const withs = `part as (${sql.part({ columns: columns.map((name, index) => `${filledIn(table, name)} as v${index}`).join(', '), table, where: onlyWhen(when)[0] ?? null, rows: limit + 1, large: null })}), many as (select ${names.join(', ')}, count(*) as n from part where ${filled} group by ${names.join(', ')} having count(*) > 1)`
+        const withs = `part as (${sql.part({ columns: columns.map((name, index) => `${filledIn(table, name)} as v${index}`).join(', '), table, where: onlyWhen(table, when)[0] ?? null, rows: limit + 1, large: null })}), many as (select ${names.join(', ')}, count(*) as n from part where ${filled} group by ${names.join(', ')} having count(*) > 1)`
         const row = await one(`with ${withs} select (select count(*) from part) as ${as('looked')}, (select count(*) from part where not (${filled})) as ${as('empty')}, (select sum(n) from many) as ${as('twice')}, (select count(*) from many) as ${as('many')}${sql.fromNothing}`, values)
         return { rows: asNumber(row.looked), all: asNumber(row.looked) <= limit, twice: asNumber(row.twice), empty: asNumber(row.empty), examples: await examples(asNumber(row.many), shown, show.map((name) => sortIn(table, name)), withs, 'many', values) }
       }, whyOf))
@@ -70,7 +70,7 @@ export function plainRows(connection: SqlConnection, sql: PlainSql, questions: Q
       const sorts = show.map((name) => sortIn(from.table, name))
       const values = when ? [when.equals] : []
       const withsOf = (limit: number, large: PartOfTable['large'], plain: boolean): string => {
-        const where = [...columns.map((column) => `${column.from} is not null`), ...onlyWhen(when)].join(' and ')
+        const where = [...columns.map((column) => `${column.from} is not null`), ...onlyWhen(from.table, when)].join(' and ')
         return `part as (${sql.part({ columns: [...columns.map((column) => `${column.from} as ${column.as}`), ...show.map((name, index) => `${filledIn(from.table, name)} as s${index}`)].join(', '), table: from.table, where, rows: limit + 1, large })}),
           wanted as (select distinct ${own.join(', ')} from part),
           met as (select ${own.map((name) => `w.${name}`).join(', ')}, ${sum(`${columns[0]!.to.name} is not null`)} as n from wanted w left join ${tableIn(sql, to.table)} t on ${columns.map((column) => equalIn(sql, column.to, { value: `w.${column.as}`, sort: column.sort }, plain)).join(' and ')} group by ${own.map((name) => `w.${name}`).join(', ')}),

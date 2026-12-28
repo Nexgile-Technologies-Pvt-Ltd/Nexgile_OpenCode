@@ -6,6 +6,10 @@
 # does not begin at 0 when a program starts again. When the Runtime is updated, the numbers of the old version stay for
 # up to five minutes beside those of the new one: `max by` takes one of them. No label but `nexgile_area` is needed, so
 # the rules also work at a customer whose collector adds others.
+#
+# Customers without Prometheus have alerts in the Runtime itself (docs/agents/alerts.md). Where both ask the same, both
+# have the same numbers: `ALERT_NUMBERS` in packages/agent-runtime/src/alerts/rule.ts, held together by
+# scripts/__tests__/runbook-links.test.ts.
 
 groups:
   - name: agents
@@ -68,6 +72,52 @@ groups:
           summary: 'A run that a schedule should have started is more than 15 minutes late.'
           description: 'In the area {{ $labels.nexgile_area }}, it is late by {{ $value | humanizeDuration }}.'
           runbook_url: docs/runbooks/agent-watch-stopped.md#a-schedule-is-late
+
+      # The share of the runs that failed or came too late within an hour, over all versions, packages and workflows of an
+      # area. A run that a person canceled is neither. Differences and not `increase()`, for the reason that stands above.
+      - record: nexgile:agent_runs_failed:increase1h
+        expr: |
+          sum by (nexgile_area) (max without (service_version) (nexgile_runs_finished_total{nexgile_result=~"failed|overdue"}))
+          - (
+            sum by (nexgile_area) (max without (service_version) (last_over_time(nexgile_runs_finished_total{nexgile_result=~"failed|overdue"}[1h] offset 1h)))
+            or 0 * sum by (nexgile_area) (nexgile_runs_finished_total{nexgile_result=~"failed|overdue"})
+          )
+      - record: nexgile:agent_runs_ended:increase1h
+        expr: |
+          sum by (nexgile_area) (max without (service_version) (nexgile_runs_finished_total{nexgile_result!="canceled"}))
+          - (
+            sum by (nexgile_area) (max without (service_version) (last_over_time(nexgile_runs_finished_total{nexgile_result!="canceled"}[1h] offset 1h)))
+            or 0 * sum by (nexgile_area) (nexgile_runs_finished_total{nexgile_result!="canceled"})
+          )
+      - alert: AgentRunsFail
+        expr: |
+          100 * nexgile:agent_runs_failed:increase1h / nexgile:agent_runs_ended:increase1h > 5
+          and on (nexgile_area) nexgile:agent_runs_failed:increase1h >= 3
+        labels: { severity: ticket, owner: OBS-4, service: nexgile-agent-runtime }
+        annotations:
+          title: Runs of agents fail
+          summary: 'More than 5 % of the runs of the last hour failed, and at least three of them.'
+          description: 'In the area {{ $labels.nexgile_area }}, {{ $value | humanize }} % of the runs of the last hour.'
+          runbook_url: docs/runbooks/agent-runs-fail.md
+
+      - alert: AgentApprovalWaits
+        expr: max by (nexgile_area) (nexgile_approvals_oldest_age_seconds) > 86400
+        labels: { severity: ticket, owner: OBS-4, service: nexgile-agent-runtime }
+        annotations:
+          title: An approval waits for more than a day
+          summary: 'A run waits for the yes or no of a person, and nobody has given it for more than a day.'
+          description: 'In the area {{ $labels.nexgile_area }}, the first one waits for {{ $value | humanizeDuration }}.'
+          runbook_url: docs/runbooks/agent-work-waits.md
+
+      - alert: AgentQueueLong
+        expr: max by (nexgile_area) (nexgile_runs_open{nexgile_state="queued"}) >= 100
+        for: 15m
+        labels: { severity: ticket, owner: OBS-4, service: nexgile-agent-runtime }
+        annotations:
+          title: Many runs wait for their turn
+          summary: 'For 15 minutes, 100 runs or more have been waiting for their turn.'
+          description: 'In the area {{ $labels.nexgile_area }}, {{ $value }} runs wait.'
+          runbook_url: docs/runbooks/agent-work-waits.md#many-runs-wait-for-their-turn
 
       # Every rule above is silent when no numbers come. This one is not: they came within the last day, and stopped.
       - alert: AgentRuntimeSilent

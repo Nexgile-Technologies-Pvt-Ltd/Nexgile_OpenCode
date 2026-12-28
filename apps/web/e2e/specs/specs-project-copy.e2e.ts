@@ -20,14 +20,17 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
-import { clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { expectBackAt, hasTool, pressTool, tool } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const COPY = /\/api\/v1\/orgs\/[0-9a-f-]+\/spec-projects\/[0-9a-f-]+\/copy$/
 
+/** The page with the list of specs, where Copy project stands: on the screens of before it is the project's home. */
+const listPath = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}${HAS_NEW_SCREENS ? '/requirements' : ''}`
 const dialog = (page: Page) => page.locator('[data-settings-dialog="copy-project"]')
-const openButton = (page: Page) => page.locator('[data-copy-project-open]')
+const OPEN = '[data-copy-project-open]'
 const nameField = (page: Page) => dialog(page).getByLabel(en('specs.project.form.name'), { exact: true })
 const keyField = (page: Page) => dialog(page).getByLabel(en('specs.project.form.key'), { exact: true })
 const part = (page: Page, name: string) => dialog(page).locator(`[data-copy-part="${name}"]`)
@@ -47,9 +50,8 @@ async function aSource(team: SpecsTeam, key: string): Promise<SpecProjectDetail>
 }
 
 async function openDialog(page: Page, team: SpecsTeam, key: string): Promise<void> {
-  await page.goto(specsPaths.project(team.orgSlug, key))
-  await expect(openButton(page)).toBeVisible()
-  await openButton(page).click()
+  await page.goto(listPath(team, key))
+  await pressTool(page, OPEN)
   await expect(dialog(page)).toBeVisible()
   await expect(nameField(page)).toBeFocused()
 }
@@ -91,10 +93,15 @@ test('an organisation editor copies a project from its home: the dialog\'s parts
   await expectNoSeriousViolations(editor)
   await open.click()
   await expect(editor).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'CHK2')}`)
-  await expect(editor.getByRole('heading', { level: 1, name: 'Checkout (copy)' })).toBeVisible()
-  await expect(editor.locator('[data-project-page="CHK2"] [data-role]').first()).toHaveAttribute('data-role', 'owner')
-  await expect(editor.locator('[data-specs-empty="specs"]')).toBeVisible()
+  await expect(HAS_NEW_SCREENS ? editor.locator('[data-project-switcher]').getByText('Checkout (copy)') : editor.getByRole('heading', { level: 1, name: 'Checkout (copy)' })).toBeVisible()
   await expect(editor.locator('[data-activity-verb="specs.project.copied"]')).toContainText('made the project as a copy of another project')
+  if (HAS_NEW_SCREENS) {
+    await editor.goto(listPath(team, 'CHK2'))
+    await expect(editor.locator('[data-place-empty="specs"]')).toBeVisible()
+  } else {
+    await expect(editor.locator('[data-project-page="CHK2"] [data-role]').first()).toHaveAttribute('data-role', 'owner')
+    await expect(editor.locator('[data-specs-empty="specs"]')).toBeVisible()
+  }
 
   // What the new project holds, as its owner reads it
   const client = clientOf(team, team.people[EDITOR]!)
@@ -111,15 +118,20 @@ test('an organisation editor copies a project from its home: the dialog\'s parts
   expect(record.parts).not.toContain('phases')
 
   // The Specs home lists it at once
-  await editor.getByRole('navigation', { name: en('specs.project.breadcrumb') }).getByRole('link').first().click()
+  if (HAS_NEW_SCREENS) {
+    await editor.locator('[data-project-switcher]').click()
+    await editor.locator('[data-all-projects]').click()
+  } else {
+    await editor.getByRole('navigation', { name: en('specs.project.breadcrumb') }).getByRole('link').first().click()
+  }
   await expect(editor).toHaveURL(`${stack.web}${specsPaths.home(team.orgSlug)}`)
   await expect(editor.locator('[data-project-row="CHK2"]')).toBeVisible()
 
   // An organisation viewer has no Copy project, and the server refuses it
   const viewer = team.people[VIEWER]!.page
-  await viewer.goto(specsPaths.project(team.orgSlug, 'CHK'))
+  await viewer.goto(listPath(team, 'CHK'))
   await expect(viewer.locator('[data-spec-list-section]')).toBeVisible()
-  await expect(openButton(viewer)).toHaveCount(0)
+  expect(await hasTool(viewer, OPEN)).toBe(false)
   const refused = await clientOf(team, team.people[VIEWER]!).call('specs.projects.copy', { params: { orgId: team.orgId, projectId: source.id }, body: { name: 'Not mine', key: 'NOPE', visibility: 'private', parts: ['labels'] } }).catch((error: unknown) => error)
   expect(refused).toMatchObject({ status: 403, code: 'forbidden' })
 })
@@ -135,17 +147,17 @@ test('by keyboard: Escape, a taken key, no part, a double click, a dropped reque
   })
 
   // Enter opens, Escape closes, the focus goes back to the button
-  await page.goto(specsPaths.project(team.orgSlug, 'KBD'))
-  await openButton(page).focus()
+  await page.goto(listPath(team, 'KBD'))
+  await (await tool(page, OPEN)).focus()
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toBeVisible()
   await expect(nameField(page)).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(dialog(page)).toHaveCount(0)
-  await expect(openButton(page)).toBeFocused()
+  await expectBackAt(page, OPEN)
 
   // A taken key: said while typing, and by the server when sent anyway (focus on the key)
-  await page.keyboard.press('Enter')
+  await (await tool(page, OPEN)).press('Enter')
   await keyField(page).fill('TKN')
   await expect(dialog(page).locator('[data-key-check]')).toHaveAttribute('data-key-check', 'taken')
   await expect(keyField(page)).toHaveAccessibleDescription(new RegExp(en('specs.project.errors.keyTaken')))
@@ -201,8 +213,8 @@ test('by keyboard: Escape, a taken key, no part, a double click, a dropped reque
     const copy: ProjectCopy = { ...body.copy, status: 'failed', failedPart: 'automations', error: 'limit_reached', done: body.copy.done.filter(p => p !== 'automations'), counts: body.copy.counts.filter(c => c.part !== 'automations') }
     await route.fulfill({ response, json: { ...body, copy } })
   })
-  await page.goto(specsPaths.project(team.orgSlug, 'KBD'))
-  await openButton(page).click()
+  await page.goto(listPath(team, 'KBD'))
+  await pressTool(page, OPEN)
   await keyField(page).fill('KBD4')
   await submit(page).click()
   await expect.poll(() => copied).toBe(true)
@@ -219,8 +231,8 @@ test('by keyboard: Escape, a taken key, no part, a double click, a dropped reque
 
   // 320 px: the dialog fits without a sideways scroll
   await page.setViewportSize({ width: 320, height: 720 })
-  await page.goto(specsPaths.project(team.orgSlug, 'KBD'))
-  await openButton(page).click()
+  await page.goto(listPath(team, 'KBD'))
+  await pressTool(page, OPEN)
   await expect(dialog(page)).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   expect(await dialog(page).evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)

@@ -67,7 +67,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page, Request } from '@playwright/test'
+import type { Locator, Page, Request } from '@playwright/test'
 import type { AgentChatMessage, Suggestion } from '@nexgile/platform-client'
 import { lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -78,10 +78,11 @@ import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { runDocumentAction } from './support/document-actions.ts'
+import { inItemMenu, unfoldChats } from './support/item-screen.ts'
 import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, selectText, SPEC_NAME, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createSpec, expect, HAS_NEW_SCREENS, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectOpenTab } from './support/project-tabs.ts'
-import { openPanel } from './support/side-panel.ts'
+import { leaveAgent, openPanel, showTab } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
 const BEN = 'member@acme.test'
@@ -323,11 +324,12 @@ test.describe('Ask the agent with runner containers', () => {
     await expect(live).toHaveAttribute('aria-live', 'polite')
     await expect(live).toHaveText(/\.$/)
     // going back from the question box: the page's suggested skills (AGT-3.2, last first: the requirements page has
-    // several since GRN-3 and GRN-4.1), the chip's × (AGT-1), then Cancel
+    // several since GRN-3 and GRN-4.1), the chip's × (AGT-1), then Cancel. On the new screens nothing is suggested while it answers (LIV)
     await chat(ana).locator('[data-chat-question]').focus()
     const suggestions = chat(ana).locator('[data-chat-skill-suggestion]')
     const suggested = await suggestions.count()
-    expect(suggested).toBeGreaterThan(0)
+    if (HAS_NEW_SCREENS) expect(suggested).toBe(0)
+    else expect(suggested).toBeGreaterThan(0)
     for (let i = suggested - 1; i >= 0; i--) {
       await ana.keyboard.press('Shift+Tab')
       await expect(suggestions.nth(i)).toBeFocused()
@@ -582,6 +584,8 @@ test.describe('Ask the agent with runner containers', () => {
     }, { reply: 'ok' })
 
     const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    // the box of the screens of before; on the new ones specs-review-dock.e2e.ts goes the same way with the bar over the text
+    await setNewScreens(team, false)
     allowNetworkChanges(team, consoleGuard)
     await shareConnection(team, model)
     const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'EC')
@@ -699,6 +703,8 @@ test.describe('Ask the agent with runner containers', () => {
     }, { reply: 'ok' })
 
     const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    // the box of the screens of before; on the new ones specs-review-dock.e2e.ts goes the same way with the bar over the text
+    await setNewScreens(team, false)
     allowNetworkChanges(team, consoleGuard)
     await shareConnection(team, model)
     const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'EA')
@@ -732,12 +738,20 @@ test.describe('Ask the agent with runner containers', () => {
     await expect(editorContent(ana)).toContainText('The lock lasts 15 full minutes')
     await expect(collabStatus(ana)).toHaveAttribute('data-collab-status', 'synced')
 
-    // lowered to Commenter while the box still shows its buttons: Accept all names each document and changes nothing
+    // lowered to Commenter while the box still shows its buttons (what Ana typed makes it read again, so that waits):
+    // Accept all names each document and changes nothing
+    const read = gate()
+    const changes = '**/agent-chats/*/changes'
+    await ana.route(changes, async (route) => {
+      await read.promise
+      await route.fallback()
+    })
     await addProjectMember(team, target.project.id, ANA, 'commenter')
     await box.locator('[data-agent-changes-accept-all]').click()
     const dialog = ana.getByRole('dialog')
     await expect(dialog).toContainText('Accept 3 suggestions in 3 documents?')
     await dialog.getByRole('button', { name: 'Accept 3 suggestions' }).click()
+    read.open()
     await expect(box.locator('[data-agent-changes-summary]')).toHaveText('No suggestion was accepted.')
     const refused = box.locator('[data-agent-changes-line]')
     await expect(refused).toHaveCount(3)
@@ -988,20 +1002,31 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     // a document's link: its page with the chat's suggestion alone, the Spec agent badge and Open the chat
     await changes.locator(`[data-answer-change="${docs[1]!.id}"] [data-answer-change-link]`).click()
     await expect(ana).toHaveURL(new RegExp(`/s/${docs[1]!.slug}/requirements\\?chat=${mine!.id}`))
-    await expect(ana.locator(`[data-suggestions-chat="${mine!.id}"]`)).toBeVisible({ timeout: 30_000 })
-    const card = ana.locator('[data-suggestion-source="agent"]')
-    await expect(card).toHaveCount(1)
-    await expect(card.locator('[data-source-badge="agent"]')).toBeVisible()
     // everybody who has the document open sees the suggested words in it, marked as such; the text itself stayed as it was (above)
-    await expect(editorContent(ana).locator('.spec-suggest-part[data-suggest-part="insert"]')).toHaveText(AUDIT_LINE)
-    const back = card.locator('[data-suggestion-chat]')
-    await expect(back).toHaveAttribute('href', `/o/${team.orgSlug}/specs/${target.project.key}/ask?chat=${mine!.id}`)
+    await expect(editorContent(ana).locator('.spec-suggest-part[data-suggest-part="insert"]')).toHaveText(AUDIT_LINE, { timeout: 30_000 })
+    const chatAddress = `/o/${team.orgSlug}/specs/${target.project.key}/ask?chat=${mine!.id}`
+    let accept: Locator
+    if (HAS_NEW_SCREENS) {
+      // LIV-5: the bar leads through what this chat changed, and the change is decided at its words
+      await expect(ana.locator('[data-review-dock] [data-dock-counter]')).toHaveText(en('specs.suggestions.dock.counter_one', { index: 1, count: 1 }))
+      const card = ana.locator('[data-change-card]')
+      await expect(card).toHaveCount(1)
+      await expect(card.locator('[data-change-note]')).toContainText('Audit logging')
+      accept = card.locator('[data-change-decision="accept"]')
+    } else {
+      await expect(ana.locator(`[data-suggestions-chat="${mine!.id}"]`)).toBeVisible()
+      const card = ana.locator('[data-suggestion-source="agent"]')
+      await expect(card).toHaveCount(1)
+      await expect(card.locator('[data-source-badge="agent"]')).toBeVisible()
+      await expect(card.locator('[data-suggestion-chat]')).toHaveAttribute('href', chatAddress)
+      accept = card.locator('[data-suggestion-accept]')
+    }
     await expectNoSeriousViolations(ana)
     // Accept: only now the document holds the line
-    await card.locator('[data-suggestion-accept]').click()
+    await accept.click()
     await untilStored(team, docs[1]!.id, md => md.includes(AUDIT_LINE.trim()), 'the accepted line')
     // Open the chat: the Agent page with the chat open, which its address goes on naming
-    await ana.goto(`/o/${team.orgSlug}/specs/${target.project.key}/ask?chat=${mine!.id}`)
+    await ana.goto(chatAddress)
     await expect(ana.locator(`[data-chat-item="${mine!.id}"]`)).toHaveAttribute('aria-current', 'true', { timeout: 30_000 })
     await expect(ana).toHaveURL(new RegExp(`/ask\\?chat=${mine!.id}$`))
 
@@ -1374,7 +1399,9 @@ test.describe("EDT-8: rating the agent's comment, with runner containers", () =>
     await openPanel(ana, 'agent-chat')
     const box = chat(ana).locator('[data-chat-question]')
     await box.click()
-    await box.pressSequentially('/rev')
+    // the only one with these letters, once the project's skills are read
+    await box.pressSequentially('/review-r')
+    await expect(chat(ana).getByRole('listbox', { name: 'Skills' }).getByRole('option')).toHaveCount(1)
     await box.press('ArrowDown')
     await box.press('Enter')
     await expect(chat(ana).locator('[data-chat-skill="review-requirements"]')).toBeVisible()
@@ -1442,12 +1469,19 @@ test.describe('AGT-6: a chat shared on a work item, with runner containers', () 
     const client = clientOf(team)
     const item = await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Lock the account after five tries' } })
     const itemPage = specsPaths.item(team.orgSlug, target.project.key, item.key)
+    /** The item once its chats were read: how many it has. On the new screens a part without anything is not there. */
+    const openItem = async (page: Page): Promise<number> => {
+      const read = page.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith(`/work-items/${item.key}/shared-chats`), { timeout: 30_000 })
+      await page.goto(itemPage)
+      return ((await (await read).json()) as { items: unknown[] }).items.length
+    }
 
     // Start agent chat: the drawer opens on a new chat about the item, the keyboard in its question box
     const owner = team.owner.page
-    await owner.goto(itemPage)
-    await expect(owner.locator('[data-item-shared-chats-none]')).toBeVisible({ timeout: 30_000 })
-    await owner.locator('[data-item-start-chat]').click()
+    await openItem(owner)
+    if (!HAS_NEW_SCREENS) await expect(owner.locator('[data-item-shared-chats-none]')).toBeVisible({ timeout: 30_000 })
+    await expect(owner.locator('[data-item-fold="chats"]')).toHaveCount(0)
+    await inItemMenu(owner, '[data-item-start-chat]')
     const drawer = owner.locator('[data-agent-drawer]')
     await expect(drawer.locator('[data-agent-chip="workItem"]')).toContainText(item.key)
     await expect(drawer.locator('[data-chat-question]')).toBeFocused()
@@ -1476,7 +1510,8 @@ test.describe('AGT-6: a chat shared on a work item, with runner containers', () 
     // Ana (Editor) reads it on the item, read-only: no Unshare, the question and the answer
     for (const email of [ANA, VIEWER]) {
       const page = team.people[email]!.page
-      await page.goto(itemPage)
+      expect(await openItem(page)).toBe(1)
+      await unfoldChats(page)
       const section = page.locator('[data-item-shared-chats]')
       const row = section.locator('[data-shared-chat]')
       await expect(row).toHaveCount(1, { timeout: 30_000 })
@@ -1493,13 +1528,17 @@ test.describe('AGT-6: a chat shared on a work item, with runner containers', () 
     }
 
     // the owner unshares from the item, after a confirmation: gone for everyone
-    await owner.goto(itemPage)
+    await openItem(owner)
+    await unfoldChats(owner)
     await owner.locator('[data-shared-chat-unshare]').click()
     await owner.locator('[data-settings-dialog="shared-chat-unshare"] button[type="submit"]').click()
-    await expect(owner.locator('[data-item-shared-chats-none]')).toBeVisible()
+    await expect(owner.locator('[data-shared-chat]')).toHaveCount(0)
+    await expect(owner.locator('[data-item-shared-chats-live]')).toHaveText(en('specs.workItems.sharedChats.unshared'))
+    if (!HAS_NEW_SCREENS) await expect(owner.locator('[data-item-shared-chats-none]')).toBeVisible()
     const ana = team.people[ANA]!.page
-    await ana.reload()
-    await expect(ana.locator('[data-item-shared-chats-none]')).toBeVisible({ timeout: 30_000 })
+    expect(await openItem(ana)).toBe(0)
+    if (!HAS_NEW_SCREENS) await expect(ana.locator('[data-item-shared-chats-none]')).toBeVisible({ timeout: 30_000 })
+    await expect(ana.locator('[data-shared-chat]')).toHaveCount(0)
   })
 })
 
@@ -1594,7 +1633,7 @@ test.describe("AGT-1: the drawer's context reaches the model, with runner contai
 
     // the editor with a passage selected: the model reads the passage under its heading; the answer's chip moves there
     await openDocument(ana, team, target, 'requirements')
-    if (await drawer.isVisible()) await drawer.locator('[data-agent-drawer-close]').click()
+    if (await drawer.isVisible()) await leaveAgent(ana)
     await expect(drawer).toHaveCount(0)
     await selectText(ana, PASSAGE)
     await runDocumentAction(ana, 'agent.chat')
@@ -1617,11 +1656,15 @@ test.describe("AGT-1: the drawer's context reaches the model, with runner contai
     // on a phone the drawer fills the screen: it makes way for what the chip leads to, and keeps the chat
     const wide = ana.viewportSize()!
     await ana.setViewportSize({ width: 390, height: 780 })
+    // on the new screens the agent is a tab of the panel, which lies folded there until its button is pressed
+    if (HAS_NEW_SCREENS) await showTab(ana, 'agent')
     await docChip.click()
-    await expect(drawer).toHaveCount(0)
+    if (!HAS_NEW_SCREENS) await expect(drawer).toHaveCount(0)
+    await expect(docChip).not.toBeVisible()
     await expect(editorContent(ana).getByRole('heading', { name: HEADING })).toBeInViewport()
     await ana.setViewportSize(wide)
-    await ana.locator('[data-agent-drawer-toggle]').click()
+    if (HAS_NEW_SCREENS) await showTab(ana, 'agent')
+    else await ana.locator('[data-agent-drawer-toggle]').click()
     await expect(docChip).toBeVisible()
   })
 })
@@ -1730,6 +1773,21 @@ test.describe('AGT-9: queue and steer while the agent answers, with runner conta
     const detail = await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: mine!.id } })
     const people = detail.messages.filter(m => m.role === 'person').map(m => [m.text, m.status, m.delivery ?? null])
     expect(people).toEqual([[LONG_QUESTION, 'done', null], [STEER_TEXT, 'done', 'steer'], [QUEUED[0], 'done', 'queue'], [QUEUED[1], 'done', 'queue']])
+
+    // on the home of the project the long chat stands beside the page: the page ends where its own content ends
+    await ana.setViewportSize({ width: 1280, height: 560 })
+    await ana.goto(specsPaths.project(team.org.slug, target.project.key))
+    const drawer = ana.locator('[data-agent-drawer]')
+    await expect(ana.locator('main h2').first()).toBeVisible({ timeout: 30_000 })
+    if (await drawer.count() === 0) await ana.keyboard.press('Alt+j')
+    await drawer.locator(`[data-chat-row="${mine!.id}"]`).getByRole('button').first().click()
+    await expect(drawer.locator('[data-chat-message="agent"]').filter({ hasText: queuedAnswer(2) })).toBeVisible({ timeout: 30_000 })
+    const beyond = () => ana.locator('main').first().evaluate((main) => {
+      main.scrollTop = main.scrollHeight
+      const own = [...main.querySelectorAll('section, article, h2, li')].filter((one) => !one.closest('[data-agent-drawer]') && getComputedStyle(one).position !== 'absolute')
+      return Math.round(main.getBoundingClientRect().bottom - Math.max(...own.map((one) => one.getBoundingClientRect().bottom)))
+    })
+    await expect.poll(beyond).toBeLessThan(120)
     console.log(`[agt-9] steer read in the same turn: ${steeredStep.includes(STEER_TEXT)}; model requests: ${model.requests.length}`)
   })
 })

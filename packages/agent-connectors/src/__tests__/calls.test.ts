@@ -1,6 +1,6 @@
 /** How a request is made and an answer is read, with the shapes of many systems and with what somebody would try. */
 import { describe, expect, test } from 'bun:test'
-import { addressesOf, BadInput, entryFrom, filled, listIn, nextPage, recordOf, refusalIn, requestOf, valueAt, withCodes, type SeenPage } from '../index.ts'
+import { addressesOf, asText, BadInput, dayFrom, entryFrom, filled, listIn, nextPage, recordOf, refusalIn, requestOf, valueAt, withCodes, withMade, withSettings, type SeenPage } from '../index.ts'
 import type { Json } from '../json.ts'
 import type { AppRequest } from '../schema/index.ts'
 
@@ -35,31 +35,41 @@ describe('what is filled in', () => {
 
 describe('a request', () => {
   test('writes its values where they cannot change the address', () => {
-    const made = requestOf(get('/a/{id}/b', { query: { q: '${input.q}', many: '${input.many}' } }), { input: { id: 'x/y?z#ä b', q: 'a&b=c', many: ['1', '2'] } })
+    const made = requestOf({}, get('/a/{id}/b', { query: { q: '${input.q}', many: '${input.many}' } }), { input: { id: 'x/y?z#ä b', q: 'a&b=c', many: ['1', '2'] } })
     expect(made.path).toBe('/a/x%2Fy%3Fz%23%C3%A4%20b/b')
     expect(made.query).toEqual([['q', 'a&b=c'], ['many', '1'], ['many', '2']])
   })
   test.each(['..', '.', '../x', 'a/..', '..\\x', '\ud800'])('refuses %p in a path', (id) => {
-    expect(() => requestOf(get('/a/{id}'), { input: { id } })).toThrow(BadInput)
+    expect(() => requestOf({}, get('/a/{id}'), { input: { id } })).toThrow(BadInput)
   })
   test.each<Record<string, Json>>([{}, { id: null }, { id: '' }, { id: ['a'] }, { id: { a: 1 } }])('refuses the part %p of a path', (input) => {
-    expect(() => requestOf(get('/a/{id}'), { input })).toThrow(BadInput)
+    expect(() => requestOf({}, get('/a/{id}'), { input })).toThrow(BadInput)
   })
   test('writes a body as JSON, as a form with brackets, as a form with JSON in it, or as text', () => {
     const body = { a: '${input.a}', to: { city: 'Köln' }, items: [{ price: 'p1' }] }
-    expect(requestOf(post(body), { input: { a: 'x&y' } })).toMatchObject({ body: '{"a":"x&y","to":{"city":"Köln"},"items":[{"price":"p1"}]}', headers: { 'content-type': 'application/json' } })
-    expect(requestOf(post(body, 'form'), { input: { a: 'x&y' } }).body).toBe('a=x%26y&to%5Bcity%5D=K%C3%B6ln&items%5B0%5D%5Bprice%5D=p1')
-    expect(requestOf(post(body, 'form_with_json'), { input: { a: 'x&y' } }).body).toBe(new URLSearchParams({ a: 'x&y', to: '{"city":"Köln"}', items: '[{"price":"p1"}]' }).toString())
-    expect(requestOf(post('Hello ${input.a}', 'text'), { input: { a: 'you' } })).toMatchObject({ body: 'Hello you', headers: { 'content-type': 'text/plain; charset=utf-8' } })
+    expect(requestOf({}, post(body), { input: { a: 'x&y' } })).toMatchObject({ body: '{"a":"x&y","to":{"city":"Köln"},"items":[{"price":"p1"}]}', headers: { 'content-type': 'application/json' } })
+    expect(requestOf({}, post(body, 'form'), { input: { a: 'x&y' } }).body).toBe('a=x%26y&to%5Bcity%5D=K%C3%B6ln&items%5B0%5D%5Bprice%5D=p1')
+    expect(requestOf({}, post(body, 'form_with_json'), { input: { a: 'x&y' } }).body).toBe(new URLSearchParams({ a: 'x&y', to: '{"city":"Köln"}', items: '[{"price":"p1"}]' }).toString())
+    expect(requestOf({}, post('Hello ${input.a}', 'text'), { input: { a: 'you' } })).toMatchObject({ body: 'Hello you', headers: { 'content-type': 'text/plain; charset=utf-8' } })
   })
   test('sends nothing when it has nothing to send', () => {
-    expect(requestOf({ method: 'POST', path: '/close' }, { input: {} })).toMatchObject({ body: null, headers: { accept: 'application/json' } })
-    expect(requestOf(post({ a: '${input.a}' }), { input: {} }).body).toBeNull()
+    expect(requestOf({}, { method: 'POST', path: '/close' }, { input: {} })).toMatchObject({ body: null, headers: { accept: 'application/json' } })
+    expect(requestOf({}, post({ a: '${input.a}' }), { input: {} }).body).toBeNull()
   })
   test('asks for a page behind "?" or in the body', () => {
-    expect(requestOf(get('/a', { query: { q: 'x' } }), { input: {} }, { query: { cursor: 'c 1', limit: 50 } }).query).toEqual([['q', 'x'], ['cursor', 'c 1'], ['limit', '50']])
-    expect(JSON.parse(requestOf(post({ q: 'x' }), { input: {} }, { body: { start_cursor: 'c' } }).body!)).toEqual({ q: 'x', start_cursor: 'c' })
-    expect(JSON.parse(requestOf({ method: 'POST', path: '/x' }, { input: {} }, { body: { start_cursor: 'c' } }).body!)).toEqual({ start_cursor: 'c' })
+    expect(requestOf({}, get('/a', { query: { q: 'x' } }), { input: {} }, { query: { cursor: 'c 1', limit: 50 } }).query).toEqual([['q', 'x'], ['cursor', 'c 1'], ['limit', '50']])
+    expect(JSON.parse(requestOf({}, post({ q: 'x' }), { input: {} }, { body: { start_cursor: 'c' } }).body as string)).toEqual({ q: 'x', start_cursor: 'c' })
+    expect(JSON.parse(requestOf({}, { method: 'POST', path: '/x' }, { input: {} }, { body: { start_cursor: 'c' } }).body as string)).toEqual({ start_cursor: 'c' })
+  })
+  test('a point in the name of a page leads inside, and what stands beside it stays', () => {
+    const more = { body: { 'pagination.per_page': 50, 'pagination.starting_after': 'c' } }
+    expect(JSON.parse(requestOf({}, post({ q: 'x', pagination: { sort: 'up' } }), { input: {} }, more).body as string)).toEqual({ q: 'x', pagination: { sort: 'up', per_page: 50, starting_after: 'c' } })
+    expect(JSON.parse(requestOf({}, { method: 'POST', path: '/x' }, { input: {} }, more).body as string)).toEqual({ pagination: { per_page: 50, starting_after: 'c' } })
+  })
+  test('has what the system wants in every request, and a request that says the same itself counts', () => {
+    const app = { headers: { 'Example-Version': '2', accept: 'application/json;v=2' } }
+    expect(requestOf(app, get('/a'), { input: {} }).headers).toEqual({ 'example-version': '2', accept: 'application/json;v=2' })
+    expect(requestOf(app, get('/a', { headers: { 'Example-Version': '3' } }), { input: {} }).headers['example-version']).toBe('3')
   })
   test('puts the words of ours in place of the signs of the system, and leaves others alone', () => {
     const codes = { priority: { urgent: 4, normal: 1 } }
@@ -70,6 +80,24 @@ describe('a request', () => {
   test('the address takes the settings of the area', () => {
     expect(addressesOf({ api: 'https://${settings.site}.example.com/api/', files: 'https://files.example.com' }, { site: 'acme' })).toEqual({ api: 'https://acme.example.com/api', files: 'https://files.example.com' })
     expect(() => addressesOf({ api: 'https://${settings.site}.example.com' }, {})).toThrow(BadInput)
+  })
+  test('a description names the site of the company in the links that it makes, and leaves everything else as it is', () => {
+    const part = { fields: { link: { text: 'https://${settings.site}.made-up.test/{id}' }, id: 'id' }, list: ['${settings.site}', 1, null, true], other: '${settings.none} ${run.attempt}' }
+    expect(withSettings(part, { site: 'acme' })).toEqual({ fields: { link: { text: 'https://acme.made-up.test/{id}' }, id: 'id' }, list: ['acme', 1, null, true], other: '${settings.none} ${run.attempt}' })
+    // what stands in a setting is a text, and no reference and no pattern
+    expect(withSettings('a ${settings.site} b', { site: "$& ${settings.site} $1" })).toBe("a $& ${settings.site} $1 b")
+    for (const name of ['constructor', '__proto__', 'toString']) expect(withSettings(`\${settings.${name}}`, {})).toBe(`\${settings.${name}}`)
+  })
+  test('a header says something else when there is no value for it, and nothing without that', () => {
+    const change = { method: 'PATCH', path: '/a', headers: { 'If-Match': '${run.version}', 'X-Who': '${input.who}' }, headers_else: { 'If-Match': '*' } } as const
+    const headersOf = (version?: string) => { const { headers } = requestOf({}, change, { input: {}, run: { ...(version !== undefined && { version }) } } as never); return [headers['if-match'], Object.hasOwn(headers, 'x-who')] }
+    expect([headersOf('W/"7"'), headersOf()]).toEqual([['W/"7"', false], ['*', false]])
+  })
+  test('a place of a start takes the name that its function has made, and nothing else', () => {
+    const fields = { record: ['${made.number}'], own: { as_text: '${made.number}' }, link: { text: 'https://made-up.test/${made.page}/{id}' }, other: '${settings.site}' }
+    expect(withMade(fields, { number: 'new_id', page: 'new $1' })).toEqual({ record: ['new_id'], own: { as_text: 'new_id' }, link: { text: 'https://made-up.test/new $1/{id}' }, other: '${settings.site}' })
+    // what is no text is none, and what nobody has made stays as it is
+    for (const made of [{}, { number: 7 }, { number: null }, { number: ['a'] }] as Array<Record<string, Json>>) expect(withMade('${made.number} ${made.toString}', made)).toBe('${made.number} ${made.toString}')
   })
   test('two calls are about the same record only when each names it whole', () => {
     expect(recordOf({ record: 'task/{task}' }, { task: 'a' })).toBe(recordOf({ record: 'task/{task}' }, { task: 'a', more: 1 }))
@@ -95,6 +123,33 @@ describe('an answer', () => {
     expect(entryFrom({}, { fields }, ['link', 'people'])).toEqual({})
     expect(entryFrom('just a text', {}, [])).toBe('just a text')
   })
+  test('a text with which the system says that there is nothing is null, and a value that is not there stays away', () => {
+    const fields = { who: { text: '{who}', nothing: '0' } }
+    expect([{ who: 0 }, { who: 7 }, { who: '0' }, { who: null }, {}].map((one) => entryFrom(one as Json, { fields }, ['who']))).toEqual([{ who: null }, { who: '7' }, { who: null }, {}, {}])
+  })
+  test('HTML comes as the text that a person sees, and what is no text stays as it is', () => {
+    const fields = { body: { plain: 'body' } }
+    expect([{ body: '<p>1 &lt; 2 &amp;amp; 3<br>\nyes</p>' }, { body: null }, { body: 7 }, {}].map((one) => entryFrom(one as Json, { fields }, ['body']))).toEqual([{ body: '1 < 2 &amp; 3\nyes' }, { body: null }, { body: 7 }, {}])
+  })
+  test('a number that is a name comes as a text, and nothing stays nothing', () => {
+    const fields = { status: { as_text: 'status' } }
+    expect([{ status: 3 }, { status: 0 }, { status: '4' }, { status: null }, { status: true }, {}].map((one) => entryFrom(one as Json, { fields }, ['status']))).toEqual([{ status: '3' }, { status: '0' }, { status: '4' }, { status: null }, { status: true }, {}])
+  })
+  test('a value of a linked record: nobody linked is null, and one that nobody may see stays away', () => {
+    const fields = { name: { linked: 'Contact.Name' }, plain: 'Contact.Name' }
+    expect([{ Contact: { Name: 'Mia' } }, { Contact: null }, { Contact: {} }, { Contact: { Name: null } }, { Contact: 'Mia' }, {}].map((one) => entryFrom(one as Json, { fields }, ['name', 'plain']))).toEqual([
+      { name: 'Mia', plain: 'Mia' }, { name: null }, {}, { name: null, plain: null }, {}, {},
+    ])
+  })
+  test('a day that comes as seconds is the day in UTC, and one that is a text stays', () => {
+    expect([1_806_278_400, 1_806_278_400_000, '2027-03-29', null].map(dayFrom)).toEqual(['2027-03-29', '2027-03-29', '2027-03-29', null])
+  })
+  test('one that is there twice comes once, where the description says so', () => {
+    const twice = { to: [{ id: '7', type: 'a' }, { id: '7', type: 'b' }, { id: '8', type: 'a' }] }
+    const people = (once?: true) => ({ fields: { people: { each: 'to', fields: { person: 'id' }, ...(once && { once }) } } })
+    expect(entryFrom(twice, people(true), ['people'])).toEqual({ people: [{ person: '7' }, { person: '8' }] })
+    expect(entryFrom(twice, people(), ['people'])).toEqual({ people: [{ person: '7' }, { person: '7' }, { person: '8' }] })
+  })
   test('has its list where the description says, or is one', () => {
     expect(listIn({ value: [1] }, { list: 'value' })).toEqual([1])
     expect(listIn([1], {})).toEqual([1])
@@ -111,6 +166,18 @@ describe('an answer', () => {
     expect(nextPage({ page: 'page', first: 1 }, seen({ page: 3 }))).toEqual({ query: { page: 4 } })
     expect(nextPage({ page: 'page', first: 0 }, seen({ page: 1 }))).toEqual({ query: { page: 1 } })
     expect(nextPage({ skip: 'startAt' }, seen({ had: 6 }))).toEqual({ query: { startAt: 6 } })
+    // nobody can choose how long a page is, but it is known
+    const known = { page: 'page', first: 1, full: 30 } as const
+    expect([nextPage(known, seen({ size: null, count: 30 })), nextPage(known, seen({ size: null, count: 29 }))]).toEqual([{ query: { page: 2 } }, null])
+  })
+  test('the word of the system about another page counts, whatever the way to it says', () => {
+    const answer = (more: unknown, end?: unknown) => seen({ answer: { more, end, next: 'c', url: 'https://a.example.com/x?page=2' } as never })
+    const cursor = { cursor: 'next', as: 'after', while: 'more' }
+    expect(nextPage(cursor, answer(true))).toEqual({ query: { after: 'c' } })
+    // a system that names the last page once more would be asked for ever
+    for (const no of [false, null, undefined, 'true', 1]) expect(nextPage(cursor, answer(no))).toBeNull()
+    expect(nextPage({ link: 'url', until: 'end' }, answer(null, false))).toEqual({ link: 'https://a.example.com/x?page=2' })
+    expect(nextPage({ link: 'url', until: 'end' }, answer(null, true))).toBeNull()
   })
   test('says that there is no next page', () => {
     for (const next of [null, '', undefined, { a: 1 }]) expect(nextPage({ cursor: 'next', as: 'cursor' }, seen({ answer: { next } as never }))).toBeNull()
@@ -132,5 +199,29 @@ describe('an answer', () => {
     expect(refusalIn({ data: null, errors: [{ message: 'No', extensions: { code: 'NOT_FOUND' } }] }, { at: 'errors.0', code: 'extensions.code', words: 'message' })).toEqual({ status: null, code: 'NOT_FOUND', words: 'No' })
     expect(refusalIn({ userErrors: [] }, { at: 'userErrors' })).toBeNull()
     expect(refusalIn({ e: { status: 200 } }, { at: 'e', status: 'status' })).toEqual({ status: null, code: null, words: null })
+  })
+})
+
+describe('the text of HTML', () => {
+  test.each([
+    ['<p>Hello Kim,</p>\n<p>we look &uuml;ber it.<br>\nBye</p>', 'Hello Kim,\nwe look über it.\nBye'],
+    ['<div>a<div>b</div></div>c', 'a\nb\nc'],
+    ['<h2>List</h2>\n<ul>\n<li>Coffee</li>\n<li>Tea</li>\n</ul>', 'List\n- Coffee\n- Tea'],
+    ['one<br><br>two', 'one\n\ntwo'],
+    ['<table><tr><td>a</td><td>b</td></tr></table>', 'a b'],
+    ['no tag\nin &lt;it&gt; &#8364;&#x20ac;', 'no tag\nin <it> €€'],
+    ['a < b and c > d', 'a < b and c > d'],
+    // decoded once: what a person wrote as "&lt;" stays that
+    ['<i>&amp;lt;</i>', '&lt;'],
+    ['<style>p{}</style><p>seen</p><!-- <p>not seen</p> --><script>alert(1)</script>', 'seen'],
+    ['<script>never closed', ''],
+    ['<b>&#0;&#xD800;&#1114112;&constructor;</b>', '&#0;&#xD800;&#1114112;&constructor;'],
+  ])('%j', (html, text) => {
+    expect(asText(html)).toBe(text)
+  })
+  test('is made in time, whatever somebody sends', () => {
+    const [begin, many] = [performance.now(), 200_000]
+    for (const one of ['<', '<!--', '<script', '<a', '</t', '&', ' ', '\n', '<br', '\u0001 ', '<p>']) asText(`<p>${one.repeat(many / one.length)}`)
+    expect(performance.now() - begin).toBeLessThan(2_000)
   })
 })

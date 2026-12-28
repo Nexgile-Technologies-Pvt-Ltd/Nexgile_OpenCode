@@ -3,11 +3,14 @@
  * More what is needed less. It holds the registered actions with the place `selection`; bold and link are the text's own, and
  * there only while the person writes into it (a suggestion holds text and no looks).
  *
- * Alt+F10 goes from the text to the bar, the arrows go along it, and Escape goes back to the text, which stays selected.
+ * Alt+F10 goes from the text to the bar, the arrows go along it, and Escape goes back to the text, which stays selected. At words that
+ * the page chose for the person, such as the next change of a review, the bar waits for that key.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
+import type { Editor } from '@tiptap/core'
 import { Bold, Ellipsis, Link, LoaderCircle, X } from 'lucide-react'
 import { isSafeHref, kindIsSource, N } from '@nexgile/spec-editor'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -26,25 +29,43 @@ const EDGE_PX = 4
 /** Between the bar and the words, or the card of a change. */
 const GAP_PX = 6
 
+/** Where the bar for the chosen words stands in `area`; null while they are not drawn. */
+export function placeOfSelection(editor: Editor, area: HTMLElement): MenuPlace | null {
+  const box = area.getBoundingClientRect()
+  const { from, to } = editor.state.selection
+  try {
+    const [first, end] = [editor.view.coordsAtPos(from), editor.view.coordsAtPos(to)]
+    return { top: end.bottom - box.top + GAP_PX, left: Math.max(0, Math.min(end.left - box.left, box.width - 200)), firstLine: first.top - box.top }
+  } catch {
+    return null
+  }
+}
+
 /**
- * Inside of the text's column, however wide the bar is, and below the words. Where the card of a change stands there (LIV-5) its
- * buttons stay free: the bar is above the words, or below the card when there is no room above.
+ * Inside of the text's column, however wide the bar is, and below the words. Where the card of a change stands there (LIV-5) the
+ * change stays free, its words as well as its buttons: the bar is above the paragraph, or below the card when there is no room above.
  */
-function putBar(bar: HTMLElement, place: MenuPlace): void {
+function putBar(bar: HTMLElement, editor: Editor, before: MenuPlace): void {
   const area = bar.offsetParent
   if (!(area instanceof HTMLElement)) return
+  // a change above the words that was decided a moment ago took its card along, and the words moved up
+  const place = placeOfSelection(editor, area) ?? before
   bar.style.left = `${Math.max(EDGE_PX, Math.min(place.left, area.clientWidth - bar.offsetWidth - EDGE_PX))}px`
   bar.style.top = `${place.top}px`
-  const card = area.querySelector('.spec-change-card')?.getBoundingClientRect()
+  const host = area.querySelector('.spec-change-card')
+  const card = host?.getBoundingClientRect()
   const own = bar.getBoundingClientRect()
   if (!card || card.height === 0 || own.bottom <= card.top || own.top >= card.bottom) return
   const from = area.getBoundingClientRect().top
-  const above = (place.firstLine ?? 0) - own.height - GAP_PX
+  // the paragraph that is one frame with the card
+  const framed = host?.previousElementSibling?.matches('.spec-change-framed') ? host.previousElementSibling.getBoundingClientRect().top - from : Infinity
+  const above = Math.min(place.firstLine ?? 0, framed) - own.height - GAP_PX
   const seenFrom = bar.closest('[data-frame-scroll]')?.getBoundingClientRect().top ?? 0
   bar.style.top = `${from + above >= seenFrom ? above : card.bottom - from + GAP_PX}px`
 }
 
-export function SelectionBar({ ctx, place }: { ctx: SpecDocumentContext; place: MenuPlace | null }) {
+/** `chosenByPage`: 0 while the person chose the words, else another number for each time that the page did. */
+export function SelectionBar({ ctx, place, chosenByPage = 0 }: { ctx: SpecDocumentContext; place: MenuPlace | null; chosenByPage?: number }) {
   const { t } = useTranslation()
   useFlagsVersion()
   const actions = actionsAt(useSpecDocumentActions(), 'selection', ctx, report).sort((a, b) => orderOf(a) - orderOf(b))
@@ -52,6 +73,7 @@ export function SelectionBar({ ctx, place }: { ctx: SpecDocumentContext; place: 
   const thirdClickDue = useThirdClickDue()
   const bar = useRef<HTMLDivElement>(null)
   const [isLinking, setLinking] = useState(false)
+  const [asked, setAsked] = useState(0)
   const { editor, selection } = ctx
   const isWriting = ctx.mode === 'editing' && editor?.isEditable === true && !kindIsSource(ctx.kind)
   const isThere = place !== null && (actions.length > 0 || isWriting)
@@ -60,7 +82,7 @@ export function SelectionBar({ ctx, place }: { ctx: SpecDocumentContext; place: 
 
   const put = useRef(() => {})
   put.current = () => {
-    if (bar.current && place) putBar(bar.current, place)
+    if (bar.current && place && editor && !editor.isDestroyed) putBar(bar.current, editor, place)
   }
   useLayoutEffect(() => put.current())
   // The card of a change comes, grows and goes while the words stay selected
@@ -83,11 +105,12 @@ export function SelectionBar({ ctx, place }: { ctx: SpecDocumentContext; place: 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'F10' || !event.altKey || event.ctrlKey || event.metaKey) return
       event.preventDefault()
+      flushSync(() => setAsked(chosenByPage))
       bar.current?.querySelector<HTMLElement>('button')?.focus()
     }
     text.addEventListener('keydown', onKeyDown)
     return () => text.removeEventListener('keydown', onKeyDown)
-  }, [editor, isThere])
+  }, [chosenByPage, editor, isThere])
 
   if (!isThere && !said) return null
   const toText = () => editor && !editor.isDestroyed && editor.view.focus()
@@ -126,6 +149,7 @@ export function SelectionBar({ ctx, place }: { ctx: SpecDocumentContext; place: 
       role="toolbar"
       aria-label={t('specs.editor.selectionMenu.label')}
       className="selection-bar"
+      hidden={chosenByPage !== 0 && asked !== chosenByPage && !said}
       style={{ pointerEvents: thirdClickDue ? 'none' : undefined }}
       onKeyDown={onKeyDown}
       data-selection-menu=""

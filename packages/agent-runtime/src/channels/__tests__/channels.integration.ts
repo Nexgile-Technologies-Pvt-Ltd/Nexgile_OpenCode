@@ -1,6 +1,6 @@
 /** Who is who, what is said where, and nothing twice (CHN-1), against a chat program in memory and a real database. */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { listChannels, listWhoIsWho, putPerson } from '../../store/index.ts'
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { listChannels, listWhoIsWho, putPerson, StoreError } from '../../store/index.ts'
 import type { ChannelEvent } from '../channel.ts'
 import { MOST_CODE_TRIES, OFFER_MS } from '../links.ts'
 import { saying } from '../testing/index.ts'
@@ -91,17 +91,26 @@ describe('who is who', () => {
     expect((await w.t.store.inArea('finance', (tx) => listWhoIsWho(tx, { kinds: ['chat'], linked: true })))).toEqual([])
   })
 
-  test('after five wrong numbers the link is over, and the right one does nothing any more', async () => {
+  test('after five wrong numbers the link is over, the right one does nothing any more, and a new link comes only an hour later', async () => {
     await w.write({ text: 'Hello' })
     const token = w.tokenIn(MIA)
     const { code } = (await w.desk.links.claim('finance', token, 'ada')) as { code: string }
     const wrong = String((Number(code) + 1) % 1_000_000).padStart(6, '0')
     for (let i = 0; i < MOST_CODE_TRIES; i++) await w.write({ text: wrong })
-    expect(w.chat.in(MIA).at(-1)).toBe('That was wrong too often, so this link is over. Write anything to get a new one.')
+    expect(w.chat.in(MIA).at(-1)).toBe('That was wrong too often, so this link is over. Write to me again in an hour, and you get a new one.')
     await w.write({ text: code })
     expect(await w.desk.links.look('finance', token)).toBeNull()
     expect((await w.t.store.inArea('finance', (tx) => listWhoIsWho(tx, { kinds: ['chat'], linked: true })))).toEqual([])
-    // and the way to a new one is open at once
+    await w.write({ text: 'Hello' })
+    w.clock.forward(59 * MINUTE)
+    await w.write({ text: 'Hello' })
+    expect(w.tokenIn(MIA)).toBe(token)
+    expect((await results()).slice(-3)).toEqual(['has_guessed', 'has_guessed', 'has_guessed'])
+    // nobody else waits for it
+    await w.write({ text: 'Hello', person: { id: 'T1/eve', name: 'Eve' }, place: { id: 'dm:T1/eve', isPrivate: true } })
+    expect(w.chat.in('dm:T1/eve')).toHaveLength(1)
+    w.clock.forward(2 * MINUTE)
+    await w.write({ text: 'Hello' })
     expect(w.tokenIn(MIA)).not.toBe(token)
   })
 
@@ -207,6 +216,31 @@ describe('before others', () => {
     expect(w.chat.in(MIA).at(-1)).toBe('You earn 4,000')
   })
 
+  test('what the agent can only see with the rights of whoever asks is asked once more for them alone, in the conversation of their own chat', async () => {
+    await w.link('ada')
+    w.talks.answer = ({ seenBy }) => (seenBy === 'everyone' ? { kind: 'done', answer: saying('I cannot look there.', { seenBy }), needsThem: true } : { kind: 'done', answer: saying('You earn 4,000') })
+    await w.write({ text: 'My salary?', place: GROUP })
+    expect(w.talks.said.slice(-2)).toMatchObject([{ text: 'My salary?', seenBy: 'everyone' }, { text: 'My salary?', seenBy: 'asker', agent: 'help.desk', channel: 'chat' }])
+    expect(w.chat.in(GROUP.id)).toEqual([String.raw`Mia M\., the answer is for you alone, so I have sent it to you in our own chat.`])
+    expect(w.chat.in(MIA).at(-1)).toBe('You earn 4,000')
+    // they go on there with the same conversation, and the group with its own
+    const [inGroup, alone] = [...w.talks.turns.values()].slice(-2)
+    await w.write({ text: 'And next year?' })
+    expect(w.talks.said.at(-1)).toMatchObject({ text: 'And next year?', conversation: alone!.conversation, seenBy: 'asker' })
+    await w.write({ text: 'My holidays?', place: GROUP })
+    expect(w.talks.said.slice(-2)).toMatchObject([{ conversation: inGroup!.conversation, seenBy: 'everyone' }, { conversation: alone!.conversation, seenBy: 'asker' }])
+  })
+
+  test('when that needs a chat that the bot cannot begin, nothing more is asked, and the person hears what to do', async () => {
+    await w.link('ada')
+    await w.sql`update channel_people set private_place = null`
+    w.chat.without.add(MIA)
+    w.talks.answer = ({ seenBy }) => ({ kind: 'done', answer: saying('I cannot look there.', { seenBy }), needsThem: true })
+    await w.write({ text: 'My salary?', place: GROUP })
+    expect(w.talks.said.at(-1)).toMatchObject({ seenBy: 'everyone' })
+    expect(w.chat.in(GROUP.id)).toEqual([expect.stringContaining('Write to me in a chat with me alone')])
+  })
+
   test('when the chat program lets the bot begin no chat, nobody reads it, and the person hears what to do', async () => {
     await w.link('ada')
     await w.sql`update channel_people set private_place = null`
@@ -259,6 +293,64 @@ describe('once', () => {
   })
 })
 
+describe('what a chat program cannot say in one event', () => {
+  beforeEach(() => w.link('ada'))
+  const ago = (ms: number): string => new Date(w.clock.now().getTime() - ms).toISOString()
+
+  test('what was written more than an hour before it came gets one sentence, and in a group none', async () => {
+    for (const text of ['One', 'Two']) await w.write({ text, writtenAt: ago(61 * MINUTE) })
+    await w.write({ text: 'Three', writtenAt: ago(61 * MINUTE), place: GROUP })
+    expect(w.chat.in(MIA).slice(2)).toEqual(['I could not be reached when you wrote this, and now it is more than an hour old. Ask once more if you still need an answer.'])
+    expect(w.chat.in(GROUP.id)).toEqual([])
+    await w.write({ text: 'Four', writtenAt: ago(59 * MINUTE) })
+    expect(w.talks.said.map(({ text }) => text)).toEqual(['Four'])
+    expect((await results()).slice(-4)).toEqual(['too_old', 'too_old', 'too_old', 'answered'])
+    // an old number of a link links nobody either
+    await w.sql`delete from channel_people`
+    await w.write({ text: 'Hello' })
+    const { code } = (await w.desk.links.claim('finance', w.tokenIn(MIA), 'ada')) as { code: string }
+    await w.write({ text: code, writtenAt: ago(61 * MINUTE) })
+    expect((await w.t.store.inArea('finance', (tx) => listWhoIsWho(tx, { kinds: ['chat'], linked: true })))).toEqual([])
+  })
+
+  test('parts that belong together are one question, also when they come at the same moment, and somebody else is not among them', async () => {
+    const parts = ['', 'What is this?', ''].map((text, i) => ({ text, together: 'a1', files: [{ name: `${i}.jpg`, type: 'image/jpeg', size: 1, ref: `r${i}` }] }))
+    for (const i of [0, 1, 2]) w.chat.there.set(`r${i}`, new Uint8Array([i]))
+    const events = [...parts, ...parts].map((part, i) => w.chat.event({ key: `part-${i % 3}`, ...part }))
+    const kinds = (await Promise.all(events.map((event) => w.desk.take('finance', 'chat', event)))).map(({ kind }) => kind)
+    expect(kinds.sort()).toEqual(['kept', 'kept', 'kept', 'repeated', 'repeated', 'repeated'])
+    expect((await w.desk.take('finance', 'chat', w.chat.event({ key: 'other', text: 'Mine', together: 'a1', place: { id: 'dm:T1/eve', isPrivate: true }, person: { id: 'T1/eve', name: 'Eve' } }))).kind).toBe('kept')
+    await w.desk.round()
+    expect(w.talks.said).toEqual([])
+    w.clock.forward(1500)
+    await w.desk.round()
+    expect(w.talks.said).toHaveLength(1)
+    expect(w.talks.said[0]).toMatchObject({ text: 'What is this?' })
+    expect(w.talks.said[0]!.files.map(({ name }) => name).sort()).toEqual(['0.jpg', '1.jpg', '2.jpg'])
+  })
+
+  test('what no agent can read is told in one sentence, and goes to no agent', async () => {
+    await w.write({ cannotTake: 'voice' })
+    await w.write({ cannotTake: 'other', language: 'de' })
+    expect(w.chat.in(MIA).slice(2)).toEqual(['I cannot hear spoken messages. Write it, or send a photo or a file.', 'Ich kann nur Texte, Fotos und Dateien lesen.'])
+    expect(w.talks.said).toEqual([])
+  })
+
+  test('a channel for one person alone says so in a group once, for good', async () => {
+    w.chat.isForOne = true
+    w.chat.chatLink = 'https://chat.test/bot'
+    for (const _ of [1, 2, 3]) {
+      await w.write({ kind: 'added', person: null, place: GROUP })
+      await w.write({ kind: 'removed', person: null, place: GROUP })
+      w.clock.forward(3 * 60 * MINUTE)
+    }
+    expect(w.chat.in(GROUP.id)).toEqual(['I answer only in a chat with one person alone, so I say nothing more here. Write to me there.'])
+    expect(w.chat.sent.at(-1)!.message.buttons).toEqual([{ label: 'Open our chat', link: 'https://chat.test/bot' }])
+    w.chat.isForOne = false
+    delete w.chat.chatLink
+  })
+})
+
 describe('when something fails', () => {
   test('429 for a minute: the answers come later, in the right order, and nobody else waits for them', async () => {
     await w.link('ada')
@@ -281,6 +373,41 @@ describe('when something fails', () => {
     await w.desk.round()
     expect(w.chat.in(MIA).slice(2)).toEqual(['About "One"'])
     expect(await w.sql`select 1 from channel_messages where state <> 'sent'`).toHaveLength(0)
+  })
+
+  test('the database is gone right after the message arrived: the program keeps its number until it is back, also where the chat program cannot say what it has', async () => {
+    await w.link('ada')
+    const { store } = w.t
+    const real = store.inArea.bind(store) as (...args: unknown[]) => Promise<never>
+    let [away, count] = [40, 0]
+    const spies = [
+      spyOn(w.chat, 'find').mockResolvedValue(null),
+      spyOn(store, 'inArea').mockImplementation(((...args: unknown[]) => (args[2] === 'channels.sent' && (count += 1) <= away ? Promise.reject(new StoreError('unreachable', 'It is away.')) : real(...args))) as typeof store.inArea),
+    ]
+    const states = async () => [...(await w.sql`select state, outside_id is not null as there from channel_messages where place = ${MIA} order by number`)].slice(2)
+    try {
+      await w.write({ text: 'One' })
+      expect(count).toBe(41)
+      expect(await states()).toEqual([{ state: 'sent', there: true }])
+      w.clock.forward(5 * MINUTE)
+      await w.desk.round()
+      expect(w.chat.in(MIA).slice(2)).toEqual(['About "One"'])
+
+      // a program that ends in that time does not wait for it, and then nobody knows whether the message is there
+      ;[away, count] = [Infinity, 0]
+      const [ends, desk] = [new AbortController(), w.newDesk()]
+      await desk.take('finance', 'chat', w.chat.event({ key: 'last', text: 'Two' }))
+      const runs = desk.run(ends.signal)
+      while (count < 3) await Bun.sleep(5)
+      ends.abort()
+      await runs
+      expect((await states())[1]).toEqual({ state: 'sending', there: false })
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+    }
+    w.clock.forward(5 * MINUTE)
+    await w.desk.round()
+    expect(w.chat.in(MIA).slice(2)).toEqual(['About "One"', 'About "Two"'])
   })
 
   test('a login that is refused: the page says so, the operators hear it once, and what waits goes out with the new one', async () => {

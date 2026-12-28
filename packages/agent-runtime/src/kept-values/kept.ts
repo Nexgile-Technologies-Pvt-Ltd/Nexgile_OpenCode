@@ -86,11 +86,11 @@ export function digestsOf(sealer: Sealer, { areaId, package: of, workflow, name 
 export const newKeptId = (): string => `kept-${Bun.randomUUIDv7()}`
 
 /** The value without signs that nobody sees. What the area hides, or what looks like an order to an agent, is not handed on to the next runs. */
-export async function shownValue(content: Pick<ContentChecks, 'check'>, { areaId, caseId }: { areaId: string; caseId: string }, name: string, value: Json): Promise<{ value: Json } | KeptRefusal> {
+export async function shownValue(content: Pick<ContentChecks, 'check'>, { areaId, caseId, release }: { areaId: string; caseId: string; release: string }, name: string, value: Json): Promise<{ value: Json } | KeptRefusal> {
   if (unsaveableIn(value) !== null) return refusal('kept_shape', `"${name}" would keep a sign that no text can have.`)
   const hidden = () => refusal('kept_hidden', `The area hides something in what is to be kept under "${name}". Keep a long list with "entries", of which only digests stand here, or take it as the key.`)
   if (signsIn(JSON.stringify(value)).length > 0) return hidden()
-  const checked = await content.check({ areaId, caseId, place: 'input', value })
+  const checked = await content.check({ areaId, caseId, release, place: 'input', value })
   if (heldHarms(checked).length > 0) return refusal('kept_harmful', `What is to be kept under "${name}" can hurt people, so it is not handed on to the next runs.`)
   if (checked.raisesApproval) return refusal('kept_marked', `What is to be kept under "${name}" looks like an order to an agent, so it is not handed on to the next runs.`)
   return checked.verdict !== 'pass' || signsIn(JSON.stringify(checked.value)).length > 0 ? hidden() : { value: checked.value }
@@ -174,7 +174,7 @@ export class StoredKeptValues implements KeptValues {
     if (isEntry && entry === null) return refusal('empty_key', `What is looked for in "${name}" is empty.`)
     const wrong = isEntry ? whyNotEntry(is, name, value) : null
     if (wrong) return wrong
-    const shown = isEntry || way === 'look' || way === 'forget' ? { value } : await shownValue(this.options.content, scope, name, value)
+    const shown = isEntry || way === 'look' || way === 'forget' ? { value } : await shownValue(this.options.content, { ...scope, release: scope.releaseDigest }, name, value)
     if ('refused' in shown) return shown
     const makes = way !== 'look' && way !== 'forget'
     return store.inArea(scope.areaId, async (tx): Promise<KeptResult> => {

@@ -184,6 +184,38 @@ export function findStart(sources: StartSources): FoundStart {
   return { ok: false, error: `nobody has said how it starts: the workstream has no run command, and the repository has no ${START_FILE}` }
 }
 
+/** What a shell reads as the value in `NAME=value`: bare signs and quoted parts, none of which is worked out when it runs. */
+const SHELL_VALUE = /(?:'[^']*'|"(?:[^"\\`$]|\\.)*"|\\.|[^\s;&|()<>'"`$\\])*(?=[\s;&|()]|$)/.source
+
+/**
+ * `command` with no value of its own for the variables `names`: the passwords that the app makes up for the test accounts at each try. A
+ * builder read `"password": "seed"` in `.nexgile/browser.json` as the word to type, started the shop with `LOCAL_LEA_PASSWORD=seed` and
+ * wrote that into the start file: no later tester could sign in (#1954). The variable stands for itself, which fits wherever a shell takes one.
+ */
+export function withoutValuesOf(command: string, names: readonly string[]): string {
+  let out = command
+  for (const name of names) {
+    const itself = `${name}="$${name}"`
+    out = out.replace(new RegExp(`(^|[\\s;&|(])${name}=${SHELL_VALUE}`, 'g'), (_all, before: string) => `${before}${itself}`)
+    // In front of the first program it says nothing
+    if (out.startsWith(`${itself} `)) out = out.slice(itself.length).trimStart()
+  }
+  return out
+}
+
+/** How the application starts, without passwords of its own for the test accounts (`withoutValuesOf`); `changed`: it had one. */
+export function withMadePasswords(found: FoundStart, names: readonly string[]): FoundStart & { changed?: true } {
+  if (!found.ok || !names.length) return found
+  const clean = <T extends { setup?: string }, K extends keyof T & string>(from: T, keys: readonly K[]): T => {
+    const out = { ...from }
+    for (const key of keys) if (typeof out[key] === 'string') out[key] = withoutValuesOf(out[key] as string, names) as T[K]
+    return out
+  }
+  const start = clean(found.start, ['command', 'setup'])
+  if (start.command === found.start.command && start.setup === found.start.setup) return found
+  return { ok: true, start, ...(found.file ? { file: clean(found.file, ['start', 'setup']) } : {}), changed: true }
+}
+
 export interface StartHint {
   command: string
   /** The file that says it. */

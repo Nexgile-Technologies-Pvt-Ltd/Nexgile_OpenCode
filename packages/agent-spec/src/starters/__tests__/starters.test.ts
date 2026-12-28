@@ -13,14 +13,14 @@ const isSingle = (part: PartName) => PACKAGE_PARTS[part].after === undefined
 describe('a new file', () => {
   for (const part of PART_NAMES) {
     test(`${part}: it can be read, and has nothing that the format refuses`, () => {
-      const id = part === 'skillFiles' ? 'brand-new/references/first.md' : 'brand-new'
+      const id = part === 'skillFiles' ? 'brand-new/references/first.md' : part === 'templates' ? 'brand-new.docx' : 'brand-new'
       const path = filePath(part, id)
       const without = new Map([...good('refund')].filter(([other]) => other !== path))
       const files = withNew(part === 'skillFiles' ? withNew(without, 'skills') : without, part, id)
       const { problems } = readPackage(files)
       expect(problems.filter(({ file }) => file === path)).toEqual([])
-      // a file of a skill can be of any kind, so it begins with nothing
-      expect(part === 'skillFiles' ? text(files.get(path)) === '' : text(files.get(path)).endsWith('\n')).toBe(true)
+      // a file of a skill can be of any kind, and a template comes from Word, so they begin with nothing
+      expect(PACKAGE_PARTS[part].format === 'file' ? text(files.get(path)) === '' : text(files.get(path)).endsWith('\n')).toBe(true)
     })
   }
   test('all kinds together, in a package that has nothing yet', () => {

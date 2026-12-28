@@ -77,7 +77,7 @@ const attributes = (html: string, name: string) => [...html.matchAll(new RegExp(
 
 describe('the fields of an item', () => {
   test('CWK-7: the model stands between the phase and what it waits for, as a word; where all words mean one model it does not', () => {
-    const modelWords: ProjectModelWords = { canChoose: true, isSet: false, words: { recommended: { model: 'gpt-5.5', connectionName: 'Key', insteadOf: null }, strong: { model: 'gpt-5.5-pro', connectionName: 'Key', insteadOf: null }, quick: { model: 'gpt-5.5-mini', connectionName: 'Key', insteadOf: null } } }
+    const modelWords: ProjectModelWords = { canChoose: true, isSet: false, words: { recommended: { model: 'gpt-5.5', insteadOf: null }, strong: { model: 'gpt-5.5-pro', insteadOf: null }, quick: { model: 'gpt-5.5-mini', insteadOf: null } } }
     const item = bare({ phaseId: 'ph-1', waitsFor: [waitsFor('NEX-1')] })
     expect(rowsOf(screen(item, { modelWords }))).toEqual(['phase', 'model', 'waitsFor'])
     const selected = (html: string) => /data-item-field="model"[^]*?<option value="([^"]+)" selected=""/.exec(html)?.[1]
@@ -121,6 +121,12 @@ describe('the fields of an item', () => {
     })
     const html = screen(all)
     expect(rowsOf(html)).toEqual(['assignee', 'priority', 'phase', 'waitsFor', 'blocks', 'startDate', 'dueDate', 'labels', 'type', 'parent'])
+    // One that the plan sets has no cross and says so, also to a screen reader; one that a person set has the cross
+    const both = screen(bare({ waitsFor: [waitsFor('NEX-1'), { ...waitsFor('NEX-2'), origin: 'tasks' } as WorkItemDependency] }))
+    expect(both.match(new RegExp(en('specs.workItems.page.fromTasks'), 'g'))).toHaveLength(2)
+    expect(both).toContain(`title="Title of NEX-2, ${en('specs.workItems.page.fromTasks')}"`)
+    expect(both).toContain(en('specs.workItems.page.removeDependency').replace('{{key}}', 'NEX-1'))
+    expect(both).not.toContain(en('specs.workItems.page.removeDependency').replace('{{key}}', 'NEX-2'))
     for (const field of ['assignee', 'priority', 'phase', 'type']) {
       const [, id] = new RegExp(`<select id="([^"]+)"[^>]*data-item-field="${field}"`).exec(html)!
       expect(html).toContain(`<label for="${id}"`)
@@ -201,14 +207,15 @@ describe('the parts of an item', () => {
     expect(html).toContain('data-item-criteria="4"')
   })
 
-  test('what is kept on purpose stands open; the others are folded, with their number', () => {
-    const html = screen(full, { events: [event(), event()] })
+  test('what is kept on purpose stands open, and an assumption that was wrong; the others are folded, with their number', () => {
+    const html = screen({ ...full, assumptions: full.assumptions!.map((one) => ({ ...one, state: 'open' as const })) }, { events: [event(), event()] })
     const fold = (name: string) => new RegExp(`data-item-fold="${name}"[^>]*>.*?</button>`, 's').exec(html)?.[0] ?? ''
     expect(fold('oddities')).toContain('aria-expanded="true"')
     expect(textOf(fold('oddities'))).toContain(en('specs.workItems.fold.kept'))
     expect(fold('assumptions')).toContain('aria-expanded="false"')
     expect(fold('assumptions')).toContain('data-item-fold-count="2"')
     expect(fold('history')).toContain('data-item-fold-count="2"')
+    expect(screen(full)).toMatch(/data-item-fold="assumptions" data-open=""/)
     // Not decided yet, or to be fixed: it is not said to be kept
     const fix = screen({ ...full, oddities: [{ ...full.oddities![0]!, verdict: 'fix' } as never] })
     expect(textOf(fix)).toContain(en('specs.oddities.item.heading'))

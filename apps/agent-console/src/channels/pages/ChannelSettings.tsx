@@ -17,6 +17,8 @@ import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said, useHeard } from '../../ui/Voice.tsx'
 import { type Draft, draftOf, formOf, type Held, type HeldSecret, IN_CHANNELS, isSame, OVER_SOCKET, problemsOf, type ProgramForm, secretsOf, settingsOf } from '../form.ts'
+import { Agreement } from './Agreement.tsx'
+import { AnswersThere } from './AnswersThere.tsx'
 import { BotSecret } from './BotSecret.tsx'
 import { More, Reach, Rights, TextFields, Yes } from './Parts.tsx'
 import { TestMessage } from './TestMessage.tsx'
@@ -118,6 +120,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
   const [edit, setKept] = useState<Edit | null>(() => kept.get(place) ?? null)
   const [given, setGiven] = useState<Readonly<Record<string, string>>>({})
   const [replaced, setReplaced] = useState<ReadonlySet<string>>(() => new Set(isRefused ? [form.secrets[0]!.name] : []))
+  const [agrees, setAgrees] = useState(false)
   const [wrong, setWrong] = useState(NOTHING)
   const { known: all, settings, proposals, shared } = useSettings(area, me, refresh)
 
@@ -125,7 +128,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
   const [asks, setAsks] = useState<Asks | 'remove' | null>(null)
   const mayChange = maySee({ needs: 'channels.save' }, area.roles) && held.canChange
   const mayGive = maySee({ needs: 'channels.put_secret' }, area.roles)
-  const saved = useMemo(() => draftOf(form, held.settings), [form, held.settings])
+  const saved = useMemo(() => draftOf(language, form, held.settings), [language, form, held.settings])
   const draft = edit?.draft ?? saved
   const isOther = !isSame(form, saved, draft)
   const isOtherBot = form.bot !== undefined && held.from !== null && saved.texts[form.bot]!.toLowerCase() !== draft.texts[form.bot]!.trim().toLowerCase()
@@ -152,6 +155,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
     kept.delete(place)
     setKept(null)
     setGiven({})
+    setAgrees(false)
     setReplaced(new Set())
     setWrong(NOTHING)
   }
@@ -171,8 +175,10 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
   const isReady = (): boolean => {
     if (isOnlySecret) return true
     const problems = problemsOf(form, draft)
-    show(new Map([...problems].map(([at, text]) => [at, t(text)])))
-    return problems.size === 0
+    const all = new Map([...problems].map(([at, text]) => [at, t(text)]))
+    if (isNew && held.agreement && !agrees) all.set('agrees', t('channels.agreement.missing', { channel: title }))
+    show(all)
+    return all.size === 0
   }
   /** What the Runtime said about a field stands at that field too, for when the dialog is closed. */
   const sayAt = (error: ApiError): void =>
@@ -199,7 +205,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
       if (isOnlySecret) {
         for (const [secret, value] of Object.entries(own)) await client('channels.put_secret', { params: { ...params, secret }, body: { value } }).catch((error: unknown) => { throw ofSecret(error, secret) })
         done.current = { state: 'changed' }
-      } else done.current = await client('channels.save', { params, body: { settings: settingsOf(form, draft), secrets: own, replaces: number, reason } })
+      } else done.current = await client('channels.save', { params, body: { settings: settingsOf(form, draft), secrets: own, replaces: number, reason, ...(isNew && held.agreement && { agrees }) } })
     } catch (error) {
       if (error instanceof ApiError) sayAt(error)
       throw error
@@ -223,6 +229,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
       {t('channels.makeApp', { channel: title })}
     </ButtonLink>
   )
+  const addressLabel = t(form.tellsAddress ? 'channels.address.told' : 'channels.address', { channel: title })
   const saidOnDone = isOnlySecret ? 'channels.said.secret' : isNew ? 'channels.said.added' : 'channels.said.saved'
 
   return (
@@ -244,15 +251,16 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
       {needsAddress && (
         <>
           <div>
-            <h3 className="mb-1 text-label font-medium">{t('channels.address')}</h3>
-            <CopyText text={held.address} name={t('channels.address')} label={t('channels.address.copy')} copied="channels.address.copied" notCopied="keys.copied.not" />
+            <h3 className="mb-1 text-label font-medium">{addressLabel}</h3>
+            <CopyText text={held.address} name={addressLabel} label={t('channels.address.copy')} copied="channels.address.copied" notCopied="keys.copied.not" />
           </div>
-          <Reach held={held} hasLine={OVER_SOCKET in draft.yes} />
+          <Reach held={held} hasLine={OVER_SOCKET in draft.yes} isTold={form.tellsAddress === true} />
         </>
       )}
       {form.rights && <Rights channel={title} rights={held.rights} why={form.rights} />}
+      {!isNew && held.agreement && <Agreement area={area} held={held} agreement={held.agreement} at={all.at} refresh={askMore} onDone={onDone} />}
 
-      <TextFields fields={form.fields} draft={draft} isLocked={isLocked} wrong={wrong} set={(name, text) => setDraft(name, { texts: { ...draft.texts, [name]: text } })} />
+      {form.fields.length > 0 && <TextFields fields={form.fields} draft={draft} isLocked={isLocked} wrong={wrong} set={(name, text) => setDraft(name, { texts: { ...draft.texts, [name]: text } })} />}
       {secrets.map((field) => (
         <BotSecret
           key={field.name}
@@ -280,7 +288,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
 
       <WhoAnswers held={held} chosen={draft.agents} isLocked={isLocked} error={wrong.get('agents') ?? null} set={(agents) => setDraft('agents', { agents })} />
       <div className="space-y-2">
-        <Yes name={IN_CHANNELS} label={t('channels.inChannels')} hint={t('channels.inChannels.hint')} isOn={draft.yes[IN_CHANNELS]!} isLocked={isLocked} error={wrong.get(IN_CHANNELS) ?? null} set={(isOn) => setDraft(IN_CHANNELS, { yes: { ...draft.yes, [IN_CHANNELS]: isOn } })} />
+        {!form.isForOne && <Yes name={IN_CHANNELS} label={t('channels.inChannels')} hint={t('channels.inChannels.hint')} isOn={draft.yes[IN_CHANNELS]!} isLocked={isLocked} error={wrong.get(IN_CHANNELS) ?? null} set={(isOn) => setDraft(IN_CHANNELS, { yes: { ...draft.yes, [IN_CHANNELS]: isOn } })} />}
         {form.yes.map(({ name, label, hint, needsSameSignIn }) => {
           const cannot = needsSameSignIn === true && !held.canKnowPeople
           return (
@@ -288,10 +296,26 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
           )
         })}
       </div>
+      {!form.isForOne && <AnswersThere channel={title} draft={draft} isLocked={isLocked} wrong={wrong} set={setDraft} />}
       {form.more.length > 0 && (
         <More label={t(form.moreLabel)} isOpen={form.more.some(({ name, usual = '' }) => !['', usual].includes(draft.texts[name]!) || wrong.has(name))}>
           <TextFields fields={form.more} draft={draft} isLocked={isLocked} wrong={wrong} set={(name, text) => setDraft(name, { texts: { ...draft.texts, [name]: text } })} />
         </More>
+      )}
+
+      {isNew && held.agreement && (
+        <Yes
+          name="agrees"
+          label={t('channels.agreement.agree', { channel: title })}
+          hint={t('channels.agreement.hint', { channel: title })}
+          isOn={agrees}
+          isLocked={isLocked}
+          error={wrong.get('agrees') ?? null}
+          set={(isOn) => {
+            heal('agrees')
+            setAgrees(isOn)
+          }}
+        />
       )}
 
       {(does === asks || (isNew ? mayChange : isChanged)) && (
@@ -343,7 +367,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
 
       {(asks === 'remove' || held.from !== null) && (
         <div className="flex flex-wrap items-start gap-3">
-          {maySee({ needs: 'channels.test' }, area.roles) && <TestMessage area={area.id} channel={held} look={isChanged || !held.isReady ? 'usual' : 'main'} isInBox />}
+          {maySee({ needs: 'channels.test' }, area.roles) && held.agreement?.by !== null && <TestMessage area={area.id} channel={held} look={isChanged || !held.isReady ? 'usual' : 'main'} isInBox />}
           {held.hasAppFile && maySee({ needs: 'channels.app_file' }, area.roles) && (
             <ButtonLink href={address.base + addressOf('channels.app_file', { area: area.id, channel })} download>
               {t('channels.appFile')}
@@ -406,6 +430,7 @@ function WhyNot({ form, failure: { error, isHeard }, isOnlySecret }: { form: Pro
   const labels = new Map<string, TextKey>([...form.fields, ...form.more, ...form.yes].map(({ name, label }) => [name, label]))
   for (const { name, label } of form.secrets) labels.set(`secret.${name}`, label)
   labels.set('agents', 'channels.agents')
+  labels.set('approvals', 'channels.answers.approvals')
   return (
     <Notice kind="bad" title={t(words ?? 'connect.refused.notUsable')}>
       {error.fields.length > 0 && (

@@ -21,7 +21,7 @@ export interface ProgramsWorld extends RecordWorld {
   /** What lies in the key service, by its place. */
   vault: Map<string, string>
   inside: InsideRules
-  program(options?: Partial<Pick<WebhookCallsDeps, 'outputOf'>> & { withinMs?: number }): Program
+  program(options?: Partial<Pick<WebhookCallsDeps, 'outputOf' | 'taskCallOf'>> & { withinMs?: number }): Program
   /** Writes an event into a run. */
   tell(scope: RunScope, event: RunEvent): Promise<void>
   ends(scope: RunScope, how?: Partial<Pick<Extract<RunEvent, { type: 'run.finished' }>, 'result' | 'output'>>): Promise<void>
@@ -48,14 +48,14 @@ export async function programsWorld(): Promise<ProgramsWorld> {
     vault,
     inside,
     tell,
-    program({ outputOf = outputOfAll, withinMs = 1_000 } = {}) {
+    program({ outputOf = outputOfAll, taskCallOf = async () => null, withinMs = 1_000 } = {}) {
       const log: Program['log'] = []
       const base = { store, clock, log: { warn: (event: string, details: Record<string, unknown>) => void log.push({ event, details }) } }
       const sending = { fetch, inside, withinMs }
       const secrets = { readPlace: async (_area: string, name: string, { reference }: { reference: string }) => vault.get(reference) ?? Promise.reject(new SecretUnreadable('not_there', `There is nothing for "${name}".`)) }
       const desk = new WebhookDesk({ ...base, keys: w.keys, secrets, sending, plain: true })
-      const calls = new WebhookCalls({ ...base, areas: ['finance'], desk, sending, record: w.record, address: 'https://agents.acme.test/', outputOf })
-      return { log, desk, calls, news: new RunNews({ ...base, areas: ['finance'], onCalls: () => calls.wake() }) }
+      const calls = new WebhookCalls({ ...base, areas: ['finance'], desk, sending, record: w.record, address: 'https://agents.acme.test/', outputOf, taskCallOf })
+      return { log, desk, calls, news: new RunNews({ ...base, areas: ['finance'], calling: ['finance'], onCalls: () => calls.wake() }) }
     },
     ends: (scope, { result = 'done', output = null } = {}) =>
       tell(scope, { type: 'run.finished', v: 1, result, output, problem: result === 'done' ? null : { code: 'model.gone', message: 'The model said something about Ada Example.' }, costUsd: '0.10' }),

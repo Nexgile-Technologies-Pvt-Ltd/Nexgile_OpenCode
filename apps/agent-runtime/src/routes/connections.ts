@@ -2,13 +2,14 @@
  * The connections of an area to its business systems. The settings of the installation make them; for one with `secret: stored`, an
  * administrator of the area gives the value here. No answer, no event and no line of the log ever holds it. (docs/agents/secrets.md)
  */
-import type { Standing } from '@nexgile/agent-runtime/connectors/area'
+import type { RepairState, Standing } from '@nexgile/agent-runtime/connectors/area'
 import { connectionForms } from '@nexgile/agent-runtime/connectors'
 import { type ConnectionTest, type JsonObject, TEST_QUESTIONS, type TestAsked } from '@nexgile/agent-runtime/contracts'
-import { usesOfConnection } from '@nexgile/agent-runtime/identity'
+import { usersOfConnections, usesOfConnection } from '@nexgile/agent-runtime/identity'
 import type { ShownSecret } from '@nexgile/agent-runtime/secrets'
-import { listConnectionEvents, listConnections, listIdentities } from '@nexgile/agent-runtime/store'
+import { type ConnectionEventRow, listConnectionEvents, listConnections, listConnectionWaits, listIdentities } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
+import { isInsteadOfFile } from '../area-settings/connections.ts'
 import { CONNECTION_NAME } from '../connectors-part.ts'
 import { hasFeature } from '../features.ts'
 import { actorOf } from '../http/caller.ts'
@@ -16,6 +17,8 @@ import { HttpError } from '../http/errors.ts'
 import { GivenTime, Id, reason, Right, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
+import { seesAllRuns } from '../runs/may-see.ts'
+import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import type { ConnectionToSave } from '../saved-connections.ts'
 import { settingRefusal } from './area-settings.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
@@ -38,8 +41,11 @@ const Ready = z.object({
   /** Its id in the catalogue, and its name for people. */
   app: z.string(),
   system: z.string(),
-  /** How it signs in: with a key, as a program, with the account of the area to which an administrator agreed, or with the account of each person. */
-  way: z.enum(['key', 'program', 'area', 'person']),
+  /**
+   * How it signs in: with a key, as a program, with the account of the area to which an administrator agreed, with the account of each person, or with
+   * a service account that works in the name of the people on a list.
+   */
+  way: z.enum(['key', 'program', 'certificate', 'area', 'person', 'service_account']),
   /** Null: nobody agrees for the area here. `none`: nobody has yet. `over`: it has ended, and somebody has to connect it again. */
   account: z.object({ state: z.enum(['none', 'ready', 'over', 'taken_back']), agreedBy: ChangedBy.nullable(), connectedAt: Time.nullable() }).nullable(),
   /** What the system said the last time it was asked. Null: nobody has asked since the connection is as it is now. */
@@ -48,6 +54,8 @@ const Ready = z.object({
   lacks: z.object({ rights: z.array(Right), page: z.string() }).nullable(),
   /** What the settings of the area allow, by the ids of the catalogue. Null: everything that the system has. `only`: which values a field may have. */
   allows: z.object({ actions: z.array(z.string()).nullable(), starts: z.array(z.string()).nullable(), only: z.record(z.string(), z.record(z.string(), z.array(z.string()).readonly())) }),
+  /** The people and mailboxes in whose name a service account may work, and nobody else. Null: it is none. */
+  actsFor: z.array(z.string()).nullable(),
   /** How many people have connected an account of their own. Null: nobody does here. */
   people: z.number().nullable(),
   /** When an agent or a workflow worked with it the last time, to the minute. Null: nobody has yet. */
@@ -66,7 +74,10 @@ const agreedBy = (standing: readonly Standing[]): string[] => standing.flatMap((
 const Named = z.object({ id: z.string(), title: z.string() })
 /** What the record of the area says about a connection: `connection.<one of these>`. */
 const CONNECTION_CHANGES = ['account_connected', 'account_taken_back', 'secret_stored', 'secret_removed', 'secret_end_set', 'old_secret_ended'] as const
+/** What the changes of its settings say, as somebody reads them. `given_back`: from then on the settings file has it again. */
+const SETTING_CHANGES = ['added', 'changed', 'removed', 'taken_over', 'given_back'] as const
 const CHANGES = 50
+const WAITING = 20
 export const notThere = (): HttpError => new HttpError('not_found', 'The area has no such connection.')
 
 /** An agent of another platform has a page of its own (other-agents.ts). */
@@ -107,12 +118,58 @@ export const ConnectionForms = z.object({
       /** What says who signs in, whatever the way. */
       account: Fields,
       /** `way`: its name in `sign_in`. `isOne`: what stands behind the name is the value of the one field. `isUsual`: the settings need not name it. None at all: nothing signs in there. */
-      signIn: z.array(z.object({ way: z.string(), isOne: z.boolean(), isUsual: z.boolean(), fields: Fields })),
+      signIn: z.array(
+        z.object({
+          way: z.string(),
+          isOne: z.boolean(),
+          isUsual: z.boolean(),
+          /** The fields stand beside `sign_in` in the settings, and not in it. */
+          isBeside: z.boolean().optional(),
+          fields: Fields,
+        }),
+      ),
     }),
   ),
   /** Microsoft Entra is the way `oauth` with these settings: `{tenant}` stands for what a person writes, and `signed` is for a certificate in place of a secret. */
   entra: z.object({ token_url: z.string(), signed: z.object({ as: z.string(), algorithm: z.string(), certificate_as: z.string() }) }),
 })
+/** What a test found, line by line. */
+const Test = {
+  /** The system answers, and no question has the wrong answer. */
+  ok: z.boolean(),
+  /** Such as `Oracle 19.24`. Null when nobody got so far, or the system does not say it. */
+  version: z.string().nullable(),
+  steps: z.array(
+    z.object({
+      question: z.enum(TEST_QUESTIONS),
+      /** `not_tested`: a question before it has the wrong answer, it does not apply, or nobody can know. */
+      state: z.enum(['yes', 'no', 'not_tested']),
+      /** Why not, as the read of an agent would say it. Of what was not tested: only when somebody can do something about it. */
+      code: z.string().optional(),
+      message: z.string(),
+      /** After so many milliseconds the system answered. */
+      ms: z.number().optional(),
+      /** So many tables, tools, sites or functions there are to read. */
+      count: z.number().optional(),
+    }),
+  ),
+  warnings: z.array(z.string()),
+  /** Why it is not `ok`: what the first question with the wrong answer says. Without `steps`: why nothing was asked, such as settings that are not right. */
+  code: z.string().optional(),
+  message: z.string().optional(),
+  /** The system refused the new secret, and another one goes on beside it: whether agents can still work with that one, and until when. */
+  old: z.object({ works: z.boolean(), until: Time.nullable() }).optional(),
+}
+/** The last test that somebody made, or the Runtime itself after a run was refused (`by` null). */
+const LastTest = {
+  at: Time,
+  by: z.object({ id: Id, name: z.string().nullable() }).nullable(),
+  /** The last one that was good. */
+  goodAt: Time.nullable(),
+  /** The system does not take the connection any more, so runs that need it wait. */
+  refusedSince: Time.nullable(),
+}
+
 /** What the settings say about one connection, for its page. */
 export const ShownSettings = z.object({
   kind: z.string(),
@@ -139,6 +196,16 @@ export const ShownSettings = z.object({
   oldUntil: Time.nullable(),
   /** Whether the secret of before may go on beside a new one for a while: the system can take two. */
   mayGoOn: z.boolean(),
+  /** Of a ready connection: the secret with which its system signs events, under the name `events` among the parts. Null: it needs none of its own. */
+  eventSecret: z.object({ state: z.enum(['kept', 'missing', 'elsewhere']), endsAt: Time.nullable(), oldUntil: Time.nullable() }).nullable(),
+  /** The settings file names this connection. Of one that a page has: what stands there does not count. */
+  isInFile: z.boolean(),
+  /** Of the settings file: whether an administrator can take it over into the Console, and else why not. Null: it is there already, or the area is only set up in the file. */
+  takeOver: z.object({ problem: z.string().nullable() }).nullable(),
+  /** The last test. Null: nobody has made one since the connection is there. */
+  lastTest: z.object({ ...Test, ...LastTest }).nullable(),
+  /** So many runs wait until it works again. */
+  waiting: z.number(),
   timeZone: z.string(),
 })
 export const NameToSave = z.object({ area: z.string(), connection: z.string().regex(CONNECTION_NAME, 'is not the name of a connection: small letters, digits and "-", at most 63, beginning with a letter') })
@@ -164,14 +231,23 @@ export const WasSaved = z.object({
   secret: z.enum(['kept', 'missing', 'none']),
 })
 
+/** Of a database, whose account must be able to read and to do nothing else. */
+const notRight = ({ code, message }: ConnectionTest): HttpError =>
+  new HttpError('conflict', `Nothing was kept, because the test of this database went wrong. ${message ?? ''}`.trimEnd(), { reason: code === 'too_many_rights' ? 'too_many_rights' : 'test_failed', fields: [{ field: 'settings', message: message ?? 'does not work' }] })
+const onlyInFile = (): HttpError => new HttpError('conflict', 'In this area only the settings file of the installation names connections: the part "settings" is off.', { reason: 'only_in_file' })
+
 /** Saves a connection and its secret, for each kind that a page saves with its settings as a whole. */
 export async function saveConnection(runtime: Runtime, area: string, connection: ConnectionToSave): Promise<z.infer<typeof WasSaved>> {
-  if (!hasFeature(runtime.settings, area, 'settings')) throw new HttpError('conflict', 'In this area only the settings file of the installation names connections: the part "settings" is off.', { reason: 'only_in_file' })
+  if (!hasFeature(runtime.settings, area, 'settings')) throw onlyInFile()
   const answer = await runtime.savedConnections.save(area, connection)
   if (answer.kind === 'wrong_secret') throw wrongSecret(answer.field, answer.message)
+  if (answer.kind === 'not_right') throw notRight(answer.test)
   if (answer.kind === 'refused') throw asInTheRequest(settingRefusal(answer))
   const { name, kind, by } = connection
   const { number, proposal, secret } = answer.saved
+  // it was asked a moment ago, so its test stands there from the beginning
+  const { test } = answer
+  if (test) await runtime.repairs.tested({ areaId: area, connection: name }, by, () => Promise.resolve(test))
   runtime.log.info('connection_saved', { area, connection: name, kind, by, waits: proposal !== null, secret })
   return { state: proposal === null ? 'changed' : 'waits', number, proposal, secret }
 }
@@ -196,8 +272,28 @@ export const connectionRoutes = [
           secret: Secret.nullable(),
           /** Of a worker: the secrets that its functions get, by the names that they have for them. */
           functionSecrets: z.array(Secret.extend({ name: z.string() })),
+          /** Only for a ready connection whose system signs events with a secret that is only for them. */
+          eventSecret: Secret.optional(),
           /** Only for a connection of the kind `app`, and where the area has them switched on. */
           ready: Ready.optional(),
+          /** The last test. Null: nobody has made one. Only where the area has its connections on pages, as the next one. */
+          lastTest: z.object({
+            ok: z.boolean(),
+            code: z.string().optional(),
+            /** The first question with the wrong answer. Without one, nothing could be asked. */
+            question: z.enum(TEST_QUESTIONS).optional(),
+            ...LastTest,
+          }).nullable().optional(),
+          /** So many runs wait until it works again. */
+          waiting: z.number().optional(),
+          /** Whether the settings file names it, or somebody has saved it on a page. */
+          from: z.enum(['file', 'page']).optional(),
+          /** Tests of packages and drafts may reach it. */
+          test: z.boolean().optional(),
+          /** Of a database, what people call it: `Oracle`. */
+          system: z.string().nullable().optional(),
+          /** The titles of the packages that new runs take and that work with it. */
+          usedBy: z.array(z.string()).optional(),
         }),
       ),
       /** Values that the Runtime keeps and no connection needs any more. They can be deleted. */
@@ -205,13 +301,24 @@ export const connectionRoutes = [
     }),
     async handle({ runtime, area }) {
       const { connections, unused } = await runtime.keptSecrets.list(area)
-      const standing = hasFeature(runtime.settings, area, 'connections') ? await runtime.readyConnections.list(area) : []
-      const given = connections.flatMap(({ secret, functionSecrets }) => [secret, ...functionSecrets].flatMap((one) => one?.kept ?? []))
-      const names = await namesIn(runtime, area, [...[...unused, ...given].map(({ changedBy }) => changedBy), ...agreedBy(standing)])
+      const isOn = hasFeature(runtime.settings, area, 'connections')
+      const [standing, states, packages, identities] = isOn
+        ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list')])
+        : [[], new Map<string, RepairState>(), [], []]
+      const [users, all] = [usersOfConnections(packages, identities), runtime.savedConnections.overview(area)]
+      const given = connections.flatMap(({ secret, functionSecrets, eventSecret }) => [secret, eventSecret, ...functionSecrets].flatMap((one) => one?.kept ?? []))
+      const names = await namesIn(runtime, area, [...[...unused, ...given].map(({ changedBy }) => changedBy), ...agreedBy(standing), ...testedBy([...states.values()])])
+      const stateOf = (name: string) => {
+        const { last = null, waiting = 0 } = states.get(name) ?? {}
+        if (!last) return { lastTest: null, waiting }
+        const { ok, code, steps } = last.test
+        const question = steps.find(({ state }) => state === 'no')?.question
+        return { lastTest: { ok, ...(code !== undefined && { code }), ...(question && { question }), ...lastOf(last, names) }, waiting }
+      }
       const ready = new Map(standing.map((one) => [one.connection, readyOf(one, names)]))
       const kept = <T extends { changedBy: string }>(one: T) => ({ ...one, changedBy: { id: one.changedBy, name: names.get(one.changedBy) ?? null } })
       const secretOf = <T extends ShownSecret>(one: T) => ({ ...one, kept: one.kept && kept(one.kept) })
-      return { connections: connections.map((one) => ({ ...one, secret: one.secret && secretOf(one.secret), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name) })), unused: unused.map(kept) }
+      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: users.get(one.name) ?? [] }) })), unused: unused.map(kept) }
     },
   }),
   route({
@@ -234,9 +341,9 @@ export const connectionRoutes = [
     params,
     answer: ShownSettings,
     async handle({ runtime, area, params: { connection } }) {
-      const found = await runtime.savedConnections.get(area, connection)
-      if (!found) throw notThere()
-      return { ...found, timeZone: runtime.settings.areas.find(({ id }) => id === area)!.timeZone }
+      const shown = await shownSettings(runtime, area, connection)
+      if (!shown) throw notThere()
+      return shown
     },
   }),
   route({
@@ -253,6 +360,32 @@ export const connectionRoutes = [
     handle: ({ runtime, area, caller, params: { connection }, body: { settings, ...body } }) => saveConnection(runtime, area, { ...body, settings: settings as JsonObject, name: connection, by: personOf(caller).id }),
   }),
   route({
+    id: 'connections.take_over',
+    method: 'POST',
+    path: '/api/v1/areas/:area/connections/:connection/take-over',
+    who: { kind: 'roles', roles: ['administrator'], people: true },
+    feature: ['connections', 'a2a'],
+    summary: 'Takes a connection of the settings file over into the Console, as it is, with a copy of its secret that nobody sees. From then on pages change it, and what the file says of it does not count. The way back is `settings.back` of `connections.<name>` with 0.',
+    params,
+    body: z.strictObject({
+      /** The number of its newest change, as `connections.get` says. Null: there is none. */
+      replaces: z.int().min(1).max(2_147_483_647).nullable(),
+      reason: reason('says nothing: write why, for the record'),
+    }),
+    errors: ['conflict'],
+    answer: WasSaved,
+    async handle({ runtime, area, caller, params: { connection }, body }) {
+      const { id: by } = personOf(caller)
+      if (!hasFeature(runtime.settings, area, 'settings')) throw onlyInFile()
+      const answer = await runtime.savedConnections.takeOver(area, connection, { ...body, by })
+      if (!answer) throw notThere()
+      if (answer.kind === 'refused') throw asInTheRequest(settingRefusal(answer))
+      const { number, proposal, secret } = answer.saved
+      runtime.log.info('connection_taken_over', { area, connection, by, waits: proposal !== null, secret })
+      return { state: proposal === null ? 'changed' as const : 'waits' as const, number, proposal, secret }
+    },
+  }),
+  route({
     id: 'connections.test',
     method: 'POST',
     path: '/api/v1/areas/:area/connections/:connection/test',
@@ -261,30 +394,7 @@ export const connectionRoutes = [
     summary: 'Tests a connection, question by question: does the system answer, is its certificate right, does it take the account, can the account read, and can it only read. The secret that the connection has now is tried alone; when it is refused, so is the one that goes on beside it. It changes nothing: of a database it asks for a new table, which the database has to refuse. Where each person has an account of their own, the one of whoever asks is tried.',
     params,
     answer: z.object({
-      /** The system answers, and no question has the wrong answer. */
-      ok: z.boolean(),
-      /** Such as `Oracle 19.24`. Null when nobody got so far, or the system does not say it. */
-      version: z.string().nullable(),
-      steps: z.array(
-        z.object({
-          question: z.enum(TEST_QUESTIONS),
-          /** `not_tested`: a question before it has the wrong answer, it does not apply, or nobody can know. */
-          state: z.enum(['yes', 'no', 'not_tested']),
-          /** Why not, as the read of an agent would say it. Of what was not tested: only when somebody can do something about it. */
-          code: z.string().optional(),
-          message: z.string(),
-          /** After so many milliseconds the system answered. */
-          ms: z.number().optional(),
-          /** So many tables, tools, sites or functions there are to read. */
-          count: z.number().optional(),
-        }),
-      ),
-      warnings: z.array(z.string()),
-      /** Why it is not `ok`: what the first question with the wrong answer says. Without `steps`: why nothing was asked, such as settings that are not right. */
-      code: z.string().optional(),
-      message: z.string().optional(),
-      /** The system refused the new secret, and another one goes on beside it: whether agents can still work with that one, and until when. */
-      old: z.object({ works: z.boolean(), until: Time.nullable() }).optional(),
+      ...Test,
       /** Of a system of the catalogue: how it stands now. */
       ready: Ready.optional(),
     }),
@@ -293,11 +403,38 @@ export const connectionRoutes = [
       if (!row) throw notThere()
       // where each person has an account of their own, the one of whoever tests it is tried
       const asked = { areaId: area, connection, forPerson: caller.kind === 'person' ? caller.id : null, signal: AbortSignal.timeout(TEST_MS) }
-      const tested = row.kind === 'app' ? await testReady(runtime, asked) : { test: await runtime.connectors.test(asked) }
-      if (!tested.test) throw notThere()
-      const { test, ...more } = tested
+      let more: Omit<Awaited<ReturnType<typeof testReady>>, 'test'> = {}
+      const test = await runtime.repairs.tested(asked, actorOf(caller).id, async () => {
+        if (row.kind !== 'app') return runtime.connectors.test(asked)
+        const { test: found, ...rest } = await testReady(runtime, asked)
+        more = rest
+        return found
+      })
+      if (!test) throw notThere()
       runtime.log.info('connection_tested', { area, connection, by: actorOf(caller).id, ok: test.ok, ...(test.code !== undefined && { code: test.code }) })
       return { ...test, ...more }
+    },
+  }),
+  route({
+    id: 'connections.try',
+    method: 'POST',
+    path: '/api/v1/areas/:area/connections/:connection/try',
+    who: { kind: 'roles', roles: ['administrator'], people: true },
+    feature: 'connections',
+    summary: 'Tests a database with settings and a secret that are not saved yet, question by question. The last question asks for a new table, which the database has to refuse. Nothing of it is kept. Without a secret, the one that is kept is tried, when it was given for the same place and the same account.',
+    params: NameToSave,
+    body: ToSave.pick({ settings: true, secret: true, test: true, replaces: true }).extend({ kind: z.enum(['sql']) }),
+    errors: ['conflict', 'too_large'],
+    answer: z.object(Test),
+    async handle({ runtime, area, caller, params: { connection }, body: { settings, secret, test, replaces } }) {
+      if (!hasFeature(runtime.settings, area, 'settings')) throw onlyInFile()
+      const by = personOf(caller).id
+      const answer = await runtime.savedConnections.tryOut(area, { name: connection, settings: settings as JsonObject, secret, test, replaces, by })
+      if (answer.kind === 'wrong_secret') throw wrongSecret(answer.field, answer.message)
+      if (answer.kind === 'refused') throw asInTheRequest(settingRefusal(answer))
+      const { ok, code } = answer.test
+      runtime.log.info('connection_tried', { area, connection, by, ok, ...(code !== undefined && { code }) })
+      return answer.test
     },
   }),
   route({
@@ -306,7 +443,7 @@ export const connectionRoutes = [
     path: '/api/v1/areas/:area/connections/:connection/uses',
     who: { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
     feature: ['connections', 'a2a'],
-    summary: 'What works with a connection: the agents and workflows of every package in use, the reads and actions with which they do it, whether a person is asked before, and what begins when something happens there.',
+    summary: 'What works with a connection: the agents and workflows of every package in use, the reads and actions with which they do it, whether a person is asked before, what begins when something happens there, and the runs that wait until it works again.',
     params,
     answer: z.object({
       packages: z.array(
@@ -322,13 +459,23 @@ export const connectionRoutes = [
           starts: z.array(Named.extend({ workflow: z.string(), start: z.string(), version: z.string() })),
         }),
       ),
+      /** Those that wait longest, for whoever sees all runs. `connections.list` says how many there are. */
+      runs: z.array(z.object({ id: Id, workflow: z.string(), workflowTitle: z.string().nullable(), since: Time })),
     }),
-    async handle({ runtime, area, params: { connection } }) {
+    async handle({ runtime, area, caller, params: { connection } }) {
       const { settings, store, releases } = runtime
-      const identities = await store.inArea(area, async (tx) => ((await listConnections(tx)).some(({ name }) => name === connection) ? listIdentities(tx) : null), 'connections.uses')
-      if (!identities) throw notThere()
+      const mayRead = seesAllRuns(caller, area)
+      const found = await store.inArea(area, async (tx) => {
+        if (!(await listConnections(tx)).some(({ name }) => name === connection)) return null
+        return { identities: await listIdentities(tx), waiting: mayRead ? await listConnectionWaits(tx, connection, WAITING) : [] }
+      }, 'connections.uses')
+      if (!found) throw notThere()
       const open = settings.areas.some(({ id, forTests }) => id === area && forTests)
-      return { packages: usesOfConnection(await releases.inUseWithState(area), identities, { connection, open }) }
+      const titleOf = titlesIn(await packagesForTitles(runtime, area))
+      return {
+        packages: usesOfConnection(await releases.inUseWithState(area), found.identities, { connection, open }),
+        runs: found.waiting.map(({ id, package: name, workflow, since }) => ({ id, workflow, workflowTitle: titleOf.workflow(name, workflow), since })),
+      }
     },
   }),
   route({
@@ -337,11 +484,11 @@ export const connectionRoutes = [
     path: '/api/v1/areas/:area/connections/:connection/changes',
     who: { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
     feature: ['connections', 'a2a'],
-    summary: 'Who connected or took back the account of a connection, and who gave it another secret or took it away, the newest first. It is what the record of the area says.',
+    summary: 'Who added, changed or removed a connection, connected or took back its account, and gave it another secret or took it away, the newest first. It is what the record of the area says.',
     params,
     query: z.object({ before: z.coerce.number().int().min(1).optional() }),
     answer: z.object({
-      changes: z.array(z.object({ number: z.number(), what: z.enum(CONNECTION_CHANGES), by: ChangedBy.nullable(), at: Time })),
+      changes: z.array(z.object({ number: z.number(), what: z.enum([...CONNECTION_CHANGES, ...SETTING_CHANGES]), by: ChangedBy.nullable(), at: Time })),
       /** There are older ones: ask with `before` and the number of the last one here. */
       more: z.boolean(),
     }),
@@ -349,8 +496,8 @@ export const connectionRoutes = [
       const rows = await runtime.store.inArea(area, async (tx) => ((await listConnections(tx)).some(({ name }) => name === connection) ? listConnectionEvents(tx, connection, { before, limit: CHANGES + 1 }) : null), 'connections.changes')
       if (!rows) throw notThere()
       const names = await namesIn(runtime, area, rows.flatMap(({ actor }) => (actor.kind === 'person' ? [actor.id] : [])))
-      const shown = rows.slice(0, CHANGES).flatMap(({ number, type, actor, at }) => {
-        const what = CONNECTION_CHANGES.find((one) => type === `connection.${one}`)
+      const shown = rows.slice(0, CHANGES).flatMap(({ number, type, actor, at, settings }) => {
+        const what = settings ? changeOf(settings) : CONNECTION_CHANGES.find((one) => type === `connection.${one}`)
         return what ? [{ number, what, at, by: actor.kind === 'person' ? { id: actor.id, name: names.get(actor.id) ?? null } : null }] : []
       })
       return { changes: shown, more: rows.length > CHANGES }
@@ -363,7 +510,7 @@ export const connectionRoutes = [
     who: { kind: 'roles', roles: ['administrator'], people: true },
     summary: 'Gives the Runtime the secret of a connection with `secret: stored`, or another one in its place. The next call signs in with it. Nobody can read it back.',
     params,
-    /** The whole secret, or its parts by their names. Of a worker, a part that is not here stays as it is. */
+    /** The whole secret, or its parts by their names. Of a worker, a part that is not here stays as it is, and so does `events` of a ready connection: the secret with which its system signs events. */
     body: z.strictObject({
       value: z.string().optional(),
       parts: GivenParts.optional(),
@@ -385,6 +532,8 @@ export const connectionRoutes = [
       if (!given) throw notThere()
       if ('part' in given) throw wrongSecret(`parts.${given.part}`, given.message)
       const { value } = given
+      const test = typeof value === 'string' ? await runtime.savedConnections.testOf(area, connection, value) : null
+      if (test?.ok === false) throw notRight(test)
       const result = await runtime.keptSecrets.put(area, connection, value, actor, times)
       if (result.kind === 'refused') {
         const field = result.time ?? (result.part === undefined ? 'value' : `parts.${result.part}`)
@@ -394,6 +543,7 @@ export const connectionRoutes = [
         if (result.code === 'not_stored') throw new HttpError('conflict', result.message, { reason: result.code })
         throw new HttpError('bad_request', `The value ${result.message}.`, { fields: [{ field, message: result.message }] })
       }
+      if (test) await runtime.repairs.tested({ areaId: area, connection }, actor.id, () => Promise.resolve(test))
       runtime.log.info('secret_stored', { area, connection, by: actor.id })
       return { wasCut: result.wasCut }
     },
@@ -406,7 +556,7 @@ export const connectionRoutes = [
     feature: 'connections',
     summary: 'Says when the secret of a connection ends, or that nobody knows it. The operators hear of it 14 days before. A certificate says its last day itself, and no later one counts.',
     params,
-    /** `part`: of a worker, the name of the secret. */
+    /** `part`: of a worker, the name of the secret. Of a ready connection `events`, for the one with which its system signs events. */
     body: z.strictObject({ endsAt: GivenTime.nullable(), part: z.string().max(100).optional() }),
     answer: null,
     async handle({ runtime, area, caller, params: { connection }, body: { endsAt, part = null } }) {
@@ -424,10 +574,12 @@ export const connectionRoutes = [
     feature: 'connections',
     summary: 'The secret of before does not go on beside the new one any more. The Runtime forgets it, and the next call uses the new one alone.',
     params,
+    /** Of a ready connection `events`, for the secret with which its system signs events. */
+    query: z.object({ part: z.string().max(100).optional() }),
     answer: null,
-    async handle({ runtime, area, caller, params: { connection } }) {
+    async handle({ runtime, area, caller, params: { connection }, query: { part = null } }) {
       const actor = personOf(caller)
-      if (!(await runtime.keptSecrets.endOld(area, connection, actor))) throw new HttpError('not_found', 'No secret of before goes on for this connection.')
+      if (!(await runtime.keptSecrets.endOld(area, connection, actor, part))) throw new HttpError('not_found', 'No secret of before goes on for this connection.')
       runtime.log.info('old_secret_ended', { area, connection, by: actor.id })
     },
   }),
@@ -438,7 +590,7 @@ export const connectionRoutes = [
     who: { kind: 'roles', roles: ['administrator'], people: true },
     summary: 'The Runtime forgets the secret that an administrator gave it. Calls that need it do not leave until there is another one.',
     params,
-    /** Of a worker: only the secret with this name. Without it, all of them. */
+    /** Of a worker: only the secret with this name. Of a ready connection `events`. Without it, all of them. */
     query: z.object({ part: z.string().max(100).optional() }),
     answer: null,
     async handle({ runtime, area, caller, params: { connection }, query: { part = null } }) {
@@ -449,6 +601,12 @@ export const connectionRoutes = [
   }),
 ]
 
+function changeOf({ before, after }: NonNullable<ConnectionEventRow['settings']>): (typeof SETTING_CHANGES)[number] {
+  if (after === null) return isInsteadOfFile(before) ? 'given_back' : 'removed'
+  if (isInsteadOfFile(after) && !isInsteadOfFile(before)) return 'taken_over'
+  return before === null ? 'added' : 'changed'
+}
+
 const wrongTime = (field: string, message: string): HttpError => new HttpError('bad_request', `"${field}" ${message}.`, { fields: [{ field, message }] })
 /** `message`: what is wrong with a part, or a whole sentence about all of it. None of them holds what was given. */
 const wrongSecret = (field: string, message: string): HttpError => new HttpError('bad_request', /^[A-Z]/.test(message) ? message : `The field "${field}" ${message}.`, { reason: 'wrong_secret', fields: [{ field, message }] })
@@ -457,7 +615,7 @@ const wrongSecret = (field: string, message: string): HttpError => new HttpError
 const asInTheRequest = ({ code, message, more }: HttpError): HttpError =>
   new HttpError(code, message, { ...more, ...(more.fields && { fields: more.fields.map((one) => ({ ...one, field: one.field.replace(/^value\./, '') })) }) })
 
-async function testReady(runtime: Runtime, asked: TestAsked) {
+async function testReady(runtime: Runtime, asked: TestAsked): Promise<{ test: ConnectionTest | null; ready?: z.input<typeof Ready> }> {
   const { areaId: area, connection, signal } = asked
   let test: ConnectionTest | null = null
   // what the system says about the account is kept, so it is asked once
@@ -477,3 +635,16 @@ async function testReady(runtime: Runtime, asked: TestAsked) {
 }
 /** Somebody waits in front of the page. */
 const TEST_MS = 40_000
+
+/** What the settings, the last test and the runs that wait say about one connection. Null: there is none. */
+export async function shownSettings(runtime: Runtime, area: string, connection: string) {
+  const found = await runtime.savedConnections.get(area, connection)
+  if (!found) return null
+  const { last = null, waiting = 0 } = (await runtime.repairs.list(area)).get(connection) ?? {}
+  const names = last ? await namesIn(runtime, area, testedBy([{ last }])) : new Map<string, string>()
+  const takeOver = hasFeature(runtime.settings, area, 'settings') ? found.takeOver : null
+  return { ...found, takeOver, lastTest: last && { ...last.test, ...lastOf(last, names) }, waiting, timeZone: runtime.settings.areas.find(({ id }) => id === area)!.timeZone }
+}
+
+const testedBy = (states: ReadonlyArray<Pick<RepairState, 'last'>>): string[] => states.flatMap(({ last }) => last?.by ?? [])
+const lastOf = ({ at, by, goodAt, refusedSince }: NonNullable<RepairState['last']>, names: ReadonlyMap<string, string>) => ({ at, by: by === null ? null : { id: by, name: names.get(by) ?? null }, goodAt, refusedSince })

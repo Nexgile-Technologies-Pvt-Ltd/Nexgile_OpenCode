@@ -2,6 +2,7 @@
  * One approval. What matters stands first: what will happen, whether it can be undone, and how much. Then what it rests on, and at the end the
  * decision, which says all three once more, so that nobody hears a button before them.
  */
+import { moneyIn } from '@nexgile/agent-spec/values'
 import { useEffect } from 'react'
 import { useAnswer, useNow, useTexts } from '../../state/console.tsx'
 import { areaPath } from '../../state/address.ts'
@@ -12,9 +13,8 @@ import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
-import { moneyIn } from '../money.ts'
 import { oftenFor } from '../often.ts'
-import { limitWords, roleName, toolName, type Approval } from '../words.ts'
+import { limitWords, roleName, titleOfFiles, toolName, type Approval } from '../words.ts'
 import { AskedOutside } from './AskedOutside.tsx'
 import { Before as DidBefore } from './Before.tsx'
 import { Changes } from './Changes.tsx'
@@ -132,9 +132,9 @@ function Basis({ place, view, times }: { place: InboxPlace; view: Approval; time
         </OutsideBox>
       </Section>
       {view.files.length > 0 && (
-        <Section title={t('inbox.files')}>
+        <Section title={titleOfFiles(texts, view.files)}>
           <p className="mb-2 text-label text-secondary">{t('inbox.files.note')}</p>
-          <FilesBehind area={place.area.id} files={view.files} {...(place.area.features?.includes('files') && { action: view })} />
+          <FilesBehind area={place.area.id} files={view.files} agents={view.names.agents} {...(place.area.features?.includes('files') && { action: view })} />
         </Section>
       )}
       <Section title={t('inbox.data')}>

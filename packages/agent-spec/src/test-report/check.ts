@@ -38,8 +38,8 @@ export interface Reason {
 
 /** A model where a release runs: its exact name, and its values where the area has such. */
 export type ModelHere = string | { name: string; values?: ReportValues }
-const nameOf = (model: ModelHere | undefined): string | undefined => (typeof model === 'object' ? model.name : model)
-const valuesOf = (model: ModelHere | undefined): ReportValues | undefined => (typeof model === 'object' ? model.values : undefined)
+export const nameOf = (model: ModelHere | undefined): string | undefined => (typeof model === 'object' ? model.name : model)
+export const valuesOf = (model: ModelHere | undefined): ReportValues | undefined => (typeof model === 'object' ? model.values : undefined)
 
 export interface ReportQuestion {
   report: Uint8Array
@@ -116,7 +116,7 @@ export async function checkReport({ report: bytes, package: pkg, digest, models,
  * What is different between the values of a role here and those of its tests, for people. `here` undefined: the area has no such values, and nothing
  * is compared. A report from before they were written down says nothing about thinking, and that the vendor's own temperature and top-p were taken.
  */
-function otherValues(pkg: Pick<AgentPackage, 'agents'>, role: string, here: ReportValues | undefined, there: ReportValues | undefined): string[] {
+export function otherValues(pkg: Pick<AgentPackage, 'agents'>, role: string, here: ReportValues | undefined, there: ReportValues | undefined): string[] {
   if (!here) return []
   const say = (value: number | undefined) => (value === undefined ? 'the one of its vendor' : String(value))
   const found = there && here.thinking !== there.thinking ? [`its thinking at "${here.thinking}" here, and the tests ran with "${there.thinking}"`] : []
@@ -160,12 +160,15 @@ export function endedOf(report: TestReportFile, now: Date): Reason[] {
 /** The report with the decisions that follow from its runs. */
 export function withDecisions(report: TestReportFile): TestReportFile {
   const parts = report.parts.map((part): ReportPart => ({ ...part, decision: decide(part, report.rules, part.reserve_for === null ? report.exceptions : [], report.seeds.comparison, part.reserve_for === null ? report.one_agent : undefined) }))
-  return { ...report, parts, result: mainPart({ parts }).decision.result }
+  // an exception holds for the models of the release, and not for a cheaper one in the place of theirs
+  const levels = report.levels?.map((part) => ({ ...part, decision: decide({ cases: part.cases, before: null }, report.rules, [], report.seeds.comparison) }))
+  return { ...report, parts, ...(levels && { levels }), result: mainPart({ parts }).decision.result }
 }
 
 /** The words of a sentence may change with the program. What follows from it may not. */
 const sameDecisions = (a: TestReportFile, b: TestReportFile): boolean =>
-  a.result === b.result && JSON.stringify(a.parts.map(({ decision }) => essence(decision))) === JSON.stringify(b.parts.map(({ decision }) => essence(decision)))
+  a.result === b.result && JSON.stringify(decisionsOf(a)) === JSON.stringify(decisionsOf(b))
+const decisionsOf = ({ parts, levels = [] }: TestReportFile) => [parts, levels].map((some) => some.map(({ decision }) => essence(decision)))
 const essence = ({ result, rules }: ReportPart['decision']) => [result, ...rules.map(({ rule, outcome, cases }) => [rule, outcome, [...cases].sort()])]
 
 /**

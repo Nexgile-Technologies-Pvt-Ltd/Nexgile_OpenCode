@@ -1,0 +1,7 @@
+# Files that a program writes: a letter from a template of Word, a table from one of Excel, slides from one of PowerPoint, and two without a template.
+format: nexgile.agents/v1
+name: supplier-claims
+version: "1.0.0"
+title: Claim a short delivery
+description: A delivery is compared with its order. A letter and a table say what is missing, a person reads them, and nothing leaves the company before the finance lead has said yes.
+owner: role:purchasing-lead

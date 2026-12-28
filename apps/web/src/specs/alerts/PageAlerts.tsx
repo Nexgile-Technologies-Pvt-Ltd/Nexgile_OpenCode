@@ -32,6 +32,7 @@ import { FEATURE_DESIGN_ENTRY } from '../feature-designs/HowItWorksInside'
 import { projectKeyOfPage } from '../features/ChangesPanel'
 import { alertOf, docChangesHref, documentAddress, sourcesToCheckPath, specPath, testsPath } from '../paths'
 import { specsProblem } from '../specs-errors'
+import { UPDATE_ENTRY } from '../summaries/model'
 import { draftFlagsOn } from '../tests/draft-with-agent'
 import { draftTestCases } from '../tests/draft-for-document'
 import { PutAside } from './PutAside'
@@ -90,12 +91,13 @@ function useAnswers(client: AlertsClient, { orgId, documentId }: SpecDocumentCon
 // ── the cards ───────────────────────────────────────────────────────────────
 
 /** Where these are done, somebody with a part of the project has nothing (SGN-7): they tell the person who looks after the page. */
-const OF_THE_WHOLE_PROJECT: ReadonlySet<PageAlertKind> = new Set(['untested', 'source_changed'])
+const OF_THE_WHOLE_PROJECT: ReadonlySet<PageAlertKind> = new Set(['untested', 'source_changed', 'summary_behind'])
 
 function useCards(ctx: SpecDocumentContext, alerts: OpenAlerts, { problem, say, tell }: Answers): void {
   const { t } = useTranslation()
   const { state, reload } = alerts
   const does = useWhatItDoes(ctx)
+  const hasWalk = useHasWalk(ctx)
   const asked = useAskedAlert()
   const [isGoneClosed, setGoneClosed] = useState<string | null>(null)
   const list = useContext(DocumentAlertsContext)
@@ -119,6 +121,8 @@ function useCards(ctx: SpecDocumentContext, alerts: OpenAlerts, { problem, say, 
       ...at,
       text,
       main,
+      // the list of the comments ends with the same: "Go through all 7, one question at a time"
+      ...(alert.kind === 'flags' && mayAct && hasWalk ? { offeredOn: 'comments' as const } : {}),
       quiet: {
         label: notNow,
         says: t('specs.comments.kinds.of', { action: notNow, name: title }),
@@ -158,6 +162,8 @@ function useAskedAlert(): PageAlertKind | null {
   return asked
 }
 
+const useHasWalk = (ctx: SpecDocumentContext): boolean => useFlag('specs.suggestion_answers', ctx.orgId) && mayWalk(ctx)
+
 /** What the button of each kind does. Null: the page has nothing yet that does it. */
 function useWhatItDoes(ctx: SpecDocumentContext): (alert: PageAlert) => PieceAction | null {
   const { t } = useTranslation()
@@ -169,7 +175,7 @@ function useWhatItDoes(ctx: SpecDocumentContext): (alert: PageAlert) => PieceAct
   const comments = useDocumentComments(ctx)
   const walk = walkStoreFor(platform, comments)
   const isWalking = useSyncExternalStore(walk.subscribe, () => walk.snapshot().isOpen, () => false)
-  const hasWalk = useFlag('specs.suggestion_answers', ctx.orgId) && mayWalk(ctx)
+  const hasWalk = useHasWalk(ctx)
   const [slug, key] = [org?.slug ?? null, projectKeyOfPage()]
   const place = slug !== null && key !== null ? { slug, key: decodeURIComponent(key) } : null
 
@@ -207,6 +213,8 @@ function useWhatItDoes(ctx: SpecDocumentContext): (alert: PageAlert) => PieceAct
         const text = new URL(documentAddress(window.location, source.kind)).pathname
         return leadsTo(source.versionId === null ? text : docChangesHref(text, source.versionId))
       }
+      case 'summary_behind':
+        return entries.has(UPDATE_ENTRY) ? { label: t('specs.summary.update'), onPress: pressEntry(UPDATE_ENTRY), data: { 'data-alert-update-summary': '' } } : null
       case 'ready': {
         const entry = `approval-${alert.phase}-requestReview`
         return entries.has(entry) ? { label: t('specs.alerts.askApproval'), onPress: pressEntry(entry), data: { 'data-alert-ask-approval': '' } } : null

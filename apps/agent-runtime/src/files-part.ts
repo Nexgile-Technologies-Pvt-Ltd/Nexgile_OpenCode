@@ -1,14 +1,15 @@
 /** The files with which runs begin (FIL-1): the service that takes them in, the one that reads the pictures among them (FIL-2), and the part that deletes those that no run has begun with. */
 import { pause } from '@nexgile/agent-runtime/clock'
-import { createDocumentReader, RemoteOffice } from '@nexgile/agent-runtime/documents'
+import { createDocumentReader, createPrinter, type DocumentReader, PrintedFiles, type Printer, RemoteOffice } from '@nexgile/agent-runtime/documents'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
-import { type ContentPolicy, holdsBackFromSystems, keepsFromModels } from '@nexgile/agent-runtime/content-checks'
-import type { Clock, ContentPlace } from '@nexgile/agent-runtime/contracts'
+import { type ContentChecksOptions, holdsBackFromSystems, keepsFromModels } from '@nexgile/agent-runtime/content-checks'
+import type { Clock, ContentOf, ContentPlace, RunScope } from '@nexgile/agent-runtime/contracts'
 import { BroughtFiles, type FetchFile, type FileRules, Files, ScannerAway, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
 import type { ShownToModels } from '@nexgile/agent-runtime/people'
 import { createPageShower, type PageShower, PapersOfFiles, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type FileGiver, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import type { Look } from '@nexgile/agent-runtime/written-files'
 import { hasFeature } from './features.ts'
 import { rulesOf, USUAL_FILES } from './files-settings.ts'
 import { errorWords, type Log } from './log.ts'
@@ -22,6 +23,8 @@ const EVERY_MS = 3_600_000
 /** The service of all areas, and which of them take files. */
 export type FileDesk = Files & {
   isOn(areaId: string): boolean
+  /** The letter head and the slides of an area. */
+  lookOf(areaId: string): Look
   /** Who looks for viruses in the files of an area. Null: nobody does. */
   lookedBy(areaId: string): string | null
   broughtBy(areaId: string, by: FileGiver): BroughtFiles
@@ -33,33 +36,44 @@ export type FileDesk = Files & {
   office: RemoteOffice | null
   /** The photos, scans and PDFs in a file, also in an archive and on an email. */
   papers: PapersOfFiles
-  shownToModels(areaId: string): ShownToModels
-  /** The rules of the area or of the company look at what goes to a system. */
-  looksBeforeSystems(areaId: string): boolean
+  documents: Pick<DocumentReader, 'begin' | 'lines'>
+  /** Makes PDFs of files of Office programs: for whoever writes one, and for the pages of one that somebody looks at. */
+  printer: Printer
+  printed: PrintedFiles
+  shownToModels(of: ContentOf): Promise<ShownToModels>
+  /** The rules of the area, of the package or of the company look at what goes to a system. */
+  looksBeforeSystems(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<boolean>
 }
 
 /** `fetchFile`: that of the connectors. `fetch`: that of the network. */
-export function createFiles({ settings, store, record, clock, log, policyOf, companyLooks, fetchFile, fetch }: { settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf(areaId: string): ContentPolicy; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response> }): { part: Part; files: FileDesk } {
+export function createFiles({ settings, store, record, clock, log, policyOf, companyLooks, fetchFile, fetch }: { settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf: ContentChecksOptions['policyOf']; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response> }): { part: Part; files: FileDesk } {
   const rules = new Map<string, FileRules>(settings.areas.map(({ id, files }) => [id, rulesOf(files)]))
   const from = new Map(settings.areas.map(({ id, files }) => [id, files.from]))
   const picturesIn = (areaId: string) => (settings.areas.find(({ id }) => id === areaId)?.files ?? USUAL_FILES).pictures
   const rulesIn = (areaId: string): FileRules => rules.get(areaId) ?? USUAL_FILE_RULES
   const office = settings.office && new RemoteOffice({ ...settings.office, fetch })
+  const documents = createDocumentReader({ office })
+  const printer = createPrinter(office)
   const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
+    lookOf: (areaId: string): Look => settings.areas.find(({ id }) => id === areaId)?.files.look ?? {},
     lookedBy: (areaId: string) => rulesIn(areaId).scanner?.name ?? null,
     broughtBy: (areaId: string, by: FileGiver) => new BroughtFiles(files, fetchForEvent, areaId, by),
     pages: new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf: (areaId) => picturesIn(areaId).languages }),
     corrections: new WordCorrections({ store, record, clock, keys: settings.encryptionKeys }),
     shower: createPageShower(),
     office,
-    papers: new PapersOfFiles(createDocumentReader({ office })),
-    looksBeforeSystems: (areaId: string) => holdsBackFromSystems(policyOf(areaId)) || companyLooks(areaId, 'to_system'),
-    shownToModels: (areaId: string): ShownToModels => {
+    looksBeforeSystems: async ({ areaId, caseId, runId }: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>) => companyLooks(areaId, 'to_system') || holdsBackFromSystems(await policyOf(areaId, { areaId, caseId, about: { run: runId } })),
+    papers: new PapersOfFiles(documents),
+    documents,
+    printer,
+    printed: new PrintedFiles({ printer, hasOffice: office !== null, clock }),
+    shownToModels: async (of: ContentOf): Promise<ShownToModels> => {
+      const { areaId } = of
       const { toModels } = picturesIn(areaId)
       // what the company hides in what comes from outside is not black in a picture, unless its server is asked about the words for the model too
       const isCovered = companyLooks(areaId, 'to_model') || !companyLooks(areaId, 'from_outside')
-      return { read: toModels !== 'off' && isCovered, unread: isCovered && (toModels === 'all' || (toModels === 'checked' && !keepsFromModels(policyOf(areaId)) && !companyLooks(areaId, 'to_model'))) }
+      return { read: toModels !== 'off' && isCovered, unread: isCovered && (toModels === 'all' || (toModels === 'checked' && !companyLooks(areaId, 'to_model') && !keepsFromModels(await policyOf(areaId, of)))) }
     },
   })
   const stopped = new AbortController()

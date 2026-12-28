@@ -2,7 +2,7 @@
  * From bytes to text and back, so that a file that only changes in one place keeps everything else: its byte order mark, its line ends,
  * and whether it ends with an empty line.
  */
-import { PACKAGE_LIMITS } from '../schema/index.ts'
+import { PACKAGE_LIMITS, type PartName } from '../schema/index.ts'
 
 export interface TextFile {
   /** With "\n" as the only line end, and without a byte order mark. */
@@ -17,7 +17,8 @@ const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 const encoder = new TextEncoder()
 
 /** Why a file of so many bytes cannot be taken. */
-export const tooLarge = (bytes: number): string => `A file has at most ${PACKAGE_LIMITS.fileBytes} bytes (1 MB). This one has ${bytes}.`
+export const tooLarge = (bytes: number, part?: PartName): string =>
+  `A file has at most ${PACKAGE_LIMITS.fileBytes} bytes (1 MB). This one has ${bytes}.${part === 'templates' ? ' The pictures in it are what makes it large: Word, Excel and PowerPoint make them smaller with "Compress Pictures".' : ''}`
 
 export function decode(bytes: Uint8Array): { ok: true; file: TextFile } | { ok: false; code: 'too_large' | 'wrong_value'; message: string } {
   if (bytes.byteLength > PACKAGE_LIMITS.fileBytes) return { ok: false, code: 'too_large', message: tooLarge(bytes.byteLength) }

@@ -31,6 +31,7 @@ const BEN = '01a2273d-97a2-7000-9e62-0000000000b1'
 const ANN = '01a2273d-97a2-7000-9e62-0000000000b2'
 const CHAT = '01a2273d-97a2-7000-9e62-0000000000c1'
 const DRIFT = '01a2273d-97a2-7000-9e62-0000000000d1'
+const JOB = '01a2273d-97a2-7000-9e62-0000000000e1'
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const t = (key: string, values?: Record<string, unknown>) => en(key, values)
 
@@ -86,7 +87,7 @@ describe('stepping through the suggestions (the model)', () => {
     expect(stepIndex(0, -1, 1)).toBeNull()
   })
 
-  test('the filters: an author, a source, both, an agent chat, a drift check; the order stays the document order', () => {
+  test('the filters: an author, a source, both, an agent chat, a drift check, an agent job; the order stays the document order', () => {
     const ids = (f: ReviewFilters) => reviewList(NINE, f, ALL).map((r) => r.id)
     expect(ids(filters({ author: BEN }))).toEqual([id(1), id(3), id(6), id(9)])
     expect(ids(filters({ source: 'agent' }))).toEqual([id(2), id(4), id(5), id(8)])
@@ -94,6 +95,11 @@ describe('stepping through the suggestions (the model)', () => {
     expect(ids(filters({ author: BEN, source: 'agent' }))).toEqual([])
     expect(ids(filters({ chat: CHAT }))).toEqual([id(5)])
     expect(ids(filters({ drift: DRIFT }))).toEqual([id(7)])
+    // DFT-6: what one answer for several differences made the agent write
+    const written = [...NINE, agent(10, { sourceRef: { agentRunId: JOB } }), agent(11, { sourceRef: { agentRunId: JOB.toUpperCase() } }), record(12, { sourceRef: { agentRunId: JOB } })]
+    const inText = new Set(written.map((r) => r.id))
+    expect(reviewList(written, filters({ job: JOB }), inText).map((r) => r.id)).toEqual([id(10), id(11)])
+    expect(reviewList(written, filters({ job: JOB, author: BEN }), inText)).toEqual([])
   })
 
   test("suggestions whose marks are not in the document, and the ones this page decided, are not stepped through", () => {
@@ -168,20 +174,23 @@ describe('the keys', () => {
 })
 
 describe('the filters in the address, and Next document (AC3)', () => {
-  test('?author=, ?source=, ?chat= and ?drift= are read when they are ids and sources; anything else is no filter', () => {
-    expect(reviewFiltersOf(`?author=${BEN.toUpperCase()}&source=agent&chat=${CHAT}&drift=${DRIFT}&thread=x`)).toEqual({ author: BEN, source: 'agent', chat: CHAT, drift: DRIFT })
-    expect(reviewFiltersOf('?author=ben&source=robot&chat=1&drift=')).toEqual(NO_REVIEW_FILTERS)
+  test('?author=, ?source=, ?chat=, ?drift= and ?job= are read when they are ids and sources; anything else is no filter', () => {
+    expect(reviewFiltersOf(`?author=${BEN.toUpperCase()}&source=agent&chat=${CHAT}&drift=${DRIFT}&thread=x`)).toEqual({ author: BEN, source: 'agent', chat: CHAT, drift: DRIFT, job: null })
+    expect(reviewFiltersOf('?author=ben&source=robot&chat=1&drift=&job=1')).toEqual(NO_REVIEW_FILTERS)
+    expect(reviewFiltersOf(`?job=${JOB.toUpperCase()}`)).toEqual(filters({ job: JOB }))
     expect(reviewFiltersOf('')).toEqual(NO_REVIEW_FILTERS)
   })
 
   test('writing them keeps the other parameters and removes the ones turned off', () => {
     expect(withReviewFilters('?thread=t1&author=old', filters({ source: 'agent', chat: CHAT }))).toBe(`?thread=t1&source=agent&chat=${CHAT}`)
     expect(withReviewFilters(`?author=${BEN}`, NO_REVIEW_FILTERS)).toBe('')
+    expect(withReviewFilters('?job=old&view=text', filters({ job: JOB }))).toBe(`?job=${JOB}&view=text`)
   })
 
   test("Next document asks for the next one after this document under the same filter", () => {
     expect(pendingDocumentsQuery(NO_REVIEW_FILTERS, id(42))).toEqual({ after: id(42), limit: 1 })
     expect(pendingDocumentsQuery(filters({ author: BEN, source: 'agent', chat: CHAT, drift: DRIFT }), id(42))).toEqual({ source: 'agent', author: BEN, chat: CHAT, drift: DRIFT, after: id(42), limit: 1 })
+    expect(pendingDocumentsQuery(filters({ job: JOB }), id(42))).toEqual({ job: JOB, after: id(42), limit: 1 })
   })
 
   test('its link: the document of the spec or the project, with the filter in the address; none outside a project', () => {
@@ -191,6 +200,8 @@ describe('the filters in the address, and Next document (AC3)', () => {
     expect(nextDocumentHref({ documentId: id(51), specSlug: null, kind: 'steering', name: 'tech' }, place, NO_REVIEW_FILTERS)).toBe('/o/acme-dev/specs/REV/product/tech')
     expect(nextDocumentHref({ documentId: id(52), specSlug: null, kind: 'requirements', name: null }, place, NO_REVIEW_FILTERS)).toBeNull()
     expect(nextDocumentHref(spec, null, NO_REVIEW_FILTERS)).toBeNull()
+    // whoever came for an old system is still on that way in the next document
+    expect(nextDocumentHref(spec, place, filters({ source: 'agent' }), '?for=old-system&system=s1')).toBe('/o/acme-dev/specs/REV/s/sign-in/design?for=old-system&system=s1&source=agent')
   })
 
   test('a chosen author with nothing pending here stays chosen, with their name (or words that say so)', () => {
@@ -257,6 +268,7 @@ function props(overrides: Partial<ReviewBarViewProps> = {}): ReviewBarViewProps 
     onFilter: () => undefined,
     onClearChat: () => undefined,
     onClearDrift: () => undefined,
+    onClearJob: () => undefined,
     onNextDocument: () => undefined,
     onRetry: () => undefined,
     ...overrides,
@@ -318,7 +330,12 @@ describe('the bar', () => {
     expect(render(<ReviewBarView {...props({ next: null })} />)).not.toContain('data-review-next-document')
   })
 
-  test("a chat's or drift check's filter shows with Show all", () => {
+  test("a chat's, a drift check's or an agent job's filter shows with Show all", () => {
+    const ofJob = render(<ReviewBarView {...props({ filters: filters({ job: JOB }) })} />)
+    expect(ofJob).toContain(`data-review-job="${JOB}"`)
+    expect(ofJob).toContain('data-review-job-clear')
+    expect(textOf(ofJob)).toContain(t('specs.suggestions.review.jobOnly'))
+    expect(render(<ReviewBarView {...props({})} />)).not.toContain('data-review-job')
     const markup = render(<ReviewBarView {...props({ filters: filters({ chat: CHAT, drift: DRIFT }) })} />)
     expect(markup).toContain(`data-review-chat="${CHAT}"`)
     expect(textOf(markup)).toContain("This chat's suggestions only")

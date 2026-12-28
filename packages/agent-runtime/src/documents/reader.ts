@@ -14,6 +14,8 @@ import type { Paper } from './whole/papers.ts'
 import { filesInside, papersIn, readInside } from './whole/read-inside.ts'
 import type { WholeFile } from './whole/read-whole.ts'
 import { notRead, type RowsOrder } from './whole/table.ts'
+import type { LinesOfFile, LinesOrder } from './whole/lines.ts'
+import type { TableBegin, TableBeginOrder } from './whole/table-begin.ts'
 
 /** So many files are read at the same time by one program. The others wait. */
 const AT_ONCE = 3
@@ -48,6 +50,10 @@ export interface DocumentReader {
   papers(type: string, bytes: Uint8Array, signal?: AbortSignal): Promise<Paper[]>
   /** The rows of a table as data, or which cell is not what its column says. `type` is one with tables (`isTable`). */
   rows(type: string, bytes: Uint8Array, order: RowsOrder, signal?: AbortSignal): Promise<RowsRead>
+  /** The first rows of a table, as they are shown to a person who opens the file. `type` is one with tables (`isTable`). */
+  begin(type: string, bytes: Uint8Array, order: TableBeginOrder, signal?: AbortSignal): Promise<TableBegin>
+  /** The lines of a file as a person reads them. Not of an archive, an email or a file of an old Office program: those have a text for an agent only. */
+  lines(type: WholeType, bytes: Uint8Array, order: LinesOrder, signal?: AbortSignal): Promise<LinesOfFile>
 }
 
 const lengthsOf = (cutting: Cutting | undefined): string[] => (cutting ? [String(cutting.length), String(cutting.shared)] : [])
@@ -83,6 +89,15 @@ export function createDocumentReader({ mostMs, mostMemory, child = CHILD, office
     async rows(type, bytes, order, signal) {
       const answer = await ofAll.run(bytes, { args: ['rows', type, JSON.stringify(order)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
       return answer.ok ? (JSON.parse(answer.said) as RowsRead) : notRead(answer.why === 'broken' ? 'damaged' : 'too_much')
+    },
+    async begin(type, bytes, order, signal) {
+      const answer = await ofAll.run(bytes, { args: ['begin', type, JSON.stringify(order)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
+      return answer.ok ? (JSON.parse(answer.said) as TableBegin) : { ok: false, why: answer.why === 'broken' ? 'damaged' : 'too_much' }
+    },
+    async lines(type, bytes, order, signal) {
+      if (type === TYPES.zip || isMessageType(type) || isOldOfficeType(type)) return { ok: false, why: 'other_file' }
+      const answer = await here.run(bytes, { args: ['lines', type, JSON.stringify(order)], ...(signal && { signal }) })
+      return answer.ok ? (JSON.parse(answer.said) as LinesOfFile) : { ok: false, why: answer.why === 'broken' ? 'damaged' : 'too_much' }
     },
   }
 }

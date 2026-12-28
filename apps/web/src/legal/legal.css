@@ -3,7 +3,7 @@
   font-family: "Inter", var(--font-sans);
 }
 
-[data-shell-frame]:has(.legal-page) > header {
+[data-shell-frame]:has(.legal-page) > .shell-header {
   display: flex;
   align-items: center;
   height: 4rem;

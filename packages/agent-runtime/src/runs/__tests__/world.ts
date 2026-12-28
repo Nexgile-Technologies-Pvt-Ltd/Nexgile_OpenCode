@@ -9,16 +9,20 @@ import { type ActionGateway, type Clock, type ContentChecks, type ContentKind, t
 import { type HarmDesk, harmDesk } from '../../content-checks/index.ts'
 import { type ContentNote, saysSomething } from '../../content-checks/note.ts'
 import { MadeUpBoxes } from '../../box/testing/index.ts'
+import { StoredCalculations } from '../../calculations/index.ts'
 import { CodeDesk } from '../../code/index.ts'
 import { migrateEngine, PostgresEngine } from '../../engine/index.ts'
 import {
   cancelRun, CannotRun, checkedWorkflow, type Functions, type InterpreterServices, PROGRAM, registerInterpreter, type RunResult, type RunStart,
 } from '../../interpreter/index.ts'
 import { type PackageSource, StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
+import { createPrinter, type Printer } from '../../documents/index.ts'
+import { Files, USUAL_FILE_RULES, type VirusScanner } from '../../files/index.ts'
+import { StoredObservations } from '../../observations/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles, tellsOfHarm } from '../../people/index.ts'
 import { recordRetry, type RuntimeKeys, StoredRunRecord } from '../../record/index.ts'
 import { StopKeeper, StopSwitches, StoredStops } from '../../stops/index.ts'
-import { addRun, addStart, getRun, listSteps, putTrigger, type RunRow, sha256, type StepRow, takeCase } from '../../store/index.ts'
+import { addRun, addStart, getRun, giveFilesToRun, listSteps, putTrigger, type RunRow, sha256, type StepRow, takeCase } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { StoredAgentMemory } from '../../agent-memory/index.ts'
 import { StoredKeptValues } from '../../kept-values/index.ts'
@@ -27,6 +31,7 @@ import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { known, MemoryGateway, ScriptedModel } from '../../testing/index.ts'
 import { LiveTalks, type LiveTalksOptions, StoredChatTurns } from '../../conversations/index.ts'
 import { Repeats, StoredRepeatSupport } from '../../repeats/index.ts'
+import { StoredWrittenFiles } from '../../written-files/index.ts'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '../index.ts'
 
 export const KEYS: RuntimeKeys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
@@ -56,6 +61,12 @@ export interface Outside {
   functions: Functions['call']
   /** What runs the scripts. Left out: each of them ends with an error. */
   boxes?: Pick<MadeUpBoxes, 'run' | 'state'>
+  /** What looks for viruses in files. Left out: nothing does. */
+  scanner?: VirusScanner
+  /** The area does not work with files. */
+  hasNoFiles?: boolean
+  /** What makes a PDF. Left out: the LibreOffice of this machine. */
+  printer?: Printer
   content: ContentChecks['check']
   reveal: ContentChecks['reveal']
   settledTo: NonNullable<ContentChecks['settledTo']>
@@ -85,6 +96,8 @@ export class RunsWorld {
   services!: InterpreterServices
   waits!: StoredEventWaits
   live!: LiveTalks
+  files!: Files
+  private readonly printer = createPrinter(null)
   inner!: StoredInnerRuns
   /** Of the runs that began with `isStart`. */
   repeats!: Repeats
@@ -152,8 +165,10 @@ export class RunsWorld {
       onReady: start => void engine.start({ runId: start.scope.runId, program: PROGRAM, input: start as unknown as Json }),
     })
     const nobody = new MadeUpBoxes(() => ({ kind: 'refused', code: 'too_large', message: 'This test has no boxes.' }))
+    const code = new CodeDesk({ store, clock, record, content, stops: this.stops, isHere: () => true, boxes: { state: nobody.state, run: call => (this.outside.boxes ?? nobody).run(call) } })
+    const files = (this.files = new Files({ store, keys: KEYS, clock, rulesOf: () => ({ ...USUAL_FILE_RULES, scanner: this.outside.scanner ?? null }), onError: (error) => void this.warnings.push(String(error)) }))
     this.services = {
-      code: new CodeDesk({ store, clock, record, content, stops: this.stops, isHere: () => true, boxes: { state: nobody.state, run: call => (this.outside.boxes ?? nobody).run(call) } }),
+      code, writtenFiles: new StoredWrittenFiles({ store, keys: KEYS, clock, files, isOn: () => this.outside.hasNoFiles !== true, office: null, printer: { print: (...args) => (this.outside.printer ?? this.printer).print(...args) } }), calculations: new StoredCalculations({ desk: code, store, keys: KEYS, clock, files, observations: new StoredObservations({ store, keys: KEYS }) }),
       releases, record, journal, repeats: new StoredRepeatSupport({ store, record, releases: { load } }), engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, events: this.waits, agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
       rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
@@ -171,6 +186,7 @@ export class RunsWorld {
   async restart(): Promise<void> {
     await this.engine.close({ graceMs: 0 })
     await this.live.stop()
+    await this.files.stop()
     await this.startProgram()
   }
 
@@ -185,11 +201,11 @@ export class RunsWorld {
     return digest
   }
 
-  /** `isLookedAt`: the content checks go over the input before it is kept, as at a trigger. `isStart`: it stands among the starts, so it can be repeated. `program`: another one than new runs get. */
+  /** `isLookedAt`: the content checks go over the input before it is kept, as at a trigger. `isStart`: it stands among the starts, so it can be repeated. `program`: another one than new runs get. `files`: those that its input names, by its field. */
   async start(
     pkg: AgentPackage,
     input: JsonObject = {},
-    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, isStart = false, isTry = false, program = PROGRAM }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; isStart?: boolean; isTry?: boolean; program?: string } = {},
+    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, isStart = false, isTry = false, program = PROGRAM, files = {} }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; isStart?: boolean; isTry?: boolean; program?: string; files?: Record<string, string> } = {},
   ): Promise<string> {
     const { store } = this.t
     // two runs may begin with a new package at the same moment
@@ -212,6 +228,7 @@ export class RunsWorld {
       const triggerId = `refunds.${workflow}.by-hand`
       if (isStart) await putTrigger(tx, { id: triggerId, package: 'refunds', workflow, kind: 'manual', settings: {}, nextAt: null, at: startedAt })
       if (isStart) await addStart(tx, { runId, triggerId, forPerson: null, accessKey: null, content: content as unknown as Json, at: startedAt, waits: false })
+      await giveFilesToRun(tx, Object.entries(files).map(([field, id]) => ({ field, id })), { runId, caseId })
     })
     const start: RunStart = {
       scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow, startedBy: { kind: 'person', id: 'mia' }, forPerson: null, input, content, startedAt: startedAt.toISOString(), level: 1, parentRunId: null,
@@ -221,14 +238,15 @@ export class RunsWorld {
   }
 
   /** Until the engine says that the run is over. Then its end stands in the database. */
-  async over(runId: string): Promise<RunResult> {
-    await this.until(async () => (await this.engine.result(runId)) !== null, `the end of ${runId}`)
+  /** `patienceMs`: a model of a vendor needs longer than a made-up one. */
+  async over(runId: string, patienceMs?: number): Promise<RunResult> {
+    await this.until(async () => (await this.engine.result(runId)) !== null, `the end of ${runId}`, patienceMs)
     const { observationIds, ...result } = (await this.journal.resultOf('finance', runId))!
     return result
   }
 
-  async until(is: () => Promise<boolean> | boolean, what = 'something'): Promise<void> {
-    const end = performance.now() + 20_000
+  async until(is: () => Promise<boolean> | boolean, what = 'something', patienceMs = 20_000): Promise<void> {
+    const end = performance.now() + patienceMs
     while (!(await is())) {
       if (performance.now() > end) throw new Error(`Waited in vain for ${what}`)
       await Bun.sleep(5)
@@ -237,6 +255,16 @@ export class RunsWorld {
 
   cancel(runId: string, reason = 'A person canceled it.'): Promise<boolean> {
     return cancelRun({ ...this.services, engine: this.engine }, { areaId: 'finance', runId, parentRunId: null, reason })
+  }
+
+  /** A file that a person has given, and into which the Runtime has looked. */
+  async handIn(name: string, bytes: string | Uint8Array, person = 'mia'): Promise<string> {
+    const [content, by] = [typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes, { kind: 'person', id: person } as const]
+    const begun = await this.files.begin({ areaId: 'finance', by, name, size: content.length })
+    if (begun.kind === 'refused') throw new Error(begun.message)
+    const received = await this.files.receive({ areaId: 'finance', id: begun.file.id, by, from: 0, bytes: (async function* () { yield content })() })
+    if (received.kind === 'refused') throw new Error(received.message)
+    return (await this.files.whenLookedAt('finance', received.file, 20_000)).id
   }
 
   row(runId: string): Promise<RunRow> {
@@ -296,6 +324,7 @@ export class RunsWorld {
   async drop(): Promise<void> {
     await this.engine.close()
     await this.live.stop()
+    await this.files.stop()
     await this.sql.close()
     await this.t.drop()
   }

@@ -1,12 +1,12 @@
 /**
  * The routes that a Runtime in a customer's network calls (STU-12, `STUDIO_LINK_ROUTES`). Nobody is signed in: the first takes a one-time
  * code, and each of the others is signed with the Runtime's own key, which `StudioLinkService.signedIn` checks before a body is read. What
- * a Runtime may do ends at itself: it hears of its own orders and of the releases of its organisation, and of nothing else. Only the test
+ * a Runtime may do ends at itself: it hears of its own orders, and of the releases and the rules of its organisation, and of nothing else. Only the test
  * Runtime of ours, which an operator marks as such, gets the drafts that other organisations try in it (ours.ts).
  *
  * How often one may call is counted for its address before the signature is looked at, and for the Runtime after it.
  */
-import { StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkNumbers, StudioLinkPair, TryProgress } from '@nexgile/agent-spec/studio-link'
+import { OrderProgress, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkCase, StudioLinkNumbers, StudioLinkPair } from '@nexgile/agent-spec/studio-link'
 import type { STUDIO_LINK_ROUTES } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import type { Handlers } from '../../http/bind-routes.ts'
@@ -25,6 +25,7 @@ export const LINK_REQUESTS_PER_MINUTE = 600
 
 const OWN_ROWS = 'studio/runtimes writes studio.runtime.paired in the transaction of the change'
 const NOTHING = 'the Runtime tells how it is and gets its orders; who ordered something has an audit row of their own (studio.runtime.ordered)'
+const CASES = 'studio/case-tests writes studio.case_test.came in the transaction of the change'
 const PATH = '/api/v1/studio-link'
 const FILE = 'application/octet-stream'
 
@@ -75,12 +76,28 @@ export function studioLinkHandlers(deps: AppDeps): Handlers<typeof STUDIO_LINK_R
         return { ...(await link.agents(me, await bodyOf(me, bodyStream, StudioLinkAgents))) }
       },
     },
+    'studioLink.cases': {
+      ...signed,
+      audit: { none: CASES },
+      async handle(ctx, { bodyStream }) {
+        const me = await signedIn(ctx, 'POST', '/cases')
+        return { ...(await link.cases(me, await bodyOf(me, bodyStream, StudioLinkCase))) }
+      },
+    },
     'studioLink.release': {
       ...signed,
       async handle(ctx, { params }) {
         const me = await signedIn(ctx, 'GET', `/releases/${params.digest}`)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { body: streamOf(await link.release(me, params.digest)), contentType: FILE }
+      },
+    },
+    'studioLink.contentRules': {
+      ...signed,
+      async handle(ctx, { params }) {
+        const me = await signedIn(ctx, 'GET', `/content-rules/${params.digest}`)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { body: streamOf(await link.contentRules(me, params.digest)), contentType: FILE }
       },
     },
     'studioLink.package': {
@@ -103,7 +120,7 @@ export function studioLinkHandlers(deps: AppDeps): Handlers<typeof STUDIO_LINK_R
       ...signed,
       async handle(ctx, { params, bodyStream }) {
         const me = await signedIn(ctx, 'POST', `/orders/${params.orderId}/progress`)
-        await link.progress(me, params.orderId, await bodyOf(me, bodyStream, TryProgress))
+        await link.progress(me, params.orderId, await bodyOf(me, bodyStream, OrderProgress))
         return {}
       },
     },

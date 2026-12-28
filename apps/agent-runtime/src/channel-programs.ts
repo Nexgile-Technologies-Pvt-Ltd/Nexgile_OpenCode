@@ -2,13 +2,15 @@
  * The chat programs in which the agents of an area answer (CHN-2 to CHN-4): what the settings say of each, which secrets its bot has, and how both
  * become a `Channel`. Whoever adds one writes an entry of `PROGRAMS` here and its form in the Console. docs/agents/channels.md is the page.
  */
-import { IdSchema } from '@nexgile/agent-spec/schema'
+import { CurrencySchema, IdSchema, PositiveDecimalSchema } from '@nexgile/agent-spec/schema'
 import type { Channel, RawEvent } from '@nexgile/agent-runtime/channels'
 import { appFile as slackAppFile, greets, makeAppAddress, RIGHTS, SlackChannel, type SlackApp } from '@nexgile/agent-runtime/channels/slack'
 import { appFile, readCertificate, TeamsChannel } from '@nexgile/agent-runtime/channels/teams'
+import { TelegramChannel } from '@nexgile/agent-runtime/channels/telegram'
 import type { Fetch, OpenSocket } from '@nexgile/agent-runtime/http'
 import { type SecretPlace, secretPlace } from '@nexgile/agent-runtime/secrets'
 import { z } from 'zod'
+import { type AnswersThere, asksThere, NOTHING_THERE } from './inbox/cards/settings.ts'
 
 const GUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 /** `acme.onmicrosoft.com` */
@@ -16,28 +18,39 @@ const DOMAIN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a
 const MOST_AGENTS = 50
 
 /** What the settings say of every chat program. */
-const common = {
-  /** `refunds.helpdesk`: the package and the agent in it. With more than one, the bot asks who should answer. */
+const every = {
+  /** `refunds.helpdesk`: the package and the agent in it. With more than one, the bot asks who should answer. None: people only answer there what they are asked. */
   agents: z
     .array(z.string().refine((id) => id.split('.').length === 2 && id.split('.').every((part) => IdSchema.safeParse(part).success), 'is no agent: write the package and the agent in it, such as "refunds.helpdesk"'))
-    .refine((ids) => ids.length > 0, 'names no agent')
     .max(MOST_AGENTS)
     .refine((ids) => new Set(ids).size === ids.length, 'has the same agent twice'),
-  /** Also in channels, that many people read, and not only in chats. */
-  inChannels: z.boolean().default(false),
   /** Only for tests: where a made-up copy answers. The host of the chat program is the first part of the path there. */
   madeUp: z.string().max(500).refine((text) => {
     const url = URL.parse(text)
     return url !== null && /^https?:$/.test(url.protocol) && /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/.test(url.hostname) && !/[?#]/.test(text)
   }, 'is not an address of this machine, such as "http://127.0.0.1:4154"').transform((text) => text.replace(/\/+$/, '')).optional(),
 }
+/** And of those that belong to the company, in which people answer what waits for them. */
+const common = {
+  ...every,
+  /** Also in channels, that many people read, and not only in chats. */
+  inChannels: z.boolean().default(false),
+  /** Which approvals people may answer there: `none`, `all`, or `{ "upTo": { "value": "500.00", "currency": "EUR" } }` */
+  approvals: z.union([z.enum(['none', 'all']), z.strictObject({ upTo: z.strictObject({ value: PositiveDecimalSchema, currency: CurrencySchema }) })], { error: 'is not "none", "all" or the most that an approval may be about, such as { "upTo": { "value": "500.00", "currency": "EUR" } }' }).default('none'),
+  /** Also those of what cannot be undone. */
+  alsoForGood: z.boolean().default(false),
+  /** Questions too, with their forms. */
+  questions: z.boolean().default(false),
+}
 /** Without it, an administrator gives the secret on the page of the channel. */
 const place = secretPlace.optional()
+const isForSomething = (settings: Partial<AnswersThere> & { agents: string[] }): boolean => settings.agents.length > 0 || asksThere({ ...NOTHING_THERE, ...settings })
+const FOR_NOTHING = { path: ['agents'], message: 'names no agent, and people may answer no approval and no question there either' }
 const colour = z.string().toLowerCase().regex(/^#[0-9a-f]{6}$/, 'is no colour such as "#00857a"').optional()
 const line = (most: number) => z.string().trim().min(1, 'is empty').max(most).refine((text) => !/[\p{Cc}\p{Cf}]/u.test(text), 'has a sign in it that nobody can see')
 
 /** What every program has, whatever stands beside it. */
-export type ChannelSettings = { agents: string[]; inChannels: boolean; madeUp?: string | undefined } & Record<string, unknown>
+export type ChannelSettings = { agents: string[]; inChannels?: boolean; madeUp?: string | undefined } & Partial<AnswersThere> & Record<string, unknown>
 
 export interface ChannelSecret {
   /** Why this value cannot be right, or null. The words follow the name of the field, and hold nothing of the value. */
@@ -49,6 +62,8 @@ export interface ChannelSecret {
 export interface ChannelParts {
   /** The secret with this name as it is now. Null: nobody has given one. */
   secretOf(name: string): Promise<string | null>
+  /** Where the chat program sends what happens there, for a bot that says so itself. */
+  events: string
   /** The largest file that a conversation takes, in bytes. */
   mostOfAFile: number
   fetch: Fetch
@@ -82,6 +97,13 @@ export interface ChannelProgram<Own = any> {
   rights?: readonly string[]
   /** What an address answers that the chat program tries before it knows it. Null: this is an event as every other. */
   greets?(raw: RawEvent): string | null
+  /**
+   * What people write there goes through a company that the area may have no contract with. An administrator says yes to that first. Until then the
+   * bot gets no secret, so nothing goes out and nothing comes in, whoever has written the settings.
+   */
+  needsYes?: true
+  /** It sends events to no other ports. */
+  ports?: readonly number[]
   /** Whether it can say who somebody is, so that nobody needs a link. `issuer`: the sign-in service of the Runtime. Null: in development. */
   knowsPeople?(issuer: string | null): boolean
 }
@@ -99,7 +121,7 @@ const teams = z.strictObject({
   colour,
   secret: place,
   certificate: place,
-})
+}).refine(isForSomething, FOR_NOTHING)
 type Teams = z.output<typeof teams>
 
 /** The colour of the Console, on which white letters can be read. */
@@ -149,7 +171,7 @@ const slack = z.strictObject({
   botToken: place,
   signingSecret: place,
   appToken: place,
-})
+}).refine(isForSomething, FOR_NOTHING)
 type Slack = z.output<typeof slack>
 
 const asSlackApp = ({ name, command, colour, overSocket }: Slack, { events }: AppAbout): SlackApp => ({ name, command, colour: colour ?? OUR_COLOUR, address: overSocket ? null : events })
@@ -177,7 +199,29 @@ const slackProgram: ChannelProgram<Slack> = {
   greets,
 }
 
-export const PROGRAMS: Readonly<Record<string, ChannelProgram>> = { teams: microsoftTeams, slack: slackProgram }
+const inTheConsole = (what: string) => z.never({ error: `is not possible in Telegram: ${what}` }).optional()
+const telegram = z.strictObject({
+  ...every,
+  /** The bot tells people that an approval or a question waits for them, with the way to the Console. */
+  tellsWhatWaits: z.boolean().default(false),
+  approvals: inTheConsole('people answer approvals in the Console. With "tellsWhatWaits" the bot says that one waits'),
+  questions: inTheConsole('people answer questions in the Console. With "tellsWhatWaits" the bot says that one waits'),
+  inChannels: inTheConsole('the bot answers in chats with one person alone'),
+  botToken: place,
+}).refine(isForSomething, FOR_NOTHING)
+
+const telegramProgram: ChannelProgram<z.output<typeof telegram>> = {
+  title: 'Telegram',
+  schema: telegram,
+  secrets: { botToken: { problem: (value) => (/^\d{5,20}:[\w-]{20,100}$/.test(value) ? null : 'is not the token of a bot. BotFather shows it as a number, a colon and many letters') } },
+  needsYes: true,
+  isReady: (has) => has('botToken'),
+  // https://core.telegram.org/bots/api#setwebhook
+  ports: [443, 80, 88, 8443],
+  make: ({ madeUp }, { secretOf, events, mostOfAFile, fetch }) => new TelegramChannel({ token: () => secretOf('botToken'), address: events, mostOfAFile }, { fetch, ...(madeUp !== undefined && { at: madeUp }) }),
+}
+
+export const PROGRAMS: Readonly<Record<string, ChannelProgram>> = { teams: microsoftTeams, slack: slackProgram, telegram: telegramProgram }
 /** The word of a chat program in the settings and in addresses, `teams`. */
 export const CHANNEL_KIND = new RegExp(`^(?:${Object.keys(PROGRAMS).join('|')})$`)
 export const programOf = (kind: string): ChannelProgram | null => (Object.hasOwn(PROGRAMS, kind) ? PROGRAMS[kind]! : null)

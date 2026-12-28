@@ -188,10 +188,12 @@ function Dependencies({ items, orgSlug, projectKey, canRemove, saving, onRemove,
     <ul aria-label={name} className="flex min-w-0 flex-col">
       {shown.map(one => (
         <li key={one.id} className="item-dependency">
-          <span className="min-w-0 wrap-anywhere" title={one.title}>
+          {/* one that the plan sets has no cross: it says where to change it */}
+          <span className="min-w-0 wrap-anywhere" title={one.origin === 'tasks' ? `${one.title}, ${t('specs.workItems.page.fromTasks')}` : one.title}>
             <ItemLink orgSlug={orgSlug} projectKey={projectKey} itemKey={one.key} className="underline-offset-2 hover:underline" data-item-ref={one.key}>{one.key}</ItemLink>
             <span className="sr-only"> {one.title}</span>
             <span className="text-secondary" data-item-status={one.status}>, {statusLabel(t, { status: one.status, statusName: one.statusName ?? null })}</span>
+            {one.origin === 'tasks' && <span className="sr-only">, {t('specs.workItems.page.fromTasks')}</span>}
           </span>
           {canRemove && one.origin !== 'tasks' && onRemove && (
             <button type="button" className="item-small" disabled={saving} onClick={() => onRemove(one.key)} aria-label={t('specs.workItems.page.removeDependency', { key: one.key })} title={t('specs.workItems.page.removeDependency', { key: one.key })}><X aria-hidden="true" /></button>

@@ -69,7 +69,7 @@ test.describe('what differs, and what is being built, on the map', () => {
       await box(page, checkout!).click()
       await expect(box(page, job!)).toHaveAttribute('data-state', 'differs')
       expect(await states(page)).toEqual({ 'Web shop': MATCHES, 'Checkout service': ONE, 'Clearing job': ONE, 'Payment gateway': MATCHES })
-      expect(Object.keys(await legend(page))).toEqual([m('legend.difference'), MATCHES, m('legend.none')])
+      expect(Object.keys(await legend(page))).toEqual([m('legend.difference'), MATCHES, m('legend.none.state')])
       // the words of the box, for somebody who hears it
       await expect(box(page, job!)).toHaveAttribute('aria-label', new RegExp(`^Clearing job\\. Removes old baskets every night\\. ${ONE}\\. `))
       expect(await faults(page)).toEqual([])
@@ -79,6 +79,7 @@ test.describe('what differs, and what is being built, on the map', () => {
       await expect(first(page)).toHaveAttribute('data-map-first', 'difference')
       await expect(first(page)).toContainText('At midnight the old price list is still loaded and baskets lose their prices.')
       await expect(first(page)).toContainText(/Found by Olivia Owner, [A-Z][^.]*\d\./)
+      await expect(first(page).locator('[data-map-first-sides]')).toHaveText('The design: midnight · The code: 03:10')
       await expect(first(page).locator('[data-map-first-why]')).toHaveText(m('line.why'))
       await expect(first(page).locator('[data-map-first-decide]')).toHaveText(m('line.decide'))
     })
@@ -154,7 +155,7 @@ test.describe('what differs, and what is being built, on the map', () => {
 
     await test.step('the state is what everybody sees first', async () => {
       await expect(shows(page, 'state')).toHaveAttribute('aria-pressed', 'true')
-      expect(Object.keys(await legend(page))).toEqual([MATCHES, m('legend.none')])
+      expect(Object.keys(await legend(page))).toEqual([MATCHES, m('legend.none.state')])
       expect(query(page, 'show')).toBeNull()
     })
     await test.step('the work', async () => {
@@ -162,14 +163,14 @@ test.describe('what differs, and what is being built, on the map', () => {
       await expect(shows(page, 'work')).toHaveAttribute('aria-pressed', 'true')
       await expect(shows(page, 'state')).toHaveAttribute('aria-pressed', 'false')
       expect(await states(page)).toEqual({ 'Checkout service': en('specs.workItems.status.inProgress') })
-      expect(await legend(page)).toEqual({ [m('show.work')]: m('legend.work'), [m('legend.none')]: m('legend.noWork') })
+      expect(await legend(page)).toEqual({ [m('show.work')]: m('legend.work'), [m('legend.none.work')]: m('legend.noWork') })
       await expect(sign(page, checkout!)).toHaveAttribute('href', new RegExp(`/items/${item.key}$`))
     })
     await test.step('the tests', async () => {
       await shows(page, 'tests').click()
       await expect(box(page, checkout!)).toHaveAttribute('data-state', 'unproved')
       expect((await states(page))['Checkout service']).toMatch(/^0 of \d+ proved$/)
-      expect(await legend(page)).toEqual({ [m('legend.prove')]: m('legend.proved'), [m('legend.none')]: m('legend.noTests') })
+      expect(await legend(page)).toEqual({ [m('legend.prove')]: m('legend.proved'), [m('legend.none.tests')]: m('legend.noTests') })
     })
     await test.step('the changes: first without a release, then since one', async () => {
       await shows(page, 'changes').click()
@@ -181,7 +182,7 @@ test.describe('what differs, and what is being built, on the map', () => {
       await page.evaluate(() => window.dispatchEvent(new Event('focus')))
       await expect(box(page, web!)).toHaveAttribute('data-state', 'changed')
       expect(await states(page)).toEqual({ 'Web shop': m('changes.changed') })
-      expect(await legend(page)).toEqual({ [m('changes.changed')]: m('legend.changed', { release: '1.4' }), [m('legend.none')]: m('legend.noChanges', { release: '1.4' }) })
+      expect(await legend(page)).toEqual({ [m('changes.changed')]: m('legend.changed', { release: '1.4' }), [m('legend.none.changes')]: m('legend.noChanges', { release: '1.4' }) })
       await expect(page.locator('[data-map-since]')).toContainText('Since 1.4, frozen on')
     })
     await test.step('the address: a reload, a second tab, the list, and back to the state', async () => {
@@ -231,12 +232,12 @@ test.describe('what differs, and what is being built, on the map', () => {
       expect(await states(page)).toEqual({})
       await expect(page.locator('[data-map-reading]')).toHaveCount(0, { timeout: 8_000 })
       expect(answers.asked).toEqual(['tests'])
-      expect(Object.keys(await legend(page))).toEqual([m('legend.none')])
+      expect(Object.keys(await legend(page))).toEqual([m('legend.none.tests')])
     })
     await test.step('the work and the state are there at once', async () => {
       Object.assign(answers, { asked: [] })
       await shows(page, 'work').click()
-      expect(await legend(page)).toEqual({ [m('legend.none')]: m('legend.noWork') })
+      expect(await legend(page)).toEqual({ [m('legend.none.work')]: m('legend.noWork') })
       await shows(page, 'state').click()
       expect((await states(page))['Web shop']).toBe(MATCHES)
     })
@@ -296,7 +297,7 @@ test.describe('what differs, and what is being built, on the map', () => {
 
     await test.step('each in words, and each word in the legend', async () => {
       expect(await states(page)).toEqual({ 'Web shop': MATCHES, 'Checkout service': m('state.differs_other', { count: 2 }), 'Payment gateway': m('state.decided'), 'Basket merge': m('state.notLately'), 'Price check': m('state.notChecked'), Orders: m('state.notWritten'), 'Clearing job': m('state.differs_other', { count: 2 }), 'Baskets and orders': m('state.unknown') })
-      expect(Object.keys(await legend(page))).toEqual([m('legend.difference'), m('state.unknown'), m('state.decided'), m('state.notLately'), m('state.notChecked'), m('state.notWritten'), MATCHES, m('legend.none')])
+      expect(Object.keys(await legend(page))).toEqual([m('legend.difference'), m('state.unknown'), m('state.decided'), m('state.notLately'), m('state.notChecked'), m('state.notWritten'), MATCHES, m('legend.none.state')])
       // without colour: no two that say something else have the same line around them
       const lines = await map(page).locator('[data-map-box][data-state]').evaluateAll((all) => Object.fromEntries(all.map((one) => { const { strokeDasharray, strokeWidth } = getComputedStyle(one.querySelector('[data-map-outline]')!); return [(one as SVGElement).dataset.state, `${strokeDasharray} ${strokeWidth}`] })))
       expect(new Set(['matches', 'differs', 'decided', 'not_checked', 'not_written'].map((s) => lines[s])).size).toBe(5)
@@ -382,7 +383,7 @@ test.describe('what differs, and what is being built, on the map', () => {
     await openShown(page, team, shop.url(), map(page))
     await page.emulateMedia({ media: 'print' })
     const sheetOf = page.locator('[data-print-sheet="design-map"]')
-    await expect(sheetOf.locator('.map-meanings dt')).toHaveText([m('legend.difference'), MATCHES, m('legend.none')])
+    await expect(sheetOf.locator('.map-meanings dt')).toHaveText([m('legend.difference'), MATCHES, m('legend.none.state')])
     await expect(page.locator('[data-map-legend]')).toBeHidden()
     const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1')
     expect(pdf.match(/\/Type\s*\/Page[^s]/g)).toHaveLength(1)

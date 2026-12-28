@@ -318,7 +318,10 @@ function HtmlPreview({ html, title }: { html: string; title: string }) {
 }
 
 function ImagePreview({ bytes, contentType, alt }: { bytes: Uint8Array; contentType: string; alt: string }) {
+  const { t } = useTranslation()
   const url = useMemo(() => URL.createObjectURL(new Blob([bytes as BlobPart], { type: contentType })), [bytes, contentType])
   useEffect(() => () => URL.revokeObjectURL(url), [url])
-  return <img src={url} alt={alt} className="max-h-[480px] max-w-full self-start rounded-md object-contain" data-knowledge-preview-image="" />
+  const [broken, setBroken] = useState<string | null>(null)
+  if (broken === url) return <p className="text-label-sm text-foreground/70" data-knowledge-preview-broken="">{t('specs.knowledge.preview.imageFailed')}</p>
+  return <img src={url} alt={alt} onError={() => setBroken(url)} className="max-h-[480px] max-w-full self-start rounded-md object-contain" data-knowledge-preview-image="" />
 }

@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import type { TryAsk, TryStep, TryTool, TryValue } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_TRY_LIMITS, type StudioTry, type StudioTryLook, type StudioTryState } from '@nexgile/platform-client'
-import { formatBytes, formatDateTime, formatNumber } from '../../format'
+import { activeLanguage, formatBytes, formatDateTime, formatNumber, numberFormat } from '../../format'
 import { codeOf, detailsOf, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { studioProblem, type StudioProblem } from '../studio-errors'
 import { timeWords } from '../release/words'
@@ -18,7 +18,7 @@ export const TRY_STATES: Readonly<Record<StudioTryState, string>> = {
 }
 export const STEP_STATES: Readonly<Record<TryStep['state'], string>> = {
   running: 'studio.try.step.running', waiting: 'studio.try.step.waiting', done: 'studio.try.step.done', failed: 'studio.try.step.failed', skipped: 'studio.try.step.skipped',
-  canceled: 'studio.try.step.canceled', taken_over: 'studio.try.step.takenOver',
+  canceled: 'studio.try.step.canceled', taken_over: 'studio.try.step.takenOver', pinned: 'studio.try.step.pinned',
 }
 export const TOOL_STATES: Readonly<Record<TryTool['state'], string>> = {
   asked: 'studio.try.tool.asked', done: 'studio.try.tool.done', refused: 'studio.try.tool.refused', failed: 'studio.try.tool.failed', unknown: 'studio.try.tool.unknown',
@@ -32,6 +32,13 @@ const MEMORY_WHY: Readonly<Record<string, string>> = {
   of_a_person: 'studio.try.step.memory.why.of_a_person', changed: 'studio.try.step.memory.why.changed',
 }
 export const memoryWhy = (t: TFunction, code: string): string => (Object.hasOwn(MEMORY_WHY, code) ? t(MEMORY_WHY[code]!) : t('studio.try.step.memory.why.other', { code }))
+/** Why a fact that a model has found in the case would not wait for a person, or why it was not asked for any. */
+const PROPOSED_WHY: Readonly<Record<string, string>> = {
+  ...MEMORY_WHY,
+  no_sentence: 'studio.try.step.proposed.why.no_sentence', other_number: 'studio.try.step.proposed.why.other_number', other_kind: 'studio.try.step.proposed.why.other_kind', no_text: 'studio.try.step.proposed.why.no_text',
+  over: 'studio.try.step.proposed.why.over', harmful: 'studio.try.step.proposed.why.harmful', no_subject: 'studio.try.step.proposed.why.no_subject', answer_cut: 'studio.try.step.proposed.why.answer_cut', answer_invalid: 'studio.try.step.proposed.why.answer_invalid',
+}
+export const proposedWhy = (t: TFunction, code: string): string => (Object.hasOwn(PROPOSED_WHY, code) ? t(PROPOSED_WHY[code]!) : t('studio.try.step.memory.why.other', { code }))
 /** What stands in the way of a Runtime, and what to do about it. */
 export const NOT_READY: Readonly<Record<NotReady, string>> = {
   waiting: 'studio.try.where.notReady.waiting', silent: 'studio.try.where.notReady.silent', taken_back: 'studio.try.where.notReady.takenBack',
@@ -49,6 +56,9 @@ const HOUR = 3_600_000
 /** "2.5 s", "12 min", and "3.4 h" for a try that waited for a person. */
 export const tookWords = (t: TFunction, ms: number): string => (ms < 2 * HOUR ? timeWords(t, ms) : t('studio.try.step.hours', { number: formatNumber(Math.round(ms / (HOUR / 10)) / 10) }))
 
+/** What often takes a part of a second, such as a program or a request to a system: in seconds that would be none. */
+export const ranWords = (t: TFunction, ms: number): string => (ms < 1000 ? numberFormat(activeLanguage(), { style: 'unit', unit: 'millisecond' }).format(Math.round(ms)) : tookWords(t, ms))
+
 /** Why nothing came of a try. `message` is the sentence of the Runtime, which knows what does not fit. */
 const FAILURES: Readonly<Record<string, string>> = {
   not_allowed: 'studio.try.failure.notAllowed', area_unknown: 'studio.try.failure.areaUnknown', area_not_for_tests: 'studio.try.failure.areaNotForTests',
@@ -63,10 +73,13 @@ const REASONS: Readonly<Record<string, string>> = {
   area_unknown: 'studio.try.failure.areaUnknown', area_not_for_tests: 'studio.try.failure.areaNotForTests', too_many_orders: 'studio.try.refused.tooMany', model_unknown: 'studio.try.refused.modelUnknown',
   try_not_over: 'studio.try.refused.notOver', nothing_to_go_on_from: 'studio.try.refused.nothingBefore', other_place: 'studio.try.refused.otherPlace', other_start: 'studio.try.refused.otherStart',
   try_not_running: 'studio.try.refused.notRunning', try_over: 'studio.try.refused.over', files_not_taken: 'studio.files.wrong.notTaken', file_gone: 'studio.files.wrong.goneHere',
+  chat_not_taken: 'studio.try.refused.noChat', chat_went_on: 'studio.try.refused.chatWentOn', chat_busy: 'studio.try.refused.chatBusy', other_models: 'studio.try.refused.otherModels',
+  pin_gone: 'studio.try.pins.refused.gone', pin_too_large: 'studio.try.pins.refused.tooLarge', nothing_to_pin: 'studio.try.pins.refused.nothing', not_pinnable: 'studio.try.pins.refused.notPinnable',
 }
 const LIMITS: Readonly<Record<string, string>> = {
   studio_order_bytes: 'studio.try.refused.tooLarge', studio_try_answers: 'studio.try.refused.mostAnswers', studio_try_answer_bytes: 'studio.try.refused.answerTooLarge',
-  studio_test_runtime_open: 'studio.try.refused.oursOpen', studio_test_runtime_day: 'studio.try.refused.oursDay',
+  studio_try_pins: 'studio.try.pins.refused.most', studio_try_pins_bytes: 'studio.try.pins.refused.mostBytes', studio_try_pin_bytes: 'studio.try.pins.refused.tooLarge',
+  studio_chat_messages: 'studio.try.refused.mostMessages', studio_test_runtime_open: 'studio.try.refused.oursOpen', studio_test_runtime_day: 'studio.try.refused.oursDay',
 }
 
 export function tryProblem(t: TFunction, error: unknown): StudioProblem | { text: string } {

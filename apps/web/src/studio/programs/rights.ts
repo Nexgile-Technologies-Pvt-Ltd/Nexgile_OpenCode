@@ -23,6 +23,7 @@ export const PEOPLE_ONLY = Object.entries({
   unlock: 'studio.programs.people.unlock',
   marks: 'studio.programs.people.marks',
   store: 'studio.programs.people.store',
+  skills: 'studio.programs.people.skills',
   runtimes: 'studio.programs.people.runtimes',
   git: 'studio.programs.people.git',
   assistant: 'studio.programs.people.assistant',

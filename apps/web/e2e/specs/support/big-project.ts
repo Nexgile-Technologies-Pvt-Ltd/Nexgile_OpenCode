@@ -19,9 +19,9 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { Browser } from '@playwright/test'
-import type { ProjectDocumentSummary, Spec, SpecProjectDetail } from '@nexgile/platform-client'
+import type { ProjectDocumentSummary, Spec, SpecProjectDetail, SpecsRole } from '@nexgile/platform-client'
 import { seedDocuments } from './spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, type SpecsPerson, type SpecsTeam, type SpecsTeamBuilder } from './specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, type SpecsPerson, type SpecsTeam, type SpecsTeamBuilder, type SpecsTeamMember } from './specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 
@@ -30,6 +30,8 @@ export interface BigProjectOptions {
   isAlone?: boolean
   /** The project's key; several projects of one test need different ones. */
   key?: string
+  /** Further people of the organisation, each with their role in the project. */
+  members?: ReadonlyArray<SpecsTeamMember & { role: SpecsRole }>
 }
 
 export interface BigProject {
@@ -255,11 +257,12 @@ const TEST_CASES: ReadonlyArray<readonly [title: string, action: string, expecte
 
 /** Builds it. Tests call the fixture `bigProject()` instead (`specs-fixtures.ts`). */
 export async function buildBigProject(browser: Browser, specsTeam: SpecsTeamBuilder, options: BigProjectOptions = {}): Promise<BigProject> {
-  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, ...(options.members ?? [])])
   const editor = team.people[EDITOR]!
   const client = clientOf(team)
   const project = await createProject(team, { name: 'Storefront checkout', key: options.key ?? 'SHOP', description: 'The basket, the checkout and the payment of the web shop.' })
   await addProjectMember(team, project.id, EDITOR, 'editor')
+  for (const { email, role } of options.members ?? []) await addProjectMember(team, project.id, email, role)
   const inOrg = { orgId: team.orgId }
   const params = { ...inOrg, projectId: project.id }
   const texts: Array<{ document: string; markdown: string }> = []

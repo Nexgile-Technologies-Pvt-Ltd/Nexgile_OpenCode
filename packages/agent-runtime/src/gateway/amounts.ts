@@ -2,7 +2,8 @@
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { Json } from '../contracts/index.ts'
 
-const plain = (amount: string): string => {
+/** The shortest form of an amount. */
+export const plain = (amount: string): string => {
   const [whole, part = ''] = amount.split('.') as [string, string?]
   const rest = part.replace(/0+$/, '')
   if (rest !== '') return `${whole}.${rest}`

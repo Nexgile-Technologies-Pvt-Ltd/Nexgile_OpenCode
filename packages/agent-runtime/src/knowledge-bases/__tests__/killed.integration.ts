@@ -43,7 +43,7 @@ test('500 documents and 50 kills: none is lost, none comes twice, and every vers
     )
     for (const number of [1, 7, CHANGES]) {
       const shared = await w.bases.document(AREA, EDDIE, 'rules', 'shared', number)
-      expect(shared.texts.map(({ text }) => text)).toEqual([`The change ${number - 1} was here.`])
+      expect(shared.texts?.map(({ text }) => text)).toEqual([`The change ${number - 1} was here.`])
     }
     // nothing lies about: no document outside of a version, no file that belongs to nobody, one event for each version
     const [rest] = (await w.sql`

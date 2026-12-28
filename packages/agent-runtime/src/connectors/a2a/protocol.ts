@@ -41,13 +41,15 @@ export interface Task {
   state: TaskState
   /** What it says with the state. */
   said: Message | null
+  /** Tells two states with the same name apart, by their time and the number of what was said with them. Null: it gives neither. */
+  mark: string | null
   artifacts: Artifact[]
   history: Message[]
 }
 export type StreamEvent =
   | { kind: 'task'; task: Task }
   | { kind: 'message'; message: Message }
-  | { kind: 'state'; taskId: string; contextId: string | null; state: TaskState; said: Message | null }
+  | { kind: 'state'; taskId: string; contextId: string | null; state: TaskState; said: Message | null; mark: string | null }
   /** `isMore`: the parts belong to an artifact that has begun. */
   | { kind: 'artifact'; taskId: string; contextId: string | null; artifact: Artifact; isMore: boolean }
 
@@ -55,6 +57,12 @@ export type StreamEvent =
 export const isOver = (state: TaskState): boolean => state === 'completed' || state === 'failed' || state === 'canceled' || state === 'rejected'
 /** The work goes on over there, without us. */
 export const isAtWork = (state: TaskState): boolean => state === 'submitted' || state === 'working'
+/**
+ * The same of a task to which we have said something. Many agents show their question until their first step with our answer is done, so `question`,
+ * the mark of the one that was answered, is no new one.
+ */
+export const isStillAtWork = ({ state, mark }: Pick<Task, 'state' | 'mark'>, { state: ours, question }: { state: string; question: string | null }): boolean =>
+  isAtWork(state) || (!isOver(state) && ours !== 'asks' && question !== null && mark === question)
 
 export const PROBLEMS = ['task_not_found', 'not_cancelable', 'no_call_backs', 'not_supported', 'wrong_content', 'no_longer_card', 'wrong_extension', 'wrong_version', 'bad_request', 'own_failure', 'other'] as const
 /** Why the other agent did not do what it was asked. `own_failure`: it does not say whether it did something. */
@@ -94,13 +102,17 @@ const messageIn = (value: unknown): Message | null =>
   isObject(value) && Array.isArray(value.parts)
     ? { id: textIn(value.messageId) ?? '', isTheirs: !/user$/i.test(String(value.role)), parts: objectsIn(value.parts).flatMap(partIn), taskId: textIn(value.taskId), contextId: textIn(value.contextId) }
     : null
+function markIn({ timestamp, message }: JsonObject): string | null {
+  const marks = [textIn(timestamp), isObject(message) ? textIn(message.messageId) : null]
+  return marks.every((one) => one === null) ? null : new Bun.CryptoHasher('sha256').update(JSON.stringify(marks)).digest('hex')
+}
 const messagesIn = (value: unknown): Message[] => objectsIn(value).flatMap((one) => messageIn(one) ?? [])
 const artifactIn = (value: JsonObject): Artifact => ({ id: textIn(value.artifactId) ?? '', name: textIn(value.name), parts: objectsIn(value.parts).flatMap(partIn) })
 
 export function taskIn(value: unknown): Task | null {
   if (!isObject(value) || !isObject(value.status)) return null
   const id = textIn(value.id)
-  return id === null ? null : { id, contextId: textIn(value.contextId), state: stateIn(value.status.state), said: messageIn(value.status.message), artifacts: objectsIn(value.artifacts).map(artifactIn), history: messagesIn(value.history) }
+  return id === null ? null : { id, contextId: textIn(value.contextId), state: stateIn(value.status.state), said: messageIn(value.status.message), mark: markIn(value.status), artifacts: objectsIn(value.artifacts).map(artifactIn), history: messagesIn(value.history) }
 }
 
 /** What an answer to a message or one event of a stream says. In 1.0 its name stands around it, in 0.3 in its field "kind". Null: nothing that is known here. */
@@ -113,7 +125,7 @@ export function eventIn(value: Json): StreamEvent | null {
   const task = taskIn(own('task', 'task'))
   if (task) return { kind: 'task', task }
   const change = own('statusUpdate', 'status-update')
-  if (change && isObject(change.status)) return { kind: 'state', taskId: textIn(change.taskId) ?? '', contextId: textIn(change.contextId), state: stateIn(change.status.state), said: messageIn(change.status.message) }
+  if (change && isObject(change.status)) return { kind: 'state', taskId: textIn(change.taskId) ?? '', contextId: textIn(change.contextId), state: stateIn(change.status.state), said: messageIn(change.status.message), mark: markIn(change.status) }
   const more = own('artifactUpdate', 'artifact-update')
   if (more && isObject(more.artifact)) return { kind: 'artifact', taskId: textIn(more.taskId) ?? '', contextId: textIn(more.contextId), artifact: artifactIn(more.artifact), isMore: more.append === true }
   return null
@@ -122,7 +134,7 @@ export function eventIn(value: Json): StreamEvent | null {
 /** The task after one more event of its stream. */
 export function withEvent(task: Task, event: Exclude<StreamEvent, { kind: 'message' }>): Task {
   if (event.kind === 'task') return event.task
-  if (event.kind === 'state') return { ...task, contextId: event.contextId ?? task.contextId, state: event.state, said: event.said }
+  if (event.kind === 'state') return { ...task, contextId: event.contextId ?? task.contextId, state: event.state, said: event.said, mark: event.mark }
   const { artifact, isMore } = event
   const at = task.artifacts.findIndex(({ id }) => id === artifact.id)
   if (at < 0) return { ...task, artifacts: [...task.artifacts, artifact] }

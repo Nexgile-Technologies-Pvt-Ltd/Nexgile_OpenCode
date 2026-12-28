@@ -203,6 +203,7 @@ export class Tape {
     const { player } = this
     return {
       ...(client.takesPictures && { takesPictures: (request) => client.takesPictures!(request) }),
+      ...(client.levelsFor && { levelsFor: (request) => client.levelsFor!(request) }),
       highestCost: async (request) => {
         const place = await this.place(request.areaId)
         if (!place) return client.highestCost(request)

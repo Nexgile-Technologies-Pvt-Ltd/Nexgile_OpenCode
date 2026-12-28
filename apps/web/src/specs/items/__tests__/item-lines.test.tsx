@@ -115,7 +115,7 @@ describe('the lines of an item', () => {
 
   test('while they are read a place is kept for each chip; when they cannot be read one sentence says so', () => {
     const reading = lines({ tests: { state: state([], { status: 'loading' }), onDraft: null, find: async () => [] } })
-    expect(reading.match(/data-waiting/g)).toHaveLength(4)
+    expect(reading.match(/<button[^>]*data-waiting=""[^>]*aria-busy="true"[^>]*aria-expanded="false"/g)).toHaveLength(4)
     const failed = lines({ tests: { state: state([], { status: 'error' }), onDraft: null, find: async () => [] } })
     expect(failed).not.toContain('item-chip')
     expect(failed.match(/data-item-tests-failed/g)).toHaveLength(1)

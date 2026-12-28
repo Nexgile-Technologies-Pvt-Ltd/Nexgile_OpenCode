@@ -5,7 +5,7 @@ import { containerOf, createPageReader, formOfFile, type PageAnswer, type PageRe
 import { giveFilesToRun } from '@nexgile/agent-runtime/store'
 import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import type { Program } from '../program.ts'
-import { handIn, pageWith, photo, readBy } from './handed-in.ts'
+import { handIn, pageWith, photo, readBy, writeIn, type Writing } from './handed-in.ts'
 import { openRun } from './inbox-things.ts'
 import { installedRelease } from './installed-release.ts'
 import { addEvents, scopeOf } from './recorded-run.ts'
@@ -28,6 +28,8 @@ export interface FilesOfCaseOptions {
   files: FileOfCase[]
   /** What the agent of the step "Read the letter" has given. */
   gives?: JsonObject
+  /** What the run has written after that (`writeIn`): with the same name, it is the next version. */
+  writes?: Array<{ content: string } & Omit<Writing, 'area'>>
 }
 
 const real = createPageReader()
@@ -42,8 +44,8 @@ const reader: PageReader = {
   },
 }
 
-/** The run goes on until a test ends it. Its files stand in the order in which they are given here. */
-export async function filesOfCase(program: Program, { area, caseKey, files, gives }: FilesOfCaseOptions): Promise<{ run: string; files: string[] }> {
+/** The run goes on until a test ends it. Its files stand in the order in which they are given here, and after them those that it has written. */
+export async function filesOfCase(program: Program, { area, caseKey, files, gives, writes = [] }: FilesOfCaseOptions): Promise<{ run: string; files: string[] }> {
   const startedBy = { kind: 'person' as const, id: 'person-1' }
   const release = { id: await installedRelease(program, {}, area), package: 'refund' }
   const run = await openRun(program, { area, startedBy, release, ...(caseKey !== undefined && { caseKey }) })
@@ -70,5 +72,6 @@ export async function filesOfCase(program: Program, { area, caseKey, files, give
       { type: 'step.finished', v: 1, step, result: 'done', output: gives, problem: null, observationIds: [] },
     ] satisfies RunEvent[])
   }
+  for (const { content, ...more } of writes) ids.push((await writeIn(program, run, content, { area, ...more })).id)
   return { run, files: ids }
 }

@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { NewSpecFields } from '../components/NewSpecDialog'
-import { checkNewSpec, NEW_SPEC_DEFAULTS, newSpecBody, onlyRepository, SPEC_DESCRIPTION_MAX, SPEC_NAME_MAX } from '../new-spec-form'
+import { checkNewSpec, folderAskedFor, NEW_SPEC_DEFAULTS, newSpecBody, onlyRepository, SPEC_DESCRIPTION_MAX, SPEC_NAME_MAX } from '../new-spec-form'
 import { checkProject, newProjectBody, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, projectChanges, projectValues } from '../project-form'
 import { en, project, render, textOf } from './fixtures'
 
@@ -58,6 +58,13 @@ describe('newSpecBody', () => {
   })
 })
 
+describe('folderAskedFor', () => {
+  test('is the folder that the person came from, also while the folders are being read; none when it is gone', () => {
+    const folders = [{ id: 'a' }, { id: 'b' }]
+    expect([folderAskedFor('b', folders), folderAskedFor('b', null), folderAskedFor('c', folders), folderAskedFor('b', []), folderAskedFor(null, null), folderAskedFor(null, folders)]).toEqual(['b', 'b', null, null, null, null])
+  })
+})
+
 describe('NewSpecFields', () => {
   test('a feature shows the type toggle and the flow picker (Requirements-First chosen)', () => {
     const html = render(<NewSpecFields values={NEW_SPEC_DEFAULTS} onChange={() => {}} repositories={[]} nameError={null} descriptionError={null} busy={false} />)
@@ -71,7 +78,7 @@ describe('NewSpecFields', () => {
   test('a bug shows the Bugfix flow note instead of the picker', () => {
     const html = render(<NewSpecFields values={{ ...NEW_SPEC_DEFAULTS, type: 'bugfix' }} onChange={() => {}} repositories={[]} nameError={null} descriptionError={null} busy={false} />)
     expect(html).toContain('data-bugfix-flow')
-    expect(textOf(html)).toContain('A bug spec starts with bugfix.md, then design.md and tasks.md.')
+    expect(textOf(html)).toContain('A bug spec starts with the bug, then the design and the tasks.')
     expect(textOf(html)).not.toContain(en('specs.flow.requirementsFirst'))
   })
 

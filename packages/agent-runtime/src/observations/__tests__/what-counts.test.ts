@@ -1,13 +1,13 @@
 /** On what of everything that a run has read an action rests, and what of that is different now. */
 import { describe, expect, test } from 'bun:test'
-import type { Counts, Json, JsonObject, Observation } from '../../contracts/index.ts'
+import type { AskedObservation, Counts, Json, JsonObject } from '../../contracts/index.ts'
 import { Eyes } from '../later.ts'
 import { changesIn, type Seen, versionFor, whatCounts } from '../what-counts.ts'
 
 const COUNTS: Counts = { object: 'invoice', key: ['invoiceId'], isKeyPersonal: false, fields: null, missing: [], except: [], isAboutIt: true }
 let count = 0
 function seen(answer: Json | undefined, { read = 'get-invoice', input = {}, forPerson = null, counts = [{}] }: { read?: string; input?: JsonObject; forPerson?: string | null; counts?: Partial<Counts>[] } = {}): Seen {
-  const observation: Observation = {
+  const observation: AskedObservation = {
     observationId: `${read}#${++count}`, scope: { areaId: 'finance', runId: 'r', caseId: 'c', releaseDigest: 'd' }, tool: { kind: 'read', id: read }, input, forPerson, at: '2027-01-04T09:00:00.000Z', version: null, digest: '',
   }
   return { observation, counts: counts.map((change) => ({ ...COUNTS, ...change })), answer }

@@ -59,14 +59,18 @@ describe('the events of a run', () => {
       case 'step.retried':
       case 'helper.asked':
       case 'rule.decided':
+      case 'answer.scored':
       case 'memory.used':
+      case 'memory.proposed':
       case 'kept.found':
       case 'run.repeated':
       case 'steps.taken':
+      case 'answers.pinned':
       case 'sources.compared':
       case 'code.asked':
       case 'code.ended':
       case 'model.called':
+      case 'model.level':
       case 'action.asked':
       case 'action.done':
       case 'action.refused':
@@ -84,12 +88,16 @@ describe('the events of a run', () => {
       case 'outside.answered':
       case 'outside.ended':
       case 'content.checked':
+      case 'database.asked':
       case 'other_agent.told':
       case 'other_agent.answered':
       case 'conversation.heard':
       case 'file.given':
       case 'file.came':
       case 'file.sent':
+      case 'file.made':
+      case 'file.written':
+      case 'code.kept':
       case 'file.read':
       case 'file.rows':
       case 'file.corrected':
@@ -123,7 +131,7 @@ describe('the events of a run', () => {
   })
 
   test('each has a version', () => {
-    expect(Object.keys(RUN_EVENTS)).toHaveLength(46)
+    expect(Object.keys(RUN_EVENTS)).toHaveLength(54)
     for (const versions of Object.values(RUN_EVENTS)) expect(versions.at(-1)).toBe(versions.length as 1)
   })
 })
@@ -184,4 +192,7 @@ test('the pauses for a system that takes no more calls grow up to a minute, are 
     for (const part of parts) expect(part).toBeWithin(60, 141)
   }
   expect(busyPauseMs(1_000, 'run-1/book')).toBeWithin(30_000, 60_001)
+  // a system whose day is over is asked a few times an hour from the first time on
+  const ofDay = Array.from({ length: 1_000 }, (_, run) => busyPauseMs(1, `run-${run}/book`, 'day_used_up'))
+  expect([Math.min(...ofDay) >= 450_000, Math.max(...ofDay) <= 900_000, Math.max(...ofDay) - Math.min(...ofDay) > 400_000]).toEqual([true, true, true])
 })

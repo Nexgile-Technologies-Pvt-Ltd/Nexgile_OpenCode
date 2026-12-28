@@ -1,0 +1,1151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "nexgile-old-system"
+    },
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "check": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of this object as JSON without `check` and `madeAt`, its members in the order of their names and without spaces. The same content has the same one."
+    },
+    "madeAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+      "description": "When this content was published first."
+    },
+    "system": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "name": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string",
+          "description": "The key of the project."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "project"
+      ],
+      "additionalProperties": false
+    },
+    "choice": {
+      "type": "object",
+      "properties": {
+        "rules": {
+          "type": "string",
+          "enum": [
+            "all",
+            "confirmed",
+            "differs"
+          ]
+        },
+        "areas": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null: all."
+        }
+      },
+      "required": [
+        "rules",
+        "areas"
+      ],
+      "additionalProperties": false
+    },
+    "people": {
+      "type": "string",
+      "enum": [
+        "named",
+        "numbered"
+      ],
+      "description": "Whether the project names people in its files; numbered: each is \"Expert 1\" and so on."
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "rules": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Rules in this file."
+        },
+        "all": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Rules of the whole system."
+        },
+        "states": {
+          "type": "object",
+          "properties": {
+            "confirmed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "read": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "concluded": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "observed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "without_evidence": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "confirmed",
+            "read",
+            "concluded",
+            "observed",
+            "without_evidence"
+          ],
+          "additionalProperties": false,
+          "description": "The rules in this file by `state`."
+        },
+        "differences": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "leftOut": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Passages of the handbook that are left out, because whoever published this may not open their files."
+        }
+      },
+      "required": [
+        "rules",
+        "all",
+        "states",
+        "differences",
+        "leftOut"
+      ],
+      "additionalProperties": false
+    },
+    "repositories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "commit": {
+                  "type": "string"
+                },
+                "places": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "commit",
+                "places"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The commits at which its lines were read, those of the most places first."
+          }
+        },
+        "required": [
+          "name",
+          "commits"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "areas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "rules": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "confirmed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "differences": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "title",
+          "version",
+          "rules",
+          "confirmed",
+          "differences"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "Stays the same when the words of the rule change."
+          },
+          "ref": {
+            "description": "The id that the document shows, for example REQ-BIL-014.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "area": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "`areas[].id`"
+          },
+          "heading": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "business",
+                  "mixed",
+                  "technical"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its code is about. Null: it has none, or that was not sorted."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "read",
+              "concluded",
+              "observed",
+              "confirmed",
+              "without_evidence"
+            ],
+            "description": "confirmed: by a person. read: from lines of code. concluded: by the agent. observed: on a screen. without_evidence: nothing says where it is from."
+          },
+          "reason": {
+            "description": "Of a concluded rule why, of an observed one what was seen.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confirmed": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "by": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "The name of a person, or \"Expert 1\" where the project does not name people in files. The same one is the same person in the whole file."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  }
+                },
+                "required": [
+                  "by",
+                  "at"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checked": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "agrees",
+                  "decided",
+                  "waits",
+                  "hidden",
+                  "not_checked"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What came of reading the rule beside its code again. agrees: the code says so. decided: a person decided. waits: for a person. hidden: agents may not read the code. Null: it has no code."
+          },
+          "otherwise": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "by": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "The name of a person, or \"Expert 1\" where the project does not name people in files. The same one is the same person in the whole file."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "right": {
+                  "description": "What is right in their words.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "codeWrong": {
+                  "type": "boolean",
+                  "description": "The rule is what the code does, and the code does it wrong."
+                }
+              },
+              "required": [
+                "by",
+                "at",
+                "right",
+                "codeWrong"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Who said that the rule is not right as it stands. Empty: nobody, or it was decided since. What is said in a sample stands here once nobody grades it any more."
+          },
+          "code": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repository": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "The first line."
+                },
+                "to": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "The last line."
+                },
+                "commit": {
+                  "description": "The commit at which the lines were read. Null: they were never compared with their file.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "test": {
+                  "type": "boolean",
+                  "description": "The lines are those of a test."
+                }
+              },
+              "required": [
+                "repository",
+                "path",
+                "from",
+                "to",
+                "commit",
+                "url",
+                "test"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "handbook": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string"
+                  },
+                  "heading": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The headings above the passage, the highest first."
+                  },
+                  "page": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "quote": {
+                    "description": "Word for word as the file has it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "file",
+                  "heading",
+                  "page",
+                  "quote"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the old handbook says the same."
+          },
+          "handbookLeftOut": {
+            "type": "boolean",
+            "description": "The handbook says the same in a file that whoever published this may not open."
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "description": "`differences[].number`"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "title"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "ref",
+          "area",
+          "heading",
+          "text",
+          "kind",
+          "state",
+          "reason",
+          "confirmed",
+          "checked",
+          "otherwise",
+          "code",
+          "handbook",
+          "handbookLeftOut",
+          "differences",
+          "tests"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "differences": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "value",
+              "condition",
+              "period",
+              "only_code",
+              "only_handbook"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "asked",
+              "decided"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "amount": {
+            "description": "The largest amount of money that is named.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`rules[].id`. Null: it is about no rule, or about one that is not in this file."
+          },
+          "area": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "today": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "code": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "repository": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991,
+                      "description": "The first line."
+                    },
+                    "to": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991,
+                      "description": "The last line."
+                    },
+                    "commit": {
+                      "description": "The commit at which the lines were read. Null: they were never compared with their file.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "repository",
+                    "path",
+                    "from",
+                    "to",
+                    "commit",
+                    "url"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "text",
+              "code"
+            ],
+            "additionalProperties": false,
+            "description": "What the documents and the code say today."
+          },
+          "handbook": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "heading": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The headings above the passage, the highest first."
+                },
+                "page": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "quote": {
+                  "description": "Word for word as the file has it.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "file",
+                "heading",
+                "page",
+                "quote"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What the old handbook says. Empty: nothing, or it is left out."
+          },
+          "leftOut": {
+            "type": "boolean",
+            "description": "The handbook says it in files that whoever published this may not open."
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "code",
+                      "handbook",
+                      "expert"
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "by": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "The name of a person, or \"Expert 1\" where the project does not name people in files. The same one is the same person in the whole file."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  }
+                },
+                "required": [
+                  "outcome",
+                  "reason",
+                  "by",
+                  "at"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a person decided."
+          },
+          "openPoint": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The number of the open point that asks about it."
+          }
+        },
+        "required": [
+          "number",
+          "kind",
+          "state",
+          "title",
+          "amount",
+          "rule",
+          "area",
+          "today",
+          "handbook",
+          "leftOut",
+          "decision",
+          "openPoint"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "sample": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "number": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "drawnAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "endedAt": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Null: rules are still graded, and no single grade is in this file."
+            },
+            "seed": {
+              "type": "string",
+              "description": "What the draw follows from: with the same rules it gives the same sample again."
+            },
+            "population": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "Business rules with code that it was drawn from."
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "Rules to grade."
+            },
+            "graded": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "goal": {
+              "type": "object",
+              "properties": {
+                "share": {
+                  "type": "number"
+                },
+                "within": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "share",
+                "within"
+              ],
+              "additionalProperties": false
+            },
+            "figure": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "share": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "description": "The share of right rules."
+                    },
+                    "from": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "to": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "description": "from and to: the range that holds the share of all rules in 95 of 100 samples."
+                    }
+                  },
+                  "required": [
+                    "share",
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Null: too few rules are graded to say one."
+            },
+            "layers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "area": {
+                    "description": "Null: small areas together.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "money": {
+                    "type": "boolean"
+                  },
+                  "rules": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "graded": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "figure": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "share": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1,
+                            "description": "The share of right rules."
+                          },
+                          "from": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "to": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1,
+                            "description": "from and to: the range that holds the share of all rules in 95 of 100 samples."
+                          }
+                        },
+                        "required": [
+                          "share",
+                          "from",
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "area",
+                  "money",
+                  "rules",
+                  "graded",
+                  "figure"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "grades": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "place": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "rule": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "ref": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "area": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "As it was when it was graded."
+                  },
+                  "now": {
+                    "type": "string",
+                    "enum": [
+                      "same",
+                      "words",
+                      "code",
+                      "gone"
+                    ],
+                    "description": "What became of the rule since: other words, other code, or it is gone."
+                  },
+                  "answers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "by": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "The name of a person, or \"Expert 1\" where the project does not name people in files. The same one is the same person in the whole file."
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "answer": {
+                          "type": "string",
+                          "enum": [
+                            "right",
+                            "nearly",
+                            "wrong",
+                            "handbook",
+                            "unknown"
+                          ]
+                        },
+                        "right": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "counts": {
+                          "type": "boolean",
+                          "description": "It is the answer that the figure counts."
+                        }
+                      },
+                      "required": [
+                        "by",
+                        "answer",
+                        "right",
+                        "at",
+                        "counts"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "place",
+                  "rule",
+                  "ref",
+                  "area",
+                  "text",
+                  "now",
+                  "answers"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "number",
+            "drawnAt",
+            "endedAt",
+            "seed",
+            "population",
+            "size",
+            "graded",
+            "goal",
+            "figure",
+            "layers",
+            "grades"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The newest sample of rules that people graded."
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "check",
+    "madeAt",
+    "system",
+    "choice",
+    "people",
+    "counts",
+    "repositories",
+    "areas",
+    "rules",
+    "differences",
+    "sample"
+  ],
+  "additionalProperties": false,
+  "description": "What an old system does: its rules with their proof, as Nexgile publishes them."
+}

@@ -24,13 +24,14 @@ const TYPES: Record<DatabaseEngine, Record<Kind, string>> = {
   oracle: { whole: 'number(10)', text: 'varchar2(200 char)', long: 'clob', amount: 'number(38, 2)', fine: 'number(12, 6)', yes: 'number(1)', day: 'date', moment: 'timestamp(6) with time zone', local: 'timestamp(6)' },
   bigquery: { whole: 'int64', text: 'string(200)', long: 'string', amount: 'bignumeric(38, 2)', fine: 'numeric(12, 6)', yes: 'bool', day: 'date', moment: 'timestamp', local: 'datetime' },
   databricks: { whole: 'int', text: 'varchar(200)', long: 'string', amount: 'decimal(38, 2)', fine: 'decimal(12, 6)', yes: 'boolean', day: 'date', moment: 'timestamp', local: 'timestamp_ntz' },
+  redshift: { whole: 'int', text: 'varchar(200)', long: 'varchar(max)', amount: 'decimal(38, 2)', fine: 'decimal(12, 6)', yes: 'boolean', day: 'date', moment: 'timestamptz', local: 'timestamp' },
   snowflake: { whole: 'number(10)', text: 'varchar(200)', long: 'varchar', amount: 'number(38, 2)', fine: 'number(12, 6)', yes: 'boolean', day: 'date', moment: 'timestamp_tz(9)', local: 'timestamp_ntz(9)' },
 }
 /** In a text of these, a backslash is the sign before another one. */
-const BACKSLASHES: readonly DatabaseEngine[] = ['mysql', 'mariadb', 'snowflake', 'databricks', 'bigquery']
+const BACKSLASHES: readonly DatabaseEngine[] = ['mysql', 'mariadb', 'snowflake', 'databricks', 'bigquery', 'redshift']
 /** These read double quotes as those of a text, and two single ones as the end of it. */
 const BACKTICKS: readonly DatabaseEngine[] = ['databricks', 'bigquery']
-const YES: readonly DatabaseEngine[] = ['postgresql', 'snowflake', 'databricks', 'bigquery']
+const YES: readonly DatabaseEngine[] = ['postgresql', 'snowflake', 'databricks', 'bigquery', 'redshift']
 
 const LARGEST = `${'9'.repeat(36)}.99`
 const LONG = 'Ein langer Satz. '.repeat(500)
@@ -124,7 +125,7 @@ const literal = (engine: DatabaseEngine, kind: Kind, value: Row[number]): string
   const text = String(value)
   const time = text.replace('T', ' ').replace('Z', '')
   if (engine === 'oracle' && kind === 'day') return `date '${text}'`
-  if (kind === 'moment') return { postgresql: `timestamptz '${time}+00'`, sqlserver: `cast('${time} +00:00' as datetimeoffset)`, mysql: `timestamp('${time}')`, mariadb: `timestamp('${time}')`, oracle: `timestamp '${time} +00:00'`, bigquery: `timestamp '${time}+00'`, snowflake: `'${time} +00:00'`, databricks: `cast('${time}Z' as timestamp)` }[engine]
+  if (kind === 'moment') return { postgresql: `timestamptz '${time}+00'`, redshift: `timestamptz '${time}+00'`, sqlserver: `cast('${time} +00:00' as datetimeoffset)`, mysql: `timestamp('${time}')`, mariadb: `timestamp('${time}')`, oracle: `timestamp '${time} +00:00'`, bigquery: `timestamp '${time}+00'`, snowflake: `'${time} +00:00'`, databricks: `cast('${time}Z' as timestamp)` }[engine]
   if (kind === 'local') return engine === 'oracle' ? `timestamp '${time}'` : engine === 'bigquery' ? `datetime '${time}'` : `'${time}'`
   if (kind === 'day') return engine === 'bigquery' ? `date '${text}'` : `'${text}'`
   // a text in a statement of Oracle has at most 4,000 letters
@@ -146,7 +147,9 @@ function firstDifference(got: object, right: object, place = 'answer'): string {
 }
 
 /** Makes the table, reads it 40 times, and says how each answer differs from what stands here. `run` is an administrator of the database. */
-export async function expectFortyReads(engine: DatabaseEngine, connector: SqlConnector, run: (text: string) => Promise<unknown>, grant: (table: string) => Promise<unknown>): Promise<void> {
+export async function expectFortyReads(engine: DatabaseEngine, connector: SqlConnector, execute: (text: string) => Promise<unknown>, grant: (table: string) => Promise<unknown>): Promise<void> {
+  // else it makes small letters of all names, also in quotes
+  const run = (text: string) => execute(engine === 'redshift' ? `set enable_case_sensitive_identifier to true; ${text}` : text)
   const quoted = (name: string): string => (engine === 'mysql' || engine === 'mariadb' || BACKTICKS.includes(engine) ? `\`${name}\`` : `"${name}"`)
   const table = `${quoted('shop')}.${quoted('hard')}`
   await run(`create table ${table} (${COLUMNS.map(([name, kind]) => `${quoted(name)} ${TYPES[engine][kind]}`).join(', ')})`)

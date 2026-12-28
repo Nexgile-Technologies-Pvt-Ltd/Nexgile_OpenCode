@@ -1,7 +1,7 @@
 /** Compares how a case ended with what it expects, in the order of the worth: systems, ledger, everything else that changed, the run, its output. */
 import { evaluateCondition, evaluateValue } from '@nexgile/agent-spec/expr'
 import { checkPlace, placesOfTest } from '@nexgile/agent-spec/places'
-import { type AgentPackage, durationMs, filePath, type PackageTest } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, durationMs, filePath, type PackageTest, saidInTest } from '@nexgile/agent-spec/schema'
 import { pause } from '../clock/index.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
@@ -221,7 +221,9 @@ export function changedBy(attempts: readonly AttemptFact[]): ActionChanges[] {
 }
 
 /** What the person who writes the test should know. */
-export function notesOn({ id, expect }: PackageTest): string[] {
+export function notesOn(test: PackageTest): string[] {
+  const { id, expect } = test
   const { other_changes: _, ...expected } = expect
-  return Object.keys(expected).length === 1 && expected.judge ? [`${filePath('tests', id)}: a model alone judges this test. Add what a system shows ("systems") or what the ledger holds ("actions").`] : []
+  const isRead = saidInTest(test).some(({ answer = {} }) => Object.keys(answer).some((one) => one !== 'judge'))
+  return Object.keys(expected).length === 1 && expected.judge && !isRead ? [`${filePath('tests', id)}: a model alone judges this test. Add what a system shows ("systems") or what the ledger holds ("actions").`] : []
 }

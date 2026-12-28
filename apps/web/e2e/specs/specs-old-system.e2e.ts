@@ -84,7 +84,12 @@ test('OLD-1: from the first visit to the question what sorting costs, by keyboar
   // nothing to read yet: who may connect a repository has one way on, a reader has none
   await openShown(owner, team, url, owner.locator('[data-empty-ways]'))
   await expect(owner.locator('[data-empty-ways]')).toContainText(w('first.text'))
-  await expect(owner.locator('[data-empty-ways]').getByRole('link', { name: w('first.connect') })).toHaveAttribute('href', new RegExp(`${KEY}/settings/repositories$`))
+  await expect(owner.locator('[data-empty-ways]').getByRole('link', { name: w('first.connect') })).toHaveAttribute('href', new RegExp(`${KEY}/settings/repositories\\?for=old-system$`))
+  // code that is in no repository has a way of its own, to the button that takes its files
+  await owner.locator('[data-empty-ways]').getByRole('button', { name: w('first.upload') }).focus()
+  await owner.keyboard.press('Enter')
+  await expect(owner).toHaveURL((at) => at.pathname.endsWith(`${KEY}/settings/repositories`))
+  await expect(owner.locator('[data-uploads] > [data-upload-code] [data-upload-open]')).toBeFocused({ timeout: 30_000 })
   await openShown(viewer, team, url, viewer.locator('[data-old-first="reader"]'))
   await expect(viewer.locator('[data-empty-ways]').getByRole('button')).toHaveCount(0)
   await expect(viewer.locator('[data-empty-ways]').getByRole('link')).toHaveCount(0)
@@ -182,7 +187,11 @@ test('OLD-1: from the first visit to the question what sorting costs, by keyboar
   await openShown(viewer, team, url, card(viewer, 'read'))
   await expect(next(viewer, 'sort start')).toContainText(w('next.reader'))
   await expect(next(viewer).getByRole('button')).toHaveCount(0)
-  await expect(viewer.locator('[data-page-bar-menu]')).toHaveCount(0)
+  // the menu has the agent for everybody, and nothing of the system for a reader
+  await viewer.locator('[data-page-bar-menu]').click()
+  await expect(viewer.locator('[data-bar-entry="agent"]')).toBeVisible()
+  for (const entry of ['auto', 'edit', 'new', 'delete']) await expect(viewer.locator(`[data-bar-entry="${entry}"]`)).toHaveCount(0)
+  await viewer.keyboard.press('Escape')
   await card(viewer, 'sort').click()
   await expect(work(viewer, 'sort')).toContainText('159')
   for (const button of ['[data-code-sort-start]', '[data-code-sort-stop]', '[data-piece-decide]']) await expect(viewer.locator(button)).toHaveCount(0)
@@ -279,26 +288,42 @@ test('OLD-1: two old systems in one project; names; a handbook that is added and
   await editor.locator('[data-old-system-save]').click()
   await expect(pick.locator('option')).toHaveText(['A shop', 'Policies'])
 
-  // the handbook: first there is no folder, then there is one
+  // the handbook: first there is none, then a file that lies in no folder, then a folder
   await card(editor, 'compare').click()
   await expect(editor.locator('[data-old-handbook-none]').getByRole('link', { name: w('compare.addFirst') })).toHaveAttribute('href', new RegExp(`${KEY}/knowledge`))
-  const { folder } = await clientOf(team).call('specs.knowledge.project.folders.create', { params, body: { name: 'Handbook 2009' } })
-  const bytes = Buffer.from('# Handbook 2009\n\n## Reminders\n\nThe first reminder goes out after 30 days without payment, and it costs the customer 4.00.\n')
-  const upload = (await clientOf(team).call('specs.knowledge.project.upload', { params, body: { folderId: folder.id, files: [{ name: 'Handbook.md', contentType: 'text/markdown', sizeBytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') }] } }, { idempotencyKey: randomUUID() })).uploads[0]!
-  expect((await fetch(upload.url, { method: 'PUT', headers: upload.headers, body: bytes })).ok).toBe(true)
-  await clientOf(team).call('objects.complete', { params: { orgId: team.orgId, objectId: upload.objectId } })
-  await expect.poll(async () => (await clientOf(team).call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: upload.fileId } })).file.status, { timeout: 60_000, intervals: [500] }).toBe('ready')
+  const uploaded = async (name: string, folderId: string | null, text: string): Promise<string> => {
+    const bytes = Buffer.from(text)
+    const upload = (await clientOf(team).call('specs.knowledge.project.upload', { params, body: { folderId, files: [{ name, contentType: 'text/markdown', sizeBytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') }] } }, { idempotencyKey: randomUUID() })).uploads[0]!
+    expect((await fetch(upload.url, { method: 'PUT', headers: upload.headers, body: bytes })).ok).toBe(true)
+    await clientOf(team).call('objects.complete', { params: { orgId: team.orgId, objectId: upload.objectId } })
+    await expect.poll(async () => (await clientOf(team).call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: upload.fileId } })).file.status, { timeout: 60_000, intervals: [500] }).toBe('ready')
+    return upload.fileId
+  }
+  const looseId = await uploaded('Rules 2012.md', null, '# Rules 2012\n\nA reminder costs the customer 4.00.\n')
   await reloadShown(editor, team, editor.locator('[data-old-handbook-form]'))
   const which = editor.getByLabel(w('compare.which'))
   await editor.locator('[data-old-handbook-save]').click()
   await expect(which).toBeFocused()
   await expect(which).toHaveAttribute('aria-invalid', 'true')
   await expectNoSeriousViolations(editor, { include: 'main' })
-  await which.selectOption({ label: en('specs.oldSpecs.place.option_one', { name: 'Handbook 2009', number: 1 }) })
+  // the file gets a folder of its name when it is chosen
+  await expect(which.locator(`optgroup[label="${w('compare.loose')}"] option`)).toHaveText(['Rules 2012.md'])
+  await which.selectOption({ label: 'Rules 2012.md' })
+  await expect(editor.locator('[data-old-handbook-form]')).toContainText(w('compare.looseHint'))
   await expect(editor.locator('[data-old-handbook-save]')).toHaveText(w('compare.add'))
   await editor.locator('[data-old-handbook-save]').click()
+  await expect(fact(editor, 'handbook')).toHaveText('Rules 2012')
+  const { file: moved } = await clientOf(team).call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: looseId } })
+  const { folder } = await clientOf(team).call('specs.knowledge.project.folders.create', { params, body: { name: 'Handbook 2009' } })
+  expect(moved.folderId).toMatch(/^[0-9a-f-]{36}$/)
+  await uploaded('Handbook.md', folder.id, '# Handbook 2009\n\n## Reminders\n\nThe first reminder goes out after 30 days without payment, and it costs the customer 4.00.\n')
+  await reloadShown(editor, team, editor.locator('[data-old-handbook-other]'))
+  await editor.locator('[data-old-handbook-other]').click()
+  await expect(which.locator(`optgroup[label="${w('compare.loose')}"]`)).toHaveCount(0)
+  await which.selectOption({ label: en('specs.oldSpecs.place.option_one', { name: 'Handbook 2009', number: 1 }) })
+  await editor.locator('[data-old-handbook-save]').click()
   await expect(fact(editor, 'handbook')).toHaveText('Handbook 2009')
-  await expect(editor.locator('[data-old-step-more]')).toHaveAttribute('href', /old-specs\/[0-9a-f-]{36}$/)
+  await expect(editor.locator('[data-old-step-more]')).toHaveAttribute('href', /old-specs\/[0-9a-f-]{36}\?for=old-system&system=[0-9a-f-]{36}&show=differs$/)
   await fits(editor, 'a handbook')
   // the other system has none
   await pick.selectOption({ label: 'A shop' })
@@ -310,7 +335,7 @@ test('OLD-1: two old systems in one project; names; a handbook that is added and
   await editor.locator('[data-old-handbook-save]').click()
   await expect(card(editor, 'compare')).toContainText(w('card.noHandbook'))
   // the comparison itself is still there, to be chosen again
-  await expect(which.locator('option', { hasText: /^Handbook 2009$/ })).toHaveCount(1)
+  for (const name of [/^Handbook 2009$/, /^Rules 2012$/]) await expect(which.locator('option', { hasText: name })).toHaveCount(1)
 
   // who manages the project may let the steps go on by themselves, up to an amount
   await openShown(owner, team, editor.url(), next(owner))
@@ -507,13 +532,26 @@ test.describe('To "Check", with runner containers', () => {
     await openShown(owner, team, url, next(owner, 'write start'))
     await next(owner).getByRole('button', { name: w('next.write.button') }).click()
     await expect(work(owner, 'write')).toBeVisible()
+    // it asks for the amount and would start; here somebody else starts it
+    await expect(dialog(owner)).toContainText(en('specs.recovery.start.title'))
+    await expect(dialog(owner).locator('[data-recovery-amount]')).toBeFocused()
+    for (const wrong of ['', '0.5', 'abc']) {
+      await owner.locator('[data-recovery-amount]').fill(wrong)
+      await owner.keyboard.press('Enter')
+      await expect(owner.locator('[data-recovery-amount]')).toHaveAttribute('aria-invalid', 'true')
+    }
+    await expectNoSeriousViolations(owner, { include: 'dialog[open]' })
+    await fits(owner, 'the start with its amount')
+    await owner.keyboard.press('Escape')
+    await expect(dialog(owner)).toHaveCount(0)
     await owner.locator('[data-recovery-press="budget"]').click()
     await owner.locator('[data-recovery-amount]').fill('20')
     await owner.locator('[data-recovery-save]').click()
     await expect(dialog(owner)).toHaveCount(0)
     await expect(next(editor)).not.toContainText(w('next.amountFirst'), { timeout: 30_000 })
     await next(editor).getByRole('button', { name: w('next.write.button') }).click()
-    await editor.locator('[data-recovery-press="start"]').click()
+    await expect(dialog(editor)).toContainText('$20.00')
+    await expect(dialog(editor).locator('[data-recovery-amount]')).toHaveCount(0)
     await editor.locator('[data-recovery-save]').click()
     await expect(card(editor, 'write')).toHaveAttribute('data-state', 'going', { timeout: 15_000 })
     await expect(card(editor, 'write')).toHaveAttribute('data-state', 'needs_you', { timeout: 420_000 })
@@ -532,13 +570,15 @@ test.describe('To "Check", with runner containers', () => {
     await expect(card(editor, 'write')).toHaveAttribute('data-state', 'needs_you')
     await expect(card(editor, 'write').locator('[data-old-step-main]')).toHaveText('0')
     await next(editor, 'write waits').getByRole('link', { name: w('next.accept') }).click()
-    await expect(editor).toHaveURL(/\/features\/reminders\?source=agent$/)
+    await expect(editor).toHaveURL(/\/features\/reminders\?for=old-system&system=[0-9a-f-]{36}&source=agent$/)
     // the bar of the changes and the card of the one change, as the new screens have them
     const review = editor.locator('[data-review-dock]')
     await expect(review.locator('[data-dock-counter="1/1"]')).toBeVisible({ timeout: 30_000 })
     await editor.locator('[data-change-card] [data-change-decision="accept"]').click()
     await expect(review.locator('[data-dock-all-decided]')).toBeVisible({ timeout: 30_000 })
-    await editor.goBack()
+    // after the last one the bar leads back to the old system
+    await review.getByRole('button', { name: en('specs.suggestions.dock.back', { name: w('title') }) }).click()
+    await expect(editor).toHaveURL(/\/old-system\?system=[0-9a-f-]{36}$/)
     // the rule is counted a moment after its text is accepted
     await expect(card(editor, 'write').locator('[data-old-step-main]')).toHaveText('1', { timeout: 60_000 })
     await expect(card(editor, 'write')).toHaveAttribute('data-state', 'done')

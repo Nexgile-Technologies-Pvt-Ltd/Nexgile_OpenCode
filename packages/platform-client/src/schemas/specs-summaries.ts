@@ -1,134 +1,109 @@
 /**
- * PGE-7 (#1886): the one-page summary of a product, a folder or a spec (docs/specs/one-page-summary.md).
+ * PGE-7 (#1886): the one-page summary for people who decide (docs/specs/one-page-summary.md).
  *
- * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/summaries   specs.summaries.list
- * GET  /api/v1/orgs/:orgId/documents/:documentId/summary        specs.summaries.get
- * POST …/summary/right                                          specs.summaries.right
- * POST …/summary/later                                          specs.summaries.later
+ * GET /api/v1/orgs/:orgId/documents/:documentId/one-page-summary     specs.summaries.get      what it is about, what it was made from
+ * PUT …/one-page-summary                                             specs.summaries.confirm  "This is right", or taken back
+ * GET /api/v1/orgs/:orgId/spec-projects/:projectId/one-page-summaries  specs.summaries.list     which there are
  *
- * A summary is a product document of the project: its text is read, edited, exported and deleted as any other one. What is kept besides is
- * what it sums up, from which sources it was made, and whether a person said that it is right. The agent of a chat makes one
- * (`propose_summary`) for a person who may add documents to the project, and changes it with suggestions only.
+ * A summary is a product document of its own. The agent of a chat writes it (`propose_summary`), and Create makes the page. What is kept
+ * beside the page is what it is about (the product, a folder or a spec), its sources with a mark of each as it was then, and who said
+ * that it is right.
  *
- * - Read: `specs.document.read` on the summary, also through a share of it, a guest's too: they are not told what it was made from. `right` and `later`: `specs.document.edit` on it.
- * - It is a draft until a person says that it is right, and again as soon as its text is another one.
- * - A source is changed when its text (a document) or its state (an item, a theme, a phase, a release, an open point) is another one than when the summary was made or
- *   last brought up to date. One that the reader may not open has no name, and nothing is said about what changed in it.
- * - While the kill switch `specs.summaries` is off, no summary is made and none is said to be right (403 `feature_disabled`); what there is
- *   can be read, and `isDraft` stays.
+ * - Read: `specs.document.read` on the page, or `specs.project.view`. A source that the reader may not open is counted and not named.
+ * - "This is right" needs `specs.document.edit`. It holds for the text and the sources that the person saw (`seen`): once either is
+ *   another one, the answer is 409 `stale`, and once the text changes the page is a draft again.
+ * - While the kill switch `specs.one_page_summaries` is off, nothing is made and nobody confirms one (403 `feature_disabled`); the pages stay.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { SpecDocumentKindSchema } from './specs.ts'
 
-export const SUMMARY_OF_KINDS = ['product', 'folder', 'spec'] as const
-export type SummaryOfKind = (typeof SUMMARY_OF_KINDS)[number]
+/** The eight parts, in their order (`SUMMARY_PARTS` of `@nexgile/spec-model`; a test of the service holds the two together). */
+export const ONE_PAGE_PARTS = ['what', 'why_now', 'included', 'not_included', 'when', 'needs', 'decisions', 'risk'] as const
 
-export const SUMMARY_SOURCE_KINDS = ['document', 'item', 'theme', 'phase', 'release', 'point'] as const
-export type SummarySourceKind = (typeof SUMMARY_SOURCE_KINDS)[number]
+export const ONE_PAGE_OF = ['product', 'folder', 'spec'] as const
+export type OnePageOf = (typeof ONE_PAGE_OF)[number]
 
-/** The parts of the page, in its order (`SUMMARY_PARTS` of `@nexgile/spec-model/summary`; a test keeps them equal, and the limits of a statement too). */
-export const SUMMARY_PART_NAMES = ['what', 'why', 'in', 'out', 'when', 'needs', 'decisions', 'risk'] as const
-export type SummaryPartName = (typeof SUMMARY_PART_NAMES)[number]
+export const ONE_PAGE_SOURCE_KINDS = ['document', 'phase', 'release', 'point', 'theme', 'item', 'knowledge'] as const
+export type OnePageSourceKind = (typeof ONE_PAGE_SOURCE_KINDS)[number]
 
-export const SUMMARIES_LIMITS = {
-  statementChars: 400,
-  /** Statements of one part, and sources of one statement. */
-  statements: 5,
-  statementSources: 5,
-  /** A source as the agent names it: a document's id with a heading, or the name of a phase or a release. */
-  sourceChars: 340,
-  /** Sources of one summary: eight parts of five statements with five sources each are 200. */
-  sources: 200,
-  /** Summaries that a project's list names. */
-  listed: 500,
+export const ONE_PAGE_LIMITS = {
+  words: 350,
+  statementChars: 600,
+  statements: 40,
+  sourcesPerStatement: 5,
+  /** Different sources of one summary. */
+  sources: 40,
+  /** Summaries of a project that the list names. */
+  listed: 200,
 } as const
 
-/** What a summary is of: the product, or one folder or spec by its id. */
-export const SummaryOf = z.strictObject({ kind: z.enum(SUMMARY_OF_KINDS), id: Id.nullable() })
-export type SummaryOf = z.infer<typeof SummaryOf>
+/** What a summary is about. `id` is null for the product; `name` is null once the folder or the spec is gone. */
+export const OnePageAbout = z.strictObject({ kind: z.enum(ONE_PAGE_OF), id: Id.nullable(), name: z.string().max(200).nullable() })
+export type OnePageAbout = z.infer<typeof OnePageAbout>
 
-export const SummaryRef = z.strictObject({
-  documentId: Id,
-  /** The name and the title of the summary's document. */
-  name: z.string().max(200),
-  title: z.string().max(1000),
-  of: SummaryOf,
-  isDraft: z.boolean(),
-})
-export type SummaryRef = z.infer<typeof SummaryRef>
-
-export const SummarySource = z.strictObject({
-  kind: z.enum(SUMMARY_SOURCE_KINDS),
+export const OnePageSource = z.strictObject({
+  kind: z.enum(ONE_PAGE_SOURCE_KINDS),
   id: Id,
-  /** A title, or the name of a phase or a release; null when the reader may not open it or it is gone. */
-  name: z.string().max(1200).nullable(),
-  /** The key of an item, a theme or an open point. */
-  key: z.string().max(40).nullable(),
-  /** Where a document is. */
-  document: z.strictObject({ kind: SpecDocumentKindSchema, name: z.string().max(200).nullable(), specSlug: z.string().max(200).nullable() }).nullable(),
-  /** `changed`: it is another one than when the summary was made; `gone`: it was deleted; `closed`: the reader may not open it. */
-  state: z.enum(['same', 'changed', 'gone', 'closed']),
+  title: z.string().max(300),
+  /** Its page in the web app, from `/o/` on; null once it is gone. */
+  path: z.string().max(600).nullable(),
+  /** `same` as when the summary was last compared with it, `changed` since, or `gone`. */
+  state: z.enum(['same', 'changed', 'gone']),
+  /** Of a document: the version that the summary was made from, or the newest before it. Null when none was kept. */
+  versionId: Id.nullable(),
 })
-export type SummarySource = z.infer<typeof SummarySource>
+export type OnePageSource = z.infer<typeof OnePageSource>
 
-export const SummaryDetail = z.strictObject({
+const Person = z.string().max(200).nullable()
+
+export const OnePageSummary = z.strictObject({
   documentId: Id,
-  of: SummaryOf,
-  /** When it was made, or last brought up to date, and for whom. */
+  about: OnePageAbout,
+  words: z.number().int().min(0),
+  /** A person said that it is right as it stands. Null: it is a draft. */
+  right: z.strictObject({ by: Person, at: Timestamp }).nullable(),
+  /** Who asked for it. */
+  madeBy: Person,
   madeAt: Timestamp,
-  madeBy: z.strictObject({ id: Id, name: z.string().max(200).nullable() }).nullable(),
-  isDraft: z.boolean(),
-  rightAt: Timestamp.nullable(),
-  rightBy: z.strictObject({ id: Id, name: z.string().max(200).nullable() }).nullable(),
-  /** In the order in which the page first names them. */
-  sources: z.array(SummarySource).max(SUMMARIES_LIMITS.sources),
-  /** Those that changed since and that nobody put off, and that the reader may open or that are gone. */
-  changed: z.array(Id).max(SUMMARIES_LIMITS.sources),
-  mayChange: z.boolean(),
+  /** When it was last compared with its sources: made, brought up to date, or said to be right. */
+  comparedAt: Timestamp,
+  sources: z.array(OnePageSource).max(ONE_PAGE_LIMITS.sources),
+  /** Sources that the reader may not open. */
+  hidden: z.number().int().min(0),
+  /** The text and the sources that this answer is about. */
+  seen: z.string().max(64),
+  mayConfirm: z.boolean(),
+  /** The person may ask the agent to bring it up to date. */
+  mayMake: z.boolean(),
 })
-export type SummaryDetail = z.infer<typeof SummaryDetail>
+export type OnePageSummary = z.infer<typeof OnePageSummary>
 
+export const ConfirmOnePageBody = z.strictObject({ right: z.boolean(), seen: z.string().min(1).max(64) })
+export type ConfirmOnePageBody = z.infer<typeof ConfirmOnePageBody>
+
+export const OnePageSummaryList = z.strictObject({
+  items: z.array(z.strictObject({ documentId: Id, name: z.string().max(64), title: z.string().max(200), about: OnePageAbout.omit({ name: true }) })).max(ONE_PAGE_LIMITS.listed),
+  /** The page that a summary of the product is about, on whose menu it is made; null without one. */
+  overviewId: Id.nullable(),
+  /** The person may have one made. */
+  mayMake: z.boolean(),
+})
+export type OnePageSummaryList = z.infer<typeof OnePageSummaryList>
+
+const ONE = '/api/v1/orgs/:orgId/documents/:documentId/one-page-summary'
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
-const READ = { auth: 'session_or_token', scopes: ['specs:read'], scope: 'org' } as const
-/** Only a person says that a summary is right. */
-const PERSON = { auth: 'session', scope: 'org' } as const
-const ONE = '/api/v1/orgs/:orgId/documents/:documentId/summary'
+const common = { auth: 'session', scope: 'org' } as const
 
 export const SPECS_SUMMARY_ROUTES = {
+  'specs.summaries.get': defineRoute({ id: 'specs.summaries.get', method: 'GET', path: ONE, params: DocumentParams, response: OnePageSummary, ...common }),
+  'specs.summaries.confirm': defineRoute({ id: 'specs.summaries.confirm', method: 'PUT', path: ONE, params: DocumentParams, body: ConfirmOnePageBody, response: OnePageSummary, ...common }),
   'specs.summaries.list': defineRoute({
     id: 'specs.summaries.list',
     method: 'GET',
-    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/summaries',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/one-page-summaries',
     params: z.strictObject({ orgId: Id, projectId: Id }),
-    response: z.strictObject({
-      items: z.array(SummaryRef).max(SUMMARIES_LIMITS.listed),
-      /** Whether one can be made here: the kill switch is on, and the caller may add documents. */
-      mayMake: z.boolean(),
-    }),
-    ...READ,
-  }),
-  // null for a document that is no summary
-  'specs.summaries.get': defineRoute({ id: 'specs.summaries.get', method: 'GET', path: ONE, params: DocumentParams, response: z.strictObject({ summary: SummaryDetail.nullable() }), ...READ }),
-  'specs.summaries.right': defineRoute({
-    id: 'specs.summaries.right',
-    method: 'POST',
-    path: `${ONE}/right`,
-    params: DocumentParams,
-    // the text that the person read: 409 `conflict` when there is another one now
-    body: z.strictObject({ sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
-    response: z.strictObject({ summary: SummaryDetail }),
-    ...PERSON,
-  }),
-  'specs.summaries.later': defineRoute({
-    id: 'specs.summaries.later',
-    method: 'POST',
-    path: `${ONE}/later`,
-    params: DocumentParams,
-    // the changed sources that the person saw; one that changes again is told again
-    body: z.strictObject({ sources: z.array(Id).min(1).max(SUMMARIES_LIMITS.sources) }),
-    response: z.strictObject({ summary: SummaryDetail }),
-    ...PERSON,
+    response: OnePageSummaryList,
+    ...common,
   }),
 } as const

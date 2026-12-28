@@ -45,10 +45,10 @@ test('a value goes in, holds at once, and what is shown says only who gave it an
   const none = { source: 'stored', kept: null } as const
   expect(await kept.list('finance')).toEqual({
     connections: [
-      { name: 'crm', kind: 'mcp', pausedAt: null, isOfPeople: false, secret: { source: 'vault', kept: null }, functionSecrets: [] },
-      { name: 'desk', kind: 'http', pausedAt: null, isOfPeople: true, secret: none, functionSecrets: [] },
-      { name: 'ledger', kind: 'http', pausedAt: null, isOfPeople: false, secret: none, functionSecrets: [] },
-      { name: 'open', kind: 'mcp', pausedAt: null, isOfPeople: false, secret: null, functionSecrets: [] },
+      { name: 'crm', kind: 'mcp', pausedAt: null, isOfPeople: false, secret: { source: 'vault', kept: null }, functionSecrets: [], eventSecret: null },
+      { name: 'desk', kind: 'http', pausedAt: null, isOfPeople: true, secret: none, functionSecrets: [], eventSecret: null },
+      { name: 'ledger', kind: 'http', pausedAt: null, isOfPeople: false, secret: none, functionSecrets: [], eventSecret: null },
+      { name: 'open', kind: 'mcp', pausedAt: null, isOfPeople: false, secret: null, functionSecrets: [], eventSecret: null },
     ],
     unused: [],
   })
@@ -59,7 +59,7 @@ test('a value goes in, holds at once, and what is shown says only who gave it an
   expect(await kept.put('finance', 'ledger', 'second-MARKER\r\n', { kind: 'person', id: 'adam' })).toEqual({ kind: 'kept', wasCut: true })
   expect(await read('ledger')).toEqual({ value: 'second-MARKER', wasCut: false })
   const shown = await kept.list('finance')
-  expect(shown.connections[2]).toEqual({ name: 'ledger', kind: 'http', pausedAt: null, isOfPeople: false, secret: { source: 'stored', kept: { changedBy: 'adam', changedAt: clock.now(), hasOldKey: false, endsAt: null, oldUntil: null } }, functionSecrets: [] })
+  expect(shown.connections[2]).toEqual({ name: 'ledger', kind: 'http', pausedAt: null, isOfPeople: false, secret: { source: 'stored', kept: { changedBy: 'adam', changedAt: clock.now(), hasOldKey: false, endsAt: null, oldUntil: null } }, functionSecrets: [], eventSecret: null })
 
   const written = await events()
   expect(written.map(({ type, actor, details }) => [type, actor, details])).toEqual([

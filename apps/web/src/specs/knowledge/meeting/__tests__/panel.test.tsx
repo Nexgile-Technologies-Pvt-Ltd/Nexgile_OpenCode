@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { createElement, createRef } from 'react'
 import type { MeetingPoint, MeetingPoints } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../../__tests__/fixtures'
+import { readinessStoreFor } from '../../../agent/readiness'
 import { saidWords } from '../../../sources/SourceList'
 import { MeetingHint, MeetingPanel } from '../MeetingPanel'
 import type { MeetingState } from '../store'
@@ -15,7 +16,7 @@ const PHASE = { id: '01a2bd0f-0000-7000-8000-000000000009', name: 'Payments' }
 const opened = (state: Partial<MeetingState>, isAsked = false): OpenMeeting => ({ store: { load: noop } as never, state: { status: 'ready', meeting: null, busy: null, problem: null, taken: [], ...state }, isAsked, ask: noop, player: createRef() as never, shown: null, show: noop, card: null, showCard: noop })
 interface Shown { isTranscript?: boolean; isAsked?: boolean; hasRecording?: boolean; onDescribe?: (() => void) | null }
 const panelOf = (state: Partial<MeetingState>, { isTranscript = true, isAsked = false, hasRecording = true, onDescribe = null }: Shown = {}) =>
-  render(createElement(MeetingPanel, { open: opened(state, isAsked), at: { orgId: ORG, projectId: PROJECT, fileId: FILE }, address: ADDRESS, client: { call: noop } as never, isTranscript, hasRecording, onDescribe }))
+  render(createElement(MeetingPanel, { open: opened(state, isAsked), at: { orgId: ORG, projectId: PROJECT, fileId: FILE }, address: ADDRESS, client: { call: noop } as never, fileName: 'weekly.vtt', isTranscript, hasRecording, onDescribe }))
 const panel = (points: MeetingPoint[], over: Partial<MeetingPoints> = {}, state: Partial<MeetingState> = {}, shown: Shown = {}) => panelOf({ meeting: meeting(points, over), ...state }, shown)
 const attributes = (markup: string, name: string) => [...markup.matchAll(new RegExp(`${name}="([^"]*)"`, 'g'))].map((m) => m[1])
 const has = (markup: string, name: string) => markup.includes(name)
@@ -62,6 +63,19 @@ describe('what was found', () => {
     expect(text).toContain(en(`${W}suggest`, { count: 2 }))
     expect(markup.match(/type="checkbox"/g)).toHaveLength(2)
     expect(has(markup, 'data-meeting-elsewhere')).toBe(true)
+  })
+  test('what nobody decided can be kept by who may write; what the meeting took back cannot', () => {
+    const dropped = point({ kind: 'add', state: 'dropped', short: 'pay back at once', droppedSecond: 300 })
+    const markup = panel([talked, dropped])
+    expect(attributes(markup, 'data-meeting-talked-about')).toEqual(['open', 'dropped'])
+    expect(attributes(markup, 'data-meeting-keep-open')).toHaveLength(1)
+    expect(markup).toContain(`aria-label="${en(`${W}keepOpenOf`, { what: 'a wish list' })}"`)
+    expect(has(markup, 'data-meeting-open-restricted')).toBe(false)
+    expect(has(panel([talked], { mayTake: false }), 'data-meeting-keep-open')).toBe(false)
+  })
+  test('of a file that not everybody can open it is said what goes on', () => {
+    expect(textOf(panel([talked], { isRestricted: true }))).toContain(en(`${W}restrictedOpen`))
+    expect(has(panel([talked], { isRestricted: true, mayTake: false }), 'data-meeting-open-restricted')).toBe(false)
   })
   test('without a recording a minute shows the text, and says so', () => {
     expect(panel([change], {}, {}, { hasRecording: false })).toContain(en(`${W}line.show`, { time: '1:32' }))
@@ -132,6 +146,33 @@ describe('how far it is', () => {
     expect(attributes(markup, 'data-meeting-progress')).toEqual(['1/3'])
     expect(textOf(markup)).toContain(en(`${W}readingPart`, { part: 2, parts: 3 }))
     expect([has(markup, 'data-meeting-stop='), has(markup, 'data-meeting-again'), attributes(markup, 'data-meeting-suggest')]).toEqual([true, false, ['1']])
+  })
+  test('without an AI connection: who may set one up reads where, everybody else whom to ask, and nothing once there is one', async () => {
+    const problem = { key: 'specs.agent.errors.agentNotReady', isSetup: true }
+    const stopped = { reading: reading({ state: 'stopped', parts: 1, partsRead: 0, problem: { code: 'agent_not_ready', reason: 'no_default_connection' } }) }
+    const whenAgentIs = async (answer: () => object) => {
+      const client = { call: async () => answer() } as never
+      await readinessStoreFor(client, ORG, PROJECT).load()
+      const at = { orgId: ORG, projectId: PROJECT, fileId: FILE }
+      const show = (state: Partial<MeetingState>) => render(createElement(MeetingPanel, { open: opened(state), at, address: ADDRESS, client, fileName: 'weekly.vtt', isTranscript: true, hasRecording: true, onDescribe: null }))
+      return [show({ meeting: meeting([], { reading: null }), problem }), show({ meeting: meeting([], stopped) })]
+    }
+    const missing = { ready: false, reason: 'no_default_connection', connection: null }
+    for (const markup of await whenAgentIs(() => ({ ...missing, canFix: true }))) {
+      expect(textOf(markup)).toContain(en('specs.agent.setup.title'))
+      expect(textOf(markup)).not.toContain(en(problem.key))
+      expect(markup).toContain('/settings/ai')
+    }
+    for (const markup of await whenAgentIs(() => ({ ...missing, canFix: false }))) {
+      expect(textOf(markup)).toContain(en(problem.key))
+      expect(markup).not.toContain('/settings/ai')
+    }
+    for (const markup of await whenAgentIs(() => ({ ready: true, reason: null, canFix: true, connection: null }))) {
+      expect(textOf(markup)).not.toContain(en(problem.key))
+      expect(textOf(markup)).not.toContain(en('specs.agent.setup.title'))
+    }
+    // the reason stays readable when nobody can say how the agent is
+    for (const markup of await whenAgentIs(() => { throw new Error('offline') })) expect(textOf(markup)).toContain(en(problem.key))
   })
   test('stopped on the way, and before the first part', () => {
     const at = (partsRead: number) => panel(partsRead ? some : [], { reading: reading({ state: 'stopped', parts: 3, partsRead, untilSecond: partsRead ? 3000 : null, ofSecond: 5000, problem: { code: 'time_limit', reason: null } }) })

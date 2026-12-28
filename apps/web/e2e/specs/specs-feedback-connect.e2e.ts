@@ -21,6 +21,7 @@ import type { FeedbackItem, FeedbackSender, SpecProjectDetail } from '@nexgile/p
 import { allMessagesText, autoModeVerdict, lastMessageRole, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { allowClipboard, pasteElsewhere } from '../support/clipboard.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
@@ -52,7 +53,6 @@ const saved = (page: Page) => page.locator('[data-connect-saved="saved"]')
 const example = (page: Page): FrameLocator => page.frameLocator('[data-connect-example] iframe')
 const exampleWindow = (page: Page) => example(page).locator('[data-nexgile-window] dialog')
 const way = (page: Page, name: string) => page.locator(`[data-connect-way="${name}"]`)
-const copiedText = (page: Page) => page.evaluate(() => navigator.clipboard.readText())
 
 interface Place {
   team: SpecsTeam
@@ -80,9 +80,6 @@ async function projectOf(browser: Browser, specsTeam: SpecsTeamBuilder, key: str
   }
 }
 
-/** Lets a test read what was copied. Only Chromium has that right to give. */
-const canRead = (page: Page) => page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
-
 /** The customer's shop, with what was copied at the end of its page. */
 const shopOf = (pasted: () => string) =>
   otherSite(() => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Nordwind outdoor</title></head><body><h1>Nordwind outdoor</h1><p>Basket (3)</p>${pasted()}</body></html>`)
@@ -106,7 +103,7 @@ test('BTN-3: from an empty project to the first message with two lines and witho
   test.setTimeout(240_000)
   const p = await projectOf(browser, specsTeam, 'CNA')
   const { editor, team, project } = p
-  await canRead(editor)
+  await allowClipboard(editor)
   let pasted = ''
   const shop = await shopOf(() => pasted)
   try {
@@ -130,7 +127,7 @@ test('BTN-3: from an empty project to the first message with two lines and witho
     await expect(editor.locator('[data-connect-copied="yes"]')).toHaveText(words('lines.copied'))
     const [sender] = await p.senders()
     expect(sender).toMatchObject({ name: project.name, addresses: [shop.origin], firstHeardAt: null })
-    pasted = await copiedText(editor)
+    pasted = await pasteElsewhere(editor)
     expect(pasted.split('\n').filter((line) => line.startsWith('<'))).toHaveLength(2)
     expect(pasted).toContain(`form="${sender!.key}"`)
     // the key is a part of the page now, and the same lines are what is copied the next time
@@ -225,7 +222,7 @@ test('BTN-3: the settings show in the example and in the second line, and are sa
   const second = team.people[SECOND]!.page
   // the name that another application has
   guardOf(team, editor)?.allow(/status of 409/)
-  await canRead(editor)
+  await allowClipboard(editor)
   await openShown(editor, team, pathOf(team, project.key), copy(editor))
   await address(editor).fill('shop.example')
   await editor.locator('[data-connect-address-add]').click()
@@ -259,7 +256,7 @@ test('BTN-3: the settings show in the example and in the second line, and are sa
   const shown = await lines(editor).innerText()
   await copy(editor).click()
   await expect(editor.locator('[data-connect-copied="yes"]')).toBeVisible()
-  expect(await copiedText(editor)).toBe(shown)
+  expect(await pasteElsewhere(editor)).toBe(shown)
 
   // what cannot be is said and not saved
   await look(editor, 'color').fill('blue')
@@ -371,7 +368,7 @@ test('BTN-3: the other ways in: an alarm, a key that may only send, the page of 
   test.setTimeout(300_000)
   const p = await projectOf(browser, specsTeam, 'CNE')
   const { editor, team, project } = p
-  await canRead(editor)
+  await allowClipboard(editor)
   await setFlag('specs.knowledge_mail', '--allow-org', team.orgSlug)
   await expect.poll(async () => (await clientOf(team).call('flags.org', { params: { orgId: team.orgId } })).flags['specs.knowledge_mail'], { timeout: 30_000 }).toBe(true)
   await openShown(editor, team, pathOf(team, project.key), way(editor, 'email'))
@@ -440,7 +437,7 @@ test('BTN-3: the other ways in: an alarm, a key that may only send, the page of 
   await expect(way(editor, 'email')).toContainText(words('email.copied'))
   const to = await editor.locator('[data-connect-mail]').innerText()
   expect(to).toMatch(/^[a-z0-9-]+@mail\.nexgile\.test$/)
-  expect(await copiedText(editor)).toBe(to)
+  expect(await pasteElsewhere(editor)).toBe(to)
   expect(await forwardMail(EDITOR, to, 'Fwd: Where is my order?', { text: 'A customer asks where their order is.' })).toBe(true)
   expect(await forwardMail('stranger@elsewhere.test', to, 'Win a prize', { text: 'Click here.' })).toBe(false)
   await open('email').click()

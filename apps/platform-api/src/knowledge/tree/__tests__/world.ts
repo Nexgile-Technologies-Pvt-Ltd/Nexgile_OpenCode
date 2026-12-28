@@ -20,7 +20,7 @@ export interface TreeWorld extends PrivateWorld {
   names(inFolder?: string | null, who?: Who, placeId?: string): Promise<string[]>
   page(name: string, under?: Ref, more?: { after?: Ref; markdown?: string; who?: Who; placeId?: string }): Promise<KnowledgeTreePage>
   folder(name: string, parentId?: string | null, placeId?: string, who?: Who): Promise<string>
-  move(item: KnowledgeTreeRef, under: Ref, after?: Ref, who?: Who, placeId?: string): Promise<Answer<{ item: KnowledgeTreeLevel['items'][number]; folderId: string | null }>>
+  move(item: KnowledgeTreeRef, under: Ref, after?: Ref, who?: Who, placeId?: string, openToAll?: boolean): Promise<Answer<{ item: KnowledgeTreeLevel['items'][number]; folderId: string | null }>>
   copy(item: KnowledgeTreeRef, under?: Ref, more?: { after?: Ref; who?: Who; placeId?: string }): Promise<Answer<KnowledgeTreeCopied>>
   /** What would be deleted with it. */
   inside(item: KnowledgeTreeRef, who?: Who, placeId?: string): Promise<KnowledgeTreeInside>
@@ -79,8 +79,8 @@ export async function treeWorld(o: Parameters<typeof privateWorld>[0] = {}): Pro
       if (res.status !== 201) throw new Error(`folder ${name}: ${res.status} ${res.text}`)
       return (res.body as { folder: { id: string } }).folder.id
     },
-    async move(item, under, after, who = 'pia', placeId = p.project.id) {
-      return answer(await call(who, 'POST', tree(placeId, '/moves'), { item, under, ...(after === undefined ? {} : { after }) }))
+    async move(item, under, after, who = 'pia', placeId = p.project.id, openToAll) {
+      return answer(await call(who, 'POST', tree(placeId, '/moves'), { item, under, ...(after === undefined ? {} : { after }), ...(openToAll === undefined ? {} : { openToAll }) }))
     },
     copy: async (item, under = null, { after, who = 'pia', placeId = p.project.id } = {}) => answer(await call(who, 'POST', tree(placeId, '/copies'), { item, under, ...(after === undefined ? {} : { after }) })),
     async folderOf(fileId) {

@@ -42,15 +42,18 @@ import {
   linesOf,
   modelIdVerdict,
   modelsRequired,
+  needsMoreThanKey,
   orgPresetOptions,
   policyBody,
   policyChanged,
   policyFormOf,
   policyProblems,
   presetLabel,
+  presetOfKey,
   reloadedConnectionForm,
   reloadedPolicyForm,
   slugFromName,
+  suggestedName,
   updateBody,
   withBypassPermissions,
   withPreset,
@@ -154,6 +157,43 @@ describe('the presets an organisation can share', () => {
     expect(of('openai')?.knownModels.length).toBe(8)
     // Nobody else knows the names on a server or in an Azure account of one's own
     for (const id of ['custom', 'litellm', 'azure-openai-responses']) expect(of(id)?.knownModels, id).toEqual([])
+  })
+
+  test('a key says whose it is by the way it starts; a plain sk- is several providers\' and says nothing', () => {
+    const ownerOf = (key: string) => presetOfKey(key, options)?.id
+    expect(ownerOf('sk-ant-e2e')).toBe('anthropic')
+    expect(ownerOf('sk-or-e2e')).toBe('openrouter')
+    expect(ownerOf('gsk_e2e')).toBe('groq')
+    expect(ownerOf('AIzaE2e')).toBe('google')
+    for (const key of ['', 's', 'sk-', 'sk-proj-e2e', 'sk-an', 'Paste your key here...', 'Cloudflare API token', 'an sk-ant-key']) expect(ownerOf(key), key).toBeUndefined()
+    // one that no organisation can share is never picked by its key
+    expect(ownerOf('AKIAE2E')).toBeUndefined()
+    // no provider's keys start like another's, so the first match is the only one
+    const starts = options.filter(option => presetOfKey(option.keyPlaceholder, options)).map(option => option.keyPlaceholder.slice(0, -3))
+    for (const start of starts) expect(starts.filter(other => start.startsWith(other)), start).toEqual([start])
+  })
+
+  test('the short form names the connection after its provider, with a number when there is one already', () => {
+    expect(suggestedName('openai', [], options)).toBe('OpenAI')
+    expect(suggestedName('openai', ['openai'], options)).toBe('OpenAI 2')
+    expect(suggestedName('openai', ['openai', 'openai-2', 'anthropic'], options)).toBe('OpenAI 3')
+    // every suggestion can be saved as it is, and its slug is free
+    for (const option of options) {
+      const name = suggestedName(option.id, [slugFromName(option.label, [])], options)
+      expect(connectionProblems(form({ name }), { mode: 'add' }).name, option.id).toBeUndefined()
+      expect(slugFromName(name, []), option.id).not.toBe(slugFromName(option.label, []))
+    }
+  })
+
+  test('only a provider with an address or models to say needs more than its key', () => {
+    const needsMore = (presetId: string, over = {}) => needsMoreThanKey({ ...withPreset(emptyConnectionForm(), presetId), ...over })
+    for (const id of ['openai', 'anthropic', 'openrouter', 'google', 'groq']) expect(needsMore(id), id).toBe(false)
+    for (const id of ['custom', 'azure-openai-responses', 'litellm', 'cloudflare-ai-gateway']) expect(needsMore(id), id).toBe(true)
+    // what it says holds for every provider: where the key is enough, the form can be saved with the key and the suggested name
+    for (const option of options.filter(o => !o.problem)) {
+      const filled = { ...withPreset(emptyConnectionForm(), option.id), name: suggestedName(option.id, [], options), apiKey: KEY }
+      if (!needsMoreThanKey(filled, options)) expect(connectionProblems(filled, { mode: 'add' }), option.id).toEqual({})
+    }
   })
 
   test('labels come from the setup screen', () => {

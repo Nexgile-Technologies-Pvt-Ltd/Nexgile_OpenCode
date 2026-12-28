@@ -9,6 +9,7 @@
 import { isLeavingOnPurpose } from '@nexgile/app-ui/shared/page-leave'
 import { useMemo, useSyncExternalStore } from 'react'
 import { SHELL_ROUTES, type ShellRouteDefinition, type ShellRouteName } from './routes'
+import { noteWayBack } from './way-back'
 
 /** A route pattern: `/o/:orgSlug/agents`, `/account/:tab`, `/o/:orgSlug/specs/*`. */
 export type RoutePattern = string
@@ -111,6 +112,9 @@ if (typeof window !== 'undefined' && window.location?.pathname) {
   window.addEventListener('popstate', replaceOldBookmark)
 }
 
+/** Tells of each move of the shell, also of one that changes only the query. The end of it is given back. */
+export const onEveryMove = subscribe
+
 /** The current path, normalised (the same string while only the query changes). */
 export function currentPath(): string {
   return normalisePath(window.location.pathname)
@@ -194,6 +198,7 @@ export function bindAppDocument(): void {
 function move(path: string, opts: { replace?: boolean; state?: Record<string, unknown> }): void {
   const { pathname, search, hash } = window.location
   const next = normalisePath(path)
+  noteWayBack(`${pathname}${search}`, path)
   if (appPath && next !== appPath && !sharesWorkspaceDocument(appPath, next)) {
     const target = new URL(path, window.location.href)
     if (target.origin !== window.location.origin) throw new Error('Expected a same-origin shell route')
@@ -269,6 +274,9 @@ const askFirst = (ask: Ask, go: () => void, signsOut: boolean, to?: string): voi
 const stopAsking = (ask: Ask): void => {
   if (asking === ask) [asking, named] = [null, []]
 }
+
+/** Whether the page that is open would ask before it is left. */
+export const asksFirst = (): boolean => asking !== null
 
 /** Does something that takes the page away, after the page was asked. */
 export function leaving(go: () => void, { signsOut = false, to }: { signsOut?: boolean; to?: string } = {}): void {

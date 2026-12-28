@@ -16,7 +16,10 @@ export function useKnowledgeTree(client: Pick<PlatformClient, 'call'>, orgId: st
   useEffect(() => {
     if (isOn) void store.refresh()
   }, [store, isOn])
-  useProjectEvents(orgId, isOn ? projectId : null, useCallback(() => store.refreshSoon(), [store]))
+  const soon = useCallback(() => store.refreshSoon(), [store])
+  useProjectEvents(orgId, isOn ? projectId : null, soon)
+  // KNW-3: of what only the person sees nothing is told in the project
+  useProjectEvents(orgId, isOn ? (data.area?.id ?? null) : null, soon)
   usePeriodicRefresh(() => isOn && store.refreshSoon(), TREE_REFRESH_MS)
   // the number and the files are read one after the other: what is on its way can be told by either alone
   const isReading = isOn && ((data.place?.reading ?? 0) > 0 || [...data.levels.values()].some(({ items }) => items.some(isOnItsWay)))

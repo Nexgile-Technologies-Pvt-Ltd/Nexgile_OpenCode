@@ -5,7 +5,7 @@
  */
 import type { CasePictures, ShownFile } from '../agent-step/index.ts'
 import { SIGN } from '../content-checks/index.ts'
-import type { Clock, ContentAbout, ContentAllowed, ContentChecks, ModelPicture, RunScope } from '../contracts/index.ts'
+import type { Clock, ContentAbout, ContentAllowed, ContentChecks, ContentOf, ModelPicture, RunScope } from '../contracts/index.ts'
 import { FileParts } from '../files/index.ts'
 import { paperOf } from '../documents/index.ts'
 import { isUnclear, type KeptPage, linesOf, type PageOfFile, type PageShower, type PapersOfFiles, type ReadPages, wordsOf } from '../recognition/index.ts'
@@ -27,7 +27,7 @@ export interface CasePicturesOptions {
   pages: Pick<ReadPages, 'kept'>
   shower: Pick<PageShower, 'show'>
   papers: Pick<PapersOfFiles, 'of'>
-  shownToModels(areaId: string): ShownToModels
+  shownToModels(of: ContentOf): Promise<ShownToModels>
 }
 
 interface Wanted {
@@ -47,8 +47,8 @@ export class StoredCasePictures implements CasePictures {
   }
 
   async forModel(scope: Pick<RunScope, 'areaId' | 'caseId'>, named: readonly ModelPicture[], checkedFor: { allowed: readonly ContentAllowed[]; about?: ContentAbout; modelLabels?: readonly string[] }, signal: AbortSignal): Promise<{ pictures: ModelPicture[]; shown: ShownFile[] }> {
-    const { areaId } = scope
-    const may = this.options.shownToModels(areaId)
+    const { areaId, caseId } = scope
+    const may = await this.options.shownToModels({ areaId, caseId, ...(checkedFor.about && { about: checkedFor.about }) })
     if (!may.read) return { pictures: [], shown: [] }
     const ready = (await this.pagesOf(scope, named)).filter(({ isUnread }) => may.unread || !isUnread)
     const hidden = await this.hiddenIn(scope, ready.map(({ page }) => page.content), checkedFor, signal)

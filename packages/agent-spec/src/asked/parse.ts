@@ -1,0 +1,531 @@
+/**
+ * Reads a query of the model. The language is a small part of SQL, over the names of the business map and never over those of a database: one
+ * SELECT over approved tables, with conditions, groups and an order. Nothing of its text ever reaches a database. A program writes the query
+ * that is asked from this tree, after `check.ts` has looked at each table, column, function and join of it.
+ */
+import type { Spot } from '../expr/tree.ts'
+import { QueryError, type QueryProblem } from './problem.ts'
+import { tokensOf, type Token } from './tokens.ts'
+
+export type CompareSign = '=' | '<>' | '<' | '<=' | '>' | '>='
+export type AskedExpr = Spot &
+  (
+    | { kind: 'text' | 'number' | 'day'; value: string }
+    | { kind: 'flag'; value: boolean }
+    | { kind: 'nothing' }
+    /** `interval '3 months'` */
+    | { kind: 'span'; count: number; unit: string }
+    | { kind: 'name'; table: string | null; name: string; isQuoted?: boolean }
+    | { kind: 'all'; table: string | null }
+    | { kind: 'call'; name: string; args: AskedExpr[]; isDistinct: boolean; /** FILTER (WHERE …) */ only: AskedExpr | null }
+    | { kind: 'compare'; op: CompareSign; left: AskedExpr; right: AskedExpr }
+    | { kind: 'math'; op: '+' | '-' | '*' | '/'; left: AskedExpr; right: AskedExpr }
+    | { kind: 'logic'; op: 'and' | 'or'; left: AskedExpr; right: AskedExpr }
+    | { kind: 'not' | 'minus'; of: AskedExpr }
+    | { kind: 'between'; of: AskedExpr; low: AskedExpr; high: AskedExpr }
+    | { kind: 'in'; of: AskedExpr; values: AskedExpr[] }
+    | { kind: 'like'; of: AskedExpr; pattern: string }
+    | { kind: 'missing'; of: AskedExpr }
+    | { kind: 'case'; cases: Array<{ when: AskedExpr; then: AskedExpr }>; otherwise: AskedExpr | null }
+  )
+
+export interface AskedItem extends Spot {
+  expr: AskedExpr
+  as: string | null
+}
+export interface AskedTableName extends Spot {
+  name: string
+  as: string | null
+}
+export interface AskedJoin extends AskedTableName {
+  isLeft: boolean
+  /** Null: along the only link between the two. */
+  on: AskedExpr | null
+}
+export interface AskedQuery {
+  isDistinct: boolean
+  items: AskedItem[]
+  /** Null: the table of the numbers that are asked for. */
+  from: AskedTableName | null
+  joins: AskedJoin[]
+  where: AskedExpr | null
+  groupBy: AskedExpr[]
+  having: AskedExpr | null
+  orderBy: Array<Spot & { expr: AskedExpr; isDescending: boolean }>
+  limit: number | null
+}
+
+/** So deep may one thing stand in another. */
+const MAX_DEPTH = 30
+const MAX_LIST = 200
+export const MAX_ITEMS = 30
+export const MAX_JOINS = 6
+
+/** Words that are never a name without quotes or a table in front. */
+const KEPT = new Set('select from where having limit offset fetch join left right inner outer full cross natural on using as and or not in between like ilike is null case when then else end union intersect except minus with distinct asc desc window over'.split(' '))
+/** What people know from SQL and what is not possible here, with what helps instead. */
+const CHANGING = new Set('insert update delete merge replace upsert drop create alter truncate rename grant revoke comment copy call do execute exec prepare deallocate declare set reset show describe desc explain analyze vacuum refresh lock begin start commit rollback savepoint use attach detach pragma load import export put get list unload optimize restore backup kill shutdown listen notify values table handler'.split(' '))
+const SIGNS: Readonly<Record<string, CompareSign>> = { '=': '=', '==': '=', '<>': '<>', '!=': '<>', '<': '<', '<=': '<=', '>': '>', '>=': '>=' }
+const FLIPPED_CASTS = new Set('numeric decimal number int integer bigint smallint float double real int64 float64 bignumeric number'.split(' '))
+const UNITS: Readonly<Record<string, string>> = { day: 'day', days: 'day', week: 'week', weeks: 'week', month: 'month', months: 'month', quarter: 'quarter', quarters: 'quarter', year: 'year', years: 'year' }
+export const unitOf = (word: string): string | null => (Object.hasOwn(UNITS, word.toLowerCase()) ? UNITS[word.toLowerCase()]! : null)
+
+class Reader {
+  private at = 0
+  private depth = 0
+
+  private readonly tokens: readonly Token[]
+
+  constructor(tokens: readonly Token[]) {
+    this.tokens = tokens
+  }
+
+  private get next(): Token {
+    return this.tokens[this.at]!
+  }
+  private ahead(by: number): Token {
+    return this.tokens[Math.min(this.at + by, this.tokens.length - 1)]!
+  }
+  private take(): Token {
+    const token = this.next
+    if (token.kind !== 'end') this.at++
+    return token
+  }
+  private fail(code: QueryProblem['code'], message: string, { from, to }: Spot = this.next): never {
+    throw new QueryError(code, message, from, to)
+  }
+
+  private isWord(word: string, token = this.next): boolean {
+    return token.kind === 'word' && !token.isQuoted && token.text === word
+  }
+  private isSign(text: string, token = this.next): boolean {
+    return token.kind === 'sign' && token.text === text
+  }
+  private word(...words: string[]): boolean {
+    if (!words.every((word, by) => this.isWord(word, this.ahead(by)))) return false
+    this.at += words.length
+    return true
+  }
+  private sign(text: string): boolean {
+    if (!this.isSign(text)) return false
+    this.at++
+    return true
+  }
+  private shown(token = this.next): string {
+    switch (token.kind) {
+      case 'end': return 'the end of the query'
+      case 'word': return `"${token.written}"`
+      case 'text': return 'a text'
+      case 'number': return 'a number'
+      default: return `"${token.text}"`
+    }
+  }
+  private need(what: 'word' | 'sign', text: string, why: string): void {
+    if (!(what === 'word' ? this.word(text) : this.sign(text))) this.fail(this.next.kind === 'end' ? 'unfinished' : 'unexpected', `${why} Here stands ${this.shown()}.`)
+  }
+  private deeper<T>(work: () => T): T {
+    if (++this.depth > MAX_DEPTH) this.fail('too_deep', `One thing stands in another more than ${MAX_DEPTH} times. Write it in a simpler way.`)
+    try {
+      return work()
+    } finally {
+      this.depth--
+    }
+  }
+
+  query(): AskedQuery {
+    const { next: first } = this
+    if (first.kind === 'end') this.fail('empty', 'The query is empty.')
+    if (this.isWord('with')) this.fail('more_than_one', 'A query is one SELECT, without WITH. Take the tables directly, and ask twice when you need two results.')
+    if (this.isSign('(')) this.fail('unexpected', 'A query begins with SELECT, without a bracket in front.')
+    if (!this.isWord('select')) {
+      if (first.kind === 'word' && CHANGING.has(first.text)) this.fail('not_allowed', 'Only SELECT is possible here. Nothing can be changed, and nothing about the database itself can be asked.')
+      this.fail('unexpected', 'A query begins with SELECT.')
+    }
+    this.take()
+    const isDistinct = this.word('distinct')
+    if (this.isWord('on') && isDistinct) this.fail('not_allowed', 'DISTINCT ON is not possible. Group the rows with GROUP BY.')
+    if (!isDistinct) this.word('all')
+    let limit: number | null = null
+    if (this.isWord('top') && (this.ahead(1).kind === 'number' || this.isSign('(', this.ahead(1)))) {
+      this.take()
+      const isIn = this.sign('(')
+      limit = this.rows()
+      if (isIn) this.need('sign', ')', 'The bracket after TOP has no end.')
+    }
+    const items = this.list(() => this.item(), MAX_ITEMS, 'columns')
+    const joins: AskedJoin[] = []
+    let from: AskedTableName | null = null
+    if (this.word('from')) {
+      from = this.table()
+      while (this.isJoin()) joins.push(this.join())
+      if (joins.length > MAX_JOINS) this.fail('too_large', `A query joins at most ${MAX_JOINS} tables to the first one.`, joins[MAX_JOINS])
+    }
+    if (this.isWord('into', this.next)) this.fail('not_allowed', 'SELECT INTO writes a table, and nothing can be written here.')
+    const where = this.word('where') ? this.expr() : null
+    const groupBy = this.word('group', 'by') ? this.groups() : []
+    const having = this.word('having') ? this.expr() : null
+    const orderBy = this.word('order', 'by') ? this.list(() => this.order(), MAX_ITEMS, 'columns') : []
+    if (this.word('limit')) {
+      if (!this.word('all')) limit = this.rows()
+      if (this.isSign(',')) this.fail('not_allowed', 'Only the first rows can be asked for: LIMIT 10. There is no page after it.')
+    }
+    if (this.isWord('offset')) this.fail('not_allowed', 'Only the first rows can be asked for: LIMIT 10. There is no page after it.')
+    if (this.word('fetch')) {
+      if (!this.word('first')) this.need('word', 'next', 'Write LIMIT 10.')
+      limit = this.rows()
+      if (!this.word('rows')) this.need('word', 'row', 'Write LIMIT 10.')
+      this.need('word', 'only', 'Write LIMIT 10.')
+    }
+    while (this.isSign(';') && this.ahead(1).kind !== 'end') this.fail('more_than_one', 'One query at a time. Something stands behind the first one.', this.ahead(1))
+    this.sign(';')
+    this.end()
+    return { isDistinct, items, from, joins, where, groupBy, having, orderBy, limit }
+  }
+
+  /** What stands where the query should be over. */
+  private end(): void {
+    const token = this.next
+    if (token.kind === 'end') return
+    if (token.kind === 'word' && !token.isQuoted) {
+      if (['union', 'intersect', 'except', 'minus'].includes(token.text)) this.fail('more_than_one', `${token.text.toUpperCase()} is not possible: a query is one SELECT. Use GROUP BY or a condition with OR, or ask twice.`)
+      if (token.text === 'for') this.fail('not_allowed', 'Rows cannot be locked here.')
+      if (token.text === 'window' || token.text === 'qualify') this.fail('not_allowed', 'Window functions are not possible. Sort with ORDER BY and take the first rows with LIMIT.')
+      if (CHANGING.has(token.text)) this.fail('not_allowed', 'Only SELECT is possible here. Nothing can be changed.')
+    }
+    this.fail('unexpected', `This is not expected here: ${this.shown()}. A query has SELECT, FROM, JOIN, WHERE, GROUP BY, HAVING, ORDER BY and LIMIT, in this order.`)
+  }
+
+  private rows(): number {
+    const token = this.take()
+    if (token.kind !== 'number' || !/^\d{1,7}$/.test(token.value) || Number(token.value) === 0) this.fail('bad_number', 'Say how many rows with a whole number: LIMIT 10.', token)
+    return Number(token.value)
+  }
+
+  private list<T>(one: () => T, most: number, what: string): T[] {
+    const all: T[] = []
+    do {
+      if (all.length === most) this.fail('too_large', `At most ${most} ${what} can stand here.`)
+      all.push(one())
+    } while (this.sign(','))
+    return all
+  }
+
+  private item(): AskedItem {
+    const { from } = this.next
+    const expr = this.expr()
+    const as = this.name(this.word('as'))
+    return { expr, as, from, to: this.tokens[this.at - 1]!.to }
+  }
+
+  /** A second name behind something. Without AS only when it can be nothing else. */
+  private name(isNeeded: boolean): string | null {
+    const token = this.next
+    if (token.kind === 'word' && (token.isQuoted || isNeeded || !(KEPT.has(token.text) || this.isClause()))) { this.take(); return token.written }
+    if (isNeeded && token.kind === 'text') { this.take(); return token.value }
+    if (isNeeded) this.fail('unexpected', `A name has to stand behind AS. Here stands ${this.shown()}.`)
+    return null
+  }
+  private isClause(): boolean {
+    return ((this.isWord('group') || this.isWord('order')) && this.isWord('by', this.ahead(1))) || (this.next.kind === 'word' && !this.next.isQuoted && (['window', 'qualify', 'into', 'for', 'tablesample', 'pivot', 'unpivot', 'lateral'].includes(this.next.text) || CHANGING.has(this.next.text)))
+  }
+
+  private table(): AskedTableName {
+    const token = this.next
+    if (this.isSign('(')) this.fail('more_than_one', 'A query cannot stand in another one. Take the tables directly, and ask twice when you need two results.')
+    if (token.kind !== 'word') this.fail('unexpected', `The name of a table has to stand here. Here stands ${this.shown()}.`)
+    this.take()
+    if (this.isSign('.')) this.fail('unknown_table', 'A table has one name, without a schema or a database in front. Take the names that the list of tables gives.', { from: token.from, to: this.ahead(1).to })
+    if (this.isSign('(')) this.fail('not_allowed', 'A function cannot stand for a table.', token)
+    const as = this.name(this.word('as'))
+    return { name: token.written, as, from: token.from, to: this.tokens[this.at - 1]!.to }
+  }
+
+  private isJoin(): boolean {
+    if (this.isSign(',')) this.fail('unknown_link', 'Two tables are brought together with JOIN: FROM a JOIN b. The link between them is known.')
+    for (const word of ['right', 'full', 'cross', 'natural'] as const) {
+      // "left" and "right" are functions too, and none of them can stand here
+      if (this.isWord(word)) this.fail('not_allowed', `${word.toUpperCase()} JOIN is not possible. Write JOIN, or LEFT JOIN when the rows of the first table have to stay without a partner.`)
+    }
+    return this.isWord('join') || this.isWord('inner') || this.isWord('left')
+  }
+  private join(): AskedJoin {
+    const isLeft = this.word('left')
+    if (isLeft) this.word('outer')
+    else this.word('inner')
+    this.need('word', 'join', 'JOIN has to stand here.')
+    if (this.isWord('lateral')) this.fail('not_allowed', 'LATERAL is not possible.')
+    const table = this.table()
+    if (this.isWord('using')) this.fail('unexpected', 'Write ON with both columns, or JOIN alone: the link between the two tables is known.')
+    return { ...table, isLeft, on: this.word('on') ? this.expr() : null }
+  }
+
+  private groups(): AskedExpr[] {
+    if (this.isWord('all')) this.fail('not_allowed', 'Name the columns after GROUP BY.')
+    for (const word of ['rollup', 'cube', 'grouping']) if (this.isWord(word)) this.fail('not_allowed', 'Totals of groups are not possible in one query. The answer says the total of its rows by itself.')
+    return this.list(() => this.expr(), MAX_ITEMS, 'columns')
+  }
+
+  private order(): AskedQuery['orderBy'][number] {
+    const { from } = this.next
+    const expr = this.expr()
+    const isDescending = this.word('desc')
+    if (!isDescending) this.word('asc')
+    // rows without a value come last in every database, because the program says so
+    if (this.word('nulls') && !this.word('last')) this.fail('not_allowed', 'Rows without a value always come last.')
+    return { expr, isDescending, from, to: this.tokens[this.at - 1]!.to }
+  }
+
+  expr(): AskedExpr {
+    return this.deeper(() => this.either())
+  }
+  private either(): AskedExpr {
+    let left = this.both()
+    while (this.word('or')) { const right = this.both(); left = { kind: 'logic', op: 'or', left, right, from: left.from, to: right.to } }
+    return left
+  }
+  private both(): AskedExpr {
+    let left = this.negated()
+    while (this.word('and')) { const right = this.negated(); left = { kind: 'logic', op: 'and', left, right, from: left.from, to: right.to } }
+    return left
+  }
+  private negated(): AskedExpr {
+    const { from } = this.next
+    if (!this.word('not')) return this.compared()
+    const of = this.deeper(() => this.negated())
+    return { kind: 'not', of, from, to: of.to }
+  }
+
+  private compared(): AskedExpr {
+    const left = this.sum()
+    const sign = this.next.kind === 'sign' && Object.hasOwn(SIGNS, this.next.text) ? SIGNS[this.next.text]! : null
+    if (sign !== null) {
+      this.take()
+      if (this.isWord('any') || this.isWord('all') || this.isWord('some')) this.fail('not_allowed', 'Write a list with IN (…).')
+      const right = this.sum()
+      if (this.next.kind === 'sign' && Object.hasOwn(SIGNS, this.next.text)) this.fail('chained_comparison', 'Two comparisons cannot follow each other. Join them with AND.')
+      return { kind: 'compare', op: sign, left, right, from: left.from, to: right.to }
+    }
+    if (this.word('is')) {
+      const isNot = this.word('not')
+      if (this.isWord('distinct')) this.fail('not_allowed', 'Write = or <>.')
+      const token = this.take()
+      const word = token.kind === 'word' ? token.text : ''
+      const spot = { from: left.from, to: token.to }
+      if (word === 'null' || word === 'unknown') return negatedIf(isNot, { kind: 'missing', of: left, ...spot })
+      if (word === 'true' || word === 'false') return { kind: 'compare', op: isNot ? '<>' : '=', left, right: { kind: 'flag', value: word === 'true', from: token.from, to: token.to }, ...spot }
+      this.fail('unexpected', 'Behind IS stands NULL or NOT NULL.', token)
+    }
+    const isNot = this.isWord('not') && ['in', 'between', 'like', 'ilike', 'similar', 'regexp', 'rlike'].some((word) => this.isWord(word, this.ahead(1)))
+    if (isNot) this.take()
+    if (this.word('between')) {
+      this.word('symmetric')
+      const low = this.sum()
+      this.need('word', 'and', 'BETWEEN needs two values: BETWEEN 1 AND 5.')
+      const high = this.sum()
+      return negatedIf(isNot, { kind: 'between', of: left, low, high, from: left.from, to: high.to })
+    }
+    if (this.word('in')) {
+      this.need('sign', '(', 'Behind IN stands a list in brackets.')
+      if (this.isWord('select')) this.fail('more_than_one', 'A query cannot stand in another one. Bring the tables together with JOIN.')
+      const values = this.list(() => this.sum(), MAX_LIST, 'values')
+      const { to } = this.next
+      this.need('sign', ')', 'The list has no end.')
+      return negatedIf(isNot, { kind: 'in', of: left, values, from: left.from, to })
+    }
+    if (this.word('like') || this.word('ilike')) {
+      const token = this.take()
+      if (token.kind !== 'text') this.fail('unexpected', 'Behind LIKE stands a text: LIKE \'Mu%\'.', token)
+      if (this.isWord('escape')) this.fail('not_allowed', 'ESCAPE is not possible.')
+      return negatedIf(isNot, { kind: 'like', of: left, pattern: token.value, from: left.from, to: token.to })
+    }
+    if (this.isWord('similar') || this.isWord('regexp') || this.isWord('rlike') || this.isSign('~')) this.fail('not_allowed', 'Patterns are not possible. LIKE knows a beginning (\'Mu%\') and a part (\'%ler%\').')
+    return left
+  }
+
+  private sum(): AskedExpr {
+    let left = this.product()
+    for (;;) {
+      if (this.isSign('||')) this.fail('not_allowed', 'Texts are not put together in a query. Ask for both columns.')
+      const op = this.isSign('+') ? '+' : this.isSign('-') ? '-' : null
+      if (op === null) return left
+      this.take()
+      const right = this.product()
+      left = { kind: 'math', op, left, right, from: left.from, to: right.to }
+    }
+  }
+  private product(): AskedExpr {
+    let left = this.signed()
+    for (;;) {
+      if (this.isSign('%')) this.fail('not_allowed', '% is not possible.')
+      const op = this.isSign('*') ? '*' : this.isSign('/') ? '/' : null
+      if (op === null) return left
+      this.take()
+      const right = this.signed()
+      left = { kind: 'math', op, left, right, from: left.from, to: right.to }
+    }
+  }
+  private signed(): AskedExpr {
+    const { from } = this.next
+    if (this.sign('+')) return this.signed()
+    if (!this.sign('-')) return this.cast(this.one())
+    const of = this.deeper(() => this.signed())
+    return of.kind === 'number' && !of.value.startsWith('-') ? { ...of, value: `-${of.value}`, from } : { kind: 'minus', of, from, to: of.to }
+  }
+
+  /** `x::numeric` is `x`: numbers keep all their digits here. `'…'::date` is a day. */
+  private cast(expr: AskedExpr): AskedExpr {
+    let of = expr
+    while (this.sign('::')) of = this.typed(of)
+    return of
+  }
+  private typed(of: AskedExpr): AskedExpr {
+    const token = this.take()
+    if (token.kind !== 'word') this.fail('unexpected', `The name of a type has to stand here. Here stands ${this.shown(token)}.`, token)
+    this.word('precision')
+    if (this.sign('(')) {
+      this.list(() => { const digits = this.take(); if (digits.kind !== 'number') this.fail('unexpected', 'Only numbers can stand here.', digits) }, 2, 'numbers')
+      this.need('sign', ')', 'The type has no end.')
+    }
+    if (FLIPPED_CASTS.has(token.text)) return of
+    if (token.text === 'date') return { kind: 'call', name: 'date', args: [of], isDistinct: false, only: null, from: of.from, to: token.to }
+    this.fail('not_allowed', `Nothing can be turned into "${token.written}". Each column is what its table says.`, token)
+  }
+
+  private one(): AskedExpr {
+    const token = this.take()
+    const { from, to } = token
+    switch (token.kind) {
+      case 'number': return { kind: 'number', value: token.value, from, to }
+      case 'text': return { kind: 'text', value: token.value, from, to }
+      case 'end': return this.fail('unfinished', 'The query ends here, and something is missing.', token)
+      case 'sign': {
+        if (token.text === '*') return { kind: 'all', table: null, from, to }
+        if (token.text !== '(') return this.fail('unexpected', ['?', ':', '@', '$'].includes(token.text) ? 'A value has no place holder. Write it out.' : `This is not expected here: ${this.shown(token)}.`, token)
+        if (this.isWord('select')) this.fail('more_than_one', 'A query cannot stand in another one. Bring the tables together with JOIN, or ask twice.')
+        const inside = this.expr()
+        if (this.isSign(',')) this.fail('unexpected', 'A list stands behind IN alone.')
+        const end = this.next
+        this.need('sign', ')', 'This bracket has no end.')
+        return { ...inside, from, to: end.to }
+      }
+      default: return this.word_(token)
+    }
+  }
+
+  private word_(token: Extract<Token, { kind: 'word' }>): AskedExpr {
+    const { from, to, text } = token
+    if (this.isSign('.')) {
+      this.take()
+      const field = this.take()
+      if (this.isSign('.')) this.fail('unknown_field', 'A column has one name with its table in front: order.region. A schema or a database never stands there.', { from, to: field.to })
+      if (field.kind === 'sign' && field.text === '*') return { kind: 'all', table: token.written, from, to: field.to }
+      if (field.kind !== 'word') this.fail('unexpected', 'The name of a column has to stand here.', field)
+      if (this.isSign('(')) this.fail('not_allowed', 'A function has no schema in front.', { from, to: field.to })
+      return { kind: 'name', table: token.written, name: field.written, from, to: field.to }
+    }
+    if (token.isQuoted) return this.isSign('(') ? this.call(token) : { kind: 'name', table: null, name: token.written, isQuoted: true, from, to }
+    switch (text) {
+      case 'true':
+      case 'false': return { kind: 'flag', value: text === 'true', from, to }
+      case 'null': return { kind: 'nothing', from, to }
+      case 'case': return this.cases(token)
+      case 'interval': if (this.next.kind === 'text' || this.next.kind === 'number' || this.isSign('-')) return this.span(token); break
+      case 'date':
+      case 'timestamp': {
+        const { next } = this
+        if (next.kind === 'text') { this.take(); return { kind: 'day', value: next.value, from, to: next.to } }
+        break
+      }
+      case 'cast':
+      case 'try_cast':
+      case 'safe_cast': if (this.sign('(')) {
+        const of = this.expr()
+        this.need('word', 'as', 'CAST needs a type: CAST(x AS numeric).')
+        const as = this.typed(of)
+        const end = this.next
+        this.need('sign', ')', 'CAST has no end.')
+        return { ...as, from, to: end.to }
+      } break
+      case 'extract': if (this.sign('(')) {
+        const unit = this.take()
+        this.need('word', 'from', 'Write EXTRACT(YEAR FROM order_day).')
+        const of = this.expr()
+        const end = this.next
+        this.need('sign', ')', 'EXTRACT has no end.')
+        if (unit.kind !== 'word' && unit.kind !== 'text') this.fail('unexpected', 'Write EXTRACT(YEAR FROM order_day).', unit)
+        return { kind: 'call', name: (unit.kind === 'word' ? unit.text : unit.value).toLowerCase(), args: [of], isDistinct: false, only: null, from, to: end.to }
+      } break
+      case 'exists':
+      case 'array':
+      case 'row':
+      case 'unnest': if (this.isSign('(') || this.isSign('[')) this.fail('not_allowed', `${text.toUpperCase()} is not possible. Bring the tables together with JOIN.`, token)
+    }
+    if (this.isSign('(')) return this.call(token)
+    if (KEPT.has(text)) this.fail('unexpected', `This is not expected here: "${token.written}". A name that is also a word of SQL stands in double quotes.`, token)
+    // current_date and its relatives have no brackets
+    if (['current_date', 'current_timestamp', 'localtimestamp', 'sysdate', 'systimestamp'].includes(text)) return { kind: 'call', name: 'today', args: [], isDistinct: false, only: null, from, to }
+    if (['current_user', 'session_user', 'user', 'system_user', 'current_role', 'current_schema', 'current_catalog'].includes(text) && !this.isSign('.')) return { kind: 'name', table: null, name: token.written, from, to }
+    return { kind: 'name', table: null, name: token.written, from, to }
+  }
+
+  private call(token: Extract<Token, { kind: 'word' }>): AskedExpr {
+    this.need('sign', '(', 'A bracket has to stand here.')
+    if (this.isWord('select')) this.fail('more_than_one', 'A query cannot stand in another one. Bring the tables together with JOIN, or ask twice.')
+    const isDistinct = this.word('distinct')
+    const args = this.isSign(')') ? [] : this.list(() => this.expr(), 20, 'values')
+    if (this.isWord('order') || this.isWord('separator') || this.isWord('within')) this.fail('not_allowed', 'The values inside a function have no order.')
+    this.need('sign', ')', `The brackets of "${token.written}" have no end.`)
+    let only: AskedExpr | null = null
+    if (this.isWord('filter') && this.isSign('(', this.ahead(1))) {
+      this.at += 2
+      this.need('word', 'where', 'Write FILTER (WHERE …).')
+      only = this.expr()
+      this.need('sign', ')', 'FILTER has no end.')
+    }
+    if (this.isWord('over') || this.isWord('within') || this.isWord('ignore') || this.isWord('respect')) this.fail('not_allowed', 'Window functions are not possible. The answer says the total and the shares by itself. For the first ones, sort with ORDER BY and take LIMIT.')
+    return { kind: 'call', name: token.text, args, isDistinct, only, from: token.from, to: this.tokens[this.at - 1]!.to }
+  }
+
+  private cases(token: Token): AskedExpr {
+    // case state when 'open' then …
+    const of = this.isWord('when') ? null : this.expr()
+    const cases: Array<{ when: AskedExpr; then: AskedExpr }> = []
+    while (this.word('when')) {
+      if (cases.length === 30) this.fail('too_large', 'CASE has at most 30 branches.')
+      const when = this.expr()
+      this.need('word', 'then', 'Behind WHEN and its condition stands THEN.')
+      const then = this.expr()
+      cases.push({ when: of ? { kind: 'compare', op: '=', left: of, right: when, from: when.from, to: when.to } : when, then })
+    }
+    if (cases.length === 0) this.fail('unexpected', 'CASE needs WHEN … THEN ….')
+    const otherwise = this.word('else') ? this.expr() : null
+    const { to } = this.next
+    this.need('word', 'end', 'CASE has no END.')
+    return { kind: 'case', cases, otherwise, from: token.from, to }
+  }
+
+  /** `interval '3 months'`, `interval 3 month`, `interval '3' month` */
+  private span(token: Token): AskedExpr {
+    const isLess = this.sign('-')
+    const value = this.take()
+    const [, count, inside] = /^\s*(-?\d{1,5})\s*([a-z]*)\s*$/i.exec(value.kind === 'text' || value.kind === 'number' ? value.value : '') ?? []
+    let unit = inside === undefined || inside === '' ? null : unitOf(inside)
+    const { next } = this
+    if (count !== undefined && inside === '' && next.kind === 'word') { this.take(); unit = unitOf(next.text) }
+    if (count === undefined || unit === null) this.fail('bad_date', 'Write INTERVAL \'3 months\', with days, weeks, months, quarters or years.', { from: token.from, to: value.to })
+    return { kind: 'span', count: Number(count) * (isLess ? -1 : 1), unit, from: token.from, to: this.tokens[this.at - 1]!.to }
+  }
+}
+
+const negatedIf = (isNot: boolean, of: AskedExpr): AskedExpr => (isNot ? { kind: 'not', of, from: of.from, to: of.to } : of)
+
+export type ParsedQuery = { ok: true; query: AskedQuery } | { ok: false; problem: QueryProblem }
+
+export function parseQuery(text: string): ParsedQuery {
+  try {
+    return { ok: true, query: new Reader(tokensOf(text)).query() }
+  } catch (error) {
+    if (error instanceof QueryError) return { ok: false, problem: error.problem }
+    throw error
+  }
+}

@@ -148,6 +148,8 @@ describe('the rules and words', () => {
     expect(en(reasonWords(file({ status: 'failed', failedReason: 'timeout' }))!.key)).toContain('took too long')
     expect(en(reasonWords(file({ status: 'failed', failedReason: 'too_large' }))!.key)).toContain('too much text')
     expect(en(reasonWords(file({ status: 'failed', failedReason: 'convert_error' }))!.key)).toContain('could not be converted')
+    // an image has no text to convert: it could not be opened
+    expect(en(reasonWords(file({ status: 'failed', failedReason: 'convert_error', contentType: 'image/jpeg' }))!.key)).toContain('this picture could not be opened')
     expect(en(reasonWords(file({ status: 'failed', failedReason: 'upload_rejected' }))!.key)).toContain('did not match')
     expect(reasonWords(file())).toBeNull()
     expect(stillWorking([file(), file({ status: 'processing' })])).toBe(true)

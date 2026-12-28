@@ -25,7 +25,7 @@ export class Refusal extends Error {
   }
 }
 
-export const FAULTS = ['too_many', 'unavailable', 'broken', 'token_over', 'lost_answer', 'no_answer', 'lost_page'] as const
+export const FAULTS = ['too_many', 'unavailable', 'broken', 'token_over', 'lost_answer', 'cut_off', 'no_answer', 'lost_page'] as const
 export type Fault = (typeof FAULTS)[number]
 
 export interface FaultOrder {
@@ -94,6 +94,8 @@ export async function startHttp({ port = 0, answer, faultBody }: { port?: number
       if (calls.length > 10_000) calls.shift()
       const fault = takeFault(call)
       if (fault === 'no_answer') return
+      // the line breaks while it works, and it goes on
+      if (fault === 'cut_off') setTimeout(() => request.socket.destroy(), 150)
       let reply: Reply
       if (fault === 'too_many' || fault === 'unavailable' || fault === 'broken' || fault === 'token_over') reply = faultBody(fault)
       else if (fault === 'lost_page') reply = { status: 200, body: '{"data": [' }

@@ -370,7 +370,7 @@ describe('the whole package', () => {
     for (const files of [refund, everything]) {
       for (const [path] of files) {
         const { part, id } = partOfPath(path) ?? {}
-        if (part === undefined || id === undefined || part === 'policies') continue
+        if (part === undefined || id === undefined || part === 'policies' || part === 'templates') continue
         const text = textOf(files, path)
         const [other, to] = [new Map(files), path.replace(`${id}.`, `${id}-anew.`).replace(`${id}/`, `${id}-anew/`)]
         other.delete(path)
@@ -386,6 +386,22 @@ describe('the whole package', () => {
     expect(Object.fromEntries(Object.entries(risks).map(([part, found]) => [part, [...found].join()]))).toEqual({
       actions: 'unclear', agents: 'unclear', workflows: 'unclear', links: 'neutral', objects: 'neutral', reads: 'neutral', rules: 'neutral', skills: 'neutral', documents: 'neutral', facts: 'neutral', tests: 'neutral', python: 'neutral', javascript: 'neutral',
     })
+    // two packages are compared for each of their files, twice
+  }, 60_000)
+
+  test('a template: another name in every step that names it, another content by its size, one more and one less', () => {
+    const claims = example('v1/supplier-claims')
+    const [FLOW, LETTER] = ['workflows/claim-delivery.yaml', 'templates/claim.docx']
+    const letter = claims.get(LETTER)!
+    const renamed = edited(FLOW, [['template: claim.docx', 'template: letter.docx']], claims)
+    renamed.delete(LETTER)
+    const change = only(between(claims, renamed.set('templates/letter.docx', letter)).changes)
+    expect([line(change), change.file, change.before, change.after]).toEqual(['neutral template renamed', 'templates/letter.docx', 'claim.docx', 'letter.docx'])
+    // somebody has to look at the letter itself: the change does not say what is another one in it
+    const other = only(between(claims, new Map(claims).set(LETTER, new Uint8Array([...letter, 0]))).changes)
+    expect([line(other), other.before, other.after]).toEqual(['unclear template changed', { bytes: letter.length }, { bytes: letter.length + 1 }])
+    const more = new Map(claims).set('templates/order.docx', letter)
+    expect([between(claims, more), between(more, claims)].map(({ changes }) => line(only(changes)))).toEqual(['neutral template added', 'neutral template removed'])
   })
 
   test('one other word in 20,000 characters', () => {

@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskedBack, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Json, type JsonObject, NotNow, placeOfFile, type ReadUse, type RunScope, type SentFile, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, placeOfFile, type ReadUse, type RunScope, type SentFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import { NoRoom } from '../engine/large.ts'
 import { fieldOf, filePlaces } from '../files/index.ts'
@@ -62,6 +62,8 @@ export interface Asking {
   mayWait?: true
   /** As in `ActionRequest`. */
   retries?: number
+  /** For a question in plain language: writes down the query that has gone to the database. */
+  asked?(asked: AskedDatabase): Promise<void>
 }
 
 /** For a system that can ask something back before it does the work. */
@@ -77,7 +79,7 @@ export interface Back {
 }
 
 /** What the call of an action needs beside what the package says. */
-type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion'>
+type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory'>
 type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
 /** What the read of a check can show. */
 type CheckEvidence = Exclude<Evidence, { saw: 'at_work' }>
@@ -116,6 +118,13 @@ export class Systems {
     const { version, at, notes, more, used } = outcome
     const [shown, documents] = [await this.shown(asking, fits.value), await this.documents(asking, outcome.documents ?? [])]
     return { kind: 'done', output: fits.value, shown: documents && shown, version, at, notes: wordsFrom(more ? ['There is more than this: a limit cut it.', ...notes] : notes), documents: documents ?? [], ...(used && { used }) }
+  }
+
+  /** What stands in a try in place of the answer of a system: nothing is called. It comes from outside like every answer, so it is looked at like one. */
+  async pinned(asking: Asking, tool: PreparedRead, output: Json): Promise<Seen> {
+    const fits = fitData(tool.output, output)
+    if (!fits.ok) return { kind: 'not_known', code: 'wrong_shape', message: `The pinned answer has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` }
+    return { kind: 'done', output: fits.value, shown: await this.shown(asking, fits.value), version: null, at: this.parts.clock.now().toISOString(), notes: [], documents: [] }
   }
 
   /**
@@ -164,7 +173,8 @@ export class Systems {
 
   /**
    * Looks for the work of an attempt by its number, when the connector leaves one beside a record. Null: it does not, or nothing is there
-   * now. Then the check of the package decides, because somebody may have taken the number away. It decides too while something stands around
+   * now. Then the check of the package decides, because somebody may have taken the number away. When it is `unclear`, the check can only show
+   * that it has happened: the search that does not know what is new may be the same one. It decides too while something stands around
    * the calls: a recording would not hold this look, and its replay must not reach the system. Of an agent of another platform this look is
    * how its answer comes at all, so there it goes the way of every call.
    */
@@ -182,6 +192,7 @@ export class Systems {
     })
     if (found && 'exchange' in found) await this.exchanged(asking, tool, found.exchange)
     if (found?.kind === 'not_known' && found.waitsFor !== undefined) return atWork(found.waitsFor, found.waitsUntil)
+    if (found?.kind === 'not_known' && 'cannotTell' in found && found.cannotTell) return { saw: 'unclear', code: found.code, message: found.message }
     // that is the answer to the call itself, so no look can say anything else
     if (found?.kind === 'refused') return { saw: 'not_happened', code: found.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(asking, found)), details: BY_SYSTEM, ofAttempt: true }
     if (found?.kind !== 'found' && found?.kind !== 'answered') return null
@@ -217,7 +228,7 @@ export class Systems {
     if (counted && !counted.ok) return unclear('check_failed', `The check of the action cannot count how often it happened: ${counted.problem.message}`)
     const times = Math.max(1, Number(counted?.value ?? 1))
     // the answer to the call says more. When it was lost, the check may hold the same fields
-    return { evidence: { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, seen.shown.value) : null, notes: seen.notes }, shown: seen.output }
+    return { evidence: { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, theOne(tool.output, seen.shown.value)) : null, notes: seen.notes }, shown: seen.output }
   }
 
   /** What the run waits for when the system is an action worker and none is there; null when the call can leave. `ToolConnector.workerFor` */
@@ -296,6 +307,8 @@ export class Systems {
     this.noteUse(asking, to.call, outcome)
     await this.tellIfRefused(asking, to.call, outcome)
     await this.exchanged(asking, tool, outcome.exchange)
+    const { asked } = outcome
+    if (asked) await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, async () => asking.asked?.(asked))
     if (outcome.kind !== 'done' || !outcome.files) return outcome
     const kept = await this.withFiles(asking, tool, outcome, to.call)
     // a change has happened, with the file or without it
@@ -402,7 +415,7 @@ export class Systems {
     const opens = hasInput ? opensOf(connector, tool, input) : []
     const files = opens.length === 0 ? null : ((await this.parts.filesToSend?.of(scope, opens)) ?? new Map<string, SentFile>())
     if (files !== null && opens.some((id) => !files.has(id))) return { kind: 'not_sent', code: 'bad_input', message: NO_SUCH_FILE }
-    return { connector, call: { ...given, areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), outputSchema: tool.output as JsonObject | null, input } }
+    return { connector, call: { ...given, areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, release: scope.releaseDigest, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), outputSchema: tool.output as JsonObject | null, input } }
   }
 
   /** No connector holds a run up, and none brings it down. */
@@ -446,7 +459,7 @@ const atWork = (waitsFor: string, until: string | undefined): Evidence => ({ saw
  * A system that takes no more calls for now has said no to all of them, and nothing about this one: not that the work must not be done, and not
  * that a record is gone. So for whoever asks it is a call that did not arrive, and can be made again.
  */
-const asNotSent = (outcome: ToolOutcome): ToolOutcome => (outcome.kind === 'refused' && outcome.code === TOO_MANY_CALLS ? { ...outcome, kind: 'not_sent' } : outcome)
+const asNotSent = (outcome: ToolOutcome): ToolOutcome => (outcome.kind === 'refused' && isBusy(outcome.code) ? { ...outcome, kind: 'not_sent' } : outcome)
 
 /** With whose access a system is called: the person's own, or the account of the connection. The two never mix. */
 export const personOf = (tool: Pick<PreparedRead, 'connection'>, forPerson: string | null): string | null => (tool.connection.access === 'person' ? forPerson : null)
@@ -474,6 +487,8 @@ const LONGEST_NOTE = 1_000
 /** The notes of a connector, never more than an agent reads. They can name a field as the system wrote it, and have to be kept beside what was done. */
 const wordsFrom = (notes: readonly string[]): string[] => notes.slice(0, MOST_NOTES).map((note) => madeSaveable(note.length > LONGEST_NOTE ? `${note.slice(0, LONGEST_NOTE)}…` : note))
 
+/** The check asked for a list and has shown that it happened: when one entry is in it, that is what the action has made. */
+const theOne = (wanted: DataSchema, shown: Json): Json => (wanted.type === 'object' && Array.isArray(shown) && shown.length === 1 ? shown[0]! : shown)
 const fitted = (schema: DataSchema, value: Json): Json => {
   const fits = fitData(schema, value)
   return fits.ok ? fits.value : null

@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'mails' | 'questions' | 'scripts'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'written' | 'scores'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -33,9 +33,13 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   questions: { title: 'Questions about tables', about: 'What the business map says about the tables that agents are asked about, and about the numbers with one meaning ([Questions about data](questions.md)).' },
   given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
   judges: { title: 'Judges', about: 'A judge says whether an answer is good, where no business system shows it ([Judges](judges.md)). One that cannot judge leaves its test without a result.' },
+  talks: { title: 'Conversations that are tried out', about: 'Simulated users and tests of a conversation begin as people do ([Simulated users](simulated-users.md)). What people cannot do, they cannot do either.' },
   mails: { title: 'Emails, and answers from outside', about: 'An email that says something waits can be read by many people, and whoever answers from outside the company has no account here. [The guide of the answers from outside](outside-answers.md) says what they see.' },
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
   scripts: { title: 'Scripts', about: 'A script is read before the release, and never run by the check. It runs in a sealed box, and finds there only what [the guide of the box](sealed-box.md) lists.' },
+  scores: { title: 'Steps that work with scores', about: 'A step can decide with a score, put a list in order, or let an agent answer again until an answer is good enough ([Steps with scores](scores.md)). A score that nobody can give, or that nobody has measured, helps nobody.' },
+  calculations: { title: 'Agents that calculate with code', about: 'Nobody has read a program that an agent writes. What it gives is a number of the agent, and no word of a rule or of a system ([Calculate with code](calculate.md)).' },
+  written: { title: 'Files that a step writes', about: 'The places of a template are compared with the shape of the data that the step gives them. [The guide of the templates](written-files.md) says what stands between the braces.' },
 }
 
 const codes = <Code extends string>(all: Readonly<Record<Code, CodeInfo>>) => all
@@ -176,8 +180,8 @@ export const CODES = codes({
   },
   WRONG_CONNECTION: {
     group: 'names', severity: 'error',
-    says: 'A call has the form of another kind of system than its connection.',
-    why: 'A database has no methods and paths, and a web service has no tables.',
+    says: 'A call has the form of another kind of system than its connection, or a read asks about a table that lies in another database.',
+    why: 'A database has no methods and paths, and a web service has no tables. One question goes to one database.',
   },
   CASE_WITHOUT_FIELD: {
     group: 'names', severity: 'error',
@@ -218,6 +222,26 @@ export const CODES = codes({
     group: 'judges', severity: 'error',
     says: 'The pattern of a judge cannot be read.',
     why: 'The test could never have a result.',
+  },
+  CANNOT_TALK: {
+    group: 'talks', severity: 'error',
+    says: 'A wish of simulated users or a test is about a conversation with an agent that has no "chat".',
+    why: 'Nobody can talk with this agent, so the conversation would end before its first answer.',
+  },
+  TALK_NOT_POSSIBLE: {
+    group: 'talks', severity: 'error',
+    says: 'In a test somebody talks with an agent who may not, or an answer has to rest on a read that the agent cannot use.',
+    why: 'The test could never pass, whatever the agent says. A release would wait for something that has nothing to do with the work of the agent.',
+  },
+  WISH_WITHOUT_LETTER: {
+    group: 'talks', severity: 'error',
+    says: 'A wish names the field into which the letter of the person goes, and the input of the workflow has no such text.',
+    why: 'The case would begin without the letter, or not at all.',
+  },
+  WISH_WITHOUT_INPUT: {
+    group: 'talks', severity: 'error',
+    says: 'A workflow needs a field to begin, and the wish does not give it.',
+    why: 'No case would begin, so the round would say nothing.',
   },
   RECORDED_DOES_NOT_FIT: {
     group: 'names', severity: 'warning',
@@ -263,7 +287,7 @@ export const CODES = codes({
   START_WITHOUT_PERSON: {
     group: 'rights', severity: 'warning',
     says: 'A workflow needs a person for whom it works, and a program, an event or the clock starts it.',
-    why: 'Such a run works for nobody. The first call with the access of a person, or with a limit for each person, is refused.',
+    why: 'Such a run works for nobody. The first call with the access of a person, with a limit for each person, or with a question about tables, is refused.',
   },
   READ_WITHOUT_RULE: {
     group: 'rights', severity: 'error',
@@ -382,8 +406,8 @@ export const CODES = codes({
 
   TABLE_NOT_ASKED: {
     group: 'questions', severity: 'error',
-    says: 'A number is worked out over an object that agents are not asked about.',
-    why: 'Nobody has said in which database its table lies and which rows a person sees. The number could never be worked out.',
+    says: 'A number is worked out over an object that agents are not asked about, or a read asks questions about one.',
+    why: 'Nobody has said in which database its table lies and which rows a person sees. The number could never be worked out, and no question would ever get a row.',
   },
   TABLE_ANSWERS_NOTHING: {
     group: 'questions', severity: 'warning',
@@ -531,6 +555,79 @@ export const CODES = codes({
     group: 'scripts', severity: 'warning',
     says: 'No step uses a script.',
     why: 'A second person has to read every script before a release, and this one for nothing.',
+  },
+
+  IMPROVES_AN_ACTION: {
+    group: 'scores', severity: 'error',
+    says: 'A step lets an agent answer several times, and this agent can change something in a business system.',
+    why: 'Every answer would change it once more, also those that nobody takes.',
+  },
+  IMPROVES_WITH_FILES: {
+    group: 'scores', severity: 'error',
+    says: 'A step lets an agent answer several times, and this agent writes files.',
+    why: 'The files of the answers that nobody takes would stay in the case, beside those of the best one. And no judge reads a file, so nobody would know which file is the good one.',
+  },
+  SCORE_IMPOSSIBLE: {
+    group: 'scores', severity: 'error',
+    says: 'The score from which an answer is good enough does not lie on the scale of who scores it.',
+    why: 'Either every answer would be good enough, or none ever is, and the whole budget is spent each time.',
+  },
+  SCORE_WITHOUT_NUMBER: {
+    group: 'scores', severity: 'error',
+    says: 'A rule that scores answers gives no number in the field that is named, or a person decides it.',
+    why: 'Nobody could say which answer is the best one.',
+  },
+  JUDGE_NOT_FOR_ANSWERS: {
+    group: 'scores', severity: 'error',
+    says: 'A judge that scores the answers of a step needs something that is only there in a test.',
+    why: 'It could not judge a single answer, so the step would fail each time.',
+  },
+  SCORES_OF_OTHER_CLASSES: {
+    group: 'scores', severity: 'warning',
+    says: 'The scores of a step were set right with other classes, another question or another model than it has now.',
+    why: 'Nobody has measured how often these scores are right. A later step that goes by them could let through too much.',
+  },
+
+  ACTS_ON_CALCULATION: {
+    group: 'calculations', severity: 'warning',
+    says: 'An agent calculates with code, and an amount of money for an action can come from there.',
+    why: 'An amount for an action comes from a rule or from a system. When neither of them says it, the action waits for a person every time.',
+  },
+
+  TEMPLATE_BROKEN: {
+    group: 'written', severity: 'error',
+    says: 'A template, or a text with places in it, has a mistake.',
+    why: 'Nobody could fill it. No run would get a file of it.',
+  },
+  PLACE_NOT_FILLED: {
+    group: 'written', severity: 'error',
+    says: 'A place has a name that the step or the agent does not give, or a value that does not fit there, such as a list.',
+    why: 'The file would not be written. A letter with "{{amount}}" in it never leaves the company.',
+  },
+  PLACE_MAY_BE_EMPTY: {
+    group: 'written', severity: 'warning',
+    says: 'The value for a place can be missing.',
+    why: 'Then the file is not written, because a sentence with a hole in it says something else.',
+  },
+  VALUE_NOT_PLACED: {
+    group: 'written', severity: 'warning',
+    says: 'A step or an agent gives a value that no place of the file uses.',
+    why: 'Somebody has forgotten the place, or thinks that the file says something that it does not say.',
+  },
+  WRONG_COLUMNS: {
+    group: 'written', severity: 'error',
+    says: 'A list cannot become a table: its entries have no fields, a column names a field that is not there, or a cell would hold a list.',
+    why: 'The table would lack what somebody expects in it.',
+  },
+  TEMPLATE_UNUSED: {
+    group: 'written', severity: 'warning',
+    says: 'Nothing uses a template.',
+    why: 'Whoever approves the package reads every file of it, and this one for nothing.',
+  },
+  FILE_NAME_CHANGED: {
+    group: 'written', severity: 'warning',
+    says: 'A file would get another name than the package says.',
+    why: 'Whoever looks for the file does not find it under that name.',
   },
 })
 export type CheckCode = keyof typeof CODES

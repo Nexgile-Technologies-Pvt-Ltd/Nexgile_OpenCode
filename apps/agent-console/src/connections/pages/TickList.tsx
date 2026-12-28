@@ -1,0 +1,44 @@
+/** Several things of which somebody chooses some, such as the actions of a system. */
+import { useId } from 'react'
+import { useTexts } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
+
+export interface Entry {
+  id: string
+  title: string
+}
+
+/** `chosen`: null means all of them. */
+export function TickList({ label, all, chosen, set }: { label: string; all: readonly Entry[]; chosen: ReadonlySet<string> | null; set(chosen: ReadonlySet<string>): void }) {
+  const { t } = useTexts()
+  const id = useId()
+  const on = chosen ?? new Set(all.map((one) => one.id))
+  const isEach = all.every((one) => on.has(one.id))
+  return (
+    <div role="group" aria-labelledby={id} className="@container">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <p id={id} className="text-label font-medium">
+          {label} <span className="font-normal text-secondary">{t('connect.app.count', { some: all.filter((one) => on.has(one.id)).length, all: all.length })}</span>
+        </p>
+        <Button aria-label={`${t(isEach ? 'connect.app.none' : 'connect.app.each')}: ${label}`} onClick={() => set(new Set(isEach ? [] : all.map((one) => one.id)))}>
+          {t(isEach ? 'connect.app.none' : 'connect.app.each')}
+        </Button>
+      </div>
+      <ul className="grid gap-x-4 @md:grid-cols-[repeat(2,minmax(0,1fr))]">
+        {all.map((one) => (
+          <li key={one.id}>
+            <label className="flex min-h-8 items-start gap-2 py-1 text-label pointer-coarse:min-h-11">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 shrink-0"
+                checked={on.has(one.id)}
+                onChange={({ target: { checked } }) => set(new Set(checked ? [...on, one.id] : [...on].filter((other) => other !== one.id)))}
+              />
+              <span className="min-w-0 break-words">{one.title}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}

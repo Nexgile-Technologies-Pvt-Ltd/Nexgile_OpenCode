@@ -2,8 +2,9 @@
  * What of the page bar (`PageBar.tsx`) stands in its line, and what goes into its menu (UIK-1). Pure: the bar measures how
  * wide its parts are and asks here, so that nothing depends on the width of the window (the agent panel takes some of it).
  *
- * What does not fit leaves in this order: the fact, the people, the second button, the first button. The name and the state
- * never leave; they are cut, and then the menu says them whole.
+ * What does not fit leaves in this order: the fact, the people, the second button, the first button; the main button of the
+ * page counts as the first, wherever in the line it stands. The name and the state never leave; they are cut, and then the
+ * menu says them whole.
  */
 
 /** In CSS pixels, each part as wide as it would like to be; 0 for a part that the page does not have. */
@@ -17,9 +18,12 @@ export interface BarWidths {
   state: number
   fact: number
   people: number
+  /** In the order of `mainFirst`: the last leaves first. */
   actions: readonly number[]
   /** The three dots. */
   menu: number
+  /** How large a person has set the letters of the browser; 1 is 16 pixels. The parts are measured with it, their limits are not. */
+  letters?: number
 }
 
 export interface BarFit {
@@ -32,7 +36,7 @@ export interface BarFit {
   menu: boolean
 }
 
-/** The name is cut below this only when nothing else is left to go. */
+/** These three are for letters of 16 pixels: page-bar.css has them in `rem`. The name is cut below this only when nothing else is left to go. */
 export const TITLE_MIN = 120
 /** A name longer than this share of the bar does not push the other parts out. */
 const TITLE_SHARE = 0.4
@@ -42,6 +46,9 @@ export const FACT_MIN = 96
 export const STATE_MAX = 176
 
 /** Everything in the line: what the page draws before it could measure. */
+/** The buttons as they are kept: the main one longest, the others in the order of the line. */
+export const mainFirst = <T,>(buttons: readonly T[], isMain: (button: T) => boolean): T[] => [...buttons.filter(isMain), ...buttons.filter(button => !isMain(button))]
+
 export const wholeBar = (actions: number, hasMenu: boolean): BarFit => ({ title: 'whole', state: 'whole', fact: 'whole', people: true, actions, menu: hasMenu })
 
 export function fitBar(widths: BarWidths, hasMenu: boolean): BarFit {
@@ -52,14 +59,15 @@ export function fitBar(widths: BarWidths, hasMenu: boolean): BarFit {
 
 const isWhole = (fit: BarFit, { actions }: BarWidths) => fit.title === 'whole' && fit.state === 'whole' && fit.fact === 'whole' && fit.people && fit.actions === actions.length
 
-function fitWith({ room, gap, title, word = 0, state, fact, people, actions, menu }: BarWidths, hasMenu: boolean): BarFit {
+function fitWith({ room, gap, title, word = 0, state, fact, people, actions, menu, letters = 1 }: BarWidths, hasMenu: boolean): BarFit {
+  const [titleMin, factMin, stateMax] = [TITLE_MIN * letters, FACT_MIN * letters, STATE_MAX * letters]
   const beside = (width: number) => (width > 0 ? width + gap : 0)
-  const stateRoom = Math.min(state, STATE_MAX)
+  const stateRoom = Math.min(state, stateMax)
   /** What stands beside the name when these parts are in the line. */
   const others = (withPeople: boolean, buttons: number) =>
     beside(word) + beside(stateRoom) + (withPeople ? beside(people) : 0) + actions.slice(0, buttons).reduce((sum, width) => sum + beside(width), 0) + (hasMenu ? beside(menu) : 0)
-  const titleRoom = Math.min(title, Math.max(TITLE_MIN, room * TITLE_SHARE))
-  const factRoom = beside(Math.min(fact, FACT_MIN))
+  const titleRoom = Math.min(title, Math.max(titleMin, room * TITLE_SHARE))
+  const factRoom = beside(Math.min(fact, factMin))
 
   let withFact = fact > 0
   let withPeople = people > 0
@@ -73,8 +81,8 @@ function fitWith({ room, gap, title, word = 0, state, fact, people, actions, men
   const isTitleWhole = title + (withFact ? factRoom : 0) <= left
   return {
     title: isTitleWhole ? 'whole' : 'cut',
-    state: state <= STATE_MAX && left >= Math.min(title, TITLE_MIN) ? 'whole' : 'cut',
-    fact: fact === 0 ? 'whole' : !withFact ? 'hidden' : fact <= FACT_MIN || title + beside(fact) <= left ? 'whole' : 'cut',
+    state: state <= stateMax && left >= Math.min(title, titleMin) ? 'whole' : 'cut',
+    fact: fact === 0 ? 'whole' : !withFact ? 'hidden' : fact <= factMin || title + beside(fact) <= left ? 'whole' : 'cut',
     people: withPeople || people === 0,
     actions: buttons,
     menu: hasMenu,

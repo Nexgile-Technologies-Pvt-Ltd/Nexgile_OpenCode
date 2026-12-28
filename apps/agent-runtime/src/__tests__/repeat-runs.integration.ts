@@ -136,6 +136,12 @@ describe('the normal way', () => {
     expect((await ends(again)).state).toBe('done')
     expect(books.asked.length).toBe(length)
     expect(books.reads.get(id)!).toBeGreaterThan(reads)
+    // the record of each run says who did it, and the step has the receipt with which somebody can look into the system
+    const said = async (runId: string) => (await events(runId)).flatMap((event) => (event.type === 'action.done' && event.requestKey === 'book' ? [{ before: event.before, receipt: event.receipt }] : []))
+    const [[booked], [told]] = [await said(first), await said(again)]
+    expect([booked, told]).toEqual([{ before: false, receipt: expect.any(String) }, { before: true, receipt: booked!.receipt }])
+    const receiptIn = async (runId: string, step: string) => (await call(program, otto, 'GET', at(`runs/${runId}/step-input?step=${step}`))).body.action
+    expect([await receiptIn(first, 'book'), await receiptIn(first, 'sum')]).toEqual([booked!.receipt, null])
     // it is the same letter, so it is counted once
     expect(await outputOf(again)).toEqual(output)
   })
@@ -262,7 +268,9 @@ describe('who may', () => {
   test('without the part "flows" there is no such route, and the old run says nothing new', async () => {
     const olga = await addPerson(program, 'Olga', { sales: ['operator'] })
     for (const [method, path, body] of [['GET', 'runs/x/repeat?step=book'], ['POST', 'runs/x/repeat', { step: 'book', reason: 'Once more' }], ['POST', 'actions/x/look']] as const) {
-      expect(await call(program, olga, method, at(path, 'sales'), body)).toMatchObject({ status: 404, body: { error: { code: 'not_found' } } })
+      const { status, body: said } = await call(program, olga, method, at(path, 'sales'), body)
+      // not "there is no such run": there is nothing at this address at all
+      expect([path, status, said.error.code, said.error.reason]).toEqual([path, 404, 'not_found', undefined])
     }
   })
 })

@@ -19,7 +19,7 @@ import { treeKey, type TreeArrow, type TreeLine } from './spec-tree'
 
 /** A longer tree draws only the rows in view. */
 export const TREE_ROWS_DRAWN_AT_ONCE = 200
-const [ROW_HEIGHT, ROW_HEIGHT_TOUCH] = [28, 40]
+const [ROW_HEIGHT, ROW_HEIGHT_TOUCH] = [28, 44]
 const ROW_GAP = 1
 /** Hovering a closed row this long while dragging opens it. */
 const OPEN_ON_HOVER_MS = 700

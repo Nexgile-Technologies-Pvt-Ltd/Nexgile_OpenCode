@@ -43,7 +43,7 @@ const card = (over: Partial<Card> = {}): Card => ({
 
 describe('every setting has its place on the page', () => {
   test('there is a way to sign in for each one of the schema, with Entra and the certificate', () => {
-    expect(waysOf(form)).toEqual(['basic', 'entra', 'certificate', 'bearer', 'header', 'oauth', 'none'])
+    expect(waysOf(form)).toEqual(['basic', 'entra', 'certificate_alone', 'bearer', 'header', 'oauth', 'none'])
   })
   test('the form of the other pages has no such kind, because this one shows a card', () => {
     expect(connectionForms().forms.map(({ kind }) => kind as string)).not.toContain('a2a')
@@ -111,7 +111,7 @@ describe('skills, and what the other side is told', () => {
     expect([skillsOf(none.more), hiddenOf(none.more), settingsOf(form, none)]).toEqual([{}, [], { url: URL, sign_in: 'none' }])
   })
   test('which of the three is shown', () => {
-    expect([toldIn([]), toldIn(NAMES_AND_ADDRESSES), toldIn(['address', 'name']), toldIn(['name']), toldIn(['name', 'phone']), toldIn(['name', 'address', 'phone'])]).toEqual(['same', 'names', 'names', 'chosen', 'chosen', 'chosen'])
+    expect([toldIn([]), toldIn(NAMES_AND_ADDRESSES), toldIn(['email', 'address', 'name']), toldIn(['address', 'name']), toldIn(['name']), toldIn(['name', 'phone']), toldIn(['name', 'address', 'phone'])]).toEqual(['same', 'names', 'names', 'chosen', 'chosen', 'chosen', 'chosen'])
   })
 })
 

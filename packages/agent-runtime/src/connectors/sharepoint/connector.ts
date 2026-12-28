@@ -114,7 +114,7 @@ export function createSharePointConnector({ reader = createDocumentReader(), rea
           const { documents, notes } = await readAll(hits.slice(0, MOST_DOCUMENTS), reading())
           const found = await answerOf(question, documents, limit, schema, { signal: system.signal })
           const why = (one: Document): LeftOut | null => ('unread' in one ? 'not_read' : found.shown.has(one) ? null : 'no_room')
-          return { ...result, output: fitted(schema, found.output, system.name), more: found.more || more, notes: [...found.notes, ...notes], documents: documents.map((one) => foundOf(one, why(one))) }
+          return { ...result, output: fitted(schema, found.output, system.name), more: found.more || more, notes: [...found.notes, ...notes], documents: documents.map((one) => foundOf(one, why(one), [], found)) }
         }
 
         const versions = new Map(call.onlyPages.map(({ page, version }) => [page, version]))
@@ -144,7 +144,7 @@ export function createSharePointConnector({ reader = createDocumentReader(), rea
           return 'unread' in one ? 'not_read' : found.shown.has(one) ? null : 'no_room'
         }
         const read: FoundDocument[] = []
-        for (const one of documents) read.push(foundOf(one, why(one), isUsable(one) && 'parts' in one ? await bestParts(question, one, system.signal) : []))
+        for (const one of documents) read.push(foundOf(one, why(one), isUsable(one) && 'parts' in one ? await bestParts(question, one, system.signal) : [], found))
         return {
           ...result, output: fitted(schema, found.output, system.name), more: found.more || more || approved.length > looked, notes: found.notes,
           documents: [

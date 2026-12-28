@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { OLD_SPEC_DIFFERENCE_KINDS, OLD_SYSTEM_LIMITS, OLD_SYSTEM_STEPS, OldSystemStep, type CodeSortPause, type CodeSortState, type OldSpecKindCounts, type OldSpecPause, type OldSpecPlanState, type RecoveryPause, type RecoveryRunState } from '@nexgile/platform-client'
 import { stepsOf } from '../facts.ts'
 import { checkStep, compareStep, expertsStep, nextOf, publishStep, readStep, shownLanguages, sortStep, unavailable, writeStep, type CheckFacts, type CompareFacts, type LanguageCount, type ReadFacts, type SortFacts, type Steps, type WriteFacts } from '../steps.ts'
+import { waitingStep } from '../waiting.ts'
 
 const ID = '01a2273d-97a2-7000-9e62-918f72541c90'
 const says = (s: { state: string; reason: string | null }) => (s.reason === null ? s.state : `${s.state}: ${s.reason}`)
@@ -118,7 +119,8 @@ describe('sort', () => {
   })
 })
 
-const run = (state: RecoveryRunState, more: Partial<NonNullable<WriteFacts['run']>> = {}): NonNullable<WriteFacts['run']> => ({ id: ID, state, pause: null, areas: { all: 40, done: 0, failed: 0 }, toReview: 0, ...more })
+const STARTER = { id: ID, name: 'Olivia Owner' }
+const run = (state: RecoveryRunState, more: Partial<NonNullable<WriteFacts['run']>> = {}): NonNullable<WriteFacts['run']> => ({ id: ID, state, pause: null, areas: { all: 40, done: 0, failed: 0 }, toReview: 0, startedBy: STARTER, ...more })
 const NONE = { toAccept: 0, firstToAccept: null }
 const write = (r: WriteFacts['run'], more: Partial<Omit<WriteFacts, 'run'>> = {}) => writeStep({ isOn: true, rules: 0, features: 0, toAccept: NONE, ...more, run: r })
 
@@ -147,7 +149,9 @@ describe('write', () => {
     const areas = { all: 40, done: 37, failed: 3 }
     const step = write(run('done', { areas, toReview: 74 }), { rules: 210, features: 30 })
     expect(says(step)).toBe('needs_you: documents_to_review')
-    expect(step.numbers).toEqual({ rules: 210, features: 30, runId: ID, areas, toReview: 74, ...NONE })
+    expect(step.numbers).toEqual({ rules: 210, features: 30, runId: ID, areas, toReview: 74, toReviewBy: STARTER, ...NONE })
+    // named only while there is something that they alone can create
+    expect(write(run('done', { areas })).numbers?.toReviewBy).toBeNull()
     expect(says(write(run('done', { areas })))).toBe('needs_you: areas_failed')
     expect(says(write(run('stopped', { areas, toReview: 2 })))).toBe('needs_you: documents_to_review')
   })
@@ -169,7 +173,7 @@ describe('write', () => {
 type Rules = NonNullable<CheckFacts['rules']>
 const NO_LOOKS: CheckFacts['looks'] = { looked: 0, running: 0, same: 0, different: 0, onlyDocument: 0, onlyCode: 0 }
 const checkOf = (rules: Partial<Rules>, more: Partial<CheckFacts> = {}) =>
-  checkStep({ isOn: true, rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, ...rules }, run: null, isWriting: false, features: 1, looks: NO_LOOKS, ...more })
+  checkStep({ isOn: true, rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 0, ...rules }, run: null, isWriting: false, features: 1, looks: NO_LOOKS, ...more })
 
 describe('check, compare, experts, publish', () => {
   const none = NO_LOOKS
@@ -266,8 +270,13 @@ describe('check, compare, experts, publish', () => {
     expect(experts({ state: 'ended', graded: 30, figure: { share: 0.5, from: 0.3, to: 0.7 } }, 30)).toBe('done')
   })
 
-  test('publish comes later, and has no number', () => {
-    expect(publishStep()).toEqual({ step: 'publish', state: 'coming', reason: null, numbers: null })
+  test('publish: not yet, being made, and what was published last', () => {
+    const newest = { number: 2, at: '2026-12-28T10:00:00.000Z', rules: 8_420, confirmed: 148 }
+    expect(publishStep({ isOn: true, isMaking: false, newest: null })).toEqual({ step: 'publish', state: 'not_begun', reason: null, numbers: { newest: null } })
+    expect(publishStep({ isOn: false, isMaking: false, newest: null })).toEqual({ step: 'publish', state: 'not_begun', reason: 'switched_off', numbers: { newest: null } })
+    expect(publishStep({ isOn: true, isMaking: true, newest })).toEqual({ step: 'publish', state: 'going', reason: null, numbers: { newest } })
+    // what is published stays, also while the switch is off
+    expect(publishStep({ isOn: false, isMaking: false, newest })).toEqual({ step: 'publish', state: 'done', reason: null, numbers: { newest } })
   })
 })
 
@@ -282,7 +291,7 @@ const steps = (more: Partial<Steps> = {}): Steps => ({
   check: checkOf({ withCode: 5, agree: 5 }),
   compare: compareStep({ isOn: true, plan: null }),
   experts: expertsStep({ isOn: true, asked: 0, confirmed: 0, waiting: 0, toRead: 0, sample: null }),
-  publish: publishStep(),
+  publish: publishStep({ isOn: true, isMaking: false, newest: null }),
   ...more,
 })
 const next = (more: Partial<Steps> = {}, on = ON) => {
@@ -376,6 +385,55 @@ describe('what is next', () => {
     // the documents of the run are created and accepted first
     expect(next({ write: write(run('done', { toReview: 4 }), { rules: 5 }), check: checkOf({ withCode: 5, left: 5 }) })).toBeNull()
     expect(next({ write: write(run('planned'), { rules: 5 }), check: checkOf({ withCode: 5, left: 5 }) })).toBe('write start by itself')
+  })
+})
+
+describe('the step that waits on the home of the project (SHL-3)', () => {
+  const OTHER = '01a2273d-97a2-7000-9e62-918f72541c91'
+  const waits = (more: Partial<Steps> = {}, { goesOn = false, userId = ID } = {}) => {
+    const all = steps(more)
+    return waitingStep({ steps: all, next: nextOf(all, ON) }, { goesOn }, userId)
+  }
+  const published = publishStep({ isOn: true, isMaking: false, newest: { number: 1, at: '2026-12-28T10:00:00.000Z', rules: 5, confirmed: 0 } })
+  const compare = compareStep({ isOn: true, plan: HANDBOOK })
+
+  test('the next step, by the name that the page gives it', () => {
+    expect(waits({ read: read({ sorted: [], languages: [] }), sort: sort(), write: write(null) })).toBe('read')
+    expect(waits({ sort: sort(aSort({ state: 'draft', waiting: 10, sorted: 0 })), write: write(null) })).toBe('sort')
+    expect(waits({ write: write(null) })).toBe('write')
+    expect(waits({ check: checkOf({ withCode: 5, left: 5 }) })).toBe('check')
+    expect(waits({ compare })).toBe('compare')
+    // rules that nobody published; a handbook and experts are for those who want them
+    expect(waits()).toBe('publish')
+  })
+
+  test('what waits for a person, before what nobody published', () => {
+    expect(waits({ write: write(run('done'), { rules: 5, toAccept: { toAccept: 2, firstToAccept: { kind: 'feature', name: 'reminders' } } }) })).toBe('write')
+    expect(waits({ check: checkOf({ withCode: 5, agree: 4, person: 1 }) })).toBe('check')
+    expect(waits({ compare: compareStep({ isOn: true, plan: { ...HANDBOOK, state: 'done', kinds: kinds(2) } }), publish: published })).toBe('compare')
+  })
+
+  test('the documents of a run are created by whom it worked for: nobody else is told', () => {
+    const toReview = { write: write(run('done', { toReview: 4 }), { rules: 5 }) }
+    expect(waits(toReview)).toBe('write')
+    expect(waits(toReview, { userId: OTHER })).toBeNull()
+  })
+
+  test('nothing while an agent works, when it goes on by itself, and once the rules are published', () => {
+    expect(waits({ write: write(run('running'), { rules: 5 }) })).toBeNull()
+    expect(waits({ write: write(run('planning'), { rules: 5 }) })).toBeNull()
+    expect(waits({ sort: sort(aSort({ state: 'paused', pause: 'daily_limit', waiting: 3 })) })).toBeNull()
+    expect(waits({ publish: publishStep({ isOn: true, isMaking: true, newest: null }) })).toBeNull()
+    expect(waits({ publish: published })).toBeNull()
+    // it goes on with a comparison by itself, and not with a run that somebody paused
+    expect(waits({ compare }, { goesOn: true })).toBeNull()
+    expect(waits({ write: write(run('paused', { pause: 'person' })) }, { goesOn: true })).toBe('write')
+  })
+
+  test('nothing without a rule or where it is switched off, and nothing is guessed when a step cannot be read', () => {
+    expect(waits({ write: write(run('done')) })).toBeNull()
+    expect(waits({ publish: publishStep({ isOn: false, isMaking: false, newest: null }) })).toBeNull()
+    for (const step of OLD_SYSTEM_STEPS) expect(waits({ write: write(run('planned')), [step]: unavailable(step) })).toBeNull()
   })
 })
 

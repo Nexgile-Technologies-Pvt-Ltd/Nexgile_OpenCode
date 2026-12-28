@@ -5,30 +5,33 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Archive, Bot, Coins, Pencil, Plus, Replace, Trash2 } from 'lucide-react'
+import { Archive, Bot, Coins, Download, Pencil, Plus, Replace, Trash2 } from 'lucide-react'
 import { createIdempotencyKey, type OldSystem, type OldSystemNext, type OldSystemStepName, type OldSystemStepOf, type OldSystemView, type SpecProjectDetail } from '@nexgile/platform-client'
 import { isMac } from '@/lib/platform'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
-import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
-import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
+import { agentShortcutLabel, toggleAgentDrawer } from '../agent/chat/drawer-state'
 import { EmptyWays } from '../components/EmptyWays'
 import { PageBar } from '../components/PageBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FILTER_SELECT, SPECS_LINK_WRAP, SPECS_PANEL } from '../components/specs-styles'
+import { focusControl } from '../first-steps/focus-control'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import { KindBars } from '../old-specs/KindBars'
 import { oldSpecsSearch } from '../old-specs/model'
+import { PublishStep } from '../old-system-files/PublishStep'
 import { WithProject } from '../pages/ProjectHomePage'
-import { featuresPath, oldSpecsPlanPath, oldSystemPath, ownDocPath, projectSettingsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, wordChangesPath } from '../paths'
+import { codeForOldSystemPath, featuresPath, forOldSystem, oldSpecsPlanPath, oldSystemPath, ownDocPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, wordChangesPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { usd } from '../recovery/model'
 import { RunView } from '../recovery/RunView'
@@ -38,7 +41,7 @@ import { CheckStep, useRunQuery } from './CheckStep'
 import { CompareStep } from './CompareStep'
 import { AutoDialog, SystemDialog } from './dialogs'
 import { Fact, Facts } from './Facts'
-import { oldSystemProblem, oldSystemSearch, pieceFilterSearch, readOldSystemQuery, readPieceFilter, reasonWords, shownSteps, sizeOf, standsAt, stateKey, STEP_KEYS, stepInFocus, stepOf, type OldSystemQuery } from './model'
+import { hasRules, oldSystemProblem, oldSystemSearch, pieceFilterSearch, readOldSystemQuery, readPieceFilter, reasonWords, sizeOf, standsAt, stateKey, STEP_KEYS, stepInFocus, stepOf, whoseTurn, type OldSystemQuery } from './model'
 import { NextStep } from './NextStep'
 import { ReadStep } from './ReadStep'
 import { SortStep } from './SortStep'
@@ -81,7 +84,7 @@ function ExpertsStep({ org, project, client, params, system, seq, onChanged }: {
     <SampleWork
       {...{ org, project, client, params, seq, onChanged }}
       systemId={system.id}
-      beside={plan !== null && compared!.compared > 0 ? <KindBars kinds={compared!.kinds} same={compared!.same} hrefOf={(kind, state) => `${plan}${oldSpecsSearch({ show: 'differs', kind, state })}`} /> : null}
+      beside={plan !== null && compared!.compared > 0 ? <KindBars kinds={compared!.kinds} same={compared!.same} hrefOf={(kind, state) => `${plan}${oldSpecsSearch({ show: 'differs', kind, state }, forOldSystem(system.id))}`} /> : null}
       below={
         <section className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
           <h3 className="text-label-lg font-semibold">{t('specs.oldSystem.experts.sent')}</h3>
@@ -93,10 +96,10 @@ function ExpertsStep({ org, project, client, params, system, seq, onChanged }: {
   )
 }
 
-/** The suggestions of agents in a new document: the review bar there goes on to the next document that has some. */
-const acceptPath = (orgSlug: string, key: string, doc: { kind: string; name: string }) => `${ownDocPath(orgSlug, key, doc)}${withReviewFilters('', { ...NO_REVIEW_FILTERS, source: 'agent' })}`
+/** The suggestions of agents in a new document: the review bar there goes on to the next document that has some, and back here after the last. */
+const acceptPath = (orgSlug: string, key: string, systemId: string, doc: { kind: string; name: string }) => `${ownDocPath(orgSlug, key, doc)}${withReviewFilters(forOldSystem(systemId), { ...NO_REVIEW_FILTERS, source: 'agent' })}`
 
-function WriteStep({ org, project, client, numbers, seq, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; numbers: OldSystemStepOf<'write'>['numbers']; seq: number; onChanged(): void }) {
+function WriteStep({ org, project, client, systemId, numbers, seq, starting, onStarting, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; systemId: string; numbers: OldSystemStepOf<'write'>['numbers']; seq: number; starting: string | null; onStarting(id: string | null): void; onChanged(): void }) {
   const { t } = useTranslation()
   const { session } = useSession()
   const { query, onQuery } = useRunQuery()
@@ -111,31 +114,40 @@ function WriteStep({ org, project, client, numbers, seq, onChanged }: { org: Cur
         {numbers.toAccept > 0 && <Fact name="toAccept" label={t('specs.oldSystem.write.toAccept')}>{formatNumber(numbers.toAccept)}</Fact>}
       </Facts>
       <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm">
-        {numbers.firstToAccept && <ShellLink href={acceptPath(org.slug, project.key, numbers.firstToAccept)} className={SPECS_LINK_WRAP} data-old-step-accept="">{t('specs.oldSystem.next.accept')}</ShellLink>}
+        {numbers.firstToAccept && <ShellLink href={acceptPath(org.slug, project.key, systemId, numbers.firstToAccept)} className={SPECS_LINK_WRAP} data-old-step-accept="">{t('specs.oldSystem.next.accept')}</ShellLink>}
         <ShellLink href={featuresPath(org.slug, project.key)} className={SPECS_LINK_WRAP}>{t('specs.oldSystem.write.more')}</ShellLink>
         <ShellLink href={recoveryPath(org.slug, project.key, numbers.runId ?? undefined)} className={SPECS_LINK_WRAP} data-old-step-more="">{t('specs.oldSystem.write.runs')}</ShellLink>
       </div>
-      {numbers.runId && session && <RunView key={numbers.runId} org={org} project={project} client={client} runId={numbers.runId} userId={session.user.id} seq={seq} query={query} onQuery={onQuery} onChanged={onChanged} />}
+      {numbers.runId && session && <RunView key={numbers.runId} org={org} project={project} client={client} runId={numbers.runId} userId={session.user.id} seq={seq} query={query} isStarting={starting === numbers.runId} onStarted={() => onStarting(null)} onQuery={onQuery} onChanged={onChanged} />}
     </div>
   )
 }
 
-/** The first visit: what the page is for, and one button. */
-export function FirstSystem({ view, project, orgSlug, onAdd }: { view: Pick<OldSystemView, 'free' | 'allowed'>; project: SpecProjectDetail; orgSlug: string; onAdd(): void }) {
+/** The first visit: what the page is for, and one button. `takesUploads`: the code of an old system that is in no Git repository comes as files. */
+export function FirstSystem({ view, project, orgSlug, takesUploads = false, onAdd }: { view: Pick<OldSystemView, 'free' | 'allowed'>; project: SpecProjectDetail; orgSlug: string; takesUploads?: boolean; onAdd(): void }) {
   const { t } = useTranslation()
   const words = { icon: Archive, heading: t('specs.oldSystem.first.title'), sentence: t('specs.oldSystem.first.text') }
   if (!view.allowed.includes('create')) return <EmptyWays {...words}><p className="text-center text-label-sm text-foreground/70" data-old-first="reader">{t('specs.oldSystem.first.reader')}</p></EmptyWays>
   if (view.free.length > 0) return <EmptyWays {...words} main={{ label: t('specs.oldSystem.first.button'), onPress: onAdd }} />
-  if (projectAllows(project, 'repositories.manage') || projectAllows(project, 'project.manage')) return <EmptyWays {...words} main={{ label: t('specs.oldSystem.first.connect'), href: projectSettingsPath(orgSlug, project.key, 'repositories') }} />
+  if (projectAllows(project, 'repositories.manage') || projectAllows(project, 'project.manage')) {
+    const href = codeForOldSystemPath(orgSlug, project.key)
+    const upload = () => {
+      navigateShell(href)
+      focusControl(['[data-uploads] > [data-upload-code] [data-upload-open]'], href)
+    }
+    return <EmptyWays {...words} main={{ label: t('specs.oldSystem.first.connect'), href }} {...(takesUploads && { others: [{ label: t('specs.oldSystem.first.upload'), onPress: upload }] })} />
+  }
   return <EmptyWays {...words}><p className="text-center text-label-sm text-foreground/70" data-old-first="no-repository">{t('specs.oldSystem.first.noRepository')}</p></EmptyWays>
 }
 
 function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
+  const userId = useSession().session?.user.id
+  const isNew = useNewScreens()
+  const takesUploads = useFlag('specs.code_uploads', org.orgId) && isNew
   const id = useId()
   const heading = usePageHeadingFocus()
-  const drawer = useAgentDrawer()
   const search = useShellSearch()
   const query = useMemo(() => readOldSystemQuery(search), [search])
   const filter = readPieceFilter(search)
@@ -152,7 +164,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
   // decided once for each system: a step that ends does not take the page away from who reads it
   const [first, setFirst] = useState<{ of: string; step: OldSystemStepName } | null>(null)
   if (system && first?.of !== system.id) setFirst({ of: system.id, step: stepInFocus(system) })
-  const steps = system ? shownSteps(system, Boolean(import.meta.env?.DEV)) : []
+  const steps = system?.steps ?? []
   const open = steps.find((s) => s.step === query.step)?.step ?? (system && first?.of === system.id ? first.step : 'read')
   const panel = useRef<HTMLHeadingElement>(null)
   const toPanel = useRef(false)
@@ -178,24 +190,24 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
   const onGo = async (next: OldSystemNext) => {
     if (next.action !== 'plan') {
       showStep(next.step)
-      // a recovery run asks by itself, with its areas beside the question
-      if (next.step !== 'write' && next.step !== 'check') setStarting(next.id)
+      setStarting(next.id)
       return
     }
     await send(async () => {
       const options = { idempotencyKey: createIdempotencyKey() }
       if (next.step === 'sort') await client.call('specs.codeSorts.create', { params, body: { repositoryIds: next.repositoryIds } }, options)
-      else await client.call('specs.recovery.create', { params, body: next.step === 'check' ? { kind: 'check' } : { repositoryIds: next.repositoryIds } }, options)
+      else setStarting((await client.call('specs.recovery.create', { params, body: next.step === 'check' ? { kind: 'check' } : { repositoryIds: next.repositoryIds } }, options)).id)
       readAgain()
       showStep(next.step === 'sort' ? 'read' : next.step)
     })
   }
 
-  const at = system && standsAt(system, allows('start'))
-  const hasRules = system !== null && (stepOf(system, 'write').numbers?.rules ?? 0) > 0
-  const words = system && allows('change') && { id: 'words', label: t('specs.wordChanges.title'), icon: Replace, href: wordChangesPath(org.slug, project.key), notNow: hasRules ? undefined : t('specs.wordChanges.notNow'), data: { 'data-old-words': '' } }
+  const at = system && standsAt(system, allows('start'), userId)
+  const noRules = system === null || !hasRules(system)
+  const words = system && allows('change') && { id: 'words', label: t('specs.wordChanges.title'), icon: Replace, href: wordChangesPath(org.slug, project.key), notNow: noRules ? t('specs.wordChanges.notNow') : undefined, data: { 'data-old-words': '' } }
+  const publish = system && { id: 'publish', label: t('specs.oldSystemFiles.form.save'), icon: Download, primary: true, notNow: noRules ? t('specs.oldSystem.publish.notNow') : undefined, data: { 'data-old-publish': '' }, onSelect: () => showStep('publish') }
   const step = system && stepOf(system, open)
-  const why = step && reasonWords(step)
+  const why = step && reasonWords(step, userId)
   const toAccept = system && stepOf(system, 'write').numbers?.firstToAccept
   const size = system && sizeOf(system, t, { locale, list: (names) => formatList(names, { locale }) })
   return (
@@ -209,9 +221,10 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
           title={t('specs.oldSystem.title')}
           headingRef={heading}
           state={at && { label: at.step ? t('specs.oldSystem.standsAt', { step: t(STEP_KEYS[at.step]), state: t(at.state) }) : t(at.state), tone: at.tone }}
-          fact={system && system.spentUsd !== null && system.spentUsd > 0 ? t('specs.recovery.facts.spent', { spent: usd(system.spentUsd) }) : null}
-          actions={[words, { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) }]}
+          fact={system && system.spentUsd !== null && system.spentUsd > 0 ? t('specs.oldSystem.spent', { spent: usd(system.spentUsd) }) : null}
+          actions={[words, publish]}
           menu={[
+            { id: 'agent', entries: [{ id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) }] },
             {
               id: 'system',
               label: t('specs.oldSystem.one'),
@@ -235,7 +248,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
       ) : (
         <>
           {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
-          {view && !isOther && !system && <FirstSystem view={view} project={project} orgSlug={org.slug} onAdd={() => setDialog('new')} />}
+          {view && !isOther && !system && <FirstSystem view={view} project={project} orgSlug={org.slug} takesUploads={takesUploads} onAdd={() => setDialog('new')} />}
           {view && (system || isOther) && (
             <div className="flex min-w-0 flex-col gap-4" data-old-system={system?.id ?? ''} aria-busy={isOther || undefined}>
               <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-foreground/70">
@@ -254,13 +267,13 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
               {isOther && <SkeletonRows rows={5} label={t('specs.oldSystem.loading')} />}
               {system && step && (
                 <>
-                  <NextStep system={system} mayStart={allows('start')} mayBudget={allows('budget')} acceptHref={toAccept ? acceptPath(org.slug, project.key, toAccept) : null} onGo={onGo} onShow={showStep} onAuto={() => setDialog('auto')} />
+                  <NextStep system={system} mayStart={allows('start')} mayBudget={allows('budget')} userId={userId} acceptHref={toAccept ? acceptPath(org.slug, project.key, system.id, toAccept) : null} onGo={onGo} onShow={showStep} onAuto={() => setDialog('auto')} />
                   <SpecsProblemNotice problem={refused} />
-                  <StepCards steps={steps} open={open} panelId={`${id}-step`} mayAct={allows('start')} onOpen={(next) => go({ step: next })} />
+                  <StepCards steps={steps} open={open} panelId={`${id}-step`} mayAct={allows('start')} userId={userId} onOpen={(next) => go({ step: next })} />
                   <section id={`${id}-step`} aria-labelledby={`${id}-title`} aria-busy={busy || undefined} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-old-step-work={open}>
                     <div className="flex min-w-0 flex-col gap-1">
                       <h2 ref={panel} id={`${id}-title`} tabIndex={-1} className="text-label-lg font-semibold outline-none">
-                        {t(STEP_KEYS[open])} <span className="text-label-sm font-normal text-foreground/70">{t(stateKey(step.state, allows('start')))}</span>
+                        {t(STEP_KEYS[open])} <span className="text-label-sm font-normal text-foreground/70">{t(stateKey(step.state, allows('start') && !whoseTurn(step, userId)))}</span>
                       </h2>
                       {why && <p className="max-w-3xl text-label-sm wrap-anywhere" data-old-reason={step.reason ?? step.state}>{t(why.key, why.values)}</p>}
                     </div>
@@ -324,15 +337,15 @@ function StepWork({ org, project, client, params, system, view, open, seq, filte
       return <SortStep client={client} params={params} system={system} sortIds={numbers.sortIds} seq={seq} filter={filter} onFilter={onFilter} starting={starting} offered={system.next?.id ?? null} onStarting={onStarting} onChanged={onChanged} />
     }
     case 'write':
-      return <WriteStep org={org} project={project} client={client} numbers={stepOf(system, 'write').numbers} seq={seq} onChanged={onChanged} />
+      return <WriteStep org={org} project={project} client={client} systemId={system.id} numbers={stepOf(system, 'write').numbers} seq={seq} starting={starting} onStarting={onStarting} onChanged={onChanged} />
     case 'check':
-      return <CheckStep org={org} project={project} client={client} numbers={stepOf(system, 'check').numbers} seq={seq} onChanged={onChanged} />
+      return <CheckStep org={org} project={project} client={client} numbers={stepOf(system, 'check').numbers} seq={seq} starting={starting} onStarting={onStarting} onChanged={onChanged} />
     case 'compare':
       return <CompareStep client={client} params={params} project={project} orgSlug={org.slug} system={system} handbooks={view.handbooks} mayChange={mayChange} seq={seq} starting={starting} offered={system.next?.id ?? null} onStarting={onStarting} onSaved={onSaved} onChanged={onChanged} />
     case 'experts':
       return <ExpertsStep {...{ org, project, client, params, system, seq, onChanged }} />
     case 'publish':
-      return <p className="text-label-sm text-foreground/70">{t('specs.oldSystem.card.publish')}</p>
+      return <PublishStep {...{ org, project, client, params, seq, onChanged }} systemId={system.id} />
   }
 }
 

@@ -16,6 +16,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { platformClient } from '../support/platform.ts'
 import { basketDifference, basketShop, differenceOf, found, remindAt, waitingFor, type BasketShop } from './support/differences.ts'
+import { openFacts } from './support/facts.ts'
 import { openDocument } from './support/spec-editor.ts'
 import { clientOf, expect, openInbox, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
@@ -194,12 +195,16 @@ test('DFT-5: nobody in particular looks after a page, a choice of somebody else 
   await clientOf(team).call('specs.projectDocs.create', { params, body: { kind: 'steering', name: 'words', title: 'Our words' } })
   const project = specsPaths.project(team.orgSlug, shop.project.key)
   for (const [path, says] of [[`${project}/features/baskets`, 'than this feature'], [`${project}/design/shop`, 'than this design']] as const) {
-    await openShown(olivia, team, path, line(olivia).filter({ hasText: 'Looks after this: you, made this page on' }))
+    await openShown(olivia, team, path, olivia.locator('[data-editor-ready="true"]'))
+    await expect(olivia.locator('[data-fact="person"]')).toHaveText('You look after it')
+    await openFacts(olivia)
+    await expect(line(olivia)).toContainText('you, made this page on')
     await change(olivia).click()
     await expect(olivia.locator('[data-looks-after-form]')).toContainText(says)
     await pick(olivia, 'Edd', 'Eddie Editor')
     await olivia.locator('[data-difference-person-send]').click()
-    await expect(line(olivia)).toContainText('Looks after this: Eddie Editor, chosen by you on')
+    await expect(line(olivia)).toContainText('Eddie Editor, chosen by you on')
+    await expect(olivia.locator('[data-fact="person"]')).toHaveText('Eddie Editor looks after it')
     await expectNoSeriousViolations(olivia)
   }
   await openShown(olivia, team, `${project}/product/words`, olivia.locator('[data-project-doc="words"]'))

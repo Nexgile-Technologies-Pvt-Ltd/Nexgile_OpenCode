@@ -1,12 +1,13 @@
 /** Who may do what in an area, and the keys of programs (RTM-9). People and their sign-ins are of the whole Runtime: `admin.ts`. */
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { DoorGrant } from './door.ts'
+import { sha256 } from './objects.ts'
 import type { WorkerGrant } from './workers.ts'
 
 export const ROLES = ['builder', 'approver', 'operator', 'auditor', 'administrator'] as const
 export type Role = (typeof ROLES)[number]
-/** What an access key can be. A worker (ADK-4) is no person, and its key can do nothing else. */
-export type KeyRole = Role | 'worker' | 'agent'
+/** What an access key can be. A worker (ADK-4) is no person, and its key can do nothing else. A caller (OPN-4) only asks the agents that name it, and `costs` (OBS-3) only reads what agents cost. */
+export type KeyRole = Role | 'worker' | 'agent' | 'caller' | 'costs'
 /** `group`: the settings give the role to a group of the sign-in service. `hand`: an administrator gave it. */
 export type RoleSource = 'group' | 'hand'
 
@@ -120,6 +121,8 @@ export interface AccessKeyRow {
   worker: WorkerGrant | null
   /** Only for the role `agent`: the agent of another kit that comes with this key. */
   agent: DoorGrant | null
+  /** Only for the role `caller`, and null for a key of ours: the name that the sign-in service of the company has for this program. It comes with a token of that service. */
+  clientId: string | null
   createdBy: string
   /** Null when this person is not known here. */
   createdByName: string | null
@@ -133,14 +136,14 @@ export interface AccessKeyRow {
 type RawKey = Omit<AccessKeyRow, 'worker' | 'agent'> & { worker: string | null; agent: string | null }
 const toKey = (row: RawKey): AccessKeyRow => ({ ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant) })
 
-const keyColumns = (tx: AreaTx) => partOf(tx)`k.id, k.name, k.key_start as start, k.role, k.worker::text as worker, k.agent::text as agent, k.created_by as "createdBy", p.name as "createdByName",
+const keyColumns = (tx: AreaTx) => partOf(tx)`k.id, k.name, k.key_start as start, k.role, k.worker::text as worker, k.agent::text as agent, k.client_id as "clientId", k.created_by as "createdBy", p.name as "createdByName",
   k.created_at as "createdAt", k.ends_at as "endsAt", k.last_used_at as "lastUsedAt", k.revoked_at as "revokedAt", k.revoked_by as "revokedBy"`
 
 /** Keeps a new key by its hash. The key itself is never written. */
-export async function addAccessKey(tx: AreaTx, key: { id: string; name: string; hash: string; start: string; role: KeyRole; worker?: WorkerGrant | null; agent?: DoorGrant | null; by: string; at: Date; endsAt: Date }): Promise<void> {
+export async function addAccessKey(tx: AreaTx, key: { id: string; name: string; hash: string; start: string; role: KeyRole; worker?: WorkerGrant | null; agent?: DoorGrant | null; clientId?: string | null; by: string; at: Date; endsAt: Date }): Promise<void> {
   await sqlOf(tx)`
-    insert into access_keys (area_id, id, name, key_hash, key_start, role, worker, agent, created_by, created_at, ends_at)
-    values (${tx.area}, ${key.id}, ${key.name}, ${key.hash}, ${key.start}, ${key.role}, ${key.worker ? JSON.stringify(key.worker) : null}::text::jsonb, ${key.agent ? JSON.stringify(key.agent) : null}::text::jsonb, ${key.by}, ${key.at}, ${key.endsAt})`
+    insert into access_keys (area_id, id, name, key_hash, key_start, role, worker, agent, client_id, created_by, created_at, ends_at)
+    values (${tx.area}, ${key.id}, ${key.name}, ${key.hash}, ${key.start}, ${key.role}, ${key.worker ? JSON.stringify(key.worker) : null}::text::jsonb, ${key.agent ? JSON.stringify(key.agent) : null}::text::jsonb, ${key.clientId ?? null}, ${key.by}, ${key.at}, ${key.endsAt})`
 }
 
 export interface KeysQuestion {
@@ -183,12 +186,27 @@ export async function getAccessKey(tx: AreaTx, keyId: string): Promise<AccessKey
   return row && toKey(row)
 }
 
+/** What stands in the place of the hash for a program that comes with a token of the sign-in service. No key has it, and nobody can add the same program twice. */
+export const hashOfClient = (area: string, issuer: string, clientId: string): string => `client:${sha256(JSON.stringify([area, issuer, clientId]))}`
+
+/** Whether a key or a program is here already. Of two who add the same one at once, the second waits here for the first. */
+export async function isKeyThere(tx: AreaTx, hash: string): Promise<boolean> {
+  const sql = sqlOf(tx)
+  await sql`select pg_advisory_xact_lock(hashtextextended(${`access key ${hash}`}, 0))`
+  return (await sql`select 1 from access_keys where area_id = ${tx.area} and key_hash = ${hash}`).length > 0
+}
+
+/** Makes room for the same program of the sign-in service, when its row has ended. */
+export async function freeEndedClients(tx: AreaTx, hash: string, now: Date): Promise<void> {
+  await sqlOf(tx)`update access_keys set key_hash = 'ended:' || id where area_id = ${tx.area} and key_hash = ${hash} and client_id is not null and (revoked_at is not null or ends_at <= ${now})`
+}
+
 /** Ends a key at once. Null: there is no such key, or it was revoked before. */
 export async function revokeAccessKey(tx: AreaTx, keyId: string, end: { by: string; at: Date }): Promise<AccessKeyRow | null> {
   const row = one(
     await sqlOf(tx)<RawKey>`
       update access_keys set revoked_at = ${end.at}, revoked_by = ${end.by} where area_id = ${tx.area} and id = ${keyId} and revoked_at is null
-      returning id, name, key_start as start, role, worker::text as worker, agent::text as agent, created_by as "createdBy", (select p.name from people p where p.id = created_by) as "createdByName", created_at as "createdAt", ends_at as "endsAt", last_used_at as "lastUsedAt", revoked_at as "revokedAt", revoked_by as "revokedBy"`,
+      returning id, name, key_start as start, role, worker::text as worker, agent::text as agent, client_id as "clientId", created_by as "createdBy", (select p.name from people p where p.id = created_by) as "createdByName", created_at as "createdAt", ends_at as "endsAt", last_used_at as "lastUsedAt", revoked_at as "revokedAt", revoked_by as "revokedBy"`,
   )
   return row && toKey(row)
 }

@@ -31,7 +31,7 @@ const many = Object.fromEntries(PARTS.map(({ table, rows }) => [table, rows * 2 
 const most = (table: string): number => Math.max(100, ...PARTS.filter((part) => part.table === table).map((part) => part.rows))
 /** What hangs on a project and has no part, because a project has few of them. */
 const FEW: Record<string, string> = {
-  studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project', studio_project_origins: 'one for each project', studio_text_uses: 'at most 100 for each project',
+  studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project', studio_project_origins: 'one for each project', studio_text_uses: 'at most 100 for each project', studio_text_shares: 'one for each skill that is for some projects only',
   studio_project_people: 'at most 500 for each project',
   studio_project_locks: 'at most 50 that hold and 200 that ended, for each project', studio_unlock_asks: 'one of each person for a lock that holds, and they go with its end',
   // what is in the app store stays there, and forgets the project
@@ -75,11 +75,16 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_texts (id, org_id, name, version) values (${text}, ${org}, ${`text-${id.slice(-12)}`}, 1)`
   await s`insert into studio_text_versions (org_id, text_id, version, title, description, file, sha256, characters, written_at) values (${org}, ${text}, 1, 'x', 'x', 'x', ${sum}, 1, ${at})`
   await s`insert into studio_text_uses (org_id, project_id, text_id, version) values (${org}, ${id}, ${text}, 1)`
+  await s`insert into studio_text_files (id, org_id, text_id, path, from_version, content, sha256, size_bytes) values (${Bun.randomUUIDv7()}, ${org}, ${text}, 'x', 1, 'x', ${sum}, 1)`
+  await s`insert into studio_text_shares (org_id, text_id, project_id) values (${org}, ${text}, ${id})`
   const judge = Bun.randomUUIDv7()
   await s`insert into studio_judges (id, org_id, name, version, created_at) values (${judge}, ${org}, ${`judge-${id.slice(-12)}`}, 1, ${at})`
   await s`insert into studio_judge_versions (org_id, judge_id, version, title, about, file, counts_as, least, most, good_from, note, written_at) values (${org}, ${judge}, 1, 'x', '', 'x', 'yes_no', 0, 1, 1, '', ${at})`
   await s`insert into studio_judge_answers (org_id, id, judge_id, about_encrypted, content_encrypted, bytes, created_at) values (${org}, gen_random_uuid(), ${judge}, 'x', 'x', 1, ${at})`
   await s`insert into studio_judge_measurements (org_id, id, judge_id, version, project_id, runtime, area, times, answers, created_at) values (${org}, gen_random_uuid(), ${judge}, 1, ${id}, 'Finance', 'test', 1, 1, ${at})`
+  await s`insert into studio_class_cases (org_id, id, project_id, workflow, step, about_encrypted, content_encrypted, bytes) select ${org}, gen_random_uuid(), ${id}, 'mailbox', 'sort', 'x', 'x', 1 from generate_series(1, ${n('studio_class_cases')}::int) i`
+  await s`insert into studio_class_measurements (org_id, id, project_id, workflow, step, classes_digest, runtime, area, cases, created_at)
+    select ${org}, gen_random_uuid(), ${id}, 'mailbox', 'sort', ${`sha256:${sum}`}, 'Finance', 'test', 1, ${at} from generate_series(1, ${n('studio_class_measurements')}::int) i`
   await s`insert into studio_registry_notes (org_id, project_id, agent, tags, changed_at) select ${org}, ${id}, 'agent-' || i, '{EU only}', ${at} from generate_series(1, ${n('studio_registry_notes')}::int) i`
   await s`insert into studio_project_people (id, org_id, project_id, user_id, may, how) values (${Bun.randomUUIDv7()}, ${org}, ${id}, ${owner}, 'manage', 'made')`
   const lock = Bun.randomUUIDv7()
@@ -91,6 +96,7 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   const set = Bun.randomUUIDv7()
   await s`insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, secret) values (${set}, ${org}, ${id}, 'Cases', 'rule', 'refund', ${sum})`
   await s`insert into studio_test_cases (org_id, project_id, set_id, case_id, state, input, said) select ${org}, ${id}, ${set}, lpad(to_hex(i), 16, '0'), 'left_out', '{}', '[]' from generate_series(1, ${n('studio_test_cases')}::int) i`
+  await s`insert into studio_case_tests (org_id, id, project_id, runtime, package, version, digest, title, test, came_at) select ${org}, gen_random_uuid(), ${id}, 'Finance', 'refund', '1.0.0', ${sum}, 'x', 'x', ${at} from generate_series(1, ${n('studio_case_tests')}::int) i`
 
   await s`insert into studio_chats (id, org_id, project_id, user_id, title) select gen_random_uuid(), ${org}, ${id}, ${owner}, 'chat ' || i from generate_series(1, ${n('studio_chats')}::int) i`
   const chat = s`from (select id, row_number() over (order by title, id) as i from studio_chats where project_id = ${id}) c`
@@ -108,10 +114,17 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   const tried = s`from (select id, row_number() over (order by id) as i from studio_tries where project_id = ${id}) t`
   await s`insert into studio_try_steps (org_id, try_id, key_hash, place, change, step_encrypted) select ${org}, id, sha256(id::text::bytea), 1, 1, 'x' ${tried} where i <= ${n('studio_try_steps')}`
   await s`insert into studio_try_said (org_id, try_id, number, said_encrypted, said_at) select ${org}, id, 1, 'x', ${at} ${tried} where i <= ${n('studio_try_said')}`
+  await s`insert into studio_rounds (org_id, id, project_id, users, wishes, turns, at_once, seed, usd)
+    select org_id, id, project_id, '[{}]', '[{}]', 1, 1, 1, 1 from studio_runtime_orders where project_id = ${id} limit ${n('studio_rounds')}`
+  const round = s`from (select id, row_number() over (order by id) as i from studio_rounds where project_id = ${id}) w`
+  await s`insert into studio_round_talks (org_id, round_id, place, result, ended, turns, cost_usd, talk_encrypted) select ${org}, id, 0, 'good', 'has_it', 1, 0, 'x' ${round} where i <= ${n('studio_round_talks')}`
+  await s`insert into studio_try_pins (org_id, id, project_id, place_hash, pin_encrypted, bytes, answered_at, pinned_at, used_at)
+    select ${org}, gen_random_uuid(), ${id}, sha256(i::text::bytea), 'x', 1, ${at}, ${at}, ${at} from generate_series(1, ${n('studio_try_pins')}::int) i`
 
   const key = Bun.randomUUIDv7()
   await s`insert into studio_signing_keys (id, org_id, name, public_key, key_id, created_at, replaced_at) values (${key}, ${org}, 'Key', 'x', ${new Bun.CryptoHasher('sha256').update(id).digest('hex')}, ${at}, ${at})`
   await s`insert into studio_test_reports (id, org_id, project_id, digest, source, report, added_at) select gen_random_uuid(), ${org}, ${id}, ${sum}, 'file', 'xx', ${at} from generate_series(1, ${n('studio_test_reports')}::int)`
+  await s`insert into studio_test_numbers (org_id, id, project_id, project_version, digest, source, added_at, problem) select ${org}, gen_random_uuid(), ${id}, 1, ${sum}, 'file', ${at}, 'not_a_report' from generate_series(1, ${n('studio_test_numbers')}::int)`
   const reports = s`(select array_agg(id) as ids from studio_test_reports where project_id = ${id}) r`
   for (const state of ['refused', 'taken_back']) {
     const back = state === 'taken_back' ? at : null
@@ -135,6 +148,7 @@ async function rowsOf(id: string): Promise<Record<string, number>> {
     studio_drafts: sql()`chat_id in (select id from studio_chats where project_id = ${id})`,
     studio_try_steps: sql()`try_id in (select id from studio_tries where project_id = ${id})`,
     studio_try_said: sql()`try_id in (select id from studio_tries where project_id = ${id})`,
+    studio_round_talks: sql()`round_id in (select id from studio_rounds where project_id = ${id})`,
     studio_store_versions: sql()`entry_id in (select id from studio_store_entries where project_id = ${id})`,
     studio_release_files: sql()`release_id in (select id from studio_releases where project_id = ${id})`,
   }

@@ -37,7 +37,7 @@ A call of a model stands in the record with its tokens and with the price of tha
 
 - **A day** begins at midnight in the time zone of the area, wherever the reader is. The two days of the year with 23 and 25 hours are one day each.
 - **A call without a price** is not free. It is counted in `callsWithoutPrice`, and the Console says so beside the sum.
-- After the records of old runs were [deleted](record.md), their cost is gone too. Keep what you need for the books before.
+- After the records of old runs were [deleted](record.md), their cost is gone too. The [reports by the month](usage.md) keep the sums for years.
 
 A package limits what one step and one case may cost, and a limit of an action counts what the action does. What an area, a package, an agent, a person or an access key may use in a day, a week or a month is said by a [budget](budgets.md).
 

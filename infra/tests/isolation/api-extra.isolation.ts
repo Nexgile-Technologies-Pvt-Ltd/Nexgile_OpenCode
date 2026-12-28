@@ -5,6 +5,7 @@
  * - Ids of created resources are not sequential or guessable (100 spec projects, 50 in each organisation, deleted again).
  * - No existence leak: for every live GET route that takes an id, Globex's answer for Acme's id is byte for byte the
  *   answer for an id nobody has (the request id aside), under Acme's organisation and under Globex's own.
+ *   And Globex's record keeps the same about both attempts.
  * - Cross-organisation lists and search: every list route of Globex's organisation, with Acme's names, slugs and emails
  *   in each query parameter it takes, answers nothing of Acme's.
  */
@@ -16,6 +17,17 @@ import { leaked, secretsOf, world, type OrgSide } from './helpers/world.ts'
 
 const it = suiteCases('api-extra')
 const routes = Object.values(ROUTES as Record<string, AnyRouteDef & { id: string; query?: { shape?: Record<string, unknown> } }>)
+
+type Recorded = { action: string; outcome: string; target: { type: string; id: string } | null; details: Record<string, unknown> }
+
+/** A refused attempt of somebody of the organisation itself: its target is the id that they typed, whoever has it. */
+const isRefused = (row: Recorded) => row.action === 'authz.denied' && row.outcome === 'denied'
+
+/** An answer without the ids that Globex's own people typed and were refused. All else of these rows stays. */
+function withoutTyped(text: string, json: unknown): string {
+  const { items } = json as { items: Recorded[] }
+  return items.some(isRefused) ? JSON.stringify(items.map((row) => (isRefused(row) && row.target ? { ...row, target: { type: row.target.type } } : row))) : text
+}
 
 /** Customer-facing JSON GET routes the running platform serves. */
 async function liveGetRoutes() {
@@ -82,16 +94,23 @@ it("Globex's answer for an Acme id is byte for byte the answer for an id nobody 
   const w = await world()
   const tested: string[] = []
   const problems: string[] = []
+  const since = new Date().toISOString()
+  const nobodys = new Set<string>()
+  const typed = () => {
+    const id = unknownId()
+    nobodys.add(id)
+    return id
+  }
   for (const route of await liveGetRoutes()) {
     const names = pathParamNames(route.path)
     if (names.length === 0) continue
     const acme = Object.fromEntries(names.map((n) => [n, paramValue(w.acme, n)]))
     if (Object.values(acme).some((v) => v === undefined)) continue
-    const unknown = Object.fromEntries(names.map((n) => [n, n === 'key' ? 'ZZZZ' : n === 'slug' ? `no-such-${Date.now()}` : unknownId()]))
+    const unknown = Object.fromEntries(names.map((n) => [n, n === 'key' ? 'ZZZZ' : n === 'slug' ? `no-such-${Date.now()}` : typed()]))
     // Under Acme's organisation (Globex's owner is not a member), and with Globex's organisation and Acme's resource ids
     const variants: Array<[string, Record<string, string>, Record<string, string>]> = [['Acme org', acme as Record<string, string>, { ...unknown, ...(names.includes('orgId') ? {} : {}) }]]
     if (names.includes('orgId') && names.length > 1) variants.push(['Globex org', { ...(acme as Record<string, string>), orgId: w.globex.id }, { ...unknown, orgId: w.globex.id }])
-    if (names.includes('orgId')) variants[0]![2].orgId = unknownId()
+    if (names.includes('orgId')) variants[0]![2].orgId = typed()
     for (const [label, real, none] of variants) {
       const a = await call(w.target, w.globex.owner, 'GET', fill(route.path, real))
       const b = await call(w.target, w.globex.owner, 'GET', fill(route.path, none))
@@ -105,6 +124,20 @@ it("Globex's answer for an Acme id is byte for byte the answer for an id nobody 
   recordRoutes('api-extra', tested)
   expect(tested.length).toBeGreaterThan(15)
   expect(problems).toEqual([])
+
+  // whoever reads the record of Globex cannot tell from it which of the ids somebody has
+  const acmes = new Set(secretsOf(w.acme))
+  const kept = { acme: [] as string[], nobody: [] as string[] }
+  for (let cursor: string | null = ''; cursor !== null;) {
+    const page: { items: Recorded[]; nextCursor: string | null } = await callOk(w.target, w.globex.owner, 'GET', `/api/v1/orgs/${w.globex.id}/audit-events?${new URLSearchParams({ from: since, action: 'authz.denied', limit: '100', ...(cursor && { cursor }) })}`)
+    for (const { target, details } of page.items) {
+      const whose = target && (acmes.has(target.id) ? 'acme' : nobodys.has(target.id) ? 'nobody' : null)
+      if (whose) kept[whose].push(`${target.type} ${JSON.stringify(details)}`)
+    }
+    cursor = page.nextCursor
+  }
+  expect(kept.acme.length).toBeGreaterThan(15)
+  expect(kept.acme.sort()).toEqual(kept.nobody.sort())
 }, 300_000)
 
 it("Globex's lists and search, with Acme's names in every query parameter, hold nothing of Acme's", async () => {
@@ -122,7 +155,8 @@ it("Globex's lists and search, with Acme's names in every query parameter, hold 
     for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
       for (const q of queries) {
         const a = await call(w.target, who, 'GET', q ? `${path}?${q}` : path)
-        const seen = leaked(a.text, acmeSecrets)
+        // who reads the record of Globex reads what its own people tried, with the id that they typed
+        const seen = leaked(a.status === 200 && (route.id === 'audit.follow' || route.id === 'audit.list') ? withoutTyped(a.text, a.json) : a.text, acmeSecrets)
         if (seen.length) problems.push(`${route.id} as ${who.email}${q ? ` ?${q}` : ''}: ${a.status} holds ${seen.join(', ')}`)
       }
     }

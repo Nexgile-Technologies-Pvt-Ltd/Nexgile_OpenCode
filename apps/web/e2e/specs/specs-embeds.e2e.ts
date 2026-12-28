@@ -163,7 +163,8 @@ async function clickWhere(page: Page, locator: Locator): Promise<void> {
 /** Drops a file of `text/html` named `name` on the document's first paragraph, as a file dragged in from the desktop. */
 async function dropFile(page: Page, name: string, html: string): Promise<void> {
   await page.evaluate(([fileName, body]) => {
-    const target = document.querySelector('[data-spec-editor-content] p')!
+    // a paragraph of the text, not the line under the title that says who looks after the page
+    const target = [...document.querySelectorAll('[data-spec-editor-content] p')].find(one => !one.closest('[contenteditable="false"]'))!
     const box = target.getBoundingClientRect()
     const data = new DataTransfer()
     data.items.add(new File([body!], fileName!, { type: 'text/html' }))

@@ -13,6 +13,7 @@ import { FileCases } from '../FileCases'
 import { FilePage } from '../FilePage'
 import { Overview } from '../Overview'
 import { Marked } from '../parts'
+import { placeOf } from '../place'
 import { formOf } from '../reading-form'
 import { SetForm } from '../SetForm'
 import { SetPage } from '../SetPage'
@@ -31,11 +32,11 @@ const whole = (page: string) => {
 const { fetch } = fakeFetch(() => errorAnswer(500, 'internal'))
 const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
 const params = { orgId: IDS.acme, projectId: IDS.created }
-const shared = { client, params, hrefOf: (to: object) => `/tests?${JSON.stringify(to)}`, onMove: () => {}, heading: { current: null } }
+const shared = { client, params, hrefOf: (to: object) => `/tests?${JSON.stringify(to)}`, onMove: () => {}, heading: { current: null }, place: placeOf(''), version: 3 }
 const fields = fieldsOf(REFUND_MODEL, { kind: 'rule', id: 'refund-allowed' })
 
 describe('all tests of a project', () => {
-  const show = (more: Partial<StudioTests> = {}, mayEdit = true) => whole(html(<Overview {...shared} tests={tests(more)} mayEdit={mayEdit} hasJudges={false} onChanged={() => {}} onReload={async () => {}} />))
+  const show = (more: Partial<StudioTests> = {}, mayEdit = true) => whole(html(<Overview {...shared} tests={tests(more)} mayEdit={mayEdit} hasQuality={false} classSteps={0} onChanged={() => {}} onReload={async () => {}} />))
 
   test('the sets with what they test, who answers, and how many cases pass', () => {
     const text = words(show())

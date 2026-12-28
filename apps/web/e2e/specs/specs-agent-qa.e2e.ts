@@ -25,6 +25,7 @@ import { documentActions, expectDocumentAction, expectFocusAt, expectNoDocumentA
 import { finishWithCard } from './support/chat-turns.ts'
 import { editorSpec, openDocument, seedDocument, SPEC_NAME } from './support/spec-editor.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { leaveAgent } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -157,7 +158,7 @@ test('GRN-3.2: Ask me questions opens the agent with the request and the Quick Q
   await expect(card.locator('[data-question="q1"] legend')).toContainText('where is the choice kept?')
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
   // closed (the drawer stays open across pages otherwise, and at 320 px it covers the page)
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await leaveAgent(editor)
   await expect(drawer(editor)).toHaveCount(0)
 
   // the tasks document has no button; Ask the agent is there
@@ -172,7 +173,7 @@ test('GRN-3.2: Ask me questions opens the agent with the request and the Quick Q
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(DESIGN_REQUEST)
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await leaveAgent(editor)
   await expect(drawer(editor)).toHaveCount(0)
   await editor.setViewportSize({ width: 1280, height: 800 })
 

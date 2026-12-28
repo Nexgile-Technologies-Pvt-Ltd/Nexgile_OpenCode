@@ -106,6 +106,7 @@ import { defineRoute } from '../define.ts'
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, PersonalDataCount, PersonalDataFinding, PersonalDataKindSchema, PersonalDataPolicy, PersonalDataReason } from './personal-data.ts'
 import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } from './common.ts'
 import { KNOWLEDGE_DOCUMENT_STATES, KnowledgeDocumentState, KnowledgeStateMark } from './knowledge-states.ts'
+import { KnowledgeFileMeeting } from './knowledge-file-meeting.ts'
 import { KnowledgeFileLabels } from './knowledge-labels.ts'
 import { KnowledgeFileTrust, KnowledgeTrustBody, KnowledgeTrustLevel } from './knowledge-trust.ts'
 import { KnowledgeFileOwner, KnowledgeOwnerBody } from './knowledge-owners.ts'
@@ -680,6 +681,8 @@ export const KnowledgeFile = z.strictObject({
   trust: KnowledgeFileTrust.optional(),
   /** DRD-14: the recording it is, or was written down from. Absent for every other file. */
   recording: KnowledgeFileRecording.optional(),
+  /** KNW-6: the meeting that it came of by itself, and whose word it was that everybody in it knows. Absent for every other file. */
+  meeting: KnowledgeFileMeeting.optional(),
   /** SRC-15: its confidentiality labels. Absent for a file without one. */
   labels: KnowledgeFileLabels.optional(),
   /** KNW-3: only the caller sees it: it is in their private area, whose id is `projectId`, of this project. Absent for every other file. */
@@ -1072,6 +1075,8 @@ export const KnowledgeListQuery = PageQuery.extend({
   owner: z.literal('none').optional(),
   /** KNW-1: only the files that need somebody for this reason. */
   needs: KnowledgeFileNeed.optional(),
+  /** KNW-2: only pages (`note`), or only files. */
+  kind: z.enum(['note', 'file']).optional(),
   /** SRC-8: only the files of this source: one of the place's own, or in a project one that is shared with it. */
   sourceId: Id.optional(),
 })

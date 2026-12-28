@@ -1,19 +1,20 @@
 /**
  * Every kind of answer of the fake Microsoft, the two fake Confluences, the two fake Jiras (JSY-1.1, #1087), the fake
  * Figma (DSI-5, #1099), the fake Google and the fake Notion (SRC-12, #915), the fake Slack and the fake Teams (SRC-13, #916) and the fake Azure DevOps Boards
- * (JSY-4, #1093) has the shape its documentation gives it (SRC-2.2, #895).
+ * (JSY-4, #1093), and the fake Teams, Zoom and Google Meet of the meetings (KNW-6, #1945) has the shape its documentation gives it (SRC-2.2, #895).
  * `test/fakes/documented.ts` holds the documented answers, each with the page it is from.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { createSign } from 'node:crypto'
+import { createHash, createSign } from 'node:crypto'
 import { madeUpCertificate, signedInWith } from './fakes/certificate.ts'
-import { BOARDS_ANSWERS, CLOUD_ANSWERS, DATA_CENTER_ANSWERS, FIGMA_ANSWERS, GOOGLE_ANSWERS, GRAPH_ANSWERS, JIRA_CLOUD_ANSWERS, JIRA_DATA_CENTER_ANSWERS, NOTION_ANSWERS, SLACK_ANSWERS, TEAMS_ANSWERS, type Documented } from './fakes/documented.ts'
+import { BOARDS_ANSWERS, CLOUD_ANSWERS, DATA_CENTER_ANSWERS, FIGMA_ANSWERS, GOOGLE_ANSWERS, GRAPH_ANSWERS, JIRA_CLOUD_ANSWERS, JIRA_DATA_CENTER_ANSWERS, MEETING_ANSWERS, NOTION_ANSWERS, SLACK_ANSWERS, TEAMS_ANSWERS, type Documented } from './fakes/documented.ts'
 import { createFakeAzureDevOps } from './fakes/fake-azure-devops.ts'
 import { createFakeConfluence } from './fakes/fake-confluence.ts'
 import { createFakeFigma, draw } from './fakes/fake-figma.ts'
 import { createFakeGoogle } from './fakes/fake-google-drive.ts'
 import { createFakeGraph } from './fakes/fake-graph.ts'
 import { createFakeJira, jiraText } from './fakes/fake-jira.ts'
+import { createFakeMeetings, MEETINGS_TENANT } from './fakes/fake-meetings.ts'
 import { createFakeNotion } from './fakes/fake-notion.ts'
 import { createFakeSlack } from './fakes/fake-slack.ts'
 import { createFakeTeams } from './fakes/fake-teams.ts'
@@ -21,6 +22,7 @@ import { shapeProblems } from './fakes/shape.ts'
 import { serveSources, type SourceServer } from './fakes/source-server.ts'
 
 const GRAPH = 'https://graph.microsoft.com/v1.0'
+const MEET_RIGHTS = 'https://www.googleapis.com/auth/meetings.space.readonly https://www.googleapis.com/auth/calendar.events.owned.readonly'
 
 /** Answers that were compared, so that no documented one is forgotten. */
 const compared = new Set<string>()
@@ -597,11 +599,59 @@ describe('Azure DevOps Boards', () => {
   })
 })
 
+test('the places where people have their meetings', async () => {
+  const meetings = createFakeMeetings()
+  const server = await serveSources([{ answersFor: (h, p) => meetings.answersFor(h, p), handle: (r) => meetings.handle(r), failure: (s, r) => meetings.failure(s, r) }])
+  const show = (name: keyof typeof MEETING_ANSWERS, answer: unknown) => same('meetings', name, MEETING_ANSWERS[name], answer)
+  const [mia, eddie] = [{ name: 'Mia Member', address: 'mia@fabrikam.test' }, { name: 'Eddie Editor', address: 'eddie@fabrikam.test' }]
+  const ended = new Date(Date.now() - 3_600_000)
+  const redirect = 'https://specs.fabrikam.test/back'
+  try {
+    /** A person signs in at the place, as a browser does, and the place gives an access for them. */
+    const signIn = async (place: 'teams' | 'zoom' | 'meet', page: string, token: string, scope: string) => {
+      const at = meetings[place]
+      at.app({ id: 'app-1', secret: 'made-up-secret', redirect })
+      at.write(at.meet({ name: 'Weekly', by: mia, with: [eddie], series: 'weekly', at: ended, minutes: 30 }), [{ speaker: 'Mia Member', at: 2, text: 'Good morning.' }])
+      const verifier = 'v'.repeat(43)
+      const asked = new URLSearchParams({ response_type: 'code', client_id: 'app-1', redirect_uri: redirect, state: 's', scope, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' })
+      const code = new URL(at.answer(`${page}?${asked}`, mia.address)).searchParams.get('code')!
+      const basic = place === 'zoom'
+      const form = { grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier, ...(basic ? {} : { client_id: 'app-1', client_secret: 'made-up-secret' }) }
+      const answer = await server.ask(token, { method: 'POST', headers: basic ? { authorization: `Basic ${Buffer.from('app-1:made-up-secret').toString('base64')}` } : {}, body: new URLSearchParams(form) })
+      const headers = { authorization: `Bearer ${((await answer.json()) as { access_token: string }).access_token}` }
+      return async (address: string): Promise<any> => (await server.ask(address, { headers })).json()
+    }
+    const [from, to] = [new Date(ended.getTime() - 86_400_000).toISOString(), new Date().toISOString()]
+
+    const login = `https://login.microsoftonline.com/${MEETINGS_TENANT}/oauth2/v2.0`
+    const graph = await signIn('teams', `${login}/authorize`, `${login}/token`, ['Calendars.ReadBasic', 'OnlineMeetings.Read', 'OnlineMeetingTranscript.Read.All'].map((right) => `https://graph.microsoft.com/${right}`).join(' '))
+    const calendar = show('calendar', await graph(`${GRAPH}/me/calendarView?startDateTime=${from}&endDateTime=${to}`))
+    const online = show('onlineMeeting', await graph(`${GRAPH}/me/onlineMeetings?${new URLSearchParams({ $filter: `JoinWebUrl eq '${calendar.value[0].onlineMeeting.joinUrl}'` })}`))
+    show('transcripts', await graph(`${GRAPH}/me/onlineMeetings/${online.value[0].id}/transcripts`))
+    meetings.teams.rule = 'GraphAccessToTranscriptsDisabled'
+    show('transcriptsOff', await graph(`${GRAPH}/me/onlineMeetings/${online.value[0].id}/transcripts`))
+
+    const zoom = await signIn('zoom', 'https://zoom.us/oauth/authorize', 'https://zoom.us/oauth/token', '')
+    const recordings = show('recordings', await zoom(`https://api.zoom.us/v2/users/me/recordings?from=${from.slice(0, 10)}&to=${to.slice(0, 10)}`))
+    show('pastParticipants', await zoom(`https://api.zoom.us/v2/past_meetings/${encodeURIComponent(recordings.meetings[0].uuid)}/participants`))
+
+    const google = await signIn('meet', 'https://accounts.google.com/o/oauth2/v2/auth', 'https://oauth2.googleapis.com/token', MEET_RIGHTS)
+    const events = show('events', await google(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${new URLSearchParams({ timeMin: from, timeMax: to, singleEvents: 'true' })}`))
+    const records = show('conferenceRecords', await google(`https://meet.googleapis.com/v2/conferenceRecords?${new URLSearchParams({ filter: `space.meeting_code = "${events.items[0].conferenceData.conferenceId}" AND start_time>="${from}" AND start_time<="${to}"` })}`))
+    const record = `https://meet.googleapis.com/v2/${records.conferenceRecords[0].name}`
+    show('participants', await google(`${record}/participants`))
+    const { transcripts } = show('meetTranscripts', await google(`${record}/transcripts`))
+    show('entries', await google(`https://meet.googleapis.com/v2/${transcripts[0].name}/entries`))
+  } finally {
+    await server.stop()
+  }
+})
+
 test('no documented answer is left out, and each names its page', () => {
-  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS, jira: JIRA_CLOUD_ANSWERS, 'jira-datacenter': JIRA_DATA_CENTER_ANSWERS, figma: FIGMA_ANSWERS, google: GOOGLE_ANSWERS, notion: NOTION_ANSWERS, slack: SLACK_ANSWERS, teams: TEAMS_ANSWERS, boards: BOARDS_ANSWERS } as Record<string, Record<string, Documented>>
+  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS, jira: JIRA_CLOUD_ANSWERS, 'jira-datacenter': JIRA_DATA_CENTER_ANSWERS, figma: FIGMA_ANSWERS, google: GOOGLE_ANSWERS, notion: NOTION_ANSWERS, slack: SLACK_ANSWERS, teams: TEAMS_ANSWERS, boards: BOARDS_ANSWERS, meetings: MEETING_ANSWERS } as Record<string, Record<string, Documented>>
   const names = Object.entries(all).flatMap(([group, answers]) => Object.keys(answers).map((name) => `${group}.${name}`))
   expect(names.filter((n) => !compared.has(n))).toEqual([])
-  for (const d of Object.values(all).flatMap((a) => Object.values(a))) for (const page of [d.source, ...Object.values(d.also ?? {})]) expect(page).toMatch(/^https:\/\/(learn\.microsoft\.com|developers\.figma\.com|developers\.google\.com|developers\.notion\.com|docs\.slack\.dev|developer\.atlassian\.com|docs\.atlassian\.com)\//)
+  for (const d of Object.values(all).flatMap((a) => Object.values(a))) for (const page of [d.source, ...Object.values(d.also ?? {})]) expect(page).toMatch(/^https:\/\/(learn\.microsoft\.com|developers\.figma\.com|developers\.google\.com|developers\.notion\.com|developers\.zoom\.us|docs\.slack\.dev|developer\.atlassian\.com|docs\.atlassian\.com)\//)
 })
 
 test('a missing field, another kind of value and an undocumented field are found', () => {

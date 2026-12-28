@@ -12,6 +12,9 @@
  * - Temperature and top-p, read on 28 December 2026: the release notes of the Claude Platform (7 October 2026: not with Haiku 4.5's successors),
  *   `docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-request-response.html` (0 to 1, and one of the two with
  *   Claude 4.5), and the errors of OpenAI's API: `Unsupported parameter: 'temperature' is not supported with this model.`
+ * - How likely the words were, read on 28 December 2026: `top_logprobs` in the reference of OpenAI's API (0 to 20, for a chat only beside `logprobs`, and with
+ *   GPT-5 only at the effort `none`), `responseLogprobs` in Google's for Vertex AI (1 to 20), `logprobs` in Mistral's
+ *   (`docs.mistral.ai/api/endpoint/chat`), and nothing like it at Anthropic and Amazon Bedrock.
  * - Pictures, read on 28 December 2026: `platform.claude.com/docs/en/build-with-claude/vision` (JPEG, PNG, GIF and WebP, 10 MB each, 100 in a
  *   request), `Message` in the reference of Bedrock's API (20 of 3.75 MB, in the messages of the user) and
  *   `developers.openai.com/api/docs/guides/images-vision`. The smallest number of each holds for all here.
@@ -34,7 +37,7 @@ const isBlank = (value: unknown): boolean => typeof value !== 'string' || value.
 
 /** What this vendor would say to the request, or an empty list when it takes it. */
 export function vendorRefuses(shape: VendorShape, body: Record<string, unknown>, { isAzure = false, model = String(body.model) }: { isAzure?: boolean; model?: string } = {}): string[] {
-  return [...valueFaults(shape, body, model), ...requestFaults(shape, body, isAzure), ...pictureFaults(picturesIn(shape, body))]
+  return [...valueFaults(shape, body, model), ...chanceFaults(shape, body, model), ...requestFaults(shape, body, isAzure), ...pictureFaults(picturesIn(shape, body))]
 }
 
 /** What a cloud says to a request that is right for the maker of the model and not for the place where it runs. */
@@ -125,6 +128,20 @@ function valueFaults(shape: VendorShape, body: Loose, model: string): string[] {
   if (CLAUDE_WITHOUT.test(model)) faults.push(...given.map((name) => `\`${name}\` is deprecated for this model.`))
   if (CLAUDE_ONE_OF.test(model) && given.length === 2) faults.push('`temperature` and `top_p` cannot both be specified for this model. Please use only one.')
   if (objectOf(body.thinking).type !== undefined && objectOf(body.thinking).type !== 'disabled' && temperature !== undefined && temperature !== 1) faults.push('`temperature` may only be set to 1 when thinking is enabled')
+  return faults
+}
+
+/** Of a request that asks how likely the words were. */
+function chanceFaults(shape: VendorShape, body: Loose, model: string): string[] {
+  const group = shape === 'vertex' ? objectOf(body.generationConfig) : body
+  const others = shape === 'vertex' ? group.logprobs : group.top_logprobs
+  const asks = shape === 'vertex' ? group.responseLogprobs === true : shape === 'chat' ? group.logprobs === true : others !== undefined
+  if (!asks) return others === undefined ? [] : [shape === 'vertex' ? 'Logprobs is only supported with response_logprobs enabled.' : "'top_logprobs' is only allowed when 'logprobs' is enabled."]
+  if (shape === 'anthropic' || shape === 'bedrock') return ['top_logprobs: Extra inputs are not permitted']
+  const faults: string[] = []
+  if (others !== undefined && !(Number.isInteger(others) && (others as number) >= (shape === 'vertex' ? 1 : 0) && (others as number) <= 20)) faults.push('top_logprobs: range: 0..20')
+  const effort = shape === 'chat' ? body.reasoning_effort : objectOf(body.reasoning).effort
+  if (shape !== 'vertex' && THINKS.test(model) && effort !== 'none') faults.push("Unsupported parameter: 'logprobs' is not supported with this model.")
   return faults
 }
 

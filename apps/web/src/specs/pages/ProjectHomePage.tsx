@@ -49,8 +49,9 @@ import { useSession } from '../../shell/session'
 import { ActivityList, type ActivityLookup } from '../components/ActivityList'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { documentLoading, ProjectPlaceholder, PublishFrame } from '../components/project-frame-context'
+import { documentLoading, ProjectPlaceholder, PublishFrame, type DocumentLoadingProps } from '../components/project-frame-context'
 import { SPECS_CONTROL, SPECS_PAGE, SPECS_PANEL } from '../components/SpecsScreen'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectAccess, useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
 import { agentDrawerSnapshot, openAgentDrawer, questionContext } from '../agent/chat/drawer-state'
@@ -58,6 +59,8 @@ import { guestMayAsk, useAgentReadiness } from '../agent/readiness'
 import { GET_STARTED_SOURCE, runUnderWay, startGetStarted } from '../agent/chat/get-started'
 import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
 import { chatStoreFor } from '../agent/chat/store'
+import { NewChecksOffer } from '../differences/ChecksOffer'
+import { WaitingLine } from '../differences/WaitingLinks'
 import { peopleOf } from '../areas/model'
 import { GUEST_PAGES, LIVE_TEXT_PAGES, OpenPagesContext, PART_PAGES, SpecsPageContext } from '../areas/places'
 import { AREA_WORDS, areaRequest, areasShown } from '../home/areas'
@@ -76,8 +79,9 @@ import { sayWhoWasFaster, usePutOffs } from '../home/use-waits'
 import { WaitsForYou } from '../home/WaitsForYou'
 import { FAILED_STAGES } from '../home/stages'
 import { StagesRow } from '../home/StagesRow'
-import { GET_STARTED_HASH, projectPath, specsHomePath } from '../paths'
+import { GET_STARTED_HASH, projectPath, searchPath, specsHomePath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
+import { useSearchShortcut } from '../search/search-shortcut'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { specsProblem } from '../specs-errors'
 import { openChatWithSkill } from '../tests/draft-with-agent'
@@ -92,6 +96,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   // SGN-7: with a role on a part of the project: its specs, what waits for the person, the agent and the activity, and not what is about all of it
   const part = seesLess(project)
   const newScreens = useNewScreens()
+  const documentName = useDocumentNames()
   const projectSpecs = useProjectSpecs(org.orgId, project.id, client)
   const { snapshot, store } = projectSpecs
   // ACC-3: what waits for the person and the prompt chips, and what they opened last in this browser
@@ -182,8 +187,8 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     for (const m of members.items) if (m.displayName) people.set(m.userId, m.displayName)
     if (session?.user.displayName) people.set(session.user.id, session.user.displayName)
     const specs = new Map(snapshot.items.map(s => [s.id, s.title]))
-    return { person: userId => people.get(userId) ?? null, spec: specId => specs.get(specId) ?? null }
-  }, [members.items, session?.user.displayName, session?.user.id, snapshot.items])
+    return { person: userId => people.get(userId) ?? null, spec: specId => specs.get(specId) ?? null, document: documentName }
+  }, [members.items, session?.user.displayName, session?.user.id, snapshot.items, documentName])
 
   const locale = i18n.language || 'en'
   const mayAsk = guestMayAsk(org.guest, agentForGuest)
@@ -193,11 +198,13 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     <ProjectFrame orgSlug={org.slug} project={project} current={newScreens ? 'home' : 'specs'}>
       {newScreens && project.description && <p className="max-w-3xl text-label wrap-anywhere whitespace-pre-line text-muted-foreground" data-project-description="">{project.description}</p>}
       {newScreens && <StagesRow stages={stages} place={place} retrying={recounting} onRetry={recount} hasResults={project.kind !== 'programme' && !seesLess(project)} />}
+      {newScreens && <NewChecksOffer client={client} org={org} project={project} at="home" />}
       {showsWaits && (
         <div className="@container">
           <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
             <WaitsForYou
               waits={waits}
+              inDocuments={<WaitingLine client={client} org={org} project={project} />}
               problem={homeError === null ? null : specsProblem(homeError)}
               onRetry={() => void refreshHome()}
               place={place}
@@ -285,11 +292,25 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   )
 }
 
-/** The project's page while it loads or when it failed (the key is known, the project not yet). */
-export function ProjectLoading({ orgSlug, problem, onRetry }: { orgSlug: string; problem?: ReturnType<typeof specsProblem> | null; onRetry?: () => void }) {
+/** On the new screens: the place of the bar, whose keys for the search work already. A search box would go again when the project is there, with what was typed in it. */
+function LoadingBelowBar({ orgSlug, projectKey }: { orgSlug: string; projectKey: string }) {
   const { t } = useTranslation()
+  useSearchShortcut(() => navigateShell(searchPath(orgSlug, `project:${projectKey} `)))
+  return (
+    <div className={SPECS_PAGE} data-project-loading="">
+      <header className="specs-project-header" data-bar=""><div data-bar-place="" /></header>
+      <SkeletonRows rows={4} label={t('specs.project.loadingProject')} />
+    </div>
+  )
+}
+
+/** The project's page while it loads or when it failed (the key is known, the project not yet). */
+export function ProjectLoading({ orgSlug, projectKey, problem, onRetry }: { orgSlug: string; projectKey: string; problem?: ReturnType<typeof specsProblem> | null; onRetry?: () => void }) {
+  const { t } = useTranslation()
+  const newScreens = useNewScreens()
   const placeholder = useContext(ProjectPlaceholder)
   if (placeholder && !problem) return placeholder
+  if (newScreens && !problem) return <LoadingBelowBar orgSlug={orgSlug} projectKey={projectKey} />
   return (
     <div className={SPECS_PAGE}>
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -308,6 +329,12 @@ export interface ProjectControls {
   reload(): Promise<void>
   /** Shows the project as a change answered it. */
   replace(project: SpecProjectDetail): void
+}
+
+/** The first document of a tab: its page arrives while this stands there already, so it is asked for each time this is drawn. */
+function DocumentWaits(props: DocumentLoadingProps) {
+  const Page = documentLoading.Page
+  return Page ? <Page {...props} /> : <ProjectFrame orgSlug={props.orgSlug} project={props.project} current={props.current} loading whole />
 }
 
 /** A 403 is a project the person can no longer see: the not-found page, as for anything else hidden. */
@@ -336,17 +363,25 @@ export function WithProject({ projectKey, client = platform, render }: { project
       org,
       key: project.key,
       project,
-      render: (current, isDocument) => isDocument && documentLoading.Page
-        ? <documentLoading.Page client={client} orgId={org.orgId} orgSlug={org.slug} project={project} current={current} />
-        : <ProjectFrame orgSlug={org.slug} project={project} current={current} loading whole={isDocument} />,
+      render: (current, isDocument) => isDocument
+        ? <DocumentWaits client={client} orgId={org.orgId} orgSlug={org.slug} project={project} current={current} />
+        : <ProjectFrame orgSlug={org.slug} project={project} current={current} loading />,
     })
   }, [publish, org, state, denied, client])
+  // SHL-6: the network is back: nobody has to press Retry on a page that shows nothing yet
+  const hasFailed = state.status === 'error'
+  useEffect(() => {
+    if (!hasFailed) return
+    const again = () => void reload()
+    window.addEventListener('online', again)
+    return () => window.removeEventListener('online', again)
+  }, [hasFailed, reload])
   if (state.status === 'notFound' || denied) return <NotFoundPage />
-  if (state.status === 'loading') return <ProjectLoading orgSlug={org.slug} />
+  if (state.status === 'loading') return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} />
   if (state.status === 'error') {
     const problem = specsProblem(state.error)
     if (isHidden(problem)) return <NotFoundPage />
-    return <ProjectLoading orgSlug={org.slug} problem={problem} onRetry={() => void reload()} />
+    return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} problem={problem} onRetry={() => void reload()} />
   }
   return <OpenPagesContext.Provider value={pages}>{render(org, state.project, { reload, replace })}</OpenPagesContext.Provider>
 }

@@ -1,6 +1,6 @@
 # Ask agents of other platforms
 
-Suppliers, customers and other departments have agents too, built with other tools. An agent of ours can ask one of them, and so can a step of a workflow, over the open protocol [A2A](https://a2a-protocol.org/v1.0.1/specification/). This page says how such a connection is set up, what a package writes, what happens when the other agent needs days or asks something back, and what it is never believed. The code is in `packages/agent-runtime/src/connectors/a2a` and `apps/agent-runtime/src/other-agents-part.ts`.
+Suppliers, customers and other departments have agents too, built with other tools. An agent of ours can ask one of them, and so can a step of a workflow, over the open protocol [A2A](https://a2a-protocol.org/v1.0.1/specification/). This page says how such a connection is set up, what a package writes, what happens when the other agent needs days or asks something back, and what it is never believed. The other direction, in which others ask your agents, is [asked-by-others.md](asked-by-others.md). The code is in `packages/agent-runtime/src/connectors/a2a` and `apps/agent-runtime/src/other-agents-part.ts`.
 
 The other agent works for somebody else, and what it says is text that a model writes. So these rules do not depend on a model or on the other side:
 
@@ -71,7 +71,7 @@ connections:
 | `hide` | Kinds of values from the [content checks](content-checks.md) that leave as a sign, such as `[PERSON_1]`. When the sign comes back in the answer, the value stands there again for our run. What the area hides from its own models is hidden here too |
 | `call_back` | The Runtime gives the other agent an address, `/api/v1/agent-calls/…` below `address:` of the settings, and a word that belongs to one task. A call makes the Runtime look at once, and what stands in it is not read. The other company has to reach that address. Without it, the Runtime asks from time to time |
 
-The signature of a card is checked with the keys that lie on the same host as the card (`jku`), with ES256, ES384, ES512, RS256 to RS512, PS256 to PS512 and EdDSA.
+The signature of a card is checked with the keys that lie on the same host as the card (`jku`), with ES256, ES384, ES512, RS256 to RS512, PS256 to PS512 and EdDSA. It may cover the card as the protocol describes it or as the protocol's kits for Python and JavaScript sign it. What such a kit writes into the card after signing it is not read, so the page can name a way to sign in only by its name there.
 
 ## What a package writes
 
@@ -93,7 +93,7 @@ output:
   required: [number, status, day]
 ```
 
-The answer is put together out of everything that came: the fields of its data by their names, `text` for its words, and `files` for its files, when the `output` names them. An action also needs its [check](package-format.md), which looks whether the thing has really happened: that the other agent says so is no proof. The whole example, with an agent that asks in its own words, is [`parcels`](../../packages/agent-spec/fixtures/v1/parcels). Both kits write it too: `call: { skill: … }` in TypeScript and `call.skill(…)` in Python.
+The answer is put together out of everything that came: the fields of its data by their names, `text` for its words, and `files` for its files, when the `output` names them. Words that arrive in pieces are put together again. An action also needs its [check](package-format.md), which looks whether the thing has really happened: that the other agent says so is no proof. The whole example, with an agent that asks in its own words, is [`parcels`](../../packages/agent-spec/fixtures/v1/parcels). Both kits write it too: `call: { skill: … }` in TypeScript and `call.skill(…)` in Python.
 
 ### When it asks something back
 
@@ -134,7 +134,7 @@ bun run apps/agent-runtime/src/main.ts try-read --connection freight.yaml --read
 
 The first one names the skills of the card with their digests, what the settings say of each, and whether the signature is right. The second one shows everything about one skill. The third one asks: that begins a task over there. `try-read` keeps nothing, so a task that takes longer than `seconds` is given up.
 
-On your machine, `bun run agents:dev` starts a [made-up freight agent](made-up-apps.md#a2a-the-agent-of-another-company-and-an-assistant-that-asks-ours) that refuses what the protocol refuses, and can be told to ask back, to need days, to break off or to lie.
+On your machine, `bun run agents:dev` starts a [made-up freight agent](made-up-apps.md#a2a-the-agent-of-another-company-and-an-assistant-that-asks-ours) that refuses what the protocol refuses, and can be told to ask back, to need days, to break off or to lie. The [local stack](local-stack.md#an-agent-that-asks-the-agent-of-another-company) says how to ask it from a run in five minutes.
 
 For [tests of a package](tests.md), each test gets an agent of its own that begins with what the test says:
 
@@ -167,7 +167,7 @@ What another agent asks back goes to the operators when a step of the workflow h
 
 The Runtime speaks 1.0, and 0.3 with an agent that knows only that, over JSON-RPC and over HTTP with JSON. The third way, gRPC, is not spoken: an agent that offers nothing else is refused with that reason. The card says which way is taken, and the first one on it that the Runtime knows is used. An agent that requires an extension of the protocol is refused with its name.
 
-It was tried with made-up agents, and not yet with one of another company.
+It was tried with made-up agents, and with small ones that were made with the protocol's own kits: JavaScript 1.3, and Python 0.3, 1.0 and 1.4. Nobody has tried it yet with an agent that another company runs.
 
 ## Behind it
 

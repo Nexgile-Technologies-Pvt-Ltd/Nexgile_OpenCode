@@ -25,6 +25,7 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { activeRunOf, awaitsPullRequest, canStop, costValues, openThreadHref, resumeHref, runEndKey, runStatusKey, trustHref } from './cloud-run-model'
 import { serverNow } from '../../server-clock'
 import { AnswerOrder, readAgainAfter, useReadAgain } from './run/run-live'
+import { withoutPrice } from './run/run-model'
 import { asksInThread, RUN_LINK, RunNotes, RunWays } from './run/RunNotes'
 
 /** Who started a run, in words. */
@@ -114,7 +115,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
         {run.seesCosts && (
           <>
             <dt className="font-medium text-foreground/70">{t('specs.cloudRun.panel.cost')}</dt>
-            <dd data-run-cost="">{t('specs.cloudRun.panel.costValue', costValues(run))}</dd>
+            <dd data-run-cost={withoutPrice(run) ? 'unknown' : ''}>{withoutPrice(run) ? t('specs.cloudRun.panel.noPrice') : t('specs.cloudRun.panel.costValue', costValues(run))}</dd>
           </>
         )}
         {/* A run that only reads makes neither a branch nor a pull request: "None yet" would promise one */}
@@ -163,7 +164,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
                   {why && <span>{t(why)}</span>}
                   <span {...nameProps(requesterWords(r, t))} />
                   <time dateTime={r.createdAt} className="text-foreground/70">{relativeTime(r.createdAt, now, locale) ?? ''}</time>
-                  {r.seesCosts && <span>{t('specs.cloudRun.panel.costValue', costValues(r))}</span>}
+                  {r.seesCosts && !withoutPrice(r) && <span>{t('specs.cloudRun.panel.costValue', costValues(r))}</span>}
                   {r.prUrl && <PullRequestLink url={r.prUrl} />}
                 </li>
               )

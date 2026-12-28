@@ -1,66 +1,130 @@
-/** Where the person writes. What they have written stays until the Runtime has taken it, and the same message counts once, however often it is sent. */
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+/**
+ * Where the person writes, and gives files along: with the button, dropped on the page, or pasted. What they have written stays until the Runtime has taken it, also
+ * when they look at another conversation meanwhile, and the same message counts once, however often it is sent.
+ */
+import { useEffect, useId, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError, Unreachable } from '../../api/client.ts'
+import { FileRow, type FileRules, useEnds, useFileDesk } from '../../files/FileField.tsx'
+import { type FileLimits, isOnItsWay } from '../../files/sending.ts'
+import { problemOfCode } from '../../files/sending.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
-import { FIELD } from '../../ui/field.ts'
 import { Icon } from '../../ui/Icon.tsx'
+import { Said } from '../../ui/Voice.tsx'
 import { NotTaken } from './NotTaken.tsx'
 
-export interface ComposerProps {
+/** So many files go with one message. */
+const MOST_FILES = 10
+
+export interface OwnMessage {
+  text: string
+  files?: string[]
+}
+
+export interface ComposerProps<Taken> {
+  area: string
   /** With whom the person talks. */
   agent: string
+  /** How the area takes files. Null: it takes none. */
+  files: FileRules | null
   /** The name of the request: the same one again is the same message. */
-  send(text: string, key: string): Promise<unknown>
+  send(message: OwnMessage, key: string): Promise<Taken>
   /** The newest message of the person in the conversation. After an answer that got lost, it says whether the message has come. */
-  newest: { number: number; text: string } | null
+  newest: { number: number; text: string; files: number } | null
   /** When the conversation was heard last. */
   at: number | null
-  onTaken(): void
+  /** Under this name the text is kept that was not sent yet, as long as the page is open. */
+  draft: string
+  /** A text that the person has chosen for the field. */
+  wanted?: { text: string } | null
+  /** The person has come here to write. */
+  isFirst?: boolean
+  /** Null: it was taken, and only the conversation says so. */
+  onTaken(taken: Taken | null): void
   /** Looks what holds now. */
   onFailed(): void
   /** What stands beside the button that sends. */
   children?: ReactNode
 }
 
-export function Composer({ agent, send, newest, at, onTaken, onFailed, children }: ComposerProps) {
+const drafts = new Map<string, string>()
+
+export function Composer<Taken>({ area, agent, files: rules, send, newest, at, draft, wanted = null, isFirst = false, onTaken, onFailed, children }: ComposerProps<Taken>) {
   const { t } = useTexts()
   const { voice } = useConsole()
   const id = useId()
   const field = useRef<HTMLTextAreaElement>(null)
-  const [text, setText] = useState('')
+  const chooser = useRef<HTMLInputElement>(null)
+  const [text, setText] = useState(() => drafts.get(draft) ?? '')
   const [isSending, setSending] = useState(false)
   const [error, setError] = useState<ApiError | Lost | null>(null)
+  const desk = useFileDesk(area, rules)
+  const [keys, setKeys] = useState<readonly string[]>([])
+  const [note, setNote] = useState<string | null>(null)
   /** Of the message as it stands there. Another text is another message. `behind`: the newest one before it. */
-  const sent = useRef<{ text: string; key: string; behind: number } | null>(null)
+  const sent = useRef<{ text: string; files: string[]; key: string; behind: number } | null>(null)
   const isBusy = useRef(false)
   const words = text.trim()
+  const limits: FileLimits = { types: null, most: rules?.most ?? 0 }
+  const own = keys.flatMap((key) => desk?.known.get(key) ?? [])
+  const isComing = own.some(isOnItsWay)
+  useEnds(own, limits)
 
-  const taken = (): void => {
-    sent.current = null
-    setText('')
-    setError(null)
-    voice.say(t('chat.sent'))
-    onTaken()
+  const write = (next: string): void => {
+    setText(next)
+    if (next === '') drafts.delete(draft)
+    else drafts.set(draft, next)
   }
-  const hasCome = error instanceof Lost && sent.current !== null && newest !== null && newest.number > sent.current.behind && newest.text === sent.current.text
+  /** What stands in the field because it was chosen, and nobody has written on in it. */
+  const filled = useRef('')
   useEffect(() => {
-    if (hasCome) taken()
+    if (!wanted) return
+    write(words === '' || text === filled.current ? wanted.text : `${text.trimEnd()}\n${wanted.text}`)
+    filled.current = wanted.text
+    field.current?.focus()
+  }, [wanted])
+  useEffect(() => {
+    // on a phone the keyboard would cover what stands above the field
+    if (isFirst && matchMedia('(pointer: fine)').matches) field.current?.focus()
+  }, [])
+
+  const taken = (what: Taken | null): void => {
+    sent.current = null
+    write('')
+    setError(null)
+    desk?.files.handOver()
+    setKeys([])
+    setNote(null)
+    voice.say(t('chat.sent'))
+    onTaken(what)
+  }
+  const hasCome = error instanceof Lost && sent.current !== null && newest !== null && newest.number > sent.current.behind && newest.text === sent.current.text && newest.files === sent.current.files.length
+  useEffect(() => {
+    if (hasCome) taken(null)
   }, [hasCome])
 
   const go = async (): Promise<void> => {
     if (isBusy.current) return
-    if (words === '') return field.current?.focus()
-    if (sent.current?.text !== words) sent.current = { text: words, key: crypto.randomUUID(), behind: newest?.number ?? 0 }
+    if (isComing) return voice.say(t('chat.files.wait'))
+    const ready = own.flatMap((file) => (file.state === 'ready' && file.id !== null ? [{ key: file.key, id: file.id }] : []))
+    if (words === '' && ready.length === 0) return field.current?.focus()
+    const files = ready.map((file) => file.id)
+    if (sent.current?.text !== words || sent.current.files.join() !== files.join()) sent.current = { text: words, files, key: crypto.randomUUID(), behind: newest?.number ?? 0 }
     isBusy.current = true
     setSending(true)
     setError(null)
     try {
-      await send(words, sent.current.key)
-      taken()
+      taken(await send({ text: words, ...(files.length > 0 && { files }) }, sent.current.key))
     } catch (why) {
       if (!(why instanceof ApiError || why instanceof Unreachable)) throw why
+      // what is wrong with a file stands in its row
+      if (why instanceof ApiError) {
+        for (const { field: place, code } of why.fields) {
+          const file = ready[Number(/^files\.(\d+)/.exec(place)?.[1] ?? Number.NaN)]
+          if (file && code !== undefined) desk?.files.refuse(file.key, problemOfCode(code))
+        }
+      }
       setError(failureOf(why))
       onFailed()
     } finally {
@@ -69,6 +133,29 @@ export function Composer({ agent, send, newest, at, onTaken, onFailed, children 
       field.current?.focus()
     }
   }
+
+  const take = (chosen: readonly File[], hasFolder = false): void => {
+    if (!desk || isSending) return
+    const room = MOST_FILES - own.filter(({ state }) => state !== 'refused').length
+    const fitting = chosen.slice(0, Math.max(0, room))
+    setNote(hasFolder ? t('sending.note.folder') : fitting.length < chosen.length ? t('sending.note.tooMany', { count: MOST_FILES }) : null)
+    setKeys([...keys, ...fitting.map((file) => desk.files.add(file, limits))])
+  }
+  const remove = (key: string): void => {
+    desk?.files.remove(key)
+    setKeys(keys.filter((one) => one !== key))
+    setNote(null)
+    field.current?.focus()
+  }
+  const paste = (event: ClipboardEvent): void => {
+    // a table of a spreadsheet comes with a picture of itself: whoever pastes it means the words
+    const files = [...event.clipboardData.files]
+    if (!desk || files.length === 0 || event.clipboardData.getData('text/plain') !== '') return
+    event.preventDefault()
+    take(files)
+  }
+  const isOver = useDropped(desk !== null, take)
+
   const submit = (event: FormEvent): void => {
     event.preventDefault()
     void go()
@@ -80,33 +167,103 @@ export function Composer({ agent, send, newest, at, onTaken, onFailed, children 
     void go()
   }
   return (
-    <form onSubmit={submit} className="space-y-1">
+    <form onSubmit={submit} data-tour-at="ask" className="space-y-2">
       <NotTaken error={error} at={at} />
-      <label htmlFor={id} className="sr-only">
-        {t('chat.write', { agent })}
-      </label>
-      <textarea
-        ref={field}
-        id={id}
-        rows={2}
-        value={text}
-        readOnly={isSending}
-        placeholder={t('chat.write', { agent })}
-        aria-describedby={`${id}-how`}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={press}
-        className={`${FIELD} field-sizing-content max-h-60 min-h-16 resize-none py-2`}
-      />
-      <div className="flex flex-wrap items-start justify-end gap-2">
-        <p id={`${id}-how`} className="min-w-0 flex-1 basis-32 text-label text-secondary">
-          {t('chat.send.how')}
-        </p>
-        {children}
-        <Button type="submit" look="main" className="shrink-0" disabled={isSending}>
-          <Icon name="send" />
-          {t('chat.send')}
-        </Button>
+      {own.length > 0 && (
+        <ul aria-label={t('chat.files')} className="max-h-60 space-y-2 overflow-y-auto">
+          {own.map((file) => (
+            <FileRow key={file.key} file={file} limits={limits} isOff={isSending} onRemove={() => remove(file.key)} onGoOn={() => desk?.files.goOn(file.key)} />
+          ))}
+        </ul>
+      )}
+      <Said className="text-label break-words empty:hidden">{note}</Said>
+      <div data-drop={desk ? '' : undefined} className={`rounded-xl border bg-paper has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-1 has-[textarea:focus-visible]:outline-focus ${isOver ? 'border-accent bg-fill-selected' : 'border-control'}`}>
+        <label htmlFor={id} className="sr-only">
+          {t('chat.write', { agent })}
+        </label>
+        <textarea
+          ref={field}
+          id={id}
+          rows={2}
+          value={text}
+          readOnly={isSending}
+          placeholder={isOver ? t('chat.files.drop') : t('chat.write', { agent })}
+          aria-describedby={`${id}-how`}
+          onChange={(event) => write(event.target.value)}
+          onKeyDown={press}
+          onPaste={paste}
+          className="block field-sizing-content max-h-[40dvh] min-h-14 w-full resize-none bg-transparent px-3 pt-2 text-label-sm outline-none"
+        />
+        <div className="flex flex-wrap items-center justify-end gap-2 px-2 pb-2">
+          {isComing && (
+            <p id={`${id}-wait`} className="me-auto text-label text-secondary">
+              {t('chat.files.wait')}
+            </p>
+          )}
+          {children}
+          {desk && (
+            <>
+              <Button title={t('chat.files.add')} aria-label={t('chat.files.add')} disabled={isSending} onClick={() => chooser.current?.click()} className="shrink-0 border-transparent bg-transparent px-2.5">
+                <Icon name="clip" />
+              </Button>
+              <input
+                ref={chooser}
+                type="file"
+                multiple
+                data-chooser
+                tabIndex={-1}
+                className="hidden"
+                onChange={({ currentTarget }) => {
+                  take([...(currentTarget.files ?? [])])
+                  // the same file once more, after it was not taken, is a choice too
+                  currentTarget.value = ''
+                }}
+              />
+            </>
+          )}
+          <Button type="submit" look="main" title={t('chat.send')} aria-label={t('chat.send')} className="shrink-0" disabled={isSending} {...(isComing && { 'aria-disabled': true, 'aria-describedby': `${id}-wait` })}>
+            <Icon name="send" />
+          </Button>
+        </div>
       </div>
+      <p className="text-center text-label text-secondary">
+        {t('chat.wrong')} <span id={`${id}-how`} className="sr-only">{t('chat.send.how')}</span>
+      </p>
     </form>
   )
+}
+
+/** Files that fall anywhere on the page belong to the message. True while some are held over it. */
+function useDropped(isOn: boolean, take: (files: File[], hasFolder: boolean) => void): boolean {
+  const [isOver, setOver] = useState(false)
+  const now = useRef(take)
+  now.current = take
+  useEffect(() => {
+    if (!isOn) return
+    const hasFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes('Files') ?? false
+    const over = (event: DragEvent): void => {
+      if (hasFiles(event)) setOver(true)
+    }
+    // it has gone out of the window, and not only to another part of the page
+    const away = (event: DragEvent): void => {
+      if (event.relatedTarget === null) setOver(false)
+    }
+    const drop = (event: DragEvent): void => {
+      setOver(false)
+      if (!hasFiles(event)) return
+      event.preventDefault()
+      const items = [...event.dataTransfer!.items].filter(({ kind }) => kind === 'file')
+      const isFolder = items.map((item) => item.webkitGetAsEntry?.()?.isDirectory ?? false)
+      now.current([...event.dataTransfer!.files].filter((_, index) => !isFolder[index]), isFolder.includes(true))
+    }
+    window.addEventListener('dragenter', over)
+    window.addEventListener('dragleave', away)
+    window.addEventListener('drop', drop)
+    return () => {
+      window.removeEventListener('dragenter', over)
+      window.removeEventListener('dragleave', away)
+      window.removeEventListener('drop', drop)
+    }
+  }, [isOn])
+  return isOver
 }

@@ -2,6 +2,7 @@ import type { ConnectionTest, TestAsked } from './connection-test.ts'
 import type { ContentShape } from './content.ts'
 import type { ApprovedVersion, FoundDocument } from './documents.ts'
 import type { Json, JsonObject, Time } from './json.ts'
+import type { AskedDatabase } from './questions.ts'
 
 /** What a system asks before it does the work: each question under a name of the system, and a text that only the system can read. */
 export interface AskedBack {
@@ -40,9 +41,10 @@ export interface ToolCall {
   expectVersion: string | null
   /**
    * The run that asks, and its request, for a system that takes calls over a restart of this program, such as an action worker. Every call of
-   * the gateway has it. `agentId`: for a system that writes beside each question who asked it.
+   * the gateway has it. `agentId`: for a system that writes beside each question who asked it. `release`: the digest of the release of the run,
+   * for a system of our own that asks a model: what the package keeps from its models is kept from that one, too.
    */
-  from?: { runId: string; requestKey: string; agentId?: string; /** How often an operator has let this step go again. */ retries?: number }
+  from?: { runId: string; requestKey: string; release?: string; agentId?: string; /** How often an operator has let this step go again. */ retries?: number }
   /** What the system asked about this same work in calls before, with the answers, the first one first. */
   answers?: readonly AnsweredBack[]
   /** The answers belong to another call that is over, such as the same read a while ago. The system asks once more, and hears the same. */
@@ -64,6 +66,8 @@ export interface ToolCall {
    * rules for the content let it leave. In `input` stand only the numbers.
    */
   files?: ReadonlyMap<string, SentFile>
+  /** For a write with a key, and for the look for it: what a connector needs to do the work once although it takes several requests. */
+  memory?: CallMemory
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
   timeoutMs: number
   /** For so much longer the caller waits when the system was asleep and has to wake up first, such as a warehouse in the cloud. */
@@ -83,17 +87,27 @@ export const isHeaderValue = (text: string): boolean => /^[\x21-\x7e]([\x20-\x7e
 export const ASKS_BACK = 'asks_back'
 /** The code of an outcome when the system takes no more calls for now, or this one did not come to its turn. It has looked at nothing. */
 export const TOO_MANY_CALLS = 'too_many_calls'
+/** The code when the system takes no more calls until its next day begins, such as 100,000 calls in 24 hours for the whole company. It has looked at nothing. */
+export const DAY_USED_UP = 'day_used_up'
+/** Whether the system has done nothing with this call because there were too many before it. The case waits then, and that is no failed attempt. */
+export const isBusy = (code: string): boolean => code === TOO_MANY_CALLS || code === DAY_USED_UP
 /** For so long a case waits for a system that takes no more calls. Then this work has failed, and the package says what comes next. */
 export const LONGEST_BUSY_MS = 3_600_000
+/** A day, and a little more: many systems count the last 24 hours, and others begin a new day at some time of their own. */
+export const LONGEST_DAY_MS = 26 * 3_600_000
+/** For so long a case waits after this code. */
+export const longestBusyMs = (code: string): number => (code === DAY_USED_UP ? LONGEST_DAY_MS : LONGEST_BUSY_MS)
 const BUSY_PAUSE_MS = { first: 10_000, most: 60_000 }
+const DAY_PAUSE_MS = 15 * 60_000
 /**
  * The pause after a system has not taken a call `times` times in a row: at most 10 seconds, then 20, 40 and 60. `name` is the one of the call.
  * It says how much of that it waits, half of it at the least: those that were sent away together would be sent away again together.
+ * When the day of the system is used up, up to a quarter of an hour.
  */
-export function busyPauseMs(times: number, name: string): number {
+export function busyPauseMs(times: number, name: string, code: string = TOO_MANY_CALLS): number {
   let hash = 2_166_136_261
   for (const sign of `${name}#${times}`) hash = Math.imul(hash ^ sign.codePointAt(0)!, 16_777_619)
-  const most = Math.min(BUSY_PAUSE_MS.first * 2 ** Math.min(times - 1, 10), BUSY_PAUSE_MS.most)
+  const most = code === DAY_USED_UP ? DAY_PAUSE_MS : Math.min(BUSY_PAUSE_MS.first * 2 ** Math.min(times - 1, 10), BUSY_PAUSE_MS.most)
   return Math.round(most * (0.5 + ((hash >>> 0) % 1_000) / 2_000))
 }
 
@@ -104,6 +118,23 @@ export const NOBODY_ANSWERED: ReadonlySet<string> = new Set([SYSTEM_AWAY, 'not_r
 
 /** The code of an outcome while another agent still works on it (`waitsFor`). */
 export const AT_WORK = 'at_work'
+
+/**
+ * What a connector has written down about a write of several requests, such as the number of a draft before it is sent. It lies beside the attempt,
+ * so a call after a restart finds it.
+ */
+export interface CallMemory {
+  /** What was written last for this attempt. Null: nothing. */
+  readonly known: JsonObject | null
+  /**
+   * Comes back when it is kept. Rejects when it is not: then the connector sends nothing that nobody may do twice.
+   *
+   * - Repeat: the last one counts.
+   * - Restart: what was written is in `known` of the next call.
+   * - Cancel: does not concern it.
+   */
+  write(value: JsonObject): Promise<void>
+}
 
 /** A file of the case that goes to a system with a call. */
 export interface SentFile {
@@ -207,6 +238,8 @@ export type ToolOutcome = (
 ) & {
   /** Only from an agent of another platform. */
   exchange?: Exchange
+  /** Only for a question in plain language: the query that has gone to the database, also when no answer came. */
+  asked?: AskedDatabase
 }
 
 /**
@@ -241,8 +274,11 @@ export type FoundWrite =
   | { kind: 'refused'; code: string; message: string; asks?: AskedBack; exchange?: Exchange }
   /** Not now. It may still be on its way, and somebody may have taken the number away, so this alone does not prove that nothing happened. */
   | { kind: 'not_found' }
-  /** `waitsFor`, `waitsUntil`: as in the answer to the write. */
-  | { kind: 'not_known'; code: string; message: string; waitsFor?: string; waitsUntil?: Time; exchange?: Exchange }
+  /**
+   * `waitsFor`, `waitsUntil`: as in the answer to the write. `cannotTell`: the connector could show it for sure, and not now, such as while a search
+   * does not know what is new, or while the system does not answer. Then a check of the package that does not show it proves nothing either.
+   */
+  | { kind: 'not_known'; code: string; message: string; waitsFor?: string; waitsUntil?: Time; exchange?: Exchange; cannotTell?: true }
 
 /**
  * The way to one kind of business system: HTTP (GTW-5), MCP (GTW-6), SQL (KDL-1), SharePoint (KDL-2), ServiceNow (KDL-3), an agent of another

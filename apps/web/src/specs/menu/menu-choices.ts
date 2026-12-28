@@ -83,11 +83,6 @@ export function useStepsChoice(at: PersonInProject): [StepsChoice, (choice: Step
   return [value === 'open' || value === 'finished' ? value : 'closed', set]
 }
 
-export function keepStepsChoice(at: PersonInProject, choice: StepsChoice): void {
-  const key = stepsKey(at)
-  if (key) keep(key, choice)
-}
-
 const TOOLS: ReadonlySet<PlaceId> = new Set(TOOL_GROUPS.flatMap(group => group.places))
 
 /** The pinned tools in what was kept, in the order they were pinned; anything else in it is left out. */

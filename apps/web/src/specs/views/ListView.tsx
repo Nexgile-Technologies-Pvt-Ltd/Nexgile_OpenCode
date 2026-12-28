@@ -261,7 +261,9 @@ export function ListView(props: ListViewProps) {
       else stop.querySelector<HTMLElement>('a[href]')?.click()
       return
     }
-    const control = stop.querySelector<HTMLElement>('a[href], button, input')
+    // From a heading the arrows lead to the box of an item. Space chooses it; Enter opens the item there too
+    const box = event.key === 'Enter' && stop.querySelector('[data-select-row]') !== null
+    const control = box ? stop.closest('[data-work-item-row]')?.querySelector<HTMLElement>('[data-work-item-title]') : stop.querySelector<HTMLElement>('a[href], button, input')
     if (!control) return
     take()
     control.click()

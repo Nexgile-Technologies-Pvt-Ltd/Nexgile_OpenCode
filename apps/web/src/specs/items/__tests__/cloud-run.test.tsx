@@ -207,7 +207,7 @@ describe('the dialog', () => {
   })
 
   test('CWK-7: the model: first what the item says, sent only when somebody chose one here, and no choice where all words mean the same', () => {
-    const now = (model: string) => ({ model, connectionName: 'Key', insteadOf: null })
+    const now = (model: string) => ({ model, insteadOf: null })
     const modelWords: ProjectModelWords = { canChoose: true, isSet: true, words: { recommended: now('gpt-5.5'), strong: now('gpt-5.5-pro'), quick: now('gpt-5.5-mini') } }
     const chosen = (html: string) => /data-model-word-choice="([^"]*)"/.exec(html)?.[1]
     expect(chosen(form({ modelWords }))).toBe('recommended')
@@ -393,6 +393,10 @@ describe('the run panel', () => {
     const waiting = panel([run({ threadState: 'queued', spentUsd: 0 })])
     expect(waiting).toMatch(/data-run-status-text="">Queued<\/span>/)
     expect(textOf(waiting)).toContain(en('specs.cloudRun.panel.waitsForTurn'))
+    // in its first seconds it is queued, and nobody knows yet that another one has to end first
+    const began = panel([run({ threadState: 'queued', spentUsd: 0, startedAt: new Date(now - 3_000).toISOString() })])
+    expect(began).toMatch(/data-run-status-text="">Queued<\/span>/)
+    expect(began).not.toContain('data-run-waits')
     expect(panel([run()])).not.toContain('data-run-waits')
     // a run that ended while its thread waited says how it ended
     expect(panel([run({ status: 'stopped', threadState: 'queued', errorCode: 'stopped_by_person' })])).toMatch(/data-run-status-text="">Stopped<\/span>/)
@@ -592,6 +596,14 @@ describe('the run panel', () => {
     const hidden = panel(runs(false))
     expect(hidden).not.toContain('data-run-cost')
     expect(textOf(hidden)).not.toContain('5.00')
+  })
+
+  test('a finished run of a model without a price says that its cost is not known; an earlier one names no amount', () => {
+    const free = run({ status: 'finished', seesCosts: true, spentUsd: 0 })
+    expect(textOf(panel([free, { ...free, id: 'b' }]))).toContain(en('specs.cloudRun.panel.noPrice'))
+    expect(textOf(panel([free, { ...free, id: 'b' }]))).not.toContain('0.00')
+    // at work, nothing says yet that it stays at nothing
+    expect(textOf(panel([run({ spentUsd: 0 })]))).toContain(en('specs.cloudRun.panel.costValue', { spent: '0.00', budget: '5.00' }))
   })
 
   test('the helpers: active run, Open thread, amounts', () => {

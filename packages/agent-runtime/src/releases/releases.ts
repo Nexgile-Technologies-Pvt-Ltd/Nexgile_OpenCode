@@ -13,22 +13,23 @@ import { missingFor } from '../identity/needs.ts'
 import { isApprovedNow } from '../knowledge-bases/approval.ts'
 import { isOpenTo } from '../knowledge-bases/rights.ts'
 import { CannotRun, type Releases } from '../interpreter/index.ts'
-import { labelsInWords, type ReserveQuestion } from '../models/index.ts'
+import { labelsInWords, type LevelsQuestion, type ModelChoice, reportValuesOf, type ReserveQuestion } from '../models/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
   activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, getBase, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listIdentities, listOutsideDomains, listReleases,
   listReleasesInUse, lockReleases, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, wasReleaseActive, whyRetired,
 } from '../store/index.ts'
-import { type ModelHere, readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
+import { type LevelsAnswer, type LevelsHere, type ModelHere, readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
 import { followRelease } from '../triggers/rows.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
 import { problemsInArchive, sayProblem } from './check-archive.ts'
 import { compareArchives, type Comparison } from './compare.ts'
-import { asksOf, basesOf, bringsCode, connectionsOf, featuresOf, labelsMissing, modelsOf } from './check.ts'
+import { asksOf, basesOf, codeOf, connectionsOf, featuresOf, labelsMissing, modelsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
+import { type ConnectionNeed, needsOfConnection } from './needed.ts'
 import { readArchive } from './read-archive.ts'
-import { isTestedRole, passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
+import { isTestedRole, levelsOf, passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
 import type { ActivateResult, BaseNeed, By, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'
 
 /** Packages that a process keeps ready. */
@@ -41,11 +42,19 @@ const PAUSES_MS = [200, 1_000, 5_000]
 
 type OpenedRelease = Pick<VerifiedRelease, 'model' | 'report'>
 
+/** Null in the place of a package that cannot be read any more. */
+const orNull = (opened: Promise<AgentPackage>): Promise<AgentPackage | null> =>
+  opened.catch((error: unknown) => {
+    if (error instanceof CannotRun) return null
+    throw error
+  })
+
 export class StoredReleases implements Releases {
   /** By area and digest. What is behind a digest never changes. */
   private readonly kept = new Map<string, Promise<AgentPackage>>()
   /** By area, digest, archive and model: whether the tests passed with this model as the reserve. */
   private readonly keptReserves = new Map<string, Promise<boolean>>()
+  private readonly keptLevels = new Map<string, Promise<LevelsAnswer>>()
   /** To know a key again, whatever became of it: a release that was right when it was installed stays readable. */
   private readonly everyKey: TrustedKey[]
 
@@ -356,14 +365,38 @@ export class StoredReleases implements Releases {
     // who writes down the values of its models also asks for tests with them
     const here: ModelHere = typeof this.options.models(areaId)[role] === 'object' ? { name: model, values } : model
     const name = JSON.stringify([areaId, digest, archive, role, here, isInList])
-    let known = this.keptReserves.get(name)
-    if (!known) {
-      known = this.opened(areaId, digest).then((opened) => opened !== null && ((isInList && !isTestedRole(opened.model, role)) || passedWith({ report: opened.report, package: opened.model, digest, now: this.options.clock.now() }, role, here, isInList)))
-      this.keptReserves.set(name, known)
-      known.catch(() => this.keptReserves.delete(name))
-      if (this.keptReserves.size > MOST_KEPT_ANSWERS) this.keptReserves.delete(this.keptReserves.keys().next().value!)
+    return keep(this.keptReserves, name, async () => {
+      const opened = await this.opened(areaId, digest)
+      if (!opened) return false
+      return (isInList && !isTestedRole(opened.model, role)) || passedWith({ report: opened.report, package: opened.model, digest, now: this.options.clock.now() }, role, here, isInList)
+    })
+  }
+
+  /**
+   * Whether easy requests of a role may go to another model in this release (MDL-3): only when its tests say so. Where a release needs no report
+   * it needs none for this either: in an area for tests, and while the tests run that are to find it out.
+   */
+  async levelsTested({ areaId, releaseDigest, role, choice }: LevelsQuestion): Promise<boolean> {
+    if (this.options.inTest || this.options.isForTests(areaId)) return true
+    return (await this.levelsOf(areaId, releaseDigest, role, choice)).ok
+  }
+
+  /** What the tests of a release say about the levels that this role has now, for the page of the models. */
+  async levelsOf(areaId: string, digest: string, role: string, choice: ModelChoice): Promise<LevelsAnswer> {
+    const { levels, ...normal } = choice
+    if (!levels) throw new TypeError(`The role "${role}" has no levels.`)
+    const here = (model: string): ModelHere => ({ name: model, values: reportValuesOf(normal) })
+    const question: LevelsHere = {
+      normal: here(normal.model), easy: here(levels.easy.model), ...(levels.hard && { hard: here(levels.hard.model) }), ...(levels.decides && { decides: here(levels.decides.model) }),
+      sureFrom: levels.sureFrom, mayFall: levels.mayFall,
     }
-    return known
+    // new tests of the same files come in another archive
+    const release = await this.options.store.inArea(areaId, (tx) => findReleaseByDigest(tx, digest), 'releases.find')
+    return keep(this.keptLevels, JSON.stringify([areaId, digest, release?.archive.digest ?? null, role, question]), async () => {
+      const opened = await this.opened(areaId, digest)
+      if (!opened) return { ok: false, why: 'not_tested', message: 'There is no such release here any more.', compared: null }
+      return levelsOf({ report: opened.report, package: opened.model, digest, now: this.options.clock.now() }, role, question)
+    })
   }
 
   /**
@@ -503,18 +536,19 @@ export class StoredReleases implements Releases {
 
   /** For the gateway and for the pages, which do not wait. Null when there is no such release, or it cannot be read any more. */
   async load(areaId: string, digest: string): Promise<AgentPackage | null> {
-    try {
-      return await this.openOnce(areaId, digest)
-    } catch (error) {
-      if (error instanceof CannotRun) return null
-      throw error
-    }
+    return orNull(this.openOnce(areaId, digest))
   }
 
   /** What new runs of this package take. Null when it has no active release, or that one cannot be read any more. */
   async active(areaId: string, packageName: string): Promise<AgentPackage | null> {
+    return (await this.activeRelease(areaId, packageName))?.pkg ?? null
+  }
+
+  /** The same with the digest of the release. */
+  async activeRelease(areaId: string, packageName: string): Promise<{ digest: string; pkg: AgentPackage } | null> {
     const digest = await this.options.store.inArea(areaId, (tx) => findActiveDigest(tx, packageName), 'releases.active')
-    return digest === null ? null : this.load(areaId, digest)
+    const pkg = digest === null ? null : await this.load(areaId, digest)
+    return pkg && { digest: digest!, pkg }
   }
 
   /** The packages that runs use now: the active ones first, then those of runs that are still open. One that cannot be read is left out. */
@@ -527,6 +561,17 @@ export class StoredReleases implements Releases {
     const releases = await this.options.store.inArea(areaId, (tx) => listReleasesInUse(tx), 'releases.in_use')
     const all = await Promise.all(releases.filter(({ isActive }) => isActive || !active).map(async ({ digest, isActive }) => ({ isActive, pkg: await this.load(areaId, digest) })))
     return all.flatMap(({ pkg, isActive }) => (pkg ? [{ pkg, isActive }] : []))
+  }
+
+  /**
+   * Says inside of a transaction who needs a connection. After `lockReleases` in the same transaction it stays true until its end. The packages are
+   * opened before, so that the transaction waits for none, but one that was activated in the meantime: that one is read in the transaction itself,
+   * because whoever holds a connection to the database never waits for a second one.
+   */
+  async connectionNeeds(areaId: string): Promise<(tx: AreaTx, connection: string) => Promise<ConnectionNeed[]>> {
+    const releases = await this.options.store.inArea(areaId, (tx) => listReleasesInUse(tx), 'releases.in_use')
+    const opened = new Map(await Promise.all(releases.map(async ({ digest }) => [digest, await this.load(areaId, digest)] as const)))
+    return (tx, connection) => needsOfConnection(tx, connection, async (digest) => (opened.has(digest) ? opened.get(digest)! : orNull(this.read(areaId, digest, tx))))
   }
 
   /** What new runs take now, with the digest of each release. One that cannot be read is left out. */
@@ -552,15 +597,15 @@ export class StoredReleases implements Releases {
     return made
   }
 
-  private read = async (areaId: string, digest: string): Promise<AgentPackage> => {
-    const { model } = await this.openArchive(areaId, digest)
+  private read = async (areaId: string, digest: string, tx?: AreaTx): Promise<AgentPackage> => {
+    const { model } = await this.openArchive(areaId, digest, tx)
     return withChats(this.options.inTest?.(areaId, model) ?? model)
   }
 
-  /** The file of a release, as it was installed. */
-  private async fileOf(areaId: string, digest: string): Promise<{ release: ReleaseRow; archive: Uint8Array }> {
+  /** The file of a release, as it was installed. `tx`: of whoever is in a transaction already. */
+  private async fileOf(areaId: string, digest: string, tx?: AreaTx): Promise<{ release: ReleaseRow; archive: Uint8Array }> {
     const { store } = this.options
-    const release = await store.inArea(areaId, (tx) => findReleaseByDigest(tx, digest), 'releases.open')
+    const release = await (tx ? findReleaseByDigest(tx, digest) : store.inArea(areaId, (own) => findReleaseByDigest(own, digest), 'releases.open'))
     if (!release) throw new CannotRun('The release of this run is not installed here any more.')
     const called = `${release.package} ${release.version}`
     // an area that was for tests when the draft came can be one for real work now
@@ -571,8 +616,8 @@ export class StoredReleases implements Releases {
     return { release, archive }
   }
 
-  private async openArchive(areaId: string, digest: string): Promise<OpenedRelease> {
-    const { release, archive } = await this.fileOf(areaId, digest)
+  private async openArchive(areaId: string, digest: string, tx?: AreaTx): Promise<OpenedRelease> {
+    const { release, archive } = await this.fileOf(areaId, digest, tx)
     const called = `${release.package} ${release.version}`
     const opened = release.isDraft || release.state === 'revoked' ? await openByDigest(archive) : await verifyReleaseWith(archive, { keys: this.everyKey, test_report: 'optional' }, readArchive)
     if (!opened.ok) throw new CannotRun(`${called} cannot be opened: ${opened.message}`)
@@ -614,10 +659,11 @@ export class StoredReleases implements Releases {
     return lacking
   }
 
-  /** Null: it brings no code, or the area lets it run. */
+  /** Null: nothing of it runs in a sealed box, or the area lets it run. */
   private async noCodeIn(areaId: string, pkg: AgentPackage): Promise<string | null> {
-    const why = bringsCode(pkg) ? ((await this.options.whyNoCode?.(areaId)) ?? null) : null
-    return why && `This release has scripts, which run in a sealed box. ${why}`
+    const code = codeOf(pkg)
+    const why = code && ((await this.options.whyNoCode?.(areaId)) ?? null)
+    return why && `${code === 'scripts' ? 'This release has scripts, which run in a sealed box.' : 'An agent of this release calculates with programs that it writes itself, and they run in a sealed box.'} ${why}`
   }
 
   private featuresOff(areaId: string, pkg: AgentPackage): string[] {
@@ -706,6 +752,18 @@ async function allReleases(tx: AreaTx): Promise<ReleaseRow[]> {
 
 /** Whether this file takes the place of the one that is there: the signature that was made last counts, and any that is trusted when the other one is not. */
 const countsMore = ({ statement }: VerifiedRelease, { state, signedAt }: ReleaseRow): boolean => state === 'revoked' || Date.parse(statement.time) > signedAt.getTime()
+
+/** The answer that is known, or `find` finds it. A failure is not kept. */
+function keep<T>(kept: Map<string, Promise<T>>, name: string, find: () => Promise<T>): Promise<T> {
+  let known = kept.get(name)
+  if (!known) {
+    known = find()
+    kept.set(name, known)
+    known.catch(() => kept.delete(name))
+    if (kept.size > MOST_KEPT_ANSWERS) kept.delete(kept.keys().next().value!)
+  }
+  return known
+}
 
 /** As it was before nobody trusted it: one that was retired is a retired one again. */
 async function trustAgain(tx: AreaTx, releaseId: string): Promise<void> {

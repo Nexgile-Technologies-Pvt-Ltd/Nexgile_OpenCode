@@ -98,6 +98,14 @@ exports[`a new step of the kind "script" says what it is, and asks for everythin
 }
 `;
 
+exports[`a new step of the kind "write-file" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "name",
+  ],
+}
+`;
+
 exports[`a new step of the kind "code" says what it is, and asks for everything else 1`] = `
 {
   "missing": [
@@ -105,6 +113,14 @@ exports[`a new step of the kind "code" says what it is, and asks for everything 
     "function",
     "version",
     "output",
+  ],
+}
+`;
+
+exports[`a new step of the kind "remember" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "name",
   ],
 }
 `;
@@ -455,6 +471,32 @@ exports[`a new thing in "judges" is there under its name, and asks for what is a
 }
 `;
 
+exports[`a new thing in "personas" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [
+    "who",
+    "writes",
+  ],
+  "value": {
+    "id": "something-new",
+    "title": "Something new",
+  },
+}
+`;
+
+exports[`a new thing in "wishes" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [
+    "with",
+    "wants",
+  ],
+  "value": {
+    "id": "something-new",
+    "title": "Something new",
+  },
+}
+`;
+
 exports[`a new thing in "notes" is there under its name, and asks for what is a decision 1`] = `
 {
   "missing": [
@@ -469,10 +511,38 @@ exports[`a new thing in "notes" is there under its name, and asks for what is a 
 }
 `;
 
-exports[`a new step of the kind "remember" says what it is, and asks for everything else 1`] = `
+exports[`a new step of the kind "classify" says what it is, and asks for everything else 1`] = `
 {
   "missing": [
-    "name",
+    "of",
+    "classes",
+    "model",
+    "budget",
+  ],
+}
+`;
+
+exports[`a new step of the kind "rank" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "items",
+    "by",
+    "max",
+    "model",
+    "budget",
+  ],
+}
+`;
+
+exports[`a new step of the kind "improve" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "agent",
+    "score",
+    "good_from",
+    "at_once",
+    "max",
+    "budget",
   ],
 }
 `;

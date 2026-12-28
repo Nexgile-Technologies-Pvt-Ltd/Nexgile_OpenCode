@@ -6,6 +6,7 @@
  */
 import { writePackage } from '@nexgile/agent-spec/files'
 import { filePath, readPackageParts, PACKAGE_FORMAT, type AgentPackage } from '@nexgile/agent-spec/schema'
+import { contentRulesOf } from './content-rules.ts'
 import { CONNECTION_FIELDS, entriesIn, isPackage, MODEL_FIELDS, PACKAGE, PACKAGE_FIELDS, type PackageDescription, type WrittenProject } from './agent.ts'
 import { ShapeError } from './data.ts'
 import { CIRCLE, DescriptionError, ENTRY, isEntry, inWords, isGroup, needs, only, said, type Compiler, type Entry, type EntryPart, type Ref } from './entry.ts'
@@ -48,7 +49,7 @@ const byName = <T>(named: { readonly [name: string]: T }): [string, T][] => Obje
 
 const samePlace = (a: CodePlace, b: CodePlace | null): boolean => b !== null && a.file === b.file && a.line === b.line && a.column === b.column
 
-const PART_WORDS: Record<EntryPart, string> = { objects: 'object', links: 'link', numbers: 'number', reads: 'read', rules: 'rule', actions: 'action', agents: 'agent', workflows: 'workflow', skills: 'skill', documents: 'document', facts: 'list of facts', policies: 'policy', tests: 'test', judges: 'judge', python: 'script in Python', javascript: 'script in JavaScript' }
+const PART_WORDS: Record<EntryPart, string> = { objects: 'object', links: 'link', numbers: 'number', reads: 'read', rules: 'rule', actions: 'action', agents: 'agent', workflows: 'workflow', skills: 'skill', templates: 'template', documents: 'document', facts: 'list of facts', policies: 'policy', tests: 'test', judges: 'judge', personas: 'simulated user', wishes: 'wish', python: 'script in Python', javascript: 'script in JavaScript' }
 const aPart = (part: EntryPart) => `${'aeiou'.includes(PART_WORDS[part][0]!) ? 'an' : 'a'} ${PART_WORDS[part]}`
 
 /**
@@ -81,7 +82,7 @@ function write(description: PackageDescription): { result: BuildResult; places: 
   const byKey = new Map<string, Entry>()
   const queue: Entry[] = []
   // people write notes on the picture in Studio, and nobody in code
-  const model: Record<EntryPart | 'skillFiles' | 'notes', Record<string, unknown>> & { manifest?: unknown; connections?: unknown; models?: unknown } = { agents: {}, workflows: {}, objects: {}, links: {}, numbers: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, skillFiles: {}, documents: {}, facts: {}, tests: {}, judges: {}, python: {}, javascript: {}, notes: {} }
+  const model: Record<EntryPart | 'skillFiles' | 'notes', Record<string, unknown>> & { manifest?: unknown; connections?: unknown; models?: unknown } = { agents: {}, workflows: {}, objects: {}, links: {}, numbers: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, skillFiles: {}, templates: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, python: {}, javascript: {}, notes: {} }
 
   const add = (entry: Entry, where: string, from: Entry | null): void => {
     const key = `${entry.part}/${entry.id}`
@@ -129,7 +130,7 @@ function write(description: PackageDescription): { result: BuildResult; places: 
   head(() => {
     only(spec, 'A package', PACKAGE_FIELDS)
     needs(spec, 'name', 'version', 'title', 'description', 'owner', 'contents')
-    model.manifest = sameLineEnds({ format: PACKAGE_FORMAT, name: spec.name, version: spec.version, title: spec.title, description: spec.description, owner: spec.owner })
+    model.manifest = sameLineEnds({ format: PACKAGE_FORMAT, name: spec.name, version: spec.version, title: spec.title, description: spec.description, owner: spec.owner, ...(spec.contentRules !== undefined && { content_rules: contentRulesOf(spec.contentRules) }) })
   }, filePath('manifest'))
   head(() => {
     if (spec.connections === undefined) return

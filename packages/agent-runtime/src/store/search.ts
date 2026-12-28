@@ -8,7 +8,7 @@ import type { JsonObject } from '../contracts/json.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { ReleaseRow } from './releases.ts'
 import { madeSaveable, saveableJson } from './saveable.ts'
-import { vectorSizeOf, type VectorSize } from './vector-indexes.ts'
+import { byTheIndex, COMPARED_ONE_BY_ONE, comparedWith, numbersOf, sized, TAKEN_AT_LEAST } from './vectors.ts'
 
 export type ShelfKind = 'release' | 'base'
 
@@ -250,12 +250,6 @@ export async function partsWithoutVector(tx: AreaTx, { document, model }: Pick<S
     order by p.number limit ${most}`)
 }
 
-/** One that is shorter than the next size gets zeros behind it, which changes no likeness: pgvector has an index for each size. */
-const sized = (vector: ArrayLike<number>): string => {
-  const size = vectorSizeOf(vector.length)
-  return Array.from({ length: size }, (_, i) => (i < vector.length ? vector[i]! : 0)).join(',')
-}
-
 export async function addVectors(tx: AreaTx, { document, model, shelf }: Pick<SearchWork, 'document' | 'model' | 'shelf'>, vectors: ReadonlyArray<{ number: number; vector: ArrayLike<number> }>): Promise<void> {
   if (vectors.length === 0) return
   const rows = vectors.map(({ number, vector }) => ({ number, embedding: `{${sized(vector)}}` }))
@@ -278,6 +272,14 @@ export async function giveUpSearchWork(tx: AreaTx, { document, model, shelf }: P
   await sqlOf(tx)`select 1 from search_models where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and model = ${model} for update`
   await sqlOf(tx)`update search_work set gave_up = true, held_by = null, held_until = null where area_id = ${tx.area} and document_id = ${document}::uuid and model = ${model} and held_by = ${holder}`
   await readyIfDone(tx, shelf, model, at)
+}
+
+/** So many documents of this edition have no vectors of the model yet, or not all of them, so they are found by their words alone. At most `most` are counted. */
+export async function countWithoutVectors(tx: AreaTx, { shelf, edition, model }: { shelf: string; edition: number; model: string }, most: number): Promise<number> {
+  return one(await sqlOf(tx)<{ count: number }>`
+    select count(*)::int as count from (
+      select 1 from search_work w join search_documents d on d.area_id = w.area_id and d.id = w.document_id
+      where w.area_id = ${tx.area} and w.shelf_id = ${shelf}::uuid and w.model = ${model} and not w.gave_up and w.since < 'infinity' and d.editions @> ${edition}::int limit ${most}) waiting`)!.count
 }
 
 /** Gives back what this program holds, so that another one need not wait until its time is over. */
@@ -426,31 +428,10 @@ export interface NearPart extends PartKey {
   likeness: number
 }
 
-/** Up to so many parts, PostgreSQL compares each of them: that is exact, and takes less than 40 ms. */
-const COMPARED_ONE_BY_ONE = 5_000
-
-/**
- * How far the index looks, the most that pgvector allows. It goes from one vector to its neighbours, and can get stuck in a group of texts that are
- * nearly the same: with 100, a question got parts that have nothing to do with it, although the right ones were there.
- */
-const LOOKED_AT = 1000
-
-/** So many parts are taken from the index and then put in order: it gives them in order only as long as it finds nothing nearer afterwards. */
-const TAKEN_AT_LEAST = 50
-
 /** The parts nearest to the vector of a question, the nearest first. Only with pgvector; without it, `readVectors` gives them all. */
 export async function nearestParts(tx: AreaTx, { shelf, edition, model, vector, most, parts, reader = null, where = [] }: { shelf: string; edition: number; model: string; vector: ArrayLike<number>; most: number; parts: number; reader?: Reader; where?: FieldsWhere }): Promise<NearPart[]> {
   const [sql, part] = [sqlOf(tx), partOf(tx)]
-  const size = vectorSizeOf(vector.length)
-  const asked = `[${sized(vector)}]`
-  // each size stands here as it does in its index: otherwise PostgreSQL does not take the index. The question in a select of its own is read once, and not for each part
-  const { distance, isOfSize } = {
-    384: { distance: part`v.embedding::halfvec(384) <=> (select ${asked}::text::halfvec(384))`, isOfSize: part`cardinality(v.embedding) = 384` },
-    768: { distance: part`v.embedding::halfvec(768) <=> (select ${asked}::text::halfvec(768))`, isOfSize: part`cardinality(v.embedding) = 768` },
-    1024: { distance: part`v.embedding::halfvec(1024) <=> (select ${asked}::text::halfvec(1024))`, isOfSize: part`cardinality(v.embedding) = 1024` },
-    1536: { distance: part`v.embedding::halfvec(1536) <=> (select ${asked}::text::halfvec(1536))`, isOfSize: part`cardinality(v.embedding) = 1536` },
-    3072: { distance: part`v.embedding::halfvec(3072) <=> (select ${asked}::text::halfvec(3072))`, isOfSize: part`cardinality(v.embedding) = 3072` },
-  }[size satisfies VectorSize]
+  const { distance, isOfSize } = comparedWith(tx, vector)
   const from = part`
     from search_vectors v join search_documents d on d.area_id = v.area_id and d.id = v.document_id
     where v.area_id = ${tx.area} and v.shelf_id = ${shelf}::uuid and v.model = ${model} and d.editions @> ${edition}::int and ${readBy(tx, reader)} and ${isOfSize} and ${fitting(tx, where)}`
@@ -465,10 +446,7 @@ export async function nearestParts(tx: AreaTx, { shelf, edition, model, vector, 
       select coalesce(sum(d.parts), 0)::int as parts from search_documents d where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.editions @> ${edition}::int and ${readBy(tx, reader)} and ${fitting(tx, where)}`
     if (fits!.parts <= COMPARED_ONE_BY_ONE) return exactly()
   }
-  // PostgreSQL cannot know how many rows row-level security leaves, takes them for very few, and would sort all of them
-  await sql`
-    select set_config('enable_sort', 'off', true), set_config('enable_seqscan', 'off', true), set_config('enable_material', 'off', true),
-      set_config('hnsw.iterative_scan', 'relaxed_order', true), set_config('hnsw.ef_search', ${String(LOOKED_AT)}, true)`
+  await byTheIndex(tx)
   // "strict" would throw away what it finds nearer than something before, and that can be all that this shelf has: the first ones stand on others
   const near = all(await sql<NearPart>`
     select v.document_id::text as document, v.number, (1 - (${distance}))::float8 as likeness ${from} order by ${distance} limit ${Math.max(TAKEN_AT_LEAST, most)}`)
@@ -495,14 +473,6 @@ export async function vectorsOfParts(tx: AreaTx, keys: readonly PartKey[], model
     select v.document, v.number, v.embedding from jsonb_to_recordset(${keysJson(keys)}::text::jsonb) as k (d uuid, n int) cross join lateral (
       select document_id::text as document, number, array_send(embedding) as embedding from search_vectors where area_id = ${tx.area} and document_id = k.d and model = ${model} and number = k.n limit 1) v`
   return all(rows).map(({ embedding, ...key }) => ({ ...key, embedding: numbersOf(embedding) }))
-}
-
-/** PostgreSQL sends a list of numbers as: dimensions, flags, type, then length and first number of the list, then each number with its length before it. */
-function numbersOf(sent: Uint8Array): Float32Array {
-  const view = new DataView(sent.buffer, sent.byteOffset, sent.byteLength)
-  const vector = new Float32Array(view.getInt32(12))
-  for (let i = 0; i < vector.length; i++) vector[i] = view.getFloat32(24 + 8 * i)
-  return vector
 }
 
 /** The documents of an edition that have the vectors of this model that they will ever have. `mayRead`: this reader finds it, and its fields fit. */

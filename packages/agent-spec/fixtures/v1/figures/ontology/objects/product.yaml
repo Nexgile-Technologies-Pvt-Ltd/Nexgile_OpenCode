@@ -1,0 +1,23 @@
+id: product
+title: Products
+description: What we sell.
+table: trade.products
+key: [product_no]
+fields:
+  product_no: { type: string, title: Product number, column: prod_id, agents_may: [show, join] }
+  name: { type: string, title: Product name, column: descr, agents_may: [show, group] }
+  group: { type: string, enum: [pumps, valves, seals, tools], title: Product group, column: grp, also: [category], agents_may: [show, group] }
+  list_price: { type: string, format: decimal, currency: EUR, title: List price, column: lprice, agents_may: [show] }
+  weight: { type: string, format: decimal, nullable: true, title: Weight in kg, column: wgt, agents_may: [show] }
+questions:
+  connection: warehouse
+  also: [articles]
+  rows:
+    - { who: role:sales-de, all: true }
+    - { who: role:sales-at, all: true }
+    - { who: role:sales-person, all: true }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: warehouse, place: trade.products }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

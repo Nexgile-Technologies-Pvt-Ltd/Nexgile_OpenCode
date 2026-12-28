@@ -21,6 +21,8 @@ export type ScriptedAnswer =
       calls?: ScriptedCall[]
       /** The answer was cut at `maxOutputTokens`. */
       cut?: boolean
+      /** How likely the words of the choice were, as a vendor says it to a request that asks for it. */
+      chances?: Record<string, number>
     }
   /**
    * Comes piece by piece to whoever reads it while it is written. A function between the pieces is waited for. `everyMs`: so long after each
@@ -106,6 +108,7 @@ export class ScriptedModel implements ModelClient {
       usage,
       costUsd: this.costOf(usage.input, usage.output),
       tries: [{ connection: NAME.connection, model: NAME.model, failure: null }],
+      ...(typeof said === 'object' && 'chances' in said && said.chances && request.chances && { chances: said.chances }),
     }
   }
 

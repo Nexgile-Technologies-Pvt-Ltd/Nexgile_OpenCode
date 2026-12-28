@@ -7,6 +7,7 @@
  * - Long and strange names, 1,000 judges, a slow and a broken service, the keyboard, axe in both themes, 390 and 320 px.
  */
 import type { Page } from '@playwright/test'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -381,11 +382,13 @@ test('strange names, and phones of 390 and 320 px: as they were typed, nothing i
   await isShown(page)
   await expect(line(page, judge.id).getByRole('link', { name: LONG })).toBeVisible()
   await expect(part(page, 'judge').getByLabel('Title')).toHaveValue(LONG)
-  for (const width of [1280, 1024, 640, 390, 320]) {
-    await page.setViewportSize({ width, height: 800 })
-    for (const [name, query] of [['a judge', { judge: judge.id }], ['the list', {}], ['a new one', { judge: 'new' }], ['a new check', { judge: 'program' }], ['of the project', { of: 'project' }]] as const) {
-      await page.goto(judgesPath(org, project, query))
-      await isShown(page)
+  // Each page is loaded once and made narrower: a load for each width took GitHub's machines more than six minutes
+  for (const [name, query] of [['a judge', { judge: judge.id }], ['the list', {}], ['a new one', { judge: 'new' }], ['a new check', { judge: 'program' }], ['of the project', { of: 'project' }]] as const) {
+    await page.goto(judgesPath(org, project, query))
+    await isShown(page)
+    for (const width of [1280, 1024, 640, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))))
       await expectNoSidewaysScroll(page, `${name} at ${width} px`)
     }
   }
@@ -411,18 +414,22 @@ test('1,000 judges: on the page within a second, found by a word, and shown in p
   // the service with as many: library.integration.ts
   const many = Array.from({ length: 1_000 }, (_, index) => ({ ...judge, id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`, name: `letter-${index}`, title: `Letter ${index} ist vollständig` }))
   await page.route(/\/studio\/judges$/, (route) => route.fulfill({ json: { ...list, judges: [...list.judges.filter(({ isReady }) => isReady), ...many] } }))
-  const times: number[] = []
-  for (let round = 0; round < 20; round++) {
-    await page.goto(testsPath(org, project))
-    const link = page.locator('[data-to-judges]')
-    await link.waitFor()
-    times.push(await page.evaluate(async () => {
-      const start = performance.now()
-      document.querySelector<HTMLElement>('[data-to-judges]')!.click()
-      while (!document.querySelector('[data-judge-list]')) await new Promise(requestAnimationFrame)
-      return performance.now() - start
-    }))
-  }
+  await page.goto(testsPath(org, project))
+  // With the machine to itself (support/alone.ts), and back with the browser's button: twenty loads took GitHub's machines two minutes
+  const { value: times } = await alone(async () => {
+    const times: number[] = []
+    for (let round = 0; round < 20; round++) {
+      if (round > 0) await page.goBack()
+      await page.locator('[data-to-judges]').waitFor()
+      times.push(await page.evaluate(async () => {
+        const start = performance.now()
+        document.querySelector<HTMLElement>('[data-to-judges]')!.click()
+        while (!document.querySelector('[data-judge-list]')) await new Promise(requestAnimationFrame)
+        return performance.now() - start
+      }))
+    }
+    return times
+  })
   const p95 = times.toSorted((a, b) => a - b)[18]!
   test.info().annotations.push({ type: 'p95', description: `${Math.round(p95)} ms` })
   console.log(`1,000 judges: p95 ${Math.round(p95)} ms`)
@@ -488,10 +495,12 @@ test('with the keyboard alone: turn one on, open it, mark an answer', async ({ p
   await until('[data-mark-next]')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-answer-words]')).toHaveText('One.')
+  await expect(page.getByRole('heading', { name: 'The answer' }), 'what is to be marked comes first, not "Delete the answer"').toBeFocused()
   await until('[data-mark="0"]')
   await page.keyboard.press('Space')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-answer-words]')).toHaveText('Two.')
+  await expect(page.getByRole('heading', { name: 'The answer' })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(part(page, 'as-people').locator('[data-mark-next="1"]')).toBeFocused()

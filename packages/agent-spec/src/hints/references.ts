@@ -8,7 +8,7 @@ import type { Read } from '../schema/reads.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { Here } from './here.ts'
 import { fieldNamesAt } from './names.ts'
-import { askingOf, dataOf, isNamed, objectOf, workflowOf } from './half-written.ts'
+import { askingOf, dataOf, isNamed, objectOf, templatesOf, workflowOf } from './half-written.ts'
 import { isFields } from './json-schema.ts'
 
 export interface Referred {
@@ -70,7 +70,7 @@ export function placesIn({ part, file, known }: Here): Place[] {
       case 'tests': return placesOfTest({ ...file, expect: isFields(file.expect) ? file.expect : {} } as unknown as PackageTest, known)
       case 'agents': {
         const prompts = (Array.isArray(file.prompts) ? file.prompts : []).map((prompt) => ({ read: '', with: isFields(prompt) && isFields(prompt.with) ? (prompt.with as Record<string, string>) : {} }))
-        return placesOfAgent({ prompts, input: objectOf(file.input) })
+        return placesOfAgent({ prompts, write_files: { templates: templatesOf(file.write_files) }, input: objectOf(file.input) })
       }
       case 'judges': return placesOfJudge(file as unknown as PackageJudge, known)
       case 'rules': {

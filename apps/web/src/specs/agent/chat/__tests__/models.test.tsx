@@ -125,6 +125,18 @@ describe('the picker as drawn', () => {
     expect(html).not.toContain('data-chat-model-note')
   })
 
+  test('its place is held while the first list is read, for nobody to press or to hear, and given back when there is nothing to choose', () => {
+    for (const status of ['idle', 'loading'] as const) {
+      const html = picker({ status, list: null }, null)
+      expect(html).toContain('data-chat-model-wait')
+      expect(html).toMatch(/aria-hidden="true"[^>]*class="invisible/)
+      expect(html).toContain('disabled=""')
+      expect(html).not.toContain('data-chat-model=""')
+    }
+    expect(picker(ready({ ...LIST, models: [] }), null)).toBe('')
+    expect(picker({ status: 'loading', list: LIST }, null)).not.toContain('data-chat-model-wait')
+  })
+
   test('the default without a model, or no default connection', () => {
     expect(picker(ready({ ...LIST, default: { connection: 'main', connectionName: 'Main', model: null } }), null)).toContain(`<option value="" selected="">${en('specs.agent.chat.model.defaultConnection', { connection: 'Main' })}</option>`)
     expect(picker(ready({ ...LIST, default: null }), null)).toContain(`<option value="" selected="">${en('specs.agent.chat.model.default')}</option>`)

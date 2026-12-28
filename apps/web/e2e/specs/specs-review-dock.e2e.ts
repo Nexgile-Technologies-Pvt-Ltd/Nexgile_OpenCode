@@ -10,11 +10,12 @@
  * - Thirty decisions of two people at once: the numbers in the box, the bar and the text are the same in every frame.
  * - Who may not decide sees the changes and who can. The server refuses, takes three seconds, or the document is approved meanwhile:
  *   the bar stays at the change, and a second press does nothing.
+ * - A click in another change shows it, and a double click there chooses the word under the mouse: the text waits for the second press.
  * - One change, 120 changes, one over two criteria, two on the same word, a text edited under a change, a reload, a second tab.
  * - 320, 390, 1280 and 1440 pixels, the zoom of 200 %, light and dark, a finger; axe; the bar never lies over the change.
  * - With the switch off, the bar and the box are those of before (`specs-review-bar.e2e.ts`, `specs-agent-chat.e2e.ts`).
  */
-import type { Page } from '@playwright/test'
+import type { Page, Request } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { StartScriptedModel } from '../support/fixtures.ts'
 import type { ConsoleGuard } from '../support/guards.ts'
@@ -24,7 +25,7 @@ import { answerPlayer } from './support/answer-progress.ts'
 import { agentAtWork, aShop, nineChanges, waitingIn, type Shop } from './support/changed-documents.ts'
 import { openPanel } from './support/side-panel.ts'
 import { editorMarkdown, p95, seedDocuments, selectText } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, reloadShown, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, documentCalled, expect, openShown, reloadShown, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const BEN = 'member@acme.test'
@@ -423,7 +424,17 @@ test('LIV-5: two people decide thirty changes at random at the same time; box, b
   const random = (seed: number) => () => (seed = (seed * 48271) % 2147483647) / 2147483647
   const stops = await Promise.all([ana, ben].map((page) => watchNumbers(page, merge)))
   let decided = 0
-  for (const page of [ana, ben]) page.on('response', (r) => void (/\/(accept|reject)$/.test(new URL(r.url()).pathname) && r.status() === 200 && decided++))
+  let atServer = 0
+  const isDecision = (request: Request) => /\/(accept|reject)$/.test(new URL(request.url()).pathname)
+  for (const page of [ana, ben]) {
+    page.on('request', (r) => void (isDecision(r) && atServer++))
+    page.on('requestfailed', (r) => void (isDecision(r) && atServer--))
+    page.on('response', (r) => {
+      if (!isDecision(r.request())) return
+      atServer--
+      if (r.status() === 200) decided++
+    })
+  }
   const decide = async (page: Page, next: () => number) => {
     while (decided < 30) {
       for (let steps = Math.floor(next() * 4); steps > 0; steps--) await dock(page).locator(next() < 0.5 ? '[data-dock-next]' : '[data-dock-previous]').dispatchEvent('click')
@@ -438,6 +449,8 @@ test('LIV-5: two people decide thirty changes at random at the same time; box, b
     }
   }
   await Promise.all([decide(ana, random(11)), decide(ben, random(23))])
+  // the screen goes on before the server has answered, so the last decisions may still be on their way
+  await expect.poll(() => atServer).toBe(0)
   await expect.poll(async () => (await waitingIn(team, merge)).length).toBe(RULES - decided)
   const left = RULES - decided
   expect(decided).toBeGreaterThanOrEqual(30)
@@ -581,7 +594,7 @@ test('LIV-5: who may not decide sees the changes and who can; a server that refu
   await open(owner, team, shop, 'merge')
   await expect(counter(owner)).toHaveText('1 of 2 changes', { timeout: 30_000 })
   await accept(owner).click()
-  const dialog = owner.getByRole('dialog', { name: /Accept in the approved requirements\.md\?/ })
+  const dialog = owner.getByRole('dialog', { name: en('specs.suggestions.dock.reopenTitle', { file: documentCalled('requirements') }) })
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(accept(owner)).toBeFocused()
@@ -682,6 +695,55 @@ test('LIV-5: one change, two on the same word, one over two criteria, a text tha
   await expect(dock(ana).locator('[data-dock-note]')).toContainText('The text that “Merging wish lists.” was to change is gone, and the change with it.', { timeout: 15_000 })
   await expect(dock(ana).locator('[data-dock-all-decided]')).toBeVisible()
   await expect.poll(() => waitingIn(team, merge), { timeout: 15_000 }).toEqual([])
+  await agent.close()
+})
+
+test('LIV-5: a double click on a word of another change chooses that word, and what is typed stands in its place', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const { team, shop, ana } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'DW')
+  const { merge } = shop.documents
+  const agent = await agentAtWork(team, ANA, shop.project.id)
+  await agent.change([{ document: merge, kind: 'insert', exact: 'What happens when a customer signs in with items in two baskets.', text: ' On every device.' }, { document: merge, kind: 'replace', exact: 'the numbers are added', text: 'the higher number is kept' }])
+  await ana.setViewportSize({ width: 1280, height: 800 })
+  await open(ana, team, shop, 'merge')
+  await expect(counter(ana)).toHaveText('1 of 2 changes', { timeout: 30_000 })
+  await isSeen(ana, 'the first of two')
+  const middleOf = (word: string) =>
+    words(ana).evaluate((content, looked) => {
+      const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = (node as Text).data.indexOf(looked)
+        if (at < 0) continue
+        const range = document.createRange()
+        range.setStart(node, at)
+        range.setEnd(node, at + looked.length)
+        const box = range.getBoundingClientRect()
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      }
+      throw new Error(`"${looked}" is not in the text`)
+    }, word)
+  const chosen = () => ana.evaluate(() => window.getSelection()?.toString().trim())
+
+  // the card of the first change stands above: it goes, and the words below it move up
+  const before = await middleOf('higher')
+  await ana.mouse.dblclick(before.x, before.y, { delay: 60 })
+  await expect(counter(ana)).toHaveText('2 of 2 changes')
+  expect((await middleOf('higher')).y).toBeLessThan(before.y - 20)
+  expect(await chosen()).toBe('higher')
+  await ana.keyboard.type('larger')
+  await expect(words(ana)).toContainText('the larger number is kept')
+  await expect(counter(ana)).toHaveText('2 of 2 changes')
+
+  // one press is enough to show a change
+  const device = await middleOf('device')
+  await ana.mouse.click(device.x, device.y)
+  await expect(counter(ana)).toHaveText('1 of 2 changes')
+  // a caret that the keys bring there shows it at once
+  await select(ana, 'larger')
+  await expect(counter(ana)).toHaveText('2 of 2 changes')
+  await accept(ana).click()
+  await expect(counter(ana)).toHaveText('1 of 1 change', { timeout: 10_000 })
+  expect(await editorMarkdown(ana, 'requirements')).toContain('the larger number is kept')
   await agent.close()
 })
 

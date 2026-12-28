@@ -122,7 +122,7 @@ test('an administrator adds a resource in Azure without a key, with the keyboard
   await expect(card(page, name).getByRole('listitem').filter({ hasText: 'small: answers' })).toBeVisible()
 
   // and the role takes it
-  const role = main(page).getByRole('region', { name: 'Role “main”' })
+  const role = main(page).getByRole('region', { name: 'Role “main”', exact: true })
   await role.getByRole('button', { name: 'Add the first model' }).press('Enter')
   await expect(dialog(page).getByRole('option', { name: new RegExp(`^${name}: `) })).toBeAttached()
   await page.keyboard.press('Escape')

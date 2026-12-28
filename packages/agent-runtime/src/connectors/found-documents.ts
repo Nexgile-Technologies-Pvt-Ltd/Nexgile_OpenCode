@@ -19,12 +19,19 @@ export interface About {
 /** With `withText: false`, `parts` is empty. */
 export type Document = About & ({ parts: Part[]; notes: string[] } | { /** Why there is no text of it, as a sentence. */ unread: string })
 
-export const foundOf = ({ page, title, address, version, changedAt }: Document, why: LeftOut | null, parts: FoundDocument['parts'] = []): FoundDocument => ({ page, title, address, version, changedAt, why, parts })
+/** `found`: the answer in which its texts stand. */
+export function foundOf(document: Document, why: LeftOut | null, parts: FoundDocument['parts'] = [], found?: Pick<Found, 'places'>): FoundDocument {
+  const { page, title, address, version, changedAt } = document
+  const places = found?.places.get(document) ?? []
+  return { page, title, address, version, changedAt, why, parts, ...(places.length > 0 && { places }) }
+}
 
 export interface Found {
   output: Json
   /** Those of which a text stands in the output. */
   shown: ReadonlySet<Document>
+  /** Where these texts stand in each of them, the best one first. A copy of a document has the same places. */
+  places: ReadonlyMap<Document, readonly string[]>
   more: boolean
   /** An agent takes them for our own words, so no title of a document stands here: anybody can give a file any name. */
   notes: string[]
@@ -77,6 +84,7 @@ export async function answerOf(question: string, documents: readonly Document[],
     output: writtenAs(schema, entries),
     // the copy of a document stands in "also_at"
     shown: new Set(documents.filter((one) => entries.some(({ of, alsoAt }) => of.address === one.address || alsoAt.includes(one.address)))),
+    places: new Map(documents.map((one) => [one, placesIn(entries.filter(({ of, alsoAt }) => of.address === one.address || alsoAt.includes(one.address)))])),
     more: more || left.length > 0,
     notes: [
       ...(unread.length > 0 ? [`${unread.length === 1 ? 'One document was' : `${unread.length} documents were`} found whose text could not be read.`] : []),
@@ -88,7 +96,8 @@ export async function answerOf(question: string, documents: readonly Document[],
 /** The answer out of parts that an index has chosen, the best one first. Each document is one and the same object in all of them. `alsoIn`: others with the same text. */
 export function answerWith(chosen: ReadonlyArray<{ of: ReadDocument; alsoIn: readonly ReadDocument[]; place: string; text: string }>, more: boolean, schema: DataSchema | null): Found {
   const entries = entriesOf(chosen.map(({ of, alsoIn, place, text }) => ({ of, alsoAt: alsoIn.map(({ address }) => address), place, text })))
-  return { output: writtenAs(schema, entries), shown: new Set(chosen.flatMap(({ of, alsoIn }) => [of, ...alsoIn])), more, notes: [] }
+  const shown = new Set(chosen.flatMap(({ of, alsoIn }) => [of, ...alsoIn]))
+  return { output: writtenAs(schema, entries), shown, places: new Map([...shown].map((one) => [one, placesIn(chosen.filter(({ of, alsoIn }) => of === one || alsoIn.includes(one as ReadDocument)))])), more, notes: [] }
 }
 
 /** What is missing in a document has to be read together with its text, and once is enough. */
@@ -100,6 +109,8 @@ function entriesOf(chosen: ReadonlyArray<{ of: ReadDocument; alsoAt: string[]; p
     return { of, alsoAt, place, text: notes + text, isRead: true }
   })
 }
+
+const placesIn = (texts: ReadonlyArray<{ place: string }>): string[] => [...new Set(texts.flatMap(({ place }) => (place === '' ? [] : [place])))]
 
 const writtenAs = (schema: DataSchema | null, entries: readonly Entry[]): Json => entries.map(wantsText(schema) ? textOf : fieldsOf)
 

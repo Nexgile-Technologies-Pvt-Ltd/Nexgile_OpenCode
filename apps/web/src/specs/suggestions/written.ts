@@ -13,12 +13,12 @@ import { codeOf, reasonOf } from '../../shell/errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { suggestionErrorKey } from './errors'
 import { quoteOf } from './suggest-plugin'
-import { suggestRemoteKey } from './suggest-remote'
+import { suggestsRemotely } from './suggest-remote'
 
 type WrittenEditor = Pick<Editor, 'state' | 'view' | 'isDestroyed' | 'isEditable' | 'on' | 'off'>
 
 /** Whether what this person suggests goes to the server. One dialog's change is one suggestion then: the server takes one at a time. */
-export const suggestsOnServer = (editor: Pick<Editor, 'state'>): boolean => suggestRemoteKey.getState(editor.state) !== undefined
+export const suggestsOnServer = (editor: Pick<Editor, 'state'>): boolean => suggestsRemotely(editor.state)
 
 /** How long to wait for the marks of a suggestion that the server took: the dialog closes when they are there to see. */
 export const MARKS_WAIT_MS = 5000

@@ -22,8 +22,8 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { useOnce } from '../../studio/once'
-import { needsSetup, useAgentReadiness } from '../agent/readiness'
-import { setupCardOf } from '../agent/AgentSetupCard'
+import { needsSetup, readinessStoreFor, useAgentReadiness } from '../agent/readiness'
+import { AgentSetupCard, setupCardOf, useUsableConnections } from '../agent/AgentSetupCard'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
 import { answerProblemKey } from '../agent/chat/model'
 import { createdHref } from '../agent/chat/proposals'
@@ -37,6 +37,7 @@ import { pathNames } from '../contents/model'
 import { useContents } from '../contents/useContents'
 import { BesideWord } from '../help/PlaceEmpty'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { folderAskedFor } from '../new-spec-form'
 import { NewSpecInFolders } from '../pages/SpecsSection'
 import { WithProject } from '../pages/ProjectHomePage'
 import { startChangePath, specPath } from '../paths'
@@ -252,7 +253,7 @@ function NewChange({ org, project, client }: OfProject) {
     const repositories = await client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 2 } }).then(({ items }) => items.filter((one) => !one.removed), () => [])
     let number: number | undefined
     for (let tries = 1; ; tries++) {
-      const body = ownPage(words, { untitled: t('specs.newChange.untitled'), number, folderId: startsIn ? folderId : null, repositoryId: repositories.length === 1 ? repositories[0]!.id : null })
+      const body = ownPage(words, { untitled: t('specs.newChange.untitled'), number, folderId: folderAskedFor(folderId, tree ?? (contents.status === 'ready' ? [] : null)), repositoryId: repositories.length === 1 ? repositories[0]!.id : null })
       try {
         return await once({ ...body, project: project.id }, (idempotencyKey) => client.call('specs.specs.create', { params: { orgId: org.orgId, projectId: project.id }, body }, { idempotencyKey }))
       } catch (error) {
@@ -346,7 +347,7 @@ function NewChange({ org, project, client }: OfProject) {
         {chatProblem && <SpecsProblemNotice problem={{ key: chatProblem.key, ...(chatProblem.values ? { values: chatProblem.values } : {}) }} />}
         <SpecsProblemNotice problem={problem} />
         {(failedKey || chatProblem) && <p className="text-label-sm text-secondary" data-change-kept="">{t('specs.newChange.kept')}</p>}
-        {noAgent && view.at !== 'made' && <NoAgent org={org} isOff={isOff} readiness={readiness.readiness} />}
+        {noAgent && view.at !== 'made' && <NoAgent org={org} project={project} client={client} isOff={isOff} readiness={readiness.readiness} />}
         {isReadingCode && (
           <FromCode
             client={client} org={org} project={project} isLocked={isBusy}
@@ -354,7 +355,7 @@ function NewChange({ org, project, client }: OfProject) {
             onRead={(request, from) => askNow({ client, orgId: org.orgId, projectId: project.id }, { request, source: REVERSE_ENGINEERING, from })}
           />
         )}
-        {hasDialog && <NewSpecInFolders org={org} project={project} client={client} folderId={startsIn ? folderId : null} onClose={() => setHasDialog(false)} />}
+        {hasDialog && <NewSpecInFolders org={org} project={project} client={client} folderId={folderId} onClose={() => setHasDialog(false)} />}
       </div>
     </EmptyWays>
   )
@@ -408,7 +409,7 @@ function NewChange({ org, project, client }: OfProject) {
             ? (
                 <button type="button" disabled={isBusy} className="inline-flex min-h-9 min-w-0 items-center gap-2 rounded-md px-1.5 text-label-sm text-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 max-sm:min-h-11 pointer-coarse:min-h-11" onClick={files.choose} data-change-attach="">
                   <Paperclip aria-hidden="true" className="size-4 shrink-0" />
-                  {files.percent === null ? t('specs.newChange.files.add') : t('specs.newChange.files.sending', { percent: files.percent })}
+                  {files.percent === null ? t(files.takesRecordings ? 'specs.newChange.files.addRecording' : 'specs.newChange.files.add') : t('specs.newChange.files.sending', { percent: files.percent })}
                 </button>
               )
             : <span />}
@@ -458,8 +459,11 @@ function Chip({ file, onRemove }: { file: ChangeFile; onRemove(): void }) {
 }
 
 /** Why the agent does not write with them, and who can change that. */
-function NoAgent({ org, isOff, readiness }: { org: CurrentOrg; isOff: boolean; readiness: ReturnType<typeof useAgentReadiness>['readiness'] }) {
+function NoAgent({ org, project, client, isOff, readiness }: OfProject & { isOff: boolean; readiness: ReturnType<typeof useAgentReadiness>['readiness'] }) {
   const { t } = useTranslation()
+  // a provider is connected, and none is the default: the card has a button for each, where "as soon as one is connected" would send them in a circle
+  const usable = useUsableConnections(client, org.orgId, !isOff && readiness !== null && setupCardOf(readiness).kind === 'setUp')
+  if (readiness && usable.length > 0) return <AgentSetupCard client={client} orgId={org.orgId} orgSlug={org.slug} readiness={readiness} onChanged={() => readinessStoreFor(client, org.orgId, project.id).load()} />
   if (isOff || !readiness) return <p className="text-center text-label-sm text-secondary" data-change-no-agent="off">{t('specs.newChange.noAgent.off')}</p>
   const card = setupCardOf(readiness)
   const values = card.values.error ? { ...card.values, error: t(card.values.error) } : card.values
@@ -475,7 +479,7 @@ function NoAgent({ org, isOff, readiness }: { org: CurrentOrg; isOff: boolean; r
 function NotYours({ org, project, client }: OfProject) {
   const { t } = useTranslation()
   return org.role === 'viewer' && !org.guest
-    ? <div className="mx-auto w-full max-w-xl py-8"><AskForEditor orgId={org.orgId} title={t('specs.newChange.notAllowed.title')} /></div>
+    ? <div className="mx-auto w-full max-w-xl py-8"><AskForEditor orgId={org.orgId} title={t('specs.newChange.notAllowed.here')} /></div>
     : <AskManagers org={org} project={project} client={client} />
 }
 

@@ -23,6 +23,7 @@ from nexgile_adk.keeping import Kept, kept_by
 from nexgile_adk.mail import Mail
 from nexgile_adk.outside import Outside
 from nexgile_adk.part import (
+    Amount,
     Condition,
     Duration,
     Given,
@@ -36,6 +37,7 @@ from nexgile_adk.part import (
     duration_text,
     expression_text,
     json_of,
+    maybe_amount,
     maybe_duration,
     maybe_expression,
     money_fields,
@@ -43,7 +45,8 @@ from nexgile_adk.part import (
     title_from,
     written,
 )  # fmt: skip
-from nexgile_adk.resources import Connection
+from nexgile_adk.resources import Connection, Model, Template
+from nexgile_adk.scoring import OneClass, Score, SetRight
 from nexgile_adk.scripts import Script
 from nexgile_adk.start import Trigger
 
@@ -550,6 +553,59 @@ class Steps:
             ),
         )  # fmt: skip
 
+    def write_file(
+        self,
+        id: str,
+        name: Expr | str,
+        *,
+        template: Template | str | None = None,
+        content: str | None = None,
+        rows: Expr | str | None = None,
+        columns: Mapping[str, str | None] | Sequence[str] | None = None,
+        input: Input | None = None,
+        as_: Literal["docx", "xlsx", "pptx", "pdf", "md", "txt", "csv"] | None = None,
+        language: str | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        retry: Retry | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Writes a file of Word, Excel or PowerPoint, a PDF, or a text. A program fills in the values, and no model does.
+
+        It is made in one of three ways: from a ``template`` of the package, from ``content`` in Markdown, or from ``rows``, a list that becomes a
+        table::
+
+            letter = w.write_file("letter", f"Letter to {w.input.supplier}", template=claim_letter, input={"order": w.input.order}, as_="pdf")
+            w.write_file("note", "Note", content="The order {{order}} is claimed.", input={"order": w.input.order})
+            w.write_file("table", "Parts", rows=w.input.lines, columns={"part": "Part number", "pieces": None}, as_="csv", language="de")
+
+        ``input`` fills the places of a template or of a text. ``columns`` are the fields of an entry in their order, each with what stands above
+        it, and all fields when it is left out. ``language`` says how numbers and days are written: ``"de"`` for 1.234,50. ``retry`` tries again
+        when a PDF could not be made.
+
+        The step gives ``file``, ``name`` and ``version``, and ``madeFrom`` beside a PDF: the file that it was made of. A file that is written again
+        under the same name in the same case is its next version.
+        """
+        ways = [way for way, value in (("template", template), ("content", content), ("rows", rows)) if value is not None]
+        if len(ways) != 1:
+            found = "None is there." if not ways else f"Here are {' and '.join(f'`{way}`' for way in ways)}."
+            raise WrongPackage(f'The step "{id}" writes a file in one way: `template`, `content` or `rows`. {found}')
+        if columns is not None and (isinstance(columns, str) or not isinstance(columns, Mapping | Sequence)):
+            raise WrongPackage(
+                f'`columns` of the step "{id}" are the fields in their order: {{"part": "Part number"}}, or ["part", "pieces"]. This is {columns!r}.'
+            )
+        headed = columns if isinstance(columns, Mapping) else dict.fromkeys(columns or ())
+        return Step(
+            self,
+            self._add(
+                id, "write-file", title, description, after, when, name=expression_text(name, Given()), template=self._used.id(template), content=content,
+                rows=maybe_expression(rows, Given()), columns=None if columns is None else [written(field=field, heading=heading) for field, heading in headed.items()],
+                with_=input, as_=as_, language=language, retry=None if retry is None else retry.value, on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
     def code(
         self,
         id: str,
@@ -574,6 +630,134 @@ class Steps:
                 id, "code", title, description, after, when, connection=self._used.id(connection), function=function, version=version,
                 output=shape_of(output), with_=input, retry=None if retry is None else retry.value, timeout=maybe_duration(timeout),
                 on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
+    def classify(
+        self,
+        id: str,
+        of: Value,
+        *,
+        classes: Mapping[str, OneClass],
+        model: Model | str,
+        budget: Money,
+        budget_tokens: int | None = None,
+        question: str | None = None,
+        votes: int | None = None,
+        set_right: SetRight | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        retry: Retry | None = None,
+        timeout: Duration | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Says which class something belongs to, and how sure that is.
+
+        ::
+
+            about = w.classify("about", w.input.letter, classes={"order": scoring.one_class("Order", "Wants to buy."), ...}, model=small, ...)
+            w.end("not-sure", when=about.output.score < Decimal("0.8"))
+
+        ``of`` is what is looked at: a text or data. A model is asked several times, ``votes``, each time with the classes in another order, and
+        the mean is the score. The step gives ``class``, ``score`` from 0 to 1, ``scores`` with every class, and ``reason``; with ``set_right``
+        also ``said``, the score before it was set right. ``class`` is a word of Python, so it is written ``about.output["class"]``.
+        """
+        if not isinstance(classes, Mapping) or not all(isinstance(one, OneClass) for one in classes.values()):
+            raise WrongPackage(
+                f'`classes` of the step "{id}" are the classes by their ids: {{"order": scoring.one_class("Order", "The customer wants to buy something."), ...}}.'
+            )
+        return Step(
+            self,
+            self._add(
+                id, "classify", title, description, after, when, of=json_of(of), question=question,
+                classes=[{"id": checked_id(name, "a class"), **one.value} for name, one in classes.items()], model=self._used.id(model), votes=votes,
+                set_right=None if set_right is None else set_right.value, budget=written(money=money_fields(budget), tokens=budget_tokens),
+                retry=None if retry is None else retry.value, timeout=maybe_duration(timeout), on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
+    def rank(
+        self,
+        id: str,
+        items: Expr | str,
+        *,
+        by: str,
+        max: int,
+        model: Model | str,
+        budget: Money,
+        budget_tokens: int | None = None,
+        at_once: int | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        retry: Retry | None = None,
+        timeout: Duration | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Puts a list in the order of what counts, with a score and a reason for each entry.
+
+        ::
+
+            urgent = w.rank("urgent", claims.output, by="First the claims where somebody cannot work.", max=100, model=small, ...)
+
+        The step gives ``best``, the first one, and ``entries``: each with its ``place``, the ``entry``, its ``score`` and ``reason``, and
+        ``before``, its place in the list that came. The order in which the list came does not matter. A list longer than ``max`` is an error.
+        """
+        return Step(
+            self,
+            self._add(
+                id, "rank", title, description, after, when, items=expression_text(items, Given()), by=by, max=max, model=self._used.id(model), at_once=at_once,
+                budget=written(money=money_fields(budget), tokens=budget_tokens), retry=None if retry is None else retry.value, timeout=maybe_duration(timeout),
+                on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
+    def improve(
+        self,
+        id: str,
+        agent: Agent | str,
+        input: Input | None = None,
+        *,
+        score: Score,
+        good_from: Amount,
+        at_once: int,
+        max: int,
+        budget: Money,
+        budget_tokens: int | None = None,
+        without_gain: int | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        timeout: Duration | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Lets an agent answer several times until one answer is good enough, and hands on the best one.
+
+        ::
+
+            reply = w.improve("reply", writer, {"letter": w.input.letter}, score=scoring.by_judges(good_letter), good_from="4.5", at_once=2, max=6, ...)
+            w.end("needs-a-person", when=reply.output.score < Decimal("4.5"))
+
+        ``at_once`` answers side by side are one round. The next round gets the best one so far and what was missing in it. It stops when an
+        answer reaches ``good_from``, after ``max`` answers, after ``without_gain`` rounds without a better one, or before the ``budget`` for all of
+        it would be passed. The step gives ``best``, its ``score``, ``most``, ``stopped`` and ``answers``. The agent must be one that only reads.
+        """
+        if not isinstance(score, Score):
+            raise WrongPackage(
+                f'`score` of the step "{id}" says who scores the answers: scoring.by_judges(good_letter), or scoring.by_rule(...).'
+            )
+        for part in score.uses:
+            self._used.id(part)
+        return Step(
+            self,
+            self._add(
+                id, "improve", title, description, after, when, agent=self._used.id(agent), with_=input, score=score.value, good_from=maybe_amount(good_from),
+                at_once=at_once, max=max, without_gain=without_gain, budget=written(money=money_fields(budget), tokens=budget_tokens),
+                timeout=maybe_duration(timeout), on_failure=on_failure,
             ),
         )  # fmt: skip
 

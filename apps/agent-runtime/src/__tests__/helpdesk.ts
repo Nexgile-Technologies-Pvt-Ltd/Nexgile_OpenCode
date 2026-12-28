@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { Conversations } from '@nexgile/agent-runtime/conversations'
 import { activateRelease, getRelease, markStartsGiven, moveRun } from '@nexgile/agent-runtime/store'
+import { type LikelyText, logprobsOf } from '@nexgile/agent-runtime/testing'
 import { followRelease } from '@nexgile/agent-runtime/triggers'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
@@ -16,6 +17,8 @@ import { until } from './test-runs.ts'
 
 const HELPDESK = resolve(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/helpdesk')
 export const helpdeskFiles = (): Map<string, Uint8Array> => new Map([...new Bun.Glob('**/*').scanSync(HELPDESK)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(HELPDESK, file)))]))
+/** For an area. Many tests open the agent to other people there, and its own test talks with it as an employee. */
+const filesOfArea = (): Map<string, Uint8Array> => new Map([...helpdeskFiles()].filter(([path]) => path !== 'tests/a-talk-about-a-refund.yaml'))
 
 export interface Heard {
   /** The messages of the person, as the model gets them, the oldest first. */
@@ -36,6 +39,8 @@ export type Says =
   | { status: number }
   /** Comes piece by piece, `everyMs` apart. A function between them is waited for. `tool`: then it asks for one. `breaks`: then it ends without a last word. */
   | { pieces: ReadonlyArray<string | (() => unknown)>; everyMs?: number; tool?: { tool: string; input: JsonObject }; breaks?: true }
+  /** Each piece says how likely it was, to a request that asks for it. */
+  | { likely: readonly LikelyText[] }
 
 interface Sent { role: string; content: string | null | Array<{ text?: string }>; tool_calls?: unknown[] }
 const textOf = ({ content }: Sent): string => (typeof content === 'string' ? content : (content ?? []).map((part) => part.text ?? '').join('\n'))
@@ -44,6 +49,8 @@ const textOf = ({ content }: Sent): string => (typeof content === 'string' ? con
 export class HelpdeskWorld {
   /** What the model says. A text is the answer to the person. */
   script: (heard: Heard) => Says | Promise<Says> = () => 'Good morning.'
+  /** What the service calls the model that answers. The settings name it otherwise. */
+  versionOf: (model: string) => string = () => 'made-up'
   readonly heard: Heard[] = []
   readonly invoices = new Map([['INV-1', { invoiceId: 'INV-1', customerId: 'C-1', amount: '120.00', status: 'paid' }], ['INV-2', { invoiceId: 'INV-2', customerId: 'C-1', amount: '80.00', status: 'open' }]])
   /** Every refund that was booked, also a second one for the same invoice. */
@@ -76,7 +83,7 @@ export class HelpdeskWorld {
   private async answer(request: Request): Promise<Response> {
     const url = new URL(request.url)
     if (url.pathname.startsWith('/issuer')) return Response.json({ issuer: `${this.origin}/issuer`, authorization_endpoint: `${this.origin}/issuer/authorize`, token_endpoint: `${this.origin}/issuer/token`, jwks_uri: `${this.origin}/issuer/keys` })
-    if (url.pathname === '/v1/chat/completions') return this.say((await request.json()) as { messages: Sent[]; tools?: Array<{ function: { name: string } }> })
+    if (url.pathname === '/v1/chat/completions') return this.say((await request.json()) as Parameters<HelpdeskWorld['say']>[0])
     const [, , kind, id] = url.pathname.split('/')
     if (kind === 'invoices' && this.invoices.has(id!)) return Response.json(this.invoices.get(id!))
     if (kind === 'refunds' && request.method === 'POST') {
@@ -91,7 +98,7 @@ export class HelpdeskWorld {
     return Response.json({ error: 'not_found' }, { status: 404 })
   }
 
-  private async say({ messages, tools = [] }: { messages: Sent[]; tools?: Array<{ function: { name: string } }> }): Promise<Response> {
+  private async say({ model, messages, tools = [], logprobs }: { model: string; messages: Sent[]; logprobs?: boolean; tools?: Array<{ function: { name: string } }> }): Promise<Response> {
     const number = ++this.calls
     const last = messages.findLastIndex(({ role }) => role === 'user')
     const heard: Heard = {
@@ -102,15 +109,17 @@ export class HelpdeskWorld {
     this.heard.push(heard)
     const says = await this.script(heard)
     if (typeof says === 'object' && 'status' in says) return Response.json({ error: { message: 'Not now' } }, { status: says.status })
-    const piece = (value: object) => `data: ${JSON.stringify({ id: `c${number}`, object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`
-    const { pieces, everyMs = 0, breaks = false, tools: calls = [] } = typeof says === 'string' ? { pieces: [says] } : 'pieces' in says ? { ...says, tools: says.tool ? [says.tool] : [] } : { pieces: [], tools: 'tools' in says ? says.tools : [says] }
-    const delta = (words: object) => piece({ choices: [{ index: 0, delta: { role: 'assistant', ...words }, finish_reason: null }] })
+    const piece = (value: object) => `data: ${JSON.stringify({ id: `c${number}`, object: 'chat.completion.chunk', model: this.versionOf(model), ...value })}\n\n`
+    const { pieces, everyMs = 0, breaks = false, tools: calls = [] } = typeof says === 'string' ? { pieces: [says] } : 'pieces' in says ? { ...says, tools: says.tool ? [says.tool] : [] } : { pieces: [], tools: 'tools' in says ? says.tools : 'likely' in says ? [] : [says] }
+    const delta = (words: object, more: object = {}) => piece({ choices: [{ index: 0, delta: { role: 'assistant', ...words }, finish_reason: null, ...more }] })
+    const likely = typeof says === 'object' && 'likely' in says ? says.likely : []
     const written = async function* () {
       for (const one of pieces) {
         if (typeof one === 'function') await one()
         else yield delta({ content: one })
         if (everyMs > 0) await Bun.sleep(everyMs)
       }
+      for (const one of likely) yield delta({ content: typeof one === 'string' ? one : one.text }, logprobs ? { logprobs: { content: logprobsOf(one) } } : {})
       if (breaks) return
       for (const [index, { tool, input }] of calls.entries()) yield delta({ tool_calls: [{ index, id: `call_${number}${index || ''}`, type: 'function', function: { name: tool, arguments: JSON.stringify(input) } }] })
       yield `${piece({ choices: [{ index: 0, delta: {}, finish_reason: calls.length > 0 ? 'tool_calls' : 'stop' }] })}${piece({ choices: [], usage: { prompt_tokens: 1000, completion_tokens: 50, total_tokens: 1050 } })}data: [DONE]\n\n`
@@ -146,17 +155,17 @@ owner: role:finance-head
 valid: { from: 2026-01-01, until: null }
 `
 /** The agent asks a person about the parcel too. */
-export const withDamage = (): Parameters<typeof installedRelease>[1] => ({
-  files: new Map([...helpdeskFiles(), ['ontology/rules/damage.yaml', new TextEncoder().encode(DAMAGE)]]),
+export const withDamage = (): NonNullable<Parameters<typeof installedRelease>[1]> => ({
+  files: new Map([...filesOfArea(), ['ontology/rules/damage.yaml', new TextEncoder().encode(DAMAGE)]]),
   change: { 'agents/refunds.yaml': ['tools: [read:get-invoice,', 'tools: [rule:damage, read:get-invoice,'] },
 })
 
-const HELPER = { package: 'helpdesk', agent: 'refunds' }
+export const HELPER = { package: 'helpdesk', agent: 'refunds' }
 
 /** Installs and activates it. `change`: as `testRelease` has it. */
 export async function helpdeskIn(program: Program, change: Parameters<typeof installedRelease>[1] = {}, areaId = 'finance'): Promise<string> {
   const { releases, identities, clock } = program.runtime
-  const releaseId = await installedRelease(program, { files: helpdeskFiles(), models: { main: 'made-up', reserve: 'made-up-too' }, ...change }, areaId)
+  const releaseId = await installedRelease(program, { files: filesOfArea(), models: { main: 'made-up', reserve: 'made-up-too' }, ...change }, areaId)
   const result = await releases.activate({ areaId, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
   if (result.kind === 'refused') throw new Error(result.message)
   const sponsor = await addPerson(program, 'Sponsor', { [areaId]: ['builder'] })
@@ -168,7 +177,7 @@ export async function helpdeskIn(program: Program, change: Parameters<typeof ins
 /** The same for an area that has neither its model nor its finance system: nobody can get an answer there. */
 export async function helpdeskWithoutSystems(program: Program, change: Parameters<typeof installedRelease>[1] = {}): Promise<void> {
   const { store, releases, clock } = program.runtime
-  const releaseId = await installedRelease(program, { files: helpdeskFiles(), models: { main: 'made-up', reserve: 'made-up-too' }, ...change })
+  const releaseId = await installedRelease(program, { files: filesOfArea(), models: { main: 'made-up', reserve: 'made-up-too' }, ...change })
   const { digest } = (await store.inArea('finance', (tx) => getRelease(tx, releaseId)))!
   const pkg = await releases.load('finance', digest)
   await store.inArea('finance', async (tx) => {
@@ -196,14 +205,14 @@ export interface Took { conversation: string; turn: number; run: string; isNew: 
 
 /** What a person does with conversations, over HTTP. */
 export class Talker {
-  constructor(private readonly program: () => Program, readonly who: TestCaller, private readonly area = 'finance') {}
+  constructor(private readonly program: () => Program, readonly who: TestCaller, private readonly area = 'finance', private readonly agent = HELPER) {}
 
   ask(method: string, path: string, body?: unknown, headers?: Record<string, string>) {
     return call(this.program(), this.who, method, `/api/v1/areas/${this.area}${path}`, body, headers)
   }
 
   async begin(text: string, key?: string): Promise<Took> {
-    return this.took(await this.ask('POST', '/conversations', { ...HELPER, text }, key === undefined ? {} : { 'idempotency-key': key }))
+    return this.took(await this.ask('POST', '/conversations', { ...this.agent, text }, key === undefined ? {} : { 'idempotency-key': key }))
   }
 
   async send({ conversation }: Pick<Took, 'conversation'>, text: string, key?: string): Promise<Took> {
