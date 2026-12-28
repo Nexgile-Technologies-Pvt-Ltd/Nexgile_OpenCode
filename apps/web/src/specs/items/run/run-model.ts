@@ -18,8 +18,10 @@ export const hasSteps = (run: Pick<CloudRun, 'steps'>): boolean => run.steps.som
 /** The steps of a round that exist here, in their order. */
 export const stepsOf = (run: Pick<CloudRun, 'steps'>, round: number): CloudRunStep[] => run.steps.filter((step) => step.round === round && isShownStep(step))
 
-/** Something of the run may still move: it is active, its pull request is on its way, or its thread goes on. */
-export const isMoving = (run: CloudRun, now: number): boolean => isActiveCloudRunStatus(run.status) || awaitsPullRequest(run, now) || threadGoesOn(run) !== null
+/** A step is at work: in a run that is active, or in one that finished a moment ago, whose last step is reported after its end. */
+export const isInSteps = (run: Pick<CloudRun, 'status' | 'steps' | 'round'>): boolean => hasSteps(run) && (isActiveCloudRunStatus(run.status) || (run.status === 'finished' && stepNow(run) !== null))
+/** Something of the run may still move: it is active, a step or its pull request is on its way, or its thread goes on. */
+export const isMoving = (run: CloudRun, now: number): boolean => isActiveCloudRunStatus(run.status) || isInSteps(run) || awaitsPullRequest(run, now) || threadGoesOn(run) !== null
 
 export const STEP_NAMES: Readonly<Record<CloudRunStepName, string>> = {
   plan: 'specs.cloudRun.steps.plan',
