@@ -111,7 +111,7 @@ const THIRD_CLICK_MS = 500
  * stays out of the way during the third click too, because the editor asks which element lies under the pointer: with
  * the menu there, a triple click in a cell of a table selected the whole table.
  */
-function useThirdClickDue(): boolean {
+export function useThirdClickDue(): boolean {
   const [due, setDue] = useState(false)
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined

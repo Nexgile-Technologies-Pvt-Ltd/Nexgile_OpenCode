@@ -4,7 +4,7 @@
  * - `registerSpecSidePanel`: a tab of the side panel (SPC-04 Suggestions, SPC-05 Comments, SPC-06 History, SPC-07
  *   Approvals, SPC-08 Checks).
  * - `registerSpecDocumentAction`: a button of the document toolbar (`placement: 'toolbar'`) or of the selection menu
- *   (`'selection'`), for SAG-01, SAG-08 and SAG-09.
+ *   (`'selection'`), for SAG-01, SAG-08 and SAG-09. On the new screens its `place` says where it stands (PGE-2).
  * - `registerSuggestModeController`: what Suggesting does (SPC-04). Until one is registered, Suggesting is shown
  *   disabled with "Coming soon".
  * - `registerSpecDocumentBar`: a bar above the document, in the editor's area (EDT-2's review bar of suggestions). It
@@ -25,6 +25,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import type { LucideIcon } from 'lucide-react'
 
 export type SpecEditorMode = 'editing' | 'suggesting' | 'viewing'
 
@@ -94,11 +95,41 @@ export interface SpecSidePanel {
   part?: boolean
 }
 
+/**
+ * PGE-2: where an action stands on the new screens.
+ *
+ * - `bar`: a button of the bar. There is room for two on each document (a test counts them).
+ * - `menu`: an entry behind the three dots. An action that names no place goes there.
+ * - `selection`: the small bar at selected text.
+ * - `slash`: adds something at the caret: in the list that `/` opens in the text, and in the menu under Add to the text.
+ * - `panel`: the panel beside the text has it already, so it is a button nowhere else.
+ */
+export const DOCUMENT_ACTION_PLACES = ['bar', 'menu', 'selection', 'slash', 'panel'] as const
+export type DocumentActionPlace = (typeof DOCUMENT_ACTION_PLACES)[number]
+
+/** The groups of the menu behind the three dots, in their order. */
+export const DOCUMENT_MENU_GROUPS = ['work', 'insert', 'agent', 'see', 'take', 'place', 'repository', 'danger'] as const
+export type DocumentMenuGroup = (typeof DOCUMENT_MENU_GROUPS)[number]
+
 export interface SpecDocumentAction {
   id: string
   /** The i18n key of the button's name. */
   labelKey: string
-  placement: 'toolbar' | 'selection'
+  /** Where it stands on the screens of before. Without it, it is on the new screens only. */
+  placement?: 'toolbar' | 'selection'
+  /** Where it stands on the new screens. */
+  place?: DocumentActionPlace
+  /** Its group in the menu; without one it goes to Work on it. An action with the place `slash` is under Add to the text. */
+  group?: DocumentMenuGroup
+  icon?: LucideIcon
+  /** Other words for the menu, where the button's name does not say enough beside the others. */
+  menuKey?: string
+  /** Lower first, in the bar over the document and in the one at selected text (there bold has 30 and link 40); 100 without one. */
+  order?: number
+  /** At selected text: behind More, because the small bar has room for a few. */
+  isMore?: boolean
+  /** The keys that do the same, as the person reads them. The one who registers it listens for them. */
+  keys?(mac: boolean): string
   /** EDT-7: also shown on a document shared with the person (`ctx.shared`): it reads only the document's own routes. */
   shared?: boolean
   /** SGN-2.2: also shown to a guest (`ctx.guest`): it reads only routes that let guests in. */
@@ -197,7 +228,8 @@ export function refreshSpecSidePanels(): void {
 }
 
 export function registerSpecDocumentAction(action: SpecDocumentAction): () => void {
-  if (action.placement !== 'toolbar' && action.placement !== 'selection') throw new Error(`Document action "${action.id}" needs placement toolbar or selection`)
+  if (action.placement !== 'toolbar' && action.placement !== 'selection' && !(action.placement === undefined && action.place)) throw new Error(`Document action "${action.id}" needs placement toolbar or selection, or a place on the new screens`)
+  if (action.place !== undefined && !DOCUMENT_ACTION_PLACES.includes(action.place)) throw new Error(`Document action "${action.id}" has no place "${String(action.place)}"`)
   return documentActions.register(action)
 }
 
@@ -291,8 +323,13 @@ export function isShown(item: { id: string; shared?: boolean; guest?: boolean; p
 }
 
 /** The actions of a placement that show in `ctx`, in registration order. */
-export function shownActions(actions: readonly SpecDocumentAction[], placement: SpecDocumentAction['placement'], ctx: SpecDocumentContext, report: (error: unknown, id: string) => void): SpecDocumentAction[] {
+export function shownActions(actions: readonly SpecDocumentAction[], placement: 'toolbar' | 'selection', ctx: SpecDocumentContext, report: (error: unknown, id: string) => void): SpecDocumentAction[] {
   return actions.filter(action => action.placement === placement && (placement !== 'selection' || ctx.selection !== null) && isShown(action, ctx, report))
+}
+
+/** PGE-2: the actions of a place of the new screens that show in `ctx`, in registration order. */
+export function actionsAt(actions: readonly SpecDocumentAction[], place: DocumentActionPlace, ctx: SpecDocumentContext, report: (error: unknown, id: string) => void): SpecDocumentAction[] {
+  return actions.filter(action => (action.place ?? 'menu') === place && (place !== 'selection' || ctx.selection !== null) && isShown(action, ctx, report))
 }
 
 /**

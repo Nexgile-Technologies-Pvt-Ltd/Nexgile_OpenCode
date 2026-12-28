@@ -212,6 +212,17 @@ export function readyToApprove(step: Pick<StepView, 'starter' | 'pendingSuggesti
   return !step.starter && step.pendingSuggestions === 0
 }
 
+/**
+ * PGE-2: whether this person's approval is waited for: they were asked (or whom they stand in for), or it is the turn of a
+ * step of theirs. Who may approve without being asked finds it in the menu.
+ */
+export function isMyTurn(approvals: Pick<SpecApprovals, 'phases'>, step: StepView, userId: string): boolean {
+  if (!step.actions.includes('approve') || !readyToApprove(step)) return false
+  if (step.steps.some((s) => s.mayApprove)) return true
+  const status = approvals.phases.find((p) => p.phase === step.phase)
+  return status !== undefined && stillAsked(status).some((person) => person.userId === userId || (step.standsInFor !== null && person.userId === step.standsInFor.userId))
+}
+
 /** The bar's status line: Quick, the file waiting for approval, or every phase approved. */
 export function statusWords(approvals: SpecApprovals): Words {
   if (!approvals.gated) return { key: 'specs.approvals.bar.noGates' }
@@ -231,6 +242,18 @@ export function headerPhaseWords(spec: Pick<Spec, 'workflow'>, approvals: { stat
   const phase = phaseOf(spec)
   const reading = !approvals || approvals.status === 'loading'
   return reading && phase !== 'noGates' && phase !== 'allApproved' ? null : phaseWords(spec)
+}
+
+/**
+ * The one short word that the bar over a document says about it (PGE-2). What it waits for in detail stands in the panel.
+ * Without a step (a Quick spec, a document outside of the flow) nobody approves it, and there is nothing to say.
+ */
+export function documentStateWords(step: Pick<StepView, 'state' | 'count' | 'outdatedNames' | 'changedSources'> | undefined): { key: string; tone: 'good' | 'wait' | 'neutral' } | null {
+  if (!step) return null
+  // approved for an earlier text, or what it rests on changed since
+  if (step.outdatedNames.length > 0 || (step.state === 'approved' && step.changedSources > 0)) return { key: 'specs.frame.state.newLook', tone: 'wait' }
+  if (step.state === 'approved') return { key: 'specs.frame.state.approved', tone: 'good' }
+  return step.state === 'inReview' || step.count > 0 ? { key: 'specs.frame.state.inReview', tone: 'wait' } : { key: 'specs.frame.state.draft', tone: 'neutral' }
 }
 
 /** A spec's work items, canceled ones left out. */

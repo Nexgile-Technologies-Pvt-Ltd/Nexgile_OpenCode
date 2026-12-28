@@ -2,30 +2,50 @@
  * DOC-7: where a spec or a product, steering or system design document stands in the specification, above its page: the folders it is
  * in, each a link to that part of the index, its number, and the part before and after it. A part in no folder says so; a project
  * without folders, and an address where folders cannot be read, show nothing.
+ *
+ * Beside the tree of the new screens (PGE-2) nothing of it is drawn: the tree shows the folder and the parts around. Its menu says to
+ * which folder the part belongs, and moves it to another one.
  */
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronLeft, ChevronRight, ListTree } from 'lucide-react'
+import { ChevronLeft, ChevronRight, FolderInput, ListTree } from 'lucide-react'
 import type { ContentsEntry, SpecProjectDetail } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
+import { useInDocumentMenu } from '../editor/document-menu'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { contentsPath } from '../paths'
-import { contentsKey, folderPath, neighbours, partHref, type PartRow } from './model'
+import { FolderDialog, MoveDialog } from './FolderDialogs'
+import { contentsKey, folderPath, neighbours, partHref, pathNames, type PartRow } from './model'
 import { useContents } from './useContents'
 
 const LINK = 'rounded-sm underline-offset-2 outline-none hover:text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent'
 
 export function PartPlace({ client, orgId, orgSlug, project, part }: { client: SpecsClient; orgId: string; orgSlug: string; project: SpecProjectDetail; part: Pick<ContentsEntry, 'id'> & { kind: 'spec' | 'document' } }) {
   const { t } = useTranslation()
-  const { state } = useContents(client, orgId, project.id)
+  const { state, actions } = useContents(client, orgId, project.id)
+  const [open, setOpen] = useState<'move' | 'newFolder' | null>(null)
   const key = contentsKey(part)
   const contents = state.status === 'ready' ? state.contents : null
   const items = state.status === 'ready' ? state.items : null
   const place = useMemo(() => (contents && items ? neighbours(contents.tree.folders, items, key) : null), [contents, items, key])
   const item = items?.find((i) => i.kind === part.kind && i.id === part.id)
-  if (!contents || !item || contents.tree.folders.length === 0) return null
-  const path = folderPath(contents.tree.folders, item.folderId)
+  const folders = contents?.tree.folders ?? []
+  const names = item ? pathNames(folders, item.folderId) : []
+  const isInMenu = useInDocumentMenu('place', [
+    item && contents?.mayEdit && contents.enabled && { id: 'move', group: 'place', order: 20, icon: FolderInput, label: t('specs.frame.menu.move'), data: { 'data-part-move': '' }, onSelect: () => setOpen('move') },
+    item && { id: 'place', group: 'place', order: 30, icon: ListTree, label: names.length > 0 ? t('specs.frame.menu.belongsTo', { folder: names.join(' / ') }) : t('specs.frame.menu.index'), href: contentsPath(orgSlug, project.key, item.folderId), data: { 'data-part-place': place?.number ?? '' } },
+  ])
+  if (isInMenu) {
+    if (!contents || !items || !item || !open) return null
+    const entries = [{ kind: part.kind, id: part.id }]
+    const close = () => setOpen(null)
+    return open === 'move'
+      ? <MoveDialog folders={folders} items={items} entries={entries} partial={contents.partial} actions={actions} onClose={close} onNewFolder={() => setOpen('newFolder')} onDone={close} />
+      : <FolderDialog folders={folders} actions={actions} entries={entries} onClose={close} onDone={close} />
+  }
+  if (!contents || !item || folders.length === 0) return null
+  const path = folderPath(folders, item.folderId)
   const step = (row: PartRow | null, which: 'before' | 'after') => {
     if (!row) return null
     const Icon = which === 'before' ? ChevronLeft : ChevronRight

@@ -8,6 +8,7 @@
  * (`image-uploads.ts`). Imported once by each document page; in the browser only, and a hot reload removes the
  * registration before the module runs again.
  */
+import { Clapperboard, ImagePlus } from 'lucide-react'
 import { registerSpecDocumentAction, type SpecDocumentContext } from '../registries'
 import { EMBED_ACCEPT } from './embed-files'
 import { IMAGE_ACCEPT, imageUploadsOf } from './image-uploads'
@@ -57,16 +58,20 @@ function pickFiles(ctx: SpecDocumentContext, accept: string, marker: string, doc
 if (typeof window !== 'undefined') {
   const remove = registerSpecDocumentAction({
     id: INSERT_IMAGE_ACTION_ID,
+    icon: ImagePlus,
     labelKey: 'specs.editor.attachments.insertImage',
     placement: 'toolbar',
+    place: 'slash',
     part: true,
     visible: insertImageVisible,
     run: (ctx) => pickImages(ctx),
   })
   const removeEmbeds = registerSpecDocumentAction({
     id: INSERT_EMBED_ACTION_ID,
+    icon: Clapperboard,
     labelKey: 'specs.editor.embeds.insert',
     placement: 'toolbar',
+    place: 'slash',
     part: true,
     visible: insertImageVisible,
     run: (ctx) => pickEmbeds(ctx),

@@ -3,10 +3,11 @@
  * words, who sees the button, and what a refused text says. Rendered with `react-dom/server` and the English strings.
  */
 import { describe, expect, test } from 'bun:test'
-import { CreateWorkItemBody, PlatformApiError } from '@nexgile/platform-client'
+import { CreateWorkItemBody, PlatformApiError, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { en, ORG_ID, project, render, textOf } from '../../__tests__/fixtures'
 import { workItemProblem } from '../errors'
+import { itemFromText, makesWorkItems } from '../from-text'
 import { firstValues, NEW_ITEM, NewItemForm, newItemBody, NewWorkItemButton, typeOf, type ItemFeature, type NewItemFormProps, type NewItemValues } from '../NewWorkItem'
 import { ME, OTHER, SPEC_ID } from './fixtures'
 
@@ -93,5 +94,33 @@ describe('the button', () => {
     const areas = { areas: [{ documentId: SPEC_ID, title: 'Shipping' }] }
     expect(textOf(button(['project.view', 'workItem.write'], areas))).toBe('New item')
     expect(button(['project.view', 'workItem.write'], areas, [])).toBe('')
+  })
+})
+
+describe('PGE-2: a work item from selected text', () => {
+  test('one line is the title; the first of several lines is, and all of it is what the item is for', () => {
+    expect(itemFromText('  Keep the basket \n')).toEqual({ title: 'Keep the basket', purpose: '' })
+    expect(itemFromText('Keep  the\tbasket')).toEqual({ title: 'Keep the basket', purpose: 'Keep  the\tbasket' })
+    expect(itemFromText('Keep the basket\nWhen a customer signs in.')).toEqual({ title: 'Keep the basket', purpose: 'Keep the basket\nWhen a customer signs in.' })
+    expect(itemFromText(' \n ')).toEqual({ title: '', purpose: '' })
+  })
+  test('a long sentence is cut between two words, a word that never ends inside of it, and an emoji never', () => {
+    const long = Array.from({ length: 200 }, (_, n) => `word${n}`).join(' ')
+    const { title, purpose } = itemFromText(long)
+    expect(purpose).toBe(long)
+    expect(title.length).toBeLessThanOrEqual(WORK_ITEM_LIMITS.titleChars)
+    expect(title).toMatch(/word\d+…$/)
+    expect(long.startsWith(`${title.slice(0, -1)} `)).toBe(true)
+    expect([...itemFromText('x'.repeat(5_000)).title].length).toBe(WORK_ITEM_LIMITS.titleChars)
+    expect(itemFromText('🛒'.repeat(5_000)).title.isWellFormed()).toBe(true)
+    expect(CreateWorkItemBody.safeParse(newItemBody(values({ ...itemFromText(long) }))).success).toBe(true)
+    expect(CreateWorkItemBody.safeParse(newItemBody(values({ ...itemFromText('🛒'.repeat(5_000)), purpose: '' }))).success).toBe(true)
+  })
+  test('only from a document of a spec, by those who may change work items', () => {
+    const allowed = ['document.read', 'workItem.write']
+    expect(makesWorkItems({ specId: SPEC_ID, allowed })).toBe(true)
+    expect(makesWorkItems({ specId: null, allowed })).toBe(false)
+    expect(makesWorkItems({ specId: SPEC_ID, allowed: ['document.read'] })).toBe(false)
+    expect(makesWorkItems({ specId: SPEC_ID, allowed, shared: true })).toBe(false)
   })
 })

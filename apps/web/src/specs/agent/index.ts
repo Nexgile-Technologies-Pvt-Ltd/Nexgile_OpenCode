@@ -37,6 +37,7 @@
  * browser only; a hot reload removes the registrations before the module runs again.
  */
 import { createElement } from 'react'
+import { ClipboardCheck, Code, FlaskConical, GitCompareArrows, Hammer, MessageCircleQuestionMark, MessageSquareShare, MessagesSquare, PenLine, Ruler, ScanSearch, Sparkles, WandSparkles } from 'lucide-react'
 import { i18n } from '@nexgile/shared/i18n'
 import { platform } from '../../shell/platform'
 import { sessionStore } from '../../shell/session'
@@ -233,17 +234,17 @@ if (typeof window !== 'undefined') {
       component: ({ ctx }) => createElement(DocumentAgentBar, { ctx, client: platform, onDraft: () => draft(ctx), onShowJob: () => showSpecSidePanel(AGENT_PANEL_ID) }),
       visible: (ctx) => ctx.specId !== null && agentActionsShown(ctx),
     }),
-    registerSpecDocumentAction({ id: 'agent.draft', labelKey: 'specs.agent.actions.draft', placement: 'toolbar', visible: agentActionsShown, run: draft }),
-    registerSpecDocumentAction({ id: 'agent.refine', labelKey: 'specs.agent.actions.refine', placement: 'toolbar', visible: agentActionsShown, run: refine }),
-    registerSpecDocumentAction({ id: 'agent.ask', labelKey: 'specs.agent.actions.ask', placement: 'selection', visible: agentActionsShown, run: ask }),
+    registerSpecDocumentAction({ id: 'agent.draft', icon: PenLine, labelKey: 'specs.agent.actions.draft', placement: 'toolbar', place: 'menu', group: 'agent', visible: agentActionsShown, run: draft }),
+    registerSpecDocumentAction({ id: 'agent.refine', icon: WandSparkles, labelKey: 'specs.agent.actions.refine', placement: 'toolbar', place: 'menu', group: 'agent', visible: agentActionsShown, run: refine }),
+    registerSpecDocumentAction({ id: 'agent.ask', labelKey: 'specs.agent.actions.ask', placement: 'selection', place: 'selection', order: 20, icon: Sparkles, visible: agentActionsShown, run: ask }),
     // AGT-4.3: for everyone with a role on the project, in every mode (not on a document only shared with the person)
-    registerSpecDocumentAction({ id: 'agent.add-to-chat', labelKey: 'specs.agent.chat.addToChat', placement: 'selection', part: true, visible: (ctx) => addToChatShown(ctx.orgId), run: addSelectionToChat }),
+    registerSpecDocumentAction({ id: 'agent.add-to-chat', icon: MessageSquareShare, labelKey: 'specs.agent.chat.addToChat', placement: 'selection', place: 'selection', isMore: true, part: true, visible: (ctx) => addToChatShown(ctx.orgId), run: addSelectionToChat }),
     // SAG-08, after Draft and Refine with agent
-    registerSpecDocumentAction({ id: 'agent.analyze', labelKey: 'specs.agent.analyze.run', placement: 'toolbar', visible: analyzeActionShown, run: analyze }),
+    registerSpecDocumentAction({ id: 'agent.analyze', icon: ScanSearch, labelKey: 'specs.agent.analyze.run', placement: 'toolbar', place: 'menu', group: 'agent', visible: analyzeActionShown, run: analyze }),
     // GRN-4.3: beside Analyze requirements, on the documents a review skill reviews, for those who may comment
-    registerSpecDocumentAction({ id: 'agent.review', labelKey: REVIEW_ACTION_KEY, placement: 'toolbar', visible: (ctx) => reviewWithAgentShown(ctx), run: reviewWithAgent }),
+    registerSpecDocumentAction({ id: 'agent.review', icon: ClipboardCheck, labelKey: REVIEW_ACTION_KEY, placement: 'toolbar', place: 'menu', group: 'agent', visible: (ctx) => reviewWithAgentShown(ctx), run: reviewWithAgent }),
     // SYNC-2.2: after Review with agent, on a design, for those who may comment
-    registerSpecDocumentAction({ id: 'agent.check-design', labelKey: CHECK_DESIGN_ACTION_KEY, placement: 'toolbar', visible: (ctx) => checkDesignShown(ctx), run: checkDesign }),
+    registerSpecDocumentAction({ id: 'agent.check-design', icon: Ruler, labelKey: CHECK_DESIGN_ACTION_KEY, placement: 'toolbar', place: 'menu', group: 'agent', visible: (ctx) => checkDesignShown(ctx), run: checkDesign }),
     registerSpecSidePanel({
       id: ANALYZE_PANEL_ID,
       titleKey: 'specs.agent.analyze.tab',
@@ -270,17 +271,17 @@ if (typeof window !== 'undefined') {
       visible: () => true,
     }),
     // AGT-1: Ask the agent in the toolbar opens the drawer, for everyone, in every mode
-    registerSpecDocumentAction({ id: 'agent.chat', labelKey: 'specs.agent.chat.tab', placement: 'toolbar', part: true, visible: () => true, run: () => openAgentDrawer() }),
+    registerSpecDocumentAction({ id: 'agent.chat', icon: MessagesSquare, labelKey: 'specs.agent.chat.tab', placement: 'toolbar', place: 'panel', part: true, visible: () => true, run: () => openAgentDrawer() }),
     // GRN-3.2: after Ask the agent, on the documents a Quick Q&A skill asks about, for those who may suggest changes
-    registerSpecDocumentAction({ id: 'agent.qa', labelKey: 'specs.agent.qa.action', placement: 'toolbar', visible: (ctx) => askMeQuestionsShown(ctx), run: askMeQuestions }),
+    registerSpecDocumentAction({ id: 'agent.qa', icon: MessageCircleQuestionMark, labelKey: 'specs.agent.qa.action', placement: 'toolbar', place: 'menu', group: 'agent', visible: (ctx) => askMeQuestionsShown(ctx), run: askMeQuestions }),
     // BRN-3.3: after Ask me questions, on the documents Link design to code links, for those who may suggest changes
-    registerSpecDocumentAction({ id: 'agent.link-code', labelKey: LINK_CODE_ACTION_KEY, placement: 'toolbar', visible: (ctx) => linkToCodeShown(ctx), run: linkToCode }),
+    registerSpecDocumentAction({ id: 'agent.link-code', icon: Code, labelKey: LINK_CODE_ACTION_KEY, placement: 'toolbar', place: 'menu', group: 'agent', visible: (ctx) => linkToCodeShown(ctx), run: linkToCode }),
     // BRN-5: after Link to code with agent, on a spec's design and a feature document, for those who may write work items
-    registerSpecDocumentAction({ id: 'agent.left-to-build', labelKey: LEFT_TO_BUILD_ACTION_KEY, placement: 'toolbar', visible: (ctx) => leftToBuildShown(ctx), run: leftToBuild }),
+    registerSpecDocumentAction({ id: 'agent.left-to-build', icon: Hammer, labelKey: LEFT_TO_BUILD_ACTION_KEY, placement: 'toolbar', place: 'menu', group: 'agent', visible: (ctx) => leftToBuildShown(ctx), run: leftToBuild }),
     // BRN-7: after What is left to build, on a feature document, for those who may comment
-    registerSpecDocumentAction({ id: 'agent.compare-old-specs', labelKey: COMPARE_OLD_SPECS_ACTION_KEY, placement: 'toolbar', visible: (ctx) => compareOldSpecsShown(ctx), run: compareOldSpecs }),
+    registerSpecDocumentAction({ id: 'agent.compare-old-specs', icon: GitCompareArrows, labelKey: COMPARE_OLD_SPECS_ACTION_KEY, placement: 'toolbar', place: 'menu', group: 'agent', visible: (ctx) => compareOldSpecsShown(ctx), run: compareOldSpecs }),
     // TST-2.2: on a spec's requirements or bugfix document, and RUL-8 on a feature document, for those who may write test cases
-    registerSpecDocumentAction({ id: 'tests.draft', labelKey: 'specs.tests.draft.action', placement: 'toolbar', visible: (ctx) => draftActionShown(ctx) || draftFeatureActionShown(ctx), run: draftTestCases }),
+    registerSpecDocumentAction({ id: 'tests.draft', icon: FlaskConical, labelKey: 'specs.tests.draft.action', placement: 'toolbar', place: 'menu', group: 'agent', visible: (ctx) => draftActionShown(ctx) || draftFeatureActionShown(ctx), run: draftTestCases }),
   ]
   if (import.meta.hot)
     import.meta.hot.dispose(() => {

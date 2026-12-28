@@ -229,4 +229,108 @@ describe.skipIf(fixture.isMissing)('the page bar', () => {
       expect(await ran(page)).toEqual([])
     }, { width: 390, height: 844 })
   }, 60_000)
+
+  const names = (page: Page) => page.locator('[data-bar-entry]').allInnerTexts()
+  const focused = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement).innerText || document.activeElement?.tagName)
+
+  test('with more than twelve entries there is a field over them: letters go into it from everywhere, Enter takes the first', async () => {
+    await open(async page => {
+      await show(page, { many: 8 })
+      await openMenu(page)
+      expect(await page.locator('[data-page-bar-search]').count()).toBe(1)
+      const before = await names(page)
+      expect(before.length).toBe(13)
+      for (const letter of 'part 7') await press(page, letter === ' ' ? 'Space' : letter)
+      expect(await page.locator('[data-page-bar-search]').inputValue()).toBe('part 7')
+      expect(await names(page)).toEqual(['Insert part 7'])
+      await press(page, 'Enter')
+      expect(await ran(page)).toEqual(['add-7'])
+      expect(await page.locator('[data-page-bar-entries]').count()).toBe(0)
+      // the next time nothing is searched for
+      await openMenu(page)
+      expect(await names(page)).toEqual(before)
+    })
+  }, 60_000)
+
+  test('the name of a group finds its entries, nothing found is said, and Escape closes', async () => {
+    await open(async page => {
+      await show(page, { many: 8 })
+      await openMenu(page)
+      const field = page.locator('[data-page-bar-search]')
+      await field.fill('add to')
+      expect((await names(page)).length).toBe(8)
+      await field.fill('zebra')
+      expect(await names(page)).toEqual([])
+      expect(await page.locator('.page-bar-none').innerText()).toContain('zebra')
+      await press(page, 'Enter')
+      expect(await ran(page)).toEqual([])
+      await press(page, 'Escape')
+      expect(await page.locator('[data-page-bar-entries]').count()).toBe(0)
+      expect(await page.locator('[data-page-bar-menu]').evaluate(node => node === document.activeElement)).toBe(true)
+    })
+  }, 60_000)
+
+  test('the arrows go from the field to the entries and back', async () => {
+    await open(async page => {
+      await show(page, { many: 8 })
+      await openMenu(page)
+      const field = page.locator('[data-page-bar-search]')
+      await field.focus()
+      await press(page, 'ArrowDown')
+      expect(await focused(page)).toBe('History')
+      await press(page, 'ArrowDown')
+      expect(await focused(page)).toBe('Search')
+      await press(page, 'ArrowUp')
+      await press(page, 'ArrowUp')
+      expect(await focused(page)).toBe('INPUT')
+      await press(page, 'ArrowUp')
+      expect(await focused(page)).toBe('Insert part 8')
+    })
+  }, 60_000)
+
+  test('twelve entries need no field', async () => {
+    await open(async page => {
+      await show(page, { many: 7 })
+      await openMenu(page)
+      expect([(await names(page)).length, await page.locator('[data-page-bar-search]').count()]).toEqual([12, 0])
+    })
+  }, 60_000)
+
+  test('Shift+F10 on the name of the page opens the menu, in the bar and in the text, and the focus goes back to the name', async () => {
+    await open(async page => {
+      for (const namedInText of [false, true]) {
+        await show(page, { namedInText })
+        const name = page.locator('[data-names-page]')
+        expect(await name.count()).toBe(1)
+        await name.focus()
+        await press(page, 'Shift+F10')
+        await page.locator('[data-page-bar-entries]').waitFor()
+        await press(page, 'Escape')
+        await page.locator('[data-page-bar-entries]').waitFor({ state: 'detached' })
+        expect(await name.evaluate(node => node === document.activeElement)).toBe(true)
+      }
+      // elsewhere it is the browser's own menu
+      await page.locator('[data-bar-action="agent"]').focus()
+      await press(page, 'Shift+F10')
+      expect(await page.locator('[data-page-bar-entries]').count()).toBe(0)
+    })
+  }, 60_000)
+
+  test('thirty entries on a phone: the list scrolls, the field stays, and every entry has room for a finger', async () => {
+    await open(async page => {
+      await show(page, { width: 320, many: 25 })
+      const menu = await openMenu(page)
+      await menu.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)))
+      const box = (await menu.boundingBox())!
+      expect([box.x, box.width]).toEqual([0, 320])
+      expect(box.y).toBeGreaterThanOrEqual(0)
+      const last = page.locator('[data-bar-entry]').last()
+      await last.scrollIntoViewIfNeeded()
+      expect(await page.locator('[data-page-bar-search]').isVisible()).toBe(true)
+      expect((await page.locator('[data-page-bar-search]').boundingBox())!.y).toBeGreaterThanOrEqual(box.y)
+      expect((await last.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      await last.click()
+      expect(await ran(page)).toEqual(['add-25'])
+    }, { width: 320, height: 640 })
+  }, 60_000)
 })

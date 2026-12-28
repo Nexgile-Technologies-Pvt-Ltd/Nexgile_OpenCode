@@ -4,6 +4,7 @@
  * spec and for a page's documents is `DocumentFileButton`. Imported once by each document page.
  */
 import { useTranslation } from 'react-i18next'
+import { FileDown } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
 import { flagsStore, useFlag } from '../../shell/flags'
 import { registerSpecDocumentAction, type SpecDocumentContext } from '../editor/registries'
@@ -21,6 +22,9 @@ if (typeof window !== 'undefined') {
     id: DOCUMENT_FILE_ACTION_ID,
     labelKey: 'specs.docFiles.action',
     placement: 'toolbar',
+    place: 'menu',
+    group: 'take',
+    icon: FileDown,
     shared: true,
     part: true,
     visible: documentFileShown,
