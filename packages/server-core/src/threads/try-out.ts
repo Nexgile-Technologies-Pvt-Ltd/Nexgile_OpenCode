@@ -70,6 +70,8 @@ export interface TryOutsHost {
   tester?(parentId: string, input: TryOutChildInput): Promise<TryOutChildResult>
   /** The events of a chat (`ISessionManager.onSessionActivity`). */
   listen(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void
+  /** Whether the thread has spent its budget, with what the agent that tries costs. */
+  overBudget(threadId: string): boolean
   /** The folder that keeps the thread's recordings. */
   recordings(threadId: string): string | undefined
   stateTree(folder: string, key: string): Promise<string>
@@ -92,6 +94,9 @@ interface Ran {
   notes: string[]
 }
 
+/** How often it is looked at whether the run may still spend. */
+const BUDGET_LOOK_MS = 5_000
+const BUDGET_USED = 'the budget of the run was used up'
 const BROWSER_STEP_MS = 30_000
 /** The first page of an application is often built when it is asked for. */
 const FIRST_PAGE_MS = 90_000
@@ -257,6 +262,10 @@ export class TryOuts {
     const abort = new AbortController()
     this.running.set(threadId, abort)
     const notes: string[] = []
+    const overBudget = () => by === 'app' && this.host.overBudget(threadId)
+    const used = new AbortController()
+    const looks = setInterval(() => { if (overBudget()) used.abort() }, BUDGET_LOOK_MS)
+    looks.unref()
     try {
       const thread = this.host.thread(threadId)
       const place = thread && this.host.place(thread)
@@ -267,7 +276,9 @@ export class TryOuts {
       else {
         before = await this.host.stateTree(place.folder, `try-${threadId}`).catch(() => undefined)
         const facts = await this.facts(threadId, thread, place)
-        if (facts.start.ok) ({ tryOut, words } = await this.start(threadId, thread, place, facts, facts.start.start, abort.signal, notes))
+        // in a turn of the building agent the turn itself ends at the budget, and the person is asked
+        if (overBudget()) tryOut = this.notTried(facts.start.ok ? facts.start.start.kind : 'web', BUDGET_USED)
+        else if (facts.start.ok) ({ tryOut, words } = await this.start(threadId, thread, place, facts, facts.start.start, abort.signal, notes, used.signal))
         else tryOut = this.notStarted(facts.start.error)
         if (abort.signal.aborted) throw new Stopped()
         const after = await this.host.stateTree(place.folder, `try-${threadId}`).catch(() => undefined)
@@ -283,6 +294,7 @@ export class TryOuts {
       this.host.log?.info(`[threads] thread ${threadId} tried out: ${tryOut.state}${tryOut.why ? ` (${tryOut.why})` : ''}, ${countTry(tryOut.lines).held} of ${tryOut.lines.length} lines hold${tryOut.refused?.length ? `; refused: ${tryOut.refused.join(', ')}` : ''}`)
       return { tryOut, left, notes }
     } finally {
+      clearInterval(looks)
       if (this.running.get(threadId) === abort) this.running.delete(threadId)
     }
   }
@@ -300,7 +312,7 @@ export class TryOuts {
   }
 
   /** Starts what was found and has it tried. */
-  private async start(threadId: string, thread: ThreadRecord, place: TryOutPlace, facts: ProjectFacts, start: AppStart, signal: AbortSignal, notes: string[]): Promise<{ tryOut: TryOut; words: string }> {
+  private async start(threadId: string, thread: ThreadRecord, place: TryOutPlace, facts: ProjectFacts, start: AppStart, signal: AbortSignal, notes: string[], used: AbortSignal): Promise<{ tryOut: TryOut; words: string }> {
     const lost = (tryOut: TryOut) => ({ tryOut, words: '' })
     const { runCommand: _setting, basePort, env, threads } = await this.host.environment(threadId)
     const variables = { ...env, ...Object.fromEntries(facts.made) }
@@ -315,7 +327,7 @@ export class TryOuts {
           return lost(this.notStarted(notStartedWhy({ command: start.setup, running: setup.state === 'timed_out', output: setup.output ?? '', waitSeconds: start.waitSeconds }), 'command'))
         }
       }
-      return this.test(threadId, thread, place, facts, start, undefined, signal)
+      return this.test(threadId, thread, place, facts, start, undefined, signal, used)
     }
     const { apps } = this.host
     const appId = tryAppId(threadId)
@@ -342,7 +354,7 @@ export class TryOuts {
         return lost(this.notStarted(error !== undefined && status?.running ? `\`${cut(start.command ?? '', 80)}\` answers ${start.ready ?? start.path} with an error (${error})${status.output ? ` (${lastLine(status.output)})` : ''}` : why, start.kind))
       }
       this.host.log?.info(`[threads] thread ${threadId}: its application answers at ${page.origin}`)
-      const tested = await this.test(threadId, thread, place, facts, start, page.origin, signal)
+      const tested = await this.test(threadId, thread, place, facts, start, page.origin, signal, used)
       const now = await apps.status(appId)
       if (now && !now.running) {
         const said = lastLine(now.output)
@@ -355,7 +367,7 @@ export class TryOuts {
   }
 
   /** Lets the agent that knows nothing of the change use it. `origin`: where it answers; none for what has no server. */
-  private async test(threadId: string, thread: ThreadRecord, place: TryOutPlace, facts: ProjectFacts, start: AppStart, origin: string | undefined, signal: AbortSignal): Promise<{ tryOut: TryOut; words: string }> {
+  private async test(threadId: string, thread: ThreadRecord, place: TryOutPlace, facts: ProjectFacts, start: AppStart, origin: string | undefined, signal: AbortSignal, used: AbortSignal): Promise<{ tryOut: TryOut; words: string }> {
     const browser = this.host.browser()
     const record = thread.runSteps!
     const lines = record.lines?.length ? record.lines : [thread.title]
@@ -377,7 +389,7 @@ export class TryOuts {
       result = await this.host.tester!(thread.sessionId!, {
         name: `Try out: ${thread.title}`,
         timeoutMs: TRY_OUT_LIMITS.minutes * 60_000,
-        signal,
+        signal: AbortSignal.any([signal, used]),
         tools: {
           result: async input => tally.record({ ...input, line: input.line ?? undefined, also: input.also ? await clean(input.also) : undefined, sentence: await clean(input.sentence) }),
           ...(start.kind === 'command' ? {
@@ -427,10 +439,10 @@ export class TryOuts {
       if (signal.aborted) throw new Stopped()
       return { tryOut: this.notTried(start.kind, `it could not be opened (${error instanceof Error ? error.message : String(error)})`, { ...(refused.size ? { refused: [...refused] } : {}) }), words: '' }
     }
-    if (signal.aborted || result.ended === 'stopped') throw new Stopped()
+    if (signal.aborted || (result.ended === 'stopped' && !used.aborted)) throw new Stopped()
 
     const app = origin ? await this.host.apps.status(tryAppId(threadId)) : undefined
-    const open = result.ended === 'timeout'
+    const open = result.ended === 'stopped' ? 'The budget of the run was used up before this was tried.' : result.ended === 'timeout'
       ? `The ${TRY_OUT_LIMITS.minutes} minutes for it were over before this was tried.`
       : app && !app.running ? 'The application ended before this was tried.'
         : result.ended === 'failed' ? 'The agent that tries it out broke off before this was tried.' : 'It was not said whether this holds.'
@@ -438,7 +450,7 @@ export class TryOuts {
     const { held, notHeld } = countTry(found.lines)
     const more = { sessionId: result.sessionId, ...(refused.size ? { refused: [...refused] } : {}) }
     if (held + notHeld === 0 && found.lines.every(line => line.sentence === open)) {
-      const why = result.ended === 'timeout' ? `it took longer than ${TRY_OUT_LIMITS.minutes} minutes`
+      const why = result.ended === 'stopped' ? BUDGET_USED : result.ended === 'timeout' ? `it took longer than ${TRY_OUT_LIMITS.minutes} minutes`
         : app && !app.running ? 'the application ended before anything was tried'
           : result.ended === 'failed' ? `the agent that tries it out could not work (${cut(oneLine(await clean(result.text)) || 'no reason was given', 160)})`
             : 'the agent that tries it out said nothing about any line'

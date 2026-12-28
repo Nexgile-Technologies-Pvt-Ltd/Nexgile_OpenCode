@@ -719,6 +719,65 @@ describe('when it cannot be started or tried', () => {
     expect(thread().runSteps!.tryOut!.phone).toBe(true)
   })
 
+  it('the budget is used up while the building agent waits for it: the agent that tries ends, the person is asked, and it is tried again after more was approved', async () => {
+    repository({ '.nexgile/start.json': START })
+    await start()
+    await builder.build()
+    chats.tester = tester(async hands => {
+      hands.use()
+      await hands.say(1)
+      chats.spent = 5.2
+      await new Promise(() => {})
+    })
+    chats.say(chat(), { type: 'tool_start', toolUseId: 'try', toolName: 'mcp__session__try_it_out', input: {} })
+    expect(await builder.tryIt()).toBe('It was stopped before it was tried out.')
+    await settled()
+    expect(thread().budget).toMatchObject({ usd: 5, spentUsd: 5.2, ask: { at: expect.any(String) } })
+    expect(thread().runSteps!.tryOut).toBeUndefined()
+    await service.runner.answerBudget('ws', slug(), thread().id, true)
+    await settled()
+    chats.tester = tester(hands => hands.all())
+    await builder.land()
+    await builder.finish()
+    await reported()
+    expect(thread().runSteps!.tryOut!.lines.map(line => line.result)).toEqual(['holds', 'holds', 'holds'])
+    expect(thread().lastReport?.report.outcome).toBe('finished')
+  }, 30_000)
+
+  it('the budget is used up while the app tries it at the end: what was found stays, the other lines say why, and the run ends', async () => {
+    repository({ '.nexgile/start.json': START })
+    await start()
+    await builder.build()
+    chats.tester = tester(async hands => {
+      hands.use()
+      await hands.say(1)
+      chats.spent = 5.2
+      await new Promise(() => {})
+    })
+    await builder.land()
+    await builder.finish()
+    await reported()
+    expect(thread().runSteps!.tryOut).toMatchObject({ state: 'tried', lines: [{ result: 'holds' }, { result: 'could_not_try', sentence: 'The budget of the run was used up before this was tried.' }, { result: 'could_not_try' }] })
+    expect(thread().lastReport?.report.outcome).toBe('finished')
+    expect(browser.calls.at(-1)).toBe('close')
+    expect([...host.servers.values()].every(server => !server.info.running)).toBe(true)
+  }, 30_000)
+
+  it('no budget is left at the end: nothing is started, and the step says so', async () => {
+    repository({ '.nexgile/start.json': START })
+    await start()
+    await builder.build()
+    await builder.land()
+    await getThreadReportCallbacks(chat())!.report({ outcome: 'finished', summary: 'It is kept.', did: 'Did it', assumed: [], could_not_reach: [], done_when: [] } as never)
+    chats.spent = 5.2
+    chats.end(chat())
+    await reported()
+    expect(messages).toEqual([])
+    expect(states().try).toBe('not_possible: not_tried')
+    expect(step('try').summary).toContain('the budget of the run was used up')
+    expect(thread().lastReport?.report.outcome).toBe('finished')
+  })
+
   it('stopped while the application starts, and while it is tried: nothing is kept, and nothing goes on', async () => {
     repository({ '.nexgile/start.json': { start: 'exec sleep 60' } })
     await start()

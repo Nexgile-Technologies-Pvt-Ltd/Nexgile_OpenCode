@@ -637,6 +637,10 @@ export class ThreadRunner {
       browser: () => host.browser?.(),
       ...(tester ? { tester: (parentId, input) => tester.call(host.sessions, parentId, input) } : {}),
       listen: (sessionId, listener) => host.sessions.onSessionActivity(sessionId, listener),
+      overBudget: id => {
+        const { thread } = at(id)
+        return !!thread.budget && budgetReached({ usd: thread.budget.usd, spentUsd: this.spentOf(thread) ?? 0 })
+      },
       recordings: id => {
         const { project } = at(id)
         return join(getProjectThreadsPath(project.workspaceRootPath, project.config.slug), 'try-outs', id)
