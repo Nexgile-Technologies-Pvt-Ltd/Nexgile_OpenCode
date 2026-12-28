@@ -4,7 +4,7 @@
  * languages stay whole: `scripts/late-texts.ts` cuts them when the Console is built. `__tests__/late.test.ts` follows the imports and says which page names too
  * few or too many, or which beginning can stand here too.
  */
-export const LATE = ['a2a', 'access', 'agents.change', 'agents.changes', 'agents.release', 'answer', 'bases', 'box', 'budgets', 'caseTests', 'changes', 'channels', 'chat', 'connect', 'connections', 'content.change', 'content.checks', 'content.clouds', 'documents', 'identities', 'inbox.unknown', 'keeps', 'keys', 'look', 'made', 'mcp', 'models', 'paper', 'part', 'picture', 'problems.about', 'problems.together', 'programs', 'quality', 'repeat', 'rules', 'runs.find', 'runs.views', 'setting', 'starts.app', 'traces', 'work'] as const
+export const LATE = ['a2a', 'access', 'agents.change', 'agents.changes', 'agents.release', 'answer', 'bases', 'box', 'budgets', 'caseTests', 'changes', 'channels', 'chat', 'connect', 'connections', 'content.change', 'content.checks', 'content.clouds', 'documents', 'identities', 'inbox.unknown', 'keeps', 'keys', 'look', 'made', 'mcp', 'models', 'paper', 'part', 'picture', 'problems.about', 'problems.together', 'programs', 'quality', 'repeat', 'restore', 'rules', 'runs.find', 'runs.views', 'setting', 'starts.app', 'traces', 'work'] as const
 export type LateTexts = (typeof LATE)[number]
 
 /** `budgets.title`: the title of a page is in the navigation, which every start shows. */
