@@ -5,6 +5,7 @@
 import type { ProjectWaitKind } from '@nexgile/platform-client'
 import { aSpec, type Admin } from '../../../handover/__tests__/world.ts'
 import { wordingKey } from '../../rule-certainty.ts'
+import { alertIdOf } from '../read.ts'
 
 const id = () => Bun.randomUUIDv7()
 const SHA = 'a'.repeat(64)
@@ -23,9 +24,9 @@ export interface WaitsFor {
 }
 
 /** The light kinds are made first, so that a list in the order of its age is wrong. */
-export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
+export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'page_alert', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
 /** Their places in the list. */
-export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal'] as const satisfies readonly ProjectWaitKind[]
+export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'page_alert', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal'] as const satisfies readonly ProjectWaitKind[]
 
 export const dayAt = (now: number, days: number): string => new Date(now + days * DAY).toISOString().slice(0, 10)
 
@@ -85,6 +86,15 @@ export async function aSkillProposal(sql: Admin, o: WaitsFor, of: { at?: Date; n
     values (${proposal}, ${o.orgId}, ${o.projectId}, ${of.forUser ? 'new_automation' : 'change_skill'}, ${of.forUser ? null : skill}, ${of.forUser ?? null}, ${name}, ${of.saw ?? 'People asked for the case that it fails.'},
       '{"chat": [8, 11], "rating": [2, 5]}'::jsonb, ${of.forUser ? { name, instructions: 'List what is open.', cron: '0 7 * * *', timezone: 'UTC' } : { edits: [{ find: '', put: 'Name the case that it fails.' }], revision: 1 }}::jsonb, '[]'::jsonb, 10, 3, 5, ${at})`
   return proposal
+}
+
+/** A page that they look after, which was agreed to and whose criteria no test checks; the ids of the page and of its alert. */
+export async function anUntestedPage(sql: Admin, o: WaitsFor, of: { at?: Date; title?: string; criteria?: string[] } = {}): Promise<{ id: string; specId: string; documentId: string }> {
+  const spec = await aSpec(sql, { orgId: o.orgId, projectId: o.projectId, title: of.title ?? 'Count the stock' })
+  const approvals = { requirements: { approvedAt: (of.at ?? new Date(o.now - MINUTE)).toISOString() } }
+  await sql`update specs set created_by = ${o.person}, workflow = workflow || ${{ approvals }}::jsonb where id = ${spec.id}`
+  await sql`update spec_documents set criterion_ids = ${`{${(of.criteria ?? ['1.1', '1.2']).join(',')}}`}::text[], is_written = true, facts_revision = revision where id = ${spec.documentId}`
+  return { id: alertIdOf(spec.documentId, 'untested'), specId: spec.id, documentId: spec.documentId }
 }
 
 /** Between a requirement and its design, or (`code`) between a requirement and the code. */
@@ -150,6 +160,7 @@ export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string
   if (!real) await aSuggestion(sql, o, design, { at: at.suggestion, source: 'agent' })
   out.meeting = await aMeeting(sql, o, { at: at.meeting, ...real?.meeting && { fileId: real.meeting } })
   out.skill_proposal = await aSkillProposal(sql, o, { at: at.skill_proposal })
+  out.page_alert = (await anUntestedPage(sql, o, { at: at.page_alert })).id
   out.difference = await aDifference(sql, o, { requirement: spec.documentId }, { at: at.difference })
 
   // a clause waits from 14 days before its last day on: since yesterday

@@ -179,6 +179,7 @@ import {
   GUEST_LIMITS,
   GUEST_GRANT_ROLES,
   HANDOVER_KINDS,
+  PAGE_ALERT_KINDS,
   PROJECT_REQUEST_KEY_PATTERN,
   QUALITY_ENTRY_SYSTEMS,
   RELAY_REFUSALS,
@@ -252,6 +253,8 @@ const LabelOrigin = z.enum(['own', 'microsoft', 'confluence'])
 /** TRC-9: how a document with the mark leaves its project (specs/restricted/ways-out.ts). */
 const RestrictedWay = z.enum(RESTRICTED_WAYS)
 /** Fields of a work item that a ticket sets, or gets (JSY-2). */
+/** PGE-6: which alert beside a page, and the number of its causes. */
+const PAGE_ALERT = { project_id: Uuid, document_id: Uuid, kind: z.enum(PAGE_ALERT_KINDS), count: z.number().int().min(1) }
 /** DFT-1: which difference an entry is about. */
 const DIFFERENCE = { project_id: Uuid, difference_id: Uuid, number: z.number().int().min(1) }
 const TicketFields = z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length)
@@ -4501,6 +4504,18 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ ...DIFFERENCE, was: z.enum(DIFFERENCE_STATES), by: z.enum([...DIFFERENCE_REOPENERS, 'undo']) }),
     description: 'A difference is open again (DFT-1): a person took an answer back, a check found it again, a push or a change of a document put its sides out of step again, its bug was closed without a fix, or all suggestions that followed from its answer were rejected. `undo`: somebody undid what they decided about those, so the answer that it had counts again.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', difference_id: '01a2273d-97a2-7000-9e62-918f72541c91', number: 214, was: 'gone', by: 'code' },
+  },
+  'specs.alert.hidden': {
+    targetType: 'spec_document',
+    details: z.strictObject({ ...PAGE_ALERT }),
+    description: 'An editor said that an alert beside a page is no problem (PGE-6): nobody sees it any more, until something new comes to it. Its kind, and how many things it was about.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'untested', count: 3 },
+  },
+  'specs.alert.shown': {
+    targetType: 'spec_document',
+    details: z.strictObject({ ...PAGE_ALERT }),
+    description: 'An editor had an alert beside a page shown again that was hidden for everybody (PGE-6).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'untested', count: 3 },
   },
   'specs.looked_after.changed': {
     targetType: 'spec_document',

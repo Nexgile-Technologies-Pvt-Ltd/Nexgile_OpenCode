@@ -91,6 +91,10 @@ const ROUTES = [
   // RVW-4: the change that a finding of one of these documents offers; in another document only where they may suggest too
   'specs.offers.take',
   'specs.offers.takeBack',
+  // PGE-6: what is open on one of these documents; a question that may quote another page, and who was told, are left out
+  'specs.alerts.get',
+  'specs.alerts.answer',
+  'specs.alerts.tell',
   // a Word file of one of these documents that came back
   'specs.returnedFiles.read',
   'specs.returnedFiles.add',

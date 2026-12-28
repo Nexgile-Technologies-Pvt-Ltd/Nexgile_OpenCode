@@ -1059,6 +1059,9 @@
   "spec_agent_chats": {
     "optional": true
   },
+  "spec_alert_answers": {
+    "optional": true
+  },
   "spec_attachments": {
     "optional": true
   },

@@ -2906,6 +2906,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   Ask the agent chat: which item to build next and why, and taking it. To make room for the first in a turn's list, the descriptions of
   `comment_on_document`, `list_parity`, `propose_contract`, `propose_demands`, `propose_parity`, `propose_terms`, `propose_wireframe`,
   `record_topics` and the three tools that change feedback say less.
+- **2026-12 (PGE-6):** `read_what_waits` answers one more kind of thing: a page that the person looks after and that is not finished, such as
+  criteria without a test or a page that is ready for approval.
 - **2026-12 (KNW-5):** `propose_drawing` and `read_drawing`, tools of the Ask the agent chat only: a clickable design of a requirement or
   slides, as a page of its own that a person keeps. To make room for them a turn's list no longer says that a smallest number is 0 or 1, and
   some arguments of `set_workflow_state` say less.

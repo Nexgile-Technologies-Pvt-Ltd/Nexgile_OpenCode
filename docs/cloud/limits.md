@@ -337,6 +337,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.aiTestSets.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
 | `specs.aiTestSets.removeResult` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId/results/:resultId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
 | `specs.aiTestSets.rename` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.alerts.answer` (PUT /api/v1/orgs/:orgId/documents/:documentId/alerts/:kind) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.alerts.get` (GET /api/v1/orgs/:orgId/documents/:documentId/alerts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.alerts.tell` (POST /api/v1/orgs/:orgId/documents/:documentId/alerts/:kind/tell) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.apiCallers.add` (POST /api/v1/orgs/:orgId/contracts/:documentId/callers/by-hand) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.apiCallers.change` (PUT /api/v1/orgs/:orgId/contracts/:documentId/callers/by-hand/:callerId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.apiCallers.deleteLog` (DELETE /api/v1/orgs/:orgId/contracts/:documentId/callers/logs/:logId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |

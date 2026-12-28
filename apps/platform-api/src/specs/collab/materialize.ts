@@ -143,7 +143,7 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
   const maxBytes = documentMaxBytes(row.kind, input.maxBytes)
   if (size > maxBytes) return { status: 'too_large', revision: current, sizeBytes: size, maxBytes }
   const [updated] = await tx.named('specs.collab.materialize.write')<{ revision: string }>`
-    update spec_documents set markdown = ${input.markdown}, markdown_sha256 = ${sha}, size_bytes = ${size}, revision = revision + 1, updated_at = now()
+    update spec_documents set markdown = ${input.markdown}, markdown_sha256 = ${sha}, size_bytes = ${size}, revision = revision + 1, updated_at = now(), text_changed_at = now()
     where id = ${input.documentId} and org_id = ${tx.orgId}
     returning revision::text as revision`
   const revision = Number(updated?.revision ?? current + 1)

@@ -74,6 +74,7 @@ import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
 import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
 import { FINDING_KINDS } from './specs-comments.ts'
+import type { PageAlertKind } from './specs-page-alerts.ts'
 import { DIFFERENCE_PLACE_KINDS } from './specs-differences.ts'
 import { RuleCertaintyCounts } from './specs-feature-rules.ts'
 import { LearningSeen, SKILL_PROPOSAL_KINDS } from './specs-skill-proposals.ts'
@@ -371,6 +372,8 @@ export type ProjectStageRows = z.infer<typeof ProjectStageRows>
  * `status_proposal` are the twelve lists of `needsAttention`, one entry for each thing (a comment is one for each thread); a
  * `difference` is one between the code and a document, or between two documents, that waits for this person (DFT-1). A `skill_proposal` is
  * something that the agents learned from the work of the project and propose for a skill or an automation (LRN-5), for whoever may accept it.
+ * A `page_alert` is one of the alerts beside a page that the person looks after (PGE-6): those of `HOME_PAGE_ALERTS`, because the heavier
+ * ones are there as a `difference` or a `comment`.
  */
 export const PROJECT_WAIT_KINDS = [
   'urgent_fix',
@@ -384,6 +387,7 @@ export const PROJECT_WAIT_KINDS = [
   'restricted_text',
   'contract_clause',
   'difference',
+  'page_alert',
   'meeting',
   'suggestion',
   'status_proposal',
@@ -391,12 +395,20 @@ export const PROJECT_WAIT_KINDS = [
 ] as const
 export type ProjectWaitKind = (typeof PROJECT_WAIT_KINDS)[number]
 
-/** How heavy an entry is, the heaviest first: urgent or overdue, somebody else cannot go on, two things say something different, a proposal. */
-export const PROJECT_WAIT_WEIGHTS = ['urgent', 'stops_others', 'differs', 'proposed'] as const
+/** The alerts beside a page that are lines of their own on the home, in the same order (`PAGE_ALERT_KINDS`). */
+export const HOME_PAGE_ALERTS = ['untested', 'source_changed', 'design_behind', 'ready'] as const satisfies readonly PageAlertKind[]
+export type HomePageAlert = (typeof HOME_PAGE_ALERTS)[number]
+
+/**
+ * How heavy an entry is, the heaviest first: urgent or overdue, somebody else cannot go on, two things say something different, a page is
+ * not finished, a proposal. Two of the weights have an order of their own, that of the alerts beside a page (PGE-6): a difference with
+ * the code, one between two pages, a flag; and `HOME_PAGE_ALERTS`.
+ */
+export const PROJECT_WAIT_WEIGHTS = ['urgent', 'stops_others', 'differs', 'unfinished', 'proposed'] as const
 export type ProjectWaitWeight = (typeof PROJECT_WAIT_WEIGHTS)[number]
 
 /** What the person does with it: the word on its button. */
-export const PROJECT_WAIT_ACTIONS = ['decide', 'answer', 'review', 'settle', 'read', 'unblock'] as const
+export const PROJECT_WAIT_ACTIONS = ['decide', 'answer', 'review', 'settle', 'read', 'unblock', 'draft_tests', 'ask_approval'] as const
 export type ProjectWaitAction = (typeof PROJECT_WAIT_ACTIONS)[number]
 
 /** `<kind>:<id>`: what it is about, so that it is the same entry each time it is read. */
@@ -469,6 +481,8 @@ export const ProjectWait = z.discriminatedUnion('kind', [
     threadId: Id.nullable(),
     pullRequest: z.number().int().min(1).nullable(),
   }),
+  /** `count`: how many criteria, sources or finished specs it is about. */
+  z.strictObject({ ...WaitFields, kind: z.literal('page_alert'), alert: z.enum(HOME_PAGE_ALERTS), document: WaitDocument, count: z.number().int().min(1) }),
   z.strictObject({ ...WaitFields, kind: z.literal('suggestion'), document: WaitDocument, suggestionId: Id, pending: z.number().int().min(1) }),
   z.strictObject({ ...WaitFields, kind: z.literal('status_proposal'), proposalId: Id, jobId: Id, key: z.string().max(40), verdict: z.enum(['done', 'partial']) }),
   /** `title` is the name of the skill or the automation; `saw` the one sentence about what was seen, `seen` in how many places. */
