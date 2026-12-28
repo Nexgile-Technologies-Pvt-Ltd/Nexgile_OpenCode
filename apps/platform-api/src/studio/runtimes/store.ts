@@ -10,6 +10,8 @@ import { unitColumns, unitJoin, unitOfThing, type InUnit, type UnitId } from '..
 
 /** A clock that is wrong by less than this is not worth a word: nothing of ours needs it. */
 const CLOCK_SHOWN_MS = 60_000
+/** The number of the messages from which on a try takes pinned answers. */
+export const LINK_OF_PINS = 5
 
 /** What a Runtime said of itself, as it stands in `said`. */
 export type Said = Pick<StudioLinkAsk, 'takes' | 'health' | 'areas' | 'releases' | 'contentRules'>
@@ -63,7 +65,7 @@ export function runtimeJson(r: RuntimeRow, now: number, hidden: Hidden = NOTHING
     takes: said?.takes ?? [],
     health: said?.health ?? null,
     // not its databases: they are for those who may see a project (tables/places.ts)
-    areas: said?.areas.map(({ databases: _, ...area }) => ({ ...area, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)), models: area.models ?? [], files: area.files ?? false, code: area.code ?? 'not_here' })) ?? [],
+    areas: said?.areas.map(({ databases: _, ...area }) => ({ ...area, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)), models: area.models ?? [], files: area.files ?? false, code: area.code ?? 'not_here', pins: area.isTest && (r.link ?? 0) >= LINK_OF_PINS })) ?? [],
     ...unitOfThing(r),
   }
 }
@@ -71,7 +73,7 @@ export function runtimeJson(r: RuntimeRow, now: number, hidden: Hidden = NOTHING
 /** Ours, as other organisations see it. */
 export function testRuntimeJson(r: RuntimeRow, now: number): StudioTestRuntime {
   const { id, name, state, takes, areas } = runtimeJson(r, now)
-  return { id, name, state, takes, areas: areas.map(({ id: area, isTest, models, files, code }) => ({ id: area, isTest, models, files, code })) }
+  return { id, name, state, takes, areas: areas.map(({ id: area, isTest, models, files, code, pins }) => ({ id: area, isTest, models, files, code, pins })) }
 }
 
 const runtimesWith = (tx: OrgTx) => tx.fragment`

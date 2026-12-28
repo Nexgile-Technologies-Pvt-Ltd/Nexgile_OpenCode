@@ -21,6 +21,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
 import { StudioTryFiles } from './studio-try-files.ts'
+import { STUDIO_TRY_PIN_LIMITS } from './studio-try-pins.ts'
 import { studioRead, studioWrite } from './studio-rights.ts'
 
 const MiB = 1024 * 1024
@@ -86,6 +87,8 @@ export const StudioTry = z.strictObject({
   state: z.enum(STUDIO_TRY_STATES),
   /** What its models cost so far, in US dollars. */
   costUsd: z.string().nullable(),
+  /** How many pinned answers it began with. */
+  pins: Count,
 })
 export type StudioTry = z.infer<typeof StudioTry>
 
@@ -115,6 +118,8 @@ export const StudioNewTry = z.strictObject({
   files: StudioTryFiles.optional(),
   /** Begins at a step of an earlier try. `input`: what this step gets in place of its own, and `files` those in it. */
   from: z.strictObject({ tryId: Id, step: Name, input: z.record(z.string(), z.unknown()).optional(), files: StudioTryFiles.optional() }).optional(),
+  /** The pinned answers that it takes (`studio.tryPins.list`). The Runtime has to be new enough. */
+  pins: z.array(Id).max(2 * STUDIO_TRY_PIN_LIMITS.each).refine((pins) => new Set(pins).size === pins.length, 'must be different').optional(),
 })
 export type StudioNewTry = z.infer<typeof StudioNewTry>
 

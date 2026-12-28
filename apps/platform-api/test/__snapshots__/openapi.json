@@ -89687,6 +89687,11 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "pins": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -89703,7 +89708,8 @@
                           "takenAt",
                           "endedAt",
                           "state",
-                          "costUsd"
+                          "costUsd",
+                          "pins"
                         ],
                         "additionalProperties": false
                       }
@@ -89746,7 +89752,8 @@
                       "takenAt": "2026-12-28T09:30:00.000Z",
                       "endedAt": null,
                       "state": "waiting",
-                      "costUsd": "0.0142"
+                      "costUsd": "0.0142",
+                      "pins": 1
                     }
                   ],
                   "more": false
@@ -90040,6 +90047,11 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "pins": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -90056,7 +90068,8 @@
                           "takenAt",
                           "endedAt",
                           "state",
-                          "costUsd"
+                          "costUsd",
+                          "pins"
                         ],
                         "additionalProperties": false
                       }
@@ -90095,7 +90108,8 @@
                       "takenAt": "2026-12-28T09:30:00.000Z",
                       "endedAt": null,
                       "state": "waiting",
-                      "costUsd": "0.0142"
+                      "costUsd": "0.0142",
+                      "pins": 1
                     }
                   ]
                 }
@@ -90338,6 +90352,15 @@
                       "step"
                     ],
                     "additionalProperties": false
+                  },
+                  "pins": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
                   }
                 },
                 "required": [
@@ -90650,6 +90673,11 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "pins": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -90666,7 +90694,8 @@
                         "takenAt",
                         "endedAt",
                         "state",
-                        "costUsd"
+                        "costUsd",
+                        "pins"
                       ],
                       "additionalProperties": false
                     },
@@ -90892,7 +90921,8 @@
                     "takenAt": "2026-12-28T09:30:00.000Z",
                     "endedAt": null,
                     "state": "waiting",
-                    "costUsd": "0.0142"
+                    "costUsd": "0.0142",
+                    "pins": 1
                   },
                   "together": [
                     "01a2b3c4-7a10-7b76-84c5-38b764c53800"
@@ -91501,6 +91531,11 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "pins": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -91517,7 +91552,8 @@
                     "takenAt",
                     "endedAt",
                     "state",
-                    "costUsd"
+                    "costUsd",
+                    "pins"
                   ],
                   "additionalProperties": false
                 },
@@ -91547,7 +91583,8 @@
                   "takenAt": "2026-12-28T09:30:00.000Z",
                   "endedAt": null,
                   "state": "waiting",
-                  "costUsd": "0.0142"
+                  "costUsd": "0.0142",
+                  "pins": 1
                 }
               }
             }
@@ -92080,6 +92117,613 @@
                   "name": "refund",
                   "text": "Only a paid invoice can be refunded."
                 }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/studio/projects/{projectId}/try-pins": {
+      "get": {
+        "operationId": "studio.tryPins.list",
+        "summary": "The pinned answers for tries: your own and those of the project.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pins": {
+                      "maxItems": 50,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "for": {
+                            "type": "string",
+                            "enum": [
+                              "me",
+                              "project"
+                            ]
+                          },
+                          "what": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "step"
+                                  },
+                                  "workflow": {
+                                    "type": "string",
+                                    "maxLength": 100
+                                  },
+                                  "step": {
+                                    "type": "string",
+                                    "maxLength": 2000
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "workflow",
+                                  "step"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "read"
+                                  },
+                                  "read": {
+                                    "type": "string",
+                                    "maxLength": 100
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "read"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "output": {},
+                          "from": {
+                            "type": "object",
+                            "properties": {
+                              "tryId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              }
+                            },
+                            "required": [
+                              "tryId",
+                              "at"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "pinnedBy": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "name": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "token": {
+                                    "type": "string",
+                                    "maxLength": 80
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "pinnedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "for",
+                          "what",
+                          "output",
+                          "from",
+                          "pinnedBy",
+                          "pinnedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "pins"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "pins": [
+                    {
+                      "id": "01a2b3c4-7a10-7003-8481-7e0034817e00",
+                      "for": "me",
+                      "what": {
+                        "kind": "step",
+                        "workflow": "refund",
+                        "step": "read-letter"
+                      },
+                      "output": "refund",
+                      "from": {
+                        "tryId": "01a2b3c4-7a10-7069-8848-360698483600",
+                        "at": "2026-12-28T09:30:00.000Z"
+                      },
+                      "pinnedBy": {
+                        "id": "01a2b3c4-7a10-7e6e-8489-32e6e4893200",
+                        "name": "Eddie Editor"
+                      },
+                      "pinnedAt": "2026-12-28T09:30:00.000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "studio.tryPins.add",
+        "summary": "Pin an answer of a try: a step or a read gives it again in the next tries.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "for": {
+                      "type": "string",
+                      "enum": [
+                        "me",
+                        "project"
+                      ]
+                    },
+                    "what": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "step"
+                            },
+                            "workflow": {
+                              "type": "string",
+                              "maxLength": 100
+                            },
+                            "step": {
+                              "type": "string",
+                              "maxLength": 2000
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "workflow",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "read"
+                            },
+                            "read": {
+                              "type": "string",
+                              "maxLength": 100
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "read"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "output": {},
+                    "from": {
+                      "type": "object",
+                      "properties": {
+                        "tryId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        }
+                      },
+                      "required": [
+                        "tryId",
+                        "at"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "pinnedBy": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "name": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "token": {
+                              "type": "string",
+                              "maxLength": 80
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "pinnedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "for",
+                    "what",
+                    "output",
+                    "from",
+                    "pinnedBy",
+                    "pinnedAt"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "id": "01a2b3c4-7a10-7000-8000-000000000000",
+                  "for": "me",
+                  "what": {
+                    "kind": "step",
+                    "workflow": "refund",
+                    "step": "read-letter"
+                  },
+                  "output": "refund",
+                  "from": {
+                    "tryId": "01a2b3c4-7a10-7069-8848-360698483600",
+                    "at": "2026-12-28T09:30:00.000Z"
+                  },
+                  "pinnedBy": {
+                    "id": "01a2b3c4-7a10-7e6e-8489-32e6e4893200",
+                    "name": "Eddie Editor"
+                  },
+                  "pinnedAt": "2026-12-28T09:30:00.000Z"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tryId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "step": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "read": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "for": {
+                    "type": "string",
+                    "enum": [
+                      "me",
+                      "project"
+                    ]
+                  }
+                },
+                "required": [
+                  "tryId",
+                  "step",
+                  "for"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "tryId": "01a2b3c4-7a10-7069-8848-360698483600",
+                "step": "read-letter",
+                "for": "me"
+              }
+            }
+          }
+        },
+        "x-idempotency": "refused"
+      }
+    },
+    "/api/v1/orgs/{orgId}/studio/projects/{projectId}/try-pins/{pinId}": {
+      "delete": {
+        "operationId": "studio.tryPins.delete",
+        "summary": "Take out a pinned answer.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600"
+          },
+          {
+            "name": "pinId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-8ba9-90065ba99000"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                },
+                "example": {}
               }
             }
           },
@@ -100454,6 +101098,9 @@
                                     "off",
                                     "not_here"
                                   ]
+                                },
+                                "pins": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -100463,7 +101110,8 @@
                                 "active",
                                 "models",
                                 "files",
-                                "code"
+                                "code",
+                                "pins"
                               ],
                               "additionalProperties": false
                             }
@@ -100602,6 +101250,9 @@
                                       "off",
                                       "not_here"
                                     ]
+                                  },
+                                  "pins": {
+                                    "type": "boolean"
                                   }
                                 },
                                 "required": [
@@ -100609,7 +101260,8 @@
                                   "isTest",
                                   "models",
                                   "files",
-                                  "code"
+                                  "code",
+                                  "pins"
                                 ],
                                 "additionalProperties": false
                               }
@@ -100688,7 +101340,8 @@
                             }
                           ],
                           "files": false,
-                          "code": "on"
+                          "code": "on",
+                          "pins": false
                         }
                       ]
                     }
@@ -100712,7 +101365,8 @@
                           }
                         ],
                         "files": false,
-                        "code": "on"
+                        "code": "on",
+                        "pins": false
                       }
                     ]
                   }
@@ -101062,6 +101716,9 @@
                               "off",
                               "not_here"
                             ]
+                          },
+                          "pins": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -101071,7 +101728,8 @@
                           "active",
                           "models",
                           "files",
-                          "code"
+                          "code",
+                          "pins"
                         ],
                         "additionalProperties": false
                       }
@@ -101172,7 +101830,8 @@
                         }
                       ],
                       "files": false,
-                      "code": "on"
+                      "code": "on",
+                      "pins": false
                     }
                   ]
                 }

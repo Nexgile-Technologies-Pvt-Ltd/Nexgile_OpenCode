@@ -196,7 +196,7 @@ import {
   STUDIO_GIT_LIMITS,
   STUDIO_MAP_LIMITS,
   STUDIO_TESTS_LIMITS,
-  STUDIO_TRY_FILE_LIMITS,
+  STUDIO_TRY_FILE_LIMITS, STUDIO_TRY_PIN_LIMITS,
   STUDIO_TRY_LIMITS,
   STUDIO_PROJECT_LIMITS,
   STUDIO_RELEASE_LIMITS,
@@ -579,6 +579,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.tests.*', 'EVL-4'],
   ['studio.tries.*', 'STU-10'],
   ['studio.tryFiles.*', 'FIL-1'],
+  ['studio.tryPins.*', 'FLW-10'],
   ['studio.releases.*', 'STU-8'],
   ['studio.signing.*', 'STU-8'],
   ['studio.projects.*', 'STU-2'],
@@ -1941,6 +1942,7 @@ function tryRows(): Limit[] {
   const o = STUDIO_TEST_RUNTIME_LIMITS
   const f = STUDIO_TRY_FILE_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-10' })
+  const p = STUDIO_TRY_PIN_LIMITS
   const ofFiles = (what: string, key: string, limit: string, over: string): Limit => ({ ...row(what, key, limit, over), owner: 'FIL-1' })
   return [
     row('Models that work on the same input side by side', 'request', num(l.models), '400 `validation_failed`'),
@@ -1950,6 +1952,9 @@ function tryRows(): Limit[] {
     ofFiles('How long a file to try a draft with is kept', 'file', duration(f.days * 86_400), 'it is deleted; a try that needs it is refused (409 `conflict`, `details.reason`: `file_gone`)'),
     ofFiles('Files in the input of a try or in an answer to it', 'request', num(f.perInput), '400 `validation_failed`'),
     ofFiles('The text of a file that a test takes', 'file', `${num(f.textChars)} characters`, '422 `limit_reached` (`details.limit`: `studio_try_file_chars`)'),
+    { ...row('Pinned answers for tries of one person, and of everybody in the project, and their size together', 'project', `${num(p.each)} and ${bytes(p.allBytes)}`, '422 `limit_reached` (`details.limit`: `studio_try_pins` or `studio_try_pins_bytes`)'), owner: 'FLW-10' },
+    { ...row('One pinned answer', 'pin', bytes(p.bytes), '422 `limit_reached` (`details.limit`: `studio_try_pin_bytes`)'), owner: 'FLW-10' },
+    { ...row('Days without a try that had it, after which a pinned answer goes', 'pin', num(p.days), 'it is deleted'), owner: 'FLW-10' },
     row('Steps that are kept, and their size together', 'try', `${num(l.steps)} and ${bytes(l.storedBytes)}`, 'the run goes on; later steps are not kept, or without their input and output, and the page says so'),
     row('Steps in one answer', 'answer', bytes(l.lookBytes), 'the page asks for the rest at once'),
     row('Tries in the test Runtime of ours that did not end', 'organisation', num(o.open), '422 `limit_reached` (`details.limit`: `studio_test_runtime_open`)'),

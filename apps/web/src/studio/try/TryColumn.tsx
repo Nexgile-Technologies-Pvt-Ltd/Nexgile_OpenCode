@@ -103,6 +103,7 @@ export function TryColumn({ client, params, store, model, nameOf, mayEdit, isOne
           <div className="min-w-0"><dt className="text-label-sm text-secondary">{t('studio.try.page.time')}</dt><dd data-try-time="">{took === null ? '–' : tookWords(t, took)}</dd></div>
           <div className="min-w-0"><dt className="text-label-sm text-secondary">{t('studio.try.page.cost')}</dt><dd data-try-cost="">{one.costUsd === null ? '–' : dollars(one.costUsd)}</dd></div>
         </dl>
+        {!isOneOfSeveral && one.pins > 0 && <p className="text-label-sm text-secondary" data-began-with-pins={one.pins}>{t('studio.try.pins.beganWith', { count: one.pins })}</p>}
         {!isOneOfSeveral && name && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-try-model-name="">{role === null ? t('studio.try.page.model', { model: name }) : t('studio.try.models.one', { role, model: name })}</p>}
         {/* Read out once when it changes, not with each step */}
         <p role="status" className="wrap-anywhere empty:sr-only" data-try-now="">
@@ -125,7 +126,7 @@ export function TryColumn({ client, params, store, model, nameOf, mayEdit, isOne
           {steps.map((step) => (
             <StepCard
               key={step.key} tryId={one.id} step={step} name={nameOf(step)} model={model} now={step.endedAt === null ? seen.seenAt : 0} said={needsSomebody(step) ? said : NOTHING_SAID} onSay={onSay}
-              againHref={againHref(step.key)} onMove={onMove}
+              againHref={againHref(step.key)} start={isRunning ? null : start} onMove={onMove}
             />
           ))}
         </ol>

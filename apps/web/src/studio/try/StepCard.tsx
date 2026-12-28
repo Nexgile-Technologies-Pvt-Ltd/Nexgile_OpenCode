@@ -1,11 +1,12 @@
 /** One step of a try (STU-10): what it got and gave, which rule decided, what was looked up and done, what it cost, and whom it asks. */
-import { memo, useId, useState } from 'react'
+import { memo, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { Brain, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, Hourglass, LoaderCircle, Pin, Redo2, type LucideIcon } from 'lucide-react'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { STEP_KINDS, type ObjectData, type StepKind } from '@nexgile/agent-spec/schema'
 import type { TryMemory, TryStep, TryTool } from '@nexgile/agent-spec/studio-link'
+import type { StudioTryStart } from '@nexgile/platform-client'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import { iconOf } from '@nexgile/agent-picture/page'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -25,6 +26,7 @@ import { InputForm } from './InputForm'
 import { Refused, Shown } from './parts'
 import { fieldsOfStep, isOfInterest, needsSomebody, tookMs, wordsOfRule, wordsOfTool, type StepName } from './steps'
 import type { SaidToTry } from './try-store'
+import { PinHere } from './Pins'
 import { useSaying, type Say } from './use-saying'
 import { lineOf, memoryWhy, modelWords, STEP_STATES, stepTitle, TOOL_STATES, tookWords } from './words'
 
@@ -41,6 +43,8 @@ export interface StepCardProps {
   onSay: Say | null
   /** Starts another try at this step. Null where nobody can. */
   againHref: string | null
+  /** What was tried. Null while the try runs: then nothing of it can be pinned. */
+  start: StudioTryStart | null
   onMove(): void
 }
 
@@ -54,7 +58,7 @@ function lineOfStep(t: TFunction, { step, name, model }: Pick<StepCardProps, 'st
   return step.output && step.state !== 'skipped' ? lineOf(t, 'value' in step.output ? { value: withNames(step.output.value, step.files) } : step.output, fieldsOfStep(model, name).output) : null
 }
 
-export const StepCard = memo(function StepCard({ tryId, step, name, model, now, said, onSay, againHref, onMove }: StepCardProps) {
+export const StepCard = memo(function StepCard({ tryId, step, name, model, now, said, onSay, againHref, start, onMove }: StepCardProps) {
   const { t } = useTranslation()
   const id = useId()
   /** Null: the person has not said, and the page opens what is of interest. */
@@ -87,13 +91,13 @@ export const StepCard = memo(function StepCard({ tryId, step, name, model, now, 
             </span>
           </button>
         </h3>
-        {isShown && <Details {...{ tryId, step, name, model, said, onSay, againHref, onMove, id }} />}
+        {isShown && <Details {...{ tryId, step, name, model, said, onSay, againHref, start, onMove, id }} />}
       </div>
     </li>
   )
 })
 
-function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id }: Omit<StepCardProps, 'now'> & { id: string }) {
+function Details({ tryId, step, name, model, said, onSay, againHref, start, onMove, id }: Omit<StepCardProps, 'now'> & { id: string }) {
   const { t } = useTranslation()
   const fields = fieldsOfStep(model, name)
   const isOne = step.kind === 'read' || step.kind === 'action'
@@ -107,6 +111,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id 
   return (
     <div id={id} className="flex min-w-0 flex-col gap-3 border-t border-border p-3" data-step-details="">
       {step.state === 'taken_over' && <p className="text-secondary">{t('studio.try.step.takenOverAbout')}</p>}
+      {step.state === 'pinned' && <p className="text-secondary" data-step-pinned="">{t('studio.try.step.pinnedAbout')}</p>}
       {step.problem && <p dir="auto" className="text-destructive wrap-anywhere" data-step-problem={step.problem.code}>{step.problem.message}</p>}
       {open.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={onSay} />)}
       {step.waits && <Wait unsent={`try.event.${tryId}.${step.key}`} step={step} waits={step.waits} said={said} onSay={onSay} />}
@@ -122,7 +127,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id 
       })}
       {tools.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col gap-1.5" aria-label={t('studio.try.step.tools')}>
-          {tools.map((tool) => <Tool key={tool.key} tool={tool} model={model} files={step.files} />)}
+          {tools.map((tool) => <Tool key={tool.key} tool={tool} model={model} files={step.files} pin={start && <PinHere tryId={tryId} start={start} step={step} tool={tool} model={model} />} />)}
         </ul>
       )}
       {memory.length > 0 && (
@@ -139,26 +144,28 @@ function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id 
       {over.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={null} />)}
       {step.leftOut > 0 && <p className="text-secondary" data-left-out={step.leftOut}>{t('studio.try.step.leftOut', { count: step.leftOut })}</p>}
       {nothing && <p className="text-secondary">{t('studio.try.step.nothing')}</p>}
+      {start && <PinHere tryId={tryId} start={start} step={step} model={model} />}
       {againHref && <p><ShellLink href={againHref} onClick={onMove} className={LINK} data-again-from={step.key}>{t('studio.try.step.againFrom')}</ShellLink></p>}
     </div>
   )
 }
 
-function Tool({ tool, model, files }: { tool: TryTool; model: PackageModel; files: TryStep['files'] }) {
+function Tool({ tool, model, files, pin }: { tool: TryTool; model: PackageModel; files: TryStep['files']; pin: ReactNode }) {
   const { t } = useTranslation()
   const words = wordsOfTool(model, tool)
   const Icon = iconOf(tool.kind)
   const isBad = tool.state === 'refused' || tool.state === 'failed' || tool.state === 'unknown'
   return (
-    <li className="min-w-0" data-try-tool={tool.id} data-tool-state={tool.state}>
+    <li className="min-w-0" data-try-tool={tool.id} data-tool-state={tool.state} data-tool-pinned={tool.pinned && ''}>
       <details open={isBad || undefined} className="rounded-md bg-sunken px-2 py-1.5">
         <summary className={SUMMARY}>
-          <Icon aria-hidden="true" className="me-1 inline size-3.5 text-secondary" /><span dir="auto" className="wrap-anywhere">{words.title}</span> <span className={`text-label-sm font-normal ${isBad ? 'text-destructive' : 'text-secondary'}`}>{t(TOOL_STATES[tool.state])}</span>
+          <span className="min-w-0"><Icon aria-hidden="true" className="me-1 inline size-3.5 text-secondary" /><span dir="auto" className="wrap-anywhere">{words.title}</span> <span className={`text-label-sm font-normal ${isBad ? 'text-destructive' : 'text-secondary'}`}>{t(tool.pinned ? 'studio.try.tool.pinned' : TOOL_STATES[tool.state])}</span></span>
         </summary>
         <div className="mt-2 flex min-w-0 flex-col gap-2">
           {tool.problem && <p dir="auto" className="text-destructive wrap-anywhere">{tool.problem.message}</p>}
           <Shown label={t('studio.try.step.input')} value={tool.input} fields={words.input} name="tool-input" files={files} />
           <Shown label={t('studio.try.step.output')} value={tool.output} fields={words.output} name="tool-output" files={files} />
+          {pin}
         </div>
       </details>
     </li>

@@ -138,7 +138,7 @@ describe('a try from its start to its end', () => {
     const [made] = (await start({ version: 1 })) as [StudioTry]
     expect(made).toEqual({
       id: made.id, group: made.id, version: 1, start: { kind: 'workflow', id: 'refund' }, model: null, runtime: { id: program.id, name: expect.any(String) }, area: 'try-out', from: null,
-      startedBy: { id: c.members.A.editor.userId, name: expect.any(String) }, startedAt: new Date(w.clock.now).toISOString(), takenAt: null, endedAt: null, state: 'waiting', costUsd: null,
+      startedBy: { id: c.members.A.editor.userId, name: expect.any(String) }, startedAt: new Date(w.clock.now).toISOString(), takenAt: null, endedAt: null, state: 'waiting', costUsd: null, pins: 0,
     })
     expect(await look(made.id)).toEqual({ try: made, together: [made.id], steps: [], at: 0, more: false, isCut: false, said: [], result: null, failure: null, newestVersion: 1 })
     expect((await program.news()).orders).toEqual([{ do: 'try', id: made.id, link: 1, area: 'try-out', start: { workflow: 'refund' }, input: CASE }])

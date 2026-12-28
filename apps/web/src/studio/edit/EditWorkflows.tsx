@@ -37,6 +37,8 @@ import { workflowOfNote } from '../notes/model'
 import { useNotes } from '../notes/use-notes'
 import { studioProjectPath } from '../paths'
 import { useNameInTitle } from '../project/title'
+import { usePinMarks } from '../try/Pins'
+import { usePins } from '../try/use-pins'
 import type { ProjectViewProps } from '../project/views'
 import { headFor, takeAction, takeStart } from '../ready/take'
 import type { Adding } from '../ready/TakeIn'
@@ -115,6 +117,8 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const notThere = useNotThere(query, workflows, shown, () => picture.steps)
   const notesOf = useNotes({ client, projectId: project.id, files, model, workflows, workflow: shownId, picture, noteId: wantedNote, editing, asFile, go })
   const closeNotes = notesOf?.closePage
+  const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
+  const marks = usePinMarks(usePins(client, params, true), model, shownId)
   const thing = thingOfName(wantedThing)
   const [panel, setPanel] = useState<Panel | null>(null)
   /** Where the person came from, the last one at the end. */
@@ -439,6 +443,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
         }}
         editing={editing} context={context} picture={picture} step={one} path={path} onClose={onClose} onMove={(by) => move(one, by, false)} onMoveTo={() => setMoving({ step: nameOfStep(picture, one), problem: null })}
         onCopy={() => copy(one)} onRemove={() => removeStep(one)} onOpenThing={(part, id) => openThing({ part, id })} onNewThing={onNew} onRenamed={openStep} tries={(one.known === 'data' && offersData) || (one.known === 'script' && offersScripts) ? tries : null}
+        more={marks?.about(one)}
       />
     ),
   }
@@ -447,7 +452,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
     <InCode hrefOf={hrefOfLine}>
       {shown
         ? (
-            <WorkflowCanvas ref={canvas} key={shown.id} files={files} model={model} path={path} findings={findings} step={wantedStep} onStep={openStep} editing={canvasEditing} notes={notesOf?.canvas}>
+            <WorkflowCanvas ref={canvas} key={shown.id} files={files} model={model} path={path} findings={findings} step={wantedStep} onStep={openStep} editing={canvasEditing} notes={notesOf?.canvas} {...(marks && { marks })}>
               {workflows.length > 1 && (
                 <div className="flex min-w-0 items-center gap-2">
                   <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>

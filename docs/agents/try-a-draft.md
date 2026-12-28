@@ -221,6 +221,21 @@ try had read is not read again, so an action is not told when the data has chang
 An answer can be **pinned**: a step, or a read of a system, gives it in the next try at once, and no model, system or person is asked for it. So you
 can change the end of a workflow and look at it again without paying for its beginning, and with the same words of the model each time.
 
+In Studio (behind the switch `studio.gaps.flw`):
+
+1. **Pin.** Open a step of a try that is over, or a read in it, and press "Pin it for my tries" or "Pin it for the project". Studio copies the answer from the
+   try: nobody types one in.
+2. **Look what is pinned.** The form of the next try lists each answer under "Pinned answers", with the time when it was given. All that fit are ticked. Take the tick off
+   to leave one out of this one try. An answer that this try cannot take stands below, with the reason. The picture of the workflow says "Pinned" at each step with
+   such an answer.
+3. **Take the pin out**, in the form, at the step of the try or at the step in the picture.
+
+Your own pins are seen by you alone, and they go when you leave the organisation. Those of the project are for everybody who may change its package. Where both have one for the same step, yours counts in your
+tries. You have up to 25 in a project, and the project has 25 of its own, of 512 KB together. A pin stays when the try that gave it is deleted, and goes 90 days after a try last had it.
+The answers are encrypted with the key of the organisation. A Runtime with a link of version 4 or older takes no pins: the form says so, and the try asks for everything.
+
+What holds for each of them:
+
 - **Only tries know pins.** They come with the order of a try and stand in no file of the package: the [check of a package](package-format.md) refuses one with
   `pins`, so no release can have one.
 - **A step** with a pin is not done. It stands in the try as "Pinned", with the answer, without a time and without a cost. What it would have done
@@ -274,6 +289,10 @@ The files of a draft stay in the object store of the Runtime. A draft stands in 
   `assess/attempt-2/clerk/1` after its agent had begun anew. All that is known of it comes from the record of the run.
 - **What the person says** comes with Studio's news (`said`), each with a number from 1 on. The Runtime tells what became of each number.
   After a restart it hears all of them again, and what was done is not done twice.
+- **Pinned answers.** `pins` of the order has them (`TryPins` in `packages/agent-spec/src/studio-link/pins.ts`, link version 5), and `problemOfPin` there says for the
+  page, the server and the Runtime alike what cannot be pinned. Studio keeps them in `studio_try_pins`, with
+  `GET`, `POST` and `DELETE …/try-pins` (`apps/platform-api/src/studio/tries/pins.ts`). Whoever starts a try names the pins that it takes (`pins` of
+  `POST …/tries`): one that is gone by then is refused (`pin_gone`), so no try quietly asks for what the person thought was pinned.
 - **The id of the order is the id of the run.** A Runtime that stops in the middle goes on with the same run at its next start, or another
   program of the same Runtime does.
 - **People.** Approvals and questions of a try go to the role `try:tester`, which no settings can give to anybody.

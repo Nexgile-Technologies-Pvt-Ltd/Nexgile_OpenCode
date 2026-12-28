@@ -80,6 +80,8 @@ export const StudioRuntimeArea = z.strictObject({
   files: z.boolean(),
   /** Whether a try there can run code, in a sealed box: `off` when no administrator of the area has turned it on. `not_here` also for an area with real work, and for an older Runtime. */
   code: z.enum(['on', 'off', 'not_here']),
+  /** Whether a try there can have pinned answers. False for an area with real work, and for an older Runtime. */
+  pins: z.boolean(),
 })
 export type StudioRuntimeArea = z.infer<typeof StudioRuntimeArea>
 
@@ -119,7 +121,7 @@ export type StudioRuntime = z.infer<typeof StudioRuntime>
 /** The test Runtime of ours, with made-up business systems: every organisation may try its drafts there (`STUDIO_TEST_RUNTIME_LIMITS`). What it does for others is in no answer. */
 export const StudioTestRuntime = z.strictObject({
   ...StudioRuntime.pick({ id: true, name: true, state: true, takes: true }).shape,
-  areas: z.array(StudioRuntimeArea.pick({ id: true, isTest: true, models: true, files: true, code: true })).max(200),
+  areas: z.array(StudioRuntimeArea.pick({ id: true, isTest: true, models: true, files: true, code: true, pins: true })).max(200),
 })
 export type StudioTestRuntime = z.infer<typeof StudioTestRuntime>
 

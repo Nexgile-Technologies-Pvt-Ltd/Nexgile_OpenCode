@@ -4467,6 +4467,24 @@ function studioTryFixture(request: { ofProject?: true; body?: unknown } = {}): I
   }
 }
 
+/** FLW-10: a fixture of a route about an answer that somebody of A pinned for the tries of a project. */
+function studioTryPinFixture(request: { ofProject?: true } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const id = Bun.randomUUIDv7()
+      const what = { what: { kind: 'step', workflow: 'secret-workflow', step: 'secret-step' }, output: 'a secret answer' }
+      const pin = await ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label: 'studio-try-pin', id }, JSON.stringify(what))))
+      const { userId } = ctx.members.A.editor
+      await ctx.world.t.admin`
+        insert into studio_try_pins (org_id, id, project_id, place_hash, pin_encrypted, bytes, answered_at, pinned_by, pinned_at, used_at)
+        values (${A(ctx)}, ${id}, ${p.projectId}, sha256(${id}::bytea), ${pin}, 1, now(), ${userId}, now(), now())`
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, ...(!request.ofProject && { pinId: id }) } })
+      return { input: make(A(ctx)), ids: [...p.ids, id, 'secret-workflow', 'secret-step', 'a secret answer'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** FIL-1: a fixture of a route about a file that somebody of A handed in to try a draft with. */
 function studioTryFileFixture(request: { ofProject?: true } = {}): IsolationFixture {
   return {
@@ -7317,6 +7335,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.tryFiles.add': studioProjectFixture({ query: { name: 'by-b.txt' } }),
   'studio.tryFiles.delete': studioTryFileFixture(),
   'studio.tryFiles.text': studioTryFileFixture(),
+  'studio.tryPins.list': studioTryPinFixture({ ofProject: true }),
+  'studio.tryPins.add': studioProjectFixture({ body: { tryId: crypto.randomUUID(), step: 'by-b', for: 'project' } }),
+  'studio.tryPins.delete': studioTryPinFixture(),
   'studio.runtimes.list': {
     setup: async (ctx) => {
       const { ids } = await studioRuntimeFixture().setup!(ctx)

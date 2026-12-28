@@ -1,9 +1,9 @@
 /**
- * The routes of the tries of a draft (STU-10, `STUDIO_TRIES_ROUTES`; docs/agents/try-a-draft.md) and of the files for them (FIL-1). Every member sees them, and who may edit
+ * The routes of the tries of a draft (STU-10, `STUDIO_TRIES_ROUTES`; docs/agents/try-a-draft.md), of the files for them (FIL-1) and of the answers that somebody pinned for them (FLW-10). Every member sees them, and who may edit
  * the package starts, answers and stops them, also those that somebody else started. An answer reaches a made-up person of the try in the
  * Runtime, and no approval of real work.
  */
-import type { STUDIO_TRIES_ROUTES, STUDIO_TRY_FILE_ROUTES } from '@nexgile/platform-client'
+import type { STUDIO_TRIES_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -13,6 +13,7 @@ import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { actorOf } from '../projects/routes.ts'
 import { openProject } from '../projects/service.ts'
 import { addKeptFile, deleteKeptFile, findKept, keptFiles, textOfKept } from './files.ts'
+import { addPin, deletePin, pinsOf } from './pins.ts'
 import { inputOfTry, lookAtTry, sayToTry, startTries, stopTry, tryList, type TryEnv } from './service.ts'
 
 /** The page looks once a second at each of up to four tries, in more than one window. */
@@ -24,11 +25,12 @@ const ANSWERS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 const FILES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 
 const FILES_FLAG = 'studio.gaps.fil'
+const PINS_FLAG = 'studio.gaps.flw'
 
 const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
 const EDIT = { action: 'studio.package.edit', orgFrom: 'params.orgId' } as const
 
-export function studioTriesHandlers(deps: AppDeps): Handlers<typeof STUDIO_TRIES_ROUTES & typeof STUDIO_TRY_FILE_ROUTES> {
+export function studioTriesHandlers(deps: AppDeps): Handlers<typeof STUDIO_TRIES_ROUTES & typeof STUDIO_TRY_FILE_ROUTES & typeof STUDIO_TRY_PIN_ROUTES> {
   const env: TryEnv = {
     audit: deps.auditSink, now: deps.now,
     encryptForOrg: (tx, ctx, plain) => deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => deps.keys.decryptForOrg(tx, ctx, value),
@@ -39,6 +41,9 @@ export function studioTriesHandlers(deps: AppDeps): Handlers<typeof STUDIO_TRIES
   const requireFiles = (orgId: string, userId: string, ...given: unknown[]): void => {
     if (given.some((files) => files !== undefined) && !deps.flags.isEnabled(FILES_FLAG, { orgId, userId })) throw new ApiError('feature_disabled', 'A try with files is not open yet.', { details: { flag: FILES_FLAG } })
   }
+  const requirePins = (orgId: string, userId: string, pins: readonly string[] | undefined): void => {
+    if (pins?.length && !deps.flags.isEnabled(PINS_FLAG, { orgId, userId })) throw new ApiError('feature_disabled', 'A try with pinned answers is not open yet.', { details: { flag: PINS_FLAG } })
+  }
   return {
     'studio.tries.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params, query }) => tryList(orgScope(ctx).tx, params.projectId, query.before ?? null) },
     'studio.tries.start': {
@@ -46,6 +51,7 @@ export function studioTriesHandlers(deps: AppDeps): Handlers<typeof STUDIO_TRIES
       handle: async (ctx, { params, body }) => {
         const actor = actorOf(ctx)
         requireFiles(params.orgId, actor.userId, body.files, body.from?.files)
+        requirePins(params.orgId, actor.userId, body.pins)
         return { tries: await startTries(env, orgScope(ctx).tx, actor, params.projectId, body) }
       },
     },
@@ -81,6 +87,25 @@ export function studioTriesHandlers(deps: AppDeps): Handlers<typeof STUDIO_TRIES
       async handle(ctx, { params }) {
         await openProject(orgScope(ctx).tx, params.projectId)
         await deleteKeptFile(objects(), orgScope(ctx).tx, params.projectId, params.fileId)
+        return {}
+      },
+    },
+    'studio.tryPins.list': { authz: VIEW, rateLimit: READS, audit: null, handle: async (ctx, { params }) => {
+      await openProject(orgScope(ctx).tx, params.projectId)
+      return { pins: await pinsOf(env, orgScope(ctx).tx, params.projectId, actorOf(ctx).userId) }
+    } },
+    'studio.tryPins.add': {
+      authz: EDIT, rateLimit: ANSWERS, audit: { none: 'an answer that a try gave, for the next tries on test systems: who pinned it stands with the pin' },
+      async handle(ctx, { params, body }) {
+        await openProject(orgScope(ctx).tx, params.projectId)
+        return addPin(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body)
+      },
+    },
+    'studio.tryPins.delete': {
+      authz: EDIT, rateLimit: ANSWERS, audit: { none: 'only tries know pins, and the next one asks again' },
+      async handle(ctx, { params }) {
+        await openProject(orgScope(ctx).tx, params.projectId)
+        await deletePin(orgScope(ctx).tx, actorOf(ctx), params.projectId, params.pinId)
         return {}
       },
     },

@@ -186,6 +186,29 @@ test('from the click to the end: the first step within five seconds, "go on now"
   expect([refundsOf(business, invoiceId), refundsOf(business, other)]).toEqual([['booked'], ['booked']])
 })
 
+test('an answer that somebody pinned in Studio: the real Runtime does not ask the system for it, does everything after it, and says so', async () => {
+  const invoiceId = await newInvoice(business)
+  const id = await start({ input: { invoiceId, amount: '20.00' } })
+  const p = page(id)
+  await p.until('it waits for two days', () => p.step('pause')?.state === 'waiting')
+  await say(id, { do: 'go_on', step: 'pause' })
+  await p.end()
+  const pins = `/api/v1/orgs/${c.orgA.id}/studio/projects/${projectId}/try-pins`
+  const made = await w.call(c.members.A.editor, 'POST', pins, { tryId: id, step: 'look', for: 'me' })
+  expect([made.status, made.status === 201 ? '' : made.text]).toEqual([201, ''])
+
+  // an invoice that the finance system does not have: whoever asked for it would be refused
+  const next = page(await start({ input: { invoiceId: 'R-NOT-THERE', amount: '20.00' }, pins: [made.body.id] }))
+  await next.until('it waits for two days', () => next.step('pause')?.state === 'waiting')
+  expect(next.step('look')).toMatchObject({ state: 'pinned', output: { value: { id: invoiceId, total: '1500.00' } }, costUsd: '0' })
+  expect((await next.look()).try.pins).toBe(1)
+  expect(business.calls.filter(({ path }) => path.includes('R-NOT-THERE'))).toEqual([])
+  await say((await next.look()).try.id, { do: 'go_on', step: 'pause' })
+  // the action is no answer that anybody can pin: it asks the system, which does not know this invoice
+  expect((await next.end()).result).toMatchObject({ state: 'failed', problem: { step: 'book' } })
+  expect((await w.call(c.members.A.editor, 'POST', pins, { tryId: id, step: 'book', for: 'me' })).body.error.details.reason).toBe('not_pinnable')
+})
+
 test.skipIf(REAL_ROLES.length < 2)('two real models read the same letter side by side: each books the refund in a system of its own after a yes, and the page has its cost', async () => {
   const res = await w.call(c.members.A.editor, 'POST', tries(), {
     runtimeId, area: 'real-models', version: 1, start: { kind: 'workflow', id: 'refund' }, models: REAL_ROLES.map(([role]) => role),

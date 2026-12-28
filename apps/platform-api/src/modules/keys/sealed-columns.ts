@@ -271,6 +271,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update studio_try_said set problem_encrypted = ${next} where org_id = ${tx.orgId} and try_id || ':' || number = ${r.id} and problem_encrypted = ${r.value}`,
   },
   {
+    name: 'studio_try_pins.pin_encrypted',
+    label: 'studio-try-pin',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_pin_read')<SealedRow>`
+      select id::text as id, pin_encrypted as value from studio_try_pins
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(pin_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_pin_write')`
+      update studio_try_pins set pin_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and pin_encrypted = ${r.value}`,
+  },
+  {
     name: 'studio_try_steps.step_encrypted',
     label: 'studio-try-step',
     read: (tx, before, after, limit) => tx.named('keys.sealed_step_read')<SealedRow>`

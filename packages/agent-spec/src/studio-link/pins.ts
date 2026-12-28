@@ -104,7 +104,7 @@ export function shapeOfAnswer(pkg: Pick<AgentPackage, 'agents' | 'reads' | 'rule
 export type PinProblem = { why: 'gone' | 'changes' | 'documents' | 'file' } | { why: 'shape'; problems: DataProblem[] }
 
 /** `workflow`: in which the try begins. Null: it begins with one agent or one step alone, where no pin of a step holds. */
-export function problemOfPin(pkg: AgentPackage, workflow: string | null, pin: TryPins['steps'][number] | TryPins['reads'][number]): PinProblem | null {
+export function problemOfPin(pkg: Pick<AgentPackage, 'workflows' | 'agents' | 'reads' | 'rules'>, workflow: string | null, pin: TryPins['steps'][number] | TryPins['reads'][number]): PinProblem | null {
   if ('read' in pin) {
     const read = Object.hasOwn(pkg.reads, pin.read) ? pkg.reads[pin.read]! : null
     if (!read) return { why: 'gone' }

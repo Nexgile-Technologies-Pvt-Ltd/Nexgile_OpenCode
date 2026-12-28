@@ -1840,6 +1840,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.tryFiles.delete` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/try-files/:fileId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | FIL-1 |
 | `studio.tryFiles.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/try-files) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | FIL-1 |
 | `studio.tryFiles.text` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/try-files/:fileId/text) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FIL-1 |
+| `studio.tryPins.add` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/try-pins) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-10 |
+| `studio.tryPins.delete` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/try-pins/:pinId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-10 |
+| `studio.tryPins.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/try-pins) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-10 |
 | `studio.units.addPerson` (POST /api/v1/orgs/:orgId/studio/units/:unitId/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
 | `studio.units.changePerson` (PATCH /api/v1/orgs/:orgId/studio/units/:unitId/people/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
 | `studio.units.close` (POST /api/v1/orgs/:orgId/studio/units/:unitId/close) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
@@ -3139,6 +3142,9 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | How long a file to try a draft with is kept | file | 30 days | — | it is deleted; a try that needs it is refused (409 `conflict`, `details.reason`: `file_gone`) | FIL-1 |
 | Files in the input of a try or in an answer to it | request | 50 | — | 400 `validation_failed` | FIL-1 |
 | The text of a file that a test takes | file | 100,000 characters | — | 422 `limit_reached` (`details.limit`: `studio_try_file_chars`) | FIL-1 |
+| Pinned answers for tries of one person, and of everybody in the project, and their size together | project | 25 and 512 KiB | — | 422 `limit_reached` (`details.limit`: `studio_try_pins` or `studio_try_pins_bytes`) | FLW-10 |
+| One pinned answer | pin | 100 KiB | — | 422 `limit_reached` (`details.limit`: `studio_try_pin_bytes`) | FLW-10 |
+| Days without a try that had it, after which a pinned answer goes | pin | 90 | — | it is deleted | FLW-10 |
 | Steps that are kept, and their size together | try | 2,000 and 64 MiB | — | the run goes on; later steps are not kept, or without their input and output, and the page says so | STU-10 |
 | Steps in one answer | answer | 4 MiB | — | the page asks for the rest at once | STU-10 |
 | Tries in the test Runtime of ours that did not end | organisation | 4 | — | 422 `limit_reached` (`details.limit`: `studio_test_runtime_open`) | STU-10 |
