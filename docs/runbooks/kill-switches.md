@@ -2694,23 +2694,28 @@ routes.
 
 The flag expires on 2027-06-20: the issue that opens Studio for everyone removes it and this section.
 
-### studio.gaps.cnx
+### studio.gaps.&lt;group&gt;
 
-Not a kill switch: the rollout of the new ways to connect systems in Studio (epic CNX, #1966, of plan #1959 "Studio without
-gaps"), off by default until the test walk of the epic. It counts only where `studio.enabled` is on too. It gates the routes
-`studio.map.serviceFile`, `studio.map.source` and `studio.map.compare`, and the web app shows "Take in a service" in the
-business map only while it is on.
+Not kill switches: the rollout of the new parts of Studio, one flag for each epic of plan #1959, by its letters (BAS-1,
+[ADR 0037](../adr/0037-studio-without-gaps.md), [what each one is](../agents/new-parts.md#the-switches-of-studio)). Off by default
+everywhere, until the test walk of the epic. Each counts only where `studio.enabled` is on too. The groups: `cht`, `chn`, `kbs`, `dat`, `cnx`, `fil`, `mdl`, `saf`, `qua`, `obs`, `org`, `opn`, `flw`, `sbx`, `lib`, `mem`, `hst`.
 
-- **To offer it**: to one organisation, `set studio.gaps.cnx --enabled true --allow-org <slug>`; to everyone,
-  `set studio.gaps.cnx --enabled true --percent 100`.
-- **When to take it away**: Studio asks hosts at addresses that people type, and that harms somebody, or the page takes in
-  what it should not. `kill studio.gaps.cnx` for everyone, or `set studio.gaps.cnx --deny-org <slug>` for one organisation.
-- **What people see**: "Take in a service" is gone from the business map within a minute, and an open page of it says "This
-  feature is turned off for now." Its routes answer 403 `feature_disabled`. **Keeps working**: every entry that was taken in,
-  its review and its approval, and the commands `draft-map` and `nexgile-adk map draft` with "A file for the map".
-- **Back on**: `set studio.gaps.cnx --enabled true` (with the earlier `--percent` or allow-list).
+- **To offer one**: to one organisation, `set studio.gaps.cht --enabled true --allow-org <slug>`; to everyone,
+  `set studio.gaps.cht --enabled true --percent 100`.
+- **When to take it away**: the new part harms data or people. `kill studio.gaps.cht` for everyone, or
+  `set studio.gaps.cht --remove-allow-org <slug>` for one organisation.
+- **What people see**: the buttons and pages of the group are gone within a minute, its routes answer 403
+  `feature_disabled`. **Keeps working**: the rest of Studio, and everything that was made with the part stays stored. A
+  package that uses it can still be opened, checked, released and run: what a Runtime does is switched in that Runtime
+  (`areas.<id>.features`).
+- **Back on**: `set studio.gaps.cht --enabled true` (with the earlier `--percent` or allow-list).
+- **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile`, `studio.map.source` and
+  `studio.map.compare`, and the web app shows "Take in a service" in the business map only while it is on. Take it away when
+  Studio asks hosts at addresses that people type and that harms somebody, or when the page takes in what it should not. An
+  open page of it then says "This feature is turned off for now." **Keeps working**: every entry that was taken in, its
+  review and its approval, and the commands `draft-map` and `nexgile-adk map draft` with "A file for the map".
 
-The flag expires on 2027-06-25: the issue that opens these pages for everyone removes it and this section.
+The flags expire on 2027-06-20: the issue that opens a group for everyone removes its flag, and the last one this section.
 
 ### cloud.uploads, cloud.email
 

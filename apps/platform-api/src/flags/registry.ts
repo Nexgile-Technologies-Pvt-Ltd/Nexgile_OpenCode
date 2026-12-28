@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, type FlagKey } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, type FlagKey, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -54,6 +54,30 @@ export const SPECS_ROUTE_IDS: readonly string[] = Object.keys(ROUTES).filter((id
 
 /** Every route id starting `studio.` (STU-1), so later Studio routes are covered without editing this file. */
 export const STUDIO_ROUTE_IDS: readonly string[] = Object.keys(ROUTES).filter((id) => id.startsWith('studio.'))
+
+/**
+ * The new parts of Studio, a switch for each group (BAS-1; docs/agents/new-parts.md). A route that a group adds stands in `routes` here:
+ * while the group is off, the platform refuses it. Work that begins in another place asks `flags.isEnabled('studio.gaps.<group>', …)`.
+ */
+const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly string[] }> = {
+  cht: { about: 'Talk with an agent: a chat beside the cases: writing to an agent on the canvas, and what a package says about a chat.', routes: [] },
+  chn: { about: 'Where people already are: agents that answer in Teams, Slack and Telegram, as far as Studio sets them up.', routes: [] },
+  kbs: { about: 'Knowledge bases: collections of documents that agents search, and the pages that show what a search finds.', routes: [] },
+  dat: { about: 'Ask databases: questions to the databases of a company in plain words, and what is set up for them.', routes: [] },
+  cnx: { about: 'Connect systems: the catalogue of systems, their pages, MCP and OpenAPI. A service is taken into the business map on a page, from a file, an address or a pasted command.', routes: ['studio.map.serviceFile', 'studio.map.source', 'studio.map.compare'] },
+  fil: { about: 'Files in and out: files that agents read and write.', routes: [] },
+  mdl: { about: 'More models: more makers of models, and what an agent does when one fails.', routes: [] },
+  saf: { about: 'Safe content: rules for texts that hold for everybody.', routes: [] },
+  qua: { about: 'Quality: judges, marks and samples, before and after a release.', routes: [] },
+  obs: { about: 'Operations: what agents do and cost, and who hears when something is wrong.', routes: [] },
+  org: { about: 'Large organisations: units, rights for each project and budgets.', routes: [] },
+  opn: { about: 'Open for others: interfaces for programs, pipelines and agents of other makers.', routes: [] },
+  flw: { about: 'Flows: new steps, new starts and new ways to repair a flow.', routes: [] },
+  sbx: { about: 'Sealed box: code and a computer in a closed place.', routes: [] },
+  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects.', routes: [] },
+  mem: { about: 'Memory: what agents remember, and the pages that show it.', routes: [] },
+  hst: { about: 'Hosted Runtime: a first try on a Runtime that nobody has to install.', routes: [] },
+}
 
 const C = RPC_CHANNELS
 
@@ -2559,17 +2583,16 @@ export const FLAGS = [
     expires: '2027-06-20',
     gates: { routes: STUDIO_ROUTE_IDS },
   },
-  {
-    key: 'studio.gaps.cnx',
-    description:
-      'New ways to connect systems in Studio (epic CNX #1966, plan #1959): a service is taken into the business map on a page, from a file, an address or a pasted command. Off by default until the test walk of the epic; it is turned on for one organisation at a time.',
+  ...STUDIO_GAPS_GROUPS.map((group): FlagDefinition => ({
+    key: `studio.gaps.${group}`,
+    description: `A new part of Studio (BAS-1). ${STUDIO_GAPS[group].about} Off by default until the owner opens it; it is turned on for one organisation at a time, beside studio.enabled.`,
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     created: '2026-12-28',
-    expires: '2027-06-25',
-    gates: { routes: ['studio.map.serviceFile', 'studio.map.source', 'studio.map.compare'] },
-  },
+    expires: '2027-06-20',
+    gates: { routes: STUDIO_GAPS[group].routes },
+  })),
 ] as const satisfies readonly FlagDefinition[]
 
 export type { FlagKey }

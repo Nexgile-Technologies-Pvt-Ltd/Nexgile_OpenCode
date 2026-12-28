@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS } from '@nexgile/platform-client'
 import { getAllChannelValues } from '@nexgile/shared/protocol'
 import { channelGates, definitionProblems, expiredFlags, FLAGS, MAX_FLAG_DAYS, REGISTERED_KEYS, routeGates, SPECS_ROUTE_IDS, STUDIO_ROUTE_IDS, type FlagDefinition } from '../registry.ts'
 
@@ -37,7 +37,8 @@ describe('the registry', () => {
       ['specs.knowledge_recordings', false, '2027-06-20'],
       ['specs.new_screens', false, '2027-06-25'],
       ['studio.enabled', false, '2027-06-20'],
-      ['studio.gaps.cnx', false, '2027-06-25'],
+      // BAS-1: one for each group of "Studio without gaps"
+      ...STUDIO_GAPS_GROUPS.map((group) => [`studio.gaps.${group}`, false, '2027-06-20']),
     ])
     for (const f of ALL.filter((x) => x.killSwitch)) expect([f.key, f.defaultOn]).toEqual([f.key, true])
   })

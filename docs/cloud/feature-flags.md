@@ -64,7 +64,8 @@ The two flag routes never return rules, organisation lists or another organisati
    `expires` within 180 days, and the issue that removes it.
 2. Gate it:
    - routes: add their ids to `gates.routes` (Specs routes are already gated by `specs.enabled`, which takes every
-     route id starting `specs.`, and Studio's by `studio.enabled` with `studio.`);
+     route id starting `specs.`, and Studio's by `studio.enabled` with `studio.`; a route of a new part of Studio also
+     stands in its group of `STUDIO_GAPS`, [new-parts.md](../agents/new-parts.md#the-switches-of-studio));
    - RPC channels: add the `RPC_CHANNELS` constants to `gates.rpcChannels`;
    - anything else: call `deps.flags.isEnabled('<key>', { orgId, userId })` where the work starts, and name the place in
      `enforcedIn`;

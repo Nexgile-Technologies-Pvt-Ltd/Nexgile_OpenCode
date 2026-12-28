@@ -230,11 +230,31 @@ export const FLAG_KEYS = [
   'cloud.desktop_workspaces',
   // STU-1: the Studio area and every route of it, off until the owner opens it
   'studio.enabled',
-  // Plan #1959, "Studio without gaps": one switch for each group of new parts, `studio.gaps.<group>`, off until its owner has walked through it
+  // BAS-1: one for each epic of "Studio without gaps" (#1959, docs/agents/new-parts.md), off until the owner opens it
+  'studio.gaps.cht',
+  'studio.gaps.chn',
+  'studio.gaps.kbs',
+  'studio.gaps.dat',
   'studio.gaps.cnx',
+  'studio.gaps.fil',
+  'studio.gaps.mdl',
+  'studio.gaps.saf',
+  'studio.gaps.qua',
+  'studio.gaps.obs',
+  'studio.gaps.org',
+  'studio.gaps.opn',
+  'studio.gaps.flw',
+  'studio.gaps.sbx',
+  'studio.gaps.lib',
+  'studio.gaps.mem',
+  'studio.gaps.hst',
 ] as const
 
 export type FlagKey = (typeof FLAG_KEYS)[number]
+
+/** The groups of new parts of Studio that have a switch of their own, by the letters of their epic: `cnx` for `studio.gaps.cnx`. */
+export type StudioGapsGroup = FlagKey extends infer Key ? (Key extends `studio.gaps.${infer Group}` ? Group : never) : never
+export const STUDIO_GAPS_GROUPS: readonly StudioGapsGroup[] = FLAG_KEYS.flatMap((key) => (key.startsWith('studio.gaps.') ? [key.slice('studio.gaps.'.length) as StudioGapsGroup] : []))
 
 /** A flag key: `cloud.`, `specs.` (D6) or `studio.` (ADR 0033), then lower-case segments joined by dots. */
 export const FLAG_KEY_PATTERN = /^(cloud|specs|studio)(\.[a-z][a-z0-9_]*)+$/

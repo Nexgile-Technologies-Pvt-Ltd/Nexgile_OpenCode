@@ -3,7 +3,7 @@
  * a failing store (the last values stay; before any read the defaults apply), `isEnabled` at p99 of 1 ms or less.
  */
 import { describe, expect, test } from 'bun:test'
-import { FLAG_KEYS } from '@nexgile/platform-client'
+import { FLAG_KEYS, STUDIO_GAPS_GROUPS, type FlagKey } from '@nexgile/platform-client'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { createHttpMetrics } from '../../observability/metrics.ts'
 import { evaluate, FLAG_REFRESH_MS, FlagRulesSchema, FlagService, percentBucket, staticFlagSource, type FlagRules, type FlagRulesSource } from '../flags.ts'
@@ -275,8 +275,10 @@ describe('FlagService', () => {
     expect(Object.values(forAcme).every((v) => typeof v === 'boolean')).toBe(true)
     expect(forAcme['cloud.terminal']).toBe(false)
     expect(flags.flagsFor({ orgId: GLOBEX })['cloud.terminal']).toBe(true)
-    expect(flags.disabledKeys(ACME)).toEqual(['cloud.beta_allowlist', 'cloud.git_relay', 'cloud.terminal', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.mcp', 'specs.new_screens', 'studio.enabled', 'studio.gaps.cnx'])
-    expect(flags.disabledKeys(GLOBEX)).toEqual(['cloud.beta_allowlist', 'cloud.git_relay', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.mcp', 'specs.new_screens', 'studio.enabled', 'studio.gaps.cnx'])
+    // each group of "Studio without gaps" is off too
+    const andGaps = (keys: FlagKey[]) => [...keys, ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}` as const)].sort()
+    expect(flags.disabledKeys(ACME)).toEqual(andGaps(['cloud.beta_allowlist', 'cloud.git_relay', 'cloud.terminal', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.mcp', 'specs.new_screens', 'studio.enabled']))
+    expect(flags.disabledKeys(GLOBEX)).toEqual(andGaps(['cloud.beta_allowlist', 'cloud.git_relay', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.mcp', 'specs.new_screens', 'studio.enabled']))
     expect(flags.firstDisabled(['cloud.signup', 'specs.mcp', 'cloud.terminal'], { orgId: ACME })).toBe('specs.mcp')
     expect(flags.firstDisabled(['cloud.signup'], { orgId: ACME })).toBeNull()
   })
