@@ -1,6 +1,6 @@
 /** Who is who, what is said where, and nothing twice (CHN-1), against a chat program in memory and a real database. */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { listChannels, listWhoIsWho, putPerson } from '../../store/index.ts'
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { listChannels, listWhoIsWho, putPerson, StoreError } from '../../store/index.ts'
 import type { ChannelEvent } from '../channel.ts'
 import { MOST_CODE_TRIES, OFFER_MS } from '../links.ts'
 import { saying } from '../testing/index.ts'
@@ -281,6 +281,41 @@ describe('when something fails', () => {
     await w.desk.round()
     expect(w.chat.in(MIA).slice(2)).toEqual(['About "One"'])
     expect(await w.sql`select 1 from channel_messages where state <> 'sent'`).toHaveLength(0)
+  })
+
+  test('the database is gone right after the message arrived: the program keeps its number until it is back, also where the chat program cannot say what it has', async () => {
+    await w.link('ada')
+    const { store } = w.t
+    const real = store.inArea.bind(store) as (...args: unknown[]) => Promise<never>
+    let [away, count] = [40, 0]
+    const spies = [
+      spyOn(w.chat, 'find').mockResolvedValue(null),
+      spyOn(store, 'inArea').mockImplementation(((...args: unknown[]) => (args[2] === 'channels.sent' && (count += 1) <= away ? Promise.reject(new StoreError('unreachable', 'It is away.')) : real(...args))) as typeof store.inArea),
+    ]
+    const states = async () => [...(await w.sql`select state, outside_id is not null as there from channel_messages where place = ${MIA} order by number`)].slice(2)
+    try {
+      await w.write({ text: 'One' })
+      expect(count).toBe(41)
+      expect(await states()).toEqual([{ state: 'sent', there: true }])
+      w.clock.forward(5 * MINUTE)
+      await w.desk.round()
+      expect(w.chat.in(MIA).slice(2)).toEqual(['About "One"'])
+
+      // a program that ends in that time does not wait for it, and then nobody knows whether the message is there
+      ;[away, count] = [Infinity, 0]
+      const [ends, desk] = [new AbortController(), w.newDesk()]
+      await desk.take('finance', 'chat', w.chat.event({ key: 'last', text: 'Two' }))
+      const runs = desk.run(ends.signal)
+      while (count < 3) await Bun.sleep(5)
+      ends.abort()
+      await runs
+      expect((await states())[1]).toEqual({ state: 'sending', there: false })
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+    }
+    w.clock.forward(5 * MINUTE)
+    await w.desk.round()
+    expect(w.chat.in(MIA).slice(2)).toEqual(['About "One"', 'About "Two"'])
   })
 
   test('a login that is refused: the page says so, the operators hear it once, and what waits goes out with the new one', async () => {

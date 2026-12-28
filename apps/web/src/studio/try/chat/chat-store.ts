@@ -142,7 +142,7 @@ export class ChatStore {
     const { seen, error } = store.getSnapshot()
     if (seen && seen.isWhole && !isOpenTry(seen.try)) {
       this.over.set(id, { try: seen.try, seen })
-      this.leave(id)
+      if (store.isAtRest) this.leave(id)
     } else if (error !== null && isForGood(error)) this.leave(id)
     this.publish(error)
   }

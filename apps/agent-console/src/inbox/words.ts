@@ -1,11 +1,11 @@
 /** What the pages of the inbox say about an approval, in the words of the person. */
+import { calculate, type Money, moneyIn } from '@nexgile/agent-spec/values'
 import type { Answer } from '../api/client.ts'
 import { kindName } from '../files/words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { nameIn } from '../runs/types.ts'
 import { sizeOf } from '../ui/FormField.tsx'
 import { visible } from '../ui/outside.ts'
-import { calculate, moneyIn, type Money } from './money.ts'
 
 export type Approval = Answer<'approvals.get'>
 export type Question = Answer<'questions.get'>
@@ -30,11 +30,15 @@ export const deedOf = ({ t, language }: Texts, { title, amount }: { title: strin
 
 export const toolName = ({ tools }: PackageNames, kind: string, id: string): string => visible(nameIn(tools, `${kind}:${id}`) ?? id)
 
-/** `given by Mia`, `made by a program of the agent "analyst"`. `agentOf`: how an agent is called, where its title is known. */
-export const fromWhom = ({ t }: Pick<Texts, 't'>, { givenBy, madeBy }: Pick<Approval['files'][number], 'givenBy' | 'madeBy'>, agentOf: (id: string) => string = (id) => t('runs.quoted', { text: visible(id) })): string =>
-  madeBy === null ? t('inbox.files.by', { who: visible(givenBy ?? '') || t('inbox.somebody') }) : t('inbox.files.madeBy', { agent: agentOf(madeBy.agent) })
+/** `given by Mia`, `made by a program of the agent "analyst"`, `written by the workflow from the template "claim.docx"`. `agentOf`: how an agent is called, where its title is known. */
+export const fromWhom = ({ t }: Pick<Texts, 't'>, { givenBy, madeBy }: Pick<Approval['files'][number], 'givenBy' | 'madeBy'>, agentOf: (id: string) => string = (id) => t('runs.quoted', { text: visible(id) })): string => {
+  if (madeBy === null) return t('inbox.files.by', { who: visible(givenBy ?? '') || t('inbox.somebody') })
+  const { agent, template } = madeBy
+  if (agent !== null) return t('inbox.files.madeBy', { agent: agentOf(agent) })
+  return template === null ? t('inbox.files.written') : t('inbox.files.writtenFrom', { template: t('runs.quoted', { text: visible(template) }) })
+}
 
-/** What files stand above them: those with which the run began, or also some that an agent has made. */
+/** What files stand above them: those with which the run began, or also some that an agent or the workflow has made. */
 export const titleOfFiles = ({ t }: Pick<Texts, 't'>, files: Approval['files']): string => t(files.some(({ madeBy }) => madeBy !== null) ? 'inbox.files.ofCase' : 'inbox.files')
 
 /** `PDF · 1.8 MB · given by Mia · nobody looked for viruses in it`: what a person knows of a file before opening it. */

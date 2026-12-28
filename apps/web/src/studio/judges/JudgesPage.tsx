@@ -27,6 +27,7 @@ import { JudgePanel, NewJudge, OwnJudge } from './JudgePanel'
 import { JudgingWords } from './JudgingCost'
 import { Card, Refused } from './parts'
 import { judgesProblem } from './words'
+import { Trend } from '../trend/Trend'
 
 interface JudgesPageProps {
   client: StudioClient
@@ -129,6 +130,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
               onTab={(isProject) => navigateShell(hrefOf({ page: 'judges', isProject }), { replace: true })} onSwitch={(name, on) => void use({ name, on })}
             />
             <Judging judging={ofProject.value!.judging} />
+            <Trend {...{ client, params, place, hrefOf, onMove, version }} />
           </div>
           <div className={`min-w-0 flex-col gap-4 ${open === null ? 'hidden lg:flex' : 'flex'}`}>
             {open !== null && <p className="lg:hidden"><ShellLink href={hrefOf({ page: 'judges', isProject: place.isProject })} onClick={onMove} className={`${LINK} inline-flex items-center gap-1.5 rounded-lg py-1`} data-all-judges=""><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('studio.judges.all')}</ShellLink></p>}

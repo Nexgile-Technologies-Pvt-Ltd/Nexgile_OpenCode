@@ -12,7 +12,7 @@ import { type StudioLinkAnswer, TRY_TOLD, type TryChat, TryProgress, TryResult, 
 import type { Program } from '../program.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
-import { helpdeskFiles, HelpdeskWorld, type Says } from './helpdesk.ts'
+import { helpdeskFiles, helpdeskIn, HelpdeskWorld, type Says, Talker } from './helpdesk.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
@@ -242,7 +242,15 @@ describe('a stop', () => {
     await until('it has begun', () => words(id).startsWith('One two'))
     studio.stopOrder(id)
     await until('the run is over', async () => (await runOf(id))!.endedAt !== null)
-    expect(await runOf(id)).toMatchObject({ state: 'canceled' })
+    const { state, costUsd } = (await runOf(id))!
+    expect(state).toBe('canceled')
+    // what the model wrote until then is paid for: Studio hears of it after the stop
+    expect(Number(costUsd)).toBeGreaterThan(0)
+    await until('the last word is there', () => step(id)?.state === 'canceled')
+    expect(studio.progress.get(id)!.at(-1)).toMatchObject({ costUsd, said: [] })
+    expect(step(id)).toMatchObject({ costUsd, talk: { text: expect.stringMatching(/^One two/) } })
+    expect(words(id)).not.toContain('four')
+    expect(studio.answers.has(id)).toBe(false)
     world.script = ({ said }) => said.at(-1)!
     const next = say('How far were you?', { after: id })
     await resultOf(next)
@@ -257,6 +265,17 @@ describe('a stop', () => {
     studio.stopOrder(id)
     const next = say('Enough.', { after: id })
     expect(await resultOf(next)).toMatchObject({ state: 'done' })
+  })
+
+  test('a message that comes while the one before is answered waits, and then knows the whole answer', async () => {
+    world.script = ({ asked }) => (asked.at(-1)!.includes('Are you sure?') ? 'I am.' : { pieces: ['We are open ', () => Bun.sleep(1_500), 'until six.'], everyMs: 30 })
+    const first = say('When are you open?')
+    await until('it has begun', () => words(first) !== '')
+    const second = say('Are you sure?', { after: first })
+    await resultOf(first)
+    await resultOf(second)
+    expect(words(first)).toBe('We are open until six.')
+    expect(told(second)!.messages.map(({ text }) => text).join('\n')).toContain('We are open until six.')
   })
 })
 
@@ -313,6 +332,14 @@ describe('what is left of it', () => {
     const conversation = (await store.inArea('finance', (tx) => listConversations(tx, { personId: 'try:as:employee' })))[0]!.id
     for (const path of [`/conversations?whose=all`, '/conversations']) expect((await call(program, olga, 'GET', `/api/v1/areas/finance${path}`)).body.conversations).toEqual([])
     expect((await call(program, olga, 'GET', `/api/v1/areas/finance/conversations/${conversation}/messages`)).status).toBe(404)
+  })
+
+  test('no try goes on with a conversation of an employee, and none says that there is one', async () => {
+    await helpdeskIn(program)
+    const real = new Talker(() => program, olga)
+    const begun = await real.begin('Is this between us?')
+    await real.answer(begun)
+    expect(await refusal(say('What was said here?', { after: begun.run }))).toBe('The messages before this one are not kept here any more. Start a new chat.')
   })
 
   test('a program that is started again goes on with the answer', async () => {

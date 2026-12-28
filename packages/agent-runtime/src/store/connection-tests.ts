@@ -3,7 +3,7 @@
  * row for all copies of the program: whoever waits reads it with a lock, so nobody begins to wait for something that was repaired in this moment.
  */
 import type { ConnectionTest } from '../contracts/index.ts'
-import { type AreaTx, one, sqlOf } from './internal.ts'
+import { all, type AreaTx, one, sqlOf } from './internal.ts'
 import { saveableJson } from './saveable.ts'
 
 export interface KeptTest {
@@ -139,6 +139,19 @@ export async function countConnectionWaits(tx: AreaTx): Promise<Map<string, numb
     select w.connection, count(distinct w.run_id)::int as runs from connection_waits w join runs r on r.area_id = w.area_id and r.id = w.run_id and r.ended_at is null
     where w.area_id = ${tx.area} and w.told_at is null group by w.connection`
   return new Map(rows.map(({ connection, runs }) => [connection, runs]))
+}
+
+export interface WaitingRun {
+  id: string
+  package: string
+  workflow: string
+  since: Date
+}
+/** The runs that wait for one connection, first those that have waited longest. */
+export async function listConnectionWaits(tx: AreaTx, connection: string, limit: number): Promise<WaitingRun[]> {
+  return all(await sqlOf(tx)<WaitingRun>`
+    select r.id, r.package, r.workflow, min(w.since) as since from connection_waits w join runs r on r.area_id = w.area_id and r.id = w.run_id and r.ended_at is null
+    where w.area_id = ${tx.area} and w.connection = ${connection} and w.told_at is null group by r.id, r.package, r.workflow order by since, r.id limit ${limit}`)
 }
 
 /** With the data of the case. */

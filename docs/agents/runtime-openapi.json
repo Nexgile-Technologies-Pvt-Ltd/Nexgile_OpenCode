@@ -3739,6 +3739,98 @@
                               "additionalProperties": false
                             }
                           },
+                          "eventSecret": {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "stored",
+                                  "file",
+                                  "environment",
+                                  "vault",
+                                  "aws",
+                                  "azure"
+                                ]
+                              },
+                              "kept": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "changedBy": {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "changedAt": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      "hasOldKey": {
+                                        "type": "boolean"
+                                      },
+                                      "endsAt": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "oldUntil": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "changedBy",
+                                      "changedAt",
+                                      "hasOldKey",
+                                      "endsAt",
+                                      "oldUntil"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "kept"
+                            ],
+                            "additionalProperties": false
+                          },
                           "ready": {
                             "type": "object",
                             "properties": {
@@ -3754,7 +3846,8 @@
                                   "key",
                                   "program",
                                   "area",
-                                  "person"
+                                  "person",
+                                  "service_account"
                                 ]
                               },
                               "account": {
@@ -3999,6 +4092,19 @@
                                 ],
                                 "additionalProperties": false
                               },
+                              "actsFor": {
+                                "anyOf": [
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "people": {
                                 "type": [
                                   "number",
@@ -4038,6 +4144,7 @@
                               "look",
                               "lacks",
                               "allows",
+                              "actsFor",
                               "people",
                               "usedAt",
                               "fields",
@@ -4131,6 +4238,28 @@
                           },
                           "waiting": {
                             "type": "number"
+                          },
+                          "from": {
+                            "type": "string",
+                            "enum": [
+                              "file",
+                              "page"
+                            ]
+                          },
+                          "test": {
+                            "type": "boolean"
+                          },
+                          "system": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "usedBy": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
                           }
                         },
                         "required": [
@@ -5008,6 +5137,81 @@
                     "mayGoOn": {
                       "type": "boolean"
                     },
+                    "eventSecret": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "kept",
+                                "missing",
+                                "elsewhere"
+                              ]
+                            },
+                            "endsAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "oldUntil": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "endsAt",
+                            "oldUntil"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "isInFile": {
+                      "type": "boolean"
+                    },
+                    "takeOver": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "problem": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "problem"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "lastTest": {
                       "anyOf": [
                         {
@@ -5200,6 +5404,9 @@
                     "endsAt",
                     "oldUntil",
                     "mayGoOn",
+                    "eventSecret",
+                    "isInFile",
+                    "takeOver",
                     "lastTest",
                     "waiting",
                     "timeZone"
@@ -5554,6 +5761,225 @@
         "x-feature": "connections"
       }
     },
+    "/api/v1/areas/{area}/connections/{connection}/take-over": {
+      "post": {
+        "operationId": "connections.take_over",
+        "summary": "Takes a connection of the settings file over into the Console, as it is, with a copy of its secret that nobody sees. From then on pages change it, and what the file says of it does not count. The way back is `settings.back` of `connections.<name>` with 0.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"connections\" or \"a2a\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "replaces": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "replaces",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "changed",
+                        "waits"
+                      ]
+                    },
+                    "number": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "proposal": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "secret": {
+                      "type": "string",
+                      "enum": [
+                        "kept",
+                        "missing",
+                        "none"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "number",
+                    "proposal",
+                    "secret"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": [
+          "connections",
+          "a2a"
+        ]
+      }
+    },
     "/api/v1/areas/{area}/connections/{connection}/test": {
       "post": {
         "operationId": "connections.test",
@@ -5693,7 +6119,8 @@
                             "key",
                             "program",
                             "area",
-                            "person"
+                            "person",
+                            "service_account"
                           ]
                         },
                         "account": {
@@ -5938,6 +6365,19 @@
                           ],
                           "additionalProperties": false
                         },
+                        "actsFor": {
+                          "anyOf": [
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "people": {
                           "type": [
                             "number",
@@ -5977,6 +6417,7 @@
                         "look",
                         "lacks",
                         "allows",
+                        "actsFor",
                         "people",
                         "usedAt",
                         "fields",
@@ -6377,7 +6818,7 @@
     "/api/v1/areas/{area}/connections/{connection}/uses": {
       "get": {
         "operationId": "connections.uses",
-        "summary": "What works with a connection: the agents and workflows of every package in use, the reads and actions with which they do it, whether a person is asked before, and what begins when something happens there.",
+        "summary": "What works with a connection: the agents and workflows of every package in use, the reads and actions with which they do it, whether a person is asked before, what begins when something happens there, and the runs that wait until it works again.",
         "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has \"connections\" or \"a2a\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -6566,10 +7007,46 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "runs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                          },
+                          "workflow": {
+                            "type": "string"
+                          },
+                          "workflowTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "since": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "workflow",
+                          "workflowTitle",
+                          "since"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
-                    "packages"
+                    "packages",
+                    "runs"
                   ],
                   "additionalProperties": false
                 }
@@ -6660,7 +7137,7 @@
     "/api/v1/areas/{area}/connections/{connection}/changes": {
       "get": {
         "operationId": "connections.changes",
-        "summary": "Who connected or took back the account of a connection, and who gave it another secret or took it away, the newest first. It is what the record of the area says.",
+        "summary": "Who added, changed or removed a connection, connected or took back its account, and gave it another secret or took it away, the newest first. It is what the record of the area says.",
         "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has \"connections\" or \"a2a\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -6717,7 +7194,12 @@
                               "secret_stored",
                               "secret_removed",
                               "secret_end_set",
-                              "old_secret_ended"
+                              "old_secret_ended",
+                              "added",
+                              "changed",
+                              "removed",
+                              "taken_over",
+                              "given_back"
                             ]
                           },
                           "by": {
@@ -7338,6 +7820,15 @@
               "minLength": 1,
               "maxLength": 200,
               "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "part",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
             }
           }
         ],
@@ -10741,6 +11232,81 @@
                     "mayGoOn": {
                       "type": "boolean"
                     },
+                    "eventSecret": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "kept",
+                                "missing",
+                                "elsewhere"
+                              ]
+                            },
+                            "endsAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "oldUntil": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "endsAt",
+                            "oldUntil"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "isInFile": {
+                      "type": "boolean"
+                    },
+                    "takeOver": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "problem": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "problem"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "lastTest": {
                       "anyOf": [
                         {
@@ -10933,6 +11499,9 @@
                     "endsAt",
                     "oldUntil",
                     "mayGoOn",
+                    "eventSecret",
+                    "isInFile",
+                    "takeOver",
                     "lastTest",
                     "waiting",
                     "timeZone"
@@ -11899,6 +12468,1970 @@
                 }
               }
             }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/areas/{area}/asked": {
+      "get": {
+        "operationId": "asked.list",
+        "summary": "The workflows and the agents of the active releases that agents of other platforms can ask over A2A: whether each is switched on, who may ask it, how often that happened, and what was refused.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has \"a2a\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "on": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "changed": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "by": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "by"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "days": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "offers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "workflow",
+                              "agent"
+                            ]
+                          },
+                          "package": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "packageTitle": {
+                            "type": "string"
+                          },
+                          "release": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "card": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "on": {
+                            "type": "boolean"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "changed": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "by": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "at",
+                                  "by"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "forPrograms": {
+                            "type": "boolean"
+                          },
+                          "forPeople": {
+                            "type": "boolean"
+                          },
+                          "callers": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "clientId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "hasEnded": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "name",
+                                "clientId",
+                                "hasEnded"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "asked": {
+                            "type": "object",
+                            "properties": {
+                              "tasks": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "failed": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "lastAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "by": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200,
+                                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "tasks": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "lastAt": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "name",
+                                    "tasks",
+                                    "lastAt"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "tasks",
+                              "failed",
+                              "lastAt",
+                              "by"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "refused": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200,
+                                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "lastAt": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "name",
+                                "code",
+                                "message",
+                                "count",
+                                "lastAt"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "package",
+                          "name",
+                          "title",
+                          "packageTitle",
+                          "release",
+                          "card",
+                          "on",
+                          "version",
+                          "changed",
+                          "forPrograms",
+                          "forPeople",
+                          "callers",
+                          "asked",
+                          "refused"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "on",
+                    "version",
+                    "changed",
+                    "days",
+                    "offers"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ],
+        "x-feature": "a2a"
+      }
+    },
+    "/api/v1/areas/{area}/asked/callers": {
+      "get": {
+        "operationId": "asked.callers",
+        "summary": "The programs that can be named for an agent: the access keys that may ask agents or start runs, and those that the sign-in service of the company knows.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"a2a\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "callers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "type": "string"
+                          },
+                          "clientId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "endsAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "lastUsedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "name",
+                          "role",
+                          "clientId",
+                          "endsAt",
+                          "lastUsedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "callers"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "a2a"
+      }
+    },
+    "/api/v1/areas/{area}/asked/switch": {
+      "post": {
+        "operationId": "asked.switch",
+        "summary": "Switches the whole area on or off for agents of other platforms. While it is off, none of its agents is there for them. What was said about each stays.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"a2a\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "seen": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "on",
+                  "seen",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "version"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "a2a"
+      }
+    },
+    "/api/v1/areas/{area}/asked/offers": {
+      "post": {
+        "operationId": "asked.change",
+        "summary": "Says whether agents of other platforms can ask for a workflow or an agent, and which programs may. Its address comes with the first time and stays.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"a2a\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "workflow",
+                      "agent"
+                    ]
+                  },
+                  "package": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "callers": {
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                    }
+                  },
+                  "seen": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "kind",
+                  "package",
+                  "name",
+                  "on",
+                  "callers",
+                  "seen",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "card": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "card"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "a2a"
+      }
+    },
+    "/api/v1/areas/{area}/asked/card": {
+      "get": {
+        "operationId": "asked.card",
+        "summary": "The card of a workflow or an agent as others read it, or would read it once it is switched on.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has \"a2a\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "workflow",
+                "agent"
+              ]
+            }
+          },
+          {
+            "name": "package",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "card": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "card"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ],
+        "x-feature": "a2a"
+      }
+    },
+    "/a2a/keys": {
+      "get": {
+        "operationId": "a2a.keys",
+        "summary": "The keys (JWKS) with which somebody checks the signature of a card. Those of before stay, for cards that somebody has kept.",
+        "description": "Needs no sign-in: the public halves of the keys with which the cards of agents are signed.",
+        "responses": {
+          "200": {
+            "description": "A JSON Web Key Set."
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/a2a/{place}/agents": {
+      "get": {
+        "operationId": "a2a.agents",
+        "summary": "The agents of an area that this caller may ask, each with its card and the address of the card.",
+        "description": "Needs no sign-in: agents of other platforms sign in as the card says, and the route looks who it is before it reads anything.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ \"agents\": [{ \"url\", \"card\" }] }`, in the order of their addresses."
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field"
+          },
+          "401": {
+            "description": "Nobody has signed in, or the key does not hold"
+          },
+          "403": {
+            "description": "This program may not ask this agent"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task of this caller"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many at the moment, or a budget is used up: `retry-after` says when to come again"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The Runtime cannot take it now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      }
+    },
+    "/a2a/{place}/{offer}/.well-known/agent-card.json": {
+      "get": {
+        "operationId": "a2a.card",
+        "summary": "The card of an agent, made from its active release and signed. Whoever may ask the agent gets a longer one with the fields as JSON Schema.",
+        "description": "Needs no sign-in: the card says what the agent does and how somebody signs in, and an administrator has switched it on.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The card (A2A 1.0)."
+          },
+          "304": {
+            "description": "It is still the one of `if-none-match`"
+          },
+          "404": {
+            "description": "There is no agent at this address"
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/a2a/{place}/{offer}": {
+      "post": {
+        "operationId": "a2a.call",
+        "summary": "Asks an agent over JSON-RPC, as A2A 1.0 says: SendMessage, SendStreamingMessage, GetTask, ListTasks, CancelTask, SubscribeToTask and GetExtendedAgentCard.",
+        "description": "Needs no sign-in: agents of other platforms sign in as the card says, and the route looks who it is before it reads anything.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An answer of JSON-RPC, also for every error of the protocol; or a line that stays open (`text/event-stream`)."
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field"
+          },
+          "401": {
+            "description": "Nobody has signed in, or the key does not hold"
+          },
+          "403": {
+            "description": "This program may not ask this agent"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task of this caller"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many at the moment, or a budget is used up: `retry-after` says when to come again"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The Runtime cannot take it now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      }
+    },
+    "/a2a/{place}/{offer}/message:send": {
+      "post": {
+        "operationId": "a2a.send",
+        "summary": "Hands a message to the agent: a new task, or an answer to one that asks something.",
+        "description": "Needs no sign-in: agents of other platforms sign in as the card says, and the route looks who it is before it reads anything.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ \"task\" }`, when the task is over or asks something, or after 50 seconds; at once with `returnImmediately`."
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field"
+          },
+          "401": {
+            "description": "Nobody has signed in, or the key does not hold"
+          },
+          "403": {
+            "description": "This program may not ask this agent"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task of this caller"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many at the moment, or a budget is used up: `retry-after` says when to come again"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The Runtime cannot take it now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      }
+    },
+    "/a2a/{place}/{offer}/message:stream": {
+      "post": {
+        "operationId": "a2a.stream",
+        "summary": "The same, over a line that stays open until the task is over or asks something.",
+        "description": "Needs no sign-in: agents of other platforms sign in as the card says, and the route looks who it is before it reads anything.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A stream (`text/event-stream`): first the task, then each change."
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field"
+          },
+          "401": {
+            "description": "Nobody has signed in, or the key does not hold"
+          },
+          "403": {
+            "description": "This program may not ask this agent"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task of this caller"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many at the moment, or a budget is used up: `retry-after` says when to come again"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The Runtime cannot take it now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      }
+    },
+    "/a2a/{place}/{offer}/tasks": {
+      "get": {
+        "operationId": "a2a.tasks",
+        "summary": "The tasks of this caller, the one that changed last first.",
+        "description": "Needs no sign-in: agents of other platforms sign in as the card says, and the route looks who it is before it reads anything.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ \"tasks\", \"nextPageToken\", \"pageSize\", \"totalSize\" }`"
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field"
+          },
+          "401": {
+            "description": "Nobody has signed in, or the key does not hold"
+          },
+          "403": {
+            "description": "This program may not ask this agent"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task of this caller"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many at the moment, or a budget is used up: `retry-after` says when to come again"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The Runtime cannot take it now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      }
+    },
+    "/a2a/{place}/{offer}/tasks/{task}": {
+      "get": {
+        "operationId": "a2a.task",
+        "summary": "A task as it is now. With `:subscribe` after its number: a line that stays open.",
+        "description": "Needs no sign-in: agents of other platforms sign in as the card says, and the route looks who it is before it reads anything.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task, or a stream."
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field"
+          },
+          "401": {
+            "description": "Nobody has signed in, or the key does not hold"
+          },
+          "403": {
+            "description": "This program may not ask this agent"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task of this caller"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many at the moment, or a budget is used up: `retry-after` says when to come again"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The Runtime cannot take it now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      },
+      "post": {
+        "operationId": "a2a.change_task",
+        "summary": "With `:cancel` after the number of a task: breaks it off between two of its steps. With `:subscribe`: a line that stays open.",
+        "description": "Needs no sign-in: agents of other platforms sign in as the card says, and the route looks who it is before it reads anything.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task, or a stream."
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field"
+          },
+          "401": {
+            "description": "Nobody has signed in, or the key does not hold"
+          },
+          "403": {
+            "description": "This program may not ask this agent"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task of this caller"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many at the moment, or a budget is used up: `retry-after` says when to come again"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The Runtime cannot take it now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      }
+    },
+    "/a2a/{place}/{offer}/tasks/{task}/pushNotificationConfigs": {
+      "get": {
+        "operationId": "a2a.call_backs",
+        "summary": "Where the caller wants to hear of a task.",
+        "description": "Needs no sign-in: agents of other platforms sign in as the card says, and the route looks who it is before it reads anything.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ \"configs\", \"nextPageToken\" }`"
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field"
+          },
+          "401": {
+            "description": "Nobody has signed in, or the key does not hold"
+          },
+          "403": {
+            "description": "This program may not ask this agent"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task of this caller"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many at the moment, or a budget is used up: `retry-after` says when to come again"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The Runtime cannot take it now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      },
+      "post": {
+        "operationId": "a2a.add_call_back",
+        "summary": "Names an address that hears of each change of a task. Its host is one that an administrator of the area has allowed.",
+        "description": "Needs no sign-in: agents of other platforms sign in as the card says, and the route looks who it is before it reads anything.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The address with its number."
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field"
+          },
+          "401": {
+            "description": "Nobody has signed in, or the key does not hold"
+          },
+          "403": {
+            "description": "This program may not ask this agent"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task of this caller"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many at the moment, or a budget is used up: `retry-after` says when to come again"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The Runtime cannot take it now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      }
+    },
+    "/a2a/{place}/{offer}/tasks/{task}/pushNotificationConfigs/{config}": {
+      "get": {
+        "operationId": "a2a.call_back",
+        "summary": "One of these addresses.",
+        "description": "Needs no sign-in: agents of other platforms sign in as the card says, and the route looks who it is before it reads anything.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "config",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The address with its number."
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field"
+          },
+          "401": {
+            "description": "Nobody has signed in, or the key does not hold"
+          },
+          "403": {
+            "description": "This program may not ask this agent"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task of this caller"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many at the moment, or a budget is used up: `retry-after` says when to come again"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The Runtime cannot take it now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      },
+      "delete": {
+        "operationId": "a2a.delete_call_back",
+        "summary": "Takes one away. It hears nothing any more.",
+        "description": "Needs no sign-in: agents of other platforms sign in as the card says, and the route looks who it is before it reads anything.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "config",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{}`"
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field"
+          },
+          "401": {
+            "description": "Nobody has signed in, or the key does not hold"
+          },
+          "403": {
+            "description": "This program may not ask this agent"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task of this caller"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many at the moment, or a budget is used up: `retry-after` says when to come again"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The Runtime cannot take it now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      }
+    },
+    "/a2a/{place}/{offer}/extendedAgentCard": {
+      "get": {
+        "operationId": "a2a.long_card",
+        "summary": "The longer card, for whoever may ask the agent: with the fields of its input and of its result as JSON Schema.",
+        "description": "Needs no sign-in: agents of other platforms sign in as the card says, and the route looks who it is before it reads anything.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The card (A2A 1.0), signed."
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field"
+          },
+          "401": {
+            "description": "Nobody has signed in, or the key does not hold"
+          },
+          "403": {
+            "description": "This program may not ask this agent"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task of this caller"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many at the moment, or a budget is used up: `retry-after` says when to come again"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The Runtime cannot take it now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      }
+    },
+    "/a2a/{place}/{offer}/files/{file}": {
+      "get": {
+        "operationId": "a2a.file",
+        "summary": "A file that a task of this caller has brought out. The task names its address.",
+        "description": "Needs no sign-in: agents of other platforms sign in as the card says, and the route looks who it is before it reads anything.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bytes of the file."
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field"
+          },
+          "401": {
+            "description": "Nobody has signed in, or the key does not hold"
+          },
+          "403": {
+            "description": "This program may not ask this agent"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task of this caller"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many at the moment, or a budget is used up: `retry-after` says when to come again"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The Runtime cannot take it now: `retry-after` says when to come again"
           }
         },
         "security": []
@@ -15753,7 +18286,8 @@
                               "auditor",
                               "administrator",
                               "worker",
-                              "agent"
+                              "agent",
+                              "caller"
                             ]
                           },
                           "worker": {
@@ -15819,6 +18353,12 @@
                               }
                             ]
                           },
+                          "clientId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "createdBy": {
                             "type": "string",
                             "minLength": 1,
@@ -15873,6 +18413,7 @@
                           "role",
                           "worker",
                           "agent",
+                          "clientId",
                           "createdBy",
                           "createdByName",
                           "createdAt",
@@ -15979,7 +18520,7 @@
       },
       "post": {
         "operationId": "access_keys.create",
-        "summary": "Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door.",
+        "summary": "Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. A key of the role `caller` does nothing but ask the agents of this Runtime over A2A, those that name it.",
         "description": "Needs the role administrator in the area. Not with an access key.",
         "parameters": [
           {
@@ -16012,7 +18553,8 @@
                       "auditor",
                       "administrator",
                       "worker",
-                      "agent"
+                      "agent",
+                      "caller"
                     ]
                   },
                   "worker": {
@@ -39470,15 +42012,25 @@
                           "type": "object",
                           "properties": {
                             "agent": {
-                              "type": "string"
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "step": {
                               "type": "string"
+                            },
+                            "template": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "agent",
-                            "step"
+                            "step",
+                            "template"
                           ],
                           "additionalProperties": false
                         },
@@ -39910,15 +42462,25 @@
                           "type": "object",
                           "properties": {
                             "agent": {
-                              "type": "string"
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "step": {
                               "type": "string"
+                            },
+                            "template": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "agent",
-                            "step"
+                            "step",
+                            "template"
                           ],
                           "additionalProperties": false
                         },
@@ -56156,15 +58718,25 @@
                           "type": "object",
                           "properties": {
                             "agent": {
-                              "type": "string"
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "step": {
                               "type": "string"
+                            },
+                            "template": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "agent",
-                            "step"
+                            "step",
+                            "template"
                           ],
                           "additionalProperties": false
                         },
@@ -56588,15 +59160,25 @@
                           "type": "object",
                           "properties": {
                             "agent": {
-                              "type": "string"
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "step": {
                               "type": "string"
+                            },
+                            "template": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "agent",
-                            "step"
+                            "step",
+                            "template"
                           ],
                           "additionalProperties": false
                         },
@@ -57114,15 +59696,25 @@
                           "type": "object",
                           "properties": {
                             "agent": {
-                              "type": "string"
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "step": {
                               "type": "string"
+                            },
+                            "template": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "agent",
-                            "step"
+                            "step",
+                            "template"
                           ],
                           "additionalProperties": false
                         },
@@ -57617,15 +60209,25 @@
                                 "type": "object",
                                 "properties": {
                                   "agent": {
-                                    "type": "string"
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   },
                                   "step": {
                                     "type": "string"
+                                  },
+                                  "template": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
                                   "agent",
-                                  "step"
+                                  "step",
+                                  "template"
                                 ],
                                 "additionalProperties": false
                               },
@@ -76829,15 +79431,25 @@
                                 "type": "object",
                                 "properties": {
                                   "agent": {
-                                    "type": "string"
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   },
                                   "step": {
                                     "type": "string"
+                                  },
+                                  "template": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
                                   "agent",
-                                  "step"
+                                  "step",
+                                  "template"
                                 ],
                                 "additionalProperties": false
                               },
@@ -77245,6 +79857,12 @@
                                   "format": "date-time",
                                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                 },
+                                "channel": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
                                 "saw": {
                                   "type": "string"
                                 }
@@ -77257,6 +79875,7 @@
                                 "wanted",
                                 "role",
                                 "at",
+                                "channel",
                                 "saw"
                               ],
                               "additionalProperties": false
@@ -77445,6 +80064,12 @@
                             "format": "date-time",
                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                           },
+                          "channel": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "saw": {
                             "type": "string"
                           }
@@ -77457,6 +80082,7 @@
                           "wanted",
                           "role",
                           "at",
+                          "channel",
                           "saw"
                         ],
                         "additionalProperties": false
@@ -78822,15 +81448,25 @@
                                     "type": "object",
                                     "properties": {
                                       "agent": {
-                                        "type": "string"
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       },
                                       "step": {
                                         "type": "string"
+                                      },
+                                      "template": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       }
                                     },
                                     "required": [
                                       "agent",
-                                      "step"
+                                      "step",
+                                      "template"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -79238,6 +81874,12 @@
                                       "format": "date-time",
                                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                     },
+                                    "channel": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
                                     "saw": {
                                       "type": "string"
                                     }
@@ -79250,6 +81892,7 @@
                                     "wanted",
                                     "role",
                                     "at",
+                                    "channel",
                                     "saw"
                                   ],
                                   "additionalProperties": false
@@ -79438,6 +82081,12 @@
                                 "format": "date-time",
                                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
+                              "channel": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "saw": {
                                 "type": "string"
                               }
@@ -79450,6 +82099,7 @@
                               "wanted",
                               "role",
                               "at",
+                              "channel",
                               "saw"
                             ],
                             "additionalProperties": false
@@ -80614,15 +83264,25 @@
                                     "type": "object",
                                     "properties": {
                                       "agent": {
-                                        "type": "string"
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       },
                                       "step": {
                                         "type": "string"
+                                      },
+                                      "template": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       }
                                     },
                                     "required": [
                                       "agent",
-                                      "step"
+                                      "step",
+                                      "template"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -81030,6 +83690,12 @@
                                       "format": "date-time",
                                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                     },
+                                    "channel": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
                                     "saw": {
                                       "type": "string"
                                     }
@@ -81042,6 +83708,7 @@
                                     "wanted",
                                     "role",
                                     "at",
+                                    "channel",
                                     "saw"
                                   ],
                                   "additionalProperties": false
@@ -81230,6 +83897,12 @@
                                 "format": "date-time",
                                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
+                              "channel": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "saw": {
                                 "type": "string"
                               }
@@ -81242,6 +83915,7 @@
                               "wanted",
                               "role",
                               "at",
+                              "channel",
                               "saw"
                             ],
                             "additionalProperties": false
@@ -82387,15 +85061,25 @@
                                     "type": "object",
                                     "properties": {
                                       "agent": {
-                                        "type": "string"
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       },
                                       "step": {
                                         "type": "string"
+                                      },
+                                      "template": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       }
                                     },
                                     "required": [
                                       "agent",
-                                      "step"
+                                      "step",
+                                      "template"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -82803,6 +85487,12 @@
                                       "format": "date-time",
                                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                     },
+                                    "channel": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
                                     "saw": {
                                       "type": "string"
                                     }
@@ -82815,6 +85505,7 @@
                                     "wanted",
                                     "role",
                                     "at",
+                                    "channel",
                                     "saw"
                                   ],
                                   "additionalProperties": false
@@ -83003,6 +85694,12 @@
                                 "format": "date-time",
                                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
+                              "channel": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "saw": {
                                 "type": "string"
                               }
@@ -83015,6 +85712,7 @@
                               "wanted",
                               "role",
                               "at",
+                              "channel",
                               "saw"
                             ],
                             "additionalProperties": false
@@ -83983,15 +86681,25 @@
                                       "type": "object",
                                       "properties": {
                                         "agent": {
-                                          "type": "string"
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
                                         },
                                         "step": {
                                           "type": "string"
+                                        },
+                                        "template": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "agent",
-                                        "step"
+                                        "step",
+                                        "template"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -84665,6 +87373,12 @@
                         "null"
                       ]
                     },
+                    "answeredIn": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "files": {
                       "type": "array",
                       "items": {
@@ -85134,6 +87848,7 @@
                     "details",
                     "answer",
                     "answeredBy",
+                    "answeredIn",
                     "files",
                     "role",
                     "standIn",
@@ -85486,6 +88201,12 @@
                         },
                         "answer": {},
                         "answeredBy": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "answeredIn": {
                           "type": [
                             "string",
                             "null"
@@ -85960,6 +88681,7 @@
                         "details",
                         "answer",
                         "answeredBy",
+                        "answeredIn",
                         "files",
                         "role",
                         "standIn",

@@ -28,8 +28,8 @@ import { withFilesAs } from '../schema/test-files.ts'
 import { testedBy } from '../schema/tests.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { PackageJudge } from '../schema/judges.ts'
-import { finishedBefore, itemsOfKept, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
-import type { AppTrigger, DataStep, KeptValue, RememberStep, Step, StepPath, TableColumn, Workflow } from '../schema/workflows.ts'
+import { finishedBefore, itemsOfKept, kindToWrite, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
+import type { AppTrigger, DataStep, KeptValue, RememberStep, Step, StepPath, TableColumn, Workflow, WriteFileStep } from '../schema/workflows.ts'
 import { checkRule } from '../tables/index.ts'
 import { checkAddress } from './address.ts'
 import { checkHttpCall } from './http.ts'
@@ -265,6 +265,14 @@ class WorkflowPlaces {
         input(step.with, step.input)
         this.outputs.set(step.id, fieldOfData(step.output, true))
         return
+      case 'write-file': {
+        this.places.push({ form: 'template', path: [...path, 'name'], text: step.name, types, result: ONE_VALUE })
+        // what is missing is left out, and where that leaves a hole in the file, the check of the templates says so
+        if (step.with !== undefined) this.places.push({ form: 'value', path: [...path, 'with'], value: step.with, types, mayLack: true })
+        if (step.rows !== undefined) this.places.push({ form: 'expression', path: [...path, 'rows'], text: step.rows, types, result: ['list'] })
+        this.outputs.set(step.id, surely(writtenFile(step)))
+        return
+      }
       case 'code':
         input(step.with, undefined)
         this.outputs.set(step.id, fieldOfData(step.output, true))
@@ -456,6 +464,12 @@ function rememberGives(step: RememberStep, kept: KeptValue): Record<string, Expr
   if (step.look === true) return { value: asKept(schema, kept) }
   return { ...(step.forget === undefined && { value: fieldOfData(schema, true) }), before: asKept(schema, kept) }
 }
+
+/** What a step gives that has written a file. A PDF stands beside the file that it was made of. */
+export const writtenFile = (step: WriteFileStep): ExprType => ({
+  kind: 'object',
+  fields: { file: { type: { kind: 'text', isFile: true } }, name: { type: { kind: 'text' } }, version: { type: { kind: 'whole' } }, ...(kindToWrite(step) === 'pdf' && { madeFrom: { type: { kind: 'text', isFile: true } } }) },
+})
 
 /** What a row of a file is, once it is read. */
 const rowOfTable = (columns: Readonly<Record<string, TableColumn>>): ExprType => ({
@@ -737,7 +751,8 @@ export function placesOf(pkg: AgentPackage, apps?: AppCatalogue): Array<Place & 
 export type CheckedPlace =
   | { form: 'expression'; checked: CheckedExpression }
   | { form: 'template'; checked: CheckedTemplate }
-  | { form: 'value'; checked: CheckedValue }
+  /** `type`: of what comes out of it. */
+  | { form: 'value'; checked: CheckedValue; type: ExprType }
 
 export interface PlaceCheck {
   /** The path in the file. Inside a value it goes on to the text that has the mistake. */
@@ -783,10 +798,10 @@ export function checkPlace(place: Place): PlaceCheck {
       return { errors: at(errors), warnings: at(warnings), references, checked: template && errors.length === 0 ? { form: 'template', checked: template } : null }
     }
     case 'value': {
-      const { errors, warnings: all, references, value } = checkValue(place.value, place.types, place.into)
+      const { errors, warnings: all, references, value, type } = checkValue(place.value, place.types, place.into)
       const warnings = place.mayLack ? all.filter(({ code, path }) => code !== 'may_be_missing' || path.length > 0) : all
       const below = (problems: typeof errors) => problems.map((problem) => ({ ...problem, path: [...place.path, ...problem.path] }))
-      return { errors: below(errors), warnings: below(warnings), references, checked: value ? { form: 'value', checked: value } : null }
+      return { errors: below(errors), warnings: below(warnings), references, checked: value ? { form: 'value', checked: value, type } : null }
     }
     case 'xml': {
       const { errors, warnings, references } = checkXml(place.text, place.types)

@@ -365,7 +365,7 @@ test('nothing that somebody wrote, and no secret of a link, stands in the log or
   const lines = JSON.stringify(t.lines)
   for (const secret of ['Donaudampfschifffahrt', link, 'made-up secret']) expect(lines).not.toContain(secret)
   const tables = (await t.owner`select tablename as name from pg_tables where schemaname = 'public' and tablename like 'channel%'`) as Array<{ name: string }>
-  expect(tables).toHaveLength(7)
+  expect(tables).toHaveLength(8)
   for (const { name } of tables) expect(JSON.stringify(await t.owner.unsafe(`select to_jsonb(x)::text as row from ${name} x`))).not.toMatch(new RegExp(`Donaudampfschifffahrt|${link}`))
 })
 

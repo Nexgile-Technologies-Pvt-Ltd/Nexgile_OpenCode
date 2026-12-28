@@ -20,6 +20,3 @@ export async function pdfOf({ job, document }: { job: DocFileJob; document: DocF
     return Bun.file(join(folder, 'out')).bytes()
   })
 }
-
-/** How many pages a file of this maker has: it writes what a page is in plain words. */
-export const pagesOf = (pdf: Uint8Array): number => Buffer.from(pdf.buffer, pdf.byteOffset, pdf.byteLength).toString('latin1').match(/\/Type \/Page\b/g)?.length ?? 0

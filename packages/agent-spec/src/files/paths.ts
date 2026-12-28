@@ -1,7 +1,12 @@
 /** Which paths a package can have. The reader, the writer and the unpacker of a release (PKG-5) ask here. */
-import { idProblemOf, insideProblem, PACKAGE_PARTS, partOfPath } from '../schema/index.ts'
+import { idProblemOf, insideProblem, PACKAGE_PARTS, PART_NAMES, partOfPath, type PartName, TEMPLATE_KINDS } from '../schema/index.ts'
 
-const possible = () => Object.values(PACKAGE_PARTS).map(({ before, after, format }) => (after === undefined ? before : format === 'file' ? `${before}<id>/<file>` : `${before}<id>${after}`))
+/** How the files of a part are called: `agents/<id>.yaml`. */
+function calledIn(part: PartName): string[] {
+  const { before, after } = PACKAGE_PARTS[part]
+  if (after === undefined) return [before]
+  return part === 'templates' ? TEMPLATE_KINDS.map((kind) => `${before}<id>.${kind}`) : [`${before}<id>${part === 'skillFiles' ? '/<file>' : after}`]
+}
 
 /** The folders that hold files, for a message: `agents/`, `ontology/objects/` and so on. */
 function nearestFolder(path: string): string | undefined {
@@ -14,13 +19,13 @@ export function pathProblem(path: string): string | null {
   const problem = insideProblem(path, 'the package')
   if (problem !== null) return problem
   const place = partOfPath(path)
-  // the folder of a skill can hold files of many programs, and some of them have no place in a package
-  if (place?.part === 'skillFiles') return idProblemOf(place.part, place.id!)
+  // these folders can hold files of many programs, and some of them have no place in a package
+  if (place && PACKAGE_PARTS[place.part].format === 'file') return idProblemOf(place.part, place.id!)
   if (place !== null) return null
   const folder = nearestFolder(path)
-  const known = Object.values(PACKAGE_PARTS).find(({ before }) => before === folder)
-  if (known) return `Files in ${folder} are called "${known.before}<id>${known.after}".`
-  return `A package has no file here. Possible are: ${possible().join(', ')}.`
+  const known = PART_NAMES.find((part) => PACKAGE_PARTS[part].before === folder)
+  if (known) return `Files in ${folder} are called ${calledIn(known).map((name) => `"${name}"`).join(' or ')}.`
+  return `A package has no file here. Possible are: ${PART_NAMES.flatMap(calledIn).join(', ')}.`
 }
 
 /** The paths that are the same on a system that does not know small from capital letters, such as Windows and macOS. */

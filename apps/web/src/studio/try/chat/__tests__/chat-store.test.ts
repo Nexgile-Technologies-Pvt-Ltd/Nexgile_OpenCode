@@ -103,6 +103,19 @@ describe('an answer that is written', () => {
     // the one that is over is asked no more
     expect(calls.slice(before)).toEqual(['look 2'])
   })
+  test('that somebody stops is followed until its price is there', async () => {
+    const stopped = { ...main, state: 'stopped', endedAt: asked(1).endedAt } as const
+    const paid = lookOf({ ...stopped, costUsd: '0.02' }, 'Good mor')
+    const { start, go, calls, texts, now } = setUp({ chat: [chat], [main.id]: [lookOf(main, 'Good'), lookOf({ ...stopped, costUsd: '0' }, 'Good'), paid], [small.id]: [lookOf(small, null)] })
+    start()
+    await settled()
+    await go()
+    expect([texts()[0]![0], now().chat!.turns[0]!.answers[0]!.try.costUsd]).toEqual(['stopped: Good', '0'])
+    await go()
+    expect([texts()[0]![0], now().chat!.turns[0]!.answers[0]!.try.costUsd]).toEqual(['stopped: Good mor', '0.02'])
+    for (let turn = 0; turn < 5; turn++) await go()
+    expect(calls.filter((one) => one === 'look 1')).toHaveLength(6)
+  })
   test('says that a newer version is there', async () => {
     const { start, now } = setUp({ chat: [chat], [main.id]: [lookOf(main, 'Good', { newestVersion: 9 })] })
     start()
@@ -161,6 +174,13 @@ describe('a message of this page', () => {
     expect(now().chat!.turns.map(({ text }) => text)).toEqual(['Hello', 'And now?'])
     expect(texts()).toEqual([['done: Good morning.'], ['running: -']])
   })
+  test('is there once, also when the service told of it before the answer to it came', async () => {
+    const { store, start, now } = setUp({ chat: [chatOf([{ turn: 1, text: 'Hello', tries: [{ try: first, look: null }] }])] })
+    start()
+    await settled()
+    store.sent([first], { text: 'Hello', files: [], roles: ['employee'], version: 3 })
+    expect(now().chat!.turns.map(({ text }) => text)).toEqual(['Hello'])
+  })
 })
 
 describe('two tabs with one conversation', () => {
@@ -191,6 +211,17 @@ describe('two tabs with one conversation', () => {
     expect(one.calls).toEqual(['chat chat', 'look 2'])
     leave()
     expect(open.size).toBe(1)
+  })
+  test('one that is reading the conversation at that moment reads it once more', async () => {
+    const { channel } = tabs()
+    const first = chatOf([{ turn: 1, text: 'Hello', tries: [inChat(asked(1), 'Good morning.')] }])
+    // no answer comes to its first question
+    const [one, two] = [setUp({ chat: [first] }, channel), setUp({}, channel)]
+    one.start()
+    two.start()
+    await settled()
+    one.store.sent([asked(2, 2, RUNS)], { text: 'And now?', files: [], roles: ['employee'], version: 3 })
+    expect(two.calls).toEqual(['chat chat', 'chat chat'])
   })
 })
 

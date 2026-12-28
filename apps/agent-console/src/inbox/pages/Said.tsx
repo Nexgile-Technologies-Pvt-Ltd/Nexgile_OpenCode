@@ -1,11 +1,11 @@
 /** What people said about an approval: questions and their answers, decisions, and the requests before this one. */
+import { type Fields, moneyIn } from '@nexgile/agent-spec/values'
+import { channelName } from '../../channels/kinds.ts'
 import type { Times } from '../../runs/times.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { areaPath } from '../../state/address.ts'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
-import { moneyIn } from '../money.ts'
-import type { Fields } from '../rows.ts'
 import { roleName, type Approval } from '../words.ts'
 import { Section } from './parts.tsx'
 import { OutsideBox, Quote, Values } from './Values.tsx'
@@ -48,12 +48,17 @@ export function SaidBefore({ view, times }: { view: Approval; times: Times }) {
   )
 }
 
-export function DecisionLine({ decision: { person, answer, reason, wanted, at }, fields, times }: { decision: Decision; fields: Fields; times: Times }) {
-  const { t } = useTexts()
+export function DecisionLine({ decision: { person, answer, reason, wanted, at, channel }, fields, times }: { decision: Decision; fields: Fields; times: Times }) {
+  const texts = useTexts()
+  const { t } = texts
   return (
     <>
       <p className="break-words">
-        {t(answer === 'yes' ? 'inbox.said.yes' : 'inbox.said.no', { who: visible(person) })} <span className="text-secondary">{times.moment(at)}</span>
+        {t(answer === 'yes' ? 'inbox.said.yes' : 'inbox.said.no', { who: visible(person) })}{' '}
+        <span className="text-secondary">
+          {times.moment(at)}
+          {channel && ` · ${t('inbox.said.in', { channel: channelName(texts, channel) })}`}
+        </span>
       </p>
       {reason && <Quote text={reason} />}
       {wanted && (

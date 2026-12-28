@@ -24,7 +24,7 @@ export interface AppEventsDeps {
   /** With the one before, while that one goes on: the program that sends the events may still sign with it. */
   secretOf(areaId: string, name: string): Promise<SecretsToTry>
   /** The secrets that are only for events: one, or two while it is changed. */
-  eventSecretsOf(areaId: string, connection: string): ReadonlyArray<() => Promise<string>>
+  eventSecretsOf(areaId: string, connection: string): ReadonlyArray<() => Promise<readonly string[]>>
   /** Whose account a connection has, as the system calls it. Null: nobody can say it now. */
   accountIdOf(areaId: string, connection: string): Promise<string | null>
   now(): Date
@@ -108,7 +108,7 @@ export class AppEvents {
 
   /** One that is only for events comes first: a person's key says nothing about the program that sends them. */
   private placesOf(areaId: string, { name, open, secret }: Known, signature: AppEvent['signature']): Array<{ read: () => Promise<string[]>; isOwn: boolean }> {
-    const own = this.deps.eventSecretsOf(areaId, name).map((read) => ({ read: async () => [await read()], isOwn: true }))
+    const own = this.deps.eventSecretsOf(areaId, name).map((read) => ({ read: async () => [...(await read())], isOwn: true }))
     if (own.length > 0 || signature.secret === 'own' || secret === null) return own
     const { sign_in: signIn } = open
     const isOfProgram = typeof signIn === 'object' && ('oauth' in signIn || 'area' in signIn || 'person' in signIn)

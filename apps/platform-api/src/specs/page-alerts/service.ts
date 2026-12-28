@@ -39,6 +39,7 @@ export const RIGHTS: Readonly<Record<PageAlertKind, readonly SpecsAction[]>> = {
   flags: ['document.suggest'],
   untested: ['workItem.write'],
   source_changed: ['document.suggest'],
+  summary_behind: ['document.suggest'],
   design_behind: ['document.suggest'],
   ready: ['document.edit'],
 }

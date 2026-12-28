@@ -37,8 +37,8 @@ all of them. The page itself does not scroll, each part does (`editor/DocumentFr
 - **The text**: one bar with the name, the state, a fact and the people who are here, under it the line of the phases, and below
   them the document, beginning with its name. What has to stay in sight (no connection, text that is not saved, suggestions to
   review) is below the text. On a phone the line of the phases is there too, where the thumb is.
-- **The panel**: what needs you, and below it the four tabs **Agent**, **Comments**, **Connections** and **History**
-  ([The four tabs beside the text](#the-four-tabs-beside-the-text)).
+- **The panel**: the four tabs **Agent**, **Comments**, **Connections** and **History**
+  ([The four tabs beside the text](#the-four-tabs-beside-the-text)), and right below their row what needs you, whichever is open.
 
 The outline, one entry per heading, stands below the tree once you choose it in the menu under See.
 
@@ -87,10 +87,12 @@ Every document has the same four tabs, each named by what you ask (`editor/side-
 - Where a panel is too narrow for the four words, only the open tab has its word, the others their picture.
 - A note in Knowledge has the same four. A file there has its versions under History and what people say about it under Connections; nobody
   comments on it.
+- On a page where no document is open (the start of Knowledge, the map of designs) the panel is folded, and beside it stand only the buttons
+  of the tabs that have something to say there. Opened, it has all four, and Comments and History say in a sentence that there is no text.
 - A guest finds in the tabs what was shared with them, and no tab Agent while the organisation keeps the agent from guests.
 - For developers: `registerSpecSidePanel` adds a section to one of the four tabs. A new panel needs a line in `PANEL_PLACES`, or
   `side-panel-places.test.ts` fails. `showSpecSidePanel(id)` opens the tab and goes to the section. What a tab says of itself is given with
-  `useSideTabMark`.
+  `useSideTabMark`. A page without a document gives `DocumentFrame` its `tabsWithWords` (`TABS_WITHOUT_DOCUMENT`).
 
 ### Where everything is on the new screens
 

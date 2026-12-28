@@ -22,7 +22,6 @@ import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { ChevronLeft, ChevronRight, CircleCheck } from 'lucide-react'
 import type { PendingSuggestionsDocument, PlatformClient, Suggestion, SuggestionSource } from '@nexgile/platform-client'
-import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { suggestionsIn } from '@nexgile/spec-editor'
 import { isMac } from '@/lib/platform'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -32,6 +31,7 @@ import { requestApprove, useSpecApprovals } from '../approvals/store'
 import type { SpecDocumentContext } from '../editor/registries'
 import { projectOfPath } from '../paths'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { lockedFileOf, useDecideRight } from './decide'
 import { decisionErrorKey, RETRYABLE_ERRORS } from './errors'
 import { filterOptions, inDocumentOrder, SOURCE_BADGE_KEYS, type FilterOptions, type PanelFilter } from './panel-model'
@@ -374,7 +374,8 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
   const found = filterOptions(pending, t)
   const options = optionsWithChosen(found, filters, review.authorName, t)
   const canDecide = useDecideRight(client, ctx) === 'yes'
-  const lockedFile = lockedFileOf(ctx)
+  const documentName = useDocumentNames()
+  const lockedFile = lockedFileOf(ctx, documentName)
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState<{ id: string } | null>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
@@ -666,7 +667,7 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
         announcement={announcement}
         next={nextAllowed ? (next !== null && next.under === filtersKey ? next : { status: 'unknown', name: null, total: 0 }) : null}
         nextBusy={nextBusy}
-        approveFile={approvePhase ? SPEC_DOC_FILE_NAMES[approvePhase] : null}
+        approveFile={approvePhase ? documentName(approvePhase) : null}
         onApprove={() => {
           if (approvePhase && ctx.specId) requestApprove(ctx.specId, approvePhase)
         }}

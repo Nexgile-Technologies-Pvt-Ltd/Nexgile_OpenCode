@@ -13,12 +13,12 @@ import { withLateTexts } from '../i18n/index.ts'
 import { OpenPage } from '../shell/OpenPage.tsx'
 import { useConsole, usePlace, useTexts } from '../state/console.tsx'
 import { cataloguePath } from '../systems/address.ts'
-import { CataloguePage } from '../systems/pages/CataloguePage.tsx'
-import { SystemPage } from '../systems/pages/SystemPage.tsx'
 import { Tabs } from '../ui/Tabs.tsx'
 import { type ConsolePageProps, isHere } from './index.ts'
 
-/** Loaded when somebody opens them: an area need not have MCP servers or agents of others, and few people connect a service. */
+/** Loaded when somebody opens them: each of these pages is large, and nobody waits for the code of the others. */
+const CATALOGUE = { path: 'connections/catalogue', load: async () => (await import('../systems/pages/CataloguePage.tsx')).CataloguePage }
+const SYSTEM = { path: 'connections/system', load: async () => (await import('../systems/pages/SystemPage.tsx')).SystemPage }
 const AGENTS = { path: 'connections/a2a', load: async () => (await import('../other-agents/pages/OtherAgents.tsx')).OtherAgents }
 const SERVERS = { path: 'connections/mcp', load: async () => (await import('../mcp/pages/Servers.tsx')).Servers }
 const HTTP = { path: 'connections/http', load: async () => (await import('../http-services/pages/HttpConnection.tsx')).HttpConnection }
@@ -30,7 +30,7 @@ export function Connections(props: ConsolePageProps) {
   usePlace()
   const [hasReady, hasAgents, hasServers] = [isHere({ feature: 'connections' }, area), isHere({ feature: 'a2a' }, area), isHere({ feature: 'mcp' }, area)]
   const [part, app, tab = ''] = rest
-  if (hasReady && part === 'ready' && app !== undefined) return <SystemPage key={app} area={area} app={app} tab={tab} />
+  if (hasReady && part === 'ready' && app !== undefined) return <OpenPage key={app} page={SYSTEM} area={area} app={app} tab={tab} />
   if (hasReady && (part === 'new-http' || (part === 'http' && app !== undefined))) return <OpenPage key={rest.join('/')} page={HTTP} {...props} />
   if (hasReady && (part === 'new-database' || (part === 'database' && app !== undefined))) return <OpenPage key={rest.join('/')} page={DATABASE} {...props} />
   if (hasAgents && (part === 'new-a2a' || (part === 'a2a' && app !== undefined))) return <OpenPage key={rest.join('/')} page={AGENTS} {...props} />
@@ -41,7 +41,7 @@ export function Connections(props: ConsolePageProps) {
   const shown = LISTS.filter((one) => has[one])
   const lists = part === undefined && shown.length > 1 ? <Lists area={area.id} shown={shown} list={list} /> : undefined
   if (list === 'agents') return <OpenPage key={AGENTS.path} page={AGENTS} {...props} rest={[]} lists={lists} />
-  return list === 'mcp' ? <OpenPage key={SERVERS.path} page={SERVERS} area={area} name={part} above={lists} /> : <CataloguePage area={area} above={lists} />
+  return list === 'mcp' ? <OpenPage key={SERVERS.path} page={SERVERS} area={area} name={part} above={lists} /> : <OpenPage key={CATALOGUE.path} page={CATALOGUE} area={area} above={lists} />
 }
 
 const LISTS = ['ready', 'agents', 'mcp'] as const

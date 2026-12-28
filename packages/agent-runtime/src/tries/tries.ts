@@ -78,6 +78,9 @@ const STUDIO = { kind: 'api', id: 'studio' } as const
 const NOTHING: ObjectData = { type: 'object', properties: {} }
 /** What stands beside the steps in one message. */
 const MESSAGE_BYTES = TRY_LIMITS.progressBytes - 1024 * 1024
+/** So long the end of a run that a person stopped is waited for, and between two looks at it. Studio hears nothing of it a minute after the stop. */
+const ENDS_WITHIN_MS = 5_000
+const END_LOOK_MS = 50
 const OVER: ReadonlySet<string> = new Set(['done', 'failed', 'overdue', 'canceled'])
 
 export class Tries {
@@ -97,26 +100,39 @@ export class Tries {
   /** The runner of the orders `try`. It gives how the run ended (`TryResult`), after it has told every step. */
   readonly run: OrderRunner<'try'> = async (input) => {
     const begun = await this.begin(input.order, input.archive, input.file)
-    this.watched.set(begun.runId, begun.areaId)
-    try {
-      return await this.watch(begun, input)
-    } catch (error) {
-      // this program ends, and the next one goes on with it. In every other case nobody waits for it any more
-      if (!(error instanceof OrderLeft) && !input.leaving.aborted && !(input.order.chat && (await this.talks.stop(begun)))) await this.cancel(begun, 'The person who tried it stopped it.')
-      throw error
-    } finally {
-      this.watched.delete(begun.runId)
-    }
-  }
-
-  private async watch(begun: Begun, input: OrderInput<'try'>): Promise<TryResult> {
-    const { file, said, tell, stopped, closing, leaving } = input
-    const { clock } = this.options
-    const { lookMs, slowMs, longestMs } = this.times
     const { areaId, runId, workflow, pkg, pins } = begun
+    this.watched.set(runId, areaId)
     const steps = new TrySteps(this.options, pkg, {
       areaId, runId, workflow, ...(pins && { pins: { steps: new Set(Object.keys(pins.steps)), reads: new Set(Object.keys(pins.reads)) } }), ...(input.order.chat && { talksIn: begun.caseId }),
     })
+    try {
+      return await this.watch(begun, input, steps)
+    } catch (error) {
+      // this program ends, and the next one goes on with it. In every other case nobody waits for it any more
+      if (!(error instanceof OrderLeft) && !input.leaving.aborted && !(input.order.chat && (await this.talks.stop(begun)))) await this.cancel(begun, 'The person who tried it stopped it.')
+      if (input.stopped.aborted && !input.leaving.aborted) await this.tellLast(begun, input, steps).catch(() => {})
+      throw error
+    } finally {
+      this.watched.delete(runId)
+    }
+  }
+
+  /** What its models wrote until a person stopped it is paid for, and that counts when the run is over. A run that takes longer to end is told as far as it is. */
+  private async tellLast({ areaId, runId }: Begun, { tellLast }: OrderInput<'try'>, steps: TrySteps): Promise<void> {
+    const { store, clock } = this.options
+    for (let waited = 0; waited < ENDS_WITHIN_MS; waited += END_LOOK_MS) {
+      if ((await store.inArea(areaId, (tx) => getRun(tx, runId), 'tries.over'))?.endedAt != null) break
+      await pause(clock, END_LOOK_MS)
+    }
+    const { costUsd, steps: news } = await steps.news()
+    for (const part of partsOf(news)) await tellLast({ steps: part, said: [], costUsd })
+  }
+
+  private async watch(begun: Begun, input: OrderInput<'try'>, steps: TrySteps): Promise<TryResult> {
+    const { file, said, tell, stopped, closing, leaving } = input
+    const { clock } = this.options
+    const { lookMs, slowMs, longestMs } = this.times
+    const { areaId } = begun
     const testers = new Map<string, number[]>()
     const ended = AbortSignal.any([stopped, closing, leaving])
     for (let wait = lookMs; ; ) {

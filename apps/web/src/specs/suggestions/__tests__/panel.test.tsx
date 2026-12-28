@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Suggestion } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { authorOf, bulkBody, bulkLabel, bulkOutcome, changedIds, chatFilterOf, chatLinkOf, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, jobFilterOf, keptFilter, matches, noteOf, NO_FILTER, ofAgentChat, ofAgentJob, ofDriftCheck, shortChange, shortText, sourceBadge, type PanelFilter } from '../panel-model'
+import { authorOf, bulkBody, bulkLabel, bulkOutcome, changedIds, chatFilterOf, chatLinkOf, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, jobFilterOf, keptFilter, linkedFilterOf, matches, noteOf, NO_FILTER, ofAgentChat, ofAgentJob, ofDriftCheck, shortChange, shortText, sourceBadge, type PanelFilter } from '../panel-model'
 import { withMarks } from '../marks-in-document'
 import { SuggestionsPanelView, type SuggestionsPanelViewProps } from '../SuggestionsPanel'
 
@@ -471,6 +471,12 @@ describe('the suggestions of one answer for several differences (DFT-6, Review i
   test('?job=<id> is read from the address when it is an id; anything else is no filter', () => {
     expect(jobFilterOf(`?view=text&job=${JOB.toUpperCase()}`)).toBe(JOB)
     for (const search of ['', '?job=', '?job=abc', `?job=${JOB}x`, `?chat=${JOB}`]) expect(jobFilterOf(search)).toBeNull()
+  })
+
+  test('a link that is followed while the document is open names its job or its chat instead of the one before; one without both changes nothing', () => {
+    expect(linkedFilterOf(`?job=${JOB}`)).toEqual({ job: JOB, chat: null })
+    expect(linkedFilterOf(`?view=text&chat=${JOB}`)).toEqual({ job: null, chat: JOB })
+    for (const search of ['', '?view=text', '?job=abc&chat=']) expect(linkedFilterOf(search)).toBeNull()
   })
 
   test('the panel shows those of the job alone, says so with Show all, and its buttons name and count them', () => {

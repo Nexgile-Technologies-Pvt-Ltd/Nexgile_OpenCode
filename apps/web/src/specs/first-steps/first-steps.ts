@@ -28,6 +28,10 @@ export const FIRST_STEP_WORDS: Readonly<Record<ProjectFirstStep, StepWords>> = {
   build: { title: 'specs.firstSteps.build', open: 'specs.firstSteps.buildOpen' },
 }
 
+/** What a step is called: a recording is named only where the organisation takes them. */
+export const firstStepTitle = (step: ProjectFirstStep, takesRecordings: boolean): string =>
+  step === 'documents' && takesRecordings ? 'specs.firstSteps.documentsRecording' : FIRST_STEP_WORDS[step].title
+
 export const FIRST_STEP_GROUPS: ReadonlyArray<{ id: 'read' | 'build'; title: string; steps: readonly ProjectFirstStep[] }> = [
   { id: 'read', title: 'specs.firstSteps.groupRead', steps: ['documents', 'code'] },
   { id: 'build', title: 'specs.firstSteps.groupBuild', steps: ['requirement', 'design', 'work_items', 'build'] },

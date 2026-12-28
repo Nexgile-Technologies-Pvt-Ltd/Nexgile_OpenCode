@@ -173,27 +173,39 @@ describe('what a step did', () => {
 
 describe('what the run is for the reader', () => {
   test('its stages', () => {
-    expect(stageOf(cloudRun())).toBe('works')
-    expect(stageOf(cloudRun({ status: 'queued', threadState: null }))).toBe('starting')
-    expect(stageOf(cloudRun({ status: 'queued', threadState: null, waitsFor: ['SHOP-1'] }))).toBe('waits')
-    expect(stageOf(cloudRun({ status: 'queued', threadState: null, heldBy: 'daily_budget' }))).toBe('waits')
-    expect(stageOf(cloudRun({ threadState: 'queued' }))).toBe('waits')
-    expect(stageOf(cloudRun({ status: 'needs_you' }))).toBe('asks')
-    expect(stageOf(finishedRun())).toBe('ready')
-    expect(stageOf(finishedRun({ prUrl: null }))).toBe('finished')
-    expect(stageOf(finishedRun({ threadState: 'needs_you' }))).toBe('asks')
-    expect(stageOf(finishedRun({ threadState: 'working' }))).toBe('works')
-    expect(stageOf(cloudRun({ status: 'stopped' }))).toBe('stopped')
-    expect(stageOf(cloudRun({ status: 'failed' }))).toBe('failed')
-    expect(stageOf(cloudRun({ status: 'refused' }))).toBe('failed')
+    expect(stageOf(cloudRun(), NOW)).toBe('works')
+    expect(stageOf(cloudRun({ status: 'queued', threadState: null }), NOW)).toBe('starting')
+    expect(stageOf(cloudRun({ status: 'queued', threadState: null, waitsFor: ['SHOP-1'] }), NOW)).toBe('waits')
+    expect(stageOf(cloudRun({ status: 'queued', threadState: null, heldBy: 'daily_budget' }), NOW)).toBe('waits')
+    expect(stageOf(cloudRun({ threadState: 'queued' }), NOW)).toBe('waits')
+    // its folder is being made: nothing says yet that it waits for other threads
+    for (const [seconds, stage] of [[0, 'starting'], [9, 'starting'], [10, 'waits']] as const) {
+      const at = new Date(NOW - seconds * 1000).toISOString()
+      expect(stageOf(cloudRun({ threadState: 'queued', startedAt: at }), NOW)).toBe(stage)
+      expect(stageOf(cloudRun({ threadState: 'queued', changes: [{ round: 2, text: 'More.', askedBy: null, askedByName: null, at }] }), NOW)).toBe(stage)
+    }
+    expect(stageOf(cloudRun({ threadState: 'queued', startedAt: null }), NOW)).toBe('waits')
+    expect(stageOf(cloudRun({ status: 'needs_you' }), NOW)).toBe('asks')
+    expect(stageOf(finishedRun(), NOW)).toBe('ready')
+    expect(stageOf(finishedRun({ prUrl: null }), NOW)).toBe('finished')
+    expect(stageOf(finishedRun({ threadState: 'needs_you' }), NOW)).toBe('asks')
+    expect(stageOf(finishedRun({ threadState: 'working' }), NOW)).toBe('works')
+    expect(stageOf(cloudRun({ status: 'stopped' }), NOW)).toBe('stopped')
+    expect(stageOf(cloudRun({ status: 'failed' }), NOW)).toBe('failed')
+    expect(stageOf(cloudRun({ status: 'refused' }), NOW)).toBe('failed')
   })
   test('a pull request that is merged or closed is not ready for anybody', () => {
     const link = (state: 'open' | 'merged' | 'closed', url = PR_URL) => ({ links: [{ kind: 'pull_request', ref: { url, state } }] }) as unknown as Parameters<typeof pullRequestStateOf>[0]
     const run = finishedRun()
     expect(pullRequestStateOf(link('merged'), run)).toBe('merged')
-    expect(stageOf(run, pullRequestStateOf(link('merged'), run))).toBe('merged')
-    expect(stageOf(run, pullRequestStateOf(link('closed'), run))).toBe('closed')
-    expect(stageOf(run, pullRequestStateOf(link('open'), run))).toBe('ready')
+    expect(stageOf(run, NOW, pullRequestStateOf(link('merged'), run))).toBe('merged')
+    expect(stageOf(run, NOW, pullRequestStateOf(link('closed'), run))).toBe('closed')
+    expect(stageOf(run, NOW, pullRequestStateOf(link('open'), run))).toBe('ready')
+    // the same one, as the Git host writes its address
+    const { pathname } = new URL(PR_URL)
+    for (const url of [`https://git.shop.test${pathname}`, PR_URL.toUpperCase().replace('HTTPS://', 'https://'), `${PR_URL}/`]) expect([url, pullRequestStateOf(link('merged', url), run)]).toEqual([url, 'merged'])
+    // no pull request yet, and an address that is none
+    for (const prUrl of [null, 'none']) expect(pullRequestStateOf(link('merged', 'none'), { prUrl })).toBeNull()
     // another pull request of the item says nothing about this run
     expect(pullRequestStateOf(link('merged', `${PR_URL}0`), run)).toBeNull()
     expect(pullRequestStateOf(null, run)).toBeNull()

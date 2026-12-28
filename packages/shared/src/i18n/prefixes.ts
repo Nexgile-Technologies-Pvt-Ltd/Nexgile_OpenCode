@@ -236,6 +236,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   pageBar: 'specs',
   // KNW-5 (#1944): clickable designs and slides
   drawings: 'specs',
+  // PGE-7 (#1886): the one-page summary for people who decide
+  summary: 'specs',
   // Specs product: WRK-2 (#1882). A long text that is folded to its first lines
   readOn: 'specs',
   // SHL-1: the side menu of a project and All tools.
@@ -580,6 +582,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.changes.say.*': 'apps/web/src/studio/changes/sentences.ts',
   'studio.changes.unknown.*': 'apps/web/src/studio/changes/sentences.ts',
   'studio.changes.word.*': 'apps/web/src/studio/changes/values.ts',
+  'studio.canvas.what.write.*': 'apps/web/src/studio/canvas/facts.ts',
   // FLW-9: what an email of an approval says, by its part.
   'studio.words.mail.*': 'apps/web/src/studio/words.ts',
   'studio.registry.csv.*': 'apps/platform-api/src/studio/registry/csv.ts',
@@ -738,6 +741,15 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.tests.file.separators.*': 'apps/web/src/studio/tests/FilePage.tsx',
   'studio.tests.file.kept.*': 'apps/web/src/studio/tests/FilePage.tsx',
   'studio.tests.found.place.*': 'apps/web/src/studio/tests/FileCases.tsx',
+  'studio.trend.csv.*': 'apps/platform-api/src/studio/trend/csv.ts',
+  'studio.trend.about.*': 'apps/web/src/studio/trend/Trend.tsx',
+  'studio.trend.measure.*': 'apps/web/src/studio/trend/Trend.tsx',
+  'studio.trend.save.*': 'apps/web/src/studio/trend/Trend.tsx',
+  'studio.trend.source.*': 'apps/platform-api/src/studio/trend/csv.ts',
+  'studio.trend.table.*': 'apps/web/src/studio/trend/Trend.tsx',
+  'studio.trend.result.*': 'apps/web/src/studio/trend/Trend.tsx',
+  'studio.trend.fell.*': 'apps/web/src/studio/trend/words.ts',
+  'studio.trend.rose.*': 'apps/web/src/studio/trend/words.ts',
 }
 
 /** The group that work items must not use (`specs.workItems` instead). */

@@ -13,6 +13,7 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/tasks` | Ready connections: what a system of [the catalogue](../../../docs/agents/ready-connections.md) reads and does |
 | `v1/orders` | Steps that [reshape data](../../../docs/agents/reshape-data.md): two lists as one, sums for groups, dates and numbers of another country. No agent and no model |
 | `v1/bulk-order` | A step that takes [the rows of an Excel file](../../../docs/agents/reshape-data.md#the-rows-of-an-excel-or-csv-file) as data: two sheets, a day, a number that is written as text. No agent and no model |
+| `v1/supplier-claims` | Steps that [write files](../../../docs/agents/written-files.md): a letter from a template of Word as a PDF, which is written again until a person says that it is right, a table from one of Excel, slides from one of PowerPoint, a note in Markdown and a list as CSV. Nothing leaves before the finance lead has said yes |
 | `v1/deliveries` | Steps with [code of their own](../../../docs/agents/scripts.md): a script in Python and one in JavaScript, whose results decide which way the case goes |
 | `v1/parcels` | [An agent of another platform](../../../docs/agents/other-agents.md) is asked where a parcel is, and to deliver it on another day |
 | `v1/helpdesk` | An agent that [people talk with](../../../docs/agents/conversations.md), without a workflow around it |

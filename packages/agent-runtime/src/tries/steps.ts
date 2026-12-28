@@ -261,7 +261,7 @@ export class TrySteps {
   /** Below the script of a package stand a few lines of ours, and an error in those has no line. */
   private lineOf(key: string, errors: string): number | null {
     const step = this.defined.get(key.split('/')[0]!)
-    return step && 'language' in step ? errorIn(step.language, errors, this.pkg[step.language][step.script]!).line : null
+    return step && 'script' in step ? errorIn(step.language, errors, this.pkg[step.language][step.script]!).line : null
   }
 
   /** The step that a request belongs to: its key begins with that of the step. */

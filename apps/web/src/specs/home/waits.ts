@@ -54,6 +54,7 @@ export const CHIP_KEYS: Readonly<Record<Exclude<ProjectWaitKind, 'page_alert'> |
 const ALERT_KEYS: Readonly<Record<HomePageAlert, { chip: string; why: string }>> = {
   untested: { chip: 'specs.project.waits.chip.untested', why: 'specs.alerts.untested.title' },
   source_changed: { chip: 'specs.project.waits.chip.sourceChanged', why: 'specs.project.waits.sourcesChanged' },
+  summary_behind: { chip: 'specs.project.waits.chip.sourceChanged', why: 'specs.summary.behind.title' },
   design_behind: { chip: 'specs.project.waits.chip.outOfDate', why: 'specs.featureDesigns.behindTitle' },
   ready: { chip: 'specs.project.waits.chip.ready', why: 'specs.project.waits.nobodyAsked' },
 }

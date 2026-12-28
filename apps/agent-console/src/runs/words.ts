@@ -1,5 +1,6 @@
 /** Names and values as they stand in a sentence. */
 import type { ApprovalDecision, Json, Problem, ToolRef } from '@nexgile/agent-runtime/contracts'
+import { channelName } from '../channels/kinds.ts'
 import { keyNamed, type TextKey, type Texts, type TextValues } from '../i18n/index.ts'
 import type { Times } from './times.ts'
 import { nameIn, type RunNames } from './types.ts'
@@ -107,6 +108,9 @@ export class Words {
     const step = this.quoted(this.stepTitle(stepKey))
     return again === 0 ? step : this.t('runs.story.again', { step, time: again + 1 })
   }
+
+  /** Null: in the Console. */
+  channels = (kinds: readonly (string | null)[]): string | null => this.list(kinds.filter((kind) => kind !== null).map((kind) => channelName(this.texts, kind))) || null
 
   list(items: readonly string[]): string {
     return this.people.format(items)

@@ -186,6 +186,7 @@ import {
   PROJECT_REPOSITORIES_MAX,
   DEPUTY_LIMITS,
   DRAWINGS_LIMITS,
+  ONE_PAGE_LIMITS,
   HANDOVER_LIMITS,
   OVERLAP_LIMITS,
   PROJECT_REQUEST_LIMITS,
@@ -196,7 +197,7 @@ import {
   STUDIO_GIT_LIMITS,
   STUDIO_MAP_LIMITS,
   STUDIO_TESTS_LIMITS,
-  STUDIO_TRY_FILE_LIMITS,
+  STUDIO_TRY_FILE_LIMITS, STUDIO_TRY_PIN_LIMITS,
   STUDIO_TRY_LIMITS,
   STUDIO_PROJECT_LIMITS,
   STUDIO_RELEASE_LIMITS,
@@ -207,6 +208,7 @@ import {
   STUDIO_STORE_LIMITS,
   STUDIO_CONTENT_RULES_LIMITS,
   STUDIO_CASE_TEST_LIMITS,
+  STUDIO_TREND_LIMITS,
   STUDIO_JUDGE_LIMITS,
   STUDIO_TABLES_LIMITS,
   STUDIO_TEXT_LIMITS,
@@ -567,6 +569,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.home.get', 'STU-1'],
   ['studio.contentRules.*', 'SAF-1'],
   ['studio.caseTests.*', 'QUA-3'],
+  ['studio.testReports.*', 'QUA-6'],
   ['studio.judges.*', 'QUA-1'],
   ['studio.tables.*', 'DAT-4'],
   ['studio.map.*', 'ONT-6'],
@@ -579,6 +582,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.tests.*', 'EVL-4'],
   ['studio.tries.*', 'STU-10'],
   ['studio.tryFiles.*', 'FIL-1'],
+  ['studio.tryPins.*', 'FLW-10'],
   ['studio.releases.*', 'STU-8'],
   ['studio.signing.*', 'STU-8'],
   ['studio.projects.*', 'STU-2'],
@@ -1294,6 +1298,8 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Versions of a clickable design or of slides', key: 'drawing', limit: num(DRAWINGS_LIMITS.versions), window: '—', over: reached('drawing_versions'), owner: 'KNW-5' },
       { what: 'Page of a clickable design or of slides', key: 'version', limit: `${bytes(DRAWINGS_LIMITS.htmlBytes)}; ${num(DRAWINGS_LIMITS.slides)} slides`, window: '—', over: '400 `validation_failed` (`details.reason`: `too_large`, `too_many_slides`)', owner: 'KNW-5' },
       { what: 'Comments on a clickable design or on slides', key: 'drawing', limit: `${num(DRAWINGS_LIMITS.comments)}, each ${num(DRAWINGS_LIMITS.commentChars)} characters`, window: '—', over: reached('drawing_comments'), owner: 'KNW-5' },
+      { what: 'Words of a one-page summary, as the agent proposes it', key: 'page', limit: num(ONE_PAGE_LIMITS.words), window: '—', over: 'refused (`invalid_input`) with how many are too many', owner: 'PGE-7' },
+      { what: 'Different sources of a one-page summary', key: 'page', limit: `${num(ONE_PAGE_LIMITS.sources)}, ${num(ONE_PAGE_LIMITS.sourcesPerStatement)} for each statement`, window: '—', over: 'refused (`invalid_input`)', owner: 'PGE-7' },
       { what: 'Terms', key: 'project', limit: num(SPEC_TERM_LIMITS.perList), window: '—', over: reached('terms_per_project'), owner: 'DSI-4' },
       { what: 'Parity plans', key: 'project', limit: num(PARITY_LIMITS.plansPerProject), window: '—', over: reached('parity_plans_per_project'), owner: 'RPL-1' },
       { what: 'Features and rules of a parity plan', key: 'plan', limit: num(PARITY_LIMITS.itemsPerPlan), window: '—', over: 'the rest is left out, and the plan says so', owner: 'RPL-1' },
@@ -1941,6 +1947,7 @@ function tryRows(): Limit[] {
   const o = STUDIO_TEST_RUNTIME_LIMITS
   const f = STUDIO_TRY_FILE_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-10' })
+  const p = STUDIO_TRY_PIN_LIMITS
   const ofFiles = (what: string, key: string, limit: string, over: string): Limit => ({ ...row(what, key, limit, over), owner: 'FIL-1' })
   return [
     row('Models that work on the same input side by side', 'request', num(l.models), '400 `validation_failed`'),
@@ -1950,6 +1957,9 @@ function tryRows(): Limit[] {
     ofFiles('How long a file to try a draft with is kept', 'file', duration(f.days * 86_400), 'it is deleted; a try that needs it is refused (409 `conflict`, `details.reason`: `file_gone`)'),
     ofFiles('Files in the input of a try or in an answer to it', 'request', num(f.perInput), '400 `validation_failed`'),
     ofFiles('The text of a file that a test takes', 'file', `${num(f.textChars)} characters`, '422 `limit_reached` (`details.limit`: `studio_try_file_chars`)'),
+    { ...row('Pinned answers for tries of one person, and of everybody in the project, and their size together', 'project', `${num(p.each)} and ${bytes(p.allBytes)}`, '422 `limit_reached` (`details.limit`: `studio_try_pins` or `studio_try_pins_bytes`)'), owner: 'FLW-10' },
+    { ...row('One pinned answer', 'pin', bytes(p.bytes), '422 `limit_reached` (`details.limit`: `studio_try_pin_bytes`)'), owner: 'FLW-10' },
+    { ...row('Days without a try that had it, after which a pinned answer goes', 'pin', num(p.days), 'it is deleted'), owner: 'FLW-10' },
     row('Steps that are kept, and their size together', 'try', `${num(l.steps)} and ${bytes(l.storedBytes)}`, 'the run goes on; later steps are not kept, or without their input and output, and the page says so'),
     row('Steps in one answer', 'answer', bytes(l.lookBytes), 'the page asks for the rest at once'),
     row('Tries in the test Runtime of ours that did not end', 'organisation', num(o.open), '422 `limit_reached` (`details.limit`: `studio_test_runtime_open`)'),
@@ -2039,6 +2049,7 @@ function studioArea(): LimitArea {
       { what: 'Lines of a difference between two versions of them', key: 'answer', limit: num(STUDIO_CONTENT_RULES_LIMITS.changes), window: '—', over: 'the answer says how many more there are', owner: 'SAF-1' },
       { what: 'Tests of real cases that wait for a person, and the size of one', key: 'project; test', limit: `${num(STUDIO_CASE_TEST_LIMITS.open)}; ${bytes(STUDIO_CASE_TEST_LIMITS.testBytes)}`, window: '—', over: 'Studio does not take it: the Runtime keeps it, says why, and sends it again', owner: 'QUA-3' },
       { what: 'Such tests that were taken over or declined, and are kept', key: 'project', limit: num(STUDIO_CASE_TEST_LIMITS.decided), window: '—', over: 'the oldest one goes. What was taken over stays in the project', owner: 'QUA-3' },
+      { what: 'Test reports whose numbers are kept for the trend, and the tests of one whose outcome is', key: 'project; report', limit: `${num(STUDIO_TREND_LIMITS.reports)}; ${num(STUDIO_TREND_LIMITS.tests)}`, window: '—', over: 'the numbers of the oldest report go, unless a release has it; of a larger report nobody can say which test began to fail', owner: 'QUA-6' },
       { what: 'Judges that an organisation writes', key: 'organisation', limit: num(STUDIO_JUDGE_LIMITS.judges), window: '—', over: reached('studio_judges'), owner: 'QUA-1' },
       { what: 'Versions of a judge that are kept', key: 'judge', limit: num(STUDIO_JUDGE_LIMITS.versions), window: '—', over: 'the oldest one goes, but none that a project has', owner: 'QUA-1' },
       { what: 'Answers that people mark for a judge, and what they have together', key: 'judge', limit: `${num(STUDIO_JUDGE_LIMITS.answers)} and ${bytes(STUDIO_JUDGE_LIMITS.answerBytes)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `studio_judge_answers` or `studio_judge_answer_bytes`)', owner: 'QUA-1' },

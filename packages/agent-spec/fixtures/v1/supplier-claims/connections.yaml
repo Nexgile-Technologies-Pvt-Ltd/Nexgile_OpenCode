@@ -1,0 +1,5 @@
+connections:
+  suppliers:
+    kind: http
+    title: The page on which suppliers take claims
+    access: itself

@@ -122,6 +122,23 @@ exports[`every event has a sentence in every language en 1`] = `
     In place of: the file with the same name that it made before"
 ,
   
+"file.written: “Read the letter” wrote a file: Word document, 34 kB, version 1. ClamAV found no virus in it.
+    (good)
+    File: Letter to Ada Example.docx
+    Template: claim.docx"
+,
+  
+"file.written: “Read the letter” wrote a file: Word document, 34 kB, version 2. Nobody looked for viruses in it.
+    (good)
+    File: Letter to Ada Example.docx"
+,
+  
+"file.written: “Read the letter” wrote the file again, and nothing in it changed. Version 2 stays the newest.
+    (good)
+    File: Letter to Ada Example.docx
+    Template: claim.docx"
+,
+  
 "code.kept: What this program of the agent “Letter reader” gave is kept, so that a decision can rest on it.
     (plain)"
 ,
@@ -1241,6 +1258,44 @@ exports[`every event has a sentence in every language en 1`] = `
     Version: refund 1.4.0"
 ,
   
+"approval.said: Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.
+    (plain)
+    Answered in: Slack
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.
+    (plain)
+    Answered in: Microsoft Teams
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.
+    (plain)
+    Answered in: another-one
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.
+    (plain)
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"question.answered: Eddie Editor answered the question.
+    (good)
+    Answer: address Ada Example, 1 Example Street
+    Answered in: Microsoft Teams"
+,
+  
+"question.answered: Eddie Editor answered the question.
+    (good)
+    Answer: address Ada Example, 1 Example Street"
+,
+  
 "step.finished: The run goes back, reads again what “Book the refund” rests on, and decides anew.
     (plain)
     Details: This has changed since it was read: INV-1 status.
@@ -1398,6 +1453,23 @@ exports[`every event has a sentence in every language de 1`] = `
     (good)
     Datei: Spend of Ada Example.png
     Ersetzt: die gleichnamige Datei, die es vorher erstellt hat"
+,
+  
+"file.written: „Read the letter“ hat eine Datei geschrieben: Word-Dokument, 34 kB, Version 1. ClamAV hat keinen Virus darin gefunden.
+    (good)
+    Datei: Letter to Ada Example.docx
+    Vorlage: claim.docx"
+,
+  
+"file.written: „Read the letter“ hat eine Datei geschrieben: Word-Dokument, 34 kB, Version 2. Niemand hat darin nach Viren gesucht.
+    (good)
+    Datei: Letter to Ada Example.docx"
+,
+  
+"file.written: „Read the letter“ hat die Datei noch einmal geschrieben, und nichts darin ist anders. Version 2 bleibt die neueste.
+    (good)
+    Datei: Letter to Ada Example.docx
+    Vorlage: claim.docx"
 ,
   
 "code.kept: Was dieses Programm des Agenten „Letter reader“ ergeben hat, wird aufbewahrt, damit eine Entscheidung darauf beruhen kann.
@@ -2517,6 +2589,44 @@ exports[`every event has a sentence in every language de 1`] = `
     Begründung von Eddie Editor: Ada Example was paid
     Was auf der Seite stand: Pay back 300 EUR to Ada Example
     Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
+    (plain)
+    Beantwortet in: Slack
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
+    (plain)
+    Beantwortet in: Microsoft Teams
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
+    (plain)
+    Beantwortet in: another-one
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
+    (plain)
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"question.answered: Eddie Editor hat die Frage beantwortet.
+    (good)
+    Antwort: address Ada Example, 1 Example Street
+    Beantwortet in: Microsoft Teams"
+,
+  
+"question.answered: Eddie Editor hat die Frage beantwortet.
+    (good)
+    Antwort: address Ada Example, 1 Example Street"
 ,
   
 "step.finished: Der Lauf geht zurück, liest noch einmal, worauf „Book the refund“ beruht, und entscheidet neu.

@@ -4,11 +4,11 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { readPackage } from '../../files/index.ts'
+import { readPackage, wordsOf } from '../../files/index.ts'
 import { walkSteps } from '../../schema/index.ts'
 import { EXAMPLES, filesWith } from '../examples/index.ts'
 import { checkPackage } from '../index.ts'
-import { good, text } from './helpers.ts'
+import { good } from './helpers.ts'
 import type { PageResult } from './in-page.ts'
 import { largePackage } from './large.ts'
 
@@ -38,7 +38,7 @@ test('in Chromium: every example has the same finding, and 200 steps take less t
     // the file that is too large would only make the list of this test large
     const examples = EXAMPLES.filter(({ code }) => code !== 'too_large')
     const packages = [largePackage(), ...examples.map((example) => filesWith(good(example.base), example, example.changes))]
-    writeFileSync(join(folder, 'packages.json'), JSON.stringify(packages.map((files) => Object.fromEntries([...files].map(([path, bytes]) => [path, text(bytes)])))))
+    writeFileSync(join(folder, 'packages.json'), JSON.stringify(packages.map((files) => Object.fromEntries([...files].map(([path, bytes]) => [path, wordsOf(bytes)])))))
     const child = Bun.spawn(['node', join(import.meta.dir, '../../expr/__tests__/in-chromium.mjs'), join(folder, 'page.js'), join(folder, 'packages.json')], { stdout: 'pipe', stderr: 'pipe' })
     const [out, error, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
     if (code === 3) return console.warn('browser.test.ts: no Chromium is installed, so the check did not run in a page.')

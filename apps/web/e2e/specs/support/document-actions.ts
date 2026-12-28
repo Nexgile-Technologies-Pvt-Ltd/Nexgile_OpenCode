@@ -36,6 +36,8 @@ const idsIn = (place: Locator) => place.locator('[data-document-action]').evalua
 const agentTabs = (page: Page) => page.locator('[data-frame-tab="agent"], [data-frame-open="agent"]')
 /** The one of them that is in use: the tab, or the button at the edge while the panel is folded. Behind a panel that lies over the text the edge is inert. */
 const agentTab = (page: Page) => page.locator('[data-frame-tab="agent"], [data-frame-open="agent"]:not([inert] *)').filter({ visible: true })
+/** On a phone one button of the bar stands for the four tabs. */
+const phoneTabs = (page: Page) => page.locator('.frame-bar [data-frame-open]').filter({ visible: true })
 
 /** Opens one menu after the other and looks into it, until `look` answers true. Then this menu stays open. */
 async function lookInto(page: Page, look: (entries: Locator, menu: Locator) => Promise<boolean>, open = (menu: Locator) => menu.click()): Promise<boolean> {
@@ -66,7 +68,10 @@ export async function documentActions(page: Page): Promise<string[]> {
 export async function documentAction(page: Page, id: string): Promise<Locator> {
   if (id === 'agent.chat') {
     await expect(toolbar(page)).toBeVisible({ timeout: 30_000 })
-    if (await isNewPage(page)) return agentTab(page)
+    if (await isNewPage(page)) {
+      await expect(agentTab(page).or(phoneTabs(page)).first()).toBeVisible({ timeout: 30_000 })
+      return (await agentTab(page).count()) > 0 ? agentTab(page) : phoneTabs(page)
+    }
   }
   const action = page.locator(`:is([data-document-toolbar], .frame-page-bar, [data-page-bar-entries], [role="menu"]) [data-document-action="${id}"]`)
   // some register a moment after the document is there

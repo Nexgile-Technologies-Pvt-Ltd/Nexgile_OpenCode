@@ -46,7 +46,7 @@ import { LoadingStatus } from '../../../shell/LoadingState'
 import { SpecsIcon } from '../../components/SpecsIcon'
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, AtSign, Bot, ChevronDown, Info, Paperclip } from 'lucide-react'
+import { ArrowUp, AtSign, Bot, ChevronDown, Info, Lock, Paperclip } from 'lucide-react'
 import { AGENT_CHAT_LIMITS, externalUrlHost, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -139,8 +139,8 @@ export interface AskAgentViewProps {
   onApplyAll?(messageId: string, proposalIds: readonly string[]): void
   /** DOC-7: sends this request of a button of an answer. */
   onAsk?(text: string): void
-  /** DOC-7: a new chat offers to write, order or update the specification; `below` the question box beside a page, where the box comes first. */
-  starters?: boolean | 'below'
+  /** DOC-7: a new chat offers to write, order or update the specification. */
+  starters?: boolean
   /** GRN-2: the answers to the open Questions card, or its skip. */
   onAnswer?(answers: CardAnswers): void
   /** AGT-2.2: a move or a delete asks first (the dialog is `AskAgent`'s). */
@@ -167,8 +167,11 @@ export interface AskAgentViewProps {
   onFollow?(): void
   /** AGT-1: the drawer puts the focus in the question box. */
   questionRef?: Ref<HTMLTextAreaElement>
-  /** AGT-1: `split` (the project's Agent page) puts the chat list beside the chat from 768 px; `stack` (the drawer) above it. */
-  layout?: 'stack' | 'split'
+  /**
+   * AGT-1: `split` (the project's Agent page) puts the chat list beside the chat from 768 px; `stack` (the drawer) above it. PGE-3: `dock` (the
+   * panel of a document page) is that of the drawer, with the question box at the lower end of the panel from the first question on.
+   */
+  layout?: 'stack' | 'split' | 'dock'
   /** AGT-4.3: the organisation (a sent file's link names it). */
   orgId?: string
   /** AGT-4.3: the `@` picker (`at`: where the typed `@` is in the question, removed once an item is chosen). */
@@ -878,6 +881,12 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {t('specs.agent.chat.keptFiles', { count: message.keptFiles })}
         </p>
       )}
+      {(message.privateFiles ?? 0) > 0 && (
+        <p className="flex gap-1.5 text-label-sm text-foreground/70" data-answer-private-files={message.privateFiles}>
+          <Lock aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <span>{t('specs.agent.chat.privateFiles', { count: message.privateFiles })}</span>
+        </p>
+      )}
       {message.repositoriesNotRead && message.repositoriesNotRead.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-answer-not-read={message.repositoriesNotRead.map(r => r.fullName).join(',')}>
           {t('specs.agent.chat.notRead', { count: message.repositoriesNotRead.length, repositories: namesInSentence(message.repositoriesNotRead.map(r => r.fullName), t, props.locale) })}
@@ -1179,25 +1188,12 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   const messages = inChatOrder(summary ? state.messages.filter((m) => !m.summary) : state.messages)
   const goOn = memory && state.chatId !== null && !state.opening ? { chatId: state.chatId, part: memory, busy: state.busy, isAnswering: streaming !== null } : null
   const isFull = goOn !== null && isChatFull(state.messages)
-  const starters = !props.setup && !state.opening && state.chatId === null && state.messages.length === 0 && (
-    <SpecStarters
-      draft={state.draft}
-      onDraft={(text) => {
-        props.onDraft(text)
-        // the box has the request once this press was rendered: the caret goes to its end, where the person goes on
-        requestAnimationFrame(() => {
-          const box = document.getElementById(questionId)
-          if (!(box instanceof HTMLTextAreaElement)) return
-          box.focus()
-          box.setSelectionRange(box.value.length, box.value.length)
-        })
-      }}
-    />
-  )
-  // #1854: on the new screens the box of a chat that is under way keeps its place at the lower end of the panel, with Cancel (agent-drawer.css)
-  const isDocked = props.progress !== undefined && props.layout !== 'split' && !props.setup && !isFull && state.messages.length > 0
+  // #1854: on the new screens the box of a chat that is under way keeps its place at the lower end of the panel, with Cancel (agent-drawer.css).
+  // Beside a document (PGE-3) that of a new chat stands there too
+  const isUnderWay = state.messages.length > 0
+  const isDocked = !props.setup && !isFull && (props.layout === 'dock' || (props.progress !== undefined && props.layout !== 'split' && isUnderWay))
   // there it says what is wrong and how much room is left, and what everybody read before the first question is for screen readers
-  const isQuiet = isDocked && !tooLong && !waiting && !failed && !gone && chars < AGENT_CHAT_LIMITS.messageChars * 0.8
+  const isQuiet = isDocked && isUnderWay && !tooLong && !waiting && !failed && !gone && chars < AGENT_CHAT_LIMITS.messageChars * 0.8
   const working = streaming && (
     <div className="flex items-center gap-2" data-chat-streaming="">
       <span className="text-label-sm text-foreground/70" role={props.progress ? 'status' : undefined} data-chat-connecting-again={props.progress?.connectingAgain || undefined}>
@@ -1208,6 +1204,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       </SecondaryButton>
     </div>
   )
+  // in a chat that is under way they stand over the box, and scroll away with the answer
+  const suggestions = isDocked && offer && onChooseSkill && <SuggestedSkills skills={suggestedSkills(offer.state.skills, offer.categories)} chosen={state.skill} onChoose={onChooseSkill} />
   return (
     <>
       {props.setup}
@@ -1282,7 +1280,21 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
           ))}
         </ol>
       )}
-      {props.starters === true && starters}
+      {props.starters && !props.setup && !state.opening && state.chatId === null && state.messages.length === 0 && (
+        <SpecStarters
+          draft={state.draft}
+          onDraft={(text) => {
+            props.onDraft(text)
+            // the box has the request once this press was rendered: the caret goes to its end, where the person goes on
+            requestAnimationFrame(() => {
+              const box = document.getElementById(questionId)
+              if (!(box instanceof HTMLTextAreaElement)) return
+              box.focus()
+              box.setSelectionRange(box.value.length, box.value.length)
+            })
+          }}
+        />
+      )}
       <p className="sr-only" aria-live="polite" data-chat-live="">
         {liveWords(state.messages, t)}
       </p>
@@ -1303,10 +1315,11 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       {!props.setup && props.code && <CodeRepositoriesLine state={props.code} reads={props.codeReads} locale={props.locale} onRetry={props.onRetryCode} />}
       {props.keepQuestions}
       {isDocked && <div data-chat-end="" />}
-      {isDocked && !streaming && offer && onChooseSkill && <SuggestedSkills skills={suggestedSkills(offer.state.skills, offer.categories)} chosen={state.skill} onChoose={onChooseSkill} />}
+      {isUnderWay && !streaming && suggestions}
       {/* one element for both places: the box keeps its focus and its caret when the first question is asked */}
       <div className={isDocked ? 'chat-dock' : 'contents'} {...(isDocked ? { 'data-chat-dock': '' } : {})}>
       {isDocked && working}
+      {!isUnderWay && suggestions}
       {!props.setup && props.chip}
       {problem !== null && where === 'question' && <ChatProblem problem={problem} />}
       {!props.setup && isFull && <ChatFull {...goOn} locale={props.locale} />}
@@ -1445,7 +1458,6 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
         </form>
       )}
       </div>
-      {props.starters === 'below' && starters}
     </>
   )
 }

@@ -24,7 +24,7 @@ describe('a package with one mistake has one finding', () => {
       expect(finding!.fix.length).toBeGreaterThan(20)
       expect(`${finding!.message} ${finding!.fix}`).not.toMatch(/\b(?:[Ii]nvalid|undefined|NaN)\b|\[object/)
       expect(finding!.fix.endsWith('.') || finding!.fix.endsWith(';')).toBe(true)
-      if (code !== 'too_large') expect(finding!.line).toBeGreaterThan(0)
+      if (code !== 'too_large' && !at.file.startsWith('templates/')) expect(finding!.line).toBeGreaterThan(0)
     })
   }
 })

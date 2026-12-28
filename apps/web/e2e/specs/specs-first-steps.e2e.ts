@@ -25,7 +25,7 @@ import { projectTabs } from './support/project-tabs.ts'
 import { editorContent, pasteHtml, seedDocument } from './support/spec-editor.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { showTab } from './support/side-panel.ts'
+import { openPanel, showTab } from './support/side-panel.ts'
 
 const ADMIN = 'admin@acme.test'
 const EDITOR = 'editor@acme.test'
@@ -184,6 +184,8 @@ test('each button leads to the exact control in one press, or to the document wi
   const asks = async (id: ProjectFirstStep, path: string, words: string) => {
     await press(id)
     await expect(page, id).toHaveURL((url) => url.pathname === path)
+    // the agent answers before the document does, and moves into the document's panel
+    await expect(page.locator('[data-document-frame]'), id).toBeVisible({ timeout: 30_000 })
     await expect(question(page), id).toHaveValue(words, { timeout: 30_000 })
     await expect(question(page), id).toBeFocused()
     // below 1680 pixels the agent has the room, and gives it back
@@ -435,6 +437,11 @@ test('six of six: "Your first change is built" with three ways on; then they are
   })
   await openSteps(page, team, `${base}/items`)
   await expect(next(page)).toHaveAttribute('data-first-step', 'build')
+  // in a low window the steps scroll by themselves, and the page beside them is not taller for it: "Go on" scrolled its first line away
+  await page.setViewportSize({ width: 1440, height: 480 })
+  expect(await drawer(page).locator('.first-steps-body').evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true)
+  expect(await page.locator('#main').evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0)
+  await page.setViewportSize({ width: 1440, height: 900 })
   done = PROJECT_FIRST_STEPS
   await expect(built(page)).toBeVisible({ timeout: 5_000 })
   await expect(built(page)).toContainText(en('specs.firstSteps.built'))
@@ -486,6 +493,116 @@ test('done while the steps are closed: the entry goes by itself, and nothing ope
   await expect(drawer(page)).toHaveCount(0)
   await reloadShown(page, team, page.locator('nav[data-project-menu] [data-place="settings"]'))
   await expect(entry(page)).toHaveCount(0)
+})
+
+test('two steps go through the settings of the organisation: one press leads back from there, also after the trip to GitHub', async ({ page, browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const project = await shop(team)
+  await addProjectMember(team, project.id, EDITOR, 'admin')
+  const repositories = specsPaths.settings(team.orgSlug, 'SHOP', 'repositories')
+  const settings = `/o/${team.orgSlug}/settings`
+  const link = (at: Page) => at.locator('[data-repositories-settings] [data-git-settings-link]')
+  const back = (at: Page) => at.locator('[data-way-back]')
+  const isAt = (at: Page, path: string) => expect(at).toHaveURL((url) => url.pathname === path)
+  const bySwitcher = async () => {
+    await page.locator('[data-org-switcher]').click()
+    await page.locator('[data-org-settings-link]').click()
+    await isAt(page, `${settings}/general`)
+  }
+
+  // the usual way stands out, the rarer ones are quiet
+  await openShown(page, team, repositories, link(page))
+  await expect(link(page)).toHaveText(en('specs.project.repositories.connectGit'))
+  const look = (at: Locator) => at.evaluate((e) => getComputedStyle(e).backgroundColor)
+  expect(await look(link(page))).not.toBe(await look(page.locator('[data-upload-open]')))
+  expect(await look(page.locator('[data-upload-open]'))).toBe(await look(page.locator('[data-import-choose]')))
+  await expectNoSeriousViolations(page, { include: '[data-repositories-settings]' })
+
+  // by keyboard there, after a reload, and back
+  await link(page).focus()
+  await page.keyboard.press('Enter')
+  await isAt(page, `${settings}/git`)
+  await expect(back(page)).toHaveText(en('specs.firstSteps.wayBack'))
+  await expectNoSeriousViolations(page, { include: '[data-org-settings]' })
+  await page.reload()
+  await expect(back(page)).toBeVisible()
+  await back(page).focus()
+  await page.keyboard.press('Enter')
+  await isAt(page, repositories)
+
+  // an admin of the project who may not connect the organisation reads who can, and finds the way back too
+  const eddie = team.people[EDITOR]!.page
+  await openShown(eddie, team, repositories, link(eddie))
+  await expect(eddie.locator('[data-specs-empty="no-installation"]')).toContainText(en('specs.project.repositories.connectGitWho'))
+  await expect(link(eddie)).toHaveText(en('specs.project.repositories.gitSettings'))
+  await link(eddie).click()
+  await isAt(eddie, `${settings}/git`)
+  await back(eddie).click()
+  await isAt(eddie, repositories)
+
+  // over another page of the settings, and once GitHub has sent the person back
+  await link(page).click()
+  await isAt(page, `${settings}/git`)
+  await page.locator(`a[href="${settings}/ai"]`).first().click()
+  await isAt(page, `${settings}/ai`)
+  await expect(back(page)).toHaveAttribute('href', repositories)
+  await fakeGithub.installApp(team.org, { repositories: ['shop-demo'] })
+  await page.goto(`${settings}/git?installed=1&account=acme`)
+  const installed = page.locator('[data-git-installed]')
+  await expect(installed).toContainText(en('specs.firstSteps.installed'))
+  await expect(installed.getByRole('button')).toHaveText([en('specs.firstSteps.wayBack')])
+  await installed.getByRole('button').click()
+  await isAt(page, repositories)
+  await expect(page.locator('[data-repository-select]')).toBeVisible({ timeout: 30_000 })
+
+  // whoever goes there from anywhere else is offered no project; nor is anybody on the screens of before
+  await bySwitcher()
+  await expect(back(page)).toHaveAttribute('href', repositories)
+  await page.goto(`/o/${team.orgSlug}/specs`)
+  await bySwitcher()
+  await expect(page.locator('[data-settings-content] h1, [data-settings-content] h2').first()).toBeVisible()
+  await expect(back(page)).toHaveCount(0)
+  await setNewScreens(team, false)
+  await openShown(page, team, repositories, page.locator('[data-repository-select]'))
+  await bySwitcher()
+  await expect(page.locator('[data-settings-content] h1, [data-settings-content] h2').first()).toBeVisible()
+  await expect(back(page)).toHaveCount(0)
+})
+
+test('a page that nobody has written yet is no mistake: nothing is underlined and no file is named; the first sentence brings the checks, without their codes', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [])
+  const project = await shop(team)
+  const spec = await createSpec(team, project.id, { name: 'Visit reminders', type: 'feature' })
+  const at = (doc: string) => specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, doc)
+  const underlined = editorContent(page).locator('[data-check-code]')
+  const atCaret = page.locator('[data-check-at-caret]')
+
+  await openShown(page, team, at('requirements'), page.locator('[data-editor-ready="true"]'))
+  // the list has what the checks found; the page does not
+  await openPanel(page, 'checks')
+  await expect(page.locator('[data-checks-panel] li[data-check-code="ANALYZE_STRUCTURE"]').first()).toBeVisible({ timeout: 20_000 })
+  await editorContent(page).click()
+  await holds(async () => [await underlined.count(), await atCaret.textContent()], [0, ''], 1_500, 'what the page says about itself')
+
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Patients forget their visits. ')
+  await expect(underlined.first()).toBeVisible({ timeout: 20_000 })
+  await editorContent(page).locator('h1').click()
+  await expect(atCaret).toContainText('The introduction is empty')
+  await expect(atCaret).not.toContainText('ANALYZE_')
+
+  // the design and the tasks go by their names, and the note of the template is no code
+  await openShown(page, team, at('design'), page.locator('[data-editor-ready="true"]'))
+  await expect(page.locator('main')).not.toContainText(/\b(requirements|design|tasks)\.md\b/)
+  await openShown(page, team, at('tasks'), page.locator('[data-editor-ready="true"]'))
+  const note = editorContent(page).locator('[data-type="raw-block"]')
+  await expect(note).toHaveAttribute('data-comment', 'true')
+  await expect(note).toContainText(en('specs.editor.rawBlock.comment'))
+  await expect(page.locator('main')).not.toContainText(/\b(requirements|design|tasks)\.md\b/)
+  await expectNoSeriousViolations(page, { include: '[data-editor-ready="true"]' })
 })
 
 test('whoever makes a project meets the steps there; a copy of a project begins with its own steps, and one that is imported from a repository with what it brought', async ({ page, browser, specsTeam, fakeGithub }) => {

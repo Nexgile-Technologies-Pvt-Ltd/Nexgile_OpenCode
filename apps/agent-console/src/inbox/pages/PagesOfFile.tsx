@@ -1,9 +1,9 @@
 /** The pages of a scan or a photo behind an action: whoever decides sees where the values stand with which it would be done. */
+import { nameOf } from '@nexgile/agent-spec/values'
 import { useMemo, useState } from 'react'
 import { PageViewer } from '../../files/PageViewer.tsx'
 import { valuesIn } from '../../files/recognised.ts'
 import { useTexts } from '../../state/console.tsx'
-import { nameOf } from '../rows.ts'
 import type { DoneWith } from './GivenFiles.tsx'
 
 export function PagesOfFile({ area, file, action: { input, inputFields } }: { area: string; file: { id: string; name: string }; action: DoneWith }) {

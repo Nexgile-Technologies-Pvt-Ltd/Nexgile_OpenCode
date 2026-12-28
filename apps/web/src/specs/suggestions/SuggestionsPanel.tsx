@@ -44,6 +44,7 @@ import { uncoverText } from '../editor/document-frame'
 import type { SpecDocumentContext } from '../editor/registries'
 import { shownText } from '../editor/shown-text'
 import { asksForRequest, WriteRequestLink } from '../change-requests/WriteRequestLink'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useLinkedInView } from '../hooks/useStaysInSight'
 import { askForSuggestion, useAskedSuggestion } from './asked'
 import { lockedFileOf, useDecideRight } from './decide'
@@ -541,6 +542,7 @@ async function asMine<T>(ids: readonly string[], ask: () => Promise<T>, decidedO
 
 export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: SuggestionsPanelDeps }) {
   const { t } = useTranslation()
+  const documentName = useDocumentNames()
   const { client } = deps
   const records = useMemo(() => deps.records ?? suggestionRecordsFor(client, ctx.orgId, ctx.documentId), [client, ctx.documentId, ctx.orgId, deps.records])
   // re-renders when the records change (the list is read below)
@@ -740,7 +742,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       busy={busy}
       changed={changed}
       confirming={confirming}
-      lockedFile={lockedFileOf(ctx)}
+      lockedFile={lockedFileOf(ctx, documentName)}
       reopening={reopening}
       onReopen={setReopening}
       error={error?.key ?? null}

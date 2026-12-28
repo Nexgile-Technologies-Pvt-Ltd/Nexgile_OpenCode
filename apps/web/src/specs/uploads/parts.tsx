@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { CODE_UPLOAD_LIMITS, type CodeImport, type CodeImportVersion, type PlatformClient } from '@nexgile/platform-client'
 import { FileUp } from 'lucide-react'
 import { formatBytes, formatDate, formatNumber, formatPercent } from '../../format'
-import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton, TextField } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
@@ -157,7 +157,7 @@ export function SendingLine({ file, percent }: { file: string; percent: number }
  * The button that asks for a file and sends it: new code of the project, or the next version of an upload. One at a time;
  * the person can stop it, and leaving the page stops it, which the browser asks about first.
  */
-export function UploadCode({ to, item, client, label, name, primary = false, waiting = false, onSending, onChanged }: {
+export function UploadCode({ to, item, client, label, name, waiting = false, onSending, onChanged }: {
   to: CodeUploadTarget
   /** The code that gets a next version. */
   item?: Pick<CodeImport, 'name' | 'current'>
@@ -165,7 +165,6 @@ export function UploadCode({ to, item, client, label, name, primary = false, wai
   label: string
   /** For the screen reader when several stand on a page. */
   name?: string
-  primary?: boolean
   /** Nothing can be sent now: the button is not there, an upload that runs goes on. */
   waiting?: boolean
   /** The import this one sends to, from the platform's answer until it is over (null). */
@@ -230,7 +229,7 @@ export function UploadCode({ to, item, client, label, name, primary = false, wai
         </div>
       ) : waiting ? null : (
         // one element whatever it looks like: the first upload changes that, and the focus must stay on it
-        <button ref={button} type="button" className={`${primary ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS} gap-2`} onClick={() => setAsking(true)} aria-label={name} aria-haspopup="dialog" data-upload-open="">
+        <button ref={button} type="button" className={`${SECONDARY_BUTTON_CLASS} gap-2`} onClick={() => setAsking(true)} aria-label={name} aria-haspopup="dialog" data-upload-open="">
           <FileUp aria-hidden="true" className="size-4 shrink-0" />
           {label}
         </button>

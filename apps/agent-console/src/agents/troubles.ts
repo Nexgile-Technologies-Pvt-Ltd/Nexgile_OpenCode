@@ -10,6 +10,7 @@ export const TROUBLES = [
   'area.recovering',
   'budget.near',
   'budget.used_up',
+  'channel.button_changed',
   'channel.file_not_read',
   'channel.login',
   'channel.not_answered',

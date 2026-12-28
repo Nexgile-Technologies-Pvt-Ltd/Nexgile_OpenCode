@@ -3,6 +3,7 @@ import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { type AppAnswer, type Fields, type ActionDescription, type Next, type OwnFields, type Place, type RunName, type SaysNo, type Source, stepsOf } from '../schema/index.ts'
 import { filledLine } from './fill.ts'
+import { asText } from './html.ts'
 import type { PageAsk } from './request.ts'
 
 type Run = Partial<Record<RunName, string | null>>
@@ -38,10 +39,16 @@ export function timeFrom(value: Json | undefined): Json | undefined {
   // ISO 8601 allows a zone without a colon, and RFC 3339 does not
   return typeof value === 'string' ? value.replace(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?)([+-]\d\d)(\d\d)$/, '$1$2:$3').replace(/[+-]00:00$/, 'Z') : value
 }
+/** The same for a day. A system that counts seconds means midnight of the day in UTC. */
+export const dayFrom = (value: Json): Json => (typeof value === 'number' ? String(timeFrom(value)).slice(0, 10) : value)
 
 function from(source: Source, entry: Json, run: Run): Json | undefined {
   if (typeof source === 'string' || Array.isArray(source)) return valueAt(entry, source, run)
   if ('time' in source) return timeFrom(valueAt(entry, source.time, run))
+  if ('plain' in source) {
+    const value = valueAt(entry, source.plain, run)
+    return typeof value === 'string' ? asText(value) : value
+  }
   if ('text' in source) {
     let isWhole = true
     const made = filledLine(source.text, { run }).replace(/\{([^{}]+)\}/g, (_, place: string) => {
@@ -49,7 +56,7 @@ function from(source: Source, entry: Json, run: Run): Json | undefined {
       if (value === undefined || value === null || typeof value === 'object') isWhole = false
       return String(value)
     })
-    return isWhole ? made : undefined
+    return !isWhole ? undefined : made === source.nothing ? null : made
   }
   if (!('each' in source)) return fieldsOf(source.fields, entry, run)
   const list = valueAt(entry, source.each, run)
@@ -128,7 +135,8 @@ export function nextPage(next: Next | undefined, { answer, link, page, count, ha
     return found === undefined || found === null || found === '' || typeof found === 'object' ? null : ask(next.as, String(found), next.in)
   }
   // without a cursor, only an empty page or one that is not full says that nothing comes any more
-  if (count === 0 || (size !== null && count < size)) return null
+  const full = 'full' in next && next.full !== undefined ? next.full : size
+  if (count === 0 || (full !== null && count < full)) return null
   return 'page' in next ? ask(next.page, next.first + page, next.in) : ask(next.skip, had, next.in)
 }
 

@@ -317,6 +317,10 @@ For the same reason an `if` or a loop of JavaScript decides while the package is
 
 `skill('refund-letters', { description, body })` is a text that an agent reads when it needs it. `files` puts more beside it: `{ 'references/tone.md': '…', 'assets/paper.png': bytes }`. When the skill is a folder already, write `skillFolder(new URL('./skills/claim-letters/', import.meta.url))`, with `import { skillFolder } from '@nexgile/adk/folders'`: its `SKILL.md` and all its files are in the package byte for byte, and what a system keeps there for itself (`.DS_Store`, `__pycache__`) is left out. The [guide to skills](skills.md) says what makes a good one.
 
+## Templates of files
+
+`template('claim.docx', bytes)` puts a file of Word, Excel or PowerPoint into the package, and `w.writeFile('letter', { name, template, with })` fills its places from the data of the run. Without a template, `content` is a text in Markdown and `rows` a list that becomes a table. The step gives `output.file`, which an action or an agent takes like every other file. [Files that a workflow writes](written-files.md) has the marks and an example.
+
 ## What the kit does not do
 
 - It does not run a package. [`nexgile-agents dev`](dev.md) does that on your machine.

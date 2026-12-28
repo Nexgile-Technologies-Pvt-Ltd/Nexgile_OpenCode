@@ -9,6 +9,7 @@
 import { isLeavingOnPurpose } from '@nexgile/app-ui/shared/page-leave'
 import { useMemo, useSyncExternalStore } from 'react'
 import { SHELL_ROUTES, type ShellRouteDefinition, type ShellRouteName } from './routes'
+import { noteWayBack } from './way-back'
 
 /** A route pattern: `/o/:orgSlug/agents`, `/account/:tab`, `/o/:orgSlug/specs/*`. */
 export type RoutePattern = string
@@ -194,6 +195,7 @@ export function bindAppDocument(): void {
 function move(path: string, opts: { replace?: boolean; state?: Record<string, unknown> }): void {
   const { pathname, search, hash } = window.location
   const next = normalisePath(path)
+  noteWayBack(`${pathname}${search}`, path)
   if (appPath && next !== appPath && !sharesWorkspaceDocument(appPath, next)) {
     const target = new URL(path, window.location.href)
     if (target.origin !== window.location.origin) throw new Error('Expected a same-origin shell route')

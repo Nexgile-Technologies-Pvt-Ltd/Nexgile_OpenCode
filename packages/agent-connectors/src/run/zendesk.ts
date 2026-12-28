@@ -11,7 +11,7 @@ import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { type FieldType, noKind, type RecordField, writtenFields } from './fields.ts'
-import type { FieldReader, FunctionParts, Prepare } from './index.ts'
+import type { FieldReader, PrepareParts, Prepare } from './index.ts'
 
 /** Its search takes at most 64 words. */
 const MOST_WORDS = 50
@@ -60,14 +60,14 @@ function numbers(input: JsonObject, names: readonly string[]): JsonObject {
 }
 
 /** As a ticket takes them: `[{ id: 27642, value: "745" }]`. */
-async function ownFields({ input: { more }, fields }: FunctionParts, isNew: boolean): Promise<JsonObject> {
+async function ownFields({ input: { more }, fields }: PrepareParts, isNew: boolean): Promise<JsonObject> {
   if (typeof more !== 'object' || more === null || Array.isArray(more) || Object.keys(more).length === 0) return {}
   const kind = await fields('ticket', Object.keys(more))
   return { fields: Object.entries(writtenFields(kind, more, { isNew })).map(([id, value]) => ({ id: Number(id), value })) }
 }
 
 /** With the time of what was read, Zendesk refuses the change when somebody was faster. Without a time this word means nothing. */
-const safely = ({ run }: Pick<FunctionParts, 'run'>): JsonObject => (typeof run.version === 'string' ? { isSafe: true } : {})
+const safely = ({ run }: Pick<PrepareParts, 'run'>): JsonObject => (typeof run.version === 'string' ? { isSafe: true } : {})
 
 const newTicket: Prepare = async (parts) => {
   const { customer, customerName, isNote } = parts.input

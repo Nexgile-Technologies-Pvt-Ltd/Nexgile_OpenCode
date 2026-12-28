@@ -6,6 +6,7 @@
 import type { DocFileHead } from './content.ts'
 import { attribute, child, children, descendants, parseXml, type XmlElement } from '@nexgile/file-readers/xml'
 import { A4, type PageSetup } from './page-layout.ts'
+import { onePageOf } from './one-page.ts'
 import { builtInEdges, INK, type EdgeLine, type EdgePiece, type PdfLook } from './pdf-look.ts'
 import { pictureOf } from './pictures.ts'
 import { stylesOfTemplate } from './word-styles.ts'
@@ -31,7 +32,8 @@ export async function lookOfTemplate(head: DocFileHead, stored: Uint8Array, file
   }
   const colours = coloursOf(template)
   const [header, footer] = [await lines('header'), await lines('footer')]
-  return { ...withRoomFor(template.page ?? A4, header, footer), ...colours, header, footer }
+  const page = template.page ?? A4
+  return { ...withRoomFor(head.isOnePage ? onePageOf(page, head.paper) : page, header, footer), ...colours, header, footer }
 }
 
 /** The page, with a wider margin where a header or footer is too high for the template's, as Word makes it. */

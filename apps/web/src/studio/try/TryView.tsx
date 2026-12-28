@@ -30,6 +30,7 @@ import { NotForRole, ReadBefore, StartForm, type Before, type StartFormProps } f
 import { stepToBeginAt } from './start'
 import { TryList } from './TryList'
 import { TryPage } from './TryPage'
+import { PinDeskContext, usePins } from './use-pins'
 import { TryStore } from './try-store'
 
 /** What others start shows without a reload, and so does a Runtime that comes back. */
@@ -72,6 +73,7 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
   const kept = useMemo(() => (hasFiles ? new KeptFiles(client, params) : null), [client, hasFiles, params])
   const { model } = read.package
   const desk = useMemo(() => kept && deskOf(kept, model), [kept, model])
+  const pins = usePins(client, params, mayEdit)
   if (place.chat !== null) {
     return (
       <FileDeskContext.Provider value={desk}>
@@ -84,6 +86,7 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
   }
   return (
     <FileDeskContext.Provider value={desk}>
+    <PinDeskContext.Provider value={pins}>
       <div className={SCROLLS} data-keeps-place="page" data-try-view={place.open ? 'try' : place.again ? 'again' : 'all'}>
         <div className={PAGE_STACK}>
           {hasChat && place.open === null && place.again === null && <TwoWays now="case" hrefOf={hrefOf} onMove={onMove} />}
@@ -92,6 +95,7 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
           : <Start key={`${place.again} ${place.step}`} {...shared} isApart={isApart} place={place} read={read} version={version} mayEdit={mayEdit} orgSlug={org.slug} mayManageRuntimes={roleAllows(org.role, 'studio.runtime.manage')} onStarted={onStarted} onArrived={onArrived} />}
         </div>
       </div>
+    </PinDeskContext.Provider>
     </FileDeskContext.Provider>
   )
 }

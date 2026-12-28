@@ -98,6 +98,14 @@ exports[`a new step of the kind "script" says what it is, and asks for everythin
 }
 `;
 
+exports[`a new step of the kind "write-file" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "name",
+  ],
+}
+`;
+
 exports[`a new step of the kind "code" says what it is, and asks for everything else 1`] = `
 {
   "missing": [
@@ -105,6 +113,14 @@ exports[`a new step of the kind "code" says what it is, and asks for everything 
     "function",
     "version",
     "output",
+  ],
+}
+`;
+
+exports[`a new step of the kind "remember" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "name",
   ],
 }
 `;
@@ -466,13 +482,5 @@ exports[`a new thing in "notes" is there under its name, and asks for what is a 
   "value": {
     "id": "something-new",
   },
-}
-`;
-
-exports[`a new step of the kind "remember" says what it is, and asks for everything else 1`] = `
-{
-  "missing": [
-    "name",
-  ],
 }
 `;

@@ -18,7 +18,7 @@ export function keyOf(text: string, as: SignedBodySettings['key_is'], system: st
 export function signedBody(settings: SignedBodySettings, key: Buffer, { method, url, body }: Pick<HttpRequest, 'method' | 'url' | 'body'>, now: Date): Record<string, string> {
   const { header, value = '{signature}', over, digest = 'sha256', written = 'hex', headers = {}, key_id = '', time_as: timeAs = 'seconds' } = settings
   const { pathname, search } = new URL(url)
-  const bytes = Buffer.from(body ?? '', 'utf8')
+  const bytes = typeof body === 'string' ? Buffer.from(body, 'utf8') : (body ?? new Uint8Array())
   const words: Record<BodyWord, () => string> = {
     method: () => method,
     path: () => pathname,
@@ -28,7 +28,10 @@ export function signedBody(settings: SignedBodySettings, key: Buffer, { method, 
     time: () => moment,
     number: () => number,
     key_id: () => key_id,
-    body: () => body ?? '',
+    body: () => {
+      if (typeof body === 'string' || body === null) return body ?? ''
+      throw new CallFailure('not_sent', 'bad_connection', 'The settings of the connection sign "{body}", and a file is no text. Sign "{body_sha256}" there, when the system takes it.')
+    },
     body_sha256: () => createHash('sha256').update(bytes).digest('hex'),
     body_sha256_base64: () => createHash('sha256').update(bytes).digest('base64'),
   }

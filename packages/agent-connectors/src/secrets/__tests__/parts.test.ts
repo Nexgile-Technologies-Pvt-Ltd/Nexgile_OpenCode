@@ -10,6 +10,7 @@ test.each([
   ['a word that stands there', 'bearer', ['token']],
   ['a header', { header: 'X-Key' }, ['key']],
   ['a password', { basic: { user: 'a' } }, ['password']],
+  ['a key in the place of a name', 'key_as_user', ['key']],
   ['a password inside of the message', { soap_header: { user: 'a' } }, ['password']],
   ['a signature over what is sent', { signed_body: { header: 'X' } }, ['key']],
   ['a signed token', { signed_token: { algorithm: 'RS256' } }, KEY],
@@ -42,7 +43,7 @@ test('a way to sign in that nobody has checked yet never ends the program', () =
 
 test('two secrets at the same time: where a system can know two keys, and never where an account has one password', () => {
   const both = (kind: string, settings: Record<string, unknown>) => mayOverlap(kind, settings)
-  for (const signIn of ['bearer', { header: 'X-Key' }, { signed_body: { header: 'X' } }, { signed_token: { algorithm: 'RS256' } }, { aws: { service: 's3', region: 'x' } }, { oauth: { client_id: 'a' } }, { person: { client_id: 'a' } }, { area: { client_id: 'a' } }]) {
+  for (const signIn of ['bearer', { header: 'X-Key' }, 'key_as_user', { signed_body: { header: 'X' } }, { signed_token: { algorithm: 'RS256' } }, { aws: { service: 's3', region: 'x' } }, { oauth: { client_id: 'a' } }, { person: { client_id: 'a' } }, { area: { client_id: 'a' } }]) {
     for (const kind of ['http', 'mcp', 'app', 'servicenow', 'sharepoint']) expect([kind, signIn, both(kind, { sign_in: signIn })]).toEqual([kind, signIn, true])
   }
   expect(both('http', { sign_in: 'none', client_certificate: true })).toBe(true)

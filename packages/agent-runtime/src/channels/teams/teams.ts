@@ -5,7 +5,7 @@
  * added to, for ten minutes at most, while an answer here can be taken back at any time by a check of its content or by a person who stops it.
  */
 import { createHash } from 'node:crypto'
-import { addressOf, isObject, type Json, listIn, objectIn, wordIn } from '../calls.ts'
+import { addressOf, fieldName, isObject, type Json, listIn, objectIn, wordIn } from '../calls.ts'
 import { type AnswerFile, type AtOnce, type Channel, ChannelProblem, type ChannelEvent, type Language, type Message, type OutgoingFile, type Place, type Proof, type RawEvent, type Read, type ReceivedFile } from '../channel.ts'
 import { namedIn, plainText } from '../markdown.ts'
 import { cardOf, cardTexts } from './cards.ts'
@@ -47,6 +47,7 @@ export class TeamsChannel implements Channel {
   readonly title = 'Microsoft Teams'
   /** "Traditional bots only in personal chats": https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/bots-filesv4 */
   readonly files = 'privately'
+  readonly takesCards = true
   readonly chatLink: string
   private readonly service: TeamsService
 
@@ -90,8 +91,10 @@ export class TeamsChannel implements Channel {
     if (objectIn(said.recipient).isTargeted === true) return { kind: 'nothing' }
     switch (said.type) {
       case 'message': {
-        const choice = wordIn(objectIn(said.value).choice)
-        return choice !== '' ? event({ kind: 'message', key: message, choice }) : event({ kind: 'message', key: message, text: textOf(said), files: this.filesIn(said, service) })
+        const { choice: given, msteams: _, ...rest } = objectIn(said.value)
+        const choice = wordIn(given)
+        const fields = Object.fromEntries(Object.entries(rest).map(([id, value]) => [fieldName(id), typeof value === 'string' ? value : JSON.stringify(value ?? '')]))
+        return choice !== '' ? event({ kind: 'message', key: message, choice, ...(Object.keys(fields).length > 0 && { fields }) }) : event({ kind: 'message', key: message, text: textOf(said), files: this.filesIn(said, service) })
       }
       case 'messageUpdate':
         return change === 'editMessage' ? event({ kind: 'changed', key: `${message}:${wordIn(said.timestamp)}`, about: message, text: textOf(said), files: this.filesIn(said, service) }) : { kind: 'nothing' }
@@ -185,7 +188,7 @@ export class TeamsChannel implements Channel {
     if (file) return this.service.call(method, address, given(file))
     const words = plainText(message.text)
     const inWords = { type: 'message', textFormat: 'plain', text: words, ...(agent !== undefined && { entities: [BY_AGENT] }) }
-    if (agent === undefined && buttons.length === 0) return this.service.call(method, address, inWords)
+    if (agent === undefined && buttons.length === 0 && !message.card) return this.service.call(method, address, inWords)
     // `summary`: what stands in the notice about a new message
     const activity = { type: 'message', summary: (words || agent || this.bot.name).slice(0, 200), attachments: [message.asksWho ? this.signInCard(message) : { contentType: CARD, content: cardOf(message) }], ...(agent !== undefined && { entities: [BY_AGENT] }) }
     try {

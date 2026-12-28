@@ -68,6 +68,12 @@ export const PARTS: readonly Part[] = [
         where t.org_id = ${tx.orgId} and t.project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_try_pins', rows: 100,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_try_pins')`
+      delete from studio_try_pins where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_try_pins where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_tries', rows: 500,
     go: (tx, id, rows) => tx.named('studio.projects.purge_tries')`
       delete from studio_tries where org_id = ${tx.orgId} and ctid = any(array(
@@ -126,6 +132,12 @@ export const PARTS: readonly Part[] = [
       update studio_releases set project_id = null, was_private = exists (select 1 from studio_projects p where p.org_id = ${tx.orgId} and p.id = ${id} and (p.access = 'people' or p.unit_id is not null))
       where org_id = ${tx.orgId} and ctid = any(array(
         select ctid from studio_releases where org_id = ${tx.orgId} and project_id = ${id} and state = 'taken_back' limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_test_numbers', rows: 100,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_test_numbers')`
+      delete from studio_test_numbers where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_test_numbers where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
     table: 'studio_test_reports', rows: 20,

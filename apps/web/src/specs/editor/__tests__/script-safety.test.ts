@@ -107,6 +107,27 @@ describe('script injection (T9)', () => {
     }
   })
 
+  test('a comment is named as a note for whoever writes, also once it becomes one; any other raw block is Markdown', () => {
+    const schema = specSchema('tasks')
+    const block = (text: string) => schema.nodes[N.rawBlock]!.create(null, schema.text(text))
+    const view = createTextBlockView('raw-block', block('<!-- Numbered tasks,\nwith sub-tasks -->'), viewOn(new FakeDocument()), t)
+    const dom = view.dom as unknown as FakeElement
+    const [label, pre] = dom.childNodes as [FakeElement, FakeElement]
+    const said = () => [label.textContent, pre.getAttribute('aria-label'), dom.getAttribute('data-comment')]
+    const [comment, markdown] = [t('specs.editor.rawBlock.comment'), t('specs.editor.rawBlock.label')]
+    expect(said()).toEqual([comment, comment, 'true'])
+    for (const text of ['<!-- a --> and text', '<!-- a --><script>x</script><!-- b -->', '<div>a</div>', '<!-- not closed']) {
+      expect(view.update!(block(text), [], undefined as never)).toBe(true)
+      expect(said()).toEqual([markdown, markdown, 'false'])
+    }
+    view.update!(block('  <!-- a -->\n'), [], undefined as never)
+    expect(said()).toEqual([comment, comment, 'true'])
+    expect(view.update!(schema.nodes[N.paragraph]!.create(), [], undefined as never)).toBe(false)
+    // the front matter of a page is never one, whatever stands in it
+    const front = createTextBlockView('front-matter', block('<!-- a -->'), viewOn(new FakeDocument()), t).dom as unknown as FakeElement
+    expect((front.childNodes[0] as FakeElement).textContent).toBe(t('specs.editor.frontMatter.label'))
+  })
+
   test('a meta line whose value holds HTML shows it as the chip\'s text', () => {
     const schema = specSchema('tasks')
     const node = schema.nodes[N.specMetaLine]!.create({ key: 'Requirements', value: HOSTILE, indent: '  ' })

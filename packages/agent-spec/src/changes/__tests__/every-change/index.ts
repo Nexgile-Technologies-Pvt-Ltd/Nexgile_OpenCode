@@ -12,7 +12,7 @@ export interface OneChange {
 }
 
 export const versionOf = (model: Partial<AgentPackage>): Version => ({
-  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, python: {}, javascript: {}, skills: {}, skillFiles: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {}, ...model },
+  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, python: {}, javascript: {}, skills: {}, templates: {}, skillFiles: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {}, ...model },
   files: new Map(),
   broken: new Set(),
 })
@@ -30,6 +30,7 @@ const LIKE: [RegExp, string[]][] = [
   [/^[A-Z]{3}$/, ['JPY']],
   [/^sha256:/, [`sha256:${'9'.repeat(64)}`]],
   [/^role:/, ['role:somebody-else']],
+  [/\.docx$/, ['another-one.docx']],
   [/^docs:/, ['docs://handbook/all']],
   [/^(action|read|rule|object):/, ['read:another-one', 'action:another-one', 'object:another-one']],
   [/^\d+ .* .* .* /, ['5 7 * * 1']],
@@ -44,7 +45,7 @@ const GROUPS = [
   ['person', 'itself'], ['once', 'never'], ['one', 'first'], ['signature', 'access_key'], ['before_effect', 'any_error'], ['up', 'down'], ['from', 'to', 'both', 'none'], ['done', 'failed', 'waiting'], ['yes', 'no', 'none'],
   ['create', 'update'], ['equals', 'more', 'one_of'], ['in_query', 'row_rules'], ['decimal', 'date', 'email'], ['GET', 'POST', 'PUT', 'DELETE'], ['slow', 'late', 'twice'], ['document', 'code', 'person'], ['key', 'match', 'model'],
   ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents'], ['none', 'connection'],
-  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['1.1', '1.2'], ['python', 'javascript'], ['follows-instructions', 'complete'],
+  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['1.1', '1.2'], ['python', 'javascript'], ['follows-instructions', 'complete'], ['docx', 'pdf'], ['md', 'txt'], ['xlsx', 'csv'],
 ]
 function others(value: unknown): unknown[] {
   if (typeof value === 'number') return [value + 1, Math.max(value - 1, 0)]
@@ -116,7 +117,7 @@ function* changesOf(value: unknown, tried: Set<string>): Generator<{ what: strin
 }
 
 /** One text each, without fields: `largerChanges` has them. */
-const TEXTS: ReadonlySet<PartName> = new Set(['policies', 'python', 'javascript', 'skillFiles'])
+const TEXTS: ReadonlySet<PartName> = new Set(['policies', 'python', 'javascript', 'skillFiles', 'templates'])
 
 /** All of them, each as a package that holds only the changed file. `parts`: only those. */
 export function* everyChange(parts: readonly PartName[] = Object.keys(PACKAGE_PARTS) as PartName[]): Generator<OneChange> {
@@ -221,5 +222,12 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('another line in a file of a skill', files({ 's/a.md': 'One.' }), files({ 's/a.md': 'Two.' }))
   yield pair('another name of a file of a skill', files({ 's/a.md': 'One.' }), files({ 's/b.md': 'One.' }))
   yield pair('a new file of a skill', versionOf({}), files({ 's/a.md': 'One.' }))
+  const template = (one: Record<string, string>) => versionOf({ templates: one })
+  yield pair('another template under the same name', template({ 'a.docx': 'One.' }), template({ 'a.docx': 'Another.' }))
+  yield pair('another name of a template', template({ 'a.docx': 'One.' }), template({ 'b.docx': 'One.' }))
+  yield pair('a new template', versionOf({}), template({ 'a.docx': 'One.' }))
+  const writes = (one: object) => step({ kind: 'write-file', name: 'a', ...one })
+  yield pair('a text in place of a template', writes({ template: 'a.docx' }), writes({ content: 'One.', as: 'md', language: 'de' }))
+  yield pair('a list in place of a text', writes({ content: 'One.' }), writes({ rows: '${input.a}', columns: [{ field: 'a' }] }))
   yield pair('no policy', policy('p', 'permit (principal, action, resource);'), versionOf({}))
 }

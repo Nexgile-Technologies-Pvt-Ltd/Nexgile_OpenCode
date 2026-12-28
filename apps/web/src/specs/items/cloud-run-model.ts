@@ -25,9 +25,17 @@ export const RUN_STATUS_KEYS: Readonly<Record<CloudRunStatus, string>> = {
   refused: 'specs.cloudRun.status.refused',
 }
 
-/** Its thread waits for its turn: a workspace works on a few threads at a time. */
+/** Its thread has not begun: a workspace works on a few threads at a time. */
 export function waitsForTurn(run: Pick<CloudRun, 'status' | 'threadState'>): boolean {
   return run.status === 'running' && run.threadState === 'queued'
+}
+
+/** A new thread is queued for a moment while its folder is made; only after that does it wait for other threads. */
+const TURN_COMES_MS = 10_000
+
+export function waitsForOthers(run: Pick<CloudRun, 'status' | 'threadState' | 'startedAt' | 'changes'>, now: number): boolean {
+  const since = Math.max(...[run.startedAt, ...run.changes.map((change) => change.at)].map((at) => (at ? Date.parse(at) : 0)))
+  return waitsForTurn(run) && now - since >= TURN_COMES_MS
 }
 
 /**

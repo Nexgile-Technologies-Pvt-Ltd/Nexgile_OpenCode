@@ -20,6 +20,7 @@ export type RunEvent =
   | FileCame
   | FileSent
   | FileMade
+  | FileWritten
   | FileRead
   | FileReadWhole
   | FileRows
@@ -167,6 +168,30 @@ interface FileMade {
   lookedBy: string | null
   /** The file of this step that had the same name, and in whose place this one is now. */
   replaces: string | null
+}
+
+/** The Runtime wrote a file from data (FIL-4), for a step of a workflow or for an agent. It belongs to the case. */
+interface FileWritten {
+  type: 'file.written'
+  v: 1
+  step: string
+  file: string
+  /** With the signs of what the area hides, as everywhere in the record. */
+  name: string
+  mediaType: string
+  size: number
+  /** SHA-256 of the file. */
+  digest: string
+  /** The program that found no virus in it. Null: the area names none. */
+  lookedBy: string | null
+  /** A file with the name of an earlier one in this case is its next version. Counted from 1. */
+  version: number
+  /** False: the version is one of before, because this file would have been the same, byte for byte. */
+  isNew: boolean
+  /** The template of the package that was filled. Null: it was written from a text or from a list. */
+  template: string | null
+  /** Of a PDF: the file that it was made of. */
+  madeFrom: string | null
 }
 
 /** The text of the pictures in a file was recognised, so that an agent can read it (FIL-2), once for each file. The words themselves lie with the file. */
@@ -648,7 +673,7 @@ type ApprovalAsked = ApprovalAsked1 | ApprovalAsked2 | ApprovalAsked3
  * One person said yes or no, written at that moment. Of two people the first one ends nothing, so without this event nothing but a row of
  * the database would say that they were there.
  */
-interface ApprovalSaid {
+interface ApprovalSaid1 {
   type: 'approval.said'
   v: 1
   approvalId: string
@@ -663,6 +688,14 @@ interface ApprovalSaid {
   /** What stood on the page for this person, word for word. */
   saw: string
 }
+
+/** `channel` is the chat program in which they said it, such as `teams`: `saw` is then what stood on the card there. Null: in the Console or over the API. */
+interface ApprovalSaid2 extends Omit<ApprovalSaid1, 'v'> {
+  v: 2
+  channel: string | null
+}
+
+type ApprovalSaid = ApprovalSaid1 | ApprovalSaid2
 
 interface ApprovalDecided1 {
   type: 'approval.decided'
@@ -698,7 +731,7 @@ interface QuestionAsked {
   deadline: Time
 }
 
-interface QuestionAnswered {
+interface QuestionAnswered1 {
   type: 'question.answered'
   v: 1
   questionId: string
@@ -706,6 +739,14 @@ interface QuestionAnswered {
   answer: Json
   person: string | null
 }
+
+/** `channel` as in `approval.said`. */
+interface QuestionAnswered2 extends Omit<QuestionAnswered1, 'v'> {
+  v: 2
+  channel: string | null
+}
+
+type QuestionAnswered = QuestionAnswered1 | QuestionAnswered2
 
 /** Why somebody outside was not asked, although the package names them. `twice`: the address stands there twice. */
 export const NOT_ASKED = ['address', 'twice', 'domain', 'account', 'no_mail', 'content'] as const
@@ -939,6 +980,7 @@ export const RUN_EVENTS = {
   'file.came': [1],
   'file.sent': [1],
   'file.made': [1],
+  'file.written': [1],
   'file.read': [1, 2],
   'file.rows': [1],
   'file.corrected': [1],
@@ -965,10 +1007,10 @@ export const RUN_EVENTS = {
   'action.unknown': [1, 2],
   'action.looked_for': [1],
   'approval.asked': [1, 2, 3],
-  'approval.said': [1],
+  'approval.said': [1, 2],
   'approval.decided': [1, 2],
   'question.asked': [1],
-  'question.answered': [1],
+  'question.answered': [1, 2],
   'outside.asked': [1],
   'outside.sent': [1],
   'outside.opened': [1],

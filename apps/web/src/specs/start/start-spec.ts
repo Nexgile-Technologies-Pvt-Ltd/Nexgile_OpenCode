@@ -8,7 +8,7 @@
  * reason to stop: the spec is there, and its page says what is missing.
  */
 import { AGENT_JOB_LIMITS, type Spec, type SpecProjectDetail, type SpecProjectListItem } from '@nexgile/platform-client'
-import { titleOf, TITLE_MAX } from '../../home/title-of'
+import { firstSentence, titleOf, TITLE_MAX } from '../../home/title-of'
 import { codeOf, detailString } from '../../shell/errors'
 import { makeOnce, type Once } from '../../studio/once'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -47,9 +47,23 @@ export function twinOf(error: unknown): Twin | null {
   return slug ? { slug, number: Number(/-(\d+)$/.exec(detailString(error, 'suggestedSlug') ?? '')?.[1] ?? 2) } : null
 }
 
+/** The parts of a sentence end here: `…, so that`, `… (by email)`, `… – and`. */
+const PART_END = /^(.*\S)\s*(?:[,;:،؛、，；：]|\s[–—-]\s|\s\()/u
+
+/** The sentence up to the last of its parts that fits, if that has three words or more: no page is called `… the day before, so…`. */
+function wholePart(text: string, max: number): string | null {
+  const chars = Array.from(firstSentence(text))
+  if (chars.length <= max) return null
+  // the sign that ends a part of exactly this length, and a space on both sides of it
+  const part = PART_END.exec(chars.slice(0, max + 3).join(''))?.[1]
+  return part && Array.from(part).length <= max && part.split(' ').length >= 3 ? part : null
+}
+
 /** The name of a spec from the words it began with; `number` for another one of the same name: `Basket (2)`. */
 export function specNameOf(text: string, number?: number): string {
-  return number ? `${titleOf(text, TITLE_MAX - NUMBER_ROOM)} (${number})` : titleOf(text)
+  const max = number ? TITLE_MAX - NUMBER_ROOM : TITLE_MAX
+  const name = wholePart(text, max) ?? titleOf(text, max)
+  return number ? `${name} (${number})` : name
 }
 
 export interface StartSpec {

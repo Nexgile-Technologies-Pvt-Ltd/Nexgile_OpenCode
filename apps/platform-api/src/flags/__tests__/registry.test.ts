@@ -737,6 +737,7 @@ describe('the registry', () => {
       'specs.drawings.keep': 'specs.drawings',
       'specs.drawings.comment': 'specs.drawings',
       'specs.drawings.changeComment': 'specs.drawings',
+      'specs.summaries.confirm': 'specs.one_page_summaries',
       'specs.returnedFiles.read': 'specs.returned_files',
       'specs.returnedFiles.add': 'specs.returned_files',
       // DRD-8: changing what is known of a file's pictures (reading it is not behind it)

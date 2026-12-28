@@ -3,14 +3,18 @@
  * calls it for a signed request; the messages are `packages/agent-spec/src/studio-link/tries.ts`.
  *
  * A Runtime tells whole steps, and a step that comes again takes the place of the one before. So a request that comes twice, or a program that
- * goes on with the work of another one, changes nothing for the worse. What is told of a try that is over is not kept.
+ * goes on with the work of another one, changes nothing for the worse. What is told of a try that is over is not kept, but for one thing: of a try
+ * that a person has just stopped, the Runtime still tells how it ended and what it has cost.
  */
 import type { OrgTx } from '@nexgile/db'
 import { TryResult, TrySaid, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkNews, type TryProgress, type TryStep } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_TRY_LIMITS as L } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
-import { SAID_LABEL, SAID_PROBLEM_LABEL, STEP_LABEL } from './store.ts'
+import { hashOfKey, SAID_LABEL, SAID_PROBLEM_LABEL, STEP_LABEL } from './store.ts'
+
+/** So long after a person stopped a try its Runtime may still tell how it ended. */
+const LAST_WORD_MS = 60_000
 
 const bytesOf = (value: unknown): number => Buffer.byteLength(JSON.stringify(value))
 
@@ -27,13 +31,14 @@ function withoutValues(step: TryStep): TryStep {
 export async function storeProgress(env: { encryptForOrg: EncryptForOrg }, tx: OrgTx, runtimeId: string, tryId: string, progress: TryProgress, at: Date): Promise<void> {
   // the order first, as `answer` and `stop` do: when the try ends in this moment, its state is read again after the wait
   const [held] = await tx.named('studio.tries.hold')<{ changes: number; storedBytes: number; isCut: boolean }>`
-    with o as (select id from studio_runtime_orders where org_id = ${tx.orgId} and id = ${tryId} and runtime_id = ${runtimeId} and state = 'taken' for share)
+    with o as (select id from studio_runtime_orders where org_id = ${tx.orgId} and id = ${tryId} and runtime_id = ${runtimeId} 
+      and (state = 'taken' or state = 'stopped' and ended_at > ${new Date(at.getTime() - LAST_WORD_MS)}) for share)
     select t.changes, t.stored_bytes::float8 as "storedBytes", t.is_cut as "isCut" from studio_tries t join o on o.id = t.id where t.org_id = ${tx.orgId} for update of t`
   if (!held) return
   let { changes, storedBytes, isCut } = held
 
   // the last one of a step holds
-  const steps = new Map(progress.steps.map((step) => [new Bun.CryptoHasher('sha256').update(step.key).digest('hex'), step]))
+  const steps = new Map(progress.steps.map((step) => [hashOfKey(step.key), step]))
   const known = new Map(
     (await tx.named('studio.tries.known_steps')<{ keyHash: string; bytes: number }>`
       select encode(key_hash, 'hex') as "keyHash", octet_length(step_encrypted) as bytes from studio_try_steps

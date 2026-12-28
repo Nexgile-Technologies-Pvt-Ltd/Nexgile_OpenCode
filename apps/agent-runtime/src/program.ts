@@ -36,6 +36,7 @@ import { Installation, isNotOurs, OwnObjects } from '@nexgile/agent-runtime/reco
 import { whyNotThisModel } from '@nexgile/agent-runtime/organization-rules'
 import { closeArea, isDown, listAreas, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import { Asked } from './asked/asked.ts'
 import { serverRules } from './area-settings/connections.ts'
 import { createBudgets } from './budgets-part.ts'
 import { createCaseTests } from './case-tests-part.ts'
@@ -54,6 +55,7 @@ import { keyCaller } from './http/caller.ts'
 import { EventStreams, type EventStreamTimes } from './http/event-streams.ts'
 import { requestHandler } from './http/handler.ts'
 import { RouteTable, type Route } from './http/routes.ts'
+import { asksIn } from './inbox/cards/index.ts'
 import { createInbox } from './inbox-part.ts'
 import { connectInterpreter } from './interpreter-part.ts'
 import { sayKeyProblem } from './keys-command.ts'
@@ -374,7 +376,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const rules = serverRules(settings)
     const { studioRules, part: studioRulesPart } = (await createStudioRules({ settings, store, clock, log })) ?? { studioRules: undefined, part: null }
     const { organizationRules, connect: connectRules } = await createOrganizationRules({ settings, store, clock, log })
-    const { areaSettings, settingsDesk, part: areaSettingsPart } = await createAreaSettings({ settings, store, clock, log, serverRules: rules, studioRules, above: (name, value) => organizationRules.above(name, value) })
+    const { areaSettings, settingsDesk, part: areaSettingsPart } = await createAreaSettings({ settings, store, clock, log, serverRules: rules, studioRules, above: (name, value) => organizationRules.above(name, value), connections: { needsOf: (area) => releases.connectionNeeds(area), bring: (area, name, after) => savedConnections.bring(area, name, after) } })
     const organizationRulesPart = connectRules(areaSettings)
     connectionsNow.andSaved(areaSettings)
     await putConnections(connectionsNow, settings, store, log, clock.now())
@@ -435,7 +437,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const live = createLiveTalks({ settings, areaSettings, store, content, log })
     const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, harm, models, stops, releases, facts, workers, code, calculations, hashKeys: hashKeysOf(settings, secrets), live, files, clock, log, ...(tape ? { around: tape } : options.aroundFunctions ? { around: { functions: options.aroundFunctions } } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
-    const [secretsOf, secretsOfConnection] = [eventSecrets(settings, secrets), connectionEventSecrets(settings, secrets)]
+    const [secretsOf, secretsOfConnection] = [eventSecrets(settings, secrets), connectionEventSecrets(connectionsNow, settings, secrets)]
     const { budgets, part: budgetsPart } = await createBudgets({ settings, areaSettings, store, releases, clock, log, studioRules, onMore: () => line.onWaits() })
     // the open door for agents of other kits (ADK-7): they act through the same gateway
     const { door, part: doorPart } = createDoor({ settings, areaSettings, store, record, gateway, approvals, releases, hidesInName, budgets, clock, log })
@@ -456,7 +458,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const signs = new SignsOfLife({ store, clock, models, stops, content, releasesOf: (area) => releases.activeReleases(area), log })
     const { quality, part: qualityPart } = createQuality({ settings, areaSettings, store, record, releases, stops, content, models, files, programId, clock, log }, options.qualityTimes)
     const { conversations, part: conversationsPart } = createConversations({ settings, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, log, runtime: () => runtime })
-    const { part: channelsPart, channels } = createChannels({ settings, areaSettings, store, secrets, network, talks: talksIn(settings, conversations, files), clock, machineClock, log }, options.channels)
+    const { part: channelsPart, channels } = createChannels({ settings, areaSettings, store, secrets, network, talks: talksIn(settings, conversations, files), asks: (there) => asksIn(() => runtime, there), clock, machineClock, log }, options.channels)
     const { part: programsPart, programs } = createPrograms({ settings, store, record, secrets, network: options.callsWith ? { ...network, fetch: options.callsWith } : network, clock, log, runtime: () => runtime })
     const identities = new Identities({ store, clock, switches })
     const { origin, path } = settings.address
@@ -480,12 +482,12 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       },
       mayGoOn,
     })
-    const savedConnections = new SavedConnections({ now: connectionsNow, store, desk: settingsDesk, secrets, kept: keptSecrets, connectors, clock })
+    const savedConnections = new SavedConnections({ now: connectionsNow, store, desk: settingsDesk, secrets, folder: settings.folder, kept: keptSecrets, connectors, clock })
     const otherAgents = new OtherAgentPages({ settings, now: connectionsNow, rules, connectors, kept: keptSecrets, clock })
     const savedChannels = new SavedChannels({ settings, areaSettings, store, desk: settingsDesk, secrets, channels, clock })
     const modelConnections = new ModelConnections({ settings, areaSettings, desk: settingsDesk, store, keys: modelKeys, azure, clock })
     const mcpServers = new McpServers({ settings, now: connectionsNow, rules, connectors, desk: settingsDesk, secrets, kept: keptSecrets, people: personAccess, fetch: network.fetch, clock, log })
-    const runtime: Runtime = { settings, areaSettings, settingsDesk, organizationRules, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => (await releases.active(area, name))?.workflows[workflow]?.kept?.[of] ?? null }), code, calculations, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, savedChannels, otherAgents, savedConnections, personAccess, areaAccess, readyConnections, repairs, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, modelConnections, modelTests, companyChecks, files, starts, repeats, eventDoor, appAsker, appEventDoor, appEvents, workflows, workers, tasks, door, budgets, quality, caseTests, conversations, live, streams: new EventStreams({ store, clock, log }, options.streamTimes), channels, programs, search, bases: knowledge.bases, searching: knowledge.searching, studio, studioRules, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
+    const runtime: Runtime = { settings, areaSettings, settingsDesk, organizationRules, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => (await releases.active(area, name))?.workflows[workflow]?.kept?.[of] ?? null }), code, calculations, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, savedChannels, otherAgents, savedConnections, personAccess, areaAccess, readyConnections, repairs, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, modelConnections, modelTests, companyChecks, files, starts, repeats, eventDoor, appAsker, appEventDoor, appEvents, workflows, workers, tasks, door, budgets, quality, caseTests, conversations, live, streams: new EventStreams({ store, clock, log }, options.streamTimes), asked: new Asked({ store, clock, log, keys: settings.encryptionKeys }), channels, programs, search, bases: knowledge.bases, searching: knowledge.searching, studio, studioRules, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

@@ -70,6 +70,17 @@ describe('SpecStarter', () => {
     expect(name.endsWith('… (12)')).toBe(true)
     expect(name.length).toBeLessThanOrEqual(60)
   })
+  test('a sentence that is too long for a name ends with one of its parts, and only without one in the middle of it', () => {
+    const cut = 'Patients get a reminder of their visit the day before'
+    for (const joint of [', so that nobody forgets it', '; nobody forgets it then', ' – by email or by text message', ' (by email or by text message)', '، so that nobody forgets it']) expect(specNameOf(cut + joint)).toBe(cut)
+    expect(specNameOf(`${cut}, so that nobody forgets it`, 2)).toBe(`${cut} (2)`)
+    // a part that is longer than the name may be
+    expect(specNameOf(`${cut} by email, so that nobody forgets it`)).toBe(`${cut} by…`)
+    // the last part that fits, and not one of two words
+    expect(specNameOf('A patient who is late, or who is ill, can ask for another day of the visit')).toBe('A patient who is late, or who is ill')
+    expect(specNameOf('On Monday, patients who forgot their visit can ask for another day of it')).toEndWith('…')
+    expect(specNameOf('Reminders, the day before')).toBe('Reminders, the day before')
+  })
   test('an agent that cannot draft now does not stop the spec; another refusal does', async () => {
     const without = starter(({ id }) => (id === 'specs.agentJobs.create' ? refused(409, 'agent_not_ready') : undefined))
     expect((await without.starter.start({ text: 'A basket', project: { id: 'p1', key: 'CHK' } })).drafting).toBe(false)

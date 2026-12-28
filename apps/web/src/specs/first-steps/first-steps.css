@@ -76,6 +76,8 @@
 }
 
 .first-steps-body {
+  /* what only a screen reader reads is placed absolutely: without this it stood below the edge and made the page taller */
+  position: relative;
   display: flex;
   min-height: 0;
   flex: 1;
@@ -164,3 +166,5 @@
 
 /* What Go on led to, until the person goes on */
 [data-led-here] { outline: 3px solid var(--accent); outline-offset: 3px; }
+/* the frame around this field shows the focus itself */
+[data-change-form] [data-led-here] { outline: none; }

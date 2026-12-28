@@ -7,6 +7,7 @@ import { attemptOf } from '../../testing/index.ts'
 import type { RecordKind } from '../fields.ts'
 import type { FunctionParts } from '../index.ts'
 import { FIELDS, HUBSPOT_MARK, PREPARE, RUN } from '../hubspot.ts'
+import { NO_FILES } from './no-files.ts'
 
 const AT = '2027-03-30T10:00:00.123Z'
 const KIND: RecordKind = {
@@ -19,12 +20,12 @@ const KIND: RecordKind = {
 function parts(input: JsonObject, { answers = [], run = {}, fields = KIND }: { answers?: Json[]; run?: FunctionParts['run']; fields?: RecordKind } = {}): FunctionParts & { asked: Array<AppRequest & { values?: JsonObject }> } {
   const asked: Array<AppRequest & { values?: JsonObject }> = []
   return {
-    asked, input, run: { attempt: attemptOf(1, AT), ...run }, own: [], note: () => {}, fields: async () => fields,
+    asked, input, run: { attempt: attemptOf(1, AT), ...run }, now: () => new Date(AT), own: [], ...NO_FILES, note: () => {}, fields: async () => fields,
     ask: async (request, values) => {
       asked.push({ ...request, ...(values && { values }) })
       const value = answers[asked.length - 1]
       if (value === undefined) throw new Error(`nobody answers ${request.path}`)
-      return { value, version: null }
+      return { status: 200, value, version: null, headerOf: () => null, file: null }
     },
   }
 }

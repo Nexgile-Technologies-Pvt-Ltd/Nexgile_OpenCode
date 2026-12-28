@@ -4,6 +4,7 @@ import { lookAt } from '../files/look.ts'
 import type { PackageFiles } from '../files/read.ts'
 import { PACKAGE_PARTS, filePath, idProblemOf, partOfPath, type PartName } from '../schema/package.ts'
 import { skillOfFile } from '../schema/skill-files.ts'
+import { kindOfTemplate } from '../schema/written-files.ts'
 import type { Json } from '../schema/values.ts'
 import { EditError, type PlaceOfUse } from './problem.ts'
 import { isFields, type Fields } from './raw.ts'
@@ -96,6 +97,7 @@ export function renameThing(files: PackageFiles, part: PartName, id: string, to:
   if (!has(files, part, id)) throw new EditError('not_there', `This package has no ${titleOf(part)} "${id}" any more.`)
   if (id === to) return next
   checkName(files, part, to)
+  if (part === 'templates' && kindOfTemplate(id) !== kindOfTemplate(to)) throw new EditError('bad_id', `The file stays what it is, so its name still ends with ".${kindOfTemplate(id)}". To make another kind of file of it, open it and save it there under another name.`)
   const all = entriesOf(files, part)
   const own = filePath(part, id)
   /** A file that names it: also its own, when a workflow starts itself. Of a half-written one, as much as can be read. */

@@ -96,7 +96,10 @@ steps:
   - { id: news, title: News, kind: wait, event: order-paid, key: "${input.orderId}", deadline: 2d, output: { type: object, properties: {} } }
   - { id: compute, title: Compute, description: Then., after: [news], when: "true", kind: code, connection: own, function: sum, version: "1", with: { a: 1 }, output: { type: integer }, retry: { attempts: 1, wait: 1s }, timeout: 5s, on_failure: stop }
   - { id: counted, title: Count again, description: Then., after: [compute], when: "true", kind: script, language: python, script: count, input: { type: object, properties: { a: { type: integer } } }, with: { a: 1 }, output: { type: integer }, limits: { seconds: 5, memory_mb: 128 }, retry: { attempts: 1, wait: 1s }, on_failure: stop }
-  - { id: more, title: More, description: Then., after: [counted], when: "true", kind: workflow, workflow: everything, with: { orderId: b }, on_failure: stop }
+  - { id: letter, title: Letter, description: Then., after: [counted], when: "true", kind: write-file, name: Letter, template: everything.docx, with: { orderId: a, lines: "${steps.look.output.lines}" }, as: pdf, language: de, retry: { attempts: 2, wait: 1s }, on_failure: stop }
+  - { id: words, title: Words, kind: write-file, name: Words, content: "Order {{orderId}}", with: { orderId: a }, as: txt }
+  - { id: table, title: Table, kind: write-file, name: Table, rows: "${steps.every.output}", columns: [{ field: status, heading: Status }], as: csv }
+  - { id: more, title: More, description: Then., after: [table], when: "true", kind: workflow, workflow: everything, with: { orderId: b }, on_failure: stop }
   - { id: over, title: Over, description: Last., after: [more], when: "true", kind: end, result: closed, state: done, message: "Closed ${input.orderId}." }
 output: { text: "${steps.think.output.text}" }
 deadline: 30d

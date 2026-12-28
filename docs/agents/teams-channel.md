@@ -79,7 +79,7 @@ areas:
 | --- | --- |
 | `appId`, `tenant` | Which bot it is. Events for another bot, and from another tenant, are refused |
 | `name` | What people see in Teams, up to 30 letters |
-| `agents`, `inChannels` | [As in every channel](channels.md#set-one-up) |
+| `agents`, `inChannels`, `approvals`, `alsoForGood`, `questions` | [As in every channel](channels.md#set-one-up) |
 | `knowsPeople` | `true`: whoever is signed in to Teams needs no link ([below](#people-need-no-link)) |
 | `company`, `colour` | Whose app it is, up to 32 letters, and the colour of its picture, such as `"#00857a"`. Both stand in the app file. Without them, it has the name of the area and the colour of the Console |
 | `secret`, `certificate` | [Where they lie](secrets.md). Without a place, an administrator gives them to the Runtime, which stores them encrypted |
@@ -93,7 +93,7 @@ The page **Channels** of the Console then says **Works**, or what Microsoft Entr
 3. To try it at once, somebody who may upload apps does the same in Teams itself: **Apps**, **Manage your apps**, **Upload an app**.
 4. Write to the bot. It asks you once to [show who you are](channels.md#for-the-people-who-ask).
 
-When you change the name, the company, the colour or `knowsPeople`, get the file anew and upload it to the same app with **Upload file**. The agents, the secret and `inChannels` need no new file.
+When you change the name, the company, the colour or `knowsPeople`, get the file anew and upload it to the same app with **Upload file**. The agents, the secret, `inChannels` and what people may answer there need no new file.
 
 > **After 15 January 2027, get the file once more.** From that day on Teams takes the permission `File.ReadWriteSelected.User`, and a bot without it gets no files from March 2027 on. Before that day, Teams refuses a file that asks for it. So the Runtime puts it into the files that it makes from that day on.
 
@@ -119,6 +119,8 @@ Teams does this in chats, and [not in channels](https://learn.microsoft.com/en-u
 | A long answer | It comes in several messages |
 | Tables, lists and code | Are shown as such. A picture in an answer becomes a link, so nothing is loaded from a stranger's address |
 | Every answer | Has the mark **AI generated** of Teams, and the name of the agent |
+| A card for an [approval or a question](channels.md#approvals-and-questions) | It comes in the chat of the person with the bot. The fields stand on the card itself, above the buttons |
+| A card that was sent twice | Teams cannot say whether it has a message. When a program of the Runtime stops in the very moment in which it sends a card, the person can get it twice. The answer counts once, and an old button only says who has answered |
 
 ## When it does not work
 

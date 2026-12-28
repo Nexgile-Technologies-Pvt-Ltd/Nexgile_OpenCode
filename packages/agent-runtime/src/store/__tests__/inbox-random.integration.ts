@@ -137,7 +137,7 @@ class World {
     const row = { ...shared, ...asked, id: this.id('q'), request: { inline: { n: random.below(9) } }, role: askedBack ? null : role, toPeople: askedBack ? random.shuffle(PEOPLE).slice(random.below(2)) : null, about: askedBack, sameAs: this.maybe(random.pick(['x', 'y'])), requestKey: random.pick([shared.requestKey, this.id('key')]) }
     const isNew = !plain.questions.some((one) => one.runId === row.runId && one.requestKey === row.requestKey)
     expect(await addQuestion(tx, row, ended ?? undefined)).toBe(isNew)
-    if (isNew) plain.questions.push({ ...row, ...end, state: ended?.state ?? 'open', answer: undefined, answeredBy: null, isLookedAt: false, askedByName: askedBack ? askedBack.askedBy.toUpperCase() : null })
+    if (isNew) plain.questions.push({ ...row, ...end, state: ended?.state ?? 'open', answer: undefined, answeredBy: null, answeredIn: null, isLookedAt: false, askedByName: askedBack ? askedBack.askedBy.toUpperCase() : null })
   }
 
   /** Something happens to a row, whether it still can or not. */

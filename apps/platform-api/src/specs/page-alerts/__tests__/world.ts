@@ -1,5 +1,5 @@
 /**
- * The causes of the seven alerts beside a page (PGE-6), each written straight into the tables as the product leaves them, and each taken
+ * The causes of the eight alerts beside a page (PGE-6), each written straight into the tables as the product leaves them, and each taken
  * away again: for the integration tests.
  */
 import type { PageAlertKind } from '@nexgile/platform-client'
@@ -96,6 +96,12 @@ export async function cause(sql: Admin, o: WaitsFor, page: AlertPage, kind: Page
     case 'source_changed': {
       const source = await aChangedSource(sql, o, page.requirements, at)
       return async () => void (await sql`update requirement_source_code set state = 'checked', checked_at = ${now}, now_path = null, now_commit_sha = null, now_line_from = null, now_line_to = null, now_lines = null, changed_at = null where source_id = ${source}`)
+    }
+    case 'summary_behind': {
+      // the page rests on another one that somebody deleted since
+      await sql`insert into document_summaries (document_id, org_id, project_id, of_kind, sources, made_by, made_at, compared_at)
+        values (${page.requirements}, ${o.orgId}, ${o.projectId}, 'product', ${JSON.stringify([{ kind: 'document', id: id(), mark: 'then' }])}::text::jsonb, ${o.other}, ${at}, ${at})`
+      return async () => void (await sql`delete from document_summaries where document_id = ${page.requirements}`)
     }
     case 'design_behind':
       await written(sql, page.design, at)

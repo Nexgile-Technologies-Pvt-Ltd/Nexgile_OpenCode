@@ -2,9 +2,9 @@
  * What a release does that another one does not, in the words of the reader. `describeChanges` (docs/agents/changes.md) says what is
  * different, with a key; `agents.change.<key>` is its name, and a test goes through all keys of `CHANGE_KEYS`.
  */
+import { moneyIn } from '@nexgile/agent-spec/values'
 import type { Answer } from '../api/client.ts'
 import { keyNamed, type TextKey, type Texts } from '../i18n/index.ts'
-import { moneyIn } from '../inbox/money.ts'
 import { roleName } from '../inbox/words.ts'
 import { visible } from '../ui/outside.ts'
 import { durationText } from './duration.ts'
@@ -21,7 +21,7 @@ export interface ChangeWords {
   after: string | null
 }
 
-const PART_THINGS: Readonly<Record<string, string>> = { actions: 'action', agents: 'agent', connections: 'connection', links: 'link', manifest: 'manifest', models: 'model', numbers: 'number', objects: 'object', policies: 'policy', python: 'script', javascript: 'script', reads: 'read', rules: 'rule', skillFiles: 'skill_file', skills: 'skill', tests: 'test', workflows: 'workflow' }
+const PART_THINGS: Readonly<Record<string, string>> = { actions: 'action', agents: 'agent', connections: 'connection', links: 'link', manifest: 'manifest', models: 'model', numbers: 'number', objects: 'object', policies: 'policy', python: 'script', javascript: 'script', reads: 'read', rules: 'rule', skillFiles: 'skill_file', skills: 'skill', templates: 'template', tests: 'test', workflows: 'workflow' }
 /** A thing inside a file, by the key under which its name stands. The rest are fields of something. */
 const INSIDE_THINGS: Readonly<Record<string, string>> = { step: 'step', trigger: 'trigger', branch: 'branch', row: 'row', form_field: 'form_field', connection: 'connection', model: 'model', statement: 'policy.statement' }
 

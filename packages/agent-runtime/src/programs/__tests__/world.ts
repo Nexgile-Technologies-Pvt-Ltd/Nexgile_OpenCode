@@ -55,7 +55,7 @@ export async function programsWorld(): Promise<ProgramsWorld> {
       const secrets = { readPlace: async (_area: string, name: string, { reference }: { reference: string }) => vault.get(reference) ?? Promise.reject(new SecretUnreadable('not_there', `There is nothing for "${name}".`)) }
       const desk = new WebhookDesk({ ...base, keys: w.keys, secrets, sending, plain: true })
       const calls = new WebhookCalls({ ...base, areas: ['finance'], desk, sending, record: w.record, address: 'https://agents.acme.test/', outputOf })
-      return { log, desk, calls, news: new RunNews({ ...base, areas: ['finance'], onCalls: () => calls.wake() }) }
+      return { log, desk, calls, news: new RunNews({ ...base, areas: ['finance'], calling: ['finance'], onCalls: () => calls.wake() }) }
     },
     ends: (scope, { result = 'done', output = null } = {}) =>
       tell(scope, { type: 'run.finished', v: 1, result, output, problem: result === 'done' ? null : { code: 'model.gone', message: 'The model said something about Ada Example.' }, costUsd: '0.10' }),

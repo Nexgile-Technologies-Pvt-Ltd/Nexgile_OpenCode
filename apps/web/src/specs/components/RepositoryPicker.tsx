@@ -17,9 +17,9 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AGENT_WORKSPACE_REPOSITORIES, DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, SpecRepositoryRoot, steeringInSpecs, type AgentReads, type Repository, type SpecProjectDetail, type SpecProjectRepository } from '@nexgile/platform-client'
+import { AGENT_WORKSPACE_REPOSITORIES, DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, roleAllows, SpecRepositoryRoot, steeringInSpecs, type AgentReads, type Repository, type SpecProjectDetail, type SpecProjectRepository } from '@nexgile/platform-client'
 import { FolderGit2 } from 'lucide-react'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
@@ -271,10 +271,17 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           <h3 className="text-label-lg font-semibold">{t('specs.project.repositories.emptyTitle')}</h3>
           {noInstallation
             ? (
-                <p className="text-label-sm text-foreground/70">
-                  {t('specs.project.repositories.noInstallation')}{' '}
-                  <ShellLink href={orgGitSettingsPath(org.slug)} className="font-medium text-accent underline underline-offset-4" data-git-settings-link="">{t('specs.project.repositories.gitSettings')}</ShellLink>
-                </p>
+                <>
+                  <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.noInstallation')}</p>
+                  {roleAllows(org.role, 'git.installation.manage')
+                    ? <ShellLink href={orgGitSettingsPath(org.slug)} className={PRIMARY_BUTTON_CLASS} data-git-settings-link="">{t('specs.project.repositories.connectGit')}</ShellLink>
+                    : (
+                        <p className="text-label-sm text-foreground/70">
+                          {t('specs.project.repositories.connectGitWho')}{' '}
+                          <ShellLink href={orgGitSettingsPath(org.slug)} className="font-medium text-accent underline underline-offset-4" data-git-settings-link="">{t('specs.project.repositories.gitSettings')}</ShellLink>
+                        </p>
+                      )}
+                </>
               )
             : <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.emptyConnect')}</p>}
         </ProjectEmpty>

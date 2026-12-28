@@ -18,7 +18,7 @@ import { hasMenu, ListRow, type RowAction, type RowStop, type RowWords } from '.
 
 /** A longer list draws only the rows in view. */
 export const ROWS_DRAWN_AT_ONCE = 200
-const [ROW_HEIGHT, ROW_HEIGHT_TOUCH] = [32, 40]
+const [ROW_HEIGHT, ROW_HEIGHT_TOUCH] = [32, 44]
 const PAGE_OF_ROWS = 10
 const NONE: ReadonlySet<string> = new Set()
 const FINGER = '(pointer: coarse)'

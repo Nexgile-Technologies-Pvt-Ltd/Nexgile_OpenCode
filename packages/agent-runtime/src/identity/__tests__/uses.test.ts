@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { refundsPackage } from '../../gateway/__tests__/package.ts'
-import { type InUse, usesOfConnection } from '../index.ts'
+import { type InUse, usersOfConnections, usesOfConnection } from '../index.ts'
 
 const agent = (id: string, connections: Record<string, string>) => ({ kind: 'agent', package: 'refunds', id, connections }) as const
 const uses = (packages: InUse[], identities: Array<ReturnType<typeof agent> | { kind: 'workflow'; package: string; id: string; connections: Record<string, string> }>, connection = 'ledgerly', open = false) =>
@@ -47,6 +47,19 @@ test('an agent with an account of its own is found at that one, and not at the o
   expect(uses(packages, identities, 'second-books').flatMap(({ who }) => who.map(({ id }) => id))).toEqual(['refund-agent'])
   expect(uses(packages, identities).flatMap(({ who }) => who.filter(({ hasAccess }) => hasAccess).map(({ id }) => id))).toEqual(['reader'])
   expect(uses(packages, identities, 'nothing-here')).toEqual([])
+})
+
+test('for a list: the titles of the packages that new runs take, by each connection that one of them works with', () => {
+  const [books, old, goodwill] = [refundsPackage(), refundsPackage(), refundsPackage()]
+  Object.assign(goodwill.manifest, { name: 'goodwill', title: 'Goodwill' })
+  Object.assign(old.manifest, { version: '0.9.0', title: 'Of before' })
+  const [workflow] = Object.values(goodwill.workflows)
+  workflow!.triggers.push({ id: 'new-order', kind: 'app', connection: 'orders', start: 'created', version: '1.0.0' } as never)
+  const identities = [agent('refund-agent', { ledgerly: 'second-books' }), agent('reader', { ledgerly: 'ledgerly' })]
+  const users = usersOfConnections([active(books), { pkg: old, isActive: false }, active(goodwill)], identities)
+  // one that nobody has given access to stands at the name in its package, where somebody will look for it
+  expect(Object.fromEntries(users)).toMatchObject({ ledgerly: ['Goodwill', books.manifest.title].sort(), 'second-books': [books.manifest.title], orders: ['Goodwill'] })
+  for (const [connection, titles] of users) expect([...new Set([active(books), active(goodwill)].flatMap((one) => uses([one], identities, connection).map(({ title }) => title)))].sort()).toEqual(titles)
 })
 
 test('in an area for tests everybody may use it without an identity, and one of before says that only its runs need it', () => {

@@ -1,0 +1,53 @@
+id: claims-of-the-week
+title: Claims of a week
+description: Slides for the meeting on Monday, and the same numbers for the accounting program.
+time_zone: Europe/Berlin
+case: { key: "${input.from}", keep: 365d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    from: { type: string, title: First day, format: date }
+    until: { type: string, title: Last day, format: date }
+    claims:
+      type: array
+      title: The claims of the week
+      maxItems: 200
+      items:
+        type: object
+        properties:
+          order: { type: string, title: Number of the order, maxLength: 40 }
+          supplier: { type: string, title: Supplier, maxLength: 200 }
+          missing: { type: integer, title: Missing parts }
+          value: { type: string, title: Value, format: decimal, currency: EUR }
+        required: [order, supplier, missing, value]
+    plan: { type: string, title: What we do next, maxLength: 4000 }
+  required: [from, until, claims, plan]
+steps:
+  - id: sums
+    title: Add up the claims
+    kind: data
+    results: { count: "len(${input.claims})", total: 'sum(${input.claims}, "value")' }
+  - id: slides
+    title: Write the slides for the meeting
+    kind: write-file
+    name: Claims from ${input.from}
+    template: week.pptx
+    language: en
+    with: { from: "${input.from}", until: "${input.until}", claims: "${input.claims}", plan: "${input.plan}", count: "${steps.sums.output.count}", total: "${steps.sums.output.total}" }
+  - id: list
+    title: Write the list for the accounting program
+    description: It reads numbers with a comma, and columns with a semicolon between them.
+    kind: write-file
+    name: Claims from ${input.from}
+    rows: ${input.claims}
+    columns:
+      - { field: order, heading: Order }
+      - { field: supplier, heading: Supplier }
+      - { field: value, heading: Amount in euros }
+    as: csv
+    language: de
+  - { id: written, title: Both files are there, kind: end, result: written }
+output: { slides: "${steps.slides.output.file}", list: "${steps.list.output.file}" }
+deadline: 1h

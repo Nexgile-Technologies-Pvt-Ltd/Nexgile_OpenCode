@@ -38,7 +38,8 @@ test.each(['refund', 'credit', 'everything', 'offer', 'bulk-order'] as const)('t
         expect({ where, control, named: labels.has(id) || / aria-label(ledby)?="[^"]+"/.test(control) }).toMatchObject({ named: true })
       }
       for (const [, id] of html.matchAll(/aria-(?:labelledby|describedby)="([^"]*)"/g)) for (const one of id!.split(' ')) expect({ where, one, there: ids.includes(one) }).toMatchObject({ there: true })
-      expect([where, /studio\.form\.[a-z]|\{\{/i.exec(html)?.[0]]).toEqual([where, undefined])
+      // a text that somebody wrote can hold {{places}} itself, and what the format says about one shows how it looks
+      expect([where, /studio\.form\.[a-z]|\{\{/i.exec(html.replace(/(<textarea\b[^>]*>)[^<]*|\bvalue="[^"]*"/g, '$1').replaceAll('{{invoice.number}}', ''))?.[0]]).toEqual([where, undefined])
     }
     expect(places.length).toBeGreaterThan(name === 'bulk-order' ? 4 : 15)
     expect(said).toEqual([])

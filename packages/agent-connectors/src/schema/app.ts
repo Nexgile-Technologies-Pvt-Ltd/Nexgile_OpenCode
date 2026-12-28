@@ -11,7 +11,7 @@ import { DataSchemaSchema, DateSchema, DurationSchema, FieldNameSchema, HeaderNa
 import { FieldsSchema, PlaceSchema, type Place } from './places.ts'
 import { entryOf, GROUPS, LANGUAGES, rightsOf } from './parts.ts'
 import { referencesIn } from '../references.ts'
-import { type AppRequest, RequestSchema, RUN_NAMES } from './request.ts'
+import { type AppRequest, filesSentBy, RequestSchema, RUN_NAMES } from './request.ts'
 
 const inBoth = <T extends z.ZodType>(one: T) => z.strictObject({ en: one, de: one })
 const line = (max: number) => text({ max, lines: 'one' })
@@ -31,7 +31,12 @@ const SettingSchema = z.strictObject({
 
 /** How the secret of a connection is sent when it is a key. */
 const KeySignInSchema = z.strictObject({
-  as: z.union([z.literal('bearer'), z.strictObject({ header: HeaderNameSchema }), z.strictObject({ basic: line(200).describe('The name of the user, such as "${settings.mail}". The key is the password.') })]),
+  as: z.union([
+    z.literal('bearer'),
+    z.literal('user').describe('The key stands in the place of the name of the user (HTTP Basic), and the password says nothing.'),
+    z.strictObject({ header: HeaderNameSchema }),
+    z.strictObject({ basic: line(200).describe('The name of the user, such as "${settings.mail}". The key is the password.') }),
+  ]),
   title: WordsSchema.describe('What the key is called over there.'),
   from: link.describe('Where a person makes one.'),
   rights: z.enum(['all', 'not_told']).describe('"all": a key may do everything that its owner may. "not_told": the system does not say what it may do.'),
@@ -55,6 +60,14 @@ const ProgramSignInSchema = z.strictObject({
   audience: line(500).optional(),
   told_in: z.enum(['scope', 'nowhere']).optional(),
 })
+/** An account of a program that works in the name of people without asking them (a signed grant, RFC 7523). The settings hold it to a list of them. */
+const ServiceAccountSchema = z.strictObject({
+  token_url: address,
+  person: FieldNameSchema.describe('The field of every action and every start that says in whose name: the address of a person.'),
+  title: WordsSchema.describe('What the file with its key is called over there.'),
+  from: link.describe('How an administrator makes one.'),
+  page: link.describe('Where an administrator enters what it may do in the name of people.'),
+})
 
 const RightSchema = z.strictObject({
   title: WordsSchema,
@@ -67,7 +80,7 @@ export type Meaning = (typeof MEANINGS)[number]
 const MeaningsSchema = z.record(line(200), z.enum(MEANINGS)).describe('What its codes mean here.')
 
 /** A bad status with a code that says more than the status: 403 for a day whose calls are used up. */
-const RefusalsSchema = z.strictObject({ code: PlaceSchema.describe('Where the code stands in the answer.'), codes: MeaningsSchema })
+const RefusalsSchema = z.strictObject({ code: PlaceSchema.describe('Where the code stands in the answer.'), codes: MeaningsSchema.refine((value) => Object.keys(value).length > 0, { error: 'Name at least one code.' }) })
 
 /** A good status with a refusal in the answer. */
 const SaysNoSchema = z.strictObject({
@@ -85,14 +98,20 @@ const goesOn = {
   while: PlaceSchema.describe('Where the answer says true when another page comes.').optional(),
   until: PlaceSchema.describe('Where the answer says true when this was the last page.').optional(),
 }
-const inBody = z.literal('body').describe('It is a field of the body, and not a name behind "?".').optional()
+const inBody = z.literal('body').describe('It is a field of the body, and not a name behind "?". A point leads inside: "pagination.per_page".').optional()
 /** How the next page is asked for. */
 const NextSchema = z.union(
   [
     z.strictObject({ cursor: PlaceSchema.describe('Where the cursor stands in the answer. Nothing there means: this was the last page.'), as: line(200).describe('The name behind "?" that takes it.'), in: inBody, ...goesOn }),
     z.strictObject({ link: PlaceSchema.describe('Where the whole address of the next page stands.'), ...goesOn }),
     z.strictObject({ link_header: z.literal(true).describe('The address stands in the header "Link", with rel="next".') }),
-    z.strictObject({ page: line(200).describe('The name behind "?" for the number of the page.'), first: z.union([z.literal(0), z.literal(1)]), in: inBody }),
+    z.strictObject({
+      page: line(200).describe('The name behind "?" for the number of the page.'),
+      first: z.union([z.literal(0), z.literal(1)]),
+      in: inBody,
+      full: z.int().min(1).max(10_000).describe('How many entries a full page has, when nobody can ask for another number.').optional(),
+      pages: z.int().min(1).max(10_000).describe('The most pages that it gives, however long the list is.').optional(),
+    }),
     z.strictObject({ skip: line(200).describe('The name behind "?" for the number of entries that come before.'), in: inBody }),
   ],
   { error: 'Say how the next page is asked for: { cursor: next_cursor, as: cursor }, { link: "…" }, { link_header: true }, { page: page, first: 1 }, or { skip: startAt }.' },
@@ -212,6 +231,7 @@ export const StartDescriptionSchema = z
     // a function gets the time too, and its tests see that it asks for it
     if (start.ask.prepare === undefined && !referencesIn(start.ask.request).some(([root, name]) => root === 'run' && name === 'since')) ctx.addIssue({ code: 'custom', path: ['ask', 'request'], message: 'Ask only for what is new: ${run.since} has to stand in it.' })
     referencesAre(start.ask.request, start.input, ['since', 'until'], ['ask', 'request'], ctx, start.ask.prepare !== undefined)
+    if (filesSentBy(start.ask.request).length > 0) ctx.addIssue({ code: 'custom', path: ['ask', 'request', 'as'], message: 'A question sends no file.' })
     const { properties: names, required = [] } = start.output
     const inId = [...start.ask.id.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1]!)
     for (const name of [start.ask.time, ...inId, ...Object.values(start.only ?? {})]) if (!Object.hasOwn(names, name)) ctx.addIssue({ code: 'custom', path: ['output'], message: `The output has no field "${name}".` })
@@ -239,8 +259,15 @@ export const AppDescriptionSchema = z
     tried_with: z.enum(['made_up_service', 'real_account']).describe('With what somebody has seen it work. The pages say so.'),
     addresses: z.record(IdSchema, address).refine((value) => 'api' in value, { error: 'One address has the name "api".' }),
     settings: z.record(FieldNameSchema, SettingSchema).optional(),
+    headers: z
+      .record(z.string(), line(200))
+      .superRefine((value, ctx) => {
+        for (const name of Object.keys(value)) for (const { message } of HeaderNameSchema.safeParse(name).error?.issues ?? []) ctx.addIssue({ code: 'custom', path: [name], message })
+      })
+      .describe('What stands in every request, such as the version of the API: { Example-Version: "2" }. A request that says the same header itself counts.')
+      .optional(),
     pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
-    sign_in: z.strictObject({ key: KeySignInSchema.optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent" or "program".' }),
+    sign_in: z.strictObject({ key: KeySignInSchema.optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program" or "service_account".' }),
     rights: z.record(line(500), RightSchema),
     /** Where an administrator of that system gives a right. `{client}` is the id of the program. */
     rights_page: link,
@@ -293,6 +320,7 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   if ((repeat === 'look') !== (look !== undefined)) say(['look'], 'Beside "repeat: look" stands "look", and only there.')
   if (look !== undefined && (look.request === undefined) === (look.code === undefined)) say(['look'], 'It has either a request or a function in "code".')
   if (look?.request !== undefined) referencesAre(look.request, input, ['attempt', 'uuid'], ['look', 'request'], ctx)
+  for (const one of [request, look?.request]) if (one !== undefined) filesAreSent(one, input, ctx)
   const isMany = (output).type === 'array'
   if (!isMany && (answer?.list !== undefined || answer?.next !== undefined || answer?.size !== undefined)) say(['answer'], '"list", "next" and "size" belong to an output that is a list.')
   if (isMany && answer?.value !== undefined) say(['answer', 'value'], 'The output is a list. Write "list".')
@@ -328,6 +356,19 @@ function referencesAre(request: AppRequest, input: ObjectData, run: readonly str
   for (const [root = '', name = ''] of [...referencesIn(request), ...inPath]) {
     const isKnown = root === 'input' ? Object.hasOwn(input.properties, name) : root === 'run' ? (RUN_NAMES as readonly string[]).includes(name) && run.includes(name) : root === 'made' ? isPrepared : root === 'settings'
     if (!isKnown) ctx.addIssue({ code: 'custom', path, message: `Nothing here has the name "${root}.${name}".` })
+  }
+}
+
+const isFileField = (field: DataSchema | undefined): boolean => (field?.type === 'array' ? isFileField(field.items) : field?.type === 'string' && field.format === 'file')
+
+/** A system knows nothing of our numbers of files, so a file goes as a file and in no other way. */
+function filesAreSent(request: AppRequest, input: ObjectData, ctx: Report): void {
+  const sent = filesSentBy(request)
+  const say = (message: string) => ctx.addIssue({ code: 'custom', path: ['request', 'body'], message })
+  for (const name of sent) if (!isFileField(input.properties[name])) say(`"${name}" is no file. Its field needs "format: file".`)
+  const named = [...referencesIn(request).filter(([root]) => root === 'input').map(([, name]) => name!), ...[...request.path.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1]!)]
+  for (const name of new Set(named)) {
+    if (isFileField(input.properties[name]) && named.filter((one) => one === name).length > sent.filter((one) => one === name).length) say(`"${name}" is a file, and the system would get our number of it. Send it with "as: file" or "as: multipart".`)
   }
 }
 
@@ -376,6 +417,15 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     const versions = [app.starts?.[id]?.version, ...olds.map(({ version }) => version)]
     if (new Set(versions).size !== versions.length) say(['older_starts', id], 'Two of its versions have the same number.')
     olds.forEach((start, index) => startIsRight(['older_starts', id, index], start))
+  }
+  const { person } = app.sign_in.service_account ?? {}
+  if (person !== undefined) {
+    const older = (all: Record<string, Array<{ input: ObjectData }>> | undefined, from: string) => Object.entries(all ?? {}).flatMap(([id, olds]) => olds.map((one, index) => [[from, id, index], one] as const))
+    const all = [...Object.entries(app.actions).map(([id, one]) => [['actions', id], one] as const), ...Object.entries(app.starts ?? {}).map(([id, one]) => [['starts', id], one] as const), ...older(app.older, 'older'), ...older(app.older_starts, 'older_starts')]
+    for (const [path, { input }] of all) {
+      const field = Object.hasOwn(input.properties, person) ? input.properties[person] : undefined
+      if (field?.type !== 'string' || field.format !== 'email' || (input.required ?? []).includes(person)) say([...path, 'input', person], `Somebody can sign in with a service account, so "${person}" says in whose name: a text with "format: email" that can be left out.`)
+    }
   }
   for (const [name, { includes = [] }] of Object.entries(app.rights)) for (const one of includes) if (!Object.hasOwn(app.rights, one) || one === name) say(['rights', name], `There is no other right "${one}".`)
   requests(['addresses'], app.addresses)

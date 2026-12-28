@@ -135,6 +135,7 @@ import { SPEC_CONTENTS_LIMITS } from './specs-contents.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
 import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
+import { ONE_PAGE_OF } from './specs-summaries.ts'
 import { RepositoryNotRead } from './git-identities.ts'
 import { AgentChatCodeRead } from './specs-code-repositories.ts'
 import { KNOWLEDGE_READ_FILES_MAX, KnowledgeRead } from './knowledge-outline.ts'
@@ -730,6 +731,13 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
      * the person agreed.
      */
     change: AgentChatNewChange.optional(),
+    /**
+     * PGE-7: a product document only: the one-page summary of the product, of a folder or of a spec, with its words and how many sources
+     * it rests on. **Create** makes the page with its text, a draft until a person says that it is right.
+     */
+    onePage: z
+      .strictObject({ of: z.strictObject({ kind: z.enum(ONE_PAGE_OF), id: Id.nullable() }), words: z.number().int().min(0), sources: z.number().int().min(0) })
+      .optional(),
     /** The agent's text: a spec's first document or the document's sections, as suggestions; a note's whole text. */
     markdown: z.string().max(AGENT_CHAT_LIMITS.documentMarkdownChars),
     /** TRC-1: how many sources the agent named for its text; they go with the suggestions that **Create** makes. */

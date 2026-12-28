@@ -11,6 +11,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { KNOWLEDGE_ACCEPT, sizeWords, type KnowledgeScope } from './model'
 import { KNOWLEDGE_RECORDINGS_FLAG, RECORDINGS_ACCEPT, recordingTypeOf, recordingUploadProblem, refusedFileProblem } from './recordings-model'
 import { RecordingsAgreedDialog } from './RecordingsAgreedDialog'
+import type { NewPlace } from './tree-model'
 import { KnowledgePickError, PICK_KEYS, sortPick, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
 export interface KnowledgeUploadOptions {
@@ -18,8 +19,10 @@ export interface KnowledgeUploadOptions {
   /** The upload's hashing and PUT (a test passes its own). */
   uploadDeps?: Omit<KnowledgeUploadDeps, 'client'> | undefined
   scope: KnowledgeScope
-  /** The folder that new files go in, unless a pick names another one. */
+  /** The folder that new files go in, unless a pick names another place. */
   folderId: string | null
+  /** KNW-3: the place of what only the person sees, and whether new files go there; it is made when the first of them does. */
+  own?: { isHere: boolean; scope(): Promise<KnowledgeScope> } | undefined
   /** KNW-1: more files than one request takes are sent one group after another, instead of being refused. */
   inGroups?: boolean
   locale: string
@@ -41,26 +44,29 @@ export interface KnowledgeUpload {
   progress: KnowledgeUploadProgress | null
   leftOut: LeftOut
   /** Takes what somebody dropped; on a folder: into that one. */
-  pick(files: PickedFile[], folderId?: string | null): void
-  /** Opens the window of the browser in which files are chosen; `folderId`: another folder for these. */
-  choose(folderId?: string | null): void
+  pick(files: PickedFile[], into?: NewPlace): void
+  /** Opens the window of the browser in which files are chosen; `into`: another place for these. */
+  choose(into?: NewPlace): void
   /** The field behind {@link choose}, and the question about recordings: they stand somewhere on the page. */
   field: ReactNode
   dialog: ReactNode
   recordingsOn: boolean
 }
 
-export function useKnowledgeUpload({ client, uploadDeps, scope, folderId, inGroups = false, locale, onSay, onProblem, onAdded }: KnowledgeUploadOptions): KnowledgeUpload {
+export function useKnowledgeUpload({ client, uploadDeps, scope, folderId, own, inGroups = false, locale, onSay, onProblem, onAdded }: KnowledgeUploadOptions): KnowledgeUpload {
   const { t } = useTranslation()
   const { orgId } = scope
+  const here: NewPlace = { isPrivate: own?.isHere === true, folderId }
   const recordingsOn = useFlag(KNOWLEDGE_RECORDINGS_FLAG, orgId)
   const [progress, setProgress] = useState<KnowledgeUploadProgress | null>(null)
   const [leftOut, setLeftOut] = useState<LeftOut>(NOTHING_LEFT_OUT)
   /** The picked files that wait for the word that everyone agreed. */
-  const [agreeing, setAgreeing] = useState<{ files: PickedFile[]; into: string | null } | null>(null)
+  const [agreeing, setAgreeing] = useState<{ files: PickedFile[]; into: NewPlace } | null>(null)
   const picker = useRef<HTMLInputElement>(null)
+  /** From the first moment, while nobody knows yet how far it is. */
+  const isSending = useRef(false)
   /** Where the files go that are chosen in the window that is open; undefined: where new files go. */
-  const chosenFor = useRef<string | null | undefined>(undefined)
+  const chosenFor = useRef<NewPlace | undefined>(undefined)
 
   /** The same file can be picked again. */
   function forgetPick() {
@@ -72,14 +78,14 @@ export function useKnowledgeUpload({ client, uploadDeps, scope, folderId, inGrou
     return { key, values: { name, max: KNOWLEDGE_FILES_PER_REQUEST, size: sizeWords(KNOWLEDGE_IMAGE_MAX_BYTES, locale) } }
   }
 
-  function pick(picked: PickedFile[], into = folderId) {
+  function pick(picked: PickedFile[], into = here) {
     if (picked.length === 0) return
     onProblem(null)
     // files dropped while others are on their way: what is said of those stays, and these are refused with a sentence
-    if (!progress) setLeftOut(NOTHING_LEFT_OUT)
+    if (!isSending.current) setLeftOut(NOTHING_LEFT_OUT)
     let taken: PickedFile[] = []
     try {
-      const sorted = sortPick(picked, { recordings: recordingsOn, uploading: progress !== null, inGroups })
+      const sorted = sortPick(picked, { recordings: recordingsOn, uploading: isSending.current, inGroups })
       taken = sorted.taken
       setLeftOut({ problems: sorted.refused.map(({ file, reason }) => pickProblem(reason, file.name)), others: taken.length > 0 })
     } catch (error) {
@@ -95,20 +101,23 @@ export function useKnowledgeUpload({ client, uploadDeps, scope, folderId, inGrou
     else void upload(taken, into)
   }
 
-  async function upload(picked: PickedFile[], into: string | null, recordingsAgreed = false) {
-    if (picked.length === 0 || progress) return
+  async function upload(picked: PickedFile[], into: NewPlace, recordingsAgreed = false) {
+    if (picked.length === 0 || isSending.current) return
+    isSending.current = true
     onProblem(null)
     onSay(t('specs.knowledge.announce.uploading', { count: picked.length }))
     try {
+      // never into the project instead
+      const target = into.isPrivate ? await own!.scope() : scope
       const [added, unconfirmed]: [KnowledgeFile[], KnowledgeFile[]] = [[], []]
       const all = picked.length
       for (let done = 0; done < all; done += KNOWLEDGE_FILES_PER_REQUEST) {
         const lost: KnowledgeFile[] = []
-        const sent = await uploadKnowledgeFiles({ client, ...uploadDeps }, scope, picked.slice(done, done + KNOWLEDGE_FILES_PER_REQUEST), {
+        const sent = await uploadKnowledgeFiles({ client, ...uploadDeps }, target, picked.slice(done, done + KNOWLEDGE_FILES_PER_REQUEST), {
           onProgress: (now) => setProgress(all > KNOWLEDGE_FILES_PER_REQUEST ? { ...now, group: { done, all } } : now),
           onRefused: (file, error) => setLeftOut((l) => ({ ...l, problems: [...l.problems, refusedFileProblem(error, file, locale)] })),
           onUnconfirmed: (file) => lost.push(file),
-          folderId: into,
+          folderId: into.folderId,
           recordingsAgreed,
         })
         added.push(...sent)
@@ -127,6 +136,7 @@ export function useKnowledgeUpload({ client, uploadDeps, scope, folderId, inGrou
       else onProblem(recordingUploadProblem(error, picked, locale))
       onSay(t('specs.knowledge.announce.uploadFailed'))
     } finally {
+      isSending.current = false
       setProgress(null)
       forgetPick()
     }

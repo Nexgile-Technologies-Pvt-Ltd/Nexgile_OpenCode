@@ -15,13 +15,13 @@ import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IMPACT_GROUPS, type ImpactGroupName, type ImpactName, type ImpactReport, type LookAtImpactBody, type SpecImpact } from '@nexgile/platform-client'
-import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useShellSearch } from '../../shell/router'
 import { SpecApis } from '../api-callers/SpecApis'
 import { nameOf } from '../approvals/model'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specImpactPath } from '../paths'
 import { useFlag } from '../../shell/flags'
@@ -123,6 +123,7 @@ export interface ImpactViewProps {
 /** What the tab shows of an answer (unit tests render it with `react-dom/server`). */
 export function ImpactView({ impact, place, mayEdit, asking, problem, onLook, onMark, onHold, byHandOn, apis = null }: ImpactViewProps) {
   const { t } = useTranslation()
+  const documentName = useDocumentNames()
   const { report, looking, failedAt, approval } = impact
   const busy = asking || looking !== null
   const names = report?.names ?? []
@@ -137,7 +138,7 @@ export function ImpactView({ impact, place, mayEdit, asking, problem, onLook, on
       {approval && (
         <Notice tone="info">
           <span data-impact-approval={approval.id}>
-            {t('specs.impact.approval.asItWas', { person: nameOf(approval.byName, someone), file: SPEC_DOC_FILE_NAMES[approval.phase], when: formatDateTime(approval.at) })}{' '}
+            {t('specs.impact.approval.asItWas', { person: nameOf(approval.byName, someone), file: documentName(approval.phase), when: formatDateTime(approval.at) })}{' '}
             {t(approval.open === 0 ? 'specs.impact.approval.noneOpen' : 'specs.impact.approval.open', { count: approval.open })}{' '}
             <ShellLink href={specImpactPath(place.orgSlug, place.projectKey, place.spec.slug)} className="font-medium underline underline-offset-2">{t('specs.impact.approval.newest')}</ShellLink>
           </span>

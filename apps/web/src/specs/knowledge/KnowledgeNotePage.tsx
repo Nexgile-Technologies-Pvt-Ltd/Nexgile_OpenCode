@@ -4,7 +4,7 @@
  * editor, written together with comments, suggestions and versions. The editor runs as for a document without its
  * project (`shared`): only the panels and actions that read the document itself show (Comments, Suggestions,
  * History, Download), since an organisation note's project is one nobody sees. A comment mentions the project's
- * members, or for an organisation note the organisation's members (all of whom read it). `allowed` is what the server says the
+ * members, or for an organisation note the organisation's members (all of whom read it); in what only the person sees (KNW-3) nobody. `allowed` is what the server says the
  * person may do on the document (`specs.knowledge.note`): a project's roles for a project note; read for every member
  * and edit for Owners and Admins for an organisation note.
  *

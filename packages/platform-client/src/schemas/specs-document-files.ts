@@ -56,10 +56,10 @@ export type DocumentFileStatus = (typeof DOCUMENT_FILE_STATUSES)[number]
 
 /**
  * Why a file was not made: what it is of is gone or no longer theirs to read (`gone`), it is over a limit (`too_large`),
- * it took too long (`timeout`), a PDF has no font for its letters (`no_font`: a Word file can still be made), or it failed
- * otherwise (`failed`).
+ * it took too long (`timeout`), a PDF has no font for its letters (`no_font`: a Word file can still be made), it has more
+ * text than one page holds (`not_one_page`), or it failed otherwise (`failed`).
  */
-export const DOCUMENT_FILE_FAILURES = ['gone', 'too_large', 'timeout', 'no_font', 'failed'] as const
+export const DOCUMENT_FILE_FAILURES = ['gone', 'too_large', 'timeout', 'no_font', 'not_one_page', 'failed'] as const
 export type DocumentFileFailure = (typeof DOCUMENT_FILE_FAILURES)[number]
 
 const Options = {
@@ -77,7 +77,17 @@ const Options = {
 const VARIANT_ALONE = { path: ['include'], message: 'comments and suggestions are about the common text, not about one variant' }
 const isVariantAlone = (body: { variant?: readonly string[] | undefined; include: readonly string[] }) => !body.variant || !(body.include.includes('comments') || body.include.includes('suggestions'))
 
-export const CreateDocumentFileBody = z.strictObject(Options).refine(isVariantAlone, VARIANT_ALONE)
+export const ONE_PAGE_PAPERS = ['a4', 'letter'] as const
+export type OnePagePaper = (typeof ONE_PAGE_PAPERS)[number]
+
+export const CreateDocumentFileBody = z
+  .strictObject({
+    ...Options,
+    /** PGE-7: everything on one page of this paper, in type as small as it takes, and nothing beside the text. */
+    onePage: z.enum(ONE_PAGE_PAPERS).optional(),
+  })
+  .refine(isVariantAlone, VARIANT_ALONE)
+  .refine((body) => !body.onePage || body.include.length === 0, { path: ['include'], message: 'a file of one page holds the text alone' })
 export type CreateDocumentFileBody = z.input<typeof CreateDocumentFileBody>
 
 /**

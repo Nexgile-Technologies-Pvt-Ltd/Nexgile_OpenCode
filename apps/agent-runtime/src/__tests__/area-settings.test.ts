@@ -68,7 +68,9 @@ describe('the kinds', () => {
     budgets: [{ for: 'area', per: 'day', money: '20.00', atEnd: 'wait' }, { for: 'agent', package: 'help-desk', agent: 'clerk', per: 'month', tokens: 1_000_000, atEnd: 'refuse' }, { for: 'person', per: 'week', runs: 1, atEnd: 'warn' }],
     channels: [
       { appId: '0f1e2d3c-4b5a-4968-8776-655443322110', tenant: 'acme.onmicrosoft.com', name: 'Finance agents', agents: ['help-desk.clerk'] },
-      { appId: '0f1e2d3c-4b5a-4968-8776-655443322110', tenant: '99887766-5544-4332-8110-ffeeddccbbaa', name: 'Finanz-Agenten', agents: ['help-desk.clerk', 'refunds.helpdesk'], inChannels: true, company: 'Acme', colour: '#123abc' },
+      { appId: '0f1e2d3c-4b5a-4968-8776-655443322110', tenant: '99887766-5544-4332-8110-ffeeddccbbaa', name: 'Finanz-Agenten', agents: ['help-desk.clerk', 'refunds.helpdesk'], inChannels: true, company: 'Acme', colour: '#123abc', approvals: 'all', alsoForGood: true },
+      // a bot that only asks people
+      { appId: '0f1e2d3c-4b5a-4968-8776-655443322110', tenant: 'acme.onmicrosoft.com', name: 'Approvals', agents: [], approvals: { upTo: { value: '500.00', currency: 'EUR' } }, questions: true },
     ],
     checks: [{}, { 'export-control': null, prices: { away: 'ask' } }, { 'export-control': { places: ['to_system', 'input'], away: 'go_on' } }],
     confirmWithinDays: [1, 365],

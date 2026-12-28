@@ -719,6 +719,24 @@ describe('what a work item thread tells the platform (2 s apart, the latest wins
         expect(toldSteps.at(-1)).toMatchObject({ spentUsd: 0.3, steps: [{ step: 'plan', state: 'done' }, {}, {}, {}] })
       })
 
+      it('a new round that begins while the end of the one before it waits: the end goes first', () => {
+        const th = add({ runSteps: started() })
+        events.changed('ws', project.id)
+        timers.advance(300)
+        set(th.id, t => { for (const { step } of [...t.runSteps!.steps]) endRunStep(t.runSteps!, step, { state: 'done' }, iso()) })
+        expect(toldSteps).toHaveLength(1)
+        timers.advance(300)
+        set(th.id, t => { t.runSteps = beginRunRound({ round: 2, at: iso(), opensPullRequest: true, before: t.runSteps! }) })
+        expect(toldSteps.map(s => s.round)).toEqual([1, 1])
+        expect(plan().at(-1)).toBe('done done done done')
+        timers.advance(WORK_ITEM_EVENT_MIN_MS)
+        expect(toldSteps.map(s => s.round)).toEqual([1, 1, 2])
+        expect(plan().at(-1)).toBe('running waits waits')
+        expect(timers.waiting).toBe(0)
+        timers.advance(60_000)
+        expect(toldSteps).toHaveLength(3)
+      })
+
       it('after a restart: a thread that goes on tells them with its plan again, one long since resolved does not; one that cannot be sent is a warning', () => {
         const done = started()
         endRunStep(done, 'plan', { state: 'done' }, iso())

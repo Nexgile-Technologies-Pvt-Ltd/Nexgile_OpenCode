@@ -94,7 +94,7 @@ export function DatabaseImports({ orgId, orgSlug, projectId, projectKey, client,
           ))}
         </ul>
       )}
-      {on && state.status === 'ready' && <UploadExport to={{ orgId, projectId }} client={client} label={t('specs.database.import')} primary={items.length === 0} onSending={setSending} onChanged={() => void reload(true)} />}
+      {on && state.status === 'ready' && <UploadExport to={{ orgId, projectId }} client={client} label={t('specs.database.import')} onSending={setSending} onChanged={() => void reload(true)} />}
       {deleting && (
         <DeleteImportDialog
           orgId={orgId}

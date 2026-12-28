@@ -17,6 +17,7 @@ const WAYS: Readonly<Record<string, Words>> = {
   aws: words('connect.way.aws', 'connect.way.aws.more'),
   bearer: words('connect.way.bearer', 'connect.way.bearer.more'),
   header: words('connect.way.header', 'connect.way.header.more'),
+  key_as_user: words('connect.way.key_as_user', 'connect.way.key_as_user.more'),
   oauth: words('connect.way.oauth', 'connect.way.oauth.more'),
   person: words('connect.way.person', 'connect.way.person.more'),
   signed_body: words('connect.way.signed_body', 'connect.way.signed_body.more'),

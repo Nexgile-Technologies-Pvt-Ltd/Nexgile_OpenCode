@@ -279,6 +279,8 @@ const TOOLS: Record<string, Entry<Args>> = {
   get_work_item: { shows: () => ({ organisation: place.slug, item: place.item }) },
   list_open_points: { shows: () => ({ organisation: place.slug, project: 'SYN', point: `OP-${place.openPoint}` }) },
   suggest_spec_change: { about: 'plan', ask: (t) => ({ organisation: place.slug, document: place.requirements, kind: 'replace', quote: quoted, text: 'WHEN a parcel arrives THE SYSTEM SHALL name its keeper', note: 'The plan says so', sources: [{ anchor: '1.1', fileId: t.id, quote: SAID }], requestId: requestId() }), reader: 'needs_person' },
+  // PGE-7: a statement of a one-page summary that rests on a file
+  propose_summary: { about: 'plan', ask: (t) => ({ statements: [{ part: 'what', text: 'The depot moves.', sources: [`kb:${t.id}`] }], requestId: requestId() }), reader: 'ok' },
   propose_document: {
     about: 'plan',
     ask: (t) => ({ type: 'spec', title: 'Depot moves', markdown: '# Requirements Document\n\n## Requirement 1: Move\n\n### Acceptance Criteria\n\n1. THE SYSTEM SHALL move the depot in June\n', sources: [{ anchor: '1.1', fileId: t.id, quote: SAID }], summary: 'A spec', requestId: requestId() }),
@@ -1075,7 +1077,7 @@ describe('files with a confidentiality label', () => {
   ]
 
   /** The tools that name a file as a source of something: what they say when it is not there for the agent. */
-  const PROPOSES: Record<string, string> = { suggest_spec_change: 'source_refused', comment_on_document: 'source_refused', propose_document: 'source_refused', propose_open_point: 'source_refused', propose_move: 'not_found', check_platform_upgrade: 'invalid_input' }
+  const PROPOSES: Record<string, string> = { suggest_spec_change: 'source_refused', comment_on_document: 'source_refused', propose_document: 'source_refused', propose_summary: 'invalid_input', propose_open_point: 'source_refused', propose_move: 'not_found', check_platform_upgrade: 'invalid_input' }
 
   beforeAll(async () => {
     await w.t.admin`insert into knowledge_labels (id, org_id, name, origin, rule) values (${label}, ${A}, 'Falkensee label', 'microsoft', 'search_only')`

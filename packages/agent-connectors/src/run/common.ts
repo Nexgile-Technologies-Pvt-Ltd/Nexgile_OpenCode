@@ -1,0 +1,37 @@
+/** What the functions of more than one system need. */
+import { BadInput } from '../calls/fill.ts'
+import type { Json } from '../json.ts'
+import type { FieldType } from './fields.ts'
+
+export const isText = (value: Json | undefined): value is string => typeof value === 'string' && value.trim() !== ''
+
+/** When the attempt began, to the thousandth of a second: its number begins with it (UUID version 7). */
+export function attemptAt({ attempt }: { attempt?: string | null }): string {
+  const found = /^([0-9a-f]{8})-([0-9a-f]{4})-7/i.exec(attempt ?? '')
+  if (!found) throw new BadInput('This call has no number with its time in it.')
+  return new Date(Number.parseInt(`${found[1]}${found[2]}`, 16)).toISOString()
+}
+/** The clock over there may be a little behind ours. */
+export const CLOCKS_MS = 60_000
+
+/** `behindMs`: so long a search may not know yet what is new. "Not found" says nothing until then. */
+export const isTooEarly = ({ run, now }: { run: { attempt?: string | null }; now(): Date }, behindMs: number): boolean => now().getTime() - Date.parse(attemptAt(run)) < behindMs
+
+/** What somebody wrote, for a system that shows it as HTML: every sign stays what it is, with its line breaks. */
+export const asHtml = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replace(/\r?\n/g, '<br>')
+export const squeezed = (text: string): string => text.replace(/\s+/g, ' ').trim()
+
+/** The same value, however the system writes it: "100" and "100.00", a day and its midnight, choices in another order. `between`: what stands between two choices. */
+export function isSameText(type: FieldType, asked: string, there: Json | undefined, between = ';'): boolean {
+  const value = there === null || there === undefined ? '' : String(there)
+  if (asked === value) return true
+  if (asked === '' || value === '') return false
+  if (type === 'integer' || type === 'decimal') return Number(asked) === Number(value)
+  if (type === 'date' || type === 'date-time') return Date.parse(asked) === Date.parse(value)
+  if (type === 'choices') return inOrder(asked.split(between)) === inOrder(value.split(between))
+  return asked.trim() === value.trim()
+}
+const inOrder = (all: readonly string[]): string => JSON.stringify(all.filter((one) => one !== '').sort())
+
+/** Whether the system has said that there is no such record, or that it shows none. */
+export const isNotThere = (error: unknown): boolean => error instanceof Error && 'code' in error && error.code === 'not_found'

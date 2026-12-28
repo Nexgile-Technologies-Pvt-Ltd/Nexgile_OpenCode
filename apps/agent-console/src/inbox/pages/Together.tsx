@@ -2,6 +2,7 @@
  * Several equal small ones at once, only where the package allows it. Each stands in the list with its amount and what is different, and a
  * person ticks each one that they mean: there is no "all of them".
  */
+import { calculate, moneyIn, type Row, rowsOf } from '@nexgile/agent-spec/values'
 import { Fragment, useEffect, useId, useState } from 'react'
 import { ApiError, type Answer, type Client } from '../../api/client.ts'
 import { nameOfRun } from '../../runs/name.ts'
@@ -11,8 +12,6 @@ import { isHeard } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { calculate, moneyIn } from '../money.ts'
-import { rowsOf, type Row } from '../rows.ts'
 import { isBlocked, useSend } from '../use-send.ts'
 import { deedOf, problemText, titleOfFiles, type Approval } from '../words.ts'
 import { FilesBehind } from './GivenFiles.tsx'

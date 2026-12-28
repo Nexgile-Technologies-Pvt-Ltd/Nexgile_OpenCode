@@ -92,7 +92,9 @@ describe('the place of a page', () => {
     expect(of('NEX/features')).toBe('specs')
     expect(of('NEX/product')).toBe('specs')
     expect(of('NEX/requirements-without-source')).toBe('specs')
-    expect(of('NEX/s/checkout/design')).toBe('specs')
+    expect(['', '/requirements', '/tasks', '/impact'].map(page => of(`NEX/s/checkout${page}`))).toEqual(Array(4).fill('specs'))
+    // as the tree beside it
+    expect(of('NEX/s/checkout/design')).toBe('design')
     expect(of('NEX/items/NEX-1')).toBe('items')
     expect(of('NEX/tools')).toBe('tools')
     expect(of('NEX/settings/members')).toBe('settings')

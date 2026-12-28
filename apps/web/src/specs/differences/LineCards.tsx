@@ -143,12 +143,12 @@ function Row({ line, chosen, order, may, orgSlug, projectKey, mayAnswer, isOpenV
     all[all.indexOf(event.currentTarget) + (event.key === 'ArrowDown' ? 1 : -1)]?.focus()
   }
   return (
-    <li className={`flex min-w-0 scroll-mb-40 items-start gap-2.5 border-t border-border py-2 **:scroll-mb-40 ${chosen.has(String(number)) && canChoose ? 'text-foreground' : ''}`} data-line={number} data-line-state={line.state} data-line-group={line.group}>
+    <li className={`flex min-w-0 scroll-mb-40 items-start gap-2.5 border-t border-border py-2 **:scroll-mb-40 @3xl:items-baseline ${chosen.has(String(number)) && canChoose ? 'text-foreground' : ''}`} data-line={number} data-line-state={line.state} data-line-group={line.group}>
       {canChoose ? (
         <label className="-m-1.5 grid shrink-0 cursor-pointer place-items-center p-1.5 max-sm:-my-3 max-sm:-ms-3 max-sm:size-11 pointer-coarse:-my-3 pointer-coarse:-ms-3 pointer-coarse:size-11">
           <input
             type="checkbox"
-            className="size-4 accent-accent-solid @3xl:mt-0.5"
+            className="size-4 accent-accent-solid @3xl:translate-y-[3px]"
             checked={chosen.has(String(number))}
             aria-disabled={isStill || undefined}
             aria-label={t('specs.differences.list.choose1', { name, question })}
@@ -165,7 +165,7 @@ function Row({ line, chosen, order, may, orgSlug, projectKey, mayAnswer, isOpenV
       ) : (
         withBox && <span aria-hidden="true" className="size-4 shrink-0" />
       )}
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5 @3xl:flex-row @3xl:items-start @3xl:gap-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 @3xl:flex-row @3xl:items-baseline @3xl:gap-4">
         <span id={`${id}-name`} className="min-w-0 shrink-0 font-semibold wrap-anywhere @3xl:w-40 @5xl:w-52" dir="auto" data-line-name="">{name}</span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="min-w-0 wrap-anywhere">

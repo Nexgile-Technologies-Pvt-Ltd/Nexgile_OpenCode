@@ -13,6 +13,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'file.sent', v: 1, requestKey: 'work/2', connection: 'drive', file: 'file-1', name: 'Invoice of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada' },
   { type: 'file.given', v: 1, file: 'file-1', field: 'papers.2', name: 'Invoice of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada', lookedBy: 'ClamAV' },
   { type: 'file.made', v: 1, step: 'check-order', requestKey: 'check-order/tool-1', file: 'file-3', name: 'Orders of Ada Example.png', mediaType: 'image/png', size: 4321, digest: 'digest-of-the-chart', lookedBy: null, replaces: 'file-2' },
+  { type: 'file.written', v: 1, step: 'letter', file: 'file-4', name: 'Letter to Ada Example.docx', mediaType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 9876, digest: 'digest-of-the-letter', lookedBy: 'ClamAV', version: 2, isNew: true, template: 'claim.docx', madeFrom: null },
   { type: 'file.read', v: 1, file: 'file-1', pages: 2, words: 245, unsure: 1, unread: 1 },
   { type: 'file.read', v: 2, file: 'file-2', why: null, holds: [{ what: 'sheets', count: 4 }, { what: 'rows', count: 212 }], noticed: [{ code: 'hidden_sheets', count: 1 }], recognised: null },
   { type: 'file.rows', v: 1, step: 'lines', file: 'file-1', result: 'ordered', sheet: 'Order', rows: 212 },
@@ -85,6 +86,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'approval.asked', v: 2, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250' },
   { type: 'approval.asked', v: 3, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250', peopleNeeded: 2 },
   { type: 'approval.said', v: 1, approvalId: 'approval-1', requestKey: 'pay/1', person: 'person-3', answer: 'yes', role: 'finance-lead', moreNeeded: 1, reason: 'Ada Example sent the order back', saw: 'Pay back 300 EUR to Ada Example\nOrder 4711' },
+  { type: 'approval.said', v: 2, approvalId: 'approval-1', requestKey: 'pay/1', person: 'person-3', answer: 'yes', role: 'finance-lead', moreNeeded: 1, reason: 'Ada Example sent the order back', saw: 'Pay back 300 EUR to Ada Example\nOrder 4711', channel: 'teams' },
   {
     type: 'approval.decided',
     v: 1,
@@ -114,6 +116,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   },
   { type: 'question.asked', v: 1, questionId: 'question-1', step: 'ask', title: 'Which address of Ada Example is right?', role: 'service', deadline: at },
   { type: 'question.answered', v: 1, questionId: 'question-1', result: 'answered', answer: { address: '1 Example Street' }, person: 'person-3' },
+  { type: 'question.answered', v: 2, questionId: 'question-1', result: 'answered', answer: { address: '1 Example Street' }, person: 'person-3', channel: 'slack' },
   { type: 'outside.asked', v: 1, outsideId: 'outside-1', about: 'question', askedId: 'question-1', address: 'ada@example.test', name: 'Ada Example', language: 'en', until: at, link: 1, by: null, refused: null },
   { type: 'outside.sent', v: 1, outsideId: 'outside-1', kind: 'asked', link: 1, address: 'ada@example.test', subject: 'A question to Ada Example', text: 'Dear Ada Example,\n\nwhich address is right?' },
   { type: 'outside.opened', v: 1, outsideId: 'outside-1', codeSentAt: at },

@@ -87,6 +87,7 @@ when `studio.gaps.cht` is on for your organisation.
 5. **See what it was told.** "Show everything the model reads" has the instructions, all messages and the tools of the last call, as the model got them, after the [content checks](content-checks.md).
 6. **Say yes and no for everybody.** An approval or a question stands under the answer. What is booked is booked in the systems for tests.
 7. **Stop** ends an answer at once. What was written until then stays, and the agent knows at the next message that it was stopped.
+   What the model wrote until the stop is paid for: its price appears a moment later.
 
 **A change is in the next message.** Save the project, also from another tab or by somebody else: the page says that there is a new version, and one press goes on with it in the same
 conversation. A line shows from which message on. Another agent, area, role or model begins a new conversation, because whoever joins has not heard what was said.
@@ -253,6 +254,21 @@ try had read is not read again, so an action is not told when the data has chang
 An answer can be **pinned**: a step, or a read of a system, gives it in the next try at once, and no model, system or person is asked for it. So you
 can change the end of a workflow and look at it again without paying for its beginning, and with the same words of the model each time.
 
+In Studio (behind the switch `studio.gaps.flw`):
+
+1. **Pin.** Open a step of a try that is over, or a read in it, and press "Pin it for my tries" or "Pin it for the project". Studio copies the answer from the
+   try: nobody types one in.
+2. **Look what is pinned.** The form of the next try lists each answer under "Pinned answers", with the time when it was given. All that fit are ticked. Take the tick off
+   to leave one out of this one try. An answer that this try cannot take stands below, with the reason. The picture of the workflow says "Pinned" at each step with
+   such an answer.
+3. **Take the pin out**, in the form, at the step of the try or at the step in the picture.
+
+Your own pins are seen by you alone, and they go when you leave the organisation. Those of the project are for everybody who may change its package. Where both have one for the same step, yours counts in your
+tries. You have up to 25 in a project, and the project has 25 of its own, of 512 KB together. A pin stays when the try that gave it is deleted, and goes 90 days after a try last had it.
+The answers are encrypted with the key of the organisation. A Runtime with a link of version 4 or older takes no pins: the form says so, and the try asks for everything.
+
+What holds for each of them:
+
 - **Only tries know pins.** They come with the order of a try and stand in no file of the package: the [check of a package](package-format.md) refuses one with
   `pins`, so no release can have one.
 - **A step** with a pin is not done. It stands in the try as "Pinned", with the answer, without a time and without a cost. What it would have done
@@ -302,11 +318,16 @@ The files of a draft stay in the object store of the Runtime. A draft stands in 
   what is old. `apps/agent-runtime/src/try-systems.ts` has the systems that are made for each try, and the gateway asks it before every call.
 - **What is told.** `POST /api/v1/studio-link/orders/:orderId/progress` brings whole steps, whenever one has changed; a step that comes again
   takes the place of the one before (`TryProgress` in `packages/agent-spec/src/studio-link/tries.ts`). Values longer than 100 KB come as their
-  beginning. The answer to the order says how the run ended (`TryResult`).
+  beginning. The answer to the order says how the run ended (`TryResult`). After a person has stopped a try there is no answer: the Runtime tells once more
+  how its steps ended and what it has cost, and Studio takes that for a minute.
   A helper is no step of the workflow: it is told under the key of its step and its own call, such as `assess/clerk/1`, or
   `assess/attempt-2/clerk/1` after its agent had begun anew. All that is known of it comes from the record of the run.
 - **What the person says** comes with Studio's news (`said`), each with a number from 1 on. The Runtime tells what became of each number.
   After a restart it hears all of them again, and what was done is not done twice.
+- **Pinned answers.** `pins` of the order has them (`TryPins` in `packages/agent-spec/src/studio-link/pins.ts`, link version 5), and `problemOfPin` there says for the
+  page, the server and the Runtime alike what cannot be pinned. Studio keeps them in `studio_try_pins`, with
+  `GET`, `POST` and `DELETE …/try-pins` (`apps/platform-api/src/studio/tries/pins.ts`). Whoever starts a try names the pins that it takes (`pins` of
+  `POST …/tries`): one that is gone by then is refused (`pin_gone`), so no try quietly asks for what the person thought was pinned.
 - **A message of a chat** is an order `try` with `chat` for each model: the text, its files, the role of the person and the order of the message before (`TryChat`). The answer comes as the step `answer` with
   `talk`, and what the model was given once for each call under the key `answer@told`. Studio keeps no conversation of its own: `studio_tries.chat_id` and `chat_turn` say which tries belong together
   (`apps/platform-api/src/studio/tries/chats.ts`, `GET …/tries/chats` and `GET …/tries/chats/:chatId`). The page is `apps/web/src/studio/try/chat`.

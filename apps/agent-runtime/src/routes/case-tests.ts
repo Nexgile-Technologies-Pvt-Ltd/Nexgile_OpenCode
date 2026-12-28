@@ -179,7 +179,7 @@ export const caseTestRoutes = [
     feature: FEATURE,
     who: READERS,
     summary: 'The tests that were made out of cases of this area, the newest first, 50 at a time, all or those of a state or a case: who made each one, who agreed to it, and whether Studio has it.',
-    query: z.object({ state: z.enum(CASE_TEST_STATES).optional(), /** Part of the key of the case, or of what the run is about. */ search: Search.optional(), before: Cursor.optional() }),
+    query: z.object({ state: z.enum(CASE_TEST_STATES).optional(), /** Part of the key of the case, or of what the run is about. */ search: Search.optional(), before: Cursor.refine(({ id }) => z.uuid().safeParse(id).success, 'is not one that a list has given').optional() }),
     answer: z.object({
       timeZone: z.string(),
       caseTests: z.enum(['on', 'off', 'no_studio']),

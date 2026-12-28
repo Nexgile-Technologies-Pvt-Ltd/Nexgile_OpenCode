@@ -5,7 +5,7 @@ import { CODE_IMPORT_LIMITS, type CodeImport, type CodeImportVersion, type Platf
 import { FileUp } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatBytes, formatDateTime, formatNumber, formatPercent } from '../../format'
-import { Notice, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
+import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
 import { SpecsProblemNotice } from '../components/parts'
@@ -60,13 +60,12 @@ export function PendingUpload({ item }: { item: Pick<CodeImport, 'latest' | 'cur
  * The button that picks a file and sends it: a new import of the project, or the next version of one. One at a time; the
  * person can stop it, and leaving the page stops it.
  */
-export function UploadExport({ to, client, label, name, primary = false, waiting = false, onSending, onChanged }: {
+export function UploadExport({ to, client, label, name, waiting = false, onSending, onChanged }: {
   to: { orgId: string; projectId: string } | { orgId: string; importId: string }
   client: ImportsClient
   label: string
   /** For the screen reader when several stand on a page. */
   name?: string
-  primary?: boolean
   /** Nothing can be sent now: the button is not there, an upload that runs goes on. */
   waiting?: boolean
   /** The import this one sends to, from the platform's answer until it is over (null). */
@@ -142,7 +141,7 @@ export function UploadExport({ to, client, label, name, primary = false, waiting
         </div>
       ) : waiting ? null : (
         // one element whatever it looks like: the first import changes that, and the focus must stay on it
-        <button ref={button} type="button" className={`${primary ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS} gap-2`} onClick={() => input.current?.click()} aria-label={name} data-import-choose="">
+        <button ref={button} type="button" className={`${SECONDARY_BUTTON_CLASS} gap-2`} onClick={() => input.current?.click()} aria-label={name} data-import-choose="">
           <FileUp aria-hidden="true" className="size-4 shrink-0" />
           {label}
         </button>

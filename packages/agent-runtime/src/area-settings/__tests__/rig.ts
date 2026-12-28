@@ -22,10 +22,15 @@ export interface Files {
   hasNoDoors?: boolean
 }
 export type DoorSeen = SettingApplied<string>
+/** What is around the doors: who goes through them, and what came along with those that a page has taken over from the file. */
+export interface AroundDoors {
+  usedBy: Record<string, string>
+  brought: Array<{ door: string; value: string; by: string }>
+}
 const number = (value: Json): SettingReading<number> => (typeof value === 'number' ? { ok: true, value } : { ok: false, problems: [{ path: [], message: 'has to be a number' }] })
 const larger = (from: number, to: number) => (to > from ? [{ path: [], message: `is more than ${from}` }] : [])
 
-export const kindsOf = (files: Record<string, Files>, doors: DoorSeen[] = []) => ({
+export const kindsOf = (files: Record<string, Files>, doors: DoorSeen[] = [], around: AroundDoors = { usedBy: {}, brought: [] }) => ({
   most: oneKind<number>({
     console: { how: 'stricter', than: 'written', join: Math.min }, looser: larger, second: 'looser', forRuns: 'at_once',
     ofFile: (area) => files[area]?.most ?? 100, isInFile: (area) => files[area]?.most !== undefined, read: (_area, value) => number(value), write: (value) => value,
@@ -48,13 +53,19 @@ export const kindsOf = (files: Record<string, Files>, doors: DoorSeen[] = []) =>
   }),
   // where each leads: another way needs two people, also when somebody took it away in between
   doors: keyedKind<string>({
-    key: /^[a-z]+$/, console: { how: 'beside' }, second: 'looser', remembers: true, forRuns: 'at_once',
+    // `own:garden`: also where the file has a door of this name
+    key: /^[a-z]+$/, console: { how: 'beside', isInstead: (value) => typeof value === 'string' && value.startsWith('own:') }, second: 'looser', remembers: true, forRuns: 'at_once',
     looser: (from, to) => (to === from ? [] : [{ path: [], message: 'leads elsewhere' }]),
     isThere: (area) => files[area]?.hasNoDoors !== true,
     ofFile: (area) => files[area]?.doors ?? {},
-    read: (_area, value) => (typeof value === 'string' ? { ok: true, value } : { ok: false, problems: [{ path: [], message: 'is no way' }] }),
+    read: (_area, value) => (typeof value === 'string' ? { ok: true, value: value.replace(/^own:/, '') } : { ok: false, problems: [{ path: [], message: 'is no way' }] }),
     write: (value) => value,
     look: async (_area, value) => (value === 'nowhere' ? [{ path: [], message: 'leads nowhere' }] : []),
+    bring: async (_area, door, value) => (value === 'stuck' ? { problems: [{ path: ['key'], message: 'cannot be found' }] } : { write: async (_tx, by) => void around.brought.push({ door, value, by }) }),
+    users: async () => ({
+      hold: async () => {},
+      problems: async (_tx, { key, after }) => (after === undefined && around.usedBy[key] ? [{ path: [], message: `${around.usedBy[key]} goes through it.` }] : []),
+    }),
     async apply(_tx, change) {
       if (change.after === 'broken') throw new Error('The door broke.')
       doors.push(change)
@@ -71,10 +82,11 @@ export function programOn(store: Pick<Store, 'inArea' | 'asAdministrator'>, file
   const lines: Array<{ event: string } & Record<string, unknown>> = []
   const has = (area: string, list: 'locked' | 'twoPeople', name: string) => [name, name.split('.')[0]!].some((one) => files[area]?.[list]?.includes(one))
   const doors: DoorSeen[] = []
-  const kinds = kindsOf(files, doors)
+  const around: AroundDoors = { usedBy: {}, brought: [] }
+  const kinds = kindsOf(files, doors, around)
   const isLocked = (area: string, name: string) => has(area, 'locked', name)
   const say = (event: string, details: object) => void lines.push({ event, ...details })
   const live = new LiveSettings({ store, keys, clock, kinds, isOn: (area) => files[area]?.isOn ?? true, isLocked, log: { info: say, warn: say } })
   const desk = new SettingsDesk({ store, keys, clock, kinds, live, isLocked, isOnlyInFile: (name) => name === 'roles', needsTwo: (area, name) => has(area, 'twoPeople', name) })
-  return { live, desk, lines, clock, keys, doors }
+  return { live, desk, lines, clock, keys, doors, around }
 }

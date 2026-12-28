@@ -1,9 +1,13 @@
-/** A program that works at the desk of the channels until somebody kills it (`killed.integration.ts`). Its chat program and its agents are in the program that started it. */
+/** A program that works at the desk of the channels until somebody kills it (`killed.integration.ts`, `cards-killed.integration.ts`). Its chat program and its agents are in the program that started it. */
 import { pause, systemClock } from '../../clock/index.ts'
+import { PostgresApprovals, PostgresQuestions, type PeopleDeps } from '../../people/index.ts'
+import { StoredRunRecord } from '../../record/index.ts'
 import { FolderObjects, openStore } from '../../store/index.ts'
+import { letsAllThrough } from '../../testing/index.ts'
 import { ChannelProblem, type Channel } from '../channel.ts'
 import { ChannelDesk } from '../desk.ts'
 import type { Talks } from '../talks.ts'
+import { AsksOfWorld } from './asks.ts'
 
 const { url, folder, server, leaseMs } = JSON.parse(process.env.DESK!) as { url: string; folder: string; server: string; leaseMs: number }
 
@@ -14,7 +18,7 @@ const ask = async <T>(what: string, body: object): Promise<T> => {
 }
 
 const channel: Channel = {
-  kind: 'chat', title: 'Made-up chat',
+  kind: 'chat', title: 'Made-up chat', takesCards: true,
   check: () => Promise.resolve('wrong'),
   read: () => ({ kind: 'nothing' }),
   parts: (message) => [message],
@@ -34,8 +38,10 @@ const talks: Talks = {
 }
 
 const store = await openStore({ url, objects: new FolderObjects(folder), allowOwner: true, connections: 10 })
+const keys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
+const people: PeopleDeps = { store, clock: systemClock, record: new StoredRunRecord({ store, clock: systemClock, keys }), engine: { signal: () => Promise.resolve('taken') }, content: letsAllThrough, log: { warn: () => {} } }
 const desk = new ChannelDesk({
-  store, clock: systemClock, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }, talks, address: 'https://agents.acme.test', leaseMs,
+  store, clock: systemClock, keys, talks, asks: new AsksOfWorld(store, new PostgresApprovals(people), new PostgresQuestions(people)), address: 'https://agents.acme.test', leaseMs,
   channels: new Map([['finance', [{ channel, agents: ['help.desk'] }]]]), log: { warn: () => {} },
 })
 console.log('ready')

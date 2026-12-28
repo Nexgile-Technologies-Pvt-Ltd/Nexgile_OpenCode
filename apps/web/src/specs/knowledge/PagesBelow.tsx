@@ -10,6 +10,8 @@ import type { TreeLevel } from './tree-model'
 
 export interface PagesBelowProps {
   where: Pick<KnowledgeWhere, 'orgSlug' | 'projectKey'>
+  /** Only the person sees them (KNW-3). */
+  isPrivate: boolean
   /** Undefined: nothing is below it, or that is not read yet. */
   level: TreeLevel | undefined
   onMore(): void
@@ -18,9 +20,9 @@ export interface PagesBelowProps {
   actionsOf: ActionsOf
 }
 
-export function PagesBelow({ where, level, onMore, onNewPage, actionsOf }: PagesBelowProps) {
+export function PagesBelow({ where, isPrivate, level, onMore, onNewPage, actionsOf }: PagesBelowProps) {
   const { t } = useTranslation()
-  const rowOf = useItemRow(where, actionsOf)
+  const rowOf = useItemRow(where, actionsOf, isPrivate)
   if (!level || (level.items.length === 0 && level.hidden === 0 && level.state !== 'failed')) return null
   return (
     <section aria-labelledby="pages-below" className="mt-6 flex min-w-0 flex-col gap-2 border-t border-border pt-4 font-sans text-foreground" data-knowledge-pages-below={level.items.length}>

@@ -56,6 +56,7 @@ from nexgile_adk import (
     source,
     start,
     team,
+    template,
     testing,
     workflow,
 )  # fmt: skip
@@ -875,3 +876,80 @@ def test_a_script_is_a_file_of_its_language_and_its_shapes_stand_in_the_step(tmp
         built.write(tmp_path)
     with pytest.raises(WrongPackage, match='"python" or "javascript"'):
         script("late", program, language="ruby", input={}, output={})  # type: ignore[arg-type]
+
+
+def test_a_template_is_the_file_itself_and_a_step_fills_it(tmp_path: Path) -> None:
+    content = b"PK\x03\x04\r\n\xff"
+    letter = template("claim.docx", content)
+
+    @workflow(
+        "flow",
+        time_zone="UTC",
+        case_key="one",
+        input={"order": data.text(), "lines": data.list(data.object({"part": data.text()}))},
+        deadline="1d",
+    )
+    def flow(w: Steps) -> None:
+        made = w.write_file(
+            "letter",
+            f"Claim {w.input.order}",
+            template=letter,
+            input={"order": w.input.order},
+            as_="pdf",
+            language="de",
+            retry=retry(2, "5s"),
+        )
+        w.write_file(
+            "note", "Note", content="Order {{order}}", input={"order": w.input.order}, title="A note", when=made.output.version > 1
+        )
+        w.write_file("all", w.input.order, rows=w.input.lines)
+        w.write_file("some", "Some", rows=where(w.input.lines, "part"), columns=["part"], as_="csv")
+        w.write_file("named", "Named", rows=w.input.lines, columns={"part": "Part number"})
+
+    built = packed(flow)
+    # nobody has named the template, and the package holds it to the last byte
+    assert built.files["templates/claim.docx"] == content
+    assert built.place_of("templates/claim.docx") == letter.place
+    assert flow.value["steps"] == [
+        {
+            "id": "letter", "title": "Letter", "kind": "write-file", "name": "Claim ${input.order}", "template": "claim.docx", "with": {"order": "${input.order}"},
+            "as": "pdf", "language": "de", "retry": {"attempts": 2, "wait": "5s"},
+        },
+        {
+            "id": "note", "title": "A note", "when": "${steps.letter.output.version} > 1", "kind": "write-file", "name": "Note", "content": "Order {{order}}",
+            "with": {"order": "${input.order}"},
+        },
+        {"id": "all", "title": "All", "kind": "write-file", "name": "${input.order}", "rows": "${input.lines}"},
+        {
+            "id": "some", "title": "Some", "kind": "write-file", "name": "Some", "rows": 'where(${input.lines}, "part")', "columns": [{"field": "part"}], "as": "csv",
+        },
+        {
+            "id": "named", "title": "Named", "kind": "write-file", "name": "Named", "rows": "${input.lines}",
+            "columns": [{"field": "part", "heading": "Part number"}],
+        },
+    ]  # fmt: skip
+    # a template that this package does not hold any more
+    built.write(tmp_path)
+    (tmp_path / "templates" / "old.xlsx").write_bytes(content)
+    with pytest.raises(WrongPackage, match=r"templates/old\.xlsx"):
+        built.write(tmp_path)
+
+
+def test_a_file_that_cannot_be_written_is_said_with_how_it_is_right() -> None:
+    def wrong(**fields: Any) -> str:
+        def describe(w: Steps) -> None:
+            w.write_file("letter", "Letter", **fields)
+
+        return says(lambda: steps_of(describe))
+
+    assert wrong() == 'The step "letter" writes a file in one way: `template`, `content` or `rows`. None is there.'
+    assert wrong(content="a", rows="${input.id}") == (
+        'The step "letter" writes a file in one way: `template`, `content` or `rows`. Here are `content` and `rows`.'
+    )
+    assert wrong(rows="${input.id}", columns="part").startswith(
+        '`columns` of the step "letter" are the fields in their order: {"part": "Part number"}'
+    )
+    for name in ("claim.doc", "claim", "claim.DOCX", 5):
+        assert 'Its name ends with ".docx", ".xlsx" or ".pptx"' in says(partial(template, cast(str, name), b"PK"))
+    assert "cannot be the id of a template" in says(partial(template, "../claim.docx", b"PK"))
+    assert 'The template "claim.docx" is a file: Path("claim.docx")' in says(partial(template, "claim.docx", cast(bytes, "claim.docx")))

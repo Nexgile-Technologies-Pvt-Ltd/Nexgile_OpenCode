@@ -62,6 +62,7 @@ import { STUDIO_PROGRESS_ROUTES } from './schemas/studio-progress.ts'
 import { STUDIO_STORE_ROUTES } from './schemas/studio-store.ts'
 import { STUDIO_CONTENT_RULES_ROUTES } from './schemas/studio-content-rules.ts'
 import { STUDIO_CASE_TEST_ROUTES } from './schemas/studio-case-tests.ts'
+import { STUDIO_TREND_ROUTES } from './schemas/studio-test-trend.ts'
 import { STUDIO_JUDGE_ROUTES } from './schemas/studio-judges.ts'
 import { STUDIO_TABLES_ROUTES } from './schemas/studio-tables.ts'
 import { STUDIO_TEXT_ROUTES } from './schemas/studio-texts.ts'
@@ -74,6 +75,7 @@ import { STUDIO_RELEASE_ROUTES } from './schemas/studio-releases.ts'
 import { STUDIO_TESTS_ROUTES } from './schemas/studio-tests.ts'
 import { STUDIO_TRIES_ROUTES } from './schemas/studio-tries.ts'
 import { STUDIO_TRY_FILE_ROUTES } from './schemas/studio-try-files.ts'
+import { STUDIO_TRY_PIN_ROUTES } from './schemas/studio-try-pins.ts'
 import { SPECS_ROUTES } from './schemas/specs.ts'
 import { SETUP_HANDOVER_ROUTES } from './schemas/setup-handovers.ts'
 import { SPECS_HOME_ROUTES } from './schemas/specs-home.ts'
@@ -200,6 +202,7 @@ import { SPECS_SECOND_LOOK_ROUTES } from './schemas/specs-second-look.ts'
 import { SPECS_EXPERT_INTERVIEWS_ROUTES } from './schemas/specs-expert-interviews.ts'
 import { SPECS_LINE_TEST_ROUTES } from './schemas/specs-line-tests.ts'
 import { SPECS_DRAWING_ROUTES } from './schemas/specs-drawings.ts'
+import { SPECS_SUMMARY_ROUTES } from './schemas/specs-summaries.ts'
 import { SPECS_RULE_TESTS_ROUTES } from './schemas/specs-rule-tests.ts'
 import { SPECS_AI_TEST_ROUTES } from './schemas/specs-ai-tests.ts'
 import { SPECS_SOURCE_QUESTIONS_ROUTES } from './schemas/specs-source-questions.ts'
@@ -318,6 +321,7 @@ export const ROUTES = {
   ...SPECS_RULE_TESTS_ROUTES,
   ...SPECS_LINE_TEST_ROUTES,
   ...SPECS_DRAWING_ROUTES,
+  ...SPECS_SUMMARY_ROUTES,
   ...SPECS_AI_TEST_ROUTES,
   ...SPECS_NEW_CODE_ROUTES,
   ...SPECS_URGENT_FIX_ROUTES,
@@ -419,6 +423,7 @@ export const ROUTES = {
   ...STUDIO_PROGRESS_ROUTES,
   ...STUDIO_GIT_ROUTES,
   ...STUDIO_CASE_TEST_ROUTES,
+  ...STUDIO_TREND_ROUTES,
   ...STUDIO_JUDGE_ROUTES,
   ...STUDIO_CONTENT_RULES_ROUTES,
   ...STUDIO_TABLES_ROUTES,
@@ -430,6 +435,7 @@ export const ROUTES = {
   ...STUDIO_TESTS_ROUTES,
   ...STUDIO_TRIES_ROUTES,
   ...STUDIO_TRY_FILE_ROUTES,
+  ...STUDIO_TRY_PIN_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

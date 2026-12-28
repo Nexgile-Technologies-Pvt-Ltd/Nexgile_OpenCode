@@ -1,12 +1,14 @@
 /**
  * DOC-7: what a new chat offers on the pages of the specification: to write it for a new product, for code that exists, to put it in
  * order, and to bring it up to date after a change. Each puts its request in the question box, where the person adds what they know and
- * sends it: nothing goes by itself.
+ * sends it: nothing goes by itself. Beside a one-page summary (PGE-7) it offers what can be asked of one.
  */
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Boxes, Code2, FolderTree, PencilLine, type LucideIcon } from 'lucide-react'
+import { Boxes, Code2, FolderTree, PencilLine, Presentation, RefreshCw, Shrink, type LucideIcon } from 'lucide-react'
 import type { AgentChatMessageContext } from '@nexgile/platform-client'
+import { SUMMARY_STARTERS } from '../../summaries/model'
+import { useIsOnePageOpen } from '../../summaries/open-page'
 
 interface Starter {
   id: string
@@ -24,6 +26,8 @@ export const SPEC_STARTERS: readonly Starter[] = [
   { id: 'change', icon: PencilLine, title: 'specs.agent.starters.change.title', detail: 'specs.agent.starters.change.detail', request: 'specs.agent.starters.change.request' },
 ]
 
+const SUMMARY_ICONS: Readonly<Record<(typeof SUMMARY_STARTERS)[number]['id'], LucideIcon>> = { shorter: Shrink, board: Presentation, update: RefreshCw }
+
 const PAGES: ReadonlySet<string> = new Set(['specs', 'product', 'design'])
 
 /** Whether the person looks at the specification: its tabs, or one of its documents. */
@@ -38,13 +42,15 @@ export const starterDraft = (request: string, typed: string): string => (typed.t
 export function SpecStarters({ draft, onDraft }: { draft: string; onDraft(text: string): void }) {
   const { t } = useTranslation()
   const headingId = useId()
+  const isOnePage = useIsOnePageOpen()
+  const starters: readonly Starter[] = isOnePage ? SUMMARY_STARTERS.map((one) => ({ ...one, icon: SUMMARY_ICONS[one.id] })) : SPEC_STARTERS
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2" data-spec-starters="">
       <h3 id={headingId} className="text-label-sm font-medium">
-        {t('specs.agent.starters.title')}
+        {t(isOnePage ? 'specs.summary.starters.title' : 'specs.agent.starters.title')}
       </h3>
       <ul className="grid min-w-0 gap-1.5 sm:max-md:grid-cols-2">
-        {SPEC_STARTERS.map(({ id, icon: Icon, title, detail, request }) => (
+        {starters.map(({ id, icon: Icon, title, detail, request }) => (
           <li key={id} className="min-w-0">
             <button
               type="button"

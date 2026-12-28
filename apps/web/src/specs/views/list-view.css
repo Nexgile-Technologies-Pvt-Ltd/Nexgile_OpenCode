@@ -122,7 +122,7 @@
   & > input { width: 1rem; height: 1rem; opacity: 0; }
   .work-item:hover &, .work-item:focus-within &, .work-list[data-choosing] & { & > input { opacity: 1; } }
   @media (pointer: coarse) {
-    width: 2.5rem;
+    width: 2.75rem;
 
     & > input { width: 1.25rem; height: 1.25rem; opacity: 1; }
   }
@@ -216,7 +216,7 @@
   & .work-columns { display: none; }
   @media (pointer: coarse) {
     & .work-fields { padding-inline-start: 2rem; }
-    & .work-field { min-height: 2.5rem; }
+    & .work-field { min-height: 2.75rem; }
   }
 }
 

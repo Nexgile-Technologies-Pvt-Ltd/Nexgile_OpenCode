@@ -27,7 +27,7 @@
 
 .spec-step-more { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: .25rem; padding: 0 .5rem .625rem 2.375rem; color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.4; overflow-wrap: anywhere; }
 .spec-step-actions { display: flex; flex-wrap: wrap; gap: .375rem; padding-block-start: .125rem; }
-.spec-step-actions > :is(button, a) { height: auto; min-width: 0; min-height: 2rem; max-width: 100%; padding: .3rem .625rem; font-size: .8125rem; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+.spec-step-actions > :is(button, a) { height: auto; min-width: 0; min-height: var(--control, 2rem); max-width: 100%; padding: .3rem .625rem; font-size: .8125rem; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
 
 /* Four columns stay on a phone too; what the open step waits for goes below all of them. The others say it once they are open. */
 @container project-header (max-width: 42rem) {

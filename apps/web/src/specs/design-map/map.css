@@ -315,7 +315,12 @@
 
   & > h1 { min-width: 0; overflow: hidden; font-size: var(--fs-label); font-weight: 600; text-overflow: ellipsis; outline: none; }
   & > .map-slash { flex: none; color: var(--text-secondary); }
-  &[data-narrow] { padding-inline: .5rem .1875rem; }
+  &[data-narrow] {
+    padding-inline: .5rem .1875rem;
+
+    /* Seven buttons of 44 pixels stand in 320 */
+    @media (pointer: coarse) { gap: .125rem; padding-inline: 0; & > .map-bar-word { margin-inline-start: 0; } }
+  }
 }
 .map-back {
   overflow: hidden;

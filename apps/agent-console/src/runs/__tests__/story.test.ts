@@ -115,6 +115,19 @@ describe('a run from its start to its end', () => {
     expect(ofTwo(said('person-2', 'yes', 1), said('person-3', 'no', 0), { ...approvalGiven, v: 2, result: 'refused', people: ['person-2', 'person-3'] } as RunEvent)).toEqual([wanted, first, expect.stringContaining('said no to')])
   })
 
+  test('what was decided says in which chat programs people did that, each once, and nothing of the Console', () => {
+    const said = (person: string, channel: string | null, approvalId = 'approval-1'): RunEvent => ({ type: 'approval.said', v: 2, approvalId, requestKey: 'book', person, answer: 'yes', role: 'finance-lead', moreNeeded: 0, reason: null, saw: 'Pay back 300 EUR', channel })
+    const where = (...events: RunEvent[]) => {
+      const seen = views([started, begin('book', 'action'), asked('book', 'book'), approvalAsked, ...events, { ...approvalGiven, v: 2 } as RunEvent])
+      return storyOf(seen, wordsFor('en', seen)).flatMap((item) => (item.kind === 'line' ? item.facts : [])).filter(({ label }) => label === 'Answered in').map(({ values }) => values.map(({ value }) => value))
+    }
+    expect(where(said('person-2', null))).toEqual([])
+    expect(where(said('person-2', 'slack'))).toEqual([['Slack']])
+    expect(where(said('person-2', 'slack'), said('person-3', 'teams'), said('person-1', 'slack'), said('person-4', null))).toEqual([['Slack and Microsoft Teams']])
+    // what was said about another approval says nothing here
+    expect(where(said('person-2', 'teams', 'approval-2'), said('person-2', null))).toEqual([])
+  })
+
   test('at every moment of it the story has a sentence for what goes on now, and what was told stays', () => {
     const all = views(REFUND)
     const now = all.map((_, index) => tell(all.slice(0, index + 1)).at(-1)!)

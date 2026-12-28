@@ -1,0 +1,13 @@
+id: claim
+title: Claim
+description: What a supplier has to deliver later or to pay back.
+key: [order]
+fields:
+  order: { type: string, title: Number of the order }
+  supplierId: { type: string, title: Number of the supplier }
+  total: { type: string, format: decimal, currency: EUR }
+  state: { type: string, enum: [none, sent] }
+state: approved
+source: { kind: service, ref: suppliers, place: "GET /claims/{order}" }
+owner: role:purchasing-lead
+valid: { from: 2026-12-01, until: null }

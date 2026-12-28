@@ -471,10 +471,23 @@ export interface ApiRoutes {
           } | null
           name: string
         }>
+        eventSecret?: {
+          source: "stored" | "file" | "environment" | "vault" | "aws" | "azure"
+          kept: {
+            changedBy: {
+              id: string
+              name: string | null
+            }
+            changedAt: string
+            hasOldKey: boolean
+            endsAt: string | null
+            oldUntil: string | null
+          } | null
+        }
         ready?: {
           app: string
           system: string
-          way: "key" | "program" | "area" | "person"
+          way: "key" | "program" | "area" | "person" | "service_account"
           account: {
             state: "none" | "ready" | "over" | "taken_back"
             agreedBy: {
@@ -509,6 +522,7 @@ export interface ApiRoutes {
             starts: Array<string> | null
             only: Record<string, Record<string, Array<string>>>
           }
+          actsFor: Array<string> | null
           people: number | null
           usedAt: string | null
           fields: Record<string, string>
@@ -526,6 +540,10 @@ export interface ApiRoutes {
           refusedSince: string | null
         } | null
         waiting?: number
+        from?: "file" | "page"
+        test?: boolean
+        system?: string | null
+        usedBy?: Array<string>
       }>
       unused: Array<{
         changedBy: {
@@ -663,6 +681,15 @@ export interface ApiRoutes {
       endsAt: string | null
       oldUntil: string | null
       mayGoOn: boolean
+      eventSecret: {
+        state: "kept" | "missing" | "elsewhere"
+        endsAt: string | null
+        oldUntil: string | null
+      } | null
+      isInFile: boolean
+      takeOver: {
+        problem: string | null
+      } | null
       lastTest: {
         ok: boolean
         version: string | null
@@ -716,6 +743,24 @@ export interface ApiRoutes {
       secret: "kept" | "missing" | "none"
     }
   }
+  /** Takes a connection of the settings file over into the Console, as it is, with a copy of its secret that nobody sees. From then on pages change it, and what the file says of it does not count. The way back is `settings.back` of `connections.<name>` with 0. */
+  'connections.take_over': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+      secret: "kept" | "missing" | "none"
+    }
+  }
   /** Tests a connection, question by question: does the system answer, is its certificate right, does it take the account, can the account read, and can it only read. The secret that the connection has now is tried alone; when it is refused, so is the one that goes on beside it. It changes nothing: of a database it asks for a new table, which the database has to refuse. Where each person has an account of their own, the one of whoever asks is tried. */
   'connections.test': {
     params: {
@@ -745,7 +790,7 @@ export interface ApiRoutes {
       ready?: {
         app: string
         system: string
-        way: "key" | "program" | "area" | "person"
+        way: "key" | "program" | "area" | "person" | "service_account"
         account: {
           state: "none" | "ready" | "over" | "taken_back"
           agreedBy: {
@@ -780,6 +825,7 @@ export interface ApiRoutes {
           starts: Array<string> | null
           only: Record<string, Record<string, Array<string>>>
         }
+        actsFor: Array<string> | null
         people: number | null
         usedAt: string | null
         fields: Record<string, string>
@@ -821,7 +867,7 @@ export interface ApiRoutes {
       }
     }
   }
-  /** What works with a connection: the agents and workflows of every package in use, the reads and actions with which they do it, whether a person is asked before, and what begins when something happens there. */
+  /** What works with a connection: the agents and workflows of every package in use, the reads and actions with which they do it, whether a person is asked before, what begins when something happens there, and the runs that wait until it works again. */
   'connections.uses': {
     params: {
       area: string
@@ -860,9 +906,15 @@ export interface ApiRoutes {
           version: string
         }>
       }>
+      runs: Array<{
+        id: string
+        workflow: string
+        workflowTitle: string | null
+        since: string
+      }>
     }
   }
-  /** Who connected or took back the account of a connection, and who gave it another secret or took it away, the newest first. It is what the record of the area says. */
+  /** Who added, changed or removed a connection, connected or took back its account, and gave it another secret or took it away, the newest first. It is what the record of the area says. */
   'connections.changes': {
     params: {
       area: string
@@ -875,7 +927,7 @@ export interface ApiRoutes {
     answer: {
       changes: Array<{
         number: number
-        what: "account_connected" | "account_taken_back" | "secret_stored" | "secret_removed" | "secret_end_set" | "old_secret_ended"
+        what: "account_connected" | "account_taken_back" | "secret_stored" | "secret_removed" | "secret_end_set" | "old_secret_ended" | "added" | "changed" | "removed" | "taken_over" | "given_back"
         by: {
           id: string
           name: string | null
@@ -933,7 +985,9 @@ export interface ApiRoutes {
       area: string
       connection: string
     }
-    query: undefined
+    query: {
+      part?: string
+    }
     body: undefined
     answer: null
   }
@@ -1384,6 +1438,15 @@ export interface ApiRoutes {
       endsAt: string | null
       oldUntil: string | null
       mayGoOn: boolean
+      eventSecret: {
+        state: "kept" | "missing" | "elsewhere"
+        endsAt: string | null
+        oldUntil: string | null
+      } | null
+      isInFile: boolean
+      takeOver: {
+        problem: string | null
+      } | null
       lastTest: {
         ok: boolean
         version: string | null
@@ -1515,6 +1578,140 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: null
+  }
+  /** The workflows and the agents of the active releases that agents of other platforms can ask over A2A: whether each is switched on, who may ask it, how often that happened, and what was refused. */
+  'asked.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      on: boolean
+      version: number
+      changed: {
+        at: string
+        by: {
+          id: string
+          name: string | null
+        }
+      } | null
+      days: number
+      offers: Array<{
+        kind: "workflow" | "agent"
+        package: string
+        name: string
+        title: string
+        packageTitle: string
+        release: string | null
+        card: string | null
+        on: boolean
+        version: number
+        changed: {
+          at: string
+          by: {
+            id: string
+            name: string | null
+          }
+        } | null
+        forPrograms: boolean
+        forPeople: boolean
+        callers: Array<{
+          key: string
+          name: string
+          clientId: string | null
+          hasEnded: boolean
+        }>
+        asked: {
+          tasks: number
+          failed: number
+          lastAt: string | null
+          by: Array<{
+            key: string
+            name: string
+            tasks: number
+            lastAt: string
+          }>
+        }
+        refused: Array<{
+          key: string | null
+          name: string | null
+          code: string
+          message: string
+          count: number
+          lastAt: string
+        }>
+      }>
+    }
+  }
+  /** The programs that can be named for an agent: the access keys that may ask agents or start runs, and those that the sign-in service of the company knows. */
+  'asked.callers': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      callers: Array<{
+        key: string
+        name: string
+        role: string
+        clientId: string | null
+        endsAt: string
+        lastUsedAt: string | null
+      }>
+    }
+  }
+  /** Switches the whole area on or off for agents of other platforms. While it is off, none of its agents is there for them. What was said about each stays. */
+  'asked.switch': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      on: boolean
+      seen: number
+      reason: string
+    }
+    answer: {
+      version: number
+    }
+  }
+  /** Says whether agents of other platforms can ask for a workflow or an agent, and which programs may. Its address comes with the first time and stays. */
+  'asked.change': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      kind: "workflow" | "agent"
+      package: string
+      name: string
+      on: boolean
+      callers: Array<string>
+      seen: number
+      reason: string
+    }
+    answer: {
+      version: number
+      card: string
+    }
+  }
+  /** The card of a workflow or an agent as others read it, or would read it once it is switched on. */
+  'asked.card': {
+    params: {
+      area: string
+    }
+    query: {
+      kind: "workflow" | "agent"
+      package: string
+      name: string
+    }
+    body: undefined
+    answer: {
+      url: string
+      card: Record<string, unknown>
+    }
   }
   /** The business systems that agents use with the account of the person they work for, and whether you have connected yours. */
   'my_connections.list': {
@@ -1963,7 +2160,7 @@ export interface ApiRoutes {
         id: string
         name: string
         start: string
-        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent"
+        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller"
         worker: {
           connection: string
           functions: Array<string>
@@ -1973,6 +2170,7 @@ export interface ApiRoutes {
           agent: string
           workflow: string
         } | null
+        clientId: string | null
         createdBy: string
         createdByName: string | null
         createdAt: string
@@ -1984,7 +2182,7 @@ export interface ApiRoutes {
       next: string | null
     }
   }
-  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. */
+  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. A key of the role `caller` does nothing but ask the agents of this Runtime over A2A, those that name it. */
   'access_keys.create': {
     params: {
       area: string
@@ -1992,7 +2190,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       name: string
-      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent"
+      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller"
       worker?: {
         connection: string
         functions: Array<string>
@@ -4918,8 +5116,9 @@ export interface ApiRoutes {
       size: number
       givenBy: string | null
       madeBy: {
-        agent: string
+        agent: string | null
         step: string
+        template: string | null
       } | null
       addedAt: string
       question: string | null
@@ -4972,8 +5171,9 @@ export interface ApiRoutes {
       size: number
       givenBy: string | null
       madeBy: {
-        agent: string
+        agent: string | null
         step: string
+        template: string | null
       } | null
       addedAt: string
       question: string | null
@@ -6991,8 +7191,9 @@ export interface ApiRoutes {
       size: number
       givenBy: string | null
       madeBy: {
-        agent: string
+        agent: string | null
         step: string
+        template: string | null
       } | null
       addedAt: string
       question: string | null
@@ -7044,8 +7245,9 @@ export interface ApiRoutes {
       size: number
       givenBy: string | null
       madeBy: {
-        agent: string
+        agent: string | null
         step: string
+        template: string | null
       } | null
       addedAt: string
       question: string | null
@@ -7105,8 +7307,9 @@ export interface ApiRoutes {
       size: number
       givenBy: string | null
       madeBy: {
-        agent: string
+        agent: string | null
         step: string
+        template: string | null
       } | null
       addedAt: string
       question: string | null
@@ -7167,8 +7370,9 @@ export interface ApiRoutes {
         size: number
         givenBy: string | null
         madeBy: {
-          agent: string
+          agent: string | null
           step: string
+          template: string | null
         } | null
         addedAt: string
         question: string | null
@@ -9595,8 +9799,9 @@ export interface ApiRoutes {
         size: number
         givenBy: string | null
         madeBy: {
-          agent: string
+          agent: string | null
           step: string
+          template: string | null
         } | null
         lookedBy: string | null
         read: {
@@ -9662,6 +9867,7 @@ export interface ApiRoutes {
           wanted: Record<string, unknown> | null
           role: string | null
           at: string
+          channel: string | null
           saw: string
         }>
       }>
@@ -9693,6 +9899,7 @@ export interface ApiRoutes {
         wanted: Record<string, unknown> | null
         role: string | null
         at: string
+        channel: string | null
         saw: string
       }>
       outside: Array<{
@@ -9875,8 +10082,9 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           madeBy: {
-            agent: string
+            agent: string | null
             step: string
+            template: string | null
           } | null
           lookedBy: string | null
           read: {
@@ -9942,6 +10150,7 @@ export interface ApiRoutes {
             wanted: Record<string, unknown> | null
             role: string | null
             at: string
+            channel: string | null
             saw: string
           }>
         }>
@@ -9973,6 +10182,7 @@ export interface ApiRoutes {
           wanted: Record<string, unknown> | null
           role: string | null
           at: string
+          channel: string | null
           saw: string
         }>
         outside: Array<{
@@ -10130,8 +10340,9 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           madeBy: {
-            agent: string
+            agent: string | null
             step: string
+            template: string | null
           } | null
           lookedBy: string | null
           read: {
@@ -10197,6 +10408,7 @@ export interface ApiRoutes {
             wanted: Record<string, unknown> | null
             role: string | null
             at: string
+            channel: string | null
             saw: string
           }>
         }>
@@ -10228,6 +10440,7 @@ export interface ApiRoutes {
           wanted: Record<string, unknown> | null
           role: string | null
           at: string
+          channel: string | null
           saw: string
         }>
         outside: Array<{
@@ -10383,8 +10596,9 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           madeBy: {
-            agent: string
+            agent: string | null
             step: string
+            template: string | null
           } | null
           lookedBy: string | null
           read: {
@@ -10450,6 +10664,7 @@ export interface ApiRoutes {
             wanted: Record<string, unknown> | null
             role: string | null
             at: string
+            channel: string | null
             saw: string
           }>
         }>
@@ -10481,6 +10696,7 @@ export interface ApiRoutes {
           wanted: Record<string, unknown> | null
           role: string | null
           at: string
+          channel: string | null
           saw: string
         }>
         outside: Array<{
@@ -10614,8 +10830,9 @@ export interface ApiRoutes {
           size: number
           givenBy: string | null
           madeBy: {
-            agent: string
+            agent: string | null
             step: string
+            template: string | null
           } | null
           lookedBy: string | null
           read: {
@@ -10696,6 +10913,7 @@ export interface ApiRoutes {
       }>
       answer: unknown
       answeredBy: string | null
+      answeredIn: string | null
       files: Array<{
         id: string
         field: string
@@ -10805,6 +11023,7 @@ export interface ApiRoutes {
         }>
         answer: unknown
         answeredBy: string | null
+        answeredIn: string | null
         files: Array<{
           id: string
           field: string
@@ -11972,6 +12191,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'connections.forms': { method: 'GET', path: '/api/v1/areas/{area}/connection-forms', roles: ['administrator'] },
   'connections.get': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}', roles: ['operator', 'auditor', 'administrator'] },
   'connections.save': { method: 'PUT', path: '/api/v1/areas/{area}/connections/{connection}', roles: ['administrator'] },
+  'connections.take_over': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/take-over', roles: ['administrator'] },
   'connections.test': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/test', roles: ['operator', 'administrator'] },
   'connections.try': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/try', roles: ['administrator'] },
   'connections.uses': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}/uses', roles: ['builder', 'operator', 'auditor', 'administrator'] },
@@ -11992,6 +12212,11 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'other_agents.look_again': { method: 'POST', path: '/api/v1/areas/{area}/other-agents/{connection}/look', roles: ['builder', 'administrator'] },
   'other_agents.for_package': { method: 'POST', path: '/api/v1/areas/{area}/other-agents/{connection}/for-package', roles: ['builder', 'administrator'] },
   'other_agents.called': { method: 'POST', path: '/api/v1/agent-calls/{address}', roles: null },
+  'asked.list': { method: 'GET', path: '/api/v1/areas/{area}/asked', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'asked.callers': { method: 'GET', path: '/api/v1/areas/{area}/asked/callers', roles: ['administrator'] },
+  'asked.switch': { method: 'POST', path: '/api/v1/areas/{area}/asked/switch', roles: ['administrator'] },
+  'asked.change': { method: 'POST', path: '/api/v1/areas/{area}/asked/offers', roles: ['administrator'] },
+  'asked.card': { method: 'GET', path: '/api/v1/areas/{area}/asked/card', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'my_connections.list': { method: 'GET', path: '/api/v1/areas/{area}/my-connections', roles: ['*'] },
   'my_connections.connect': { method: 'POST', path: '/api/v1/areas/{area}/my-connections/{connection}/connect', roles: ['*'] },
   'my_connections.take_back': { method: 'DELETE', path: '/api/v1/areas/{area}/my-connections/{connection}', roles: ['*'] },

@@ -97,6 +97,7 @@ test('a new way to sign in over HTTP needs the switch too, and the ways that wer
   const ROWS: [settings: string, at: string][] = [
     ['sign_in: none, client_certificate: true', 'client_certificate'],
     ['sign_in: bearer, ca: "-----BEGIN CERTIFICATE-----"', 'ca'],
+    ['sign_in: key_as_user', 'sign_in'],
     ['sign_in: { signed_token: { algorithm: ES256 } }', 'sign_in.signed_token'],
     ['sign_in: { aws: { service: execute-api, region: eu-central-1 } }', 'sign_in.aws'],
     ['sign_in: { aws: { service: execute-api, region: eu-central-1, access: machine } }', 'sign_in.aws'],
@@ -109,7 +110,7 @@ test('a new way to sign in over HTTP needs the switch too, and the ways that wer
     for (const features of ['', '\n    features: [files]']) expect(problemOf(connection(settings, features))).toStartWith(`${field}.${at} (${LINE}): `)
     if (!settings.includes('ca:')) expect(read(connection(settings, '\n    features: [connections]')).areas[0]!.connections).toMatchObject([{ name: 'dock', kind: 'http' }])
   }
-  expect(problemOf(connection(ROWS[2]![0]))).toBe(`${field}.sign_in.signed_token (${LINE}): is a new part of connections over HTTP, which is off in this area. Write "features: [connections]" beside "connections" to switch it on`)
+  expect(problemOf(connection(ROWS[3]![0]))).toBe(`${field}.sign_in.signed_token (${LINE}): is a new part of connections over HTTP, which is off in this area. Write "features: [connections]" beside "connections" to switch it on`)
 })
 
 describe('what the API says of them', () => {

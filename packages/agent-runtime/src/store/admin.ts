@@ -250,6 +250,8 @@ export interface FoundKey {
   worker: WorkerGrant | null
   /** Only for the role `agent`. */
   agent: DoorGrant | null
+  /** Only for a program that comes with a token of the sign-in service. */
+  clientId: string | null
   createdBy: string
   lastUsedAt: Date | null
 }
@@ -258,7 +260,7 @@ export interface FoundKey {
 export async function findAccessKey(tx: AdminTx, keyHash: string, now: Date): Promise<FoundKey | null> {
   const row = one(
     await sqlOf(tx)<Omit<FoundKey, 'worker' | 'agent'> & { worker: string | null; agent: string | null }>`
-      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.created_by as "createdBy", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
+      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.client_id as "clientId", k.created_by as "createdBy", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
       where k.key_hash = ${keyHash} and k.revoked_at is null and k.ends_at > ${now} and a.closed_at is null`,
   )
   return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant) }

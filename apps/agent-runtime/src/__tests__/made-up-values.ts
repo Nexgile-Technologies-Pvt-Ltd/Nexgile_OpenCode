@@ -88,7 +88,7 @@ class Maker {
     const id = `s${++this.count}`
     const gives = (field = 'text') => seen.push(`\${steps.${id}.output.${field}}`)
     const text = this.text(seen)
-    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'decide', 'decide', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
+    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'write', 'write', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'decide', 'decide', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
     const step: Step = { id, title: id }
     switch (random.pick(kinds)) {
       case 'read':
@@ -128,6 +128,11 @@ class Maker {
         seen.push(`\${steps.${id}d.output.text}`)
         return { id, title: id, kind: 'parallel', branches: [{ id: `b${id}`, title: 'List', steps: [from, join] }] }
       }
+      case 'write':
+        // its name goes on to the next steps, and the file itself has the whole text
+        Object.assign(step, { kind: 'write-file', name: `${id} ${text}`, as: 'md', content: 'It says: {{text}}', with: { text }, on_failure: 'continue' })
+        gives('name')
+        break
       case 'rule':
         Object.assign(step, { kind: 'rule', rule: 'hands-on', with: { text } })
         gives()

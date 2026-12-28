@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { fixture } from '@nexgile/file-readers/testing/fixtures'
+import { p, wordFile } from '@nexgile/file-readers/testing/word-file'
 import { main } from '../main.ts'
 import { readOfficeCommand, startOffice } from '../office-command.ts'
 import { parseOfficeSettings } from '../office-settings.ts'
@@ -66,7 +67,8 @@ describe('the command "office"', () => {
     expect(readOfficeCommand(['serve'])).toEqual({ what: 'serve' })
     expect(readOfficeCommand(['state', '--settings', 's.yaml'])).toEqual({ what: 'state', settings: 's.yaml' })
     expect(readOfficeCommand(['try', 'a.doc', '--settings', 's.yaml'])).toEqual({ what: 'try', file: 'a.doc', settings: 's.yaml' })
-    for (const args of [[], ['go'], ['serve', 'x'], ['serve', '--settings', ''], ['serve', '--other', 'a'], ['try'], ['try', ''], ['try', 'a.doc', 'b.doc']]) expect([args, readOfficeCommand(args)]).toEqual([args, null])
+    expect(readOfficeCommand(['print', 'a.docx', 'a.pdf', '--settings', 's.yaml'])).toEqual({ what: 'print', file: 'a.docx', pdf: 'a.pdf', settings: 's.yaml' })
+    for (const args of [['print'], ['print', 'a.docx'], ['print', 'a.docx', ''], ['print', 'a', 'b', 'c'], [], ['go'], ['serve', 'x'], ['serve', '--settings', ''], ['serve', '--other', 'a'], ['try'], ['try', ''], ['try', 'a.doc', 'b.doc']]) expect([args, readOfficeCommand(args)]).toEqual([args, null])
   })
 
   test('says what is wrong, that there is no such service, and that LibreOffice is not here', async () => {
@@ -92,6 +94,14 @@ describe('the command "office"', () => {
       expect(await run(['try', at('words.txt', 'Plain words.'), '--settings', settings])).toEqual({ code: 0, out: '[Line 1]\nPlain words.', err: '' })
       expect(await run(['try', join(folder, 'not-there.doc'), '--settings', settings])).toMatchObject({ code: 2, err: expect.stringContaining('ENOENT') })
       if (Bun.which('soffice')) expect(await run(['try', at('terms.doc', fixture('old-office/terms.doc')), '--settings', settings])).toMatchObject({ code: 0, out: expect.stringMatching(/\w+ \w+ \w+/) })
+      const pdf = join(folder, 'letter.pdf')
+      const letter = at('letter.docx', wordFile({ body: p('Dear Ms Jansen') }))
+      expect(await run(['print', at('words.docx', 'Plain words.'), pdf, '--settings', settings])).toMatchObject({ code: 2, err: expect.stringContaining('is no file of Word (.docx), Excel (.xlsx) or PowerPoint (.pptx).') })
+      if (Bun.which('soffice')) {
+        expect(await run(['print', letter, pdf, '--settings', settings])).toEqual({ code: 0, out: expect.stringMatching(/letter\.pdf is written: \d+ KB\.$/), err: '' })
+        expect(readFileSync(pdf, 'latin1')).toStartWith('%PDF-')
+        expect(await run(['print', letter, join(folder, 'no', 'letter.pdf'), '--settings', settings])).toMatchObject({ code: 2, err: expect.stringContaining('cannot be written (ENOENT)') })
+      } else expect(await run(['print', letter, pdf, '--settings', settings])).toMatchObject({ code: 1, err: expect.stringContaining('the service has no LibreOffice.') })
       // kinds and sizes alone, and never a name or a word
       expect(lines[0]).toMatch(/^\{"event":"file_opened","do":"whole","type":"application\/msword","bytes":\d+,"ms":\d+,"ended":"read"\}$/)
       expect(() => startOffice({ listen: { host: '127.0.0.1', port: Number(new URL(service.url).port) }, key: KEY, atOnce: 1, endsWithInput: false }, log as never)).toThrow('is taken by another program')

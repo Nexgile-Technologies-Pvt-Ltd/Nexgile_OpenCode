@@ -4,7 +4,8 @@
  */
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { CHANGE_KEYS, describeChanges, type Change } from '@nexgile/agent-spec/changes'
-import { CONDITION_KINDS, CONNECTION_KINDS, EFFECTS, ENTRY_STATES, FAULTS, LINK_MANY, PACKAGE_PARTS, SOURCE_KINDS, STEP_KINDS, TEXT_FORMATS, TOOL_KINDS } from '@nexgile/agent-spec/schema'
+import { CONDITION_KINDS, CONNECTION_KINDS, EFFECTS, ENTRY_STATES, FAULTS, LINK_MANY, PACKAGE_PARTS, SOURCE_KINDS, STEP_KINDS, TEXT_FORMATS, TOOL_KINDS, WRITTEN_KINDS } from '@nexgile/agent-spec/schema'
+import type { Json } from '@nexgile/agent-spec/expr'
 import { partsOf } from '@nexgile/agent-spec/signs'
 import type { StudioChange } from '@nexgile/platform-client'
 import { i18n, setupI18n, SUPPORTED_LANGUAGE_CODES } from '@nexgile/shared/i18n'
@@ -85,7 +86,7 @@ describe('a sentence for each kind of change', () => {
   test('every pair of key and kind has one in every language, and there is none too many', () => {
     const sentences = Object.keys(en).filter((key) => key.startsWith('studio.changes.say.')).map((key) => key.slice('studio.changes.say.'.length))
     const others = ['action.limit.changed.lowered', 'action.limit.changed.raised', 'approval.together.changed.reason', 'entry.approved.changed.part', 'entry.source.changed.part',
-      'skill_file.added.program', 'skill_file.added.size', 'skill_file.changed.program', 'skill_file.changed.same_size', 'skill_file.changed.size', 'skill_file.removed.program', 'skill_file.removed.size']
+      'skill_file.added.program', 'skill_file.added.size', 'skill_file.changed.program', 'skill_file.changed.same_size', 'skill_file.changed.size', 'skill_file.removed.program', 'skill_file.removed.size', 'template.changed.same_size']
     expect(PAIRS.length).toBeGreaterThan(450)
     expect(sentences.sort()).toEqual([...PAIRS, ...others].sort())
     for (const language of SUPPORTED_LANGUAGE_CODES) {
@@ -125,9 +126,26 @@ describe('a sentence for each kind of change', () => {
     expect(sentence.below).toEqual({ form: 'text', before: `${same} 50 pieces${end}`, after: `${same} 500 pieces${end}` })
   })
 
+  test('of a template a page says only how large it is, and two of the same size are no sentence with the same number twice', () => {
+    const [small, large] = [{ bytes: 4_096 }, { bytes: 24_576 }]
+    expect(sentenceOf(change('template', 'changed', { part: 'templates', before: small, after: large }), t)).toMatchObject({ below: null })
+    expect(said(change('template', 'changed', { part: 'templates', before: small, after: large }))).toBe('This template is another file. It has 24.0 kB now, and had 4.0 kB.')
+    expect(said(change('template', 'changed', { part: 'templates', before: small, after: small }))).toBe('This template is another file, with the same size.')
+    expect(said(change('template', 'added', { part: 'templates', after: small }))).toBe('This template is new. It has 4.0 kB.')
+  })
+
+  test('the kind, the columns and the language of a file that a step writes', () => {
+    const of = (key: string, before: Json | undefined, after: Json | undefined) => said(change(`step.${key}`, before === undefined ? 'added' : after === undefined ? 'removed' : 'changed', { part: 'workflows', before, after }))
+    expect(of('as', 'docx', 'pdf')).toBe('The step now writes a PDF. It was a Word document.')
+    expect(of('columns', undefined, [{ field: 'sku', heading: 'Article' }, { field: 'count' }, { field: 'net', heading: 'net' }])).toBe('The table now has only these columns: Article (sku), count, and net.')
+    expect(of('language', undefined, 'de')).toBe('Numbers and dates in the file are now written as in German.')
+    expect(of('language', 'python', 'javascript')).toBe('The language is now JavaScript. It was Python.')
+    expect(of('name', 'Letter to ${input.supplier}', 'Claim of ${input.supplier}')).not.toContain('${')
+  })
+
   test('each word of the format has its own', () => {
     const groups: Record<string, readonly string[]> = {
-      effect: EFFECTS, is: CONDITION_KINDS, connection: CONNECTION_KINDS, fault: FAULTS, many: LINK_MANY, format: TEXT_FORMATS, source: SOURCE_KINDS, step: STEP_KINDS, state: ENTRY_STATES,
+      effect: EFFECTS, is: CONDITION_KINDS, connection: CONNECTION_KINDS, fault: FAULTS, many: LINK_MANY, format: TEXT_FORMATS, source: SOURCE_KINDS, step: STEP_KINDS, state: ENTRY_STATES, written: WRITTEN_KINDS,
       named: [...TOOL_KINDS, 'object'], type: ['string', 'integer', 'boolean', 'array', 'object'],
     }
     for (const [group, words] of Object.entries(groups)) for (const word of words) expect(en, `${group}.${word}`).toHaveProperty([`studio.changes.word.${group}.${word}`])

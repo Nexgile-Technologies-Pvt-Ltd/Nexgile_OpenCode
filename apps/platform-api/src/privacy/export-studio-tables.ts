@@ -167,9 +167,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // STU-10: the same. The steps of a try and what was said to it are encrypted, and are in no export
   studio_tries: {
-    columns: ['id', 'org_id', 'project_id', 'group_id', 'start_kind', 'start_id', 'start_step', 'model', 'from_try', 'from_step', 'chat_id', 'chat_turn', 'ended', 'cost_usd'],
+    columns: ['id', 'org_id', 'project_id', 'group_id', 'start_kind', 'start_id', 'start_step', 'model', 'from_try', 'from_step', 'chat_id', 'chat_turn', 'ended', 'cost_usd', 'pins'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_tries')<Row>`
-      select id, org_id, project_id, group_id, start_kind, start_id, start_step, model, from_try, from_step, chat_id, chat_turn, ended, trim_scale(cost_usd)::text as cost_usd
+      select id, org_id, project_id, group_id, start_kind, start_id, start_step, model, from_try, from_step, chat_id, chat_turn, ended, trim_scale(cost_usd)::text as cost_usd, pins
       from studio_tries where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
@@ -179,6 +179,14 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, try_id, number, said_by, said_at, heard_at
       from studio_try_said where org_id = ${tx.orgId} and (${id(after, 'try_id')}::uuid is null or (try_id, number) > (${id(after, 'try_id')}::uuid, ${id(after, 'number')}::int))
       order by try_id, number limit ${limit}`,
+  },
+  // FLW-10: who pinned an answer of a try, and when. The answer is encrypted, and is in no export, as that of the try
+  studio_try_pins: {
+    columns: ['org_id', 'id', 'project_id', 'user_id', 'bytes', 'from_try', 'answered_at', 'pinned_by', 'pinned_at', 'used_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_try_pins')<Row>`
+      select org_id, id, project_id, user_id, bytes, from_try, answered_at, pinned_by, pinned_at, used_at
+      from studio_try_pins where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
   },
   // EVL-4: without the secret that the ids of the cases are made with
   studio_test_sets: {
@@ -272,6 +280,14 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
     columns: ['org_id', 'report_days', 'owners_needed'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_release_settings')<Row>`
       select org_id, report_days, owners_needed from studio_release_settings where org_id = ${tx.orgId} and ${after === null} limit ${limit}`,
+  },
+  // QUA-6: the numbers of every report, also of those that Studio does not keep any more
+  studio_test_numbers: {
+    columns: ['org_id', 'id', 'project_id', 'project_version', 'digest', 'source', 'added_at', 'problem', 'test_set', 'result', 'tested_at', 'numbers', 'outcomes', 'changes'],
+    pageRows: 20,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_test_numbers')<Row>`
+      select org_id, id, project_id, project_version, digest, source, added_at, problem, test_set, result, tested_at, numbers, outcomes, changes from studio_test_numbers
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_test_reports: {
     columns: ['id', 'org_id', 'project_id', 'project_version', 'digest', 'source', 'order_id', 'report', 'added_by', 'token_id', 'added_at'],

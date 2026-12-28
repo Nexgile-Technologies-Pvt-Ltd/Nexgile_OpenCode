@@ -51,6 +51,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { documentLoading, ProjectPlaceholder, PublishFrame } from '../components/project-frame-context'
 import { SPECS_CONTROL, SPECS_PAGE, SPECS_PANEL } from '../components/SpecsScreen'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectAccess, useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
 import { agentDrawerSnapshot, openAgentDrawer, questionContext } from '../agent/chat/drawer-state'
@@ -94,6 +95,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   // SGN-7: with a role on a part of the project: its specs, what waits for the person, the agent and the activity, and not what is about all of it
   const part = seesLess(project)
   const newScreens = useNewScreens()
+  const documentName = useDocumentNames()
   const projectSpecs = useProjectSpecs(org.orgId, project.id, client)
   const { snapshot, store } = projectSpecs
   // ACC-3: what waits for the person and the prompt chips, and what they opened last in this browser
@@ -184,8 +186,8 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     for (const m of members.items) if (m.displayName) people.set(m.userId, m.displayName)
     if (session?.user.displayName) people.set(session.user.id, session.user.displayName)
     const specs = new Map(snapshot.items.map(s => [s.id, s.title]))
-    return { person: userId => people.get(userId) ?? null, spec: specId => specs.get(specId) ?? null }
-  }, [members.items, session?.user.displayName, session?.user.id, snapshot.items])
+    return { person: userId => people.get(userId) ?? null, spec: specId => specs.get(specId) ?? null, document: documentName }
+  }, [members.items, session?.user.displayName, session?.user.id, snapshot.items, documentName])
 
   const locale = i18n.language || 'en'
   const mayAsk = guestMayAsk(org.guest, agentForGuest)

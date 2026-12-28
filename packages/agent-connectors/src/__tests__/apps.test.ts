@@ -6,7 +6,7 @@ import { withOwn } from '@nexgile/agent-spec/apps'
 import { checkData, type ObjectData } from '@nexgile/agent-spec/schema'
 import { appIds, APPS, readApp, readExamples } from '../../scripts/read.ts'
 import { modulesOf, schemaFile, versionProblems, versionsOf } from '../../scripts/catalogue.ts'
-import { accountIn, ask, entryFrom, entryInEvent, eventsIn, isChosen, isMeant, listIn, loadApp, loadExamples, nameOfEntry, nextPage, ownFieldsIn, refusalIn, requestOf, shownExamples, startIn, SUMMARIES, timeOfEntry, valueAt, withCodes, withSettings } from '../index.ts'
+import { accountIn, ask, dayFrom, entryFrom, entryInEvent, eventsIn, isChosen, isMeant, listIn, loadApp, loadExamples, nameOfEntry, nextPage, ownFieldsIn, refusalIn, requestOf, shownExamples, startIn, SUMMARIES, timeOfEntry, valueAt, withCodes, withSettings } from '../index.ts'
 import ALL from '../catalogue/files/all.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { type ActionDescription, type ActionExample, entryOf, type Examples, GROUPS, isList } from '../schema/index.ts'
@@ -20,7 +20,8 @@ export function outputOf(action: ActionDescription, answer: Json, { settings = {
   const how = withSettings(action.answer ?? {}, settings)
   const names = Object.keys(entryOf(output))
   const about = action.own_fields
-  const entry = (one: Json): JsonObject => ({ ...(entryFrom(one, { fields: how.fields, codes }, names, RUN) as JsonObject), ...(about?.output !== undefined && { [about.output]: ownFieldsIn(one, about, Object.keys(own ?? {}), RUN) }) })
+  const day = ([name, value]: [string, Json]): [string, Json] => { const schema = own?.[name]; return [name, schema?.type === 'string' && schema.format === 'date' ? dayFrom(value) : value] }
+  const entry = (one: Json): JsonObject => ({ ...(entryFrom(one, { fields: how.fields, codes }, names, RUN) as JsonObject), ...(about?.output !== undefined && { [about.output]: Object.fromEntries(Object.entries(ownFieldsIn(one, about, Object.keys(own ?? {}), RUN)).map(day)) }) })
   if (isList(action)) return (listIn(answer, how, RUN) ?? []).map(entry)
   return entry(how.value === undefined ? answer : (valueAt(answer, how.value, RUN) ?? null))
 }
@@ -43,8 +44,8 @@ describe.each(appIds())('%s', (id) => {
       expect(checkData(action.input, example.input)).toEqual([])
       const size = action.answer?.size
       const page = size ? ask(size.as, size.most, size.in) : {}
-      const made = requestOf(action.request!, { input: withCodes(action.codes, example.input as JsonObject), run: RUN, settings: examples.settings ?? {} }, page)
-      expect(difference(made, example.request)).toBeNull()
+      const made = requestOf(app, action.request!, { input: withCodes(action.codes, example.input as JsonObject), run: RUN, settings: examples.settings ?? {} }, page)
+      expect(difference(made, example.request, example.files)).toBeNull()
       expect(refusalIn(example.answer, action.answer?.says_no, RUN)).toBeNull()
       expect(outputOf(action, example.answer ?? {}, { settings: examples.settings, own: example.own })).toEqual(example.output as never)
       expect(isList(action) ? [] : checkData(withOwn(action.output, action.own_fields?.output, example.own ?? null), example.output)).toEqual([])
@@ -71,7 +72,7 @@ describe.each(appIds())('%s', (id) => {
         const size = start.ask.answer.size
         const settings = examples.settings ?? {}
         // what a function sends is seen by the common list too
-        if (start.ask.prepare === undefined) expect(difference(requestOf(start.ask.request, { input: withCodes(start.codes, example.input as JsonObject), run: RUN, settings }, size ? ask(size.as, size.most, size.in) : {}), example.ask.request)).toBeNull()
+        if (start.ask.prepare === undefined) expect(difference(requestOf(app, start.ask.request, { input: withCodes(start.codes, example.input as JsonObject), run: RUN, settings }, size ? ask(size.as, size.most, size.in) : {}), example.ask.request)).toBeNull()
         const [entry] = listIn(example.ask.answer, start.ask.answer)!
         expect(entryFrom(entry!, start, names)).toEqual(example.output as never)
         const output = example.output as JsonObject
@@ -91,7 +92,7 @@ describe.each(appIds())('%s', (id) => {
   })
 
   test('the test of a connection reads whose account it is', () => {
-    expect(difference(requestOf(app.account.request, { input: {}, run: RUN, settings: examples.settings ?? {} }), examples.account.request)).toBeNull()
+    expect(difference(requestOf(app, app.account.request, { input: {}, run: RUN, settings: examples.settings ?? {} }), examples.account.request)).toBeNull()
     expect(String(valueAt(examples.account.answer, app.account.name))).toBe(examples.account.name)
     expect(String(valueAt(examples.account.answer, app.account.id))).toBe(examples.account.id)
   })

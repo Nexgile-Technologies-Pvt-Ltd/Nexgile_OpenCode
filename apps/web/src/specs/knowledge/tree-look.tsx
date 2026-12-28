@@ -4,7 +4,7 @@ import { isKnowledgeImageType, isKnowledgeRecordingType, KNOWLEDGE_TRANSCRIPT_CO
 import type { TreeLook } from '../contents/TreeRows'
 import { serverNow } from '../../server-clock'
 import { connectedSources, connectionKey, phaseOf, phaseWords, type SourcePhase } from './sources-model'
-import type { KnowledgeNode, KnowledgeRow, TreeSource } from './tree-model'
+import { ONLY_YOU, type KnowledgeNode, type KnowledgeRow, type TreeSource } from './tree-model'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -46,7 +46,7 @@ export function sourceSaid(t: Translate, from: TreeSource, now = serverNow()): {
   return { words: t(connectionKey(source) ?? phaseWords(phase).key), waits: WAITING.has(phase) }
 }
 
-const Sign = ({ icon: Icon, words, tone }: { icon: LucideIcon; words: string; tone: 'bad' | 'wait' | 'quiet' }) => (
+const Sign = ({ icon: Icon, words, tone }: { icon: LucideIcon; words: string; tone: 'bad' | 'wait' | 'quiet' | 'lock' }) => (
   <span className="tree-sign" data-tone={tone} title={words} data-tree-sign={tone}>
     <Icon aria-hidden="true" />
   </span>
@@ -59,7 +59,7 @@ function iconOf(node: KnowledgeNode, expanded: boolean): LucideIcon | null {
     case 'source':
       return Cloud
     case 'folder':
-      return node.item.fileId ? kindIcon(node.item) : expanded ? FolderOpen : Folder
+      return node.item.fileId ? kindIcon(node.item) : node.of === ONLY_YOU ? Lock : expanded ? FolderOpen : Folder
     case 'item':
       return kindIcon(node.item)
     case 'drawings':
@@ -77,7 +77,15 @@ function iconOf(node: KnowledgeNode, expanded: boolean): LucideIcon | null {
   }
 }
 
-export function knowledgeLook(t: Translate, { node, expanded }: KnowledgeRow): TreeLook {
+export function knowledgeLook(t: Translate, row: KnowledgeRow): TreeLook {
+  const look = lookOf(t, row)
+  // KNW-3: in the tree the group says it, in a list nothing else does
+  if (row.level > 1 || row.node.kind !== 'item' || row.node.of !== ONLY_YOU) return look
+  const words = t('specs.knowledge.private.name')
+  return { ...look, words: look.words ? `${words}. ${look.words}` : words, mark: <><Sign icon={Lock} words={words} tone="lock" />{look.mark}</> }
+}
+
+function lookOf(t: Translate, { node, expanded }: KnowledgeRow): TreeLook {
   const icon = iconOf(node, expanded)
   switch (node.kind) {
     case 'group':

@@ -39,6 +39,10 @@ export const PACKAGE_LIMITS = {
   skillFilePath: 150,
   /** The words that stand for such a file in a model: a file of 1 MB that is no text has a third more of them. */
   skillFileText: 1_400_000,
+  /** Templates of files that steps and agents write. */
+  templates: 100,
+  /** Characters of a document that a step has itself, as Markdown. */
+  writtenContent: 100_000,
   /** Characters of its licence and of what it needs, and entries of what its author keeps beside it. */
   skillNote: 500,
   skillMetadata: 50,

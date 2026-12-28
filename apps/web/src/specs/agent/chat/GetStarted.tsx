@@ -15,6 +15,7 @@ import type { PlatformClient, SpecWorkflowView } from '@nexgile/platform-client'
 import type { GetStartedStep } from '@nexgile/platform-client/schemas/specs-workflows'
 import { PrimaryButton } from '../../../pages/page-parts'
 import { statusOf } from '../../../shell/errors'
+import { useNewScreens } from '../../hooks/useNewScreens'
 import { runUnderWay, STAGE_KEYS, stripOf } from './get-started'
 import { streamingAnswer, type ChatStore } from './store'
 
@@ -99,6 +100,7 @@ export function GetStartedBlock({ view, onStart }: GetStartedBlockProps) {
   const { t } = useTranslation()
   const id = useId()
   const [busy, setBusy] = useState(false)
+  const isNew = useNewScreens()
   if (!view?.offer) return null
   const resumes = runUnderWay(view) !== null
   return (
@@ -106,9 +108,9 @@ export function GetStartedBlock({ view, onStart }: GetStartedBlockProps) {
       <div className="flex min-w-0 items-start gap-3">
         <SpecsIcon><Sparkles className="size-4" /></SpecsIcon>
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 id={`${id}-heading`} className="text-label-lg font-semibold wrap-anywhere">{t('specs.agent.getStarted.title')}</h2>
+          <h2 id={`${id}-heading`} className="text-label-lg font-semibold wrap-anywhere">{t(isNew ? 'specs.agent.getStarted.planTitle' : 'specs.agent.getStarted.title')}</h2>
           <p className="max-w-3xl text-label-sm wrap-anywhere text-muted-foreground">{t('specs.agent.getStarted.detail')}</p>
-          {resumes && <p className="text-label-sm wrap-anywhere text-muted-foreground" data-get-started-resumes="">{t('specs.agent.getStarted.resumes')}</p>}
+          {resumes && <p className="text-label-sm wrap-anywhere text-muted-foreground" data-get-started-resumes="">{t(isNew ? 'specs.agent.getStarted.planResumes' : 'specs.agent.getStarted.resumes')}</p>}
         </div>
       </div>
       <PrimaryButton
@@ -120,11 +122,11 @@ export function GetStartedBlock({ view, onStart }: GetStartedBlockProps) {
           setBusy(true)
           void onStart(event.currentTarget).finally(() => setBusy(false))
         }}
-        // the home has the checklist's "Get started" too: the name says which one this is
-        aria-label={t('specs.agent.getStarted.buttonLabel')}
+        // the home has the checklist's "Get started" too: the name says which one this is. On the new screens the menu has the first steps by that name
+        aria-label={isNew ? undefined : t('specs.agent.getStarted.buttonLabel')}
         data-get-started=""
       >
-        {t('specs.agent.getStarted.button')}
+        {t(isNew ? 'specs.agent.getStarted.planButton' : 'specs.agent.getStarted.button')}
       </PrimaryButton>
     </section>
   )

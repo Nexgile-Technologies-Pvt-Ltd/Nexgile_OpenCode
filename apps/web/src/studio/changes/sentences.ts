@@ -47,7 +47,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('prompt.prompt prompt.digest', PLAIN),
   ...all('number.also number.day number.object number.unit object.questions.also object.questions.connection object.questions.time_zone object_field.also object_field.examples', PLAIN),
   ...all('link.from.object link.to.object manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column', PLAIN),
-  ...all('read.connection read.object step.action step.agent step.connection step.event step.function step.name step.read step.result step.rule step.script step.title', PLAIN),
+  ...all('read.connection read.object step.action step.agent step.connection step.event step.function step.read step.result step.rule step.script step.template step.title', PLAIN),
   ...all('step.version step.workflow test.action test.agent test.expect.judge test.expect.result test.rule test.title test.workflow trigger.time_zone trigger.title', PLAIN),
   ...all('workflow.time_zone workflow.title', PLAIN),
   // the sentence says it all
@@ -55,7 +55,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // texts for people and for models
   ...all('agent.description agent.instructions agent.role connection.description data.description entry.description form_field.help manifest.description', TEXT),
   ...all('agent.memory.what agent.sign_of_life.question kept.description', TEXT),
-  ...all('agent_call.message call.xml model.description policy policy.statement row.note document.body fact.words script skill.body skill.description step.description step.message step.question test.description', TEXT),
+  ...all('agent_call.message call.xml model.description policy policy.statement row.note document.body fact.words script skill.body skill.description step.content step.description step.message step.question test.description', TEXT),
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
   ...all('mail.subject mail.text mail.page', TEXT),
   ...all('call.answer call.body call.soap mail.fields test.start', DATA),
@@ -81,7 +81,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // conditions, and values with references in them
   ...all('branch.when call.is_error check.expect rule.expressions step.items step.until step.when test.expect.output', { as: v.condition }),
   ...all('agent_call.data call.headers call.query call.record call.search call.facts call.to call.values document.fields check.times check.with prompt.values row.then step.key step.output step.with table.otherwise test.input', { as: v.any }),
-  ...all('kept.begin kept.key step.add step.only_if step.put step.set', { as: v.any }),
+  ...all('kept.begin kept.key step.add step.name step.only_if step.put step.rows step.set', { as: v.any }),
   ...all('step.forget step.look', { as: v.keptEntry }),
   ...all('kept.entries kept.schema', { as: v.dataType }),
   ...all('test.kept test.expect.kept', { as: v.keptInTest }),
@@ -179,7 +179,9 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['form_field.options', { as: v.choices }],
   ['step', { as: v.step }],
   ['step.input', { as: v.fieldNames }],
-  ['step.language', { as: v.scriptLanguage }],
+  ['step.language', { as: v.languageOf }],
+  ['step.as', { as: v.word('written') }],
+  ['step.columns', { as: v.columns }],
   ['step.limits', { as: v.scriptLimits }],
   ['step.limits.memory_mb', { as: v.megabytes }],
   ['step.limits.seconds', { as: v.seconds }],
@@ -223,6 +225,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
       return id !== undefined && isProgram(id) ? 'program' : null
     },
   }],
+  ['template', { as: (value, say) => v.bytes(sizeOf(value) ?? 0, say), other: ({ kind, before, after }) => (kind === 'changed' && sizeOf(before) === sizeOf(after) ? 'same_size' : null) }],
   ['judge.check', { as: v.judgeCheck }],
   ['judge.examples', { as: v.judgeExample }],
   ['judge.for', { as: v.word('judgedFor') }],

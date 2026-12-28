@@ -8,15 +8,16 @@ import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types
 import { useSpecApprovals, type ApprovalsState } from '../approvals/store'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { documentFileName, type DocumentName } from '../phase'
 
 /** `needs_reopen`: the person decides suggestions, but the document is approved and they may not reopen it. */
 export type DecideRight = 'yes' | 'no' | 'needs_reopen'
 
 type Place = Pick<SpecDocumentContext, 'allowed' | 'locked' | 'specId' | 'kind' | 'documentId'>
 
-/** The file whose approval an accepted suggestion takes back; null while nothing is approved. */
-export function lockedFileOf(ctx: Pick<Place, 'locked' | 'specId' | 'kind'>): string | null {
-  return ctx.locked && ctx.specId && Object.hasOwn(SPEC_DOC_FILE_NAMES, ctx.kind) ? SPEC_DOC_FILE_NAMES[ctx.kind as SpecDocKind] : null
+/** The document whose approval an accepted suggestion takes back; null while nothing is approved. */
+export function lockedFileOf(ctx: Pick<Place, 'locked' | 'specId' | 'kind'>, documentName: DocumentName = documentFileName): string | null {
+  return ctx.locked && ctx.specId && Object.hasOwn(SPEC_DOC_FILE_NAMES, ctx.kind) ? documentName(ctx.kind as SpecDocKind) : null
 }
 
 /** While the approvals are not known (not read yet, or not readable) the buttons stay, and the server decides. */

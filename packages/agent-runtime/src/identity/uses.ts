@@ -67,6 +67,23 @@ export function usesOfConnection(packages: readonly InUse[], identities: Readonl
   })
 }
 
+/** The titles of the packages whose agents and workflows work with each connection, by its name: all of an area at once, for a list. Only what new runs take counts. */
+export function usersOfConnections(packages: readonly InUse[], identities: ReadonlyArray<IdentityKey & Pick<IdentityRow, 'connections'>>): Map<string, string[]> {
+  const accounts = new Map(identities.map(({ kind, package: name, id, connections }) => [JSON.stringify([kind, name, id]), connections]))
+  const users = new Map<string, Set<string>>()
+  for (const { pkg, isActive } of packages) {
+    if (!isActive) continue
+    const { name, title } = pkg.manifest
+    const put = (connection: string): void => void users.set(connection, (users.get(connection) ?? new Set()).add(title))
+    for (const { kind, id, uses } of toolUsesOf(pkg)) {
+      const own = accounts.get(JSON.stringify([kind, name, id])) ?? {}
+      for (const { connection } of uses) put(Object.hasOwn(own, connection) ? own[connection]! : connection)
+    }
+    for (const { triggers } of Object.values(pkg.workflows)) for (const one of triggers) if (one.kind === 'app') put(one.connection)
+  }
+  return new Map([...users].map(([connection, titles]) => [connection, [...titles].sort()]))
+}
+
 const add = (calls: Map<string, UsingCall>, call: UsingCall): void => void calls.set(`${call.part}/${call.id}`, call)
 
 function callOf(pkg: AgentPackage, part: UsingCall['part'], id: string): UsingCall {

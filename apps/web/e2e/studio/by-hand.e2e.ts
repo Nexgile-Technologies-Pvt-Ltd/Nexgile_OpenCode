@@ -5,6 +5,7 @@
  * - The refund example from an empty project. Then two people approve the entries of the business map, and the check has nothing to say.
  * - Things of the example "everything", which has every field of the format, each beside the rest of its package. `NEXGILE_E2E_ALL_FIELDS=1`
  *   makes all 30 of them (about eight minutes), and otherwise those with the most kinds of fields: run it after a change of the forms.
+ * - What asks an agent of another platform (OPN-3), from the example "parcels": "everything" stays as it was before there was such a thing.
  * - With the keyboard alone, the focus stays in the form when an entry is added, renamed, moved and taken away.
  */
 import { filePath, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
@@ -191,26 +192,29 @@ test('with the keyboard, the focus stays at the place of a change', async ({ pag
 const everything = packageOf(example('everything').map(({ path, content }) => ({
   path, content: content.replace('object: person,', 'object: order,').replace('field: type, equals: 1 ', 'field: open, equals: true ').replace(', customer.country]', ']').replace(' after: [],', '').replace(', output: { type: object, properties: {} } }', ' }'),
 })))
+const parcels = packageOf(example('parcels'))
 const entriesOf = (part: 'connections' | 'models') => Object.keys((says(everything, filePath(part)) as Record<string, object>)[part]!)
-const ALL_THINGS = [...everything.keys()].flatMap((path): [PartName, string][] => {
+type Thing = [whole: PackageFiles, part: PartName, id: string]
+const ALL_THINGS = [...everything.keys()].flatMap((path): Thing[] => {
   const { part, id = '' } = partOfPath(path)!
-  return part === 'policies' ? [] : part === 'connections' || part === 'models' ? entriesOf(part).map((one) => [part, one]) : [[part, id]]
+  return part === 'policies' ? [] : part === 'connections' || part === 'models' ? entriesOf(part).map((one) => [everything, part, one]) : [[everything, part, id]]
 })
+const OTHER_AGENT: Thing[] = [[parcels, 'connections', 'freight'], [parcels, 'reads', 'ask-freight'], [parcels, 'reads', 'get-shipment'], [parcels, 'actions', 'move-delivery']]
 const SOME = ['workflows/everything', 'agents/helper', 'reads/by-query', 'rules/may-close', 'tests/one-action', 'skills/tidy-desk']
 
-for (const [part, id] of ALL_THINGS.filter((thing) => process.env.NEXGILE_E2E_ALL_FIELDS === '1' || SOME.includes(thing.join('/')))) {
+for (const [whole, part, id] of [...ALL_THINGS.filter(([, ...thing]) => process.env.NEXGILE_E2E_ALL_FIELDS === '1' || SOME.includes(thing.join('/'))), ...OTHER_AGENT]) {
   test(`every field of ${part}${id && `/${id}`} can be filled in @slow`, async ({ page, org }) => {
     test.setTimeout(300_000)
     await page.setViewportSize({ width: 1440, height: 1000 })
     page.setDefaultTimeout(10_000)
     const file = filePath(part, id)
     const isEntry = part === 'connections' || part === 'models'
-    const without = isEntry ? edit(everything, { do: 'setField', file, path: [part, id] }) : null
+    const without = isEntry ? edit(whole, { do: 'setField', file, path: [part, id] }) : null
     if (without && !without.ok) throw new Error(without.problem.message)
-    const files = without?.files ?? new Map([...everything].filter(([path]) => path !== file))
+    const files = without?.files ?? new Map([...whole].filter(([path]) => path !== file))
     const project = await makeProject(page.request, org, 'Everything', [...files].map(([path, bytes]) => ({ path, content: new TextDecoder().decode(bytes) })))
     await page.goto(projectPath(org, project))
-    const hand = new ByHand(page, everything)
+    const hand = new ByHand(page, whole)
     // The result of a workflow names its steps
     await hand.make(part, id, { without: part === 'workflows' ? ['output'] : [] })
     if (part === 'workflows') {
@@ -222,7 +226,7 @@ for (const [part, id] of ALL_THINGS.filter((thing) => process.env.NEXGILE_E2E_AL
     const made = says(await newest(page, org, project), file)
     // The page asks for a title of each new entry, and the example has none for some
     if (isEntry) for (const one of Object.values(made[part] as Record<string, Record<string, unknown>>)) delete one[part === 'models' ? 'description' : 'title']
-    const wanted = structuredClone(says(everything, file))
+    const wanted = structuredClone(says(whole, file))
     if (isEntry) for (const one of Object.values(wanted[part] as Record<string, Record<string, unknown>>)) delete one[part === 'models' ? 'description' : 'title']
     expect(made).toEqual(wanted)
   })

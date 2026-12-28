@@ -240,11 +240,84 @@
   }
 }
 
+/* PGE-3: the suggestions of a new chat beside a document are small buttons over its box, two lines of them at most. */
+[data-chat-dock] > [data-chat-skill-suggestions] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .375rem;
+  max-height: 4.25rem;
+  overflow-y: auto;
+  scrollbar-width: none;
+
+  & > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  & > [data-chat-skill-suggestion] {
+    min-height: 1.75rem;
+    border-color: transparent;
+    border-radius: .5rem;
+    background: var(--accent-tint);
+    padding: .25rem .5rem;
+    color: var(--accent-text);
+
+    &:is(:hover, [aria-pressed=true]) { border-color: var(--accent); }
+  }
+
+  /* a thumb hits what a pointer hits, and the chat keeps the larger half */
+  @media (width < 48rem) {
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+
+    & > [data-chat-skill-suggestion] {
+      flex: none;
+      max-width: 14rem;
+      min-height: 2.75rem;
+      white-space: nowrap;
+    }
+  }
+}
+
+@media (width < 48rem) {
+  [data-agent-drawer] [data-chat-dock] [data-chat-actions] > :is(button, label) { min-height: 2.75rem; }
+  [data-chat-dock] [data-agent-chip] button { min-width: 2.75rem; min-height: 2.75rem; margin-block: -.5rem; }
+  [data-agent-drawer] [data-chat-dock] :is([data-chat-mention], [data-chat-attach]) { min-width: 2.75rem; }
+}
+
+/* Under several cards, or in a low window, the box stays whole and the chat keeps what is left */
+.agent-drawer-seated > [data-agent-drawer-body] { container: agent-seat / size; }
+
+@container agent-seat (height < 30rem) {
+  [data-chat-dock] [data-chat-hint]:not(.text-destructive) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@container agent-seat (height < 22rem) {
+  [data-chat-dock] > [data-chat-skill-suggestions] { display: none; }
+}
+
+/* The box may stand over the list of the chats too, not over the open one alone */
+.agent-drawer-seated [data-chat-column]:has(.chat-dock) { display: contents; }
+
 @media (height >= 36rem) {
   [data-agent-drawer] [data-chat-dock] {
     position: sticky;
     inset-block-end: 0;
     z-index: 5;
+  }
+
+  /* no room for both: it follows the text here too */
+  @container agent-seat (height < 17rem) {
+    .agent-drawer-seated [data-chat-dock] { position: static; }
   }
 
   /* what gets the focus is not left under the box */

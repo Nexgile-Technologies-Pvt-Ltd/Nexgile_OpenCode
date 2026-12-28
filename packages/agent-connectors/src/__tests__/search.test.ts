@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { appIds, readApp, readExamples } from '../../scripts/read.ts'
 import { type AppSummary, CatalogueSearch, likeness, plain, SUMMARIES, wordsIn } from '../index.ts'
-import { missingRights, rightsNeeded } from '../rights/index.ts'
+import { missingRights, rightsNeeded, rightsOutOf } from '../rights/index.ts'
 
 const search = new CatalogueSearch(SUMMARIES)
 /** Read once: a description is long. */
@@ -113,6 +113,14 @@ describe('rights', () => {
     const more = { rights: { ...rights, 'fields:read': rights['data:delete']! }, actions: { ...actions, 'read-task': own }, fields_of: { docs: 'https://example.com', right: 'fields:read' } }
     expect(needed(more, ['read-task'])).toEqual(['data:read', 'fields:read'])
     expect(needed(more, ['find-tasks'])).toEqual(['data:read'])
+  })
+  test('one action asks with those that the whole connection has', () => {
+    expect(rightsOutOf(app, ['data:read'], ['data:delete', 'data:read_write'])).toEqual(['data:read_write'])
+    expect(rightsOutOf(app, ['data:read', 'data:read_write'], ['data:delete', 'data:read_write'])).toEqual(['data:read_write'])
+    expect(rightsOutOf(app, ['data:read'], ['data:read'])).toEqual(['data:read'])
+    expect(rightsOutOf(app, [], ['data:read'])).toEqual([])
+    // nobody has it, and the system says so with its own words
+    expect(rightsOutOf(app, ['data:delete'], ['data:read'])).toEqual(['data:delete'])
   })
   test('two rights that hold each other are one', () => {
     const both = { ...app, rights: { a: { title: { en: 'a', de: 'a' }, includes: ['b'] }, b: { title: { en: 'b', de: 'b' }, includes: ['a'] } }, actions: { one: { ...app.actions['find-tasks']!, right: ['a', 'b'] } } }

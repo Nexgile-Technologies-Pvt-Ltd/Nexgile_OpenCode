@@ -378,8 +378,8 @@ function widthsOf(bar: HTMLElement) {
       fact: Math.ceil(part('fact')),
       people: Math.ceil(part('people')),
       actions: [...bar.querySelectorAll<HTMLElement>('[data-bar-action]')].map(button => Math.ceil(button.getBoundingClientRect().width)),
-      // as wide as the buttons are high, also while it is not there
-      menu: Math.ceil(part('menu')) || parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.75,
+      // also while it is not there; wider for a finger (page-bar.css)
+      menu: Math.ceil(part('menu')) || parseFloat(getComputedStyle(document.documentElement).fontSize) * (window.matchMedia('(pointer: coarse)').matches ? 2.25 : 1.75),
     }
   } finally {
     delete bar.dataset.measuring

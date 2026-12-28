@@ -1,9 +1,10 @@
 /** All tests of a project at a glance (EVL-4): those of the package, the sets of settled cases, and what no test touches. */
-import { useState, type RefObject } from 'react'
+import { lazy, Suspense, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioTests, StudioTestsMade, StudioTestSet } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
+import { LoadingRows } from '../../shell/LoadingState'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
@@ -14,22 +15,27 @@ import { testsProblem } from './problems'
 import type { TestsPlace } from './place'
 import { Untouched } from './Untouched'
 
+const Trend = lazy(() => import('../trend/Trend').then((module) => ({ default: module.Trend })))
+
 interface OverviewProps {
   client: StudioClient
   params: { orgId: string; projectId: string }
+  place: TestsPlace
   hrefOf(to: Partial<TestsPlace>): string
   onMove(): void
   heading: RefObject<HTMLHeadingElement>
   tests: StudioTests
+  /** The newest version of the project. */
+  version: number
   mayEdit: boolean
-  /** The part of the judges and of the tests from real cases is switched on (QUA-1, QUA-3). */
+  /** The part of the judges, of the tests from real cases and of the trend is switched on (QUA-1, QUA-3, QUA-6). */
   hasQuality: boolean
   onChanged(): void
   /** Reads the newest version of the project. */
   onReload(): Promise<void>
 }
 
-export function Overview({ client, params, hrefOf, onMove, heading, tests, mayEdit, hasQuality, onChanged, onReload }: OverviewProps) {
+export function Overview({ client, params, place, hrefOf, onMove, heading, tests, version, mayEdit, hasQuality, onChanged, onReload }: OverviewProps) {
   const { t } = useTranslation()
   return (
     <>
@@ -53,6 +59,7 @@ export function Overview({ client, params, hrefOf, onMove, heading, tests, mayEd
           </Section>
         </div>
       )}
+      {hasQuality && <Suspense fallback={<Section title={t('studio.trend.titleNone')} name="trend"><LoadingRows label={t('studio.trend.reading')} /></Section>}><Trend {...{ client, params, place, hrefOf, onMove, version }} /></Suspense>}
       <div className="grid min-w-0 gap-4 lg:grid-cols-2">
         <OfPackage client={client} params={params} tests={tests} mayEdit={mayEdit} onChanged={onChanged} onReload={onReload} />
         <Section title={t('studio.tests.untouched.title')} name="untouched">

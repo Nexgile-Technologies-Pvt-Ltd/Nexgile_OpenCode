@@ -1,8 +1,9 @@
 /** What a package holds, for the checks that go from one file to another. */
 import { actionOf, appOf, NO_APPS, type AppActionFacts, type AppCatalogue } from '../apps/index.ts'
+import type { PackageFiles } from '../files/read.ts'
 import { filePath, isAppCall, partOfPath, toolOf, walkSteps, type Action, type Agent, type AgentPackage, type Connection, type PartName, type Read, type Rule, type ScriptLanguage, type Step, type StepPath, type Workflow } from '../schema/index.ts'
 
-type Named = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'numbers' | 'skills' | 'documents' | 'facts' | 'policies' | 'tests' | 'judges' | ScriptLanguage
+type Named = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'numbers' | 'skills' | 'documents' | 'facts' | 'policies' | 'tests' | 'judges' | 'templates' | ScriptLanguage
 
 export interface PlacedStep {
   step: Step
@@ -20,11 +21,14 @@ export class Known {
 
   /** The systems of ready connections, as whoever checks has handed them in. */
   readonly apps: AppCatalogue
+  /** The files themselves, where somebody has them. */
+  readonly files: PackageFiles | undefined
 
-  constructor(pkg: AgentPackage, broken: ReadonlySet<string>, apps: AppCatalogue = NO_APPS) {
+  constructor(pkg: AgentPackage, broken: ReadonlySet<string>, apps: AppCatalogue = NO_APPS, files?: PackageFiles) {
     this.pkg = pkg
     this.broken = broken
     this.apps = apps
+    this.files = files
   }
 
   /** `broken`: there is such a file, and it has mistakes of its own. */

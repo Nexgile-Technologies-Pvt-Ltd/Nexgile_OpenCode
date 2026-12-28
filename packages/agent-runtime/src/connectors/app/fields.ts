@@ -2,7 +2,7 @@
  * Which fields the records of a system have in one company, kept for a day: an administrator over there changes them seldom, and every change and
  * every search needs them. One account can see other fields than another one, so each has its own.
  */
-import { noKind, type FieldReaders, type FunctionParts, type KindName, type RecordKind } from '@nexgile/agent-connectors/run'
+import { noKind, type FieldReaders, type PrepareParts, type KindName, type RecordKind } from '@nexgile/agent-connectors/run'
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import type { ToolCall } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
@@ -27,7 +27,7 @@ export class CompanyFields {
   ) {}
 
   /** `names`: those that somebody needs. `anew`: for whoever has changed them just now. A `BadInput` when there is no such kind. */
-  async of(app: AppDescription, { areaId, connection, forPerson }: Asker, kind: string, ask: FunctionParts['ask'], names: readonly string[] | 'anew' = []): Promise<RecordKind> {
+  async of(app: AppDescription, { areaId, connection, forPerson }: Asker, kind: string, ask: PrepareParts['ask'], names: readonly string[] | 'anew' = []): Promise<RecordKind> {
     const key = JSON.stringify([areaId, connection, forPerson, app.id, kind])
     const kept = this.kept.get(key)
     const age = kept ? this.now().getTime() - kept.at : Infinity
@@ -50,7 +50,7 @@ export class CompanyFields {
     }
   }
 
-  async kinds(app: AppDescription, ask: FunctionParts['ask']): Promise<KindName[]> {
+  async kinds(app: AppDescription, ask: PrepareParts['ask']): Promise<KindName[]> {
     const listed = app.fields_of?.kinds
     if (listed) return Object.entries(listed).map(([kind, { en }]) => ({ kind, title: en }))
     return (await this.readerOf(app).kinds?.({ ask })) ?? []

@@ -523,6 +523,35 @@ describe('Ask for a change', () => {
     expect(h.w.lines.join('\n')).not.toContain('name the order')
   })
 
+  test('somebody asks before the workspace said how the first round ended: its last word still counts for that round, and for nothing else', async () => {
+    const { key } = await h.newItem()
+    const first = await h.running(h.P.dana, key)
+    await h.event(first, { state: 'working' })
+    const opened = step('pull_request', 'running', { startedAt: at(-5_000), activeSince: at(-5_000) })
+    await tell(first, [DONE[0]!, DONE[1]!, opened])
+    await h.event(first, { state: 'finished', pr: h.pr(311), summary: 'Done.' })
+    expect((await h.change(h.P.dana, first.id, 'The mail should name the order.')).status).toBe(202)
+    await h.jobs(DISPATCH_JOB, first.id)
+    const run = await h.row(first.id)
+    await tell(run, [step('build', 'running', { activeSince: at(0), startedAt: at(0) })], { round: 2, spentUsd: 3 })
+    // until it says so nobody knows how they ended: one that was at work is not at work for ever
+    expect(states(await shown(run.id))).toMatchObject({ build: 'done', tests: 'waits', pull_request: 'stopped' })
+
+    const before = await h.row(run.id)
+    const late = [step('plan', 'failed'), step('build', 'failed'), DONE[2]!, step('pull_request', 'done', { startedAt: at(-5_000), endedAt: at(-1_000), seconds: 4, summary: 'A form on the order.' })]
+    await tell(run, late, { round: 1, spentUsd: 99, at: at(-1_000) })
+    const steps = await shown(run.id)
+    expect(states(steps)).toMatchObject({ plan: 'done', build: 'done', tests: 'done', pull_request: 'done' })
+    expect(of(steps, 'pull_request')).toMatchObject({ seconds: 4, activeSince: null, endedAt: at(-1_000), summary: 'A form on the order.' })
+    expect(of(steps, 'tests').numbers).toMatchObject({ passed: 22, total: 22 })
+    expect(states(steps, 2)).toMatchObject({ build: 'running', tests: 'waits', pull_request: 'waits' })
+    expect(await h.row(run.id)).toMatchObject({ status: 'running', round: 2, spentUsd: before.spentUsd, stepsAt: before.stepsAt })
+    // said again, or by somebody else: nothing more
+    await tell(run, [step('tests', 'failed'), step('pull_request', 'failed')], { round: 1 })
+    await h.steps(run, { steps: [step('pull_request', 'failed')], round: 1, spentUsd: 0 }, h.WS.ravi)
+    expect(states(await shown(run.id))).toMatchObject({ tests: 'done', pull_request: 'done' })
+  })
+
   test('what a person wrote is checked: nothing, too much, the wrong kind, a credential', async () => {
     const { run } = await finished(311)
     for (const bad of ['', '   ', 'x'.repeat(4001), 7, null]) expect([bad, (await h.change(h.P.dana, run.id, bad)).status]).toEqual([bad, 400])

@@ -356,7 +356,8 @@ export class StudioLink {
         if (err instanceof StudioRefused && err.code === 'not_found') return null
         throw err
       })
-      answer = answerWith(await run({ order, archive, file, said, tell, stopped, closing: this.closing.signal, leaving }))
+      const tellLast = (progress: TryProgress) => client.progress(id, progress, leaving).catch(() => {})
+      answer = answerWith(await run({ order, archive, file, said, tell, tellLast, stopped, closing: this.closing.signal, leaving }))
     } catch (err) {
       // nobody waits for it, or the next program goes on with it
       if (stopped.aborted || leaving.aborted || isForNobody(err) || (err instanceof OrderLeft && this.isStopping)) return

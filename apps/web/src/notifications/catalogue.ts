@@ -283,6 +283,7 @@ const ALERT_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['flags', 'web.notifications.email.specs.alert.told.flags'],
   ['untested', 'web.notifications.email.specs.alert.told.untested'],
   ['source_changed', 'web.notifications.email.specs.alert.told.source_changed'],
+  ['summary_behind', 'web.notifications.email.specs.alert.told.summary_behind'],
   ['design_behind', 'web.notifications.email.specs.alert.told.design_behind'],
   ['ready', 'web.notifications.email.specs.alert.told.ready'],
 ])

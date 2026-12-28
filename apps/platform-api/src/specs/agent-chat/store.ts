@@ -450,13 +450,14 @@ export function chatJson(c: AgentChatRow): AgentChat {
 
 /**
  * An answer's proposals as the API and a person's export show them: a proposed document says how many sources it has
- * (`sourceCount`), without their quotes (TRC-1: proposals.ts `ProposalSource`).
+ * (`sourceCount`), without their quotes (TRC-1: proposals.ts `ProposalSource`), and a one-page summary what it is about.
  */
 export function shownProposals(proposals: readonly AgentChatProposal[]): AgentChatProposal[] {
   return proposals.map((p) => {
-    if (p.kind !== 'document' || !('sources' in p)) return p
+    if (p.kind !== 'document') return p
     const { sources: _sources, ...shown } = p as typeof p & { sources?: unknown }
-    return shown
+    // PGE-7: what a summary was made from is kept for Create
+    return shown.onePage ? { ...shown, onePage: { of: shown.onePage.of, words: shown.onePage.words, sources: shown.onePage.sources } } : shown
   })
 }
 

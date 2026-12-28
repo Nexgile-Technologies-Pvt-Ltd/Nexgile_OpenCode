@@ -12,6 +12,7 @@ import { ArrowRight, CircleCheck, X } from 'lucide-react'
 import type { ProjectFirstStep, ProjectFirstSteps, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatList } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useFlagOffByDefault } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellPath } from '../../shell/router'
@@ -21,9 +22,10 @@ import { ShellLink } from '../components/parts'
 import { useProjectPlaces } from '../components/use-project-places'
 import { NewChecksOffer } from '../differences/ChecksOffer'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { KNOWLEDGE_RECORDINGS_FLAG } from '../knowledge/recordings-model'
 import { projectPath, projectSettingsPath } from '../paths'
 import { projectAllows } from '../permissions'
-import { doneOf, FIRST_STEP_GROUPS, FIRST_STEP_WORDS, isAllDone, newlyDone, nextOf, waysOn } from './first-steps'
+import { doneOf, FIRST_STEP_GROUPS, FIRST_STEP_WORDS, firstStepTitle, isAllDone, newlyDone, nextOf, waysOn } from './first-steps'
 import { FIRST_STEPS_ID, type FirstSteps } from './use-first-steps'
 import './first-steps.css'
 
@@ -36,16 +38,20 @@ export interface FirstStepsDrawerProps {
 
 export function FirstStepsDrawer({ org, project, steps, client = platform }: FirstStepsDrawerProps) {
   const { places } = useProjectPlaces(project)
+  const path = useShellPath()
   // the home and the page that connects it ask themselves (DFT-6)
-  const hasOffer = [projectPath(org.slug, project.key), projectSettingsPath(org.slug, project.key, 'repositories')].includes(useShellPath())
+  const hasOffer = [projectPath(org.slug, project.key), projectSettingsPath(org.slug, project.key, 'repositories')].includes(path)
   const isCodeThere = steps.now?.steps.some((one) => one.step === 'code' && one.done) ?? false
+  const oldSystem = places.find((place) => place.id === 'recovery')?.path(org.slug, project) ?? null
+  const takesRecordings = useFlagOffByDefault(KNOWLEDGE_RECORDINGS_FLAG, org.orgId) === 'on'
   const code = useCodeReads(isCodeThere ? { client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key } : null)
   return (
     <FirstStepsView
       steps={steps}
       mayConnect={projectAllows(project, 'repositories.manage')}
+      takesRecordings={takesRecordings}
       ways={waysOn({ orgSlug: org.slug, projectKey: project.key, mayAddPeople: !org.personal && projectAllows(project, 'members.manage') })}
-      oldSystemHref={places.find((place) => place.id === 'recovery')?.path(org.slug, project) ?? null}
+      oldSystemHref={oldSystem && !path.startsWith(oldSystem) ? oldSystem : null}
       code={
         <>
           {code.reads && (code.state.code ? <CodeReadList repositories={code.state.code.repositories} reads={code.reads} /> : code.state.status !== 'failed' && <CodeReadLoading />)}
@@ -59,18 +65,20 @@ export function FirstStepsDrawer({ org, project, steps, client = platform }: Fir
 export interface FirstStepsViewProps {
   steps: FirstSteps
   mayConnect: boolean
+  /** The organisation takes recordings of meetings as knowledge. */
+  takesRecordings: boolean
   ways: ReturnType<typeof waysOn>
-  /** Null: the person has no way for old systems here. */
+  /** Null: the person has no way for old systems here, or is on it. */
   oldSystemHref: string | null
   /** How much of the connected code is read. */
   code: ReactNode
 }
 
-export function FirstStepsView({ steps, mayConnect, ways, oldSystemHref, code }: FirstStepsViewProps) {
+export function FirstStepsView({ steps, mayConnect, takesRecordings, ways, oldSystemHref, code }: FirstStepsViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const { now, isFailed } = steps
-  const said = useSaid(now)
+  const said = useSaid(now, takesRecordings)
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return
     event.preventDefault()
@@ -89,7 +97,7 @@ export function FirstStepsView({ steps, mayConnect, ways, oldSystemHref, code }:
             <button type="button" onClick={steps.retry}>{t('specs.firstSteps.retry')}</button>
           </p>
         )}
-        {now === null ? !isFailed && <Waiting /> : isAllDone(now.steps) ? <Built ways={ways} /> : <Steps now={now} mayConnect={mayConnect} code={code} onGo={steps.goOn} />}
+        {now === null ? !isFailed && <Waiting /> : isAllDone(now.steps) ? <Built ways={ways} /> : <Steps now={now} mayConnect={mayConnect} takesRecordings={takesRecordings} code={code} onGo={steps.goOn} />}
         {oldSystemHref && now !== null && !isAllDone(now.steps) && (
           <ShellLink href={oldSystemHref} className="first-steps-old" data-first-steps-old="">
             <strong>{t('specs.firstSteps.oldSystem')}</strong>
@@ -103,7 +111,7 @@ export function FirstStepsView({ steps, mayConnect, ways, oldSystemHref, code }:
 }
 
 /** What a screen reader hears: the steps that were open when the drawer read them before and are done now. */
-function useSaid(now: ProjectFirstSteps | null): string {
+function useSaid(now: ProjectFirstSteps | null, takesRecordings: boolean): string {
   const { t } = useTranslation()
   const [said, setSaid] = useState('')
   const before = useRef<ProjectFirstSteps | null>(null)
@@ -112,14 +120,14 @@ function useSaid(now: ProjectFirstSteps | null): string {
     const done = before.current ? newlyDone(before.current.steps, now.steps) : []
     before.current = now
     if (done.length === 0) return
-    const names = formatList(done.map((step) => t(FIRST_STEP_WORDS[step].title)))
+    const names = formatList(done.map((step) => t(firstStepTitle(step, takesRecordings))))
     const next = nextOf(now.steps)
-    setSaid(next ? t('specs.firstSteps.saidDone', { steps: names, next: t(FIRST_STEP_WORDS[next].title) }) : t('specs.firstSteps.saidAll', { steps: names }))
-  }, [now, t])
+    setSaid(next ? t('specs.firstSteps.saidDone', { steps: names, next: t(firstStepTitle(next, takesRecordings)) }) : t('specs.firstSteps.saidAll', { steps: names }))
+  }, [now, takesRecordings, t])
   return said
 }
 
-function Steps({ now, mayConnect, code, onGo }: { now: ProjectFirstSteps; mayConnect: boolean; code: ReactNode; onGo: FirstSteps['goOn'] }) {
+function Steps({ now, mayConnect, takesRecordings, code, onGo }: { now: ProjectFirstSteps; mayConnect: boolean; takesRecordings: boolean; code: ReactNode; onGo: FirstSteps['goOn'] }) {
   const { t } = useTranslation()
   const id = useId()
   const [done, total, next] = [doneOf(now.steps), now.steps.length, nextOf(now.steps)]
@@ -135,14 +143,14 @@ function Steps({ now, mayConnect, code, onGo }: { now: ProjectFirstSteps; mayCon
           </div>
           <span aria-hidden="true" className="shrink-0 text-label-sm text-secondary tabular-nums" data-first-steps-count="">{count}</span>
         </div>
-        {next && <p className="text-label-sm text-secondary" data-first-steps-next={next}>{t('specs.firstSteps.next', { step: t(FIRST_STEP_WORDS[next].title) })}</p>}
+        {next && <p className="text-label-sm text-secondary" data-first-steps-next={next}>{t('specs.firstSteps.next', { step: t(firstStepTitle(next, takesRecordings)) })}</p>}
       </div>
       {FIRST_STEP_GROUPS.map((group) => (
         <section key={group.id} aria-labelledby={`${id}-${group.id}`} className="flex flex-col gap-1">
           <h4 id={`${id}-${group.id}`} className="text-label-sm font-semibold text-secondary">{t(group.title)}</h4>
           <ol className="flex flex-col">
             {group.steps.map((step) => (
-              <Step key={step} step={step} isDone={isDone(step)} isNext={step === next} isAsked={step === 'code' && !mayConnect} onGo={onGo}>
+              <Step key={step} step={step} name={t(firstStepTitle(step, takesRecordings))} isDone={isDone(step)} isNext={step === next} isAsked={step === 'code' && !mayConnect} onGo={onGo}>
                 {!isDone(step)
                   ? step === 'code' && !mayConnect
                     ? now.connectors.length > 0 ? t('specs.firstSteps.codeAsk', { names: formatList(now.connectors, { type: 'disjunction' }) }) : t('specs.firstSteps.codeAskNobody')
@@ -160,9 +168,8 @@ function Steps({ now, mayConnect, code, onGo }: { now: ProjectFirstSteps; mayCon
 }
 
 /** `isAsked`: another person has to do it. */
-function Step({ step, isDone, isNext, isAsked, onGo, children }: { step: ProjectFirstStep; isDone: boolean; isNext: boolean; isAsked: boolean; onGo: FirstSteps['goOn']; children: ReactNode }) {
+function Step({ step, name, isDone, isNext, isAsked, onGo, children }: { step: ProjectFirstStep; name: string; isDone: boolean; isNext: boolean; isAsked: boolean; onGo: FirstSteps['goOn']; children: ReactNode }) {
   const { t } = useTranslation()
-  const name = t(FIRST_STEP_WORDS[step].title)
   const Button = isNext ? PrimaryButton : SecondaryButton
   const words = t(isNext ? 'specs.firstSteps.goOn' : 'specs.firstSteps.open')
   return (

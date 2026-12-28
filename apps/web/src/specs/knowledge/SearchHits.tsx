@@ -8,6 +8,7 @@ import { HitSource } from './FileSource'
 import { StateBadge } from './FileState'
 import { TrustBadge } from './FileTrust'
 import { ValidityBadge } from './FileValidity'
+import { OnlyYouSign } from './private/OnlyYouSign'
 import { ReadingNoteLine } from './ReadingNotes'
 import { passageWords } from './model'
 
@@ -40,6 +41,7 @@ export function SearchHits({ hits, query, hrefOf }: { hits: readonly KnowledgeHi
         <li key={`${h.fileId}:${i}`} className="flex flex-col gap-1 px-3 py-2" data-knowledge-hit={h.fileId}>
           <span className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm">
             <HitName hit={h} href={hrefOf?.(h.fileId, h) ?? null} />
+            {h.private && <OnlyYouSign />}
             {h.projectId === null && <span className="text-label-sm text-foreground/65">{t('specs.knowledge.search.orgFile')}</span>}
             {h.replacedBy && <span className="min-w-0 break-words rounded-full border border-border px-2 py-0.5 text-label-sm" data-knowledge-hit-replaced="">{t('specs.knowledge.copies.replacedBy', { name: h.replacedBy.name })}</span>}
             {h.documentState && !h.replacedBy && <StateBadge mark={h.documentState} />}

@@ -11,6 +11,7 @@ import { isMac } from '@/lib/platform'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
@@ -22,6 +23,8 @@ import { PageBar } from '../components/PageBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FILTER_SELECT, SPECS_LINK_WRAP, SPECS_PANEL } from '../components/specs-styles'
+import { focusControl } from '../first-steps/focus-control'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import { KindBars } from '../old-specs/KindBars'
@@ -120,19 +123,28 @@ function WriteStep({ org, project, client, numbers, seq, onChanged }: { org: Cur
   )
 }
 
-/** The first visit: what the page is for, and one button. */
-export function FirstSystem({ view, project, orgSlug, onAdd }: { view: Pick<OldSystemView, 'free' | 'allowed'>; project: SpecProjectDetail; orgSlug: string; onAdd(): void }) {
+/** The first visit: what the page is for, and one button. `takesUploads`: the code of an old system that is in no Git repository comes as files. */
+export function FirstSystem({ view, project, orgSlug, takesUploads = false, onAdd }: { view: Pick<OldSystemView, 'free' | 'allowed'>; project: SpecProjectDetail; orgSlug: string; takesUploads?: boolean; onAdd(): void }) {
   const { t } = useTranslation()
   const words = { icon: Archive, heading: t('specs.oldSystem.first.title'), sentence: t('specs.oldSystem.first.text') }
   if (!view.allowed.includes('create')) return <EmptyWays {...words}><p className="text-center text-label-sm text-foreground/70" data-old-first="reader">{t('specs.oldSystem.first.reader')}</p></EmptyWays>
   if (view.free.length > 0) return <EmptyWays {...words} main={{ label: t('specs.oldSystem.first.button'), onPress: onAdd }} />
-  if (projectAllows(project, 'repositories.manage') || projectAllows(project, 'project.manage')) return <EmptyWays {...words} main={{ label: t('specs.oldSystem.first.connect'), href: projectSettingsPath(orgSlug, project.key, 'repositories') }} />
+  if (projectAllows(project, 'repositories.manage') || projectAllows(project, 'project.manage')) {
+    const href = projectSettingsPath(orgSlug, project.key, 'repositories')
+    const upload = () => {
+      navigateShell(href)
+      focusControl(['[data-uploads] > [data-upload-code] [data-upload-open]'], href)
+    }
+    return <EmptyWays {...words} main={{ label: t('specs.oldSystem.first.connect'), href }} {...(takesUploads && { others: [{ label: t('specs.oldSystem.first.upload'), onPress: upload }] })} />
+  }
   return <EmptyWays {...words}><p className="text-center text-label-sm text-foreground/70" data-old-first="no-repository">{t('specs.oldSystem.first.noRepository')}</p></EmptyWays>
 }
 
 function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
+  const isNew = useNewScreens()
+  const takesUploads = useFlag('specs.code_uploads', org.orgId) && isNew
   const id = useId()
   const heading = usePageHeadingFocus()
   const search = useShellSearch()
@@ -236,7 +248,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
       ) : (
         <>
           {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
-          {view && !isOther && !system && <FirstSystem view={view} project={project} orgSlug={org.slug} onAdd={() => setDialog('new')} />}
+          {view && !isOther && !system && <FirstSystem view={view} project={project} orgSlug={org.slug} takesUploads={takesUploads} onAdd={() => setDialog('new')} />}
           {view && (system || isOther) && (
             <div className="flex min-w-0 flex-col gap-4" data-old-system={system?.id ?? ''} aria-busy={isOther || undefined}>
               <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-foreground/70">

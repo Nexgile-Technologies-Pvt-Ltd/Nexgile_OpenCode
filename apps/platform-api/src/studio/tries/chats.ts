@@ -16,10 +16,10 @@ import { folded, holdsWords } from '../agents/service.ts'
 import { openProject, type StudioActor } from '../projects/service.ts'
 import { person } from '../projects/store.ts'
 import { ANSWER_LABEL, makeOrder } from '../runtimes/orders.ts'
-import { usableRuntime } from '../runtimes/store.ts'
+import { LINK_OF_CHAT, usableRuntime } from '../runtimes/store.ts'
 import { filesForOrder, filesForPage } from './files.ts'
 import { endOfTry, readTry, refuse, saidForLook, type TryEnv } from './service.ts'
-import { CHAT_TITLE_LABEL, insertTry, isOver, listSaid, readStep, startOf, stateOfTry, triesOfChat, tryJson, type TryRow } from './store.ts'
+import { CHAT_TITLE_LABEL, insertTry, isOver, listSaid, openStep, startOf, stateOfTry, triesOfChat, tryJson, type TryRow } from './store.ts'
 
 /** No file of a message has a place in a value. The list of the order has one for each, because the files of an input do. */
 const NO_PLACE = ['message']
@@ -39,7 +39,7 @@ async function holdChat(tx: OrgTx, projectId: string, group: string): Promise<Tr
 export async function sendMessage(env: TryEnv, tx: OrgTx, actor: StudioActor, projectId: string, body: StudioNewTry & { chat: StudioTryMessage }): Promise<StudioTry[]> {
   const { runtimeId, area, version, start, models, chat } = body
   const wrong = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
-  for (const field of ['input', 'files', 'from'] as const) if (body[field] !== undefined) throw wrong(field, 'has to be left out: a message to an agent has none')
+  for (const field of ['input', 'files', 'from', 'pins'] as const) if (body[field] !== undefined) throw wrong(field, 'has to be left out: a message to an agent has none')
   if (start.kind !== 'agent') throw wrong('start.kind', 'must be "agent": nobody else answers a message')
   if (models.length > L.chatModels) throw wrong('models', `at most ${L.chatModels} models answer a message side by side`)
 
@@ -52,7 +52,7 @@ export async function sendMessage(env: TryEnv, tx: OrgTx, actor: StudioActor, pr
   const runtime = await usableRuntime(tx, runtimeId)
   const said = runtime && 'areas' in runtime.said ? runtime.said.areas.find(({ id }) => id === area) : undefined
   // an older Runtime does not say it, and is refused for its age
-  if (said?.isTest && !said.chat && runtime!.link! >= 6) refuse('chat_not_taken', `In the area "${area}" nobody can talk with an agent. Whoever runs the Runtime can add "chat" to "features" of the area in its settings.`)
+  if (said?.isTest && !said.chat && runtime!.link! >= LINK_OF_CHAT) refuse('chat_not_taken', `In the area "${area}" nobody can talk with an agent. Whoever runs the Runtime can add "chat" to "features" of the area in its settings.`)
   const missing = said?.isTest ? models.find((role) => role !== null && !said.models?.some((model) => model.role === role)) : undefined
   if (missing) refuse('model_unknown', `This area has no model "${missing}". Its administrator names the models in the settings of the Runtime.`)
 
@@ -69,7 +69,7 @@ export async function sendMessage(env: TryEnv, tx: OrgTx, actor: StudioActor, pr
     ids.push(orderId)
     const isFirst = ids.length === 1
     const title = isFirst ? packEncrypted(await env.encryptForOrg(tx, { label: CHAT_TITLE_LABEL, id: orderId }, titleOf(chat.text))) : null
-    await insertTry(tx, { id: orderId, projectId, groupId: ids[0]!, start, model, from: null, chat: { id: last?.chatId ?? ids[0]!, turn, title } })
+    await insertTry(tx, { id: orderId, projectId, groupId: ids[0]!, start, model, from: null, pins: 0, chat: { id: last?.chatId ?? ids[0]!, turn, title } })
   }
   const rows = new Map((await triesOfChat(tx, projectId, last?.chatId ?? ids[0]!)).map((row) => [row.id, row]))
   return ids.map((id) => tryJson(rows.get(id)!))
@@ -170,7 +170,7 @@ export async function readChat(env: TryEnv, tx: OrgTx, projectId: string, chatId
     const kept = answers.get(row.id)
     const answer = kept ? (JSON.parse(new TextDecoder().decode(await env.decryptForOrg(tx, { label: ANSWER_LABEL, id: row.id }, unpackEncrypted(new Uint8Array(kept))))) as StudioLinkAnswer) : null
     return {
-      steps: await Promise.all(steps.filter(({ id }) => id === row.id).map(async ({ keyHash, place, step }) => ({ place, step: await readStep(env.decryptForOrg, tx, row.id, keyHash, step) }))),
+      steps: await Promise.all(steps.filter(({ id }) => id === row.id).map(async ({ keyHash, place, step }) => ({ place, step: (await openStep(env.decryptForOrg, tx, row.id, keyHash, step)) as unknown as Record<string, unknown> }))),
       // what the model was told is not here, and the page asks for it when somebody wants to read it
       at: row.changes, more: false, isCut: row.isCut, said: await saidForLook(env, tx, said.get(row.id) ?? []), ...endOfTry(row, answer),
     }

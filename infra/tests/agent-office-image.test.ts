@@ -12,6 +12,7 @@ import { chmodSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { macroFile, OLD_OFFICE } from '../../packages/file-readers/src/testing/old-office-files.ts'
+import { p, run, wordFile } from '../../packages/file-readers/src/testing/word-file.ts'
 import { ROOT } from '../image-rules.ts'
 
 const ONLY = process.env.NEXGILE_IMAGE_ONLY
@@ -24,6 +25,8 @@ test('infra/Dockerfile.agent-runtime: LibreOffice comes only when it is asked fo
   expect(dockerfile).toContain('\nARG OFFICE=none\n')
   expect(packages('infra/Dockerfile.agent-runtime')).toMatch(/^libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui /)
   expect(packages('infra/Dockerfile.agent-runtime')).toBe(packages('infra/Dockerfile.api')!)
+  // FIL-4: only this one prints
+  expect(/ fonts="([^"]+)" ;;/.exec(dockerfile)?.[1]).toBe('fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-core fonts-noto-cjk')
 })
 
 describe.skipIf(!ENABLED)(`the built image (NEXGILE_IMAGE_TESTS=1, ${IMAGE})`, () => {
@@ -43,6 +46,8 @@ office: { address: "http://127.0.0.1:4170", requireTls: false, key: { env: ${its
 areas:
   finance: { name: Finance, timeZone: Europe/Berlin, features: [files], roles: { administrator: { people: [owner@acme.test] } } }
 `
+  const font = (name: string) => `<w:rFonts w:ascii="${name}" w:hAnsi="${name}" w:cs="${name}"/>`
+  const LETTER = wordFile({ body: [p(run('Dear Ms Jansen', font('Calibri'))), p(run('Yours sincerely', font('Cambria'))), p(run('Total', font('Arial'))), p(run('Order', font('Times New Roman'))), p('東京都のポンプ'), p('مضخة الماء'), p('पानी का पंप'), p('ปั๊มน้ำ')].join('') })
   /** A command beside the service, which asks it as the Runtime does. Only this one has the settings of a Runtime. */
   const beside = (...args: string[]) => docker('exec', ...Object.entries(secrets).flatMap(([one, value]) => ['-e', `${one}=${value}`]), name, 'nexgile-agent-runtime', ...args)
 
@@ -52,6 +57,7 @@ areas:
     writeFileSync(join(folder, 'other.yaml'), runtime('OTHER_KEY'))
     writeFileSync(join(folder, 'macro.odt'), macroFile('/tmp/macro-ran'))
     writeFileSync(join(folder, 'broken.doc'), readFileSync(join(OLD_OFFICE, 'terms.doc')).subarray(0, 3000))
+    writeFileSync(join(folder, 'letter.docx'), LETTER)
     cpSync(OLD_OFFICE, folder, { recursive: true })
     chmodSync(folder, 0o755)
     const { status, stderr } = docker('run', '-d', '--name', name, ...platform, '--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--network', 'none', '-e', `OFFICE_KEY=${key}`, '-v', `${folder}:/etc/nexgile-agents:ro`, IMAGE, 'office', 'serve')
@@ -81,6 +87,16 @@ areas:
     expect(beside('office', 'try', '/etc/nexgile-agents/broken.doc')).toMatchObject({ status: 1, stdout: '' })
     expect(docker('exec', name, 'sh', '-c', 'find /tmp -mindepth 1 -name "*macro*" -o -mindepth 1 -name "nexgile-*" -type f').stdout).toBe('')
     expect(docker('diff', name).stdout.trim()).toBe('')
+  }, 60_000)
+
+  test('prints a letter with the letters of Word and of every script, and each font is in the PDF', () => {
+    expect(beside('office', 'print', '/etc/nexgile-agents/letter.docx', '/tmp/letter.pdf')).toMatchObject({ status: 0, stderr: '' })
+    const pdf = Buffer.from(docker('exec', name, 'base64', '/tmp/letter.pdf').stdout, 'base64').toString('latin1')
+    docker('exec', name, 'rm', '/tmp/letter.pdf')
+    const fonts = new Set([...pdf.matchAll(/\/BaseFont\/[A-Z]{6}\+([A-Za-z0-9]+)/g)].map(([, one]) => one!))
+    // the ones for Calibri, Cambria, Arial and Times New Roman are as wide as those, so lines and pages end where they end in Word
+    for (const wanted of ['Carlito', 'Caladea', 'LiberationSans', 'LiberationSerif', 'NotoS', 'CJK', 'Arabic', 'Devanagari', 'Thai']) expect([wanted, [...fonts].some((one) => one.includes(wanted)), [...fonts]]).toEqual([wanted, true, [...fonts]])
+    expect([...pdf.matchAll(/\/Type\/FontDescriptor/g)].length).toBe([...pdf.matchAll(/\/FontFile[23]? /g)].length)
   }, 60_000)
 
   test('takes files with its key only, and holds no right', () => {

@@ -1,6 +1,6 @@
 /** From a package back to files. A file whose value did not change is given back byte for byte, in another one only the changed lines differ. */
 import { PACKAGE_LIMITS, PACKAGE_PARTS, PART_NAMES, filePath, idProblemOf, readPart, type PartName } from '../schema/index.ts'
-import { bytesOfWords, wordsOf } from './bytes.ts'
+import { areNoBytes, bytesOfWords, NOT_A_TEXT, wordsOf } from './bytes.ts'
 import { editYaml, same } from './edit.ts'
 import { freshBlock } from './fresh.ts'
 import type { Schema } from './order.ts'
@@ -44,6 +44,7 @@ function wrongIn(part: PartName, id: string | undefined, value: unknown): FilePr
   const file = filePath(part, id)
   const read = readPart(PACKAGE_PARTS[part].schema, value)
   if (!read.ok) return read.problems.map((problem) => ({ ...problem, file }))
+  if (PACKAGE_PARTS[part].format === 'file' && areNoBytes(value as string)) return [{ file, path: [], code: 'wrong_value', message: `These are not the bytes of a file: only Base64 can stand behind "${NOT_A_TEXT}".` }]
   const inside = (value as Record<string, unknown>)[nameField(part)]
   if (id === undefined || isWhole(part) || inside === id) return []
   return [{ file, path: [nameField(part)], code: 'wrong_value', message: `This is "${String(inside)}", but the file is called "${id}". Both have to be the same.` }]

@@ -32,6 +32,8 @@ import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
 export interface RouteFixture {
   /** Roles in the area; or any role there, also one that a package names; or everybody who is signed in; or anyone; or only the key of an action worker; or only the key of an agent of another kit. `own`: everybody who is signed in, for what is theirs. */
   who: readonly Role[] | 'any_role' | 'own' | 'signed_in' | 'anyone' | 'worker' | 'outside_agent'
+  /** Where an answer may stay in a cache on its way. Every other one says `no-store`. */
+  cache?: string
   /** False: an access key may not, whatever its role. */
   keys?: false
   status: number
@@ -385,6 +387,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'connections.get': { who: ['operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await savedConnection(program)}` }) },
   'connections.save': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/connections/made-${crypto.randomUUID().slice(0, 8)}`, body: LEDGER }) },
   // nobody listens there, which is an answer too
+  'connections.take_over': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/connections/nobody-has-it/take-over', body: { replaces: null, reason: 'We look after it here' } }) },
   'connections.test': { who: ['operator', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program, { url: 'http://127.0.0.1:1' })}/test` }) },
   // a door that nobody answers: the test says so, and that is an answer
   'connections.try': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/connections/tried-${crypto.randomUUID().slice(0, 8)}/try`, body: { kind: 'sql', settings: { system: 'postgresql', host: '127.0.0.1', port: 1, database: 'orders', user: 'reads', tls: 'off' }, secret: { password: 'made-up' }, test: false, replaces: null } }) },
@@ -470,6 +473,27 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'events.take_of_connection': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/connection-events/nowhere.to-dos', body: { event_name: 'item:completed' } }) },
   // an agent of another platform calls with the word of its task: other-agents.integration.ts
   'other_agents.called': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/agent-calls/finance.00000000-0000-4000-8000-000000000000', body: {} }) },
+  'asked.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/asked') },
+  'asked.callers': { who: ['administrator'], keys: false, status: 200, request: at('/api/v1/areas/finance/asked/callers') },
+  'asked.switch': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/asked/switch', body: { on: true, seen: 99, reason: WHY } }) },
+  'asked.change': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/asked/offers', body: { kind: 'workflow', package: 'nobody', name: 'has-it', on: true, callers: [], seen: 0, reason: WHY } }) },
+  'asked.card': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 404, request: at('/api/v1/areas/finance/asked/card?kind=workflow&package=nobody&name=has-it') },
+  // agents of other platforms ask: an agent that nobody has switched on is not there. What they get from one that is: asked.integration.ts
+  'a2a.keys': { who: 'anyone', status: 200, cache: 'public, max-age=300', request: at('/a2a/keys') },
+  'a2a.agents': { who: 'anyone', status: 404, request: at('/a2a/nowhere/agents') },
+  'a2a.card': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/.well-known/agent-card.json') },
+  'a2a.call': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody') },
+  'a2a.send': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/message:send') },
+  'a2a.stream': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/message:stream') },
+  'a2a.tasks': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/tasks') },
+  'a2a.task': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/tasks/none') },
+  'a2a.change_task': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/tasks/none:cancel') },
+  'a2a.call_backs': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/tasks/none/pushNotificationConfigs') },
+  'a2a.add_call_back': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/tasks/none/pushNotificationConfigs') },
+  'a2a.call_back': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/tasks/none/pushNotificationConfigs/one') },
+  'a2a.delete_call_back': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/tasks/none/pushNotificationConfigs/one') },
+  'a2a.long_card': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/extendedAgentCard') },
+  'a2a.file': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/files/none') },
   'work.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/work') },
   'conversations.agents': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/chat-agents') },
   // which roles talk with an agent stands in its file

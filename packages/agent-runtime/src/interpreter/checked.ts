@@ -18,8 +18,7 @@ type Path = ReadonlyArray<string | number>
 const keyOf = (path: Path): string => path.join('.')
 
 /** An expression, a text or a value, and what it takes from other steps. */
-export interface Part<Form extends CheckedPlace['form'] = CheckedPlace['form']> {
-  checked: Extract<CheckedPlace, { form: Form }>['checked']
+export type Part<Form extends CheckedPlace['form'] = CheckedPlace['form']> = Omit<Extract<CheckedPlace, { form: Form }>, 'form'> & {
   /** The steps whose results it reads. */
   steps: readonly string[]
   /** Whether it reads the item of the `each` around it. */
@@ -262,6 +261,7 @@ export class CheckedWorkflow {
     else if (step.kind === 'workflow') missing('workflow', this.pkg.workflows, step.workflow)
     else if (step.kind === 'rule') this.rule(step.rule)
     else if (step.kind === 'script') missing('script', this.pkg[step.language], step.script)
+    else if (step.kind === 'write-file' && step.template !== undefined) missing('template', this.pkg.templates, step.template)
     else if (step.kind === 'remember') missing('value that is kept', this.workflow.kept ?? {}, step.name)
     else if (step.kind === 'data') {
       const { circle } = orderOfResults(step)

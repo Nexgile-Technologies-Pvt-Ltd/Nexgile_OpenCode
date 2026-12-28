@@ -212,6 +212,9 @@
   "document_restricted_sources": {
     "optional": true
   },
+  "document_summaries": {
+    "optional": true
+  },
   "drift_checks": {
     "optional": true
   },
@@ -1419,6 +1422,9 @@
   "studio_test_cases": {
     "optional": true
   },
+  "studio_test_numbers": {
+    "optional": true
+  },
   "studio_test_reports": {
     "optional": true
   },
@@ -1435,6 +1441,9 @@
     "optional": true
   },
   "studio_tries": {
+    "optional": true
+  },
+  "studio_try_pins": {
     "optional": true
   },
   "studio_try_said": {

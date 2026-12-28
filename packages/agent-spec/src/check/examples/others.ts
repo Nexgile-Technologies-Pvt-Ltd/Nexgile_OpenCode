@@ -7,6 +7,8 @@ const PUBLISH = 'ontology/actions/publish-report.yaml'
 const COMPLAINT = 'workflows/complaint.yaml'
 const LETTERS_OF_A_DAY = 'workflows/letters-of-a-day.yaml'
 const ONE_LETTER = 'workflows/one-letter.yaml'
+const CLAIM_DELIVERY = 'workflows/claim-delivery.yaml'
+const CLAIMS_OF_A_WEEK = 'workflows/claims-of-the-week.yaml'
 
 const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
 const LEAD = 'agents/lead.yaml'
@@ -808,5 +810,57 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'KEPT_NEVER_CHANGED', name: 'nobody-writes-down-who-wrote', base: 'letters', at: { file: ONE_LETTER, path: 'kept.customers' },
     changes: [swap(ONE_LETTER, 'name: customers, put: "${input.customer}"', 'name: customers, look: "${input.customer}"')],
+  },
+
+  // Files that a step writes
+  {
+    code: 'TEMPLATE_BROKEN', name: 'a-part-has-no-end', base: 'supplier-claims', at: { file: CLAIM_DELIVERY, path: 'steps[5].content' },
+    changes: [swap(CLAIM_DELIVERY, '{{#note}}: {{note}}{{/note}}', '{{#note}}: {{note}}')],
+  },
+  {
+    code: 'PLACE_NOT_FILLED', name: 'the-letter-asks-for-another-name', base: 'supplier-claims', at: { file: CLAIM_DELIVERY, path: 'steps[3].steps[1].template' },
+    changes: [swap(CLAIM_DELIVERY, '          answer_by: ${steps.compare.output.answer_by}\n', '')],
+  },
+  {
+    code: 'PLACE_NOT_FILLED', name: 'a-reference-in-the-text', base: 'supplier-claims', at: { file: CLAIM_DELIVERY, path: 'steps[5].content' },
+    changes: [swap(CLAIM_DELIVERY, '# Claim for order {{order}}', '# Claim for order {{order}} of ${input.delivered}')],
+    repair: [swap(CLAIM_DELIVERY, '{{order}} of ${input.delivered}', '{{order}} of {{delivered}}'), swap(CLAIM_DELIVERY, 'supplier: "${input.supplier.name}", total:', 'supplier: "${input.supplier.name}", delivered: "${input.delivered}", total:')],
+  },
+  {
+    code: 'PLACE_MAY_BE_EMPTY', name: 'not-every-line-has-a-note', base: 'supplier-claims', at: { file: CLAIM_DELIVERY, path: 'steps[5].content' },
+    changes: [swap(CLAIM_DELIVERY, '{{#note}}: {{note}}{{/note}}', ': {{note}}')],
+  },
+  {
+    code: 'VALUE_NOT_PLACED', name: 'the-day-is-in-no-place', base: 'supplier-claims', at: { file: CLAIM_DELIVERY, path: 'steps[5].with.answer_by' },
+    changes: [swap(CLAIM_DELIVERY, ' euros until {{answer_by}}.', ' euros.')],
+  },
+  {
+    code: 'WRONG_COLUMNS', name: 'the-column-has-another-name', base: 'supplier-claims', at: { file: CLAIMS_OF_A_WEEK, path: 'steps[2].columns[2].field' },
+    changes: [swap(CLAIMS_OF_A_WEEK, '{ field: value, heading: Amount in euros }', '{ field: amount, heading: Amount in euros }')],
+  },
+  {
+    code: 'WRONG_COLUMNS', name: 'a-list-of-numbers', base: 'supplier-claims', at: { file: CLAIMS_OF_A_WEEK, path: 'steps[2].rows' },
+    changes: [swap(CLAIMS_OF_A_WEEK, 'rows: ${input.claims}\n', 'rows: pick(${input.claims}, "value")\n')],
+  },
+  {
+    code: 'TEMPLATE_UNUSED', name: 'the-slides-are-a-text-now', base: 'supplier-claims', at: { file: 'templates/week.pptx' },
+    changes: [swap(CLAIMS_OF_A_WEEK, '    template: week.pptx\n', `    as: pptx
+    content: |
+      # Claims from {{from}} to {{until}}
+
+      {{count}} claims, together {{total}}
+
+      {{#claims}}
+      - {{order}}: {{missing}} parts of {{supplier}}, {{value}}
+      {{/claims}}
+
+      # What we do next
+
+      {{free plan}}
+`)],
+  },
+  {
+    code: 'FILE_NAME_CHANGED', name: 'the-ending-of-another-kind', base: 'supplier-claims', at: { file: CLAIM_DELIVERY, path: 'steps[2].name' },
+    changes: [swap(CLAIM_DELIVERY, 'name: Differences ${input.order}\n', 'name: Differences ${input.order}.csv\n')],
   },
 ]

@@ -360,6 +360,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Wireframe this requirement | UX-1 (#774); UX-2 (#775) adds design references; UX-3 (#776) the design system | Yes, version 3 (UX-3) |
 | Design system | UX-3 (#776) | Yes, version 1 |
 | Clickable designs and slides | KNW-5 (#1944) | Yes, version 1 |
+| One-page summary | PGE-7 (#1886) | Yes, version 1 |
 
 ### Plan
 
@@ -1461,6 +1462,24 @@ declined it does not propose again.
   `greenfield-clinics` with 20 requirements: a run that proposes a goal for 18 and names the two that serve none passes; one that
   stretches a goal, says nothing of what serves none, gives every requirement the first goal, stops after a spec or writes into
   a document fails its Musts. No run with a real model was made yet.
+
+### One-page summary
+
+`executive-summary` (category General, PGE-7, issue #1886) writes the [one-page summary](one-page-summary.md) of the product, of a folder or
+of one spec for people who decide, and brings one up to date. **One-page summary** in the menu of the product overview, of a folder and of a
+spec chooses it, and so does **Bring it up to date** beside a summary whose sources changed. The agent:
+
+1. asks for the facts with `propose_summary` without statements: how each page begins, the lines with a day, the phases, releases and open
+   decisions, what most people wrote about; of a summary that exists also what changed in its sources;
+2. reads with `read_spec_document` the few pages that the eight parts need, and looks once with `search_knowledge` for what no page says;
+3. writes at most 350 words in eight fixed parts, each statement with the references it rests on, and leaves out what nobody decided;
+4. hands them to `propose_summary`, which counts the words and holds each number and day against the named sources;
+5. says which parts read "Not decided yet", and asks one question.
+
+- Its rubric is [`executive-summary.rubric.md`](../../packages/spec-model/src/skills/rubrics/executive-summary.rubric.md); the checks
+  are `executiveSummary` in `rubric-checks.ts`. The scripted runs in `executive-summary.test.ts` use the made-up project
+  `greenfield-one-page`: a page with both days of the go-live and without a price passes; three parts, a page that repeats "everything is
+  finished" because a spec says so, and a document written beside it fail their Musts. No run with a real model was made yet.
 
 ### Clickable designs and slides
 

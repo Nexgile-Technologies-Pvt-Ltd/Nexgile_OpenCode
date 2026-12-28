@@ -304,6 +304,59 @@ describe('a PDF', () => {
   })
 })
 
+describe('a file of one page (PGE-7)', () => {
+  const onePage = (who: Person | null, documentId: string, body: Record<string, unknown> = {}) => w.call(who, 'POST', `${org()}/documents/${documentId}/files`, { format: 'pdf', onePage: 'a4', ...body })
+  const aPage = async (projectId: string, markdown: string): Promise<string> => {
+    const doc = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, actor(), projectId, { kind: 'product', name: 'on-one-page', title: 'Ledger on one page', markdown }), { userId: P.owner.userId })
+    return doc.id
+  }
+  const TEXT = `# Ledger on one page\n\n## Why now\n\n${Array.from({ length: 30 }, (_, i) => `- Reason ${i + 1} is that the numbers do not add up.`).join('\n')}\n`
+
+  test('is a PDF of one page on the paper that was asked for, and a Word file without contents', async () => {
+    const project = await newProject()
+    const id = await aPage(project.id, TEXT)
+    for (const [paper, width, height] of [['a4', 595, 842], ['letter', 612, 792]] as const) {
+      const { pages } = await pdfFile((await finished(P.viewer, await onePage(P.viewer, id, { onePage: paper }))).bytes)
+      expect(pages.map((p) => [Math.round(p.width), Math.round(p.height)])).toEqual([[width, height]])
+      expect(pages[0]!.text).toContain('Reason 30')
+      const { word } = await made(P.viewer, await onePage(P.viewer, id, { onePage: paper, format: 'docx' }))
+      expect(word.text).toContain('Reason 30')
+      expect(word.xml('word/document.xml')).not.toContain('Table of Contents')
+    }
+    // the usual file is as before
+    expect((await pdfFile((await finished(P.viewer, await pdfOf(P.viewer, id))).bytes)).pages.length).toBeGreaterThan(1)
+  })
+
+  test('says when the text is too long, and is refused with anything beside the text or on another paper', async () => {
+    const project = await newProject()
+    const id = await aPage(project.id, `${TEXT}\n${'The numbers do not add up. '.repeat(800)}\n`)
+    for (const format of ['pdf', 'docx']) {
+      const file = fileOf(await onePage(P.viewer, id, { format }))
+      expect(await runJobs(MAKE_JOB)).toEqual([null])
+      expect((await get(P.viewer, file.id)).body).toMatchObject({ status: 'failed', failure: 'not_one_page', fileName: null })
+      expect((await download(P.viewer, file.id)).status).toBe(409)
+    }
+    expect((await onePage(P.viewer, id, { include: ['comments'] })).body).toMatchObject({ error: { code: 'validation_failed' } })
+    expect((await onePage(P.viewer, id, { onePage: 'a5' })).body).toMatchObject({ error: { code: 'validation_failed' } })
+    expect((await w.call(P.viewer, 'POST', `${org()}/spec-projects/${project.id}/document-files`, { format: 'pdf', of: { module: 'product' }, onePage: 'a4' })).body).toMatchObject({ error: { code: 'validation_failed' } })
+    expect((await onePage(P.outsider, id)).status).toBe(404)
+  })
+
+  test('of a summary says that it is a draft, until a person said that this text is right', async () => {
+    const project = await newProject()
+    const id = await aPage(project.id, TEXT)
+    const textOf = async () => (await pdfFile((await finished(P.viewer, await onePage(P.viewer, id))).bytes)).pages[0]!.text
+    expect(await textOf()).not.toContain('Draft')
+    const now = new Date(w.clock.now)
+    await w.t.admin`insert into document_summaries (document_id, org_id, project_id, of_kind, sources, made_by, made_at, compared_at) values (${id}, ${A}, ${project.id}, 'product', '[]', ${P.owner.userId}, ${now}, ${now})`
+    expect(await textOf()).toContain('Version 1 · Draft')
+    await w.t.admin`update document_summaries set confirmed_by = ${P.owner.userId}, confirmed_at = ${now}, confirmed_sha256 = (select markdown_sha256 from spec_documents where id = ${id}) where document_id = ${id}`
+    expect(await textOf()).not.toContain('Draft')
+    await edit(id, TEXT.replace('Reason 1 ', 'The first reason '))
+    expect(await textOf()).toContain('Draft')
+  })
+})
+
 describe('several documents', () => {
   test("a spec's file has its documents in order under one table of contents, and links between them stay in the file", async () => {
     const project = await newProject()

@@ -7,18 +7,17 @@
  */
 import { useTranslation } from 'react-i18next'
 import type { ApprovalPolicy, ApprovalStep, ApprovedContract, SpecApprovals, SpecPhase } from '@nexgile/platform-client'
-import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { useFlag } from '../../shell/flags'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDateTime } from '../../format'
 import { PlanWords } from '../api-callers/ChangePlan'
 import { ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecDocumentContext } from '../editor/registries'
+import { useDocumentNames, useNameWords } from '../hooks/useDocumentNames'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { changePath, projectOfPath, specImpactPath, specOfPath, urgentFixPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { historyOf, type HistoryEntry } from './model'
-import { nameWords } from './name-words'
 import { printedMoment } from '../signatures/model'
 import { useSpecApprovals } from './store'
 import { serverNow } from '../../server-clock'
@@ -48,6 +47,7 @@ const SOURCE_KEYS: Partial<Record<HistoryEntry['source'], string>> = {
 /** The policy in one sentence: who may approve and how many approvals a phase needs, or its steps in their order. */
 export function PolicySummary({ policy, phases = [] }: { policy: ApprovalPolicy; phases?: readonly SpecPhase[] }) {
   const { t } = useTranslation()
+  const documentName = useDocumentNames()
   const own = phases.filter((phase) => policy.phases?.[phase])
   if (policy.steps || own.length > 0) {
     // the phases that go by the same rule share a line
@@ -57,7 +57,7 @@ export function PolicySummary({ policy, phases = [] }: { policy: ApprovalPolicy;
       <ul className="flex flex-col gap-1 text-label-sm text-foreground/70" data-policy-summary="">
         {lines.map(({ files, rule }) => (
           <li key={files.join() || 'all'} className="break-words">
-            {files.length > 0 && `${files.map((phase) => SPEC_DOC_FILE_NAMES[phase]).join(', ')}: `}
+            {files.length > 0 && `${files.map(documentName).join(', ')}: `}
             {rule.steps ? stepsInWords(rule.steps, t) : t('specs.approvals.panel.list', { count: rule.required })}
           </li>
         ))}
@@ -90,7 +90,7 @@ export function stepsInWords(steps: readonly ApprovalStep[], t: (key: string, va
 /** The history list itself (unit tests render it with `react-dom/server`). */
 export function ApprovalsHistory({ approvals, now, impactHref }: { approvals: SpecApprovals; now: number; /** IMP-1: the page with the report of an approval. */ impactHref?: ((approvalId: string) => string) | undefined }) {
   const { t, i18n } = useTranslation()
-  const entries = historyOf(approvals, nameWords(t))
+  const entries = historyOf(approvals, useNameWords())
   if (entries.length === 0) return <p className="text-label-sm text-foreground/70" data-approvals-empty="">{t('specs.approvals.panel.empty')}</p>
   return (
     <ol className="flex flex-col divide-y divide-border" data-approvals-history="">

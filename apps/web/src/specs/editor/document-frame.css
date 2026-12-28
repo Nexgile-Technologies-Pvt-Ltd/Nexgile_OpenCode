@@ -493,7 +493,6 @@
 
   & > .frame-bar-slot { min-width: 0; flex: 1; }
   & .page-bar { height: calc(var(--head) - 1px); border: 0; padding-inline: .8125rem; }
-  @media (pointer: coarse) { & .page-bar-button::before { inset-block: -.5rem; } }
 }
 
 /* What a press in the bar has to say (PGE-2). It hangs under the bar over the text, so that nothing moves */
@@ -1075,7 +1074,7 @@
   }
 }
 
-/* A file or a connected source needs somebody (`bad`, `wait`), or is on its way (`quiet`): the words stand in its title */
+/* A file or a connected source needs somebody (`bad`, `wait`), is on its way (`quiet`) or nobody else's (`lock`): the words stand in its title */
 .tree-sign {
   position: relative;
   z-index: 1;

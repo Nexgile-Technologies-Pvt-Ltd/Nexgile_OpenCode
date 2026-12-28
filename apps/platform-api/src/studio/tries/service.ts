@@ -17,7 +17,8 @@ import { person } from '../projects/store.ts'
 import { makeOrder, ORDER_LABEL, readOrder, stopOrder, tellRuntime, type OrderEnv } from '../runtimes/orders.ts'
 import { usableRuntime } from '../runtimes/store.ts'
 import { filesForOrder, filesForPage } from './files.ts'
-import { findTry, insertTry, isOver, listSaid, listTogether, listTries, readStep, SAID_LABEL, SAID_PROBLEM_LABEL, type SaidRow, startOf, stateOfTry, stepsAfter, tryJson, type TryRow } from './store.ts'
+import { pinsForOrder } from './pins.ts'
+import { findTry, insertTry, isOver, listSaid, listTogether, listTries, openStep, SAID_LABEL, SAID_PROBLEM_LABEL, type SaidRow, startOf, stateOfTry, stepsAfter, tryJson, type TryRow } from './store.ts'
 
 export interface TryEnv extends OrderEnv {
   decryptForOrg: DecryptForOrg
@@ -83,14 +84,15 @@ export async function startTries(env: TryEnv, tx: OrgTx, actor: StudioActor, pro
 
   const given = await filesForOrder(tx, projectId, files, { runtimeId, area })
   const ofStep = await filesForOrder(tx, projectId, from?.files, { runtimeId, area })
+  const pins = await pinsForOrder(env, tx, actor, projectId, body.pins, start)
   const ids: string[] = []
   for (const model of models) {
     const { orderId } = await makeOrder(env, tx, actor, {
       do: 'try', runtimeId, area, projectId, version, start: start.kind === 'agent' ? { agent: start.id } : start.kind === 'step' ? { step: { workflow: start.id, step: start.step } } : { workflow: start.id }, input, ...(given && { files: given }),
-      ...(model !== null && { model }), ...(from && { from: { order: from.tryId, step: from.step, ...(from.input && { input: from.input }), ...(ofStep && { files: ofStep }) } }),
+      ...(model !== null && { model }), ...(from && { from: { order: from.tryId, step: from.step, ...(from.input && { input: from.input }), ...(ofStep && { files: ofStep }) } }), ...(pins && { pins }),
     })
     ids.push(orderId)
-    await insertTry(tx, { id: orderId, projectId, groupId: ids[0]!, start, model, from: from ?? null })
+    await insertTry(tx, { id: orderId, projectId, groupId: ids[0]!, start, model, from: from ?? null, pins: body.pins?.length ?? 0 })
   }
   return Promise.all(ids.map(async (id) => tryJson(await oneTry(tx, projectId, id))))
 }
@@ -100,7 +102,7 @@ export async function lookAtTry(env: TryEnv, tx: OrgTx, projectId: string, tryId
   // the row first: what is written meanwhile comes with the next look, and never is a number told whose step was not
   const row = await oneTry(tx, projectId, tryId)
   const rows = await stepsAfter(tx, tryId, after, L.lookBytes)
-  const steps = await Promise.all(rows.map(async ({ keyHash, place, step }) => ({ place, step: await readStep(env.decryptForOrg, tx, tryId, keyHash, step) })))
+  const steps = await Promise.all(rows.map(async ({ keyHash, place, step }) => ({ place, step: (await openStep(env.decryptForOrg, tx, tryId, keyHash, step)) as unknown as Record<string, unknown> })))
   const at = Math.max(after, rows.at(-1)?.change ?? 0)
   const answer = isOver(stateOfTry(row)) ? ((await readOrder(env.decryptForOrg, tx, tryId))?.answer ?? null) : null
   return {

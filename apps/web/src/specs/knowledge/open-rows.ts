@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { KnowledgeFolder } from '@nexgile/platform-client'
 import { ROWS_OPEN_AT_START } from '../contents/view-state'
-import { folderKey, isFileKey, OURS, type OpenRow } from './tree-model'
+import { folderKey, isFileKey, OURS, type OpenRow, type TreeOf } from './tree-model'
 
 const PREFIX = 'nexgile.specs.knowledge:'
 const TOGGLED_MAX = 400
@@ -38,9 +38,9 @@ const closedAt = (state: Toggles, open: OpenRow): readonly string[] => (state.he
 const withToggles = (state: Toggles, more: Toggles['toggled']): Toggles['toggled'] => [...state.toggled.filter(([key]) => !more.some(([one]) => one === key)), ...more].slice(-TOGGLED_MAX)
 
 /** The folders that are open until somebody closes them: all of them where that makes few rows. `loose`: how many files are in none. */
-export function openAtStart(folders: readonly Pick<KnowledgeFolder, 'id' | 'fileCount'>[], loose: number): readonly string[] {
+export function openAtStart(folders: readonly Pick<KnowledgeFolder, 'id' | 'fileCount'>[], loose: number, of: TreeOf = OURS): readonly string[] {
   const rows = folders.reduce((sum, folder) => sum + 1 + folder.fileCount, loose)
-  return folders.length <= FOLDERS_OPEN_AT_START && rows <= ROWS_OPEN_AT_START ? folders.map(({ id }) => folderKey(OURS, id)) : []
+  return folders.length <= FOLDERS_OPEN_AT_START && rows <= ROWS_OPEN_AT_START ? folders.map(({ id }) => folderKey(of, id)) : []
 }
 
 export function isRowOpen(state: Toggles, open: OpenRow | null, key: string, atStart: readonly string[] = []): boolean {

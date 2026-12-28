@@ -36,6 +36,7 @@ areas:
 | `bearer` | A token that does not end | `Authorization: Bearer …` |
 | `{ header: X-Api-Key }` | The key | This header |
 | `{ basic: { user: clerk } }` | The password | `Authorization: Basic …` |
+| `key_as_user` | A key that stands in the place of the name; the password says nothing | `Authorization: Basic …` |
 | `{ oauth: { … } }` | The secret of the client | An access token that the Runtime asks for (OAuth 2.0, client credentials) |
 | `{ person: { … } }` | The secret of the client | The access token of the person for whom the agent works ([person-access.md](person-access.md)) |
 | `{ signed_token: { … } }`, `{ aws: { … } }`, `{ signed_body: { … } }`, `{ soap_header: { … } }` | A key, an access key or a password | What the Runtime signs with it for this one request ([more ways to sign in](sign-ins.md)) |

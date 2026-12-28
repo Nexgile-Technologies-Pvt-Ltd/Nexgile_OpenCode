@@ -146,6 +146,11 @@ export class SignIns {
 
     if (sign_in === 'none') return async () => null
     if (sign_in === 'bearer') return fixed('authorization', word(parts.token), 'Bearer ')
+    if (sign_in === 'key_as_user') {
+      const key = word(parts.key)
+      if (key.includes(':')) throw new CallFailure('not_sent', 'bad_secret', `The secret of the connection to ${system} has a ":" in it, which cannot be sent in the place of a name.`)
+      return fixed('authorization', Buffer.from(`${key}:X`, 'utf8').toString('base64'), 'Basic ')
+    }
     if ('header' in sign_in) return fixed(sign_in.header, word(parts.key))
     if ('basic' in sign_in) return fixed('authorization', Buffer.from(`${sign_in.basic.user}:${word(parts.password)}`, 'utf8').toString('base64'), 'Basic ')
     if ('person' in sign_in || 'area' in sign_in) {

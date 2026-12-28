@@ -54,6 +54,32 @@ describe('a case with an approval', () => {
   }, 60_000)
 })
 
+describe('a case that took two weeks', () => {
+  /** One letter after the other, and for each of them somebody in finance thinks for a day and a half. */
+  const SLOWLY = exampleWith('refund', ['workflows/letters-of-a-day.yaml', 'at_once: 5', 'at_once: 1'], ['workflows/letters-of-a-day.yaml', 'deadline: 14d', 'deadline: 30d'])
+  const nine = Array.from({ length: 9 }, (_, index) => index + 1)
+
+  test('with nine approvals becomes a test with all of them, in their order and with the time between them', async () => {
+    const real = {
+      id: 'real', title: 'A real case', workflow: 'letters-of-a-day', at: '2027-03-04T10:15:00Z',
+      start: { ledgerly: { customers: PETRA.start.ledgerly.customers, invoices: nine.map((n) => ({ id: `inv-7712${n}`, customerId: 'cus-48213', total: `${900 + n}.00`, description: `Sofa ${n} for Petra Haferkamp` })) } },
+      input: { day: '2027-03-04', letters: nine.map((n) => ({ letterId: `letter-8823${n}`, customerId: 'cus-48213', letter: `The sofa (inv-7712${n}) arrived broken. I want my money back.\nPetra Haferkamp, Lindenallee 14, 50667 Köln` })) },
+      answers: nine.map((n) => ({ step: 'book', by: 'role:finance-lead', answer: 'yes' as const, after: '37h', reason: `I talked to Frau Haferkamp about sofa ${n}.` })),
+      expect: { state: 'done', actions: [{ action: 'book-refund', times: 9 }] },
+    } satisfies PackageTest
+    const { seen, result } = await realCase(bench, SLOWLY, real)
+    expect(says(result)).toEqual(PASSED)
+    const asks = seen.runs.flatMap((one) => one.asks)
+    const days = (Math.max(...asks.map(({ endedAt }) => endedAt!.getTime())) - seen.runs[0].startedAt.getTime()) / 86_400_000
+    expect([asks.length, Math.round(days)]).toEqual([9, 14])
+    const { file, notes } = await madeTest(SLOWLY, seen, meanings)
+    expect(notes).toEqual([])
+    expect(file.text).not.toMatch(REAL)
+    expect(file.test.answers?.map(({ step, answer, after }) => [step, answer, after])).toEqual(nine.map(() => ['book', 'yes', '37h']))
+    expect(says(await run(SLOWLY, file.test))).toEqual(PASSED)
+  }, 90_000)
+})
+
 describe('a case in which the agent was wrong', () => {
   /** It reads 90 euros as 900, and a person who trusts it says yes. */
   const tenTimes: Script = (asked) => {

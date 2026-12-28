@@ -146,6 +146,7 @@ import {
   STUDIO_LOCK_PARTS,
   STUDIO_UNIT_RIGHTS, STUDIO_UNIT_RULE_FIELDS, STUDIO_UNIT_RULE_LAYERS,
   STUDIO_REPORT_SOURCES,
+  STUDIO_TREND_FORMATS,
   STUDIO_TEST_RULES,
   STUDIO_WHO_WAS_RIGHT,
   STUDIO_FILE_KINDS,
@@ -255,6 +256,7 @@ const LabelOrigin = z.enum(['own', 'microsoft', 'confluence'])
 const RestrictedWay = z.enum(RESTRICTED_WAYS)
 /** Fields of a work item that a ticket sets, or gets (JSY-2). */
 /** PGE-6: which alert beside a page, and the number of its causes. */
+const ONE_PAGE_SUMMARY = { project_id: Uuid, document_id: Uuid, sources: z.number().int().min(0) }
 const PAGE_ALERT = { project_id: Uuid, document_id: Uuid, kind: z.enum(PAGE_ALERT_KINDS), count: z.number().int().min(1) }
 /** DFT-1: which difference an entry is about. */
 const DIFFERENCE = { project_id: Uuid, difference_id: Uuid, number: z.number().int().min(1) }
@@ -4527,6 +4529,19 @@ export const AUDIT_ACTIONS = {
     description: 'An editor had an alert beside a page shown again that was hidden for everybody (PGE-6).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'untested', count: 3 },
   },
+  // PGE-7: the one-page summary for people who decide. Never a title or a word of it.
+  'specs.summary.confirmed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ ...ONE_PAGE_SUMMARY }),
+    description: 'An editor said that a one-page summary is right as it stands (PGE-7), and what it rests on. It is a draft again once its text changes.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', sources: 9 },
+  },
+  'specs.summary.taken_back': {
+    targetType: 'spec_document',
+    details: z.strictObject({ ...ONE_PAGE_SUMMARY }),
+    description: 'An editor made a one-page summary a draft again that somebody had called right (PGE-7).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', sources: 9 },
+  },
   'specs.looked_after.changed': {
     targetType: 'spec_document',
     details: z.strictObject({ project_id: Uuid, document_id: Uuid, of: z.enum(['spec', 'feature', 'design']), from: Uuid.nullable(), to: Uuid.nullable() }),
@@ -7026,6 +7041,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ reportId: Uuid, projectVersion: Count, digest: ReleaseDigest, source: z.enum(STUDIO_REPORT_SOURCES), result: z.enum(['passed', 'failed', 'passed_with_exception']) }),
     description: 'A test report about the newest version of a project was added: a file by a person (`file`), or the answer of a connected Runtime that ran the tests (`runtime`).',
     sample: { reportId: '01a2273d-97a2-7000-9e62-918f72541c98', projectVersion: 12, digest: SAMPLE_RELEASE_DIGEST, source: 'file', result: 'passed' },
+  },
+  'studio.test_reports.exported': {
+    targetType: 'studio_project',
+    details: z.strictObject({ reports: Count, format: z.enum(STUDIO_TREND_FORMATS) }),
+    description: 'A person, or a program with their API token, saved the numbers of all test reports of a project as a file. `reports`: how many are in it.',
+    sample: { reports: 12, format: 'csv' },
   },
   'studio.test_report.exception_given': {
     targetType: 'studio_project',

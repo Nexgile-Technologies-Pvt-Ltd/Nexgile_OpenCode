@@ -2,6 +2,7 @@
  * A person says yes to what they read. So two different values never give the same page, and what the page says is what the value is: for
  * thousands of made-up values, in both languages, read as somebody reads who sees no sign without a picture.
  */
+import { type Fields, rowsOf } from '@nexgile/agent-spec/values'
 import { expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Language } from '../../i18n/all.ts'
@@ -10,7 +11,6 @@ import { timesIn } from '../../runs/times.ts'
 import { ConsoleProvider, createConsole, type ConsoleOptions } from '../../state/console.tsx'
 import { createMemory } from '../../state/storage.ts'
 import { One, Values } from '../pages/Values.tsx'
-import { rowsOf, type Fields } from '../rows.ts'
 
 const FIELDS: Fields = {
   titles: { invoice: 'Invoice', lines: 'Lines', 'lines.price': 'Price', from: 'Account (from)', to: 'Account (to)' },

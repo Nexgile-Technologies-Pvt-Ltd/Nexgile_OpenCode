@@ -105,8 +105,9 @@ const agentTab = (page: Page) => page.locator('[data-frame-tab="agent"]')
 
 /** The drawer opens from the button with the focus in the question box; Escape closes it and gives the focus back. */
 async function opensAndCloses(page: Page, what: string): Promise<void> {
-  if (await agentTab(page).isVisible()) {
-    await agentTab(page).click()
+  if ((await page.locator('[data-document-frame]').count()) > 0) {
+    // where nothing is open yet the panel is folded, and its button stands beside the page
+    await agentTab(page).or(toggle(page)).filter({ visible: true }).first().click()
     await expect(drawer(page), `the drawer on ${what}`).toBeVisible()
     await expect(agentTab(page)).toHaveAttribute('aria-selected', 'true')
     await showTab(page, 'comments')

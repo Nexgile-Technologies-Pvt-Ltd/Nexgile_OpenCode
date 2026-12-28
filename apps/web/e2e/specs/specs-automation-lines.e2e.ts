@@ -9,6 +9,7 @@
  * - The numbers (no runner needed): runs of three months are put into the database; each number equals its list, this month and the month before;
  *   a cost nobody knows; a limit that is used up; three failures in a row; the filters keep over a reload.
  * - The runs (runner containers): all six switched on in a new project with a repository, each with its first run by the model; one switched off.
+ * - The fifth number (no runner needed): it opens the differences that it counts.
  * - With the new screens off the page is the one of before.
  */
 import type { Page } from '@playwright/test'
@@ -25,6 +26,7 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
 import { deleteWorkspaces, trustRepositories } from '../support/workspace.ts'
+import { BEHIND, behindTheCode, decideDifference } from './support/differences.ts'
 import { editorSpec, seedDocument, writeFromOutside } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -478,6 +480,41 @@ test('LRN-1: the other automations of a team are rows with their numbers: run no
   await expectNoSeriousViolations(vic)
 })
 
+test('LRN: the fifth number opens the differences that it counts, a decided one too; an automation that is still being read is not called a new one', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [])
+  await setNewScreens(team, true)
+  const shop = await behindTheCode(team, fakeGithub)
+  await decideDifference(shop, { answer: 'not_a_difference', reason: 'It is meant so.' })
+  const id = await ownAutomation(team, shop.project.id, 'Look for new security problems')
+  const page = team.owner.page
+  const { figures } = await clientOf(team).call('specs.automations.overview', { params: { orgId: team.orgId, projectId: shop.project.id } })
+  expect(figures.found).toEqual({ now: BEHIND.length + 2, before: 0 })
+  await openShown(page, team, pageOf(team, 'SHOP'), lines(page))
+  await expect(figure(page, 'found').locator('[data-figure-value]')).toHaveText(`${figures.found!.now} differences`)
+  await figure(page, 'found').getByRole('link').click()
+  await expect(page.locator(`[data-differences-found="${monthsAgo(0)}"]`)).toBeVisible()
+  // a long card shows the first of its lines, and all of them on a press
+  await page.locator('[data-line-card="designs"] [data-card-more]').click()
+  await expect(page.locator('[data-line]')).toHaveCount(figures.found!.now)
+  await expectNoSeriousViolations(page)
+
+  let answer = () => undefined as void
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  // the API's answer alone: the page itself has an address that ends the same
+  await page.route(`**/api/**/automations/${id}`, async (route) => {
+    await held
+    await route.continue()
+  })
+  await openShown(page, team, pageOf(team, 'SHOP', `/${id}`), page.locator(`[data-automation-page]`))
+  const heading = page.getByRole('heading', { level: 1 })
+  await expect(heading).toHaveText(en('specs.automations.editor.oneTitle'))
+  answer()
+  await expect(heading).toHaveText('Look for new security problems')
+  await openShown(page, team, pageOf(team, 'SHOP', '/new'), page.locator(`[data-automation-page="new"]`))
+  await expect(heading).toHaveText(en('specs.automations.editor.newTitle'))
+})
+
 const BUILD = 'Say how many items are open'
 const ASKS = 'Say who made an item'
 
@@ -583,6 +620,7 @@ test.describe('LRN-1: from idea to live code, with runner containers', () => {
       await expect(figure(page, 'waited').locator('[data-figure-value]')).toHaveText('1')
       await figure(page, 'waited').getByRole('link').click()
       await expect(rows(page)).toHaveCount(1)
+      await expect(rows(page).locator('[data-run-asks]')).toHaveText(en('specs.automations.runStatus.asks'))
       await page.goBack()
       await expect(lines(page)).toBeVisible()
 

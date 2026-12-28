@@ -7,6 +7,7 @@ import type { PackageFiles, PackageMemory } from '../files/index.ts'
 import { escaped } from '../files/scalar.ts'
 import { decode, placesOf } from '../files/text.ts'
 import { readYaml } from '../files/yaml.ts'
+import { partOfPath } from '../schema/index.ts'
 import { nameOfSign, strangeIn, wordsWithLookAlikes } from '../signs/index.ts'
 import type { Add } from './finding.ts'
 
@@ -17,7 +18,8 @@ const MOST_NAMED = 5
 
 export function checkSigns(files: PackageFiles, add: Add, memory?: PackageMemory): void {
   for (const [file, bytes] of files) {
-    if (memory?.plain.has(bytes)) continue
+    // a template is a file of Word, Excel or PowerPoint
+    if (memory?.plain.has(bytes) || partOfPath(file)?.part === 'templates') continue
     const decoded = decode(bytes)
     if (!decoded.ok) continue
     const { text } = decoded.file

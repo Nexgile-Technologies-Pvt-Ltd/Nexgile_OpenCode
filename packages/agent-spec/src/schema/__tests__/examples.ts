@@ -133,6 +133,12 @@ export const everyStep: Step[] = [
     input: { type: 'object', properties: { due: { type: 'string', format: 'date' } }, required: ['due'] }, with: { due: '${steps.invoice.output.due}' },
     output: { type: 'object', properties: { days: { type: 'integer' } }, required: ['days'] }, limits: { seconds: 5, memory_mb: 128 }, retry: { attempts: 3, wait: '10s' }, on_failure: 'stop',
   },
+  {
+    kind: 'write-file', id: 'letter', title: 'Write the letter', name: 'Letter to ${steps.invoice.output.supplier}', template: 'claim.docx', with: { invoice: '${steps.invoice.output}', days: 14 },
+    as: 'pdf', language: 'de', retry: { attempts: 3, wait: '10s' }, on_failure: 'stop',
+  },
+  { kind: 'write-file', id: 'note', title: 'Write the note', name: 'Note', content: '# {{number}}\n\n{{free text}}', with: { number: '${steps.invoice.output.id}', text: '${steps.find.output.text}' }, as: 'md' },
+  { kind: 'write-file', id: 'list', title: 'Write the list', name: 'Lines', rows: '${steps.invoice.output.lines}', columns: [{ field: 'article', heading: 'Article' }, { field: 'amount' }], as: 'csv' },
   { kind: 'code', id: 'tax', title: 'Compute the tax', connection: 'my-worker', function: 'computeTax', version: '1.2', with: { amount: '${steps.invoice.output.amount}' }, output: { type: 'string', format: 'decimal' }, retry: { attempts: 2, wait: '1s' }, timeout: '10s', on_failure: 'stop' },
   { kind: 'remember', id: 'keep-last', title: 'Keep how far this run came', name: 'last-letter', key: '${input.orderId}', set: { number: '${steps.invoice.output.amount}' }, only_if: '${kept.last-letter}', on_failure: 'stop' },
   { kind: 'remember', id: 'count', title: 'Count', name: 'count', add: 1 },

@@ -16,6 +16,8 @@ import { until } from './test-runs.ts'
 
 const HELPDESK = resolve(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/helpdesk')
 export const helpdeskFiles = (): Map<string, Uint8Array> => new Map([...new Bun.Glob('**/*').scanSync(HELPDESK)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(HELPDESK, file)))]))
+/** For an area. Many tests open the agent to other people there, and its own test talks with it as an employee. */
+const filesOfArea = (): Map<string, Uint8Array> => new Map([...helpdeskFiles()].filter(([path]) => path !== 'tests/a-talk-about-a-refund.yaml'))
 
 export interface Heard {
   /** The messages of the person, as the model gets them, the oldest first. */
@@ -147,7 +149,7 @@ valid: { from: 2026-01-01, until: null }
 `
 /** The agent asks a person about the parcel too. */
 export const withDamage = (): NonNullable<Parameters<typeof installedRelease>[1]> => ({
-  files: new Map([...helpdeskFiles(), ['ontology/rules/damage.yaml', new TextEncoder().encode(DAMAGE)]]),
+  files: new Map([...filesOfArea(), ['ontology/rules/damage.yaml', new TextEncoder().encode(DAMAGE)]]),
   change: { 'agents/refunds.yaml': ['tools: [read:get-invoice,', 'tools: [rule:damage, read:get-invoice,'] },
 })
 
@@ -156,7 +158,7 @@ const HELPER = { package: 'helpdesk', agent: 'refunds' }
 /** Installs and activates it. `change`: as `testRelease` has it. */
 export async function helpdeskIn(program: Program, change: Parameters<typeof installedRelease>[1] = {}, areaId = 'finance'): Promise<string> {
   const { releases, identities, clock } = program.runtime
-  const releaseId = await installedRelease(program, { files: helpdeskFiles(), models: { main: 'made-up', reserve: 'made-up-too' }, ...change }, areaId)
+  const releaseId = await installedRelease(program, { files: filesOfArea(), models: { main: 'made-up', reserve: 'made-up-too' }, ...change }, areaId)
   const result = await releases.activate({ areaId, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
   if (result.kind === 'refused') throw new Error(result.message)
   const sponsor = await addPerson(program, 'Sponsor', { [areaId]: ['builder'] })
@@ -168,7 +170,7 @@ export async function helpdeskIn(program: Program, change: Parameters<typeof ins
 /** The same for an area that has neither its model nor its finance system: nobody can get an answer there. */
 export async function helpdeskWithoutSystems(program: Program, change: Parameters<typeof installedRelease>[1] = {}): Promise<void> {
   const { store, releases, clock } = program.runtime
-  const releaseId = await installedRelease(program, { files: helpdeskFiles(), models: { main: 'made-up', reserve: 'made-up-too' }, ...change })
+  const releaseId = await installedRelease(program, { files: filesOfArea(), models: { main: 'made-up', reserve: 'made-up-too' }, ...change })
   const { digest } = (await store.inArea('finance', (tx) => getRelease(tx, releaseId)))!
   const pkg = await releases.load('finance', digest)
   await store.inArea('finance', async (tx) => {

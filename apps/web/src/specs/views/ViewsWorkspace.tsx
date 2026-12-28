@@ -908,7 +908,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           {state.group === 'phase' && phases.length === 0 && canChangePhases && !(empty && filtered) && (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-secondary" data-offer-phases="">
               {t('specs.views.list.offerPhases')}
-              <SecondaryButton className="h-8 !px-2.5 text-label-sm pointer-coarse:h-10" onClick={() => setManaging(true)} data-make-phases="">{t('specs.views.list.makePhases')}</SecondaryButton>
+              <SecondaryButton className="h-8 !px-2.5 text-label-sm pointer-coarse:h-11" onClick={() => setManaging(true)} data-make-phases="">{t('specs.views.list.makePhases')}</SecondaryButton>
             </p>
           )}
           {/* without phases there is no heading for it */}
@@ -947,7 +947,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             <div role="status" className="sticky bottom-3 z-20 mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg border border-border bg-raised py-1.5 ps-3.5 pe-1.5 text-label-sm shadow-elev-2" data-next-started={startedNext.itemKey}>
               <span className="min-w-0 wrap-anywhere">{t('specs.next.started', { key: startedNext.itemKey })}</span>
               <ShellLink href={cloudRunPath(org.slug, project.key, startedNext.itemKey, startedNext.runId)} className="text-accent underline-offset-2 hover:underline">{t('specs.next.see')}</ShellLink>
-              <button type="button" className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-fill-hover pointer-coarse:size-10" aria-label={t('specs.views.dismiss')} onClick={() => setStartedNext(null)}><X aria-hidden="true" className="size-4" /></button>
+              <button type="button" className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-fill-hover pointer-coarse:size-11" aria-label={t('specs.views.dismiss')} onClick={() => setStartedNext(null)}><X aria-hidden="true" className="size-4" /></button>
             </div>
           )}
           {(workList.moved || workList.madeOutOfSight) && (
@@ -955,7 +955,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
               {workList.moved ? (
                 <>
                   <span className="min-w-0 wrap-anywhere">{t('specs.views.list.moved', { key: workList.moved.key, name: workList.moved.to })}</span>
-                  {workList.moved.back && <SecondaryButton className="h-8 !px-2.5 text-label-sm pointer-coarse:h-10" onClick={workList.moved.back} data-list-undo="">{t('specs.views.list.undo')}</SecondaryButton>}
+                  {workList.moved.back && <SecondaryButton className="h-8 !px-2.5 text-label-sm pointer-coarse:h-11" onClick={workList.moved.back} data-list-undo="">{t('specs.views.list.undo')}</SecondaryButton>}
                 </>
               ) : (
                 <>
@@ -963,7 +963,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
                   <ItemLink orgSlug={org.slug} projectKey={project.key} itemKey={workList.madeOutOfSight!} className="text-accent underline-offset-2 hover:underline">{t('specs.views.list.openIt')}</ItemLink>
                 </>
               )}
-              <button type="button" className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-fill-hover pointer-coarse:size-10" aria-label={t('specs.views.dismiss')} onClick={() => { workList.forgetMoved(); workList.forgetMade() }}><X aria-hidden="true" className="size-4" /></button>
+              <button type="button" className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-fill-hover pointer-coarse:size-11" aria-label={t('specs.views.dismiss')} onClick={() => { workList.forgetMoved(); workList.forgetMade() }}><X aria-hidden="true" className="size-4" /></button>
             </div>
           )}
         </>

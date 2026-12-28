@@ -35,7 +35,8 @@
 .spec-editor .spec-editor-content ol { list-style: decimal; padding-inline-start: 1.5rem; }
 .spec-editor .spec-editor-content blockquote { border-inline-start: 3px solid var(--border); padding-inline-start: 0.75rem; }
 .spec-editor .spec-editor-content code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.9em; }
-.spec-editor .spec-editor-content a { color: var(--accent-text); text-decoration: underline; }
+/* the padding makes a link that stands alone on its line 24px high to press, and moves nothing */
+.spec-editor .spec-editor-content a { padding-block: 2px; color: var(--accent-text); text-decoration: underline; }
 /* EDT-5: a highlight (`==text==`); the text keeps its own colour, so it reads the same in light and dark themes */
 .spec-editor .spec-editor-content mark.spec-highlight {
   color: inherit;
@@ -81,6 +82,10 @@
   line-height: 1;
   align-self: center;
 }
+@media (pointer: coarse) {
+  .spec-editor .spec-task-box { position: relative; }
+  .spec-editor .spec-task-box::after { position: absolute; inset: -0.8125rem; content: ""; }
+}
 .spec-editor .spec-task-box[aria-checked="true"] { background: var(--accent-solid); border-color: var(--accent-solid); color: #ffffff; }
 .spec-editor .spec-task-box[aria-checked="mixed"] { border-color: var(--accent-solid); color: var(--accent-text); }
 .spec-editor .spec-task-box[aria-disabled="true"] { cursor: default; }
@@ -111,6 +116,15 @@
 /* Raw blocks and front matter: text, labelled */
 .spec-editor .spec-text-block { position: relative; margin: 0.5rem 0; }
 .spec-editor .spec-text-block-label { display: block; font-size: 0.7rem; color: color-mix(in srgb, var(--foreground) 75%, transparent); user-select: none; }
+/* A comment is a note to whoever writes the document, not its text and no code */
+.spec-editor .spec-editor-content .spec-text-block[data-comment="true"] pre {
+  padding: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+.spec-editor .spec-editor-content .spec-text-block[data-comment="true"] code { font-family: inherit; }
 
 /* Duplicate task ids */
 .spec-editor li.spec-task-duplicate .spec-task-id { color: var(--destructive-text); }

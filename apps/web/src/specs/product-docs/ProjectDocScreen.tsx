@@ -44,6 +44,7 @@ import { SkillTree } from '../skills/SkillTree'
 import { specsProblem } from '../specs-errors'
 import { ProjectDocFacts } from './ProjectDocFacts'
 import { LIST_PATH, PROJECT_DOC_KIND_KEYS, projectDocFile, TAB_PATH, type ProjectDocTab } from './project-doc'
+import '../editor/DocumentLoading'
 
 const LIST_KEYS: Record<ProjectDocTab, string> = { product: 'specs.project.tabs.product', design: 'specs.tree.designs', skills: 'specs.project.tabs.skills', features: 'specs.project.tabs.features' }
 

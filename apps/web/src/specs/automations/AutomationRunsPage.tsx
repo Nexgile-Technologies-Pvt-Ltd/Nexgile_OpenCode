@@ -102,16 +102,17 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
   const months = monthsKept(serverNow())
   const shownMonth = month ?? months[0]!
   const now = serverNow()
-  const rowOf = ({ run, automation }: Run): RowWords => {
+  const rowOf = ({ run, waits, automation }: Run): RowWords => {
     const fired = firedWords(run, locale, (key) => t(key), t('specs.automations.person.deleted'))
     const when = relativeTime(run.createdAt, now, locale) ?? run.createdAt
+    const status = <RunStatusBadge key="status" status={run.status} asks={waits} />
     return {
       id: run.id,
       name: automation.name,
       href: automationRunPath(org.slug, project.key, run.id),
       symbol: <Zap aria-hidden="true" className="size-4 text-foreground/70" />,
       second: t(fired.key, fired.values),
-      chips: run.test ? [<RunStatusBadge key="status" status={run.status} />, <TestRunBadge key="test" />] : [<RunStatusBadge key="status" status={run.status} />],
+      chips: run.test ? [status, <TestRunBadge key="test" />] : [status],
       facts: run.costUsd === null ? [when] : [usdWords(run.costUsd), when],
       actions: [{ id: 'automation', label: t('specs.automations.runsPage.openAutomation'), icon: Zap, href: automationPath(org.slug, project.key, automation.id) }],
     }

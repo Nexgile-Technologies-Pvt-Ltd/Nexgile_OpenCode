@@ -33,7 +33,7 @@ test('folders: made, named, moved and deleted from the row and from their page',
   await expect(dialogOf(page, 'knowledge-note')).toHaveCount(0)
 
   await page.locator('[data-tree-add-button]').click()
-  expect(await menuOf(page)).toEqual(['Add files', 'New page', 'New folder', 'Clickable designs'])
+  expect(await menuOf(page)).toEqual(['Add files', 'New page', 'New folder', 'Clickable designs', 'New page only for you', 'Add files only for you'])
   await page.locator('[data-tree-add="folder"]').click()
   // a name that cannot be is told at the field
   await giveName(page, 'a/b')
@@ -153,7 +153,8 @@ test('a file: another name, its text, its versions, another place, deleted, and 
     await expectNoSeriousViolations(page)
     await page.keyboard.press('Escape')
     const loading = page.waitForEvent('download')
-    await page.locator('[data-knowledge-file-download]').click()
+    // nobody else opened it yet, so its first action is to keep it private: the download is among the others (KNW-3)
+    await barAction(page, 'Download')
     expect((await loading).suggestedFilename()).toBe('Long ladders.md')
   })
 

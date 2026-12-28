@@ -47,11 +47,12 @@ export function StateBadge({ automation }: { automation: Pick<Automation, 'state
   )
 }
 
-export function RunStatusBadge({ status }: { status: AutomationRun['status'] }) {
+export function RunStatusBadge({ status, asks = false }: { status: AutomationRun['status']; asks?: boolean }) {
   const { t } = useTranslation()
+  const isAsking = asks && status === 'running'
   return (
-    <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm ${TONES[runStatusTone(status)]}`} data-run-status={status}>
-      {t(RUN_STATUS_KEYS[status])}
+    <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm ${TONES[runStatusTone(isAsking ? 'waiting' : status)]}`} data-run-status={status} data-run-asks={isAsking || undefined}>
+      {t(isAsking ? 'specs.automations.runStatus.asks' : RUN_STATUS_KEYS[status])}
     </span>
   )
 }

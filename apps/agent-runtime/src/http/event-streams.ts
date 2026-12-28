@@ -12,8 +12,15 @@ import { HttpError } from './errors.ts'
 export interface StreamEvent {
   /** What the browser says when it comes back after a cut. Left out: it stays as it was. */
   id?: number | string
-  type: string
+  /** Left out: the data alone, as a protocol wants it that has no names for its events. */
+  type?: string
   data: unknown
+}
+
+export interface StreamKind {
+  /** Only what is sent stands in it: the signs of life are comments. For the clients of a protocol, which would take another event for one of theirs. */
+  isPlain: boolean
+  longestMs: number
 }
 
 /** What writes to one of them. After its end, nothing that is sent goes anywhere. */
@@ -59,6 +66,8 @@ interface Open {
   endsAt: number
   out: StreamOut
   place?: string
+  /** How it says that the way is open, when not with an event. */
+  sign?(): void
 }
 /** What has to hold as long as the answer is open. */
 const loginOf = (caller: StreamCaller): string => (caller.kind === 'person' ? caller.signInId : caller.id)
@@ -85,7 +94,7 @@ export class EventStreams {
    * Begins one. `begin` starts what writes to it, and says how that is ended; null: there is nothing here for this person, and this gives null
    * too, before the first byte.
    */
-  async answer(request: Request, caller: PersonCaller | KeyCaller, begin: (out: StreamOut) => Promise<{ close(): void } | null>): Promise<Response | null> {
+  async answer(request: Request, caller: PersonCaller | KeyCaller, begin: (out: StreamOut) => Promise<{ close(): void } | null>, { isPlain = false, longestMs = this.times.longestMs }: Partial<StreamKind> = {}): Promise<Response | null> {
     this.assertRoom(caller)
     const now = performance.now()
     let source: { close(): void } | null = null
@@ -130,12 +139,12 @@ export class EventStreams {
       end: () => end(),
     }
     // not all of them at the same moment
-    const one: Open = { caller, endsAt: now + this.times.longestMs * (0.9 + Math.random() / 5), out }
+    const one: Open = { caller, endsAt: now + longestMs * (0.9 + Math.random() / 5), out, ...(isPlain && { sign: () => controller.enqueue(UTF8.encode(SIGN)) }) }
     this.open.add(one)
     this.watch()
     request.signal.addEventListener('abort', gone)
     try {
-      controller.enqueue(UTF8.encode(`retry: 1000\n\n${written(ALIVE)}`))
+      controller.enqueue(UTF8.encode(isPlain ? SIGN : `retry: 1000\n\n${written(ALIVE)}`))
       source = await begin(out)
     } catch (error) {
       end()
@@ -173,8 +182,9 @@ export class EventStreams {
     clearInterval(this.timer)
     this.timer = setInterval(() => {
       const now = performance.now()
-      for (const { endsAt, out, place } of this.open) {
+      for (const { endsAt, out, place, sign } of this.open) {
         if (now >= endsAt) out.end()
+        else if (sign) sign()
         else out.send([place === undefined ? ALIVE : { ...ALIVE, id: place }])
       }
       if (now - this.lookedAt >= this.times.lookEveryMs) void this.look()
@@ -207,5 +217,6 @@ export const wantsStream = (request: Request): boolean => (request.headers.get('
 
 /** Says that the way is open, at once and from time to time. An event and no comment, because a page hears nothing of a comment. */
 const ALIVE: StreamEvent = { type: 'alive', data: {} }
+const SIGN = ': alive\n\n'
 
-const written = ({ id, type, data }: StreamEvent): string => `${id === undefined ? '' : `id: ${id}\n`}event: ${type}\ndata: ${JSON.stringify(data)}\n\n`
+const written = ({ id, type, data }: StreamEvent): string => `${id === undefined ? '' : `id: ${id}\n`}${type === undefined ? '' : `event: ${type}\n`}data: ${JSON.stringify(data)}\n\n`

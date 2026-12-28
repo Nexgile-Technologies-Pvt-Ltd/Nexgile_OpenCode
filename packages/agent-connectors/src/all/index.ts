@@ -6,5 +6,16 @@ import type { AppDescription } from '../schema/index.ts'
 
 export const APPS: Readonly<Record<string, AppDescription>> = APPS_FILE
 
+/**
+ * Whether the events of this system are signed with a secret that the connection has for nothing else: the system has one only for them, or the
+ * connection signs in with a key, which says nothing about the program that sends them. It is asked with the settings of the connection, as they are
+ * written: where they allow nothing to start work, nobody waits for an event.
+ */
+export function needsEventSecret({ app, sign_in: signIn, actions, starts: allowed }: Readonly<Record<string, unknown>>): boolean {
+  const starts = typeof app === 'string' && Object.hasOwn(APPS, app) ? Object.entries(APPS[app]!.starts ?? {}) : []
+  const isAllowed = (id: string): boolean => (Array.isArray(allowed) ? allowed.includes(id) : actions === undefined)
+  return starts.some(([id, { event }]) => isAllowed(id) && event !== undefined && (event.signature.secret === 'own' || signIn === 'key'))
+}
+
 /** What `checkPackage` takes as `apps`, so that a package with a ready connection can be checked. */
 export const ALL_FACTS: AppCatalogue = Object.fromEntries(Object.entries(APPS).map(([id, app]) => [id, factsOf(app)]))

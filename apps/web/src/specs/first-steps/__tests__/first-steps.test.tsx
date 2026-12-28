@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { PROJECT_FIRST_STEPS, type ProjectFirstStep, type ProjectFirstSteps, type SpecProjectDetail } from '@nexgile/platform-client'
 import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
 import { FirstStepsView, type FirstStepsViewProps } from '../FirstStepsDrawer'
-import { doneOf, FIRST_STEP_GROUPS, FIRST_STEP_WORDS, hasFirstSteps, isAllDone, newlyDone, nextOf, stepPlace, waysOn } from '../first-steps'
+import { doneOf, FIRST_STEP_GROUPS, FIRST_STEP_WORDS, firstStepTitle, hasFirstSteps, isAllDone, newlyDone, nextOf, stepPlace, waysOn } from '../first-steps'
 import type { FirstSteps } from '../use-first-steps'
 
 const with_ = (...done: ProjectFirstStep[]): ProjectFirstSteps['steps'] => PROJECT_FIRST_STEPS.map((step) => ({ step, done: done.includes(step) }))
@@ -14,7 +14,7 @@ describe('the steps', () => {
   test('the six stand in two groups, in the order of the server, each with a name and how long it takes', () => {
     expect(FIRST_STEP_GROUPS.flatMap((group) => group.steps)).toEqual([...PROJECT_FIRST_STEPS])
     expect(FIRST_STEP_GROUPS.map((group) => [en(group.title), ...group.steps.map((step) => en(FIRST_STEP_WORDS[step].title))])).toEqual([
-      ['Give it something to read', 'Add documents or a recording', 'Connect your code'],
+      ['Give it something to read', 'Add documents', 'Connect your code'],
       ['Build one change', 'Write a requirement', 'Agree on the design', 'Make the work items', 'Let Cowork build one'],
     ])
     for (const step of PROJECT_FIRST_STEPS) expect(en(FIRST_STEP_WORDS[step].open)).toMatch(/^About \d+ minutes/)
@@ -86,7 +86,7 @@ describe('where a step leads', () => {
 describe('the drawer', () => {
   const steps = (over: Partial<FirstSteps>): FirstSteps => ({ now: answer([]), isFailed: false, hasEntry: true, isShown: true, retry() {}, open() {}, close() {}, goOn() {}, ...over })
   const view = (over: Partial<FirstSteps>, props: Partial<FirstStepsViewProps> = {}) =>
-    render(<FirstStepsView steps={steps(over)} mayConnect ways={waysOn({ orgSlug: 'acme', projectKey: 'SHOP', mayAddPeople: true })} oldSystemHref="/o/acme/specs/SHOP/recovery" code={null} {...props} />)
+    render(<FirstStepsView steps={steps(over)} mayConnect takesRecordings={false} ways={waysOn({ orgSlug: 'acme', projectKey: 'SHOP', mayAddPeople: true })} oldSystemHref="/o/acme/specs/SHOP/recovery" code={null} {...props} />)
   const count = (html: string, what: string) => html.split(what).length - 1
 
   test('says how far it is, marks the next step with Go on, and offers Open for the others that are open', () => {
@@ -104,6 +104,15 @@ describe('the drawer', () => {
     expect(text).not.toContain('About 2 minutes')
     expect(text).toContain('Have an old system instead?')
     expect(textOf(view({}, { oldSystemHref: null }))).not.toContain('old system')
+  })
+
+  test('a recording is named only where the organisation takes them, and in the first step alone', () => {
+    const [without, withThem] = [view({ now: answer([]) }), view({ now: answer([]) }, { takesRecordings: true })]
+    expect(textOf(without)).toContain('Next: Add documents')
+    expect(textOf(without)).not.toContain('recording')
+    expect(textOf(withThem)).toContain('Next: Add documents or a recording')
+    expect(withThem).toContain('aria-label="Go on: Add documents or a recording"')
+    expect(PROJECT_FIRST_STEPS.filter((step) => firstStepTitle(step, true) !== firstStepTitle(step, false))).toEqual(['documents'])
   })
 
   test('an editor who may not connect code reads who can, and gets no button for it', () => {

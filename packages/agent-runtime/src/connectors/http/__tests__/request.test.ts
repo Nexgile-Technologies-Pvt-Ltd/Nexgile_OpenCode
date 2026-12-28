@@ -2,11 +2,11 @@
 import { describe, expect, test } from 'bun:test'
 import type { Json, JsonObject } from '../../../contracts/index.ts'
 import { CallFailure } from '../../failure.ts'
-import { isSameAddress, operationOf, requestOf } from '../request.ts'
+import { type HttpRequest, isSameAddress, operationOf, requestOf } from '../request.ts'
 
 const BASE = 'https://ledger.example.com/api/v2'
 const make = (way: 'read' | 'write', operation: JsonObject, input: JsonObject = {}, { base = BASE, key = null, expectVersion = null }: { base?: string; key?: string | null; expectVersion?: string | null } = {}) => {
-  const { method, url, headers, body } = requestOf(way, operationOf(way, operation), { input, key, expectVersion }, base)
+  const { method, url, headers, body } = requestOf(way, operationOf(way, operation), { input, key, expectVersion }, base) as Omit<HttpRequest, 'body'> & { body: string | null }
   return { method, url, headers: Object.fromEntries(headers), body: body === null ? null : body.startsWith('{') || body.startsWith('[') ? (JSON.parse(body) as Json) : body }
 }
 const refusal = (work: () => unknown): CallFailure => {

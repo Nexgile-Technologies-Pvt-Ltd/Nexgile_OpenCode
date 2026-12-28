@@ -191,6 +191,8 @@ Write here what an agent has to know.
 `,
   // whoever adds a file to a skill has it already, or writes it
   skillFiles: () => '',
+  // it is made in Word, Excel or PowerPoint
+  templates: () => '',
   facts: ({ id }) => `id: ${id}
 things: {}
 facts: []

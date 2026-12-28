@@ -159,7 +159,7 @@ export async function wordsNow(tx: OrgTx): Promise<ProjectModelWords> {
   const now = Object.fromEntries(
     MODEL_KINDS.flatMap((kind) => {
       const one = standing(kind, offer, chosen)
-      return one ? [[MODEL_WORD_OF_KIND[kind], { model: one.model, connectionName: one.connectionName, insteadOf: one.insteadOf }]] : []
+      return one ? [[MODEL_WORD_OF_KIND[kind], { model: one.model, insteadOf: one.insteadOf }]] : []
     }),
   )
   return { canChoose: canChoose(offer), isSet: chosen !== null, words: Object.keys(now).length === MODEL_KINDS.length ? (now as NonNullable<ProjectModelWords['words']>) : null }

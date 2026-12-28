@@ -1,7 +1,7 @@
 /** What the pages about agents say, in the words of the reader. Names of packages stand in them as the package has them. */
+import { moneyIn } from '@nexgile/agent-spec/values'
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
-import { moneyIn } from '../inbox/money.ts'
 import { roleName } from '../inbox/words.ts'
 import type { Tone } from '../runs/sentence.ts'
 import { visible } from '../ui/outside.ts'

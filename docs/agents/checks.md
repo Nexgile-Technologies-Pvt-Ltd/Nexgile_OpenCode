@@ -1805,6 +1805,136 @@ such an agent becomes money.
 
 <!-- end -->
 
+## Files that a step writes
+
+A [step that writes a file](written-files.md) fills the places of a template, or of a text, with the data that it gets. The check opens each
+template and compares its places with the shape of the data, so a wrong name shows before anybody has seen a letter with a hole in it.
+
+<!-- codes: written -->
+
+### TEMPLATE_BROKEN
+
+A template, or a text with places in it, has a mistake. Nobody could fill it. Every run would fail at the step that uses it.
+
+`workflows/claim-delivery.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ {{#lines}}
+-- {{missing}} of {{part}}, {{name}}{{#note}}: {{note}}
++- {{missing}} of {{part}}, {{name}}{{#note}}: {{note}}{{/note}}
+ {{/lines}}
+```
+
+- **The check says:** In “- {{missing}} of {{part}}, {{name}}{{#note}}: {{note}}”: {{#note}} has to be closed before {{/lines}}.
+- **Repair:** Correct the text in line 121 of workflows/claim-delivery.yaml.
+
+### PLACE_NOT_FILLED
+
+A place has a name that the step does not give, or a value that does not fit there, such as a list. The file would not be written. A letter with "{{amount}}" in it never leaves the company.
+
+`workflows/claim-delivery.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ total: ${steps.compare.output.total}
++answer_by: ${steps.compare.output.answer_by}
+ wish: ${steps.sentence.output.value}
+```
+
+- **The check says:** In templates/claim.docx, in “…send the missing parts until {{answer_by}}, or write us a credit note of {{to…”: {{answer_by}}: the step gives no "answer_by". There are "order", "day", "delivered", "supplier", "lines", "total", "wish".
+- **Repair:** Add the value to "with" of the step "letter" in line 79 of workflows/claim-delivery.yaml, or take the place out of templates/claim.docx.
+
+### PLACE_MAY_BE_EMPTY
+
+**A warning.** The value for a place can be missing. Then the file is not written and the step fails, because a sentence with a hole in it says something else.
+
+`workflows/claim-delivery.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ {{#lines}}
+-- {{missing}} of {{part}}, {{name}}: {{note}}
++- {{missing}} of {{part}}, {{name}}{{#note}}: {{note}}{{/note}}
+ {{/lines}}
+```
+
+- **The check says:** In “- {{missing}} of {{part}}, {{name}}: {{note}}”: {{note}} can be missing. Write {{#note}} before the words that belong to it, and {{/note}} behind them. Then all of them are left out together.
+- **Repair:** Put the marks around it in the text, or let "with" of the step "note" always have a value.
+
+### VALUE_NOT_PLACED
+
+**A warning.** A step gives a value that no place of the file uses. Somebody has forgotten the place, or thinks that the file says something that it does not say.
+
+`workflows/claim-delivery.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+-{{supplier}} was asked for {{total}} euros.
++{{supplier}} was asked for {{total}} euros until {{answer_by}}.
+```
+
+- **The check says:** No place of the text uses "answer_by".
+- **Repair:** Take it out of "with" in line 132 of workflows/claim-delivery.yaml, or write a place such as {{answer_by}} into the text.
+
+### WRONG_COLUMNS
+
+A list cannot become a table: its entries have no fields, a column names a field that is not there, or a cell would hold a list. The table would lack what somebody expects in it.
+
+`workflows/claims-of-the-week.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - { field: supplier, heading: Supplier }
+-  - { field: amount, heading: Amount in euros }
++  - { field: value, heading: Amount in euros }
+ as: csv
+```
+
+- **The check says:** An entry of the list has no field "amount". It has "order", "supplier", "missing" and "value".
+- **Repair:** Write one of its fields in line 48 of workflows/claims-of-the-week.yaml.
+
+### TEMPLATE_UNUSED
+
+**A warning.** Nothing uses a template. Whoever approves the package reads every file of it, and this one for nothing.
+
+`workflows/claims-of-the-week.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ name: Claims from ${input.from}
+-as: pptx
+-content: |
+-  # Claims from {{from}} to {{until}}
+-
+-  {{count}} claims, together {{total}}
+-
+-  {{#claims}}
+-  - {{order}}: {{missing}} parts of {{supplier}}, {{value}}
+-  {{/claims}}
+-
+-  # What we do next
+-
+-  {{free plan}}
++template: week.pptx
+ language: en
+```
+
+- **The check says:** No step uses the template "week.pptx".
+- **Repair:** Take the file templates/week.pptx away, or name it in a step of the kind "write-file".
+
+### FILE_NAME_CHANGED
+
+**A warning.** A file would get another name than the step says. Whoever looks for the file does not find it under that name.
+
+`workflows/claim-delivery.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ kind: write-file
+-name: Differences ${input.order}.csv
++name: Differences ${input.order}
+ template: differences.xlsx
+```
+
+- **The check says:** The step writes a file of the kind "xlsx", and its name ends with ".csv". It would be called "Differences ${input.order}.csv.xlsx".
+- **Repair:** Take the ending out of the name in line 63 of workflows/claim-delivery.yaml, or write "as: csv" when you want such a file.
+
+<!-- end -->
+
 ## Emails, and answers from outside
 
 An email [in your own words](outside-answers.md#an-email-in-your-own-words) can hold days, whole numbers, choices and the number of a thing. An amount,

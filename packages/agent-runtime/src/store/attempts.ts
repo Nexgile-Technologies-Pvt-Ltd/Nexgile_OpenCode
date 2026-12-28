@@ -367,6 +367,15 @@ export async function contradictAttempt(tx: AreaTx, id: string, contradiction: J
   )
 }
 
+/** What a connector writes down about a call that is out. False: the attempt has its end. */
+export async function keepAttemptMemory(tx: AreaTx, id: string, memory: JsonObject): Promise<boolean> {
+  return (
+    (await sqlOf(tx)`
+      update action_attempts set note = jsonb_set(note, '{memory}', ${JSON.stringify(memory)}::text::jsonb)
+      where area_id = ${tx.area} and id = ${id} and state = 'sent' returning id`).length > 0
+  )
+}
+
 /** Somebody took note of the loud entry. False: there is none, or somebody did already. */
 export async function noteAttempt(tx: AreaTx, id: string, by: string, at: Date): Promise<boolean> {
   return (

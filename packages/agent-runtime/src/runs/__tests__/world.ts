@@ -16,6 +16,7 @@ import {
   cancelRun, CannotRun, checkedWorkflow, type Functions, type InterpreterServices, PROGRAM, registerInterpreter, type RunResult, type RunStart,
 } from '../../interpreter/index.ts'
 import { type PackageSource, StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
+import { createPrinter, type Printer } from '../../documents/index.ts'
 import { Files, USUAL_FILE_RULES, type VirusScanner } from '../../files/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles, tellsOfHarm } from '../../people/index.ts'
@@ -30,6 +31,7 @@ import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { known, MemoryGateway, ScriptedModel } from '../../testing/index.ts'
 import { LiveTalks, type LiveTalksOptions, StoredChatTurns } from '../../conversations/index.ts'
 import { Repeats, StoredRepeatSupport } from '../../repeats/index.ts'
+import { StoredWrittenFiles } from '../../written-files/index.ts'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '../index.ts'
 
 export const KEYS: RuntimeKeys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
@@ -61,6 +63,10 @@ export interface Outside {
   boxes?: Pick<MadeUpBoxes, 'run' | 'state'>
   /** What looks for viruses in files. Left out: nothing does. */
   scanner?: VirusScanner
+  /** The area does not work with files. */
+  hasNoFiles?: boolean
+  /** What makes a PDF. Left out: the LibreOffice of this machine. */
+  printer?: Printer
   content: ContentChecks['check']
   reveal: ContentChecks['reveal']
   settledTo: NonNullable<ContentChecks['settledTo']>
@@ -91,6 +97,7 @@ export class RunsWorld {
   waits!: StoredEventWaits
   live!: LiveTalks
   files!: Files
+  private readonly printer = createPrinter(null)
   inner!: StoredInnerRuns
   /** Of the runs that began with `isStart`. */
   repeats!: Repeats
@@ -161,7 +168,7 @@ export class RunsWorld {
     const code = new CodeDesk({ store, clock, record, content, stops: this.stops, isHere: () => true, boxes: { state: nobody.state, run: call => (this.outside.boxes ?? nobody).run(call) } })
     const files = (this.files = new Files({ store, keys: KEYS, clock, rulesOf: () => ({ ...USUAL_FILE_RULES, scanner: this.outside.scanner ?? null }), onError: (error) => void this.warnings.push(String(error)) }))
     this.services = {
-      code, calculations: new StoredCalculations({ desk: code, store, keys: KEYS, clock, files, observations: new StoredObservations({ store, keys: KEYS }) }),
+      code, writtenFiles: new StoredWrittenFiles({ store, keys: KEYS, clock, files, isOn: () => this.outside.hasNoFiles !== true, office: null, printer: { print: (...args) => (this.outside.printer ?? this.printer).print(...args) } }), calculations: new StoredCalculations({ desk: code, store, keys: KEYS, clock, files, observations: new StoredObservations({ store, keys: KEYS }) }),
       releases, record, journal, repeats: new StoredRepeatSupport({ store, record, releases: { load } }), engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, events: this.waits, agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
       rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },

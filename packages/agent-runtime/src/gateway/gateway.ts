@@ -1281,7 +1281,10 @@ export class Gateway implements ActionGateway {
     const known = new Map(connectionsOf(tool).map((name) => [name, accounts[name] ?? name]))
     const asking = (signal: AbortSignal): Asking => ({ scope, requestKey, accounts: known, onlyForTests: run.isTry, passOn: run.passOn, about: { run: scope.runId, workflow: run.workflowId }, ...(retries > 0 && { retries }), signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer), noteTold: (answer) => this.writeContent(scope, requestKey, 'to_system', answer), sends: (connection, attemptId, files) => this.writeFiles(scope, requestKey, connection, attemptId, files), exchanged: (connection, one) => this.writeExchange(scope, requestKey, connection, one) })
     const timeZone = release.workflow(run.workflowId)?.timeZone ?? run.timeZone
-    const callOf = (a: LedgerAttempt) => ({ input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.takesKey ? a.sentKey : null, expectVersion: version })
+    const callOf = (a: LedgerAttempt) => ({
+      input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.takesKey ? a.sentKey : null, expectVersion: version,
+      memory: { known: noteOf(a).memory ?? null, write: (value: JsonObject) => this.parts.ledger.writeDown(scope.areaId, a.attemptId, value) },
+    })
     const backFor = async (signal: AbortSignal): Promise<Back> => {
       // nobody would know that nothing has left when this went wrong for good
       const back = asksBack ? await untilItAnswers({ clock: this.parts.clock, signal }, async () => this.backWith(work, (await asksBack.answers(work)).answers)) : { answers: [], keep: async () => NOT_FOR_UNDO }

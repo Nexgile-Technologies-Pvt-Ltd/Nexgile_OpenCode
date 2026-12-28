@@ -17,6 +17,9 @@ const xml = (text: string) => text.toWellFormed().replace(/[\u0000-\u0008\u000b\
 /** A text string of PDF: UTF-16 with its mark, in hexadecimal digits. */
 const pdfText = (text: string) => `<feff${Buffer.from(text.toWellFormed(), 'utf16le').swap16().toString('hex')}>`
 
+/** How many pages a file of this build of Typst has: it writes what a page is in plain words. */
+export const pagesOf = (pdf: Uint8Array): number => latin1(pdf).match(/\/Type \/Page\b/g)?.length ?? 0
+
 export class UnknownPdf extends Error {
   constructor(what: string) {
     super(`the PDF is not as this build of Typst writes it: ${what}`)

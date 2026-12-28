@@ -33,6 +33,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'area.recovering': 'studio.runtimes.trouble.area.recovering',
   'budget.near': 'studio.runtimes.trouble.budget.near',
   'budget.used_up': 'studio.runtimes.trouble.budget.used_up',
+  'channel.button_changed': 'studio.runtimes.trouble.channel.button_changed',
   'channel.file_not_read': 'studio.runtimes.trouble.channel.file_not_read',
   'channel.login': 'studio.runtimes.trouble.channel.login',
   'channel.not_answered': 'studio.runtimes.trouble.channel.not_answered',

@@ -128,6 +128,23 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       replaces: name.nullable(),
     }),
   },
+  'file.written': {
+    1: z.strictObject({
+      type: z.literal('file.written'),
+      v: v1,
+      step: name,
+      file: name,
+      name: personal(words),
+      mediaType: name,
+      size: count,
+      digest: personal(name),
+      lookedBy: name.nullable(),
+      version: count,
+      isNew: z.boolean(),
+      template: name.nullable(),
+      madeFrom: name.nullable(),
+    }),
+  },
   'file.read': {
     1: z.strictObject({ type: z.literal('file.read'), v: v1, file: name, pages: count, words: count, unsure: count, unread: count }),
     2: z.strictObject({
@@ -422,6 +439,19 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       reason: personal(words.nullable()),
       saw: personal(z.string()),
     }),
+    2: z.strictObject({
+      type: z.literal('approval.said'),
+      v: v2,
+      approvalId: name,
+      requestKey: name,
+      person: name,
+      answer: z.enum(['yes', 'no']),
+      role: name,
+      moreNeeded: count,
+      reason: personal(words.nullable()),
+      saw: personal(z.string()),
+      channel: name.nullable(),
+    }),
   },
   'approval.decided': {
     1: z.strictObject({
@@ -468,6 +498,15 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       result: z.enum(['answered', 'over', 'withdrawn']),
       answer: personal(json),
       person: name.nullable(),
+    }),
+    2: z.strictObject({
+      type: z.literal('question.answered'),
+      v: v2,
+      questionId: name,
+      result: z.enum(['answered', 'over', 'withdrawn']),
+      answer: personal(json),
+      person: name.nullable(),
+      channel: name.nullable(),
     }),
   },
   'outside.asked': {
