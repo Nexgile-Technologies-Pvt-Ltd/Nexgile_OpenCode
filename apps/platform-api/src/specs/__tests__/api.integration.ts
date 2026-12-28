@@ -83,7 +83,7 @@ beforeAll(async () => {
   // ACC-2: agent jobs and Ask the agent work on the organisation's default shared AI connection
   await shareAiConnection(w, c.members.A.owner, A)
   // CWK-2: a route behind a switch that is off by default
-  await changeFlag(w.t.db, 'specs.run_steps', () => ({ enabled: true }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'SPC-01 test: Ask for a change on' })
+  await changeFlag(w.t.db, 'specs.run_steps', () => ({ enabled: true, allowOrgs: [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'SPC-01 test: Ask for a change on' })
   expect(await w.deps.flags.refresh()).toBe(true)
 }, 120_000)
 afterAll(async () => {
@@ -1073,9 +1073,6 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.comments.setAudience': { action: 'document.comment', ok: 200, fresh: { thread: 'open' }, call: (s, who) => api(who, 'PUT', `${org()}/comment-threads/${s.threadId}/audience`, { membersOnly: true }) },
   'specs.comments.setKind': { action: 'document.comment', ok: 200, fresh: { thread: 'open' }, call: (s, who) => api(who, 'PATCH', `${org()}/comment-threads/${s.threadId}`, { kind: 'missing' }) },
   'specs.comments.counts': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/comment-counts`) },
-  // the scene's comment offers no change, which is what who may suggest hears (finding-offers.integration.ts takes them)
-  'specs.offers.take': { action: 'document.suggest', ok: 200, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/comment-threads/take-offers`, { threadIds: [s.threadId] }) },
-  'specs.offers.takeBack': { action: 'document.suggest', ok: 200, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/comment-threads/take-back`, { suggestionIds: [crypto.randomUUID()] }) },
   'specs.comments.markRead': { action: 'document.read', ok: 204, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/read`) },
   // SPC-07: approve, withdraw and Finish follow the default approval policy (owners and admins), reopen too
   'specs.approvals.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/approvals`) },
