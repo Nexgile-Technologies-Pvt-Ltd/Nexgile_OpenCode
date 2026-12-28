@@ -1,0 +1,145 @@
+/**
+ * OLD-1: how far an old system is, asked of the services that its steps are of: every number is the one that the page of its
+ * step shows, and nothing is counted in another way. A step whose numbers cannot be read is `unavailable`, and the others
+ * stand all the same (a savepoint for each).
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { FlagKey, OldSystemStep, OldSystemStepName, OldSystemStepOf } from '@nexgile/platform-client'
+import type { Logger } from '../../observability/logger.ts'
+import { CODE_SORTS_FLAG } from '../code-sorts/events.ts'
+import { numbersOf } from '../code-sorts/service.ts'
+import { countPieces, readSort, repositoriesOf as sortedRepositories, type SortRow } from '../code-sorts/store.ts'
+import { syncProjectRules } from '../feature-rules.ts'
+import { OLD_SPECS_FLAG } from '../old-specs/events.ts'
+import { readPlan, type PlanRow } from '../old-specs/store.ts'
+import { RECOVERY_FLAG, runList } from '../recovery/service.ts'
+import { readRepositories, readRun, type RunRow } from '../recovery/store.ts'
+import { sumDocuments } from '../recovery/work-store.ts'
+import { askedAbout } from '../rule-checks/read.ts'
+import { RULE_CHECKS_FLAG } from '../rule-checks/service.ts'
+import { SECOND_LOOK_FLAG } from '../second-look/store.ts'
+import { checkStep, compareStep, expertsStep, nextOf, publishStep, readStep, sortStep, unavailable, writeStep, type Next, type Steps } from './steps.ts'
+import { comparedWith, countRulesOf, featuresOf, filesByLanguage, freeRepositories, listSystems, newestRunId, repositoriesOf, secondLooks, sortsWith, spentOn, type SystemRepository, type SystemRow } from './store.ts'
+
+export interface FactsEnv {
+  now: () => number
+  logger: Pick<Logger, 'warn'>
+  /** A switch for the person who looks, or who allowed the steps to go on by themselves. */
+  flagEnabled: (key: FlagKey) => boolean
+  /** Tests only: throws for the step that should not answer. */
+  beforeStep?: (step: OldSystemStepName) => void
+}
+
+export interface SystemFacts {
+  repositories: SystemRepository[]
+  steps: Steps
+  next: Next | null
+  /** What there is to go on with. */
+  sorts: SortRow[]
+  run: RunRow | null
+  plan: PlanRow | null
+  /** What the steps that cost money by themselves cost until now, and the second looks. */
+  paidUsd: number
+  looksUsd: number
+}
+
+export const stepsOf = (s: Steps): OldSystemStep[] => [s.read, s.sort, s.write, s.check, s.compare, s.experts, s.publish]
+
+export async function factsOf(env: FactsEnv, tx: OrgTx, system: SystemRow): Promise<SystemFacts> {
+  const { projectId } = system
+  const repositories = await repositoriesOf(tx, system.id)
+  const ids = repositories.map((r) => r.id)
+  const isOn = env.flagEnabled
+  const one = async <N extends OldSystemStepName>(step: N, read: () => Promise<OldSystemStepOf<N>>): Promise<OldSystemStepOf<N>> => {
+    await tx.named('specs.old_system.step_begin')`savepoint old_system_step`
+    try {
+      env.beforeStep?.(step)
+      const value = await read()
+      await tx.named('specs.old_system.step_end')`release savepoint old_system_step`
+      return value
+    } catch (err) {
+      await tx.named('specs.old_system.step_undo')`rollback to savepoint old_system_step`
+      env.logger.warn('A step of an old system could not be read', { event: 'specs.old_system.step_failed', step, system_id: system.id, err })
+      return unavailable(step)
+    }
+  }
+
+  const sorts: SortRow[] = []
+  for (const id of await sortsWith(tx, ids)) sorts.push((await readSort(tx, id))!)
+  const runId = await newestRunId(tx, projectId, ids)
+  const run = runId === null ? null : await readRun(tx, runId)
+  const plan = system.handbookId === null ? null : await readPlan(tx, system.handbookId, { projectId })
+
+  const read = await one('read', async () => {
+    const mine = new Set(ids)
+    const sorted = (await sortedRepositories(tx, sorts.map((s) => s.id))).filter((r) => mine.has(r.repositoryId))
+    const others = new Set(ids.filter((id) => !sorted.some((r) => r.repositoryId === id)))
+    const planned = run && others.size > 0 ? (await readRepositories(tx, run.id)).filter((r) => others.has(r.id) && r.error === null) : []
+    return readStep({
+      isOn: isOn(CODE_SORTS_FLAG),
+      repositories: ids.length,
+      sorted,
+      languages: await filesByLanguage(tx, ids),
+      planned: planned.length === 0 ? null : { files: planned.reduce((n, r) => n + (r.files ?? 0), 0), repositories: planned.length, truncated: planned.some((r) => r.truncated) },
+    })
+  })
+  const sort = await one('sort', async () => {
+    const counted = Map.groupBy(await countPieces(tx, sorts.map((s) => s.id), ids), (c) => c.sortId)
+    return sortStep({
+      isOn: isOn(CODE_SORTS_FLAG),
+      sorts: sorts.map(({ id, state, pause }) => {
+        const n = numbersOf(counted.get(id) ?? [])
+        const { business, technical, mixed } = n.kinds
+        return {
+          id,
+          state,
+          pause,
+          pieces: n.all.pieces,
+          waiting: n.waiting.pieces,
+          person: n.person.pieces,
+          sorted: business.pieces + technical.pieces + mixed.pieces,
+          lines: { sorted: business.lines + technical.lines + mixed.lines, business: business.lines + mixed.lines },
+        }
+      }),
+    })
+  })
+
+  // its features and their rules: three steps count them
+  const features = async () => featuresOf(tx, projectId, ids, (await listSystems(tx, projectId)).length === 1 && (await freeRepositories(tx, projectId)).length === 0)
+  const rulesOfNow = async () => {
+    await syncProjectRules(tx, projectId, new Date(env.now()))
+    return countRulesOf(tx, await features())
+  }
+  const write = await one('write', async () => {
+    const { rules, withRules } = await rulesOfNow()
+    const isOver = run !== null && (run.state === 'done' || run.state === 'stopped' || run.state === 'failed')
+    const areas = run && (await runList(tx, [run]))[0]!.areas
+    return writeStep({
+      isOn: isOn(RECOVERY_FLAG),
+      rules,
+      features: withRules.length,
+      run: run && { id: run.id, state: run.state, pause: run.pause, areas: { all: areas!.waiting + areas!.running + areas!.done + areas!.failed, done: areas!.done, failed: areas!.failed }, toReview: (await sumDocuments(tx, run.id, isOver)).toReview.documents },
+    })
+  })
+  let looksUsd = 0
+  const check = await one('check', async () => {
+    const { withRules } = await rulesOfNow()
+    const { costUsd, ...looks } = await secondLooks(tx, withRules)
+    looksUsd = costUsd
+    return checkStep({ isOn: isOn(SECOND_LOOK_FLAG), features: withRules.length, looks })
+  })
+  const compare = await one('compare', async () => compareStep({ isOn: isOn(OLD_SPECS_FLAG), plan: plan && { id: plan.id, name: plan.name, state: plan.state, pause: plan.pause, ...(await comparedWith(tx, plan.id)) } }))
+  const experts = await one('experts', async () => expertsStep({ isOn: isOn(RULE_CHECKS_FLAG), ...(await askedAbout(tx, projectId, new Set(await features()))) }))
+  const steps: Steps = { read, sort, write, check, compare, experts, publish: publishStep() }
+
+  return {
+    repositories,
+    steps,
+    next: ids.length === 0 ? null : nextOf(steps, { sort: isOn(CODE_SORTS_FLAG), write: isOn(RECOVERY_FLAG), compare: isOn(OLD_SPECS_FLAG) }),
+    sorts,
+    run,
+    plan,
+    paidUsd: await spentOn(tx, projectId, ids, system.handbookId),
+    looksUsd,
+  }
+}

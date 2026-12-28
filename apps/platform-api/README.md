@@ -1210,6 +1210,23 @@ What people read about it: [docs/specs/business-or-technical.md](../../docs/spec
   `packages/spec-model/src/__tests__/code-kinds.test.ts`, `packages/shared/src/codebase-index/__tests__/code-pieces.test.ts`; how well
   real models do it: `bench/old-systems/`.
 
+**An old system on one page, with its seven steps (OLD-1, `src/specs/old-system/`, migration `0435_old_systems.sql`).** What people
+read about it: [docs/specs/old-systems.md](../../docs/specs/old-systems.md). All paths are under `/spec-projects/:projectId/old-system`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …?system=` | `specs.oldSystem.get` | `specs.document.read`; what the steps cost only for who may edit the documents |
+| `POST …` | `specs.oldSystem.create` | `specs.document.edit` |
+| `PATCH …/:systemId` | `specs.oldSystem.update` | `specs.document.edit`; `auto` only for who manages the project (`project.manage`) |
+| `DELETE …/:systemId` | `specs.oldSystem.delete` | `specs.document.edit` |
+
+- **The numbers** (`facts.ts`): asked of the services of the steps, each behind a savepoint, so that one that fails is `unavailable` and the
+  others stand. What each number means for the state of its step is in `steps.ts` (pure), as is which step is next (`nextOf`).
+- **Steps that go on by themselves** (`go-on.ts`): a worker looks at a system when a sorting, a recovery run or a comparison of its project
+  changed (`onSpecsActivity`), a minute after the last proposed document was created, and when somebody allowed it (job `specs.old_system.go_on`).
+  It holds the system's row, starts one step with what is left of the amount, as the person who allowed it, and writes why it does not.
+- **Events** `specs.old_system.changed`: ids, counts and codes. No kill switch of its own: each step has one. Tests: `old-system/__tests__/`.
+
 **Tests of the system that runs today (RUL-8, `src/testing/`, migration `0326_rule_tests.sql`).** What people read about it:
 [docs/specs/tests.md](../../docs/specs/tests.md#test-the-system-that-runs-today).
 

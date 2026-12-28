@@ -83,6 +83,7 @@ import {
   CODE_SORT_CHANGES,
   CODE_SORT_KINDS,
   CODE_SORT_PAUSES,
+  OLD_SYSTEM_CHANGES,
   OLD_SPEC_PAUSES,
   RECHECK_CHANGES,
   FORK_CHANGES,
@@ -1847,6 +1848,13 @@ export const AUDIT_ACTIONS = {
     description:
       'The code of a project is sorted into business and technical: somebody had repositories cut into pieces (`created`), started or stopped the agents, went on with them, said what some pieces are (`decided`) or deleted the sorting, by the person of the entry; or a repository was read for the first time, or the sorting paused, went on for new code or was done, by the service. `pieces`: those that wait, those that a person decided, or all when it is done; `kind`: what the person said; `reason`: why it paused. The entry holds no path, no name and nothing of the code.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'decided', pieces: 12, kind: 'technical' },
+  },
+  'specs.old_system.changed': {
+    targetType: 'old_system',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(OLD_SYSTEM_CHANGES), repositories: Count.optional(), budget_usd: z.number().min(0).optional(), step: z.enum(['sort', 'write', 'compare']).optional() }),
+    description:
+      'An old system of a project, a group of its repositories (OLD-1): somebody named it (`created`), changed its name, its repositories or what it is compared with (`changed`), or took the group away; let its paid steps go on by themselves for at most `budget_usd` from then on (`auto_on`), or no more (`auto_off`); or one of them did, as the person who allowed it (`auto_started`, with what the `step` may cost). The entry holds no name.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'auto_on', budget_usd: 200 },
   },
   'specs.product_fork.changed': {
     targetType: 'product_fork',

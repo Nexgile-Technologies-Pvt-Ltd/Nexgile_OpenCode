@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { CODE_PIECE_LIMITS, codePieces, isCodeToSort, likeName, pieceText, type CodePiece } from '../code-pieces.ts'
+import { CODE_PIECE_LIMITS, codeFileOf, codePieces, isCodeToSort, likeName, pieceText, type CodePiece } from '../code-pieces.ts'
 
 const FIXTURES = join(import.meta.dir, '../../../../../infra/dev/fixtures')
 const text = (s: string): string => s.replace(/^\n/, '')
@@ -269,6 +269,61 @@ describe('what is code to sort', () => {
     expect(isCodeToSort('LIFE.SRC/PAYPREM')).toBe(true)
     expect(isCodeToSort('LIFE.SRC/PAYPREM', text(COBOL).split('\n'))).toBe(true)
     expect(isCodeToSort('LIFE.SRC/NOTES', ['Dear colleague,', 'the run is late.'])).toBe(false)
+  })
+})
+
+describe('what a file of an old system is', () => {
+  const unitOf = (path: string, code: string) => {
+    const { language, unit } = codeFileOf(path, text(code))
+    return `${language}: ${unit}`
+  }
+
+  test('a COBOL program is one, and a copybook is none', () => {
+    expect(unitOf('PAYPREM.cbl', COBOL)).toBe('COBOL: program')
+    expect(unitOf('LIFE.SRC/PAYPREM', COBOL)).toBe('COBOL: program')
+    expect(unitOf('POLREC.cpy', '\n       01  POLICY-RECORD.\n           05  POL-NO  PIC X(10).\n')).toBe('COBOL: null')
+  })
+
+  test('two programs in one file count once', () => {
+    expect(unitOf('TWO.cbl', `${COBOL}       END PROGRAM PAYPREM.\n${text(COBOL).replace('PAYPREM', 'PAYDUE')}`)).toBe('COBOL: program')
+  })
+
+  test('a job is one, and a procedure that jobs run is none', () => {
+    expect(unitOf('NIGHT.jcl', "\n//NIGHT    JOB (ACCT),'NIGHT RUN'\n//STEP010  EXEC PGM=PAYPREM\n")).toBe('JCL: job')
+    expect(unitOf('SORTPROC.jcl', '\n//SORTPROC PROC\n//SORT01   EXEC PGM=SORT\n//         PEND\n')).toBe('JCL: null')
+  })
+
+  test('assembler: a control section is a program, a macro is none', () => {
+    expect(unitOf('CHK.asm', '\nCHK      CSECT\n         STM   14,12,12(13)\n         BR    14\n         END\n')).toBe('Assembler: program')
+    expect(unitOf('SAVE.asm', '\n         MACRO\n&LABEL   SAVEALL\n&LABEL   STM   14,12,12(13)\n         MEND\n')).toBe('Assembler: null')
+  })
+
+  test('PL/I, RPG, CL and REXX: every file that is called by its name, and nothing that others include', () => {
+    expect(unitOf('RATE.pli', '\n RATE: PROCEDURE OPTIONS(MAIN);\n   PUT LIST (1);\n END RATE;\n')).toBe('PL/I: program')
+    expect(unitOf('SUB.pli', '\n SUB: PROCEDURE(A);\n   A = 1;\n END SUB;\n')).toBe('PL/I: program')
+    expect(unitOf('REC.pli', '\n DECLARE 1 POLICY, 2 NO CHAR(10);\n')).toBe('PL/I: null')
+    expect(unitOf('ORDERS.rpgle', '**free\ndcl-s total packed(9:2);\ntotal = 1;\n')).toBe('RPG: program')
+    expect(unitOf('ORDERS_H.rpgleinc', '**free\ndcl-pr total packed(9:2);\nend-pr;\n')).toBe('RPG: null')
+    expect(unitOf('ORDERS.rpgle', ' \n')).toBe('RPG: null')
+    expect(unitOf('START.clle', 'PGM\nCALL PGM(ORDERS)\nENDPGM\n')).toBe('IBM i CL: program')
+    expect(unitOf('CLEAN.rexx', '/* REXX */\nsay 1\n')).toBe('REXX: program')
+  })
+
+  test('code of other systems is no program of a mainframe, and what nothing says is without a language', () => {
+    expect(unitOf('Claim.java', 'class Claim { void pay() {} }')).toBe('Java: null')
+    expect(unitOf('run.sh', 'echo 1')).toBe('Shell: null')
+    expect(unitOf('LIFE.SRC/NOTES', 'Dear colleague,\nthe run is late.')).toBe(': null')
+    expect(unitOf('empty.cbl', '')).toBe('COBOL: null')
+  })
+
+  test('the made-up policy system: ten programs and two of assembler, and two jobs', () => {
+    const root = join(FIXTURES, 'policy-demo')
+    const units = (readdirSync(root, { recursive: true }) as string[])
+      .map((p) => p.replaceAll('\\', '/'))
+      .filter((p) => statSync(join(root, p)).isFile() && isCodeToSort(p))
+      .map((p) => unitOf(p, readFileSync(join(root, p), 'latin1')))
+    const count = (which: string) => units.filter((u) => u === which).length
+    expect({ cobol: count('COBOL: program'), copybooks: count('COBOL: null'), assembler: count('Assembler: program'), jobs: count('JCL: job') }).toEqual({ cobol: 10, copybooks: 3, assembler: 2, jobs: 2 })
   })
 })
 

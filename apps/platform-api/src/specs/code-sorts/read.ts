@@ -17,7 +17,7 @@
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { CODE_SORT_LIMITS, PROJECT_REPOSITORIES_MAX } from '@nexgile/platform-client'
-import { isCodeToSort } from '@nexgile/shared/codebase-index/code-pieces'
+import { codeFileOf, isCodeToSort } from '@nexgile/shared/codebase-index/code-pieces'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
 import { exclusionsOf, headCode, isFile, leftOutOf, readProject, unreadable } from '../design-docs/coverage.ts'
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
@@ -125,7 +125,8 @@ async function begin(env: CodeSortsEnv, tx: OrgTx, id: string, now: CodeNow): Pr
   const gone = before.filter((f) => !now.files.has(f.path))
   const pending = [...now.files].flatMap(([path, f]) => {
     const was = known.get(path)
-    return was?.blobSha === f.sha && (was.reason === 'hidden') === f.hidden ? [] : [path]
+    // one that was read before its language was written down is read once more
+    return was?.blobSha === f.sha && (was.reason === 'hidden') === f.hidden && (was.reason !== null || was.language !== null) ? [] : [path]
   })
   if (row.state === 'read' && pending.length === 0 && gone.length === 0) {
     if (row.commitSha !== now.commitSha) await writeRepository(tx, { ...row, commitSha: now.commitSha, truncated: now.truncated, readAt: new Date(env.now()) })
@@ -150,12 +151,21 @@ async function keep(tx: OrgTx, id: string, now: CodeNow, read: readonly ReadFile
   if (!isMine(row, now)) return false
   const known = new Map((await filesOf(tx, id)).map((f) => [f.path, f]))
   // two readings of one commit: the first one wrote it
-  const news = read.filter((f) => known.get(f.path)?.blobSha !== f.blobSha || (known.get(f.path)!.reason === 'hidden') !== (f.reason === 'hidden'))
-  const files = news.map((f): FileRow => ({ id: known.get(f.path)?.id ?? Bun.randomUUIDv7(), path: f.path, blobSha: f.blobSha, commitSha: now.commitSha, reason: f.reason }))
+  const news = read.filter((f) => {
+    const was = known.get(f.path)
+    return was?.blobSha !== f.blobSha || (was.reason === 'hidden') !== (f.reason === 'hidden') || (was.reason === null && was.language === null)
+  })
+  const cut = news.map((f) => {
+    const file = { id: known.get(f.path)?.id ?? Bun.randomUUIDv7(), path: f.path, blobSha: f.blobSha, commitSha: now.commitSha, reason: f.reason }
+    if (f.reason !== null) return { file: { ...file, language: null, unit: null, codeLines: null }, pieces: [] }
+    const found = newPieces(file, id, f.text)
+    return { file: { ...file, ...codeFileOf(f.path, f.text), codeLines: found.reduce((n, p) => n + p.codeLines, 0) }, pieces: found }
+  })
+  const files = cut.map((c): FileRow => c.file)
   const before = Map.groupBy(await piecesOfFiles(tx, files.map((f) => f.id)), (p) => p.fileId!)
   await writeFiles(tx, row, files, at)
-  const pieces: PieceRow[] = files.flatMap((file, i) => {
-    const after = readAgain(before.get(file.id) ?? [], file.reason === null ? newPieces(file, id, news[i]!.text) : [])
+  const pieces: PieceRow[] = cut.flatMap(({ file, pieces: found }) => {
+    const after = readAgain(before.get(file.id) ?? [], found)
     return [...after.loose, ...after.pieces]
   })
   await writePieces(tx, row, pieces, at)

@@ -863,6 +863,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.oldSpecs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
 | `specs.oldSpecs.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId/start) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
 | `specs.oldSpecs.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSystem.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-system) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-1 |
+| `specs.oldSystem.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/old-system/:systemId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-1 |
+| `specs.oldSystem.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-system) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-1 |
+| `specs.oldSystem.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/old-system/:systemId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-1 |
 | `specs.openPoints.changes` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/changes) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.comment` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
@@ -2083,6 +2087,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Pairs of features that could be the same, the most alike first | look | 200 | — | the others are left out | RPO-16 |
 | Rules that one comparison of systems takes | comparison | 300, 120,000 characters | — | 422 `limit_reached` (`details.limit`: `rules_per_feature_comparison`) | RPO-16 |
 | Comparisons of systems | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `feature_comparisons_per_org`) | RPO-16 |
+| Old systems | project | 20 | — | 409 `conflict` (`details.reason`: `too_many_systems`) | OLD-1 |
+| Repositories of an old system | old system | 200 | — | 400 `validation_failed`; without a choice the first ones by name are taken | OLD-1 |
+| What the steps of an old system may cost that start by themselves | old system | the amount who allows it says, 1 to 10,000 US dollars | since somebody allowed it | no step starts by itself any more | OLD-1 |
 | Sortings of code into business and technical | project | 20 | — | 409 `conflict` (`details.reason`: `too_many_sorts`) | OLD-2 |
 | Repositories whose code is sorted together | sorting | 200 | — | 400 `validation_failed`; without a choice the first ones by name are taken | OLD-2 |
 | Files with code that are cut into pieces | repository | 50,000 | — | the ones after that, by path, are not read, and the answer says so (`truncated`) | OLD-2 |

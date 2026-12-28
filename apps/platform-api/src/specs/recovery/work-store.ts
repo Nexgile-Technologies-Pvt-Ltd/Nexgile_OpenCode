@@ -8,6 +8,7 @@ import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { RecoveryMerge, RecoveryPath, RecoveryRunState } from '@nexgile/platform-client'
 import type { TimedArea } from './estimate.ts'
 import { utcDay } from '../agent-jobs/limits.ts'
+import { AFTER_DOCUMENT_MS, queueGoOn } from '../old-system/queue.ts'
 import { titleKey } from '../work-items/extract.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
@@ -232,6 +233,14 @@ export async function sumDocuments(tx: OrgTx, runId: string, ended: boolean): Pr
   return { documents, created, toReview: { areas, documents: waiting } }
 }
 
+/** OLD-1: with its last document created, an old system may go on by itself. */
+async function whenAllCreated(tx: OrgTx, runId: string): Promise<void> {
+  const [run] = await tx.named('specs.recovery.all_created')<{ projectId: string }>`
+    select project_id as "projectId" from recovery_runs r where org_id = ${tx.orgId} and id = ${runId} and ended_at is not null
+      and not exists (select 1 from recovery_documents d where d.org_id = r.org_id and d.run_id = r.id and d.document_id is null)`
+  if (run) await queueGoOn(tx, run.projectId, new Date(Date.now() + AFTER_DOCUMENT_MS))
+}
+
 /** How many documents of each area a person created. */
 export async function countCreated(tx: OrgTx, runId: string): Promise<Map<string, number>> {
   const rows = await tx.named('specs.recovery.documents_created')<{ areaId: string; created: number }>`
@@ -255,6 +264,7 @@ export async function readAnswerChats(tx: OrgTx, messageIds: readonly string[]):
 export async function recoveryDocumentCreated(tx: OrgTx, made: { messageId: string; proposalId: string; documentId: string }): Promise<{ children: string[] }> {
   const [doc] = await tx.named('specs.recovery.document_created')<{ runId: string; kind: RecoveryDocumentKind; name: string }>`
     update recovery_documents set document_id = ${made.documentId} where org_id = ${tx.orgId} and message_id = ${made.messageId} and proposal_id = ${made.proposalId} returning run_id as "runId", kind, name`
+  if (doc) await whenAllCreated(tx, doc.runId)
   if (doc?.kind !== 'feature') return { children: [] }
   const rows = await tx.named('specs.recovery.documents_under')<{ id: string }>`
     select document_id as id from recovery_documents

@@ -51,6 +51,10 @@ export interface FileRow {
   blobSha: string
   commitSha: string
   reason: FileReason | null
+  /** What a file that was read is (OLD-1): its language, empty when nothing says it; whether it is a program or a job; and its lines of code. */
+  language: string | null
+  unit: 'program' | 'job' | null
+  codeLines: number | null
 }
 
 export interface Look {
@@ -205,7 +209,7 @@ export async function addressesOf(tx: OrgTx, repositoryIds: readonly string[]): 
 
 export async function filesOf(tx: OrgTx, sortRepositoryId: string): Promise<FileRow[]> {
   return tx.named('specs.code_sorts.files')<FileRow>`
-    select id, path, blob_sha as "blobSha", commit_sha as "commitSha", reason from code_sort_files where org_id = ${tx.orgId} and sort_repository_id = ${sortRepositoryId}`
+    select id, path, blob_sha as "blobSha", commit_sha as "commitSha", reason, language, unit, code_lines as "codeLines" from code_sort_files where org_id = ${tx.orgId} and sort_repository_id = ${sortRepositoryId}`
 }
 
 /** Files that the commit has no more. Their pieces stay without a file until the reading ends. */
@@ -216,10 +220,10 @@ export async function deleteFiles(tx: OrgTx, ids: readonly string[]): Promise<vo
 export async function writeFiles(tx: OrgTx, repository: Pick<RepositoryRow, 'id' | 'projectId'>, files: readonly FileRow[], at: Date): Promise<void> {
   if (files.length === 0) return
   await tx.named('specs.code_sorts.files_write')`
-    insert into code_sort_files (id, org_id, project_id, sort_repository_id, path, blob_sha, commit_sha, reason, read_at)
-    select w.id, ${tx.orgId}, ${repository.projectId}, ${repository.id}, w.path, w."blobSha", w."commitSha", w.reason, ${at}
-    from jsonb_to_recordset((${{ v: files }}::jsonb) -> 'v') as w(id uuid, path text, "blobSha" text, "commitSha" text, reason text)
-    on conflict (org_id, id) do update set blob_sha = excluded.blob_sha, commit_sha = excluded.commit_sha, reason = excluded.reason, read_at = excluded.read_at`
+    insert into code_sort_files (id, org_id, project_id, sort_repository_id, path, blob_sha, commit_sha, reason, language, unit, code_lines, read_at)
+    select w.id, ${tx.orgId}, ${repository.projectId}, ${repository.id}, w.path, w."blobSha", w."commitSha", w.reason, w.language, w.unit, w."codeLines", ${at}
+    from jsonb_to_recordset((${{ v: files }}::jsonb) -> 'v') as w(id uuid, path text, "blobSha" text, "commitSha" text, reason text, language text, unit text, "codeLines" int)
+    on conflict (org_id, id) do update set blob_sha = excluded.blob_sha, commit_sha = excluded.commit_sha, reason = excluded.reason, language = excluded.language, unit = excluded.unit, code_lines = excluded.code_lines, read_at = excluded.read_at`
 }
 
 export async function countFiles(tx: OrgTx, sortRepositoryId: string): Promise<Pick<RepositoryRow, 'files' | 'unreadable'>> {
@@ -370,13 +374,15 @@ export interface Counted {
   unanswered: number
 }
 
-/** The pieces of these sortings and their lines of code, by what became of them. */
-export async function countPieces(tx: OrgTx, sortIds: readonly string[]): Promise<Counted[]> {
+/** The pieces of these sortings and their lines of code, by what became of them; `connections`: only of the code of these repositories. */
+export async function countPieces(tx: OrgTx, sortIds: readonly string[], connections: readonly string[] | null = null): Promise<Counted[]> {
   if (sortIds.length === 0) return []
   return tx.named('specs.code_sorts.numbers')<Counted>`
     select sort_id as "sortId", state, kind, settled_by as "settledBy", count(*)::int as pieces, coalesce(sum(code_lines), 0)::int as lines,
       count(*) filter (where state = 'person' and third_kind is null)::int as unanswered from code_sort_pieces
-    where org_id = ${tx.orgId} and sort_id = any(${uuidArray(sortIds)}::uuid[]) and file_id is not null group by sort_id, state, kind, settled_by`
+    where org_id = ${tx.orgId} and sort_id = any(${uuidArray(sortIds)}::uuid[]) and file_id is not null
+      and (${connections === null} or sort_repository_id in (select x.id from code_sort_repositories x where x.org_id = ${tx.orgId} and x.repository_id = any(${uuidArray(connections ?? [])}::uuid[])))
+    group by sort_id, state, kind, settled_by`
 }
 
 /** Lets the agents try again what they gave no usable answer for. What a person decided, and what all three looked at, stays. */

@@ -77,6 +77,7 @@ import { SPECS_CUTOVER_ROUTES } from './schemas/specs-cutover.ts'
 import { SPECS_RECHECK_ROUTES } from './schemas/specs-rechecks.ts'
 import { SPECS_OLD_SPECS_ROUTES } from './schemas/specs-old-specs.ts'
 import { SPECS_CODE_SORTS_ROUTES } from './schemas/specs-code-sorts.ts'
+import { SPECS_OLD_SYSTEM_ROUTES } from './schemas/specs-old-system.ts'
 import { SPECS_FORK_ROUTES } from './schemas/specs-forks.ts'
 import { SPECS_COMPARISON_ROUTES } from './schemas/specs-comparisons.ts'
 import { SPECS_RECOVERY_ROUTES } from './schemas/specs-recovery.ts'
@@ -240,6 +241,7 @@ export const ROUTES = {
   ...SPECS_RECHECK_ROUTES,
   ...SPECS_OLD_SPECS_ROUTES,
   ...SPECS_CODE_SORTS_ROUTES,
+  ...SPECS_OLD_SYSTEM_ROUTES,
   ...SPECS_FORK_ROUTES,
   ...SPECS_COMPARISON_ROUTES,
   ...SPECS_CONTENTS_ROUTES,

@@ -22541,6 +22541,7 @@
   "specs.project.activity.newCodePutBack": "{{actor}} put a folder of new code back on the list",
   "specs.project.activity.newCodeSettingsChanged": "{{actor}} changed the notices about new code",
   "specs.project.activity.oldSpecsChanged": "{{actor}} worked on the comparison of old specs",
+  "specs.project.activity.oldSystemChanged": "{{actor}} changed an old system or its steps",
   "specs.project.activity.openPointCommented": "{{actor}} commented on the open point {{point}}",
   "specs.project.activity.openPointCreated": "{{actor}} added the open point {{point}}",
   "specs.project.activity.openPointDecided": "{{actor}} settled or reopened the open point {{point}}",

@@ -222,6 +222,32 @@ export function codePieces(relPath: string, text: string): CodePiece[] {
   }))
 }
 
+/** What a file of code is in an old system (OLD-1): its language, and whether it is a program or a job of the mainframe. */
+export interface CodeFile {
+  /** By its ending or its lines; empty: nothing says it. */
+  language: string
+  /** One for a file, also when several stand in it; null: a copybook, a class, a script. */
+  unit: 'program' | 'job' | null
+}
+
+/** Languages of which every file is a program that is called by its name, unless others include it. */
+const PROGRAMS_BY_FILE: ReadonlySet<string> = new Set(['RPG', 'IBM i CL', 'REXX', 'SAS'])
+const INCLUDED = /\.(?:rpgleinc|rpginc)$/i
+
+export function codeFileOf(relPath: string, text: string): CodeFile {
+  const lines = text.split(/\r\n|\r|\n/)
+  const language = languageIn(relPath, lines)
+  if (PROGRAMS_BY_FILE.has(language)) return { language, unit: INCLUDED.test(relPath) || text.trim() === '' ? null : 'program' }
+  const has = (...kinds: SymbolKind[]) => extractSymbols(relPath, lines).some((s) => kinds.includes(s.kind) && s.of === undefined)
+  // a procedure of a library is part of the jobs that run it
+  if (language === 'JCL') return { language, unit: has('job') ? 'job' : null }
+  if (language === 'COBOL') return { language, unit: has('program') ? 'program' : null }
+  // a procedure that others call is compiled for itself, as one with OPTIONS(MAIN) is
+  if (language === 'PL/I') return { language, unit: has('program', 'procedure') ? 'program' : null }
+  if (language === 'Assembler') return { language, unit: has('section') ? 'program' : null }
+  return { language, unit: null }
+}
+
 const wordsOf = (words: readonly string[], { from, to }: { from: number; to: number }): string =>
   words.slice(from - 1, to).map((w) => w.trim().replace(/\s+/g, ' ')).filter((w) => w !== '').join('\n')
 

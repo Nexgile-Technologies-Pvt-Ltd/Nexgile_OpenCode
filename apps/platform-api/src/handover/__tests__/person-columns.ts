@@ -82,6 +82,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'goal_changes.reason_by',
     'old_spec_plans.created_by',
     'code_sorts.created_by',
+    'old_systems.created_by',
     'code_sort_pieces.decided_by',
     'fork_comparisons.created_by',
     'project_forks.created_by',
@@ -417,7 +418,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'spec_project_area_members.user_id',
     'workspace_access.user_id',
   ],
-  [RUNNING]: ['agent_jobs.requested_by', 'approval_signing_requests.user_id', 'file_transfers.requested_by', 'recovery_runs.started_by', 'feature_rechecks.started_by', 'old_spec_plans.started_by', 'code_sorts.started_by', 'fork_comparisons.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by', 'program_given_files.user_id'],
+  [RUNNING]: ['agent_jobs.requested_by', 'approval_signing_requests.user_id', 'file_transfers.requested_by', 'recovery_runs.started_by', 'feature_rechecks.started_by', 'old_spec_plans.started_by', 'code_sorts.started_by', 'old_systems.auto_by', 'fork_comparisons.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by', 'program_given_files.user_id'],
   'Who may see a security finding: only the people on its list may know that it is there, so the list of what somebody left does not say it. Its page names who is on it.': [
     'restricted_finding_people.user_id',
     'restricted_findings.reported_by',

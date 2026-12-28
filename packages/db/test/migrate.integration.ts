@@ -239,6 +239,8 @@ describe('bun run db:migrate', () => {
       'old_spec_files',
       'old_spec_findings',
       'old_spec_plans',
+      'old_system_repositories',
+      'old_systems',
       'open_point_code',
       'open_point_events',
       'open_point_links',

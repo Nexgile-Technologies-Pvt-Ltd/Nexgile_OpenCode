@@ -12,7 +12,7 @@ export async function saysSorted(tx: OrgTx, of: { projectId: string; connectionI
   await insertSort(tx, { id, projectId: of.projectId, createdBy: of.userId, at: of.at })
   const [repository] = await insertRepositories(tx, { id, projectId: of.projectId }, [of.connectionId], of.at)
   for (const [path, paragraphs] of Object.entries(files)) {
-    const file = { id: Bun.randomUUIDv7(), path, blobSha: COMMIT, commitSha: COMMIT, reason: null }
+    const file = { id: Bun.randomUUIDv7(), path, blobSha: COMMIT, commitSha: COMMIT, reason: null, language: 'COBOL', unit: 'program' as const, codeLines: 8 * Object.keys(paragraphs).length }
     await writeFiles(tx, { id: repository!, projectId: of.projectId }, [file], of.at)
     const [any] = newPieces(file, repository!, 'export const one = 1\n')
     const pieces = Object.entries(paragraphs).map(([name, kind], i) => {

@@ -398,6 +398,9 @@ const changes = async (s: Scene) => ((await w.t.admin`select data ->> 'change' a
 /** The names of the pieces each job since `from` read, with its look. */
 const asked = (from: number) => requests.slice(from).map((r) => [lookOf(r.prompt), ...askedIn(r.prompt).map((p) => p.name)])
 const count = (x: { pieces: number }) => x.pieces
+/** The files as they are kept, by path. */
+const fileRows = async (id: string) =>
+  (await w.t.admin`select f.path, f.language, f.unit, f.code_lines as "codeLines", f.reason from code_sort_files f join code_sort_repositories r on r.id = f.sort_repository_id where r.sort_id = ${id} order by f.path`) as Array<{ path: string; language: string | null; unit: string | null; codeLines: number | null; reason: string | null }>
 
 const FIXTURE = join(import.meta.dir, '../../../../../../infra/dev/fixtures/policy-demo')
 const demo = (): Record<string, string> =>
@@ -463,6 +466,33 @@ describe('an insurer in COBOL and Java', () => {
     // both languages are in it
     expect(new Set(all.map((p) => p.path.split('.').at(-1)))).toContain('java')
     expect(new Set(all.map((p) => p.path.split('.').at(-1)))).toContain('cbl')
+    // what each file is in the old system (OLD-1), with the lines of its pieces
+    const kept = await fileRows(made.id)
+    expect(Object.fromEntries(Map.groupBy(kept.filter((f) => f.unit !== null), (f) => `${f.language} ${f.unit}`).entries().map(([k, v]) => [k, v.length]))).toEqual({ 'COBOL program': 10, 'Assembler program': 2, 'JCL job': 2 })
+    expect(kept.filter((f) => f.path.endsWith('.cpy')).every((f) => f.language === 'COBOL' && f.unit === null)).toBe(true)
+    expect(kept.filter((f) => f.reason === null).reduce((k, f) => k + f.codeLines!, 0)).toBe(lines(all))
+  })
+
+  test('a file that was read before its language was written down is read once more, and nothing of it is sorted again', async () => {
+    await only(BANK, { 'src/PAY.cbl': PAY, 'src/Fees.java': JAVA, 'README.md': '# Bank\n' })
+    const s = await scene(BANK)
+    const { id } = await whole(s)
+    const before = await pieces(s, id)
+    const asked = requests.length
+    const [rows, look] = [await fileRows(id), () => push(BANK, { 'README.md': `# Bank ${Date.now()}\n` })]
+    await w.t.admin`update code_sort_files set language = null, unit = null, code_lines = null where sort_repository_id in (select id from code_sort_repositories where sort_id = ${id})`
+    await look()
+    await settle()
+    expect(await fileRows(id)).toEqual(rows)
+    expect(rows.map((f) => [f.path, f.language, f.unit])).toEqual([['src/Fees.java', 'Java', null], ['src/PAY.cbl', 'COBOL', 'program']])
+    expect((await pieces(s, id)).map((p) => [p.id, p.kind, p.why])).toEqual(before.map((p) => [p.id, p.kind, p.why]))
+    expect(requests.length).toBe(asked)
+    // and not again and again
+    const at = async () => ((await w.t.admin`select max(f.read_at) as at from code_sort_files f join code_sort_repositories r on r.id = f.sort_repository_id where r.sort_id = ${id}`) as Array<{ at: Date }>)[0]!.at.getTime()
+    const read = await at()
+    await look()
+    await settle()
+    expect(await at()).toBe(read)
   })
 })
 

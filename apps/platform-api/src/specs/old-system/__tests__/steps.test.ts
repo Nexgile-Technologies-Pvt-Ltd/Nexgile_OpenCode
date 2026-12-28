@@ -1,0 +1,280 @@
+/** OLD-1: the state, the reason and the numbers of each of the seven steps, and which step goes on. */
+import { describe, expect, test } from 'bun:test'
+import { OLD_SYSTEM_LIMITS, OLD_SYSTEM_STEPS, OldSystemStep, type CodeSortPause, type CodeSortState, type OldSpecPause, type OldSpecPlanState, type RecoveryPause, type RecoveryRunState } from '@nexgile/platform-client'
+import { stepsOf } from '../facts.ts'
+import { checkStep, compareStep, expertsStep, nextOf, publishStep, readStep, shownLanguages, sortStep, unavailable, writeStep, type CompareFacts, type LanguageCount, type ReadFacts, type SortFacts, type Steps, type WriteFacts } from '../steps.ts'
+
+const ID = '01a2273d-97a2-7000-9e62-918f72541c90'
+const says = (s: { state: string; reason: string | null }) => (s.reason === null ? s.state : `${s.state}: ${s.reason}`)
+
+const language = (name: string, lines: number, more: Partial<LanguageCount> = {}): LanguageCount => ({ language: name, files: 1, lines, programs: 0, jobs: 0, ...more })
+const isRead = { state: 'read', unreadable: 0, truncated: false } as const
+const read = (more: Partial<ReadFacts> = {}) => readStep({ isOn: true, repositories: 1, sorted: [isRead], languages: [language('COBOL', 100, { files: 3, programs: 2 })], planned: null, ...more })
+
+describe('read', () => {
+  test('programs, jobs and lines are added up over the languages; what could not be read is a file too', () => {
+    const step = read({ repositories: 2, sorted: [isRead, { state: 'read', unreadable: 2, truncated: true }], languages: [language('COBOL', 1_200, { files: 12, programs: 10 }), language('JCL', 80, { files: 4, jobs: 3 }), language('', 5, { files: 2 })] })
+    expect(says(step)).toBe('done')
+    expect(step.numbers).toEqual({
+      files: 20,
+      programs: 10,
+      jobs: 3,
+      lines: 1_285,
+      unreadable: 2,
+      truncated: true,
+      languages: [
+        { language: 'COBOL', files: 12, lines: 1_200 },
+        { language: 'JCL', files: 4, lines: 80 },
+        { language: null, files: 2, lines: 5 },
+      ],
+      repositories: { all: 2, read: 2, failed: 0 },
+    })
+  })
+
+  test('its states', () => {
+    const waits = { ...isRead, state: 'waiting' } as const
+    const reads = { ...isRead, state: 'reading' } as const
+    const failed = { ...isRead, state: 'failed' } as const
+    const none = { sorted: [], languages: [] }
+    expect(says(read({ sorted: [waits], languages: [] }))).toBe('going')
+    expect(says(read({ repositories: 2, sorted: [isRead, reads] }))).toBe('going')
+    // one that failed is said once the others are read
+    expect(says(read({ repositories: 2, sorted: [failed, waits] }))).toBe('going')
+    expect(says(read({ repositories: 2, sorted: [failed, isRead] }))).toBe('needs_you: repository_failed')
+    expect(says(read(none))).toBe('not_begun')
+    expect(says(read({ ...none, isOn: false }))).toBe('not_begun: switched_off')
+    // a repository that was added later and that nobody has read yet
+    expect(says(read({ repositories: 2 }))).toBe('needs_you')
+    expect(says(read({ repositories: 2, isOn: false }))).toBe('done: switched_off')
+    expect(says(read({ languages: [] }))).toBe('done: no_code')
+  })
+
+  test('without a sorting, the plan of the recovery run says how many files there are', () => {
+    const step = read({ isOn: false, sorted: [], languages: [], planned: { files: 40, repositories: 1, truncated: true } })
+    expect(says(step)).toBe('done')
+    expect(step.numbers).toMatchObject({ files: 40, lines: 0, languages: [], truncated: true, repositories: { all: 1, read: 1, failed: 0 } })
+    // with one for each of them it counts nothing twice
+    expect(read({ planned: { files: 40, repositories: 1, truncated: true } }).numbers).toMatchObject({ files: 3, truncated: false, repositories: { read: 1 } })
+  })
+
+  test('the languages with the most lines have a name, the others are one', () => {
+    const many = Array.from({ length: OLD_SYSTEM_LIMITS.languages + 2 }, (_, i) => language(`L${String(i).padStart(2, '0')}`, i * 10))
+    const shown = shownLanguages([language('', 7), ...many])
+    expect(shown).toHaveLength(OLD_SYSTEM_LIMITS.languages + 1)
+    expect(shown[0]).toEqual({ language: 'L09', files: 1, lines: 90 })
+    // L00 with 0 lines, L01 with 10, and what nothing says the language of
+    expect(shown.at(-1)).toEqual({ language: null, files: 3, lines: 17 })
+    expect(shown.reduce((n, l) => n + l.files, 0)).toBe(many.length + 1)
+    // the same lines: by name, so that the answer is the same each time
+    expect(shownLanguages([language('PL/I', 5), language('Assembler', 5)]).map((l) => l.language)).toEqual(['Assembler', 'PL/I'])
+    expect(shownLanguages([language('COBOL', 5)])).toEqual([{ language: 'COBOL', files: 1, lines: 5 }])
+    expect(shownLanguages([])).toEqual([])
+  })
+})
+
+type Sort = SortFacts['sorts'][number]
+const aSort = (more: Partial<Sort> = {}): Sort => ({ id: ID, state: 'done', pause: null, pieces: 10, waiting: 0, person: 0, sorted: 10, lines: { sorted: 100, business: 61 }, ...more })
+const sort = (...sorts: Sort[]) => sortStep({ isOn: true, sorts })
+
+describe('sort', () => {
+  test('the share of the business is one of lines, to a tenth of a percent, over all sortings', () => {
+    expect(sort(aSort()).numbers).toEqual({ pieces: 10, sorted: 10, waiting: 0, person: 0, businessShare: 61, sortIds: [ID] })
+    expect(sort(aSort({ lines: { sorted: 3, business: 1 } })).numbers!.businessShare).toBe(33.3)
+    expect(sort(aSort(), aSort({ lines: { sorted: 300, business: 0 } })).numbers!.businessShare).toBe(15.3)
+    expect(sort(aSort({ sorted: 0, waiting: 10, lines: { sorted: 0, business: 0 } })).numbers!.businessShare).toBeNull()
+    // sorted pieces without a line of their own
+    expect(sort(aSort({ sorted: 1, lines: { sorted: 0, business: 0 } })).numbers!.businessShare).toBe(0)
+  })
+
+  test('its states', () => {
+    const paused = (pause: CodeSortPause) => says(sort(aSort({ state: 'paused', pause, waiting: 4, sorted: 6 })))
+    const waits = (state: CodeSortState) => says(sort(aSort({ state, waiting: 10, sorted: 0 })))
+    expect(says(sort())).toBe('not_begun')
+    expect(says(sortStep({ isOn: false, sorts: [] }))).toBe('not_begun: switched_off')
+    expect(waits('draft')).toBe('not_begun')
+    expect(waits('running')).toBe('going')
+    expect(waits('stopped')).toBe('needs_you: stopped')
+    // new code of a push that the sorting has not looked at yet
+    expect(waits('done')).toBe('going')
+    // it goes on by itself the next day
+    expect(paused('daily_limit')).toBe('going: daily_limit')
+    for (const pause of ['budget', 'failures', 'agent_unavailable'] as const) expect(paused(pause)).toBe(`needs_you: ${pause}`)
+    expect(says(sort(aSort({ person: 2, sorted: 8 })))).toBe('needs_you: pieces_to_decide')
+    expect(says(sort(aSort()))).toBe('done')
+    // no code in it
+    expect(says(sort(aSort({ state: 'draft', pieces: 0, sorted: 0, lines: { sorted: 0, business: 0 } })))).toBe('not_begun')
+  })
+
+  test('of several sortings, the one with something to do speaks, and is the first', () => {
+    const other = (n: number, more: Partial<Sort>) => aSort({ id: ID.slice(0, -1) + n, ...more })
+    const step = sort(aSort(), other(1, { person: 1 }), other(2, { state: 'draft', waiting: 3 }), other(3, { state: 'paused', pause: 'budget', waiting: 1 }))
+    expect(says(step)).toBe('needs_you: budget')
+    expect(step.numbers!.sortIds.map((id) => id.at(-1))).toEqual(['3', '2', '1', '0'])
+    expect(step.numbers).toMatchObject({ pieces: 40, waiting: 4, person: 1 })
+    expect(says(sort(other(1, { person: 1 }), other(2, { state: 'running', waiting: 1 })))).toBe('going')
+  })
+})
+
+const run = (state: RecoveryRunState, more: Partial<NonNullable<WriteFacts['run']>> = {}): NonNullable<WriteFacts['run']> => ({ id: ID, state, pause: null, areas: { all: 40, done: 0, failed: 0 }, toReview: 0, ...more })
+const write = (r: WriteFacts['run'], more: Partial<Omit<WriteFacts, 'run'>> = {}) => writeStep({ isOn: true, rules: 0, features: 0, ...more, run: r })
+
+describe('write', () => {
+  test('its states', () => {
+    expect(says(write(null))).toBe('not_begun')
+    expect(says(write(null, { isOn: false }))).toBe('not_begun: switched_off')
+    // somebody wrote them by hand, or they were imported
+    expect(says(write(null, { rules: 12, features: 2 }))).toBe('done: without_run')
+    expect(says(write(run('planning')))).toBe('not_begun: planning')
+    expect(says(write(run('planned')))).toBe('not_begun: planned')
+    // a run for what is left
+    expect(says(write(run('planned'), { rules: 12 }))).toBe('needs_you: planned')
+    expect(says(write(run('planning'), { rules: 12 }))).toBe('not_begun: planning')
+    expect(says(write(run('planned', { areas: { all: 0, done: 0, failed: 0 } })))).toBe('needs_you: no_areas')
+    expect(says(write(run('planned', { areas: { all: 0, done: 0, failed: 0 } }), { rules: 12 }))).toBe('done')
+    expect(says(write(run('running')))).toBe('going')
+    expect(says(write(run('failed')))).toBe('needs_you: plan_failed')
+    expect(says(write(run('stopped')))).toBe('needs_you: stopped')
+    expect(says(write(run('done')))).toBe('done')
+    expect(says(write(run('paused', { pause: 'daily_limit' })))).toBe('going: daily_limit')
+    for (const pause of ['person', 'budget', 'failures', 'agent_unavailable'] satisfies RecoveryPause[]) expect(says(write(run('paused', { pause })))).toBe(`needs_you: ${pause}`)
+  })
+
+  test('40 areas of which 3 failed: the documents to look at come first, then the areas', () => {
+    const areas = { all: 40, done: 37, failed: 3 }
+    const step = write(run('done', { areas, toReview: 74 }), { rules: 210, features: 30 })
+    expect(says(step)).toBe('needs_you: documents_to_review')
+    expect(step.numbers).toEqual({ rules: 210, features: 30, runId: ID, areas, toReview: 74 })
+    expect(says(write(run('done', { areas })))).toBe('needs_you: areas_failed')
+    expect(says(write(run('stopped', { areas, toReview: 2 })))).toBe('needs_you: documents_to_review')
+  })
+})
+
+describe('check, compare, experts, publish', () => {
+  const none = { looked: 0, running: 0, same: 0, different: 0, onlyDocument: 0, onlyCode: 0 }
+  const check = (features: number, more: Partial<typeof none> = {}, isOn = true) => checkStep({ isOn, features, looks: { ...none, ...more } })
+  test('check: a second look at every feature with rules', () => {
+    expect(says(check(0))).toBe('not_begun')
+    expect(says(check(3))).toBe('not_begun')
+    expect(says(check(3, {}, false))).toBe('not_begun: switched_off')
+    expect(says(check(3, { running: 1 }))).toBe('going')
+    expect(says(check(3, { looked: 3, running: 1 }))).toBe('going')
+    expect(says(check(3, { looked: 2 }))).toBe('needs_you: features_left')
+    const step = check(3, { looked: 3, same: 20, different: 2, onlyDocument: 1, onlyCode: 4 })
+    expect(says(step)).toBe('done')
+    expect(step.numbers).toEqual({ features: 3, looked: 3, same: 20, different: 2, onlyDocument: 1, onlyCode: 4 })
+  })
+
+  test('compare: with the old handbook', () => {
+    const plan = (state: OldSpecPlanState, pause: OldSpecPause | null = null): CompareFacts['plan'] => ({ id: ID, name: 'Handbook', state, pause, files: 9, compared: 4, differs: 5, onlyHandbook: 1 })
+    const compare = (p: CompareFacts['plan'], isOn = true) => says(compareStep({ isOn, plan: p }))
+    expect(compare(null)).toBe('not_begun: no_handbook')
+    expect(compare(null, false)).toBe('not_begun: switched_off')
+    expect(compare(plan('draft'))).toBe('not_begun')
+    expect(compare(plan('draft'), false)).toBe('not_begun: switched_off')
+    expect(compare(plan('running'))).toBe('going')
+    expect(compare(plan('stopped'))).toBe('needs_you: stopped')
+    expect(compare(plan('done'))).toBe('done')
+    expect(compare(plan('paused', 'daily_limit'))).toBe('going: daily_limit')
+    for (const pause of ['points', 'budget', 'failures', 'agent_unavailable'] as const) expect(compare(plan('paused', pause))).toBe(`needs_you: ${pause}`)
+    expect(compareStep({ isOn: true, plan: plan('done') }).numbers).toEqual({ planId: ID, name: 'Handbook', files: 9, compared: 4, differs: 5, onlyHandbook: 1 })
+    expect(compareStep({ isOn: true, plan: null }).numbers).toEqual({ planId: null, name: null, files: 0, compared: 0, differs: 0, onlyHandbook: 0 })
+  })
+
+  test('experts: what they answered', () => {
+    const experts = (asked: number, confirmed: number, waiting: number, toRead: number, isOn = true) => says(expertsStep({ isOn, asked, confirmed, waiting, toRead }))
+    expect(experts(0, 0, 0, 0)).toBe('not_begun')
+    expect(experts(0, 0, 0, 0, false)).toBe('not_begun: switched_off')
+    expect(experts(9, 5, 4, 0)).toBe('going')
+    expect(experts(9, 5, 3, 1)).toBe('needs_you: answers_to_read')
+    expect(experts(9, 9, 0, 0)).toBe('done')
+  })
+
+  test('publish comes later, and has no number', () => {
+    expect(publishStep()).toEqual({ step: 'publish', state: 'coming', reason: null, numbers: null })
+  })
+})
+
+// ---- the step to go on with ----
+
+const ON = { sort: true, write: true, compare: true }
+const HANDBOOK: NonNullable<CompareFacts['plan']> = { id: ID, name: 'Handbook', state: 'draft', pause: null, files: 1, compared: 0, differs: 0, onlyHandbook: 0 }
+const steps = (more: Partial<Steps> = {}): Steps => ({
+  read: read(),
+  sort: sort(aSort()),
+  write: write(run('done'), { rules: 5, features: 1 }),
+  check: checkStep({ isOn: true, features: 1, looks: { looked: 0, running: 0, same: 0, different: 0, onlyDocument: 0, onlyCode: 0 } }),
+  compare: compareStep({ isOn: true, plan: null }),
+  experts: expertsStep({ isOn: true, asked: 0, confirmed: 0, waiting: 0, toRead: 0 }),
+  publish: publishStep(),
+  ...more,
+})
+const next = (more: Partial<Steps> = {}, on = ON) => {
+  const n = nextOf(steps(more), on)
+  return n && `${n.step} ${n.action}${n.mayStartItself ? ' by itself' : ''}`
+}
+
+describe('what is next', () => {
+  const nothingRead = { read: read({ sorted: [], languages: [] }), sort: sort(), write: write(null) }
+  const draft = sort(aSort({ state: 'draft', waiting: 10, sorted: 0 }))
+
+  test('one after the other, and nothing while one works', () => {
+    expect(next(nothingRead)).toBe('sort plan by itself')
+    expect(next({ ...nothingRead, read: read({ sorted: [{ ...isRead, state: 'reading' }] }), sort: draft })).toBeNull()
+    expect(next({ sort: draft, write: write(null) })).toBe('sort start by itself')
+    expect(next({ sort: sort(aSort({ state: 'running', waiting: 3 })), write: write(run('planned')) })).toBeNull()
+    // the pieces that wait for a person hold nobody up
+    expect(next({ sort: sort(aSort({ person: 2 })), write: write(run('planned')) })).toBe('write start by itself')
+    expect(next({ write: write(null) })).toBe('write plan by itself')
+    expect(next({ write: write(run('planning')) })).toBeNull()
+    expect(next({ write: write(run('running')) })).toBeNull()
+    // the documents are created by people
+    expect(next({ write: write(run('done', { toReview: 4 }), { rules: 5 }), compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBeNull()
+    expect(next()).toBeNull()
+    expect(next({ compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBe('compare start by itself')
+    // nothing to compare without a rule
+    expect(next({ write: write(run('done')), compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBeNull()
+    expect(next({ compare: compareStep({ isOn: true, plan: { ...HANDBOOK, state: 'done' } }) })).toBeNull()
+  })
+
+  test('a repository that was added is read, also when a sorting is there', () => {
+    expect(next({ read: read({ repositories: 2 }) })).toBe('sort plan by itself')
+    // not one that could not be read: it is tried again on its own page
+    expect(next({ read: read({ repositories: 2, sorted: [isRead, { ...isRead, state: 'failed' }] }) })).toBeNull()
+  })
+
+  test('what somebody stopped, or what failed, begins again only by a person; more money is enough for a pause', () => {
+    const sorted = (state: CodeSortState, pause: CodeSortPause | null) => next({ sort: sort(aSort({ state, pause, waiting: 3 })) })
+    expect(sorted('stopped', null)).toBe('sort start')
+    expect(sorted('paused', 'failures')).toBe('sort start')
+    expect(sorted('paused', 'agent_unavailable')).toBe('sort start')
+    expect(sorted('paused', 'budget')).toBe('sort start by itself')
+    expect(sorted('paused', 'daily_limit')).toBeNull()
+    const written = (state: RecoveryRunState, pause: RecoveryPause | null = null) => next({ write: write(run(state, { pause })) })
+    expect(written('paused', 'person')).toBe('write continue')
+    expect(written('paused', 'failures')).toBe('write continue')
+    expect(written('paused', 'budget')).toBe('write continue by itself')
+    expect(written('paused', 'daily_limit')).toBeNull()
+    expect(written('stopped')).toBe('write plan')
+    expect(written('failed')).toBe('write plan')
+    const compared = (state: OldSpecPlanState, pause: OldSpecPause | null = null) => next({ compare: compareStep({ isOn: true, plan: { ...HANDBOOK, state, pause } }) })
+    expect(compared('stopped')).toBe('compare start')
+    expect(compared('paused', 'budget')).toBe('compare start by itself')
+    // the points of the project are decided first
+    expect(compared('paused', 'points')).toBeNull()
+  })
+
+  test('a step that is switched off is passed over; one that cannot be read holds everything', () => {
+    expect(next(nothingRead, { ...ON, sort: false })).toBe('write plan by itself')
+    expect(next(nothingRead, { sort: false, write: false, compare: false })).toBeNull()
+    expect(next({ write: write(run('planned')) }, { ...ON, write: false })).toBeNull()
+    for (const step of ['read', 'sort', 'write', 'compare'] as const) expect(next({ write: write(run('planned')), [step]: unavailable(step) })).toBeNull()
+    for (const step of ['check', 'experts'] as const) expect(next({ write: write(run('planned')), [step]: unavailable(step) })).toBe('write start by itself')
+  })
+})
+
+test('the seven steps have the shape of the answer, also when none can be read', () => {
+  const shown = stepsOf(steps())
+  expect(shown.map((s) => s.step)).toEqual([...OLD_SYSTEM_STEPS])
+  const none = OLD_SYSTEM_STEPS.map((s) => unavailable(s))
+  for (const step of [...shown, ...none]) expect(OldSystemStep.parse(step)).toEqual(step as OldSystemStep)
+})

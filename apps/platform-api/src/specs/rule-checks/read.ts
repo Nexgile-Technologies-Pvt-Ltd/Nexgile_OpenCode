@@ -246,6 +246,13 @@ async function askedRules(tx: OrgTx, projectId: string, by: 'me' | 'everyone', u
   })
 }
 
+/** How far the experts are with the rules of these features: the same rules that the page of the checks counts. */
+export async function askedAbout(tx: OrgTx, projectId: string, documentIds: ReadonlySet<string>): Promise<{ asked: number; confirmed: number; waiting: number; toRead: number }> {
+  const rules = (await askedRules(tx, projectId, 'everyone', '')).filter((r) => documentIds.has(r.documentId))
+  const count = (is: (r: AskedRule) => boolean) => rules.filter(is).length
+  return { asked: rules.length, confirmed: count((r) => r.confirmed), waiting: count((r) => r.waiting), toRead: count((r) => r.nobody || r.wrong || r.disagree) }
+}
+
 function add(counts: RuleCheckCounts, c: LightCheck): void {
   if (waits(c)) counts.waiting++
   else if (c.state !== 'waiting') counts[c.state]++

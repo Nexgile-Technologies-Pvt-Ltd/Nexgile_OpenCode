@@ -1719,6 +1719,12 @@ The base tables:
 - `0434_comment_not_a_problem.sql` (RVW-2, [comments.md](../specs/comments.md#not-a-problem)) adds to `spec_comment_threads` the
   comment that says why a finding is not a problem (`not_a_problem`) and a digest of the passage's paragraph as it was then
   (`not_a_problem_of`), and to `spec_documents` when an agent last reviewed it (`reviewed_at`). Expand only.
+- `0435_old_systems.sql` (OLD-1, [../specs/old-systems.md](../specs/old-systems.md)) adds two tables on the tenant convention, with
+  `area_limit`. `old_systems`: an old system of a project, a name for a group of its repositories, with the comparison that its step
+  "Compare" shows and, where somebody allowed it, what its steps may cost that start by themselves. `old_system_repositories`: its
+  repositories, each in one system at most. `code_sort_files` gets the language of a file, whether it is a program or a job, and
+  its lines of code; null for what was read before, which is read once more with the next change. Everything goes with the project; people and
+  a deleted comparison are set to null. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

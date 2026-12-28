@@ -93,6 +93,7 @@ import { linkCheckEnv, treeReadDeps } from './specs/design-docs/routes.ts'
 import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
 import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-rechecks/index.ts'
 import { registerCodeSortsJobs, startCodeSorts } from './specs/code-sorts/index.ts'
+import { registerOldSystemJobs, watchOldSystems } from './specs/old-system/index.ts'
 import { registerOldSpecsJobs, startOldSpecs } from './specs/old-specs/index.ts'
 import { registerProductForkJobs, startProductForks } from './specs/product-forks/index.ts'
 import { registerCompareFeaturesKind, registerComparisonJobs } from './specs/comparisons/index.ts'
@@ -716,6 +717,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // OLD-2: agents say which code is about the business
     const stopCodeSorts = startCodeSorts(deps)
     deps.lifecycle.onShutdown('specs.code_sorts', async () => stopCodeSorts())
+    // OLD-1: the steps of an old system that go on by themselves
+    const stopOldSystems = watchOldSystems(deps)
+    deps.lifecycle.onShutdown('specs.old_system', async () => stopOldSystems())
     // RPO-15: the agent reads what the fork of a customer does differently
     const stopProductForks = startProductForks(deps)
     deps.lifecycle.onShutdown('specs.product_forks', async () => stopProductForks())
@@ -1164,6 +1168,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // OLD-2: the code cut into pieces, again after each push, and the agents that sort them
     const removeCodeSortPushes = registerCodeSortsJobs(registry, deps)
     deps.lifecycle.onShutdown('specs.code_sorts.pushes', async () => removeCodeSortPushes())
+    registerOldSystemJobs(registry, deps)
     registerProductForkJobs(registry, deps)
     // RPO-16: the look for features of several projects that are the same capability
     registerComparisonJobs(registry, deps)
