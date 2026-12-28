@@ -13,6 +13,7 @@ import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { writeChannel } from './area-settings/channels.ts'
 import { type AppAbout, type ChannelProgram, type ChannelSettings, eventsAddress, placeOf, PROGRAMS, programOf } from './channel-programs.ts'
 import { channelSecrets } from './channels-part.ts'
+import { NOTHING_THERE } from './inbox/cards/settings.ts'
 import type { Settings } from './settings.ts'
 
 /** So long the page waits for whoever knows where the name of the Runtime leads. */
@@ -226,7 +227,7 @@ export class SavedChannels {
   private async untilOf(areaId: string, kind: string, name: string, until: ((value: string) => Date | null) | undefined): Promise<Date | null> {
     if (!until) return null
     try {
-      const value = await this.secretIn(areaId, kind, this.of(areaId, kind) ?? { agents: [], inChannels: false }, name)
+      const value = await this.secretIn(areaId, kind, this.of(areaId, kind) ?? { agents: [], inChannels: false, ...NOTHING_THERE }, name)
       return value === null ? null : until(value)
     } catch (error) {
       if (error instanceof SecretUnreadable) return null

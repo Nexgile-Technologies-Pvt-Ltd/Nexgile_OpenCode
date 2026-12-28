@@ -6,7 +6,7 @@
  * answer here can be taken back at any time by a check of its content or by a person who stops it, and both belong to a kind of app that needs more
  * rights than this one uses.
  */
-import { listIn, type Json, objectIn, readObject, wordIn } from '../calls.ts'
+import { fieldName, listIn, type Json, objectIn, readObject, wordIn } from '../calls.ts'
 import { type Channel, type ChannelEvent, ChannelProblem, type HomePage, type Language, type Message, type OutgoingFile, type Place, type Proof, type RawEvent, type Read, type ReceivedFile, type SaidBefore } from '../channel.ts'
 import { namedIn, piecesOf } from '../markdown.ts'
 import { say } from '../words.ts'
@@ -77,6 +77,7 @@ export class SlackChannel implements Channel {
   readonly title = 'Slack'
   readonly files = 'everywhere'
   readonly beginsInWords = true
+  readonly takesCards = true
   readonly growsEveryMs = GROWS_EVERY_MS
   readonly listen?: Channel['listen']
   private readonly service: SlackService
@@ -157,7 +158,9 @@ export class SlackChannel implements Channel {
     if (payload.type !== 'block_actions' || user === '' || choice === '' || action.url !== undefined) return { kind: 'nothing' }
     const { channel_id: channel, thread_ts: thread, type } = objectIn(payload.container)
     const place: Place = type !== 'message' ? { id: '', isPrivate: true } : wordIn(channel).startsWith('D') ? privateIn(wordIn(channel), wordIn(thread)) : { id: placeOf(wordIn(channel), wordIn(thread)), isPrivate: false, isChannel: true }
-    return event({ kind: 'message', key: `press:${user}/${wordIn(action.action_ts)}`, user, place, choice })
+    const typed = Object.values(objectIn(objectIn(payload.state).values)).flatMap((block) => Object.entries(objectIn(block)))
+    const fields = Object.fromEntries(typed.map(([id, value]) => [fieldName(id), typedIn(objectIn(value))]))
+    return event({ kind: 'message', key: `press:${user}/${wordIn(action.action_ts)}`, user, place, choice, ...(typed.length > 0 && { fields }) })
   }
 
   /** `/agents What do our rules say?` Whatever comes of it goes to the person alone, because nobody else has read the question. */
@@ -328,6 +331,10 @@ export class SlackChannel implements Channel {
     return { bot: name, place: teamName }
   }
 }
+
+/** What stands in a field. Every kind has a name of its own for it: https://docs.slack.dev/reference/interaction-payloads/view-interactions-payload */
+const typedIn = ({ value, selected_date: date, selected_time: time, selected_option: one, selected_options: some }: Json): string =>
+  Array.isArray(some) ? listIn(some).map((option) => wordIn(option.value)).join(',') : wordIn(value) || wordIn(date) || wordIn(time) || wordIn(objectIn(one).value)
 
 function event({ user, rest = {}, ...given }: Pick<ChannelEvent, 'kind' | 'key' | 'place'> & Partial<Omit<ChannelEvent, 'rest'>> & { user: string; rest?: Rest }): Read {
   return { kind: 'event', event: { person: { id: user, name: user }, text: '', files: [], language: 'en', rest: JSON.stringify(rest), ...given } }

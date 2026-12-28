@@ -634,7 +634,7 @@ type ApprovalAsked = ApprovalAsked1 | ApprovalAsked2 | ApprovalAsked3
  * One person said yes or no, written at that moment. Of two people the first one ends nothing, so without this event nothing but a row of
  * the database would say that they were there.
  */
-interface ApprovalSaid {
+interface ApprovalSaid1 {
   type: 'approval.said'
   v: 1
   approvalId: string
@@ -649,6 +649,14 @@ interface ApprovalSaid {
   /** What stood on the page for this person, word for word. */
   saw: string
 }
+
+/** `channel` is the chat program in which they said it, such as `teams`: `saw` is then what stood on the card there. Null: in the Console or over the API. */
+interface ApprovalSaid2 extends Omit<ApprovalSaid1, 'v'> {
+  v: 2
+  channel: string | null
+}
+
+type ApprovalSaid = ApprovalSaid1 | ApprovalSaid2
 
 interface ApprovalDecided1 {
   type: 'approval.decided'
@@ -684,7 +692,7 @@ interface QuestionAsked {
   deadline: Time
 }
 
-interface QuestionAnswered {
+interface QuestionAnswered1 {
   type: 'question.answered'
   v: 1
   questionId: string
@@ -692,6 +700,14 @@ interface QuestionAnswered {
   answer: Json
   person: string | null
 }
+
+/** `channel` as in `approval.said`. */
+interface QuestionAnswered2 extends Omit<QuestionAnswered1, 'v'> {
+  v: 2
+  channel: string | null
+}
+
+type QuestionAnswered = QuestionAnswered1 | QuestionAnswered2
 
 /** Why somebody outside was not asked, although the package names them. `twice`: the address stands there twice. */
 export const NOT_ASKED = ['address', 'twice', 'domain', 'account', 'no_mail', 'content'] as const
@@ -950,10 +966,10 @@ export const RUN_EVENTS = {
   'action.unknown': [1, 2],
   'action.looked_for': [1],
   'approval.asked': [1, 2, 3],
-  'approval.said': [1],
+  'approval.said': [1, 2],
   'approval.decided': [1, 2],
   'question.asked': [1],
-  'question.answered': [1],
+  'question.answered': [1, 2],
   'outside.asked': [1],
   'outside.sent': [1],
   'outside.opened': [1],

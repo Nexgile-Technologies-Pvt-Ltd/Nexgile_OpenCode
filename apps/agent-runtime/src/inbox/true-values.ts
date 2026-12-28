@@ -32,6 +32,17 @@ export function holdsSigns(view: unknown): boolean {
   return holds
 }
 
+/** One sign in it in whose place a person who decides reads the true value on the page. Null: there is none, and the page says nothing more than this. */
+export function hiddenSign(runtime: Pick<Runtime, 'areaSettings'>, area: string, view: unknown): string | null {
+  const kinds: readonly string[] = runtime.areaSettings.of(area, 'content').shownToPeople
+  let hidden: string | null = null
+  inTexts(view, (text) => {
+    hidden ??= signsIn(text).find(({ kind }) => kinds.includes(kind))?.sign ?? null
+    return text
+  })
+  return hidden
+}
+
 /** `view` with the true values in the place of the signs, for a person who decides. */
 export async function withTrueValues<T>(runtime: Runtime, { area, caseId }: { area: string; caseId: string }, view: T): Promise<{ view: T; trueValues: ContentShape[] }> {
   const kinds: readonly string[] = runtime.areaSettings.of(area, 'content').shownToPeople

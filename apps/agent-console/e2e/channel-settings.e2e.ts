@@ -106,7 +106,7 @@ test('what cannot be right stands at its field, with the keyboard alone, and not
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toHaveCount(0)
   await expect(adds.getByLabel('Microsoft App ID')).toBeFocused()
-  await expect(adds).toContainText('Choose at least one agent.')
+  await expect(adds).toContainText('Choose at least one agent, or let people answer approvals or questions here.')
   await expectAccessible(page)
   await page.keyboard.type('my-bot')
   await adds.getByLabel('Tenant').fill('https://acme.onmicrosoft.com/')

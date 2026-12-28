@@ -1,12 +1,11 @@
 /** A no to an approval: with a reason, and with the values that the person would have wanted. */
+import { decimalIn, meaningOf, nameOf } from '@nexgile/agent-spec/values'
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { decimalOf, isUnclear } from '@nexgile/agent-spec/answers'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
-import { decimalIn } from '../money.ts'
-import { meaningOf, nameOf } from '../rows.ts'
 import type { Approval } from '../words.ts'
 
 /** A field for some sentences, which has to be filled in. */

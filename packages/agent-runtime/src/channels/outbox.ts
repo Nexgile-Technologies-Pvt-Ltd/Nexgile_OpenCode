@@ -63,6 +63,10 @@ export async function sendNextMessage(deps: OutboxDeps, areaId: string, channelO
       if (!found) throw new ChannelProblem('refused', 'file_is_gone')
       return found.bytes
     })
+    if (outsideId === null) {
+      await end({ result: 'never_was_there' })
+      return true
+    }
     await store.inArea(areaId, async (tx) => {
       await endChannelMessage(tx, row, { outsideId }, clock.now())
       await noteChannelState(tx, row.kind, { state: 'works' }, clock.now())
@@ -81,18 +85,20 @@ async function whoReads(store: Store, areaId: string, { channelPersonId }: Chann
   }, 'channels.may_read')
 }
 
-/** The number of the message there. */
-async function send(channel: Channel, row: ChannelMessageRow, message: Message, bytesOf: (ref: string) => Promise<Uint8Array>): Promise<string> {
+/** The number of the message there. Null: it was to change one that was never sent. */
+async function send(channel: Channel, row: ChannelMessageRow, message: Message, bytesOf: (ref: string) => Promise<Uint8Array>): Promise<string | null> {
   // its key changes when it says something about another question, and its number never
   const { place, id: key } = row
   const there = row.outsideId ?? (row.mayBeSent ? ((await channel.find?.(place, key, row.createdAt)) ?? null) : null)
   if (there !== null && row.version === 1) return there
+  if (there === null && message.isOnlyThere) return null
   if (there !== null) {
     try {
       await channel.change(place, there, message, key)
       return there
     } catch (error) {
       // somebody has deleted it there. A whole answer comes once more, and one that still grows waits until it is whole
+      if (message.isOnlyThere && error instanceof ChannelProblem && NEVER.has(error.code)) return there
       if (message.grows || !(error instanceof ChannelProblem) || !NEVER.has(error.code)) throw error
     }
   }

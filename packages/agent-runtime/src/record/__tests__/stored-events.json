@@ -1637,6 +1637,53 @@
       },
       "private": null,
       "digest": "418506144240921ae268cd469a68fc49a53d2261e31dc2f1ad10c29f66f31ab1"
+    },
+    {
+      "number": 64,
+      "key": "example-64",
+      "at": "2026-12-04T10:01:04.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "approval.said",
+      "v": 2,
+      "previousDigest": "418506144240921ae268cd469a68fc49a53d2261e31dc2f1ad10c29f66f31ab1",
+      "details": {
+        "type": "approval.said",
+        "v": 2,
+        "approvalId": "approval-1",
+        "requestKey": "pay/1",
+        "person": "person-3",
+        "answer": "yes",
+        "role": "finance-lead",
+        "moreNeeded": 1,
+        "channel": "teams"
+      },
+      "private": "AAGwsbjy5aOq56CZnZn3HVo0X/VNcy27T5u+1b8SZAMKjZ6Qa58uxNaA5L4i2RSUZekUoME5aS16+I9ZL234omRGylae/4rA22vTnEvMHKzhAqgUv5SEc5qTBHI8jkABHezDWI9XI6YKqlMv3hNdBjZ8jN08JLvNvWpy6lky",
+      "digest": "80dd7b4f5fb69d8a78fb96f693e4ae574c2394d373d5ed58ab4506f0bca3b3c5"
+    },
+    {
+      "number": 65,
+      "key": "example-65",
+      "at": "2026-12-04T10:01:05.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "question.answered",
+      "v": 2,
+      "previousDigest": "80dd7b4f5fb69d8a78fb96f693e4ae574c2394d373d5ed58ab4506f0bca3b3c5",
+      "details": {
+        "type": "question.answered",
+        "v": 2,
+        "questionId": "question-1",
+        "result": "answered",
+        "person": "person-3",
+        "channel": "slack"
+      },
+      "private": "AAGCr0cxw4mFVCAY5R8Y05HLZMQpFRyxv3GUDh9WU0BeN03PT7Nyy/sSOm/BPheERk7IIOoPPRRv3UuFxA0C7QUXH5X8HX0=",
+      "digest": "f829db0a48fb19c7e0da1175d38ba11510173123389842ad49ce6340edcf8421"
     }
   ]
 }

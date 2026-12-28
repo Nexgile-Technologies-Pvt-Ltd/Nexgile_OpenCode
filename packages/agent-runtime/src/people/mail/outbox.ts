@@ -7,7 +7,7 @@
  */
 import type { ApprovalRequest } from '../../contracts/index.ts'
 import {
-  addTrouble, delayNotices, endNotices, getApproval, getArea, getBaseOfMessage, getPersonInArea, getQuestion, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listSourceLooks, takeNotices,
+  addTrouble, delayNotices, endNotices, getApproval, getArea, getBaseOfMessage, getPersonInArea, getQuestion, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listInChat, listSourceLooks, takeNotices,
   type ApprovalRow, type AreaRow, type AreaTx, type Kept, type NoticeKind, type NoticeAbout, type NoticeRow, type PersonInArea, type QuestionRow,
 } from '../../store/index.ts'
 import { needOf } from '../../knowledge/holds.ts'
@@ -75,9 +75,15 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
     const area = (await getArea(tx))!
     const needed: NoticeRow[] = []
     const lines = new Map<string, LineOf>()
+    const inChat = await listInChat(tx, person.id, next.notices.flatMap(({ kind, aboutId }) => (WAITS.has(kind) ? [aboutId] : [])))
+    const answerable: string[] = []
     let hasMore = false
     // somebody may be in danger: that stands first, and is never among what an email leaves out
     for (const row of next.notices.toSorted((a, b) => Number(b.about === 'harm') - Number(a.about === 'harm'))) {
+      if (WAITS.has(row.kind) && inChat.has(row.aboutId)) {
+        answerable.push(row.id)
+        continue
+      }
       const notice = await asRead(tx, row)
       if (lines.size === MOST_LINES && !lines.has(notice.aboutId)) {
         // the email sends the person to the inbox, which knows best what is still there
@@ -94,7 +100,8 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
       lines.set(notice.aboutId, { about: notice.about, kind: notice.kind, ...line, link })
     }
     const ids = needed.map(n => n.id)
-    const isNeeded = new Set(ids)
+    const isNeeded = new Set([...ids, ...answerable])
+    await endNotices(tx, answerable, 'in_chat', now)
     await endNotices(tx, next.notices.filter(n => !isNeeded.has(n.id)).map(n => n.id), 'not_needed', now)
     if (needed.length === 0) return 'dropped'
     if (person.email === null) {

@@ -1,0 +1,3 @@
+/** Values of a case as people read them: on the pages of the Runtime's console, and on a card in a chat program. */
+export { calculate, decimalIn, moneyIn, type Money } from './money.ts'
+export { type Fields, insideOf, meaningOf, MOST_ROWS, nameOf, NO_FIELDS, type Row, rowsOf, wayOf } from './rows.ts'

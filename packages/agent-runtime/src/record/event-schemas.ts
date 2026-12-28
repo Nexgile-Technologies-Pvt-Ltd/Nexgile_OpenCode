@@ -419,6 +419,19 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       reason: personal(words.nullable()),
       saw: personal(z.string()),
     }),
+    2: z.strictObject({
+      type: z.literal('approval.said'),
+      v: v2,
+      approvalId: name,
+      requestKey: name,
+      person: name,
+      answer: z.enum(['yes', 'no']),
+      role: name,
+      moreNeeded: count,
+      reason: personal(words.nullable()),
+      saw: personal(z.string()),
+      channel: name.nullable(),
+    }),
   },
   'approval.decided': {
     1: z.strictObject({
@@ -465,6 +478,15 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       result: z.enum(['answered', 'over', 'withdrawn']),
       answer: personal(json),
       person: name.nullable(),
+    }),
+    2: z.strictObject({
+      type: z.literal('question.answered'),
+      v: v2,
+      questionId: name,
+      result: z.enum(['answered', 'over', 'withdrawn']),
+      answer: personal(json),
+      person: name.nullable(),
+      channel: name.nullable(),
     }),
   },
   'outside.asked': {

@@ -1,9 +1,9 @@
 /** What the pages say about budgets, in the words of the reader (docs/agents/budgets.md). The Runtime gives every amount as text, in the unit of its budget. */
 import { decimalOf, isUnclear } from '@nexgile/agent-spec/answers'
+import { decimalIn } from '@nexgile/agent-spec/values'
 import { dollarsIn } from '../agents/words.ts'
 import type { Answer } from '../api/client.ts'
 import type { Texts } from '../i18n/index.ts'
-import { decimalIn } from '../inbox/money.ts'
 import { clockIn } from '../ui/time.ts'
 import { visible } from '../ui/outside.ts'
 

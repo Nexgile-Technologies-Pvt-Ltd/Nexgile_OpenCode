@@ -26,6 +26,11 @@ export const isObject = (value: unknown): value is Json => typeof value === 'obj
 export const objectIn = (value: unknown): Json => (isObject(value) ? value : {})
 export const wordIn = (value: unknown): string => (typeof value === 'string' ? value : '')
 export const listIn = (value: unknown): Json[] => (Array.isArray(value) ? value.filter(isObject) : [])
+
+const FIELD = 'field:'
+/** The name of a field of a card (`AskCard`) in a chat program, and back. One that no card has stays as it is, so that whoever has added it by hand is told so. */
+export const fieldId = (name: string): string => `${FIELD}${name}`
+export const fieldName = (id: string): string => (id.startsWith(FIELD) ? id.slice(FIELD.length) : `?${id}`)
 /** An empty one for everything that is no object in JSON. */
 export function readObject(text: string): Json {
   try {

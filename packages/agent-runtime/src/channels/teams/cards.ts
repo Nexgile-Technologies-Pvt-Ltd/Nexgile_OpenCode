@@ -4,10 +4,14 @@
  * program reads the Markdown, and makes each of its parts with an element that Teams has. Every text goes in as a plain run (`TextRun`), in which
  * no sign means anything: what somebody has typed is shown as it was typed.
  *
+ * An approval or a question (`AskCard`) has rows, fields and buttons of its own. Teams colours no button: "Positive or destructive action styling isn't
+ * supported", so the one that most people press is the first.
+ *
  * A picture of an answer is not loaded, but named with its address. Otherwise whoever brings an agent to write one hears what stands in its address.
  */
 import type { MarkedToken, Tokens } from 'marked'
-import type { Button, Message } from '../channel.ts'
+import { fieldId } from '../calls.ts'
+import type { AskCard, Button, CardField, Message } from '../channel.ts'
 import { addressIn, linesOf, namedIn, piecesOf, readable, type Run, tokensOf, wordsOf } from '../markdown.ts'
 
 export type CardElement = { type: string } & Record<string, unknown>
@@ -130,7 +134,35 @@ function listed(text: string, sources: NonNullable<Message['sources']>): CardEle
   return inlines.length === 0 ? [] : [{ type: 'RichTextBlock', separator: true, spacing: 'Medium', inlines }]
 }
 
-export function cardOf({ text, agent, sources = [], buttons = [] }: Message): Card {
+/** Every line of a text of the package or of a person, without any sign that means something. */
+const said = (text: string, more: Record<string, unknown> = {}, runs: Record<string, unknown> = {}): CardElement[] => textOf(text.split(/\r?\n/).filter((line) => line.trim() !== '').map((line) => [{ text: line }]), more, runs)
+
+function inputOf(field: CardField): CardElement {
+  const { name, label, hint, isRequired, value } = field
+  const all = { id: fieldId(name), label: hint === undefined ? label : `${label} (${hint})`, ...(value !== undefined && value !== '' && { value }), ...(isRequired && { isRequired, errorMessage: label }) }
+  switch (field.kind) {
+    case 'text': return { type: 'Input.Text', ...all, maxLength: field.longest, ...(field.isLong && { isMultiline: true }) }
+    case 'date': return { type: 'Input.Date', ...all }
+    case 'time': return { type: 'Input.Time', ...all }
+    default: return { type: 'Input.ChoiceSet', ...all, wrap: true, choices: field.options.map(({ value, label }) => ({ title: label, value })), ...(field.kind === 'choices' ? { isMultiSelect: true, style: 'expanded' } : { style: field.options.length <= 4 ? 'expanded' : 'compact' }) }
+  }
+}
+
+function askBody({ title, asked, text, rows, notes, problem, fields }: AskCard): CardElement[] {
+  const column = (width: string | number, items: CardElement[]) => ({ type: 'Column', width, items })
+  const head = heading([[{ text: title }]], 2)
+  return [
+    ...(asked === null ? head : [{ type: 'ColumnSet', columns: [column('stretch', head), column('auto', said(asked, { horizontalAlignment: 'Right' }, { size: 'Small', weight: 'Bolder', color: 'Warning' }))] }]),
+    ...(text === undefined ? [] : said(text)),
+    ...rows.map(({ name, value }) => ({ type: 'ColumnSet', separator: true, spacing: 'Small', columns: [column(1, said(name, {}, { isSubtle: true })), column(3, said(value))] })),
+    ...notes.flatMap((note) => said(note, { spacing: 'Small' }, { isSubtle: true, size: 'Small' })),
+    ...(problem === undefined ? [] : [{ type: 'Container', style: 'attention', bleed: true, items: said(problem, {}, { weight: 'Bolder' }) }]),
+    ...fields.map(inputOf),
+  ]
+}
+
+export function cardOf({ text, agent, sources = [], buttons = [], card }: Message): Card {
+  if (card) return { type: 'AdaptiveCard', version: '1.5', body: askBody(card), ...(buttons.length > 0 && { actions: buttons.slice(0, MOST_BUTTONS).map(action) }) }
   const tokens = tokensOf(text)
   const body = [...(agent === undefined ? [] : heading([[{ text: agent }]], 2)), ...elementsOf(tokens, sources), ...listed(text, sources)]
   const isWide = tokens.some(({ type }) => type === 'table' || type === 'code')

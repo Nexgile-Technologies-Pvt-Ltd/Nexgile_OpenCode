@@ -1,0 +1,345 @@
+/** Approvals and questions as cards in a chat program (CHN-5), with the real inbox, settings and record behind them: what stands on a card, and what an answer there does. */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { AskCard, AskNow, Message } from '@nexgile/agent-runtime/channels'
+import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { listTroubles, takeRole } from '@nexgile/agent-runtime/store'
+import { type AnswersThere, asksIn, NOTHING_THERE } from '../inbox/cards/index.ts'
+import type { Program } from '../program.ts'
+import { addPerson, call, type TestCaller } from './callers.ts'
+import { askApproval, askQuestion, openRun, readBefore } from './inbox-things.ts'
+import { madeUpChannels, type MadeUpChannels, seenThere, sendEvent, withChannels } from './made-up-channels.ts'
+import { createInstallation, type TestInstallation } from './test-program.ts'
+import { until } from './test-runs.ts'
+
+const AREA = '/api/v1/areas/finance'
+const ALL: AnswersThere = { approvals: 'all', alsoForGood: true, questions: true }
+
+let t: TestInstallation
+let program: Program
+let made: MadeUpChannels
+let count = 0
+beforeAll(async () => {
+  t = await createInstallation((text) => withChannels(text).replace('    features: [channels]\n', '$&    content: { shownToPeople: [email] }\n'))
+  made = madeUpChannels({ finance: [['chat'], ['second']] })
+  program = await t.start({ parts: ({ channels, inbox }) => [channels, inbox], channels: { ...made, answers: ALL } })
+}, 30_000)
+afterAll(() => t?.drop())
+beforeEach(() => {
+  for (const { channel } of made.areas.get('finance')!) Object.assign(channel, { sent: [] })
+})
+
+const newRole = () => `lead-${crypto.randomUUID().slice(0, 8)}`
+/** Somebody with this role, who has shown who they are in the chat program. */
+async function linked(name: string, role: string, { channel = 'chat', language = 'en' }: { channel?: string; language?: 'en' | 'de' } = {}): Promise<TestCaller & { at: string; channel: string; outside: string; link: string; language: 'en' | 'de' }> {
+  const person = await addPerson(program, name, { finance: [role, 'approver'] })
+  const link = await seenThere(program, { name, person: person.id, kind: channel })
+  await t.owner`update channel_people set language = ${language} where id = ${link}`
+  return { ...person, at: `dm:T1/${link}`, outside: `T1/${link}`, channel, link, language }
+}
+const channelOf = (kind: string) => made.areas.get('finance')!.find(({ channel }) => channel.kind === kind)!.channel
+type Linked = Awaited<ReturnType<typeof linked>>
+const cardsAt = ({ at, channel }: Linked): Message[] => channelOf(channel).sent.filter(({ place, message }) => place === at && message.card).map(({ message }) => message)
+async function cardAt(who: Linked, is: (message: Message) => boolean = () => true): Promise<Message> {
+  await until(`a card for ${who.id}`, async () => cardsAt(who).some(is))
+  return cardsAt(who).findLast(is)!
+}
+const choices = ({ buttons = [] }: Message) => buttons.flatMap((button) => ('choice' in button ? [button] : []))
+const isOpen = (message: Message): boolean => choices(message).length > 0
+async function press({ outside, at, channel, language }: Linked, message: Message, label: string, fields: Record<string, string> = {}): Promise<void> {
+  const button = choices(message).find((one) => one.label === label)!
+  const response = await sendEvent(program, channelOf(channel).event({ key: `p${(count += 1)}`, person: { id: outside, name: 'x' }, place: { id: at, isPrivate: true }, choice: button.choice, fields, language }), { channel })
+  expect(response.status).toBe(200)
+}
+const look = (who: { id: string }, id: string, { there = ALL, about = 'approval', language = 'en', looksAgain = false }: { there?: AnswersThere; about?: 'approval' | 'question'; language?: 'en' | 'de'; looksAgain?: boolean } = {}): Promise<AskNow> =>
+  asksIn(() => program.runtime, () => there).look({ areaId: 'finance', channel: 'chat', personId: who.id, about, id, language }, { looksAgain })
+const open = (now: AskNow): Extract<AskNow, { kind: 'open' }> => {
+  if (now.kind !== 'open') throw new Error(now.kind)
+  return now
+}
+const rowOf = (card: AskCard, name: string): string | undefined => card.rows.find((row) => row.name === name)?.value
+const YES = 'Yes, once, with these values'
+
+describe('what stands on a card', () => {
+  test('of an approval: what is to be done, the values, what is left, the case, until when, and that it cannot be undone', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const run = await openRun(program, { parentRunId: await openRun(program, { caseKey: 'letter-106' }), subject: 'Bill-7' })
+    const id = await askApproval(program, { run, role, title: 'Book a refund', amount: { value: '1800.00', currency: 'EUR' }, limits: [{ counter: `refunds/${role}`, amount: '1800.00', max: '5000.00', currency: 'EUR', per: 'day', timeZone: 'Europe/Berlin' }] })
+    const now = open(await look(mia, id))
+    expect(now.card).toMatchObject({
+      title: 'Book a refund: EUR\u00A01,800.00', asked: `${role.replaceAll('-', ' ')} is asked`,
+      rows: [
+        { name: 'Case', value: 'letter-106, Bill-7' }, { name: 'amount', value: '800.00' }, { name: 'currency', value: 'EUR' }, { name: 'invoice_id', value: 'INV-1' },
+        { name: 'Left today', value: 'EUR\u00A05,000.00 before, EUR\u00A03,200.00 after a yes' }, { name: 'Until', value: expect.stringMatching(/^\d+ \w{3} \d{4}, \d\d:\d\d$/) },
+      ],
+      notes: ['This cannot be undone.'],
+      fields: [{ name: 'why', kind: 'text', label: 'Why? The record keeps this. A no needs a reason.', isLong: true, longest: 2000 }],
+    })
+    expect(now.answers).toEqual([{ answer: 'yes', label: YES, isMain: true }, { answer: 'no', label: 'No' }])
+    expect(now.link).toBe(`https://tools.example.com/agents/areas/finance/inbox/${id}`)
+    const german = open(await look(mia, id, { language: 'de' })).card
+    expect(german).toMatchObject({ title: 'Book a refund: 1.800,00\u00A0EUR', asked: `Gefragt ist ${role.replaceAll('-', ' ')}`, notes: ['Das lässt sich nicht rückgängig machen.'] })
+    expect(rowOf(german, 'Heute übrig')).toBe('vorher 5.000,00\u00A0EUR, nach einem Ja 3.200,00\u00A0EUR')
+    // the language is not what the answer is about
+    expect(open(await look(mia, id, { language: 'de' })).about).toBe(now.about)
+  })
+
+  test('nothing for whoever is not asked, has started it, or may not see the values', async () => {
+    const role = newRole()
+    const [mia, sam, olga] = [await addPerson(program, 'Mia', { finance: [role] }), await addPerson(program, 'Sam', { finance: [role] }), await addPerson(program, 'Olga', { finance: ['operator'] })]
+    const id = await askApproval(program, { role, excluded: [sam.id] })
+    expect((await look(mia, id)).kind).toBe('open')
+    for (const who of [sam, olga, { id: 'nobody' }]) expect(await look(who, id)).toEqual({ kind: 'none' })
+    expect(await look(mia, 'no-such-approval')).toEqual({ kind: 'none' })
+    expect(await look(mia, id, { about: 'question' })).toEqual({ kind: 'none' })
+  })
+
+  test('only what the settings let people answer there', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const run = () => openRun(program)
+    const small = await askApproval(program, { run: await run(), role, effect: 'reversible', amount: { value: '500.00', currency: 'EUR' } })
+    const large = await askApproval(program, { run: await run(), role, effect: 'reversible', amount: { value: '500.01', currency: 'EUR' } })
+    const dollars = await askApproval(program, { run: await run(), role, effect: 'reversible', amount: { value: '1.00', currency: 'USD' } })
+    const without = await askApproval(program, { run: await run(), role, effect: 'reversible', amount: null })
+    const final = await askApproval(program, { run: await run(), role, effect: 'final', amount: { value: '1.00', currency: 'EUR' } })
+    const madeUpFor = await askApproval(program, { run: await run(), role, effect: 'compensated', amount: { value: '1.00', currency: 'EUR' } })
+    const kinds = async (there: Partial<AnswersThere>) => Promise.all([small, large, dollars, without, final, madeUpFor].map(async (id) => ((await look(mia, id, { there: { ...NOTHING_THERE, ...there } })).kind === 'open' ? 1 : 0))).then((all) => all.join(''))
+    const upTo = { value: '500', currency: 'EUR' }
+    expect(await kinds({})).toBe('000000')
+    expect(await kinds({ alsoForGood: true, questions: true })).toBe('000000')
+    expect(await kinds({ approvals: 'all' })).toBe('111100')
+    expect(await kinds({ approvals: 'all', alsoForGood: true })).toBe('111111')
+    expect(await kinds({ approvals: { upTo } })).toBe('100000')
+    expect(await kinds({ approvals: { upTo }, alsoForGood: true })).toBe('100011')
+    const question = await askQuestion(program, { role, form: { type: 'object', properties: { note: { type: 'string' } } } })
+    expect((await look(mia, question, { about: 'question', there: { ...NOTHING_THERE, approvals: 'all' } })).kind).toBe('none')
+    expect((await look(mia, question, { about: 'question', there: { ...NOTHING_THERE, questions: true } })).kind).toBe('open')
+  })
+
+  test('signs that nobody sees, letters of another alphabet and very long texts are written out, and what does not fit leads to the Console', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const run = await openRun(program, { caseKey: `Jörg 🧾 <b>שלום</b> ${'x'.repeat(150)}` })
+    const one = open(await look(mia, await askApproval(program, { run, role, title: 'Pay\u202Eevil *now*', input: { to: 'Аcme', note: '', none: null, list: [], ok: true, many: 12.5 } }))).card
+    expect(one.title).not.toContain('\u202E')
+    expect(rowOf(one, 'Case')).toStartWith('Jörg 🧾 <b>')
+    expect(rowOf(one, 'to')).toContain('letters of another alphabet that look like Latin ones')
+    expect(['note', 'none', 'list', 'ok', 'many'].map((name) => rowOf(one, name))).toEqual(['an empty text', 'nothing', 'an empty list', 'yes', '12.5'])
+    for (const input of [{ text: 'a'.repeat(301) }, Object.fromEntries(Array.from({ length: 30 }, (_, n) => [`field_${n}`, n])) as JsonObject]) {
+      const now = open(await look(mia, await askApproval(program, { run: await openRun(program), role, input })))
+      expect(now.answers).toEqual([])
+      expect(now.card.fields).toEqual([])
+      expect(now.card.notes.at(-1)).toBe('There is more to this than fits here. Read and answer it in the Console.')
+    }
+  })
+
+  test('a question about it with its answer, the request before, and two people', async () => {
+    const role = newRole()
+    const [mia, ben] = [await addPerson(program, 'Mia', { finance: [role] }), await addPerson(program, 'Ben', { finance: [role] })]
+    const run = await openRun(program)
+    const id = await askApproval(program, { run, role, twoPeople: true })
+    const before = open(await look(mia, id))
+    const { runtime } = program
+    const asked = await runtime.approvals.askBack({ areaId: 'finance', approvalId: id, person: mia.id, question: 'Is this the right customer?' })
+    expect(asked.kind).toBe('taken')
+    const now = open(await look(ben, id))
+    expect(rowOf(now.card, 'Mia asked')).toBe('Is this the right customer?')
+    expect(now.card.rows.at(-1)).toEqual({ name: '', value: 'There is no answer yet.' })
+    expect(now.about).not.toBe(before.about)
+    expect(now.card.notes).toContain('2 people have to say yes. 0 did so far.')
+    await runtime.approvals.decide({ areaId: 'finance', approvalId: id, person: mia.id, answer: 'yes', reason: null })
+    const [hers, his] = [open(await look(mia, id)), open(await look(ben, id))]
+    expect(hers).toMatchObject({ answers: [], card: { fields: [], notes: expect.arrayContaining(['You said yes. Another person has to say yes too before it happens.']) } })
+    expect(his.card.notes).toContain('2 people have to say yes. 1 did so far.')
+    await runtime.approvals.decide({ areaId: 'finance', approvalId: id, person: ben.id, answer: 'yes', reason: null })
+    const over = await look(mia, id)
+    expect(over).toMatchObject({ kind: 'over', isOwn: true, card: { text: expect.stringMatching(/^(?:Mia and Ben|Ben and Mia) said yes at \d\d:\d\d\.$/), rows: [{ name: 'Case' }], notes: [], fields: [] } })
+    expect(await look({ id: (await addPerson(program, 'Cora', { finance: [role] })).id }, id)).toMatchObject({ kind: 'over', isOwn: false })
+  })
+
+  test('every end in its own sentence', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const no = await askApproval(program, { role })
+    await program.runtime.approvals.decide({ areaId: 'finance', approvalId: no, person: mia.id, answer: 'no', reason: 'It was paid before.' })
+    expect(await look(mia, no)).toMatchObject({ card: { text: expect.stringMatching(/^Mia said no at \d\d:\d\d\.$/), rows: [{ name: 'Case' }, { name: 'Reason', value: 'It was paid before.' }] } })
+    const run = await openRun(program)
+    const back = await askApproval(program, { run, role })
+    await program.runtime.approvals.withdraw('finance', run, 'The run ended.')
+    expect(await look(mia, back)).toMatchObject({ card: { text: 'This is not needed any more.' }, isOwn: false })
+    const late = await askApproval(program, { role })
+    await t.owner`update approvals set state = 'over', ended_at = now(), next_at = null where id = ${late}`
+    expect(await look(mia, late, { language: 'de' })).toMatchObject({ card: { text: 'Niemand hat rechtzeitig geantwortet. Das gilt als Nein, also ist nichts geschehen.' } })
+  })
+})
+
+describe('a question', () => {
+  const form = {
+    type: 'object',
+    properties: {
+      address: { type: 'string', enum: ['old', 'new, with a comma'], title: 'Which address?' }, from: { type: 'string', format: 'date', title: 'From when?', minimum: '2026-01-01' }, call: { type: 'string', format: 'date-time', title: 'Call at' },
+      ok: { type: 'boolean', title: 'Did they agree?' }, how: { type: 'array', items: { type: 'string', enum: ['mail', 'phone', 'letter'] }, uniqueItems: true, title: 'How?' }, count: { type: 'integer', title: 'How many?', minimum: 1, maximum: 9 }, note: { type: 'string', title: 'A note', maxLength: 50 },
+    },
+    required: ['address', 'ok'],
+  } satisfies JsonObject
+
+  test('its form stands on the card as fields, and what is filled in goes to the run', async () => {
+    const role = newRole()
+    const mia = await linked('Mia', role)
+    const id = await askQuestion(program, { role, form })
+    const card = await cardAt(mia, isOpen)
+    expect(card.card).toMatchObject({ title: 'Which address is right?', text: 'The letter of the customer has another address than the master data.', notes: ['The first answer counts, and it cannot be taken back.'] })
+    expect(card.card!.fields.map(({ name, kind, label, isRequired }) => [name, kind, label, isRequired])).toEqual([
+      ['address', 'choice', 'Which address?', true], ['from', 'date', 'From when? (not needed)', false], ['call@day', 'date', 'Call at (not needed), day', false], ['call@time', 'time', 'Call at (not needed), time', false],
+      ['ok', 'choice', 'Did they agree?', true], ['how', 'choices', 'How? (not needed)', false], ['count', 'text', 'How many? (not needed)', false], ['note', 'text', 'A note (not needed)', false],
+    ])
+    // what the inbox does not take, it says with the names of the fields, and everything stays as it was typed
+    await press(mia, card, 'Send the answer', { address: '1', count: '12', note: 'n'.repeat(51), 'call@day': '2027-03-28', 'call@time': '02:30' })
+    const again = await cardAt(mia, ({ card: one }) => one?.problem !== undefined)
+    expect(again.card!.problem).toBe('Call at: The clock has no such time on this day.')
+    await press(mia, again, 'Send the answer', { address: '1', count: '12', note: 'n'.repeat(51), 'call@day': '2027-03-28', 'call@time': '03:30' })
+    const third = await cardAt(mia, ({ card: one }) => one?.problem?.includes('How many?') ?? false)
+    expect(third.card!.problem!.split('\n').toSorted()).toEqual(['A note: This is too much: 50 at most.', 'Did they agree?: This needs an answer.', 'How many?: The most here is 9.'])
+    expect(third.card!.fields.map(({ value }) => value)).toEqual(['1', undefined, '2027-03-28', '03:30', undefined, undefined, '12', 'n'.repeat(51)])
+    await press(mia, third, 'Send the answer', { address: '1', ok: 'yes', how: '2,0', count: '9', note: '', 'call@day': '2027-03-28', 'call@time': '03:30', from: '2027-01-02' })
+    const done = await cardAt(mia, (one) => !isOpen(one))
+    expect(done.card!.text).toMatch(/^Mia answered this at \d\d:\d\d\.$/)
+    const question = (await call(program, mia, 'GET', `${AREA}/questions/${id}`)).body
+    expect(question).toMatchObject({ state: 'answered', answer: { address: 'new, with a comma', ok: true, how: ['mail', 'letter'], count: 9, from: '2027-01-02' } })
+    expect(Date.parse(question.answer.call)).toBe(Date.UTC(2027, 2, 28, 1, 30))
+  }, 20_000)
+
+  test('a file, eleven fields, too many choices and an account to connect are for the Console, and say so', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const string = { type: 'string' }
+    const ask = async (properties: JsonObject) => open(await look(mia, await askQuestion(program, { run: await openRun(program), role, form: { type: 'object', properties } }), { about: 'question' }))
+    expect((await ask({ letter: { type: 'string', format: 'file' } })).card.notes.at(-1)).toBe('The answer needs a file, so this has to be answered in the Console.')
+    for (const properties of [Object.fromEntries(Array.from({ length: 11 }, (_, n) => [`f${n}`, string])), { one: { type: 'string', enum: Array.from({ length: 101 }, (_, n) => `v${n}`) } }, { one: { type: 'string', enum: ['short', 'l'.repeat(76)] } }, Object.fromEntries(Array.from({ length: 10 }, (_, n) => [`f${n}`, { type: 'string', enum: Array.from({ length: 60 }, (_, o) => `${o}`.padEnd(40, 'x')) }]))] as JsonObject[]) {
+      expect(await ask(properties)).toMatchObject({ answers: [], card: { fields: [], notes: ['This has to be answered in the Console.'] } })
+    }
+    const ten = await ask(Object.fromEntries(Array.from({ length: 10 }, (_, n) => [`f${n}`, string])))
+    expect([ten.card.fields.length, ten.answers.length]).toEqual([10, 1])
+  })
+})
+
+describe('an answer there', () => {
+  test('three people in three places at once: one counts; the cards of all of them say who it was', async () => {
+    const role = newRole()
+    const [mia, ben] = [await linked('Mia', role), await linked('Ben', role, { channel: 'second', language: 'de' })]
+    const cora = await addPerson(program, 'Cora', { finance: [role] })
+    for (let round = 0; round < 10; round++) {
+      const id = await askApproval(program, { role, title: `Book number ${round}` })
+      const mine = (message: Message) => isOpen(message) && message.card!.title.startsWith(`Book number ${round}:`)
+      const [hers, his] = await Promise.all([cardAt(mia, mine), cardAt(ben, mine)])
+      const [, , inConsole] = await Promise.all([
+        press(mia, hers, YES, { why: 'I have looked at it.' }), press(ben, his, 'Nein', { why: 'Schon bezahlt.' }),
+        Bun.sleep(Math.random() * 60).then(() => call(program, cora, 'POST', `${AREA}/approvals/${id}/decide`, { answer: 'yes', reason: null })),
+      ])
+      const over = (message: Message) => !isOpen(message) && message.card!.title.startsWith(`Book number ${round}:`)
+      const [a, b] = await Promise.all([cardAt(mia, over), cardAt(ben, over)])
+      const [row, ...more] = await t.owner`select person_id, channel, saw, reason from decisions where approval_id = ${id}`
+      expect(more).toEqual([])
+      const name = row.person_id === mia.id ? 'Mia' : row.person_id === ben.id ? 'Ben' : 'Cora'
+      expect(a.card!.text).toMatch(new RegExp(`^${name} said ${name === 'Ben' ? 'no' : 'yes'} at `))
+      expect(b.card!.text).toStartWith(`${name} hat ${name === 'Ben' ? 'abgelehnt' : 'zugestimmt'} (`)
+      expect(row.channel).toBe(name === 'Mia' ? 'chat' : name === 'Ben' ? 'second' : null)
+      expect(inConsole.body.outcome).toBe(name === 'Cora' ? 'taken' : 'late')
+      if (name !== 'Cora') {
+        // the record has what this person had before them, in their language, with the values
+        expect(row.saw).toContain(name === 'Mia' ? 'invoice_id: INV-1' : 'Das lässt sich nicht rückgängig machen.')
+        const { body } = await call(program, cora, 'GET', `${AREA}/approvals/${id}`)
+        expect(body.decisions).toMatchObject([{ channel: row.channel, reason: row.reason }])
+      }
+    }
+  }, 60_000)
+
+  test('a stop, a role that is taken away, and the words of a card number: the card says why nothing was done', async () => {
+    const role = newRole()
+    const mia = await linked('Mia', role)
+    const olga = await addPerson(program, 'Olga', { finance: ['operator'] })
+    const id = await askApproval(program, { role, title: 'Book it' })
+    const first = await cardAt(mia, isOpen)
+    const stop = await call(program, olga, 'POST', `${AREA}/stops`, { covers: 'area', id: null, form: 'pause', reason: 'The prices are wrong.' })
+    expect(stop.status).toBe(201)
+    try {
+      await press(mia, first, YES)
+      const told = await cardAt(mia, ({ card }) => card?.problem !== undefined)
+      expect(told.card).toMatchObject({ problem: expect.stringMatching(/^Something about this has changed/), notes: [expect.stringMatching(/whether this still holds/), 'This cannot be undone.'] })
+      await press(mia, told, YES)
+      await cardAt(mia, ({ card }) => card?.problem === 'This is stopped at the moment, so nobody can say yes.')
+    } finally {
+      expect((await call(program, olga, 'DELETE', `${AREA}/stops/${stop.body.stop.stopId}`, { reason: 'They are right again.' })).status).toBe(204)
+    }
+    await press(mia, await cardAt(mia, isOpen), 'No')
+    expect((await cardAt(mia, ({ card }) => card?.problem === 'A no needs a reason.')).card!.fields).toHaveLength(1)
+    await program.runtime.store.inArea('finance', (tx) => takeRole(tx, { personId: mia.id, role }))
+    await press(mia, first, YES)
+    await until('the card to go', async () => cardsAt(mia).every((one) => !isOpen(one)))
+    expect((await t.owner`select state from approvals where id = ${id}`)[0].state).toBe('open')
+  }, 30_000)
+
+  test('in the time from the question to the card, 95 of 100 are there in five seconds', async () => {
+    const role = newRole()
+    const people = await Promise.all(Array.from({ length: 10 }, (_, n) => linked(`Lead ${n}`, role)))
+    const took: number[] = []
+    await Promise.all(people.map(async (who, n) => {
+      await Bun.sleep(n * 90)
+      const run = await openRun(program)
+      const began = performance.now()
+      const title = `Number ${n} of ${role}`
+      await askApproval(program, { run, role, title })
+      await Promise.all(people.map(async (one) => {
+        await cardAt(one, ({ card }) => card!.title.startsWith(title))
+        took.push(performance.now() - began)
+      }))
+      return who
+    }))
+    const sorted = took.toSorted((a, b) => a - b)
+    console.log(`[CHN-5] from the question to the card: p50 ${Math.round(sorted[49]!)} ms, p95 ${Math.round(sorted[94]!)} ms of ${sorted.length}`)
+    expect(sorted).toHaveLength(100)
+    expect(sorted[94]!).toBeLessThan(5000)
+  }, 60_000)
+
+  test('a changed button is a problem of the area, and no text of a case stands in it', async () => {
+    const role = newRole()
+    const mia = await linked('Mia', role)
+    await askApproval(program, { role, title: 'Book a hidden thing' })
+    const card = await cardAt(mia, isOpen)
+    const [yes] = choices(card)
+    await press(mia, { ...card, buttons: [{ label: YES, choice: `${yes!.choice.slice(0, -4)}0000` }] }, YES)
+    await until('the problem', async () => (await program.runtime.store.inArea('finance', (tx) => listTroubles(tx))).some(({ code }) => code === 'channel.button_changed'))
+    const [trouble] = (await program.runtime.store.inArea('finance', (tx) => listTroubles(tx))).filter(({ code }) => code === 'channel.button_changed')
+    expect(JSON.stringify(trouble)).not.toContain('hidden thing')
+    expect(isOpen(await cardAt(mia))).toBe(true)
+  })
+})
+
+describe('what a person decides about is still the same', () => {
+  test('values that only the page shows to people are named by their sign, and the answer is given there', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const id = await askApproval(program, { role, input: { to: '[phone 1 bcdfg]' } })
+    const usual = open(await look(mia, id))
+    expect(usual.answers).toHaveLength(2)
+    const shown = '[email 1 bcdfg]'
+    const now = open(await look(mia, await askApproval(program, { run: await openRun(program), role, input: { to: shown } })))
+    expect(now.answers).toEqual([])
+    expect(now.card.notes.at(-1)).toBe(`Some values are not shown here, such as "${shown}". Read and answer this in the Console.`)
+    expect(rowOf(now.card, 'to')).toBe(shown)
+  })
+
+  test('what was read for it is looked at once more only when somebody presses', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const run = await openRun(program)
+    const receipt = await readBefore(program, run, { total: '800.00' })
+    const id = await askApproval(program, { run, role, observationIds: [receipt] })
+    const [usual, again] = [open(await look(mia, id)), open(await look(mia, id, { looksAgain: true }))]
+    expect(usual.card.notes).toEqual(['This cannot be undone.'])
+    // there is no such system here, so nobody can say whether it still holds
+    expect(again.card.notes[0]).toMatch(/^Nobody could look whether this still holds/)
+    expect(again.about).not.toBe(usual.about)
+  })
+})
