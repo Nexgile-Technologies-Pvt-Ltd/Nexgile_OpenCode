@@ -12,8 +12,11 @@ export const keyOf = ({ kind, package: pack, name }: Pick<Offer, 'kind' | 'packa
 /** The page with the card of this one. The search for the agents that ours ask stays as it is. */
 export const offerPath = (area: string, offer: Offer, search: string): string => agentsPath(area, search, keyOf(offer))
 
-/** The one that the address names, or the first that others can ask, or the first. Undefined: there is none. */
-export const chosenOf = (offers: readonly Offer[], key: string | null): Offer | undefined => offers.find((one) => keyOf(one) === key) ?? offers.find((one) => one.on) ?? offers[0]
+/** The one that the address names, or the first that others can ask, or the first that has a card at all. Undefined: there is none. */
+export function chosenOf(offers: readonly Offer[], key: string | null): Offer | undefined {
+  const there = offers.filter(({ release }) => release !== null)
+  return offers.find((one) => keyOf(one) === key) ?? there.find(({ on }) => on) ?? there[0] ?? offers[0]
+}
 
 export const matches = (offer: Offer, words: string): boolean => [offer.title, offer.packageTitle, offer.name, ...offer.callers.map(({ name }) => name)].some((text) => text.toLowerCase().includes(words))
 
