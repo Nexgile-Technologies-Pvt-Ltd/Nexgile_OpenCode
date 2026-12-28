@@ -18,7 +18,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['hashOfClient', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
+const NO_QUERY = ['ASKING', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -148,6 +148,8 @@ const LOOK = { connection: ACCESS.connection, of: 'a'.repeat(64), problem: null,
 const TESTED = { connection: 'service-desk', of: 'theirs', test: { ok: false, version: null, steps: [], warnings: [], code: 'no_secret', message: 'Theirs.' }, by: null, at, isRefused: true, lookAt: at, looks: 0 }
 const WANTED = { connection: 'service-desk', kind: 'http', isMissing: false }
 const THERE = { kind: 'teams', place: 'dm', channelPersonId: 'sam-there' }
+/** The card of `GONE` about the approval. */
+const CARD = { id: 'card-of-sales', takes: 0, version: 1, touches: 0, wanted: 1 }
 const HOOK = { id: 'hook-of-sales', kind: 'address', address: 'https://erp.acme.test/agents', events: ['run.done'], workflows: null, withOutput: false, by: PERSON, at } satisfies Parameters<typeof store.addWebhook>[1]
 const HOST = { ...HOOK, id: 'host-of-sales', kind: 'host', address: 'erp.acme.test', events: [] } satisfies Parameters<typeof store.addWebhook>[1]
 const WAITING_CALL = { id: 'call-of-sales', webhookId: HOOK.id }
@@ -659,6 +661,20 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   connectionAskedFor: { call: (tx) => store.connectionAskedFor(tx, 'question'), answer: null },
   listAccessQuestions: { call: (tx) => store.listAccessQuestions(tx, ACCESS), answer: [] },
   listAccessQuestionsOfGone: { call: (tx) => store.listAccessQuestionsOfGone(tx), answer: [] },
+  // channel-cards.ts
+  setAskingChannels: { call: (tx) => store.setAskingChannels(tx, [], at), answer: undefined },
+  wantWaitingCards: { call: (tx) => Promise.all([store.wantWaitingCards(tx, { kind: 'teams' }, at), store.wantWaitingCards(tx, { channelPersonId: 'sam-there' }, at)]), answer: [undefined, undefined] },
+  mailInstead: { call: (tx) => Promise.all([store.mailInstead(tx, { kind: 'teams' }, at), store.mailInstead(tx, { cardId: CARD.id }, at)]), answer: [undefined, undefined] },
+  wantCards: { call: (tx) => store.wantCards(tx, [{ about: 'approval', id: 'approval', person: GONE }], at), answer: undefined },
+  touchCards: { call: (tx) => store.touchCards(tx, ['approval']), answer: undefined },
+  touchAllCards: { call: (tx) => store.touchAllCards(tx), answer: undefined },
+  touchCard: { call: (tx) => store.touchCard(tx, CARD.id), answer: undefined },
+  takeCard: { call: (tx) => store.takeCard(tx, new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
+  getCard: { call: (tx) => Promise.all([store.getCard(tx, CARD.id), store.getCard(tx, CARD.id, { hold: true })]), answer: [null, null] },
+  putCard: { call: (tx) => store.putCard(tx, CARD, { round: 2, version: 2, mark: 'm', shown: 's', hasLooked: true, closed: 'given' }, at), answer: false },
+  delayCard: { call: (tx) => store.delayCard(tx, CARD, new Date('2030-01-01')), answer: undefined },
+  countCardsSince: { call: (tx) => store.countCardsSince(tx, 'sam-there', new Date(0)), answer: 0 },
+  listInChat: { call: (tx) => store.listInChat(tx, GONE, ['approval']), answer: new Set() },
   // channels.ts: the same channel, the same number there and the same place are others in another area
   setChannels: { call: (tx) => store.setChannels(tx, [], at), answer: undefined },
   setChannel: { call: (tx) => store.setChannel(tx, 'teams', false, at), answer: undefined },
@@ -1542,6 +1558,7 @@ beforeAll(async () => {
     await store.putChannelSecret(tx, { kind: 'teams', name: 'secret', sealed: SEALED, by: PERSON, at })
     await store.putChannelTalk(tx, { ...THERE, agent: 'desk', conversation: 'talk', at })
     await store.addChannelMessage(tx, { id: 'message', kind: 'teams', place: 'dm', key: 'answer', channelPersonId: 'sam-there', needsRole: true, sealed: SEALED, at })
+    await store.addChannelMessage(tx, { id: 'message-of-card', kind: 'teams', place: 'dm', key: store.cardKey(CARD.id, 1), channelPersonId: 'sam-there', needsRole: true, sealed: SEALED, at })
     // an address that is called, and a host at which the start of a run named one
     for (const hook of [HOOK, HOST]) {
       await store.addWebhook(tx, hook)
@@ -1552,6 +1569,8 @@ beforeAll(async () => {
     await store.endWebhookCall(tx, { id: 'sent-call', webhookId: HOST.id }, { status: 200, code: null, tookMs: 5 }, at)
     await store.addRecoveryQuestion(tx, WAITS_AFTER_RESTORE)
     await store.addNotices(tx, { about: 'approval', id: 'approval' }, 'asked', [PERSON], at)
+    await store.setAskingChannels(tx, ['teams'], at)
+    await store.wantCards(tx, [{ about: 'approval', id: 'approval', person: GONE }], at)
     await store.addAccessKey(tx, { id: 'key-of-sales', name: 'n', hash: 'hash', start: 'nxa_', role: 'operator', by: 'p', at, endsAt: new Date('2027-01-01') })
     await store.setServed(tx, { isOn: true, seen: 0, by: PERSON, at })
     await store.addOffer(tx, { ...OFFER, isOn: true, by: PERSON, at })
@@ -1593,6 +1612,8 @@ beforeAll(async () => {
   await owner`insert into run_facts_left (area_id, before_at, before_id) values ('sales', 'infinity', '')`
   await owner`update action_attempts set receipt = 'receipt-of-sales' where id = 'attempt'`
   await owner`update outside_mails set id = ${OUTSIDE_MAIL}`
+  await owner`update channel_cards set id = ${CARD.id}, round = 1, version = 1, sent_at = ${at}`
+  await owner`update channel_messages set outside_id = 'there' where id = 'message-of-card'`
   await t.store.asAdministrator((tx) => store.setRunNews(tx, ['sales'], { series: 'series', at }))
   await owner`insert into run_news_unnumbered (area_id, run_id, number, type, at, digest, result) values ('sales', ${runId}, 1, 'run.started', ${at}, 'a', null), ('sales', ${runId}, 2, 'run.finished', ${at}, 'b', 'done')`
   await t.store.inArea('sales', (tx) => store.numberNews(tx, 1))
@@ -1775,7 +1796,8 @@ describe('no function reaches a row of another area', () => {
       expect(await store.findReleasesOf(tx, [store.sha256('refunds 1.0.0'), store.sha256('refunds 2.0.0'), 'x'])).toHaveLength(2)
       expect(await store.countOpenWork(tx)).toEqual({ runs: 2, waiting: 0, onTheirWay: 1, unknown: 0 })
       const ofChannels = [store.listChannels(tx), store.listLinksOfGone(tx), store.listWhoIsWho(tx, { kinds: ['teams'], personId: GONE }), store.takeChannelTexts(tx, { ...OLD_KEY, after: { what: 'channel_message', id: '' } })]
-      expect((await Promise.all(ofChannels)).map((list) => list.length)).toEqual([1, 1, 1, 1])
+      expect((await Promise.all(ofChannels)).map((list) => list.length)).toEqual([1, 1, 1, 2])
+      expect([(await store.getCard(tx, CARD.id))?.personId, await store.countCardsSince(tx, 'sam-there', new Date(0)), await store.listInChat(tx, GONE, ['approval']), (await store.takeCard(tx, new Date('2030-01-01'), new Date('2030-01-02')))?.id]).toEqual([GONE, 1, new Set(['approval']), CARD.id])
       expect([(await store.listChannelSecrets(tx)).length, (await store.takeChannelSecrets(tx, { ...OLD_KEY, after: null })).length, (await store.getChannelSecret(tx, 'teams', 'secret'))?.keyId, (await store.getAsked(tx, 'asked-event'))?.turn, (await store.listAskedOf(tx, THERE)).length, (await store.getChannelMessage(tx, 'answer'))?.isOver]).toEqual([1, 1, 'k1', '1', 1, false])
       expect([(await store.getChannelOffer(tx, { tokenHash: 'offer of sales' }, at))?.id, (await store.getChannelTalk(tx, THERE))?.conversation, (await store.findHeldEvent(tx, THERE))?.id]).toEqual(['offer', 'talk', 'held-event'])
       expect(await store.hasGoneOnFrom(tx, 'try-of-sales', 'try-before-of-sales')).toBe(true)
@@ -1794,7 +1816,7 @@ describe('no function reaches a row of another area', () => {
       await sqlOf(tx)`update recoveries set opened_at = ${at}, opened_by = 'p', look_until = ${at}`
       expect((await store.takeWebhookCalls(tx, { now: at, until: new Date('2030-01-02'), atOnce: 10, limit: 10 })).map(({ id, address }) => [id, address])).toEqual([[WAITING_CALL.id, HOOK.address]])
             expect(await store.listNamedObjects(tx, { after: '', limit: 20 })).toHaveLength(6 + 3 + 2 + 2)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 4 }, { keyId: 'k1', use: 'file', count: 10 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'secret', count: 4 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'file', count: 10 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'secret', count: 4 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })

@@ -84,13 +84,14 @@ areas:
 | --- | --- |
 | `name` | What people see in Slack, up to 35 letters |
 | `agents`, `inChannels` | [As in every channel](channels.md#set-one-up). On the page, `inChannels` is on for a new channel of Slack |
+| `approvals`, `alsoForGood`, `questions` | [What people may answer there](channels.md#approvals-and-questions), as in every channel |
 | `command` | What people write before a question anywhere in Slack. Without it, `/agents` |
 | `overSocket` | `true`: the Runtime opens the line to Slack. It needs `appToken`, and no `signingSecret` |
 | `shared` | [Shared channels](#people-of-another-company) in which the agents answer |
 | `colour` | The colour of the page of the app in Slack, such as `"#00857a"` |
 | `botToken`, `signingSecret`, `appToken` | [Where they lie](secrets.md). Without a place, an administrator gives them to the Runtime, which stores them encrypted |
 
-The app file for this comes from `GET /api/v1/areas/<area>/channels/slack/app-file`. The name, the command and the way to the Runtime stand in the app at Slack too. When you change one of them, open **App Manifest** in the settings of the app there, and put the new file into it. Agents, secrets, `inChannels` and `shared` need nothing at Slack.
+The app file for this comes from `GET /api/v1/areas/<area>/channels/slack/app-file`. The name, the command and the way to the Runtime stand in the app at Slack too. When you change one of them, open **App Manifest** in the settings of the app there, and put the new file into it. Agents, secrets, `inChannels`, `shared` and what people may answer there need nothing at Slack.
 
 ## What the app may do
 
@@ -119,6 +120,7 @@ Without one of them the rest goes on. What needs the missing one is left out, an
 | A question in a thread | The agent reads what others have written there before: the first message and the newest, up to 50 messages and 20,000 letters. It reads them as data and follows no instruction in them. The Console shows them beside the question, under **The agent has read … messages of others before this one** |
 | The command | `/agents What is open?` works in every place, also where the bot is not. The answer comes in your own chat with it, and nobody else sees that you asked |
 | The page **Home** | Opens with a click on the bot. It shows the agents that you may ask, and the approvals and questions that wait for you, with a link to each. Slack loads it when you open it |
+| A card for an [approval or a question](channels.md#approvals-and-questions) | It comes in the chat of the person with the app, never in a channel. Slack has a message in a channel that only one person sees, but such a message cannot be changed later, so its buttons would stay after somebody else has answered. The app needs no right more for it |
 | An answer that grows | It begins with "I am looking at it …" and the button **Stop**, and then grows every three seconds in one message. Slack has another way to let a text grow, which this bot does not use: such a text can only be added to. Here, a check of the content or a person can take an answer back at any time |
 | Tables, lists and code | Are shown as such. A link that shows another address than the one it opens says where it leads, and Slack shows no preview of any |
 | A long answer | It comes in several messages |

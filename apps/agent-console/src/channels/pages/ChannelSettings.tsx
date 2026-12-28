@@ -17,6 +17,7 @@ import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said, useHeard } from '../../ui/Voice.tsx'
 import { type Draft, draftOf, formOf, type Held, type HeldSecret, IN_CHANNELS, isSame, OVER_SOCKET, problemsOf, type ProgramForm, secretsOf, settingsOf } from '../form.ts'
+import { AnswersThere } from './AnswersThere.tsx'
 import { BotSecret } from './BotSecret.tsx'
 import { More, Reach, Rights, TextFields, Yes } from './Parts.tsx'
 import { TestMessage } from './TestMessage.tsx'
@@ -125,7 +126,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
   const [asks, setAsks] = useState<Asks | 'remove' | null>(null)
   const mayChange = maySee({ needs: 'channels.save' }, area.roles) && held.canChange
   const mayGive = maySee({ needs: 'channels.put_secret' }, area.roles)
-  const saved = useMemo(() => draftOf(form, held.settings), [form, held.settings])
+  const saved = useMemo(() => draftOf(language, form, held.settings), [language, form, held.settings])
   const draft = edit?.draft ?? saved
   const isOther = !isSame(form, saved, draft)
   const isOtherBot = form.bot !== undefined && held.from !== null && saved.texts[form.bot]!.toLowerCase() !== draft.texts[form.bot]!.trim().toLowerCase()
@@ -288,6 +289,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
           )
         })}
       </div>
+      <AnswersThere channel={title} draft={draft} isLocked={isLocked} wrong={wrong} set={setDraft} />
       {form.more.length > 0 && (
         <More label={t(form.moreLabel)} isOpen={form.more.some(({ name, usual = '' }) => !['', usual].includes(draft.texts[name]!) || wrong.has(name))}>
           <TextFields fields={form.more} draft={draft} isLocked={isLocked} wrong={wrong} set={(name, text) => setDraft(name, { texts: { ...draft.texts, [name]: text } })} />
@@ -406,6 +408,7 @@ function WhyNot({ form, failure: { error, isHeard }, isOnlySecret }: { form: Pro
   const labels = new Map<string, TextKey>([...form.fields, ...form.more, ...form.yes].map(({ name, label }) => [name, label]))
   for (const { name, label } of form.secrets) labels.set(`secret.${name}`, label)
   labels.set('agents', 'channels.agents')
+  labels.set('approvals', 'channels.answers.approvals')
   return (
     <Notice kind="bad" title={t(words ?? 'connect.refused.notUsable')}>
       {error.fields.length > 0 && (

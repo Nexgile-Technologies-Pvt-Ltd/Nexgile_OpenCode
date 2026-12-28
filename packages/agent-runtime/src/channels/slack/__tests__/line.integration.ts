@@ -38,6 +38,7 @@ afterEach(async () => {
   ends.abort()
   await work
   clearInterval(ticks)
+  w.instead = null
 })
 
 /** The bot at work, as in the program. */
@@ -172,13 +173,11 @@ describe('Slack does not open one', () => {
       return Promise.reject(new TypeError('fetch failed'))
     }
     begin()
-    await until('two tries', () => tries >= 2)
-    expect(await state()).toBe('away')
+    await until('two tries, and the page says so', async () => tries >= 2 && (await state()) === 'away')
     expect(tries).toBeLessThan(5)
     isAway = false
     await stands()
     await until('the page says so', async () => (await state()) === 'works')
-    w.instead = null
   })
 })
 

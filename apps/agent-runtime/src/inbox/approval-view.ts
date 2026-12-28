@@ -40,6 +40,8 @@ const Decision = z.object({
   /** The role with which they decided. */
   role: z.string().nullable(),
   at: Time,
+  /** The chat program in which they said it, `teams`. Null: in the Console. */
+  channel: z.string().nullable(),
   /** What the person had before them, word for word. */
   saw: z.string(),
 })
@@ -164,8 +166,8 @@ async function find(runtime: Runtime, area: string, personId: string, id: string
   }, 'inbox.approval')
 }
 
-/** Null: there is no such approval, or it is not this person's business. */
-export async function approvalView(runtime: Runtime, area: string, personId: string, id: string): Promise<ApprovalView | null> {
+/** Null: there is no such approval, or it is not this person's business. `keepsSigns`: it leaves the page of the inbox, so what stands there for people alone does not go with it. */
+export async function approvalView(runtime: Runtime, area: string, personId: string, id: string, { keepsSigns = false }: { keepsSigns?: boolean } = {}): Promise<ApprovalView | null> {
   const found = await find(runtime, area, personId, id)
   if (!found) return null
   const { row, person, run, names } = found
@@ -190,9 +192,9 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   const { changes, hasMore: hasMoreChanges } = request && before ? changesOf(before, (await dataBehind(runtime, area, row.runId, before.observationIds, person)).seen, request, seen) : { changes: [], hasMore: false }
 
   const decisionsOf = (rows: readonly DecisionRow[]): z.input<typeof Decision>[] =>
-    rows.flatMap(({ person: by, personName, answer, reason, wanted, role, at, saw }) =>
+    rows.flatMap(({ person: by, personName, answer, reason, wanted, role, at, channel, saw }) =>
       answer === 'yes' || answer === 'no'
-        ? [{ person: nameOfOutside(outside, by) ?? personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, saw: shows ? saw : '' }]
+        ? [{ person: nameOfOutside(outside, by) ?? personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, channel, saw: shows ? saw : '' }]
         : [])
 
   const view: Omit<ApprovalView, 'trueValues'> = {
@@ -215,7 +217,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     you: rightsOf(row, may, found.decisions.some((d) => d.person === personId && d.answer === 'yes')),
     names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
   }
-  if (!shows || !(may.may || found.decisions.some((d) => d.person === personId))) return { ...view, trueValues: [] }
+  if (!shows || keepsSigns || !(may.may || found.decisions.some((d) => d.person === personId))) return { ...view, trueValues: [] }
   // the names in the package and those of the people who decide here hold no sign
   const { names: ofPackage, run: itsRun, inputFields, limits: left, ...texts } = view
   const { view: shown, trueValues } = await withTrueValues(runtime, { area, caseId: row.caseId }, texts)

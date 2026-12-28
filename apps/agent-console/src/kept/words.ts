@@ -1,9 +1,8 @@
 /** How the Console calls a value that a workflow keeps from one run for the next one, and what it says of it in a line. */
 import type { DataSchema } from '@nexgile/agent-spec/schema'
+import { decimalIn, type Fields, moneyIn, NO_FIELDS, rowsOf } from '@nexgile/agent-spec/values'
 import type { Answer } from '../api/client.ts'
 import type { Texts } from '../i18n/index.ts'
-import { decimalIn, moneyIn } from '../inbox/money.ts'
-import { type Fields, NO_FIELDS, rowsOf } from '../inbox/rows.ts'
 import { visible } from '../ui/outside.ts'
 
 export type Kept = Answer<'kept.list'>['values'][number]

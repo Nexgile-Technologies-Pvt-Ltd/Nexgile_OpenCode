@@ -43715,6 +43715,7 @@
   "studio.runtimes.trouble.area.recovering": "Actions wait after a restore",
   "studio.runtimes.trouble.budget.near": "A budget is nearly used up",
   "studio.runtimes.trouble.budget.used_up": "A budget is used up",
+  "studio.runtimes.trouble.channel.button_changed": "Somebody has changed a button in a chat program by hand",
   "studio.runtimes.trouble.channel.file_not_read": "A file from a chat program was not read",
   "studio.runtimes.trouble.channel.login": "A chat program refuses the login of the bot",
   "studio.runtimes.trouble.channel.not_answered": "A message from a chat program got no answer",

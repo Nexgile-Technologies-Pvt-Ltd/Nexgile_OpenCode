@@ -39,6 +39,14 @@ export const whyNotTaken = ({ refusedBy, harms = [] }: ContentNote): string => {
   return harmful.length > 0 ? `The rules of this area do not take it, because it has ${wordsForHarms(harmful)}.` : 'The rules of this area do not take something that it holds, such as the number of a card.'
 }
 
+/** Where somebody answers who is not on the page of the inbox: the word of the chat program, and what they have before them, word for word. */
+export interface AnsweredHere {
+  channel: string
+  saw: string
+}
+/** A text of a page or a card, as the database takes it. */
+export const saveable = (text: string): string => text.replaceAll('\u0000', '\ufffd').toWellFormed()
+
 /** What is wrong with a sentence that a person wrote, or null. */
 export function sentenceProblem(text: string): Refused | null {
   if ([...text].length > LONGEST_REASON) return refused('too_long', `This text is too long. It has at most ${LONGEST_REASON} characters.`)

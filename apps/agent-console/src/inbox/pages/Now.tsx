@@ -1,4 +1,5 @@
 /** What the business system says today about the data behind an approval: one sentence about all of it, and at each source what is different. */
+import { type Fields, insideOf, nameOf } from '@nexgile/agent-spec/values'
 import { useState } from 'react'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import type { Times } from '../../runs/times.ts'
@@ -7,7 +8,6 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
 import type { Now, NowChange } from '../words.ts'
-import { insideOf, nameOf, type Fields } from '../rows.ts'
 import type { InboxPlace } from './parts.tsx'
 import { Values } from './Values.tsx'
 

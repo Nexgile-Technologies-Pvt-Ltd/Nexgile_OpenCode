@@ -1,5 +1,6 @@
 /** Amounts and other decimals. They are text from the Runtime to the page: a number would round them. */
-import type { Language } from '../i18n/index.ts'
+
+type Language = 'en' | 'de'
 
 export interface Money {
   value: string

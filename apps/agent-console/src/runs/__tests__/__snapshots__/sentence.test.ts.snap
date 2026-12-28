@@ -1258,6 +1258,44 @@ exports[`every event has a sentence in every language en 1`] = `
     Version: refund 1.4.0"
 ,
   
+"approval.said: Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.
+    (plain)
+    Answered in: Slack
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.
+    (plain)
+    Answered in: Microsoft Teams
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.
+    (plain)
+    Answered in: another-one
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.
+    (plain)
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"question.answered: Eddie Editor answered the question.
+    (good)
+    Answer: address Ada Example, 1 Example Street
+    Answered in: Microsoft Teams"
+,
+  
+"question.answered: Eddie Editor answered the question.
+    (good)
+    Answer: address Ada Example, 1 Example Street"
+,
+  
 "step.finished: The run goes back, reads again what “Book the refund” rests on, and decides anew.
     (plain)
     Details: This has changed since it was read: INV-1 status.
@@ -2551,6 +2589,44 @@ exports[`every event has a sentence in every language de 1`] = `
     Begründung von Eddie Editor: Ada Example was paid
     Was auf der Seite stand: Pay back 300 EUR to Ada Example
     Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
+    (plain)
+    Beantwortet in: Slack
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
+    (plain)
+    Beantwortet in: Microsoft Teams
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
+    (plain)
+    Beantwortet in: another-one
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
+    (plain)
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"question.answered: Eddie Editor hat die Frage beantwortet.
+    (good)
+    Antwort: address Ada Example, 1 Example Street
+    Beantwortet in: Microsoft Teams"
+,
+  
+"question.answered: Eddie Editor hat die Frage beantwortet.
+    (good)
+    Antwort: address Ada Example, 1 Example Street"
 ,
   
 "step.finished: Der Lauf geht zurück, liest noch einmal, worauf „Book the refund“ beruht, und entscheidet neu.

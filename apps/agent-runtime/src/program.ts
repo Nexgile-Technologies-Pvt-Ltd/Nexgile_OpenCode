@@ -55,6 +55,7 @@ import { keyCaller } from './http/caller.ts'
 import { EventStreams, type EventStreamTimes } from './http/event-streams.ts'
 import { requestHandler } from './http/handler.ts'
 import { RouteTable, type Route } from './http/routes.ts'
+import { asksIn } from './inbox/cards/index.ts'
 import { createInbox } from './inbox-part.ts'
 import { connectInterpreter } from './interpreter-part.ts'
 import { sayKeyProblem } from './keys-command.ts'
@@ -457,7 +458,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const signs = new SignsOfLife({ store, clock, models, stops, content, releasesOf: (area) => releases.activeReleases(area), log })
     const { quality, part: qualityPart } = createQuality({ settings, areaSettings, store, record, releases, stops, content, models, files, programId, clock, log }, options.qualityTimes)
     const { conversations, part: conversationsPart } = createConversations({ settings, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, log, runtime: () => runtime })
-    const { part: channelsPart, channels } = createChannels({ settings, areaSettings, store, secrets, network, talks: talksIn(settings, conversations, files), clock, machineClock, log }, options.channels)
+    const { part: channelsPart, channels } = createChannels({ settings, areaSettings, store, secrets, network, talks: talksIn(settings, conversations, files), asks: (there) => asksIn(() => runtime, there), clock, machineClock, log }, options.channels)
     const { part: programsPart, programs } = createPrograms({ settings, store, record, secrets, network: options.callsWith ? { ...network, fetch: options.callsWith } : network, clock, log, runtime: () => runtime })
     const identities = new Identities({ store, clock, switches })
     const { origin, path } = settings.address

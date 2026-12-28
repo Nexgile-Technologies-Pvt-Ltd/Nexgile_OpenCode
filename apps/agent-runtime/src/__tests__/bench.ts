@@ -23,7 +23,7 @@ import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { startAzure, startEmbeddingVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
-import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
+import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, linkChannelPerson, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
 import { DEV_ENTRA, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TODOIST, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, PEOPLE, slackUser, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
 import { startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
 import { startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
@@ -48,6 +48,7 @@ import { freePort } from './free-port.ts'
 import { daysOf, manyLow, runsOf, serviceIn } from './quality-scene.ts'
 import { QualityWorld } from './quality-world.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
+import { pressIn, shownIn } from './cards-there.ts'
 import { madeUpChannels, seenThere, sendEvent } from './made-up-channels.ts'
 import { madeUpBoxes } from './made-up-boxes.ts'
 import { activate } from './orders.ts'
@@ -129,7 +130,7 @@ const channels = madeUpChannels({ echo: [['chat', 'Made-up chat']], lagoon: [['t
 channels.talks.offered = [{ id: 'help.desk', title: 'Help desk' }, { id: 'refunds.agent', title: 'Refunds' }]
 // and those in which a page sets up a chat program (#1990, #1991): one as it is drawn, one for each test, one where the settings file does it, and one where no page may. The buttons are pressed in the first
 const BOT_AREAS: Record<string, string> = {
-  quay: '', causeway: '', viaduct: '', footbridge: '', aqueduct: '', gangway: '', overpass: '', slipway: '', boathouse: '', drawbridge: '', marina: '',
+  quay: '', gantry: '', winch: '', causeway: '', viaduct: '', footbridge: '', aqueduct: '', gangway: '', overpass: '', slipway: '', boathouse: '', drawbridge: '', marina: '',
   jetty: `    channels: { teams: { appId: ${DEV_ENTRA.bot.clientId}, tenant: ${DEV_ENTRA.tenantId}, name: Agents of the jetty, agents: [refunds.agent], secret: { env: TEAMS_BOT } } }\n`,
 }
 const NO_PAGE_SETS_UP = 'isthmus'
@@ -728,7 +729,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
    * or of that example with the changes of `installedRelease`. `inside`: `{ run, input }`, a run that this one has started, with this input.
    */
   async ask({ reads = [], run, inside, caseKey, startedBy, isTest, isOfRefund, ...options }) {
-    const release = isOfRefund ? { id: await installedRelease(program!, isOfRefund === true ? {} : isOfRefund), package: 'refund' } : undefined
+    const release = isOfRefund ? { id: await installedRelease(program!, isOfRefund === true ? {} : isOfRefund, options.area), package: 'refund' } : undefined
     const id = run ?? (await openRun(program!, { ...(caseKey && { caseKey }), ...(startedBy && { startedBy }), ...(isTest && { isTest }), ...(release && { release }), ...(options.area && { area: options.area }), ...(inside && { parentRunId: inside.run, subject: 'the invoice', input: inside.input }) }))
     const observationIds: string[] = []
     for (const { output, ...more } of reads) observationIds.push(await readBefore(program!, id, output, more))
@@ -753,7 +754,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /** `reads`: as for `ask`. */
   async question({ caseKey, run, reads = [], ...options }) {
-    const id = run ?? (await openRun(program!, caseKey ? { caseKey } : {}))
+    const id = run ?? (await openRun(program!, { ...(caseKey && { caseKey }), ...(options.area && { area: options.area }) }))
     for (const { output, ...more } of reads) await readBefore(program!, id, output, more)
     return { run: id, id: await askQuestion(program!, { ...options, run: id }) }
   },
@@ -1249,9 +1250,9 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await chatPrograms.do('teams', 'bot', { messaging_endpoint: `${program!.url}/api/v1/channels/teams/${area}` })
     return { appId: DEV_ENTRA.bot.clientId, tenant: DEV_ENTRA.tenantId, secret: DEV_ENTRA.bot.clientSecret }
   },
-  /** The app in the made-up Slack, which sends what happens there to this area from now on. `overSocket`: over a line that the Runtime opens. */
-  async slackApp({ area, overSocket = false }) {
-    chatPrograms.reset()
+  /** The app in the made-up Slack, which sends what happens there to this area from now on. `overSocket`: over a line that the Runtime opens. `beside`: the bot of Teams goes on too. */
+  async slackApp({ area, overSocket = false, beside = false }) {
+    if (!beside) chatPrograms.reset()
     chatPrograms.limits(false)
     const url = `${program!.url}/api/v1/channels/slack/${area}`
     await chatPrograms.do('slack', 'app', { request_url: url, interactivity_url: url, commands_url: url, socket_mode: overSocket })
@@ -1263,6 +1264,22 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const id = slackUser(PEOPLE.find(({ key }) => key === person)!)
     const chat = (chatPrograms.state('slack').channels as Array<{ type: string; members: string[]; messages: Array<{ bot: boolean }> }>).find(({ type, members }) => type === 'im' && members.includes(id))
     return { said: (chat?.messages ?? []).filter(({ bot }) => bot).map((message) => JSON.stringify(message)) }
+  },
+  /** Somebody of the company who has written to the bot in `chat` and has shown who they are: `{ area, chat, person, id }`. `person`: as `PEOPLE` has them. */
+  async linkedThere({ area, chat, person, id }) {
+    await chatPrograms.do(chat, 'say', { person, text: 'Hello' })
+    let row: { id: string } | undefined
+    await until(`${person} is known in ${chat}`, async () => (row = ((await installation.owner`select id from channel_people where area_id = ${area} and kind = ${chat} and person_id is null`) as Array<{ id: string }>)[0]) !== undefined)
+    await until(`the bot has answered ${person}`, () => shownIn(chatPrograms, chat, person).length > 0)
+    await program!.runtime.store.inArea(area, (tx) => linkChannelPerson(tx, row!.id, id, new Date()))
+  },
+  /** What the bot has said to somebody in a made-up chat program, as they read it: `{ chat, person }`. */
+  async there({ chat, person }) {
+    return { shown: shownIn(chatPrograms, chat, person) }
+  },
+  /** They press a button of a message, after filling in its fields by their names: `{ chat, person, id, button, fields }`. */
+  async pressThere({ chat, person, id, button, fields }) {
+    return await pressIn(chatPrograms, chat, person, { id }, button, fields)
   },
   /** What a person or an administrator does in a made-up chat program: `{ app, command, input }`, as `do` of infra/dev/fake-apps.ts takes them. */
   async inChatProgram({ app = 'teams', command, input }) {

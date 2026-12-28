@@ -443,6 +443,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'recovery_questions.*': 'names of a restore, of a question and of an action, and a word of ours',
   'decisions.answer': 'a word of ours',
   'decisions.role': 'of the installation',
+  'decisions.channel': 'the name of a chat program',
   'trigger_events.state': 'a word of ours',
   'starts.*': 'names of a start, of an employee and of a key; what the checks found has kinds, numbers and the names of fields',
   'record_list_runs.*': 'names of runs, and digests',

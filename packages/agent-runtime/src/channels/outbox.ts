@@ -4,12 +4,13 @@
  *
  * Between the moment in which a chat program takes a message and the one in which that is written down, a program can be stopped, or the line be
  * gone. Then nobody knows whether the message is there. A chat program that can say it is asked (`Channel.find`). Only with one that cannot, a person may then
- * read a message twice: that is better than never.
+ * read a message twice: that is better than never. While the database is away, the program that has sent a message knows its number, and keeps it until it is back.
  */
+import { pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import { openSecret, SecretUnreadable } from '../secrets/index.ts'
-import { addTrouble, type AreaTx, delayChannelMessage, endChannelMessage, getChannelPerson, getPersonInArea, noteChannelState, takeChannelMessage, type ChannelMessageRow, type Store } from '../store/index.ts'
+import { addTrouble, type AreaTx, delayChannelMessage, endChannelMessage, getChannelPerson, getPersonInArea, isAway, noteChannelState, takeChannelMessage, type ChannelMessageRow, type Store } from '../store/index.ts'
 import { ChannelProblem, type Channel, type ChannelProblemCode, type Message } from './channel.ts'
 import { hasRole } from './links.ts'
 
@@ -32,15 +33,15 @@ export type FileOf = (areaId: string, personId: string, ref: string) => Promise<
 
 export interface OutboxDeps {
   store: Store
-  clock: Pick<Clock, 'now'>
+  clock: Clock
   keys: RuntimeKeys
   log: { warn(event: string, details: Record<string, string | number | null>): void }
   /** So long nobody else takes what a program is at. Shorter in a test that stops programs. */
   leaseMs?: number
 }
 
-/** Sends the next message of an area that is due. False: there is none. */
-export async function sendNextMessage(deps: OutboxDeps, areaId: string, channelOf: (kind: string) => Channel | null, fileOf: FileOf): Promise<boolean> {
+/** Sends the next message of an area that is due. False: there is none. `signal`: the program ends. */
+export async function sendNextMessage(deps: OutboxDeps, areaId: string, channelOf: (kind: string) => Channel | null, fileOf: FileOf, signal?: AbortSignal): Promise<boolean> {
   const { store, clock, keys } = deps
   const now = clock.now()
   const row = await store.inArea(areaId, (tx) => takeChannelMessage(tx, now, new Date(now.getTime() + (deps.leaseMs ?? LEASE_MS))), 'channels.message')
@@ -63,14 +64,30 @@ export async function sendNextMessage(deps: OutboxDeps, areaId: string, channelO
       if (!found) throw new ChannelProblem('refused', 'file_is_gone')
       return found.bytes
     })
-    await store.inArea(areaId, async (tx) => {
+    if (outsideId === null) {
+      await end({ result: 'never_was_there' })
+      return true
+    }
+    await onceItIsBack(clock, signal, () => store.inArea(areaId, async (tx) => {
       await endChannelMessage(tx, row, { outsideId }, clock.now())
       await noteChannelState(tx, row.kind, { state: 'works' }, clock.now())
-    }, 'channels.sent')
+    }, 'channels.sent'))
   } catch (error) {
     await failed(deps, areaId, row, channel.title, error)
   }
   return true
+}
+
+/** Does it again and again while the database is away. Nobody else can take the message in that time, and nobody else knows its number. */
+async function onceItIsBack(clock: Clock, signal: AbortSignal | undefined, work: () => Promise<void>): Promise<void> {
+  for (;;) {
+    try {
+      return await work()
+    } catch (error) {
+      if (!isAway(error) || signal?.aborted) throw error
+      await pause(clock, SECOND / 4, signal).catch(() => {})
+    }
+  }
 }
 
 /** The person for whom it is. Null: between the question and the answer, they have lost their role, or their link. */
@@ -81,18 +98,20 @@ async function whoReads(store: Store, areaId: string, { channelPersonId }: Chann
   }, 'channels.may_read')
 }
 
-/** The number of the message there. */
-async function send(channel: Channel, row: ChannelMessageRow, message: Message, bytesOf: (ref: string) => Promise<Uint8Array>): Promise<string> {
+/** The number of the message there. Null: it was to change one that was never sent. */
+async function send(channel: Channel, row: ChannelMessageRow, message: Message, bytesOf: (ref: string) => Promise<Uint8Array>): Promise<string | null> {
   // its key changes when it says something about another question, and its number never
   const { place, id: key } = row
   const there = row.outsideId ?? (row.mayBeSent ? ((await channel.find?.(place, key, row.createdAt)) ?? null) : null)
   if (there !== null && row.version === 1) return there
+  if (there === null && message.isOnlyThere) return null
   if (there !== null) {
     try {
       await channel.change(place, there, message, key)
       return there
     } catch (error) {
       // somebody has deleted it there. A whole answer comes once more, and one that still grows waits until it is whole
+      if (message.isOnlyThere && error instanceof ChannelProblem && NEVER.has(error.code)) return there
       if (message.grows || !(error instanceof ChannelProblem) || !NEVER.has(error.code)) throw error
     }
   }

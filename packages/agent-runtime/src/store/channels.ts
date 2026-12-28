@@ -1,4 +1,5 @@
 /** The chat programs in which people talk with the agents of an area: who is who there, what came in and what goes out (CHN-1). */
+import { wantWaitingCards } from './channel-cards.ts'
 import type { Encrypted } from './encrypted.ts'
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 
@@ -69,20 +70,22 @@ export interface ChannelPersonRow {
   linkedAt: Date | null
   lastAt: Date
   toldAt: Date | null
+  /** In which they have the chat program. Null: nobody knows it yet. */
+  language: 'en' | 'de' | null
 }
 
 const PERSON = (tx: AreaTx, id: string) => sqlOf(tx)<ChannelPersonRow>`
-  select id, kind, outside_id as "outsideId", name, private_place as "privatePlace", person_id as "personId", linked_at as "linkedAt", last_at as "lastAt", told_at as "toldAt"
+  select id, kind, outside_id as "outsideId", name, private_place as "privatePlace", person_id as "personId", linked_at as "linkedAt", last_at as "lastAt", told_at as "toldAt", language
   from channel_people where area_id = ${tx.area} and id = ${id}`
 
 /** Somebody wrote there. The number says who it is, so a new name changes nothing but the name. */
-export async function seeChannelPerson(tx: AreaTx, seen: { id: string; kind: string; outsideId: string; name: string; privatePlace: string | null; at: Date }): Promise<ChannelPersonRow> {
+export async function seeChannelPerson(tx: AreaTx, seen: { id: string; kind: string; outsideId: string; name: string; privatePlace: string | null; language?: 'en' | 'de'; at: Date }): Promise<ChannelPersonRow> {
   const sql = sqlOf(tx)
   const rows = await sql<ChannelPersonRow>`
-    insert into channel_people (area_id, id, kind, outside_id, name, private_place, first_at, last_at)
-    values (${tx.area}, ${seen.id}, ${seen.kind}, ${seen.outsideId}, ${seen.name}, ${seen.privatePlace}, ${seen.at}, ${seen.at})
-    on conflict (area_id, kind, outside_id) do update set name = excluded.name, private_place = coalesce(excluded.private_place, channel_people.private_place), last_at = greatest(channel_people.last_at, excluded.last_at)
-    returning id, kind, outside_id as "outsideId", name, private_place as "privatePlace", person_id as "personId", linked_at as "linkedAt", last_at as "lastAt", told_at as "toldAt"`
+    insert into channel_people (area_id, id, kind, outside_id, name, private_place, language, first_at, last_at)
+    values (${tx.area}, ${seen.id}, ${seen.kind}, ${seen.outsideId}, ${seen.name}, ${seen.privatePlace}, ${seen.language ?? null}, ${seen.at}, ${seen.at})
+    on conflict (area_id, kind, outside_id) do update set name = excluded.name, private_place = coalesce(excluded.private_place, channel_people.private_place), language = coalesce(excluded.language, channel_people.language), last_at = greatest(channel_people.last_at, excluded.last_at)
+    returning id, kind, outside_id as "outsideId", name, private_place as "privatePlace", person_id as "personId", linked_at as "linkedAt", last_at as "lastAt", told_at as "toldAt", language`
   await sql`update channels set last_at = ${seen.at} where area_id = ${tx.area} and kind = ${seen.kind} and (last_at is null or last_at < ${seen.at})`
   return rows[0]!
 }
@@ -103,7 +106,9 @@ export async function noteTold(tx: AreaTx, id: string, at: Date): Promise<void> 
 
 /** From now on, whoever writes with this number is this person. False: they are linked already. */
 export async function linkChannelPerson(tx: AreaTx, id: string, personId: string, at: Date): Promise<boolean> {
-  return (await sqlOf(tx)`update channel_people set person_id = ${personId}, linked_at = ${at}, told_at = null where area_id = ${tx.area} and id = ${id} and person_id is null returning id`).length > 0
+  const isLinked = (await sqlOf(tx)`update channel_people set person_id = ${personId}, linked_at = ${at}, told_at = null where area_id = ${tx.area} and id = ${id} and person_id is null returning id`).length > 0
+  if (isLinked) await wantWaitingCards(tx, { channelPersonId: id }, at)
+  return isLinked
 }
 
 /** Ends the link, the way to it, what they were talking about and what they would still hear: whoever links next begins anew. The person that it was, or null when there was no link. */
@@ -116,6 +121,8 @@ export async function unlinkChannelPerson(tx: AreaTx, id: string, at: Date): Pro
   await sql`delete from channel_talks where area_id = ${tx.area} and channel_person_id = ${id}`
   await sql`update channel_events set state = 'done', result = 'unlinked', content = null, key_id = null, next_at = null, ended_at = ${at} where area_id = ${tx.area} and channel_person_id = ${id} and state = 'asked'`
   await sql`update channel_messages set state = 'ended', result = 'unlinked', content = null, key_id = null, next_at = null, ended_at = ${at} where area_id = ${tx.area} and channel_person_id = ${id} and needs_role and state in ('waits', 'sending')`
+  // the cards that they have there get no answer any more, and say so
+  await sql`update channel_cards set touches = touches + 1, look_at = '-infinity' where area_id = ${tx.area} and channel_person_id = ${id} and state = 'open'`
   return row.personId
 }
 
@@ -414,10 +421,10 @@ export async function getChannelMessage(tx: AreaTx, key: string): Promise<{ id: 
   return one(await sqlOf(tx)<{ id: string; isOver: boolean }>`select id, state = 'ended' as "isOver" from channel_messages where area_id = ${tx.area} and key = ${key} for no key update`)
 }
 
-/** Another text for a message that waits, or is there already: then not within a second after the text before. */
-export async function rewriteChannelMessage(tx: AreaTx, id: string, sealed: Encrypted, at: Date): Promise<void> {
+/** Another text for a message that waits, or is there already: then not within a second after the text before. `needsRole`: as in `NewChannelMessage`, when the new text says another thing. */
+export async function rewriteChannelMessage(tx: AreaTx, id: string, sealed: Encrypted, at: Date, needsRole?: boolean): Promise<void> {
   await sqlOf(tx)`
-    update channel_messages set content = ${sealed.ciphertext}, key_id = ${sealed.keyId}, version = version + 1, result = null,
+    update channel_messages set content = ${sealed.ciphertext}, key_id = ${sealed.keyId}, version = version + 1, result = null, needs_role = coalesce(${needsRole ?? null}, needs_role),
       state = case state when 'sending' then 'sending' else 'waits' end, next_at = coalesce(next_at, greatest(${at}, ended_at + interval '1 second')),
       tries = case when ended_at is null then tries else 0 end, created_at = case when ended_at is null then created_at else ${at} end, ended_at = null
     where area_id = ${tx.area} and id = ${id}`
@@ -455,7 +462,11 @@ export async function deleteOldChannelRows(tx: AreaTx, before: Date): Promise<nu
   const sql = sqlOf(tx)
   const gone = await Promise.all([
     sql`delete from channel_events where area_id = ${tx.area} and state = 'done' and ended_at < ${before} returning id`,
-    sql`delete from channel_messages where area_id = ${tx.area} and state in ('sent', 'ended') and ended_at < ${before} returning id`,
+    // a card can wait for longer, and changes at its end
+    sql`
+      delete from channel_messages m where area_id = ${tx.area} and state in ('sent', 'ended') and ended_at < ${before}
+        and not exists (select 1 from channel_cards c where c.area_id = m.area_id and c.state = 'open' and m.key = 'card:' || c.id || ':' || c.round) returning id`,
+    sql`delete from channel_cards where area_id = ${tx.area} and state = 'closed' and ended_at < ${before} returning id`,
     sql`delete from channel_offers where area_id = ${tx.area} and ends_at < ${before} returning id`,
   ])
   return gone.reduce((sum, rows) => sum + rows.length, 0)

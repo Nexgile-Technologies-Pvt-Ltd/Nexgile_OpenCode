@@ -4,7 +4,7 @@ import { DEV_ENTRA, entraId, type FakeApps, PEOPLE, startFakeApps, type World } 
 import { setChannels } from '../../../store/index.ts'
 import { type ChannelWorld, channelWorld } from '../../__tests__/world.ts'
 import { ChannelProblem } from '../../channel.ts'
-import type { ChannelDesk, ChannelOfArea } from '../../desk.ts'
+import type { ChannelDesk, ChannelDeskDeps, ChannelOfArea } from '../../desk.ts'
 import { type TeamsBot, TeamsChannel } from '../index.ts'
 
 export const [APP, TENANT] = [DEV_ENTRA.bot.clientId, DEV_ENTRA.tenantId]
@@ -24,7 +24,7 @@ export interface Shown {
   client?: string
 }
 
-export interface TeamsWorld extends Pick<ChannelWorld, 'sql' | 't' | 'clock' | 'talks' | 'logged' | 'give'> {
+export interface TeamsWorld extends Pick<ChannelWorld, 'sql' | 't' | 'clock' | 'talks' | 'logged' | 'give' | 'approvals' | 'questions' | 'newRun'> {
   teams: World
   bot: TeamsBot
   channel: TeamsChannel
@@ -45,7 +45,7 @@ export interface TeamsWorld extends Pick<ChannelWorld, 'sql' | 't' | 'clock' | '
   last(place: string): Shown
   /** Mia, who is Ada here, by the link. */
   link(person: string, as: string): Promise<void>
-  another(more: Partial<TeamsBot>, of?: Partial<ChannelOfArea>): void
+  another(more: Partial<TeamsBot>, of?: Partial<ChannelOfArea>, deps?: Partial<ChannelDeskDeps>): void
   drop(): Promise<void>
 }
 
@@ -80,13 +80,13 @@ export async function teamsWorld(): Promise<TeamsWorld> {
         return world.instead?.(String(address), init ?? {}) ?? fetch(address, init)
       },
     })
-  const deskOf = (channel: TeamsChannel, of: Partial<ChannelOfArea> = {}) => w.newDesk({ channels: new Map([['finance', [{ channel, agents: ['help.desk'], ...of }]]]) })
+  const deskOf = (channel: TeamsChannel, of: Partial<ChannelOfArea> = {}, deps: Partial<ChannelDeskDeps> = {}) => w.newDesk({ channels: new Map([['finance', [{ channel, agents: ['help.desk'], ...of }]]]), ...deps })
   const channel = channelOf({})
   const world: TeamsWorld = {
     ...w, teams, bot, channel, desk: deskOf(channel), heard, asked, instead: null,
-    another(more, of) {
+    another(more, of, deps) {
       world.channel = channelOf(more)
-      world.desk = deskOf(world.channel, of)
+      world.desk = deskOf(world.channel, of, deps)
     },
     async round() {
       for (let i = 0; i < 5; i++) {

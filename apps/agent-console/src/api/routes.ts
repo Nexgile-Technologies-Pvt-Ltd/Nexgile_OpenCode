@@ -9867,6 +9867,7 @@ export interface ApiRoutes {
           wanted: Record<string, unknown> | null
           role: string | null
           at: string
+          channel: string | null
           saw: string
         }>
       }>
@@ -9898,6 +9899,7 @@ export interface ApiRoutes {
         wanted: Record<string, unknown> | null
         role: string | null
         at: string
+        channel: string | null
         saw: string
       }>
       outside: Array<{
@@ -10148,6 +10150,7 @@ export interface ApiRoutes {
             wanted: Record<string, unknown> | null
             role: string | null
             at: string
+            channel: string | null
             saw: string
           }>
         }>
@@ -10179,6 +10182,7 @@ export interface ApiRoutes {
           wanted: Record<string, unknown> | null
           role: string | null
           at: string
+          channel: string | null
           saw: string
         }>
         outside: Array<{
@@ -10404,6 +10408,7 @@ export interface ApiRoutes {
             wanted: Record<string, unknown> | null
             role: string | null
             at: string
+            channel: string | null
             saw: string
           }>
         }>
@@ -10435,6 +10440,7 @@ export interface ApiRoutes {
           wanted: Record<string, unknown> | null
           role: string | null
           at: string
+          channel: string | null
           saw: string
         }>
         outside: Array<{
@@ -10658,6 +10664,7 @@ export interface ApiRoutes {
             wanted: Record<string, unknown> | null
             role: string | null
             at: string
+            channel: string | null
             saw: string
           }>
         }>
@@ -10689,6 +10696,7 @@ export interface ApiRoutes {
           wanted: Record<string, unknown> | null
           role: string | null
           at: string
+          channel: string | null
           saw: string
         }>
         outside: Array<{
@@ -10905,6 +10913,7 @@ export interface ApiRoutes {
       }>
       answer: unknown
       answeredBy: string | null
+      answeredIn: string | null
       files: Array<{
         id: string
         field: string
@@ -11014,6 +11023,7 @@ export interface ApiRoutes {
         }>
         answer: unknown
         answeredBy: string | null
+        answeredIn: string | null
         files: Array<{
           id: string
           field: string

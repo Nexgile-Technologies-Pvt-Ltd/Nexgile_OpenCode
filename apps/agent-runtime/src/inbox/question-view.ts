@@ -35,6 +35,8 @@ export const QuestionView = z.object({
   details: FormDetails,
   answer: z.unknown(),
   answeredBy: z.string().nullable(),
+  /** The chat program in which they did, `teams`. Null: in the Console, or nobody has. */
+  answeredIn: z.string().nullable(),
   /** The files that this person has given for an answer. Afterwards: those of the answer. */
   files: z.array(File),
   role: z.string().nullable(),
@@ -65,8 +67,8 @@ function asOf(row: QuestionRow, now: Date): QuestionRow {
   return due.nextAt === null ? { ...due.row, state: 'over', endedAt: due.row.endsAt } : due.row
 }
 
-/** Null: there is no such question, or it is not this person's business. */
-export async function questionView(runtime: Runtime, area: string, personId: string, id: string): Promise<QuestionView | null> {
+/** Null: there is no such question, or it is not this person's business. `keepsSigns`: as in `approvalView`. */
+export async function questionView(runtime: Runtime, area: string, personId: string, id: string, { keepsSigns = false }: { keepsSigns?: boolean } = {}): Promise<QuestionView | null> {
   const { store, clock } = runtime
   const found = await store.inArea(area, async (tx) => {
     const kept = await getQuestion(tx, { id })
@@ -102,7 +104,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
   const given = new Set<unknown>(answer === null ? [] : Object.values(answer))
   const view: Omit<QuestionView, 'trueValues'> = {
     id, state: row.state, values, title: shows || values === 'other_person' ? row.title : '', text: request?.text ?? '', form: request?.form ?? {}, details: request?.details ?? {},
-    answer, answeredBy,
+    answer, answeredBy, answeredIn: row.answeredIn,
     files: shows ? found.files.filter((file) => (isOpen ? file.personId === personId : given.has(file.id))).map(({ id, field, name, type, size, addedAt }) => ({ id, field, name, type, size, addedAt })) : [],
     role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, to: (row.toPeople ?? []).map((one) => names[one] ?? one),
     outside,
@@ -111,7 +113,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, run: found.run,
     you: { may: isOpen && may.may, why: !isOpen ? 'closed' : may.may ? null : may.why, asStandIn: may.may && may.asStandIn },
   }
-  if (!shows || !(may.may || row.answeredBy?.id === personId || row.about?.askedBy === personId)) return { ...view, trueValues: [] }
+  if (!shows || keepsSigns || !(may.may || row.answeredBy?.id === personId || row.about?.askedBy === personId)) return { ...view, trueValues: [] }
   const { run: itsRun, details, ...texts } = view
   const { view: shown, trueValues } = await withTrueValues(runtime, { area, caseId: row.caseId }, texts)
   return { ...shown, run: itsRun, details, trueValues }
