@@ -21,7 +21,7 @@ setDefaultTimeout(600_000)
 const idsOf = (words: string) => words.trim().split(/\s+/).map((id) => `studio.${id}`)
 /** What a lock of the whole project refuses, as docs/agents/project-locks.md says it. */
 const REFUSED = idsOf(`
-  projects.update projects.delete versions.save versions.restore store.take texts.take tests.make map.settings map.decide map.approve map.drafts
+  projects.update projects.delete versions.save versions.restore store.take texts.take tests.make caseTests.take map.settings map.decide map.approve map.drafts
   pipeline.send judges.use assistant.start assistant.send assistant.accept releases.ask releases.approve releases.sign releases.allow`)
 /** What goes on: reading, trying, testing, comparing, talking about it, saying no, taking a release back, and who sees the project. */
 const GOES_ON = idsOf(`
@@ -32,8 +32,10 @@ const GOES_ON = idsOf(`
   tables.asked tables.places tables.ask tables.work tables.stop systems.places systems.ask systems.work systems.stop
   assistant.get assistant.addDocument assistant.removeDocument assistant.chat assistant.events assistant.stop assistant.delete assistant.draft assistant.refuse
   tests.get tests.files tests.cases tests.createSet tests.updateSet tests.deleteSet tests.lookPast tests.keepPast tests.decide tests.lock
+  caseTests.list caseTests.get caseTests.decline testReports.list testReports.get testReports.file rounds.list rounds.get rounds.talk rounds.start rounds.stop rounds.judge
   pipeline.check pipeline.tests pipeline.release judges.ofProject judges.measure judges.stop
-  tries.list tries.look tries.input tries.start tries.say tries.stop tryFiles.list tryFiles.add tryFiles.text tryFiles.delete
+  classes.list classes.get classes.add classes.case classes.mark classes.delete classes.take classes.measure classes.stop
+  tries.list tries.look tries.chats tries.chat tryPins.list tryPins.add tryPins.delete tries.input tries.start tries.say tries.stop tryFiles.list tryFiles.add tryFiles.text tryFiles.delete
   releases.page releases.list releases.get releases.file releases.refuse releases.withdraw releases.statement releases.takeBack releases.addReport releases.runTests releases.stopTests`)
 
 const routeOf = (id: string) => (ROUTES as Record<string, AnyRouteDef>)[id]!
