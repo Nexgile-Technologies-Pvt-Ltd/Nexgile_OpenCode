@@ -12,7 +12,7 @@ import { personOf } from './people.ts'
 
 const PAGE = 500
 /** An approval is the decision of a person, so no program has this role. */
-const KEY_ROLES = [...ROLES.filter((role) => role !== 'approver'), 'worker', 'agent'] satisfies KeyRole[]
+const KEY_ROLES = [...ROLES.filter((role) => role !== 'approver'), 'worker', 'agent', 'caller'] satisfies KeyRole[]
 
 /** What the key of an action worker may offer. Its functions get the secrets that the settings give them, so somebody has to name them. */
 const Worker = z.object({ connection: z.string().min(1).max(63), functions: z.array(z.string().min(1).max(200).regex(/^\P{Cc}*$/u, 'has signs in it that nobody can see')).min(1).max(200) })
@@ -26,11 +26,13 @@ const Key = z.object({
   name: z.string(),
   /** The first characters of the key, to know it again. */
   start: z.string(),
-  role: z.enum([...ROLES, 'worker', 'agent']),
+  role: z.enum([...ROLES, 'worker', 'agent', 'caller']),
   /** Only for the role `worker`. */
   worker: Worker.nullable(),
   /** Only for the role `agent`. */
   agent: Agent.nullable(),
+  /** Only for the role `caller`: the name that the sign-in service of the company has for the program, which then comes with a token and no key. */
+  clientId: z.string().nullable(),
   createdBy: Id,
   createdByName: z.string().nullable(),
   createdAt: Time,
@@ -92,7 +94,7 @@ export const accessKeyRoutes = [
     method: 'POST',
     path: '/api/v1/areas/:area/access-keys',
     who: { kind: 'roles', roles: ['administrator'], people: true },
-    summary: 'Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door.',
+    summary: 'Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. A key of the role `caller` does nothing but ask the agents of this Runtime over A2A, those that name it.',
     body: z
       .strictObject({
         name: Name,

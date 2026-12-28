@@ -39,6 +39,7 @@ import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioLink, StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
 import type { EventStreams } from './http/event-streams.ts'
 import type { Outside } from './inbox-part.ts'
@@ -164,6 +165,8 @@ export interface Runtime {
   readonly live: LiveTalks
   /** The answers that stay open and tell a page what happens. */
   readonly streams: EventStreams
+  /** What agents of other platforms need who ask ours. */
+  readonly asked: Asked
   /** For other programs: what happens in the runs, and the addresses that are called for it. */
   readonly programs: Programs
   /** Where people talk with agents in the chat program that they use anyway. */

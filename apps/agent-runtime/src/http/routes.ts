@@ -54,7 +54,7 @@ export interface OwnAnswer {
   /** The status of what `own` describes (200). */
   status?: 200 | 204 | 302 | 303
   /** What else it can be, by status: a page for a person who came too late, or what the server of a protocol at this address answers itself. */
-  or?: Partial<Record<200 | 202 | 204 | 302 | 303 | 400 | 403 | 404 | 406 | 413 | 415 | 502 | 503, string>>
+  or?: Partial<Record<200 | 202 | 204 | 302 | 303 | 304 | 400 | 401 | 403 | 404 | 406 | 413 | 415 | 429 | 500 | 502 | 503, string>>
   /** What is in it, when it is JSON, by status. */
   json?: Partial<Record<200 | 201 | 202 | 503, z.ZodType>>
 }
@@ -135,7 +135,8 @@ export function routeProblems(routes: readonly Route[]): string[] {
     if (!/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/.test(id)) say('its id is not like access_keys.create')
     if (ids.has(id)) say('there are two with this id')
     ids.add(id)
-    if (!/^(?:\/(?::[a-z][A-Za-z]*|[a-z0-9][a-z0-9.-]*))+$/.test(path)) say(`its path ${path} is not like /api/v1/areas/:area/runs`)
+    // below /a2a a protocol says how its addresses are written
+    if (!/^(?:\/(?::[a-z][A-Za-z]*|[a-z0-9][a-z0-9.-]*))+$/.test(path) && !/^\/a2a(?:\/(?::[a-z][A-Za-z]*|\.?[a-z][A-Za-z0-9.:-]*))+$/.test(path)) say(`its path ${path} is not like /api/v1/areas/:area/runs`)
     const shape = `${method} ${segments(path).map((s) => (isParam(s) ? ':' : s)).join('/')}`
     if (shapes.has(shape)) say(`has the path of ${shapes.get(shape)}`)
     shapes.set(shape, id)

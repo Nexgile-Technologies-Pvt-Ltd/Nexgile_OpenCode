@@ -111,10 +111,18 @@ export async function listRunNews(tx: AreaTx, { after, limit, filter }: { after:
   return { news: rows.filter(({ fits }) => fits).map(({ fits: _, position, ...row }) => ({ ...row, position: Number(position) })), end: rows.length === 0 ? after : Number(rows.at(-1)!.position) }
 }
 
-/** Which runs have something new after a number, for those who follow one of them. */
+/** Which runs have something new after a number, for those who follow one of them. A run whose step has started another one has the news of that one too. */
 export async function listRunsWithNews(tx: AreaTx, after: number, limit: number): Promise<{ runs: string[]; end: number }> {
-  const rows = await sqlOf(tx)<{ position: string; runId: string }>`select position, run_id as "runId" from run_news where area_id = ${tx.area} and position > ${after}::bigint order by position limit ${limit}`
-  return { runs: [...new Set(rows.map(({ runId }) => runId))], end: rows.length === 0 ? after : Number(rows.at(-1)!.position) }
+  const sql = sqlOf(tx)
+  const rows = await sql<{ position: string; runId: string }>`select position, run_id as "runId" from run_news where area_id = ${tx.area} and position > ${after}::bigint order by position limit ${limit}`
+  if (rows.length === 0) return { runs: [], end: after }
+  const runs = [...new Set(rows.map(({ runId }) => runId))]
+  const above = await sql<{ id: string }>`
+    with recursive up as (
+      select parent_run_id as id from runs where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))) and parent_run_id is not null
+      union select r.parent_run_id from up join runs r on r.area_id = ${tx.area} and r.id = up.id where r.parent_run_id is not null
+    ) select id from up`
+  return { runs: [...new Set([...runs, ...above.map(({ id }) => id)])], end: Number(rows.at(-1)!.position) }
 }
 
 /** Deletes what is older. Whoever has read less far hears that something is missing. */

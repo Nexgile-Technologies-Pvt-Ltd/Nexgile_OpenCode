@@ -18,7 +18,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
+const NO_QUERY = ['hashOfClient', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -164,6 +164,11 @@ const PAGE = { connection: 'handbook', page: 'file/library/1', version: '1.0', t
 const ASKS = { requestKey: 'read/1', retries: 0 }
 /** The task of an agent of another platform, on which the run of that area waits. */
 const TASK = { id: 'talk-there', connection: 'freight', skill: 'find-shipment', agent: 'Freight agent', work: 'work-there', isWrite: false, messageId: 'said-there', address: { url: 'https://freight.partner.test/a2a', binding: 'JSONRPC', version: '1.0', tenant: null } as const, endsAt: new Date('2030-01-01'), callBackDigest: 'digest' }
+/** What an agent of another platform has asked in that area. */
+const OWNER: store.TaskOwner = { address: 'refund', key: 'key-of-sales', personId: PERSON }
+const OFFER = { address: 'refund', kind: 'workflow', package: 'refunds', name: 'refund' } as const
+const ASKED_TASK = { ...OWNER, contextId: 'context', messageId: 'message', conversationId: 'talk-with-them', turnId: '1', begunAt: at }
+const CONTEXT = { ...OWNER, personId: PERSON, contextId: 'context' }
 const ROUND = { requests: { floor: { method: 'elicitation/create' } }, digests: { floor: 'd' }, state: null }
 const ANSWER: store.SourceAnswerRow = {
   package: 'refunds', agent: 'refund-agent', field: 'days', between: [{ key: 'handbook:1', version: '1.0' }, { key: 'rule:days', version: 'a' }], right: null, note: 'since May', person: PERSON, at, runId: 'r',
@@ -612,6 +617,44 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   countText: { call: (tx) => store.countText(tx, TASK.connection, 1, at), answer: null },
   forgetTalks: { call: (tx, ids) => store.forgetTalks(tx, [ids.runId]), answer: undefined },
   listOpenTalks: { call: (tx, ids) => store.listOpenTalks(tx, ids.runId), answer: [] },
+  // a2a-offers.ts: the same address is another one in another area
+  getServed: { call: (tx) => store.getServed(tx), answer: { isOn: false, version: 0, changedAt: null, changedBy: null } },
+  setServed: { call: (tx) => store.setServed(tx, { isOn: false, seen: 1, by: PERSON, at }), answer: false },
+  listOffers: { call: (tx) => store.listOffers(tx), answer: [] },
+  getOffer: { call: (tx) => Promise.all([store.getOffer(tx, OFFER, { hold: true }), store.getOffer(tx, { kind: OFFER.kind, package: OFFER.package, name: OFFER.name })]), answer: [null, null] },
+  getOpenOffer: { call: (tx) => store.getOpenOffer(tx, OFFER.address), answer: null },
+  lockOffers: { call: (tx) => store.lockOffers(tx), answer: undefined },
+  addOffer: { call: (tx) => store.addOffer(tx, { ...OFFER, address: 'mine', name: 'mine', isOn: true, by: PERSON, at }), answer: undefined },
+  changeOffer: { call: (tx) => store.changeOffer(tx, OFFER.address, { isOn: false, by: PERSON, at }), answer: undefined },
+  setOfferCallers: { call: (tx) => store.setOfferCallers(tx, OFFER.address, [OWNER.key]), answer: undefined },
+  listOfferCallers: { call: (tx) => store.listOfferCallers(tx, at), answer: [] },
+  mayAskOffer: { call: (tx) => store.mayAskOffer(tx, OFFER.address, OWNER.key), answer: false },
+  listOffersFor: { call: (tx) => store.listOffersFor(tx, OWNER.key), answer: [] },
+  listPossibleCallers: { call: (tx) => store.listPossibleCallers(tx, at), answer: [] },
+  noteRefusal: { call: (tx) => store.noteRefusal(tx, { address: OFFER.address, key: null, code: 'NOT_ALLOWED', message: 'x', at }), answer: 'refused' },
+  listRefusals: { call: (tx) => store.listRefusals(tx, { since: new Date('2020-01-01'), limit: 10 }), answer: [] },
+  deleteOldRefusals: { call: (tx) => store.deleteOldRefusals(tx, new Date('2100-01-01')), answer: 0 },
+  // a2a-tasks.ts
+  addAskedTask: { call: (tx, ids) => store.addAskedTask(tx, { ...ASKED_TASK, runId: ids.goneId }), answer: 'refused' },
+  getAskedTask: { call: (tx, ids) => store.getAskedTask(tx, ids.runId, OWNER), answer: null },
+  findAskedTask: { call: (tx) => store.findAskedTask(tx, OWNER, ASKED_TASK.messageId), answer: null },
+  holdAskedTask: { call: (tx, ids) => store.holdAskedTask(tx, ids.runId), answer: [] },
+  setTaskAnswers: { call: (tx, ids) => store.setTaskAnswers(tx, ids.runId, [{ message: 'mine', to: 'question' }]), answer: undefined },
+  listAskedTasks: { call: (tx) => store.listAskedTasks(tx, OWNER, { limit: 10 }), answer: [] },
+  countAskedTasks: { call: (tx) => store.countAskedTasks(tx, OWNER, {}), answer: 0 },
+  listRunsOfTasks: { call: (tx, ids) => store.listRunsOfTasks(tx, [ids.runId], { isOpen: false }), answer: [] },
+  isBelowTaskOf: { call: (tx, ids) => store.isBelowTaskOf(tx, ids.runId, OWNER), answer: false },
+  listEndsOfRuns: { call: (tx, ids) => store.listEndsOfRuns(tx, [ids.runId]), answer: new Map() },
+  claimContext: { call: (tx) => store.claimContext(tx, CONTEXT, { at, staleBefore: at }), answer: 'refused' },
+  setContextConversation: { call: async (tx) => [await store.setContextConversation(tx, CONTEXT, 'mine'), await store.setContextConversation(tx, CONTEXT, null)], answer: [undefined, undefined] },
+  putCallBack: { call: (tx, ids) => store.putCallBack(tx, { runId: ids.runId, id: 'mine', webhookId: HOST.id, url: 'https://erp.acme.test/z', secrets: null }, at), answer: 'refused' },
+  listCallBacks: { call: (tx, ids) => store.listCallBacks(tx, [ids.runId]), answer: [] },
+  deleteCallBack: { call: (tx, ids) => store.deleteCallBack(tx, { runId: ids.runId, id: 'back' }, at), answer: false },
+  endCallBack: { call: (tx, ids) => store.endCallBack(tx, { runId: ids.runId, id: 'back' }, at), answer: undefined },
+  listCallBacksOfNews: { call: (tx, ids) => store.listCallBacksOfNews(tx, [ids.runId]), answer: [] },
+  countAsked: { call: (tx) => store.countAsked(tx, new Date('2020-01-01')), answer: [] },
+  listAskers: { call: (tx) => store.listAskers(tx, new Date('2020-01-01')), answer: [] },
+  forgetAskedTasks: { call: (tx, ids) => store.forgetAskedTasks(tx, [ids.runId]), answer: undefined },
   addAccessQuestion: { call: (tx) => store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' }), answer: 'refused' },
   connectionAskedFor: { call: (tx) => store.connectionAskedFor(tx, 'question'), answer: null },
   listAccessQuestions: { call: (tx) => store.listAccessQuestions(tx, ACCESS), answer: [] },
@@ -988,6 +1031,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listAccessKeys: { call: (tx) => store.listAccessKeys(tx), answer: [] },
   listEndingKeys: { call: (tx) => store.listEndingKeys(tx, { from: new Date(0), until: new Date('2099-01-01'), usedSince: new Date(0) }), answer: [] },
   getAccessKey: { call: (tx) => store.getAccessKey(tx, 'key-of-sales'), answer: null },
+  freeEndedClients: { call: (tx) => store.freeEndedClients(tx, 'client of sales', new Date('2100-01-01')), answer: undefined },
   revokeAccessKey: { call: (tx) => store.revokeAccessKey(tx, 'key-of-sales', { by: 'p', at }), answer: null },
   // inbox.ts
   getPersonInArea: { call: (tx) => store.getPersonInArea(tx, PERSON).then((person) => person?.roles), answer: [] },
@@ -1509,6 +1553,16 @@ beforeAll(async () => {
     await store.addRecoveryQuestion(tx, WAITS_AFTER_RESTORE)
     await store.addNotices(tx, { about: 'approval', id: 'approval' }, 'asked', [PERSON], at)
     await store.addAccessKey(tx, { id: 'key-of-sales', name: 'n', hash: 'hash', start: 'nxa_', role: 'operator', by: 'p', at, endsAt: new Date('2027-01-01') })
+    await store.setServed(tx, { isOn: true, seen: 0, by: PERSON, at })
+    await store.addOffer(tx, { ...OFFER, isOn: true, by: PERSON, at })
+    await store.setOfferCallers(tx, OFFER.address, [OWNER.key])
+    await store.noteRefusal(tx, { address: OFFER.address, key: OWNER.key, code: 'INVALID_PARAMS', message: 'x', at })
+    await store.addAskedTask(tx, { ...ASKED_TASK, runId })
+    await store.setTaskAnswers(tx, runId, [{ message: 'answer', to: 'question' }])
+    await store.claimContext(tx, CONTEXT, { at, staleBefore: at })
+    await store.setContextConversation(tx, CONTEXT, 'talk-with-them')
+    await store.claimContext(tx, { ...CONTEXT, contextId: 'begins' }, { at, staleBefore: at })
+    await store.putCallBack(tx, { runId, id: 'back', webhookId: HOST.id, url: 'https://erp.acme.test/z', secrets: SEALED }, at)
     await store.addAccessKey(tx, { id: WORKER_KEY, name: 'w', hash: 'hash-w', start: 'nxa_', role: 'worker', worker: { connection: 'prices', functions: ['computeTax'] }, by: 'p', at, endsAt: new Date('2027-01-01') })
     await store.noteWorker(tx, { keyId: WORKER_KEY, name: 'w', connection: 'prices', functions: [TAX], offer: 'o', at }, MOST)
     for (const id of ['open-call', 'given-call', 'begun-call', 'ended-call']) await store.askWorkers(tx, callOf(runId, id), TIMES)

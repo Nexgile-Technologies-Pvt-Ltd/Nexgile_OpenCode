@@ -90,7 +90,7 @@ export function openApi(routes: readonly Route[]): JsonSchema {
     const error = route.errorsAs === 'json-rpc' ? 'RpcError' : 'Error'
     for (const code of errorsOf(route)) responses[String(HTTP_ERRORS[code])] ??= { description: code, content: { 'application/json': { schema: { $ref: `#/components/schemas/${error}` } } } }
     const both = [...parameters(route.params, 'path', names), ...parameters(route.query, 'query')]
-    ;(paths[path.replace(/:([A-Za-z]+)/g, '{$1}')] ??= {})[method.toLowerCase()] = {
+    ;(paths[path.replace(/\/:([A-Za-z]+)/g, '/{$1}')] ??= {})[method.toLowerCase()] = {
       operationId: id,
       summary,
       description: `${whoWords(who)}${switchWords(featuresOf(route))}`,

@@ -3,7 +3,7 @@ import type { Answer, CallInput } from '../api/client.ts'
 import { API_ROUTES } from '../api/routes.ts'
 
 /** An approval is the decision of a person, so no program has this role. The order is that of the form. */
-export const KEY_ROLES = ['operator', 'builder', 'auditor', 'administrator', 'worker', 'agent'] as const
+export const KEY_ROLES = ['operator', 'builder', 'auditor', 'administrator', 'worker', 'agent', 'caller'] as const
 export type KeyRole = (typeof KEY_ROLES)[number]
 export type KeyChoices = Answer<'access_keys.choices'>
 export type NewKey = NonNullable<CallInput<'access_keys.create'>['body']>

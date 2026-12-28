@@ -14,6 +14,12 @@ import {
   addMemoryEntry,
   addNotices,
   addAskedRound,
+  addAskedTask,
+  addOffer,
+  addWebhook,
+  putCallBack,
+  setContextConversation,
+  setTaskAnswers,
   beginTalk,
   addObservation,
   addQuestion,
@@ -25,6 +31,7 @@ import {
   answerTurn,
   askWorkers,
   changeKept,
+  claimContext,
   changeRunTags,
   deleteRunRecords,
   endApproval,
@@ -96,6 +103,10 @@ beforeEach(async () => {
   forgotten = []
   options = { store: w.t.store, clock: w.clock, keys: w.keys, engine: { forget: async (runId) => (forgotten.push(runId), true) } }
   await w.t.store.asAdministrator((tx) => putPerson(tx, { id: 'sam', issuer: 'https://id.example.com', subject: 's-1', email: 'sam@example.com', name: 'Sam', at: w.clock.now() }))
+  await w.t.store.inArea('finance', async (tx) => {
+    await addOffer(tx, { address: 'refund', kind: 'workflow', package: 'refunds', name: 'refund', isOn: true, by: 'sam', at: w.clock.now() })
+    await addWebhook(tx, { id: 'partner-host', kind: 'host', address: 'partner.test', events: [], workflows: null, withOutput: false, by: 'sam', at: w.clock.now() })
+  })
 })
 afterEach(async () => {
   await w.drop()
@@ -220,6 +231,12 @@ async function fullRun(): Promise<RunScope> {
     await beginTalk(tx, { ...talk, connection: 'freight', skill: 'find-shipment', agent: 'Freight agent', runId, work: `work-${runId}`, isWrite: false, messageId: `said-${runId}`, address: { url: 'https://freight.partner.test/a2a', binding: 'JSONRPC', version: '1.0', tenant: null }, endsAt: at, callBackDigest: null }, at)
     await talkBecame(tx, talk, { state: 'at_work', taskId: `the shipment of ${ADA}`, contextId: ADA }, at)
     await waitForTalk(tx, talk, { runId, requestKey: 'read/1' }, `wait-${runId}`)
+    // an agent of another platform has asked for this run
+    await addAskedTask(tx, { runId, address: 'refund', key: 'partner', personId: 'sam', contextId: `context of ${ADA}`, messageId: `message of ${ADA}`, conversationId: `talk-with-${runId}`, turnId: '1', begunAt: at })
+    await claimContext(tx, { address: 'refund', key: 'partner', personId: 'sam', contextId: `context of ${ADA} ${runId}` }, { at, staleBefore: at })
+    await setContextConversation(tx, { address: 'refund', key: 'partner', personId: 'sam', contextId: `context of ${ADA} ${runId}` }, `talk-with-${runId}`)
+    await setTaskAnswers(tx, runId, [{ message: `answer of ${ADA}`, to: `question-${runId}` }])
+    await putCallBack(tx, { runId, id: ADA, webhookId: 'partner-host', url: `https://partner.test/${runId}`, secrets: { ciphertext: new TextEncoder().encode(ADA), keyId: 'k' } }, at)
     await waitForConnection(tx, { connection: 'freight', kind: 'a2a', isMissing: true }, { runId, requestKey: 'read/1' }, `connection-${runId}`, new Date())
     await addAskedRound(tx, { runId, requestKey: 'read/1', retries: 0 }, { round: 1, asks: { requests: { who: { method: 'elicitation/create', params: { message: `Is it ${ADA}?` } } }, digests: { who: 'd' }, state: `about ${ADA}` }, at })
     await hideValues(tx, { caseId, tag: 'abcde', values: [{ kind: 'email', digests: ['d'], ciphertext: new Uint8Array([1]), keyId: 'k' }], at })
@@ -267,6 +284,8 @@ const TABLES: Record<string, string> = {
   observations: 'x.run_id = $run',
   asked_back: 'x.run_id = $run',
   a2a_talks: 'x.run_id = $run',
+  a2a_tasks: 'x.run_id = $run',
+  a2a_call_backs: 'x.run_id = $run',
   a2a_waits: 'x.run_id = $run',
   connection_waits: 'x.run_id = $run',
   worker_calls: 'x.run_id = $run',
@@ -466,6 +485,9 @@ describe('the personal data of a case', () => {
     expect([...(await w.sql`select value from kept_values where name = 'last'`)] as unknown[]).toEqual([{ value: ADA }])
     expect(rows.run_tags).toEqual([])
     expect([rows.a2a_talks, rows.a2a_waits, rows.connection_waits]).toEqual([[], [], []])
+    // what an agent of another platform called its messages, and where it wanted to hear of the task
+    expect([rows.a2a_tasks, rows.a2a_call_backs]).toEqual([[], []])
+    expect((await w.sql`select context_id from a2a_contexts where conversation_id = ${`talk-with-${scope.runId}`}`).length).toBe(0)
     expect([rows.quality_runs, rows.quality_scores, rows.run_marks]).toEqual([[], [], []])
     // that a test was given out, by whom and when, is still there, and not what was in it
     expect(rows.case_tests!.map((row) => JSON.parse(row))).toEqual([expect.objectContaining({ state: 'sent', body: null, asked_by: 'sam', agreed_by: 'mia' })])
@@ -507,7 +529,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'agent_memory_entries', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'conversation_summaries', 'case_tests'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'agent_memory_entries', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'conversation_summaries', 'case_tests'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>

@@ -1577,6 +1577,140 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** The workflows and the agents of the active releases that agents of other platforms can ask over A2A: whether each is switched on, who may ask it, how often that happened, and what was refused. */
+  'asked.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      on: boolean
+      version: number
+      changed: {
+        at: string
+        by: {
+          id: string
+          name: string | null
+        }
+      } | null
+      days: number
+      offers: Array<{
+        kind: "workflow" | "agent"
+        package: string
+        name: string
+        title: string
+        packageTitle: string
+        release: string | null
+        card: string | null
+        on: boolean
+        version: number
+        changed: {
+          at: string
+          by: {
+            id: string
+            name: string | null
+          }
+        } | null
+        forPrograms: boolean
+        forPeople: boolean
+        callers: Array<{
+          key: string
+          name: string
+          clientId: string | null
+          hasEnded: boolean
+        }>
+        asked: {
+          tasks: number
+          failed: number
+          lastAt: string | null
+          by: Array<{
+            key: string
+            name: string
+            tasks: number
+            lastAt: string
+          }>
+        }
+        refused: Array<{
+          key: string | null
+          name: string | null
+          code: string
+          message: string
+          count: number
+          lastAt: string
+        }>
+      }>
+    }
+  }
+  /** The programs that can be named for an agent: the access keys that may ask agents or start runs, and those that the sign-in service of the company knows. */
+  'asked.callers': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      callers: Array<{
+        key: string
+        name: string
+        role: string
+        clientId: string | null
+        endsAt: string
+        lastUsedAt: string | null
+      }>
+    }
+  }
+  /** Switches the whole area on or off for agents of other platforms. While it is off, none of its agents is there for them. What was said about each stays. */
+  'asked.switch': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      on: boolean
+      seen: number
+      reason: string
+    }
+    answer: {
+      version: number
+    }
+  }
+  /** Says whether agents of other platforms can ask for a workflow or an agent, and which programs may. Its address comes with the first time and stays. */
+  'asked.change': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      kind: "workflow" | "agent"
+      package: string
+      name: string
+      on: boolean
+      callers: Array<string>
+      seen: number
+      reason: string
+    }
+    answer: {
+      version: number
+      card: string
+    }
+  }
+  /** The card of a workflow or an agent as others read it, or would read it once it is switched on. */
+  'asked.card': {
+    params: {
+      area: string
+    }
+    query: {
+      kind: "workflow" | "agent"
+      package: string
+      name: string
+    }
+    body: undefined
+    answer: {
+      url: string
+      card: Record<string, unknown>
+    }
+  }
   /** The business systems that agents use with the account of the person they work for, and whether you have connected yours. */
   'my_connections.list': {
     params: {
@@ -2024,7 +2158,7 @@ export interface ApiRoutes {
         id: string
         name: string
         start: string
-        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent"
+        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller"
         worker: {
           connection: string
           functions: Array<string>
@@ -2034,6 +2168,7 @@ export interface ApiRoutes {
           agent: string
           workflow: string
         } | null
+        clientId: string | null
         createdBy: string
         createdByName: string | null
         createdAt: string
@@ -2045,7 +2180,7 @@ export interface ApiRoutes {
       next: string | null
     }
   }
-  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. */
+  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. A key of the role `caller` does nothing but ask the agents of this Runtime over A2A, those that name it. */
   'access_keys.create': {
     params: {
       area: string
@@ -2053,7 +2188,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       name: string
-      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent"
+      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller"
       worker?: {
         connection: string
         functions: Array<string>
@@ -12065,6 +12200,11 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'other_agents.look_again': { method: 'POST', path: '/api/v1/areas/{area}/other-agents/{connection}/look', roles: ['builder', 'administrator'] },
   'other_agents.for_package': { method: 'POST', path: '/api/v1/areas/{area}/other-agents/{connection}/for-package', roles: ['builder', 'administrator'] },
   'other_agents.called': { method: 'POST', path: '/api/v1/agent-calls/{address}', roles: null },
+  'asked.list': { method: 'GET', path: '/api/v1/areas/{area}/asked', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'asked.callers': { method: 'GET', path: '/api/v1/areas/{area}/asked/callers', roles: ['administrator'] },
+  'asked.switch': { method: 'POST', path: '/api/v1/areas/{area}/asked/switch', roles: ['administrator'] },
+  'asked.change': { method: 'POST', path: '/api/v1/areas/{area}/asked/offers', roles: ['administrator'] },
+  'asked.card': { method: 'GET', path: '/api/v1/areas/{area}/asked/card', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'my_connections.list': { method: 'GET', path: '/api/v1/areas/{area}/my-connections', roles: ['*'] },
   'my_connections.connect': { method: 'POST', path: '/api/v1/areas/{area}/my-connections/{connection}/connect', roles: ['*'] },
   'my_connections.take_back': { method: 'DELETE', path: '/api/v1/areas/{area}/my-connections/{connection}', roles: ['*'] },
