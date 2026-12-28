@@ -284,6 +284,14 @@ export async function openSpec(page: Page, team: Pick<SpecsTeam, 'orgSlug'> & Gu
   await showThisPage(page)
 }
 
+/** The search over the tree. On the new screens the tree of a document is folded in a narrow window: then the keys open it. */
+export async function searchBox(page: Page): Promise<Locator> {
+  const box = page.locator('[data-search-input]')
+  if (!(await box.isVisible())) await page.keyboard.press('Control+Shift+F')
+  await expect(box).toBeVisible()
+  return box
+}
+
 /**
  * On a document's page of the new screens (PGE-1) the agent stands beside the text until somebody chooses otherwise. The
  * tools and panels of the page are on the tab This page. Does nothing on a page of before, and on a phone.
@@ -291,4 +299,14 @@ export async function openSpec(page: Page, team: Pick<SpecsTeam, 'orgSlug'> & Gu
 export async function showThisPage(page: Page): Promise<void> {
   const tab = page.locator('[data-frame-tab="page"]')
   if (await tab.isVisible()) await tab.click()
+}
+
+/** The same in a narrow window, where the panel lies over the text: `look` sees it, and then it is closed again. */
+export async function inPanel(page: Page, look: () => Promise<void>): Promise<void> {
+  const open = page.locator('.frame-bar [data-frame-open]')
+  const isOver = await open.isVisible()
+  if (isOver) await open.click()
+  await showThisPage(page)
+  await look()
+  if (isOver) await page.locator('[data-frame-close-panel]').click()
 }

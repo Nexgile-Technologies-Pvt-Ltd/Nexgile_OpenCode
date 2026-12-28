@@ -26,6 +26,8 @@ import './tables'
 import '../agent'
 // SPC-05: Comments
 import '../comments'
+// PGE-2: a work item from selected text
+import '../items'
 // TRC-9: the mark of a document that rests on restricted sources
 import '../restricted'
 // SPC-07: the Approvals tab

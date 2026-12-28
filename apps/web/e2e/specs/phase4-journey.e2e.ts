@@ -51,6 +51,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
 import { deleteWorkspaces, trustAndOpen } from '../support/workspace.ts'
+import { approvedNotice, chooseMode, inDocumentMenu, modesOffered, pressStep, stepsOffered } from './support/document-actions.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorMarkdown, offlineCopySaved, openDocument, p95, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { Phase4Log, budget, withinBudget } from './support/phase4.ts'
@@ -88,7 +89,6 @@ const FOLLOW_MS = 60_000
 const MCP_REDIRECT = 'http://127.0.0.1:47232/cb'
 
 const step = (page: Page, phase: string) => page.locator(`[data-workflow-phase="${phase}"]`)
-const modes = (page: Page) => page.locator('[data-mode-picker] [data-mode]').evaluateAll(els => els.map(e => e.getAttribute('data-mode')))
 const itemStatus = (page: Page) => page.locator('[data-item-field="status"]')
 const runButton = (page: Page) => page.locator('[data-run-in-cloud]')
 const runDialog = (page: Page) => page.locator('dialog[data-settings-dialog="run-in-cloud"]')
@@ -99,7 +99,7 @@ const runPanel = (page: Page) => page.locator('[data-cloud-run]')
  * it before confirming); resolves with the dialog.
  */
 async function openApprove(page: Page, team: SpecsTeam, specId: string, phase: 'requirements' | 'design' | 'tasks') {
-  await step(page, phase).locator('[data-step-action="approve"]').click()
+  await pressStep(page, phase, 'approve')
   const dialog = page.locator('[data-settings-dialog="approve-phase"]')
   await expect(dialog).toBeVisible()
   const current = (await clientOf(team).call('specs.approvals.get', { params: { orgId: team.orgId, specId } })).phases.find(p => p.phase === phase)!.revision
@@ -437,7 +437,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
       await log.step(4, 'Two approvals needed, Ben added as approver; Asha and Ben approve at once: approved once, locked within 2 s, Chen read-only', ['SPC-07'], async () => {
         const approvals = async (): Promise<SpecApprovals> => clientOf(team).call('specs.approvals.get', { params: { orgId: team.orgId, specId: target.spec.id } })
         // the policy: two approvals, Ben among the approvers
-        await asha.locator('[data-approval-policy-open]').click()
+        await (await inDocumentMenu(asha, '[data-approval-policy-open]')).click()
         const settings = asha.locator('[data-settings-dialog="approval-policy"]')
         await expect(settings).toBeVisible()
         await settings.locator(`[data-policy-person="${ben.userId}"]`).check()
@@ -445,17 +445,17 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         await settings.locator('[data-approval-policy-save]').click()
         await expect(settings).toBeHidden()
         await expect.poll(async () => (await approvals()).policy.required).toBe(2)
-        await expect(step(ben.page, 'requirements').locator('[data-step-action="approve"]')).toBeVisible({ timeout: 10_000 })
+        await expect.poll(() => stepsOffered(ben.page, 'requirements'), { timeout: 10_000 }).toContain('approve')
 
         // both open the Approve dialog, then confirm at the same moment
         for (const p of [asha, ben.page]) await openApprove(p, team, target.spec.id, 'requirements')
         const pressed = Date.now()
         await Promise.all([asha, ben.page].map(p => p.locator('[data-settings-dialog="approve-phase"] [data-approve-confirm]').click()))
-        await expect(chen.page.locator('[data-approved-banner]')).toBeVisible({ timeout: 15_000 })
+        await expect(approvedNotice(chen.page)).toBeVisible({ timeout: 15_000 })
         withinBudget(log, 'lockMs', Date.now() - pressed, budget(2_000))
         await expect(collabStatus(chen.page)).toHaveAttribute('data-collab-status', 'read-only', { timeout: 15_000 })
         withinBudget(log, 'readOnlyMs', Date.now() - pressed, budget(2_000))
-        expect(await modes(chen.page)).not.toContain('editing')
+        expect(await modesOffered(chen.page)).not.toContain('editing')
 
         // approved once, with both approvals: each approval keeps the text it approved as an approval version (SPC-07)
         const view = await approvals()
@@ -471,7 +471,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
 
       await log.step(5, 'Design approved by Asha alone; she types three tasks and approves them: NEX-1 to NEX-3; NEX-1 to Ben, NEX-2 to Chen', ['SPC-07', 'SPC-03', 'SPC-10', 'PLT-12'], async () => {
         await openDocument(asha, team, target, 'design')
-        await asha.locator('[data-approval-policy-open]').click()
+        await (await inDocumentMenu(asha, '[data-approval-policy-open]')).click()
         const settings = asha.locator('[data-settings-dialog="approval-policy"]')
         await settings.locator('[data-policy-required]').fill('1')
         await settings.locator('[data-approval-policy-save]').click()
@@ -622,7 +622,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         const branchesBefore = await fakeGithub.branches(repo.fullName)
         await openDocument(asha, team, target, 'requirements')
         const repoRow = asha.locator(`[data-repo-row="${repo.fullName}"]`)
-        await repoRow.locator(`[data-repo-export="${repo.fullName}"]`).click()
+        await (await inDocumentMenu(asha, `[data-repo-export="${repo.fullName}"]`)).click()
         const exporting = asha.locator('[data-settings-dialog="spec-export"]')
         await expect(exporting).toBeVisible()
         await exporting.locator('[data-export-start]').click()
@@ -645,8 +645,8 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
       await log.step(11, 'Vik opens every document, thread and item and is refused edit, suggest, comment and approve; an outsider gets 404', ['SPC-01'], async () => {
         for (const kind of ['requirements', 'design', 'tasks'] as const) {
           await openDocument(vik.page, team, target, kind)
-          expect(await modes(vik.page)).not.toContain('editing')
-          expect(await modes(vik.page)).not.toContain('suggesting')
+          expect(await modesOffered(vik.page)).not.toContain('editing')
+          expect(await modesOffered(vik.page)).not.toContain('suggesting')
         }
         await openDocument(vik.page, team, target, 'requirements')
         await vik.page.locator('[data-side-panel-tab="comments"]').click()
@@ -717,18 +717,18 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         const sentence = `Locked accounts unlock by themselves ${randomBytes(3).toString('hex')}.`
         await openDocument(asha, team, target, 'design')
         await openDocument(chen.page, team, target, 'design')
-        expect(await modes(chen.page)).not.toContain('editing')
-        await step(asha, 'design').locator('[data-step-action="reopen"]').click()
+        expect(await modesOffered(chen.page)).not.toContain('editing')
+        await pressStep(asha, 'design', 'reopen')
         const reopen = asha.locator('[data-settings-dialog="reopen-phase"]')
         await reopen.locator('[data-reopen-reason]').fill('The unlock rule belongs in the design.')
         const reopened = Date.now()
         await reopen.locator('[data-reopen-confirm]').click()
-        await expect.poll(() => modes(chen.page), { timeout: 15_000 }).toContain('editing')
+        await expect.poll(() => modesOffered(chen.page), { timeout: 15_000 }).toContain('editing')
         withinBudget(log, 'editingAgainMs', Date.now() - reopened, budget(2_000))
         const view = await clientOf(team).call('specs.approvals.get', { params: { orgId: team.orgId, specId: target.spec.id } })
         expect(Object.fromEntries(view.phases.map(p => [p.phase, p.state]))).toMatchObject({ requirements: 'approved', design: 'current' })
 
-        await chen.page.locator('[data-mode-picker] [data-mode="editing"]').click()
+        await chooseMode(chen.page, 'editing')
         await expect(chen.page.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'editing')
         chen.consoleGuard.allow(OFFLINE_ERRORS)
         await caretAtEndOf(chen.page, 'Overview')

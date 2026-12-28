@@ -23,6 +23,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { inDocumentMenu, pressStep } from './support/document-actions.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -152,13 +153,13 @@ test('IMP-1: the Impact tab without the agent: how to add starting points, marks
   await viewer.setViewportSize({ width: 1280, height: 800 })
 
   // the policy, from the settings of the spec's approvals
-  await page.locator('[data-approval-policy-open]').click()
+  await (await inDocumentMenu(page, '[data-approval-policy-open]')).click()
   await page.locator('[data-policy-block="impact"]').check()
   await page.locator('[data-approval-policy-save]').click()
   await expect(page.locator('[data-policy-block="impact"]')).toHaveCount(0)
   await owner.call('specs.phases.approve', { params: { orgId, specId: raise.id, phase: 'requirements' }, body: { revision: (await owner.call('specs.approvals.get', { params: { orgId, specId: raise.id } })).phases[0]!.revision! } })
   await reloadShown(page, team, entry(page, 'ask the board'))
-  const approve = () => page.locator('[data-workflow-phase="design"] [data-step-action="approve"]').click()
+  const approve = () => pressStep(page, 'design', 'approve')
   const notice = page.locator('[data-approve-impact]')
   await approve()
   await expect(notice.locator('[data-approve-impact-blocks]')).toHaveText(en('specs.impact.approve.blocks'))

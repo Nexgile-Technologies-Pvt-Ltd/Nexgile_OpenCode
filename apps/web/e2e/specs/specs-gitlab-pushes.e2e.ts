@@ -19,6 +19,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabRequest, fakeGitlabToken, NEEDS_FAKE_GITLAB, newGitlabSigningToken, signedGitlabDelivery } from '../support/gitlab.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, openSpec, reloadShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
 
@@ -161,7 +162,7 @@ test('pushes to a GitLab repository: what the page says without and with the web
   // the specs in the repository are imported
   await openSpec(page, team, KEY, slug, 'requirements')
   const row = page.locator(`[data-repo-row="${FAKE_GITLAB_PROJECT}"]`)
-  await row.locator(`[data-repo-import="${FAKE_GITLAB_PROJECT}"]`).click()
+  await (await inDocumentMenu(page, `[data-repo-import="${FAKE_GITLAB_PROJECT}"]`)).click()
   const importing = dialog(page, 'spec-import')
   await importing.locator('[data-import-preview]').click()
   const file = importing.locator(`[data-import-file=".nexgile/specs/${slug}/requirements.md"]`)
@@ -183,8 +184,8 @@ test('pushes to a GitLab repository: what the page says without and with the web
   expect(userIdOf(team, EDITOR)).toBeTruthy()
   const editor = team.people[EDITOR]!.page
   await openSpec(editor, team, KEY, slug, 'requirements')
-  await expect(editor.locator(`[data-repo-export="${FAKE_GITLAB_PROJECT}"]`)).toBeVisible()
-  await expect(editor.locator(`[data-repo-import="${FAKE_GITLAB_PROJECT}"]`)).toHaveCount(0)
+  await expect.poll(() => isInDocumentMenu(editor, `[data-repo-export="${FAKE_GITLAB_PROJECT}"]`)).toBe(true)
+  expect(await isInDocumentMenu(editor, `[data-repo-import="${FAKE_GITLAB_PROJECT}"]`)).toBe(false)
 
   // no page of the project says GitHub ("GitHub or GitLab" is said where a new repository can be made on either)
   const home = specsPaths.project(team.orgSlug, KEY)

@@ -22,6 +22,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -287,7 +288,7 @@ test('a spec goes to Azure DevOps and back: one pull request, a second export up
 
   // a connection that only reads: no commit, no pull request, and which permission is missing
   await repo.role('reader')
-  await row.locator(`[data-repo-export="${repo.fullName}"]`).click()
+  await (await inDocumentMenu(page, `[data-repo-export="${repo.fullName}"]`)).click()
   await exporting.locator('[data-export-start]').click()
   const problem = exporting.locator('[data-repo-problem="export"]')
   await expect(problem).toBeVisible({ timeout: 60_000 })
@@ -319,7 +320,7 @@ test('a spec goes to Azure DevOps and back: one pull request, a second export up
   await caretAtEndOf(page, 'without a password.')
   await page.keyboard.type(' It works once.')
   await untilStored(team, requirements, (md) => md.includes('without a password. It works once.'), 'the changed requirement')
-  await row.locator(`[data-repo-export="${repo.fullName}"]`).click()
+  await (await inDocumentMenu(page, `[data-repo-export="${repo.fullName}"]`)).click()
   await expect(exporting.locator('[data-export-base]')).toHaveValue('main')
   await exporting.locator('[data-export-start]').click()
   await expect(done).toBeVisible({ timeout: 60_000 })
@@ -330,14 +331,14 @@ test('a spec goes to Azure DevOps and back: one pull request, a second export up
   // a Viewer has no Export
   const viewer = team.people[VIEWER]!.page
   await openShown(viewer, team, `${path}/requirements`, viewer.locator(`[data-repo-row="${repo.fullName}"]`))
-  await expect(viewer.locator('[data-repo-export], [data-repo-import]')).toHaveCount(0)
+  expect(await isInDocumentMenu(viewer, '[data-repo-export], [data-repo-import]')).toBe(false)
 
   // the merge, and a tick on main that comes back
   await repo.pullRequests({ complete: number })
   const stored = await storedMarkdown(team, tasks)
   await repo.commit({ '.nexgile/specs/demo/tasks.md': stored.replace('- [ ] 1. Build', '- [x] 1. Build') })
   await reloadShown(page, team, row)
-  await row.locator(`[data-repo-import="${repo.fullName}"]`).click()
+  await (await inDocumentMenu(page, `[data-repo-import="${repo.fullName}"]`)).click()
   const importing = dialog(page, 'spec-import')
   await expect(importing.locator('[data-import-ref]')).toHaveValue('main')
   await page.setViewportSize({ width: 320, height: 800 })
@@ -355,7 +356,7 @@ test('a spec goes to Azure DevOps and back: one pull request, a second export up
   try {
     await expect(async () => {
       await reloadShown(page, team, row)
-      await row.locator(`[data-repo-export="${repo.fullName}"]`).click()
+      await (await inDocumentMenu(page, `[data-repo-export="${repo.fullName}"]`)).click()
       await exporting.locator('[data-export-start]').click()
       await expect(problem).toHaveAttribute('data-problem-key', 'specs.repo.errors.disabled', { timeout: 5_000 })
     }).toPass({ timeout: 60_000 })

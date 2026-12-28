@@ -13,6 +13,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -31,9 +32,9 @@ test('a spec is renamed by an Editor, deleted by an Owner, and restored from the
   // the Editor: Rename, no Delete
   const as = editor.page
   await as.goto(`${home}/s/${spec.slug}`)
-  await expect(as.locator('[data-item-rename="spec"]')).toBeVisible()
-  await expect(as.locator('[data-item-delete]')).toHaveCount(0)
-  await as.locator('[data-item-rename="spec"]').click()
+  await expect.poll(() => isInDocumentMenu(as, '[data-item-rename="spec"]')).toBe(true)
+  expect(await isInDocumentMenu(as, '[data-item-delete]')).toBe(false)
+  await (await inDocumentMenu(as, '[data-item-rename="spec"]')).click()
   await expectNoSeriousViolations(as)
   const title = dialog(as, 'rename-item').getByLabel(en('specs.productDocs.new.title'), { exact: true })
   await title.fill('  ')
@@ -49,7 +50,7 @@ test('a spec is renamed by an Editor, deleted by an Owner, and restored from the
   await page.goto(`${home}/s/${spec.slug}`)
   const deletes: string[] = []
   page.on('request', (request) => { if (request.method() === 'DELETE' && request.url().includes(`/specs/${spec.id}`)) deletes.push(request.url()) })
-  await page.locator('[data-item-delete="spec"]').click()
+  await (await inDocumentMenu(page, '[data-item-delete="spec"]')).click()
   await expect(dialog(page, 'delete-item')).toContainText(en('specs.itemActions.delete.question', { title: 'Refund <b>reasons</b> 💳' }))
   await expectNoSeriousViolations(page)
   // the open pages ask for the spec again when the news of its deletion arrives before they have left it
@@ -92,7 +93,7 @@ test('a product document and a design document get another title and name, and a
 
   for (const [tab, old, name] of [['product', 'payemnts', 'payments'], ['design', 'overveiw', 'overview']] as const) {
     await page.goto(`${specsPaths.project(team.orgSlug, 'RED')}/${tab}/${old}`)
-    await page.locator('[data-item-rename="document"]').click()
+    await (await inDocumentMenu(page, '[data-item-rename="document"]')).click()
     const box = dialog(page, 'rename-item')
     await box.getByLabel(en('specs.productDocs.new.title'), { exact: true }).fill('Payments')
     const field = box.getByLabel(en('specs.productDocs.new.name'), { exact: true })
@@ -107,7 +108,7 @@ test('a product document and a design document get another title and name, and a
     await expect(page).toHaveURL(new RegExp(`/${tab}/${name}$`))
     await expect(page.getByRole('heading', { level: 1, name: 'Payments' }).first()).toBeVisible()
     await expectNoSeriousViolations(page)
-    await page.locator('[data-item-delete="document"]').click()
+    await (await inDocumentMenu(page, '[data-item-delete="document"]')).click()
     await expect(dialog(page, 'delete-item')).toContainText(en('specs.itemActions.delete.documentEffect'))
     await dialog(page, 'delete-item').locator('[data-item-delete-confirm]').click()
     await expect(page).toHaveURL(new RegExp(`/${tab}$`))

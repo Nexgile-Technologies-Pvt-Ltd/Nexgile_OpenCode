@@ -5,6 +5,7 @@
  * removes the registrations before the module runs again.
  */
 import { createElement } from 'react'
+import { Quote } from 'lucide-react'
 import { flagsStore } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { registerSpecDocumentAction, registerSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
@@ -34,8 +35,10 @@ if (typeof window !== 'undefined') {
     ...(['toolbar', 'selection'] as const).map((placement) =>
       registerSpecDocumentAction({
         id: `sources.add-${placement}`,
+        icon: Quote,
         labelKey: 'specs.sources.add.action',
         placement,
+        ...(placement === 'selection' ? { place: 'selection', isMore: true } : { place: 'slash' }),
         shared: true,
         visible: (ctx) => shows(ctx) && mayEditSources(ctx) && ctx.editor !== null,
         run: (ctx) => {

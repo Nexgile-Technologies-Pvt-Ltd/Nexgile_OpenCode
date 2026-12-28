@@ -28,9 +28,11 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { FileCode2, Gauge, Hammer, Waypoints } from 'lucide-react'
 import type { Spec, SpecContract, SpecContractList, SpecDocument, SpecProjectDetail } from '@nexgile/platform-client'
 import { flowPhases } from '@nexgile/spec-model/flows'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
+import { formatRelative } from '../../format'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
@@ -42,14 +44,13 @@ import { useSession } from '../../shell/session'
 import { forgetRecentHref } from '../home/recent'
 import { Notice } from '../../pages/page-parts'
 import { ItemActions } from '../components/ItemActions'
-import { PageBar } from '../components/PageBar'
 import { useConnectionsAction } from '../connections/useConnectionsAction'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { approverNames, headerPhaseWords, stepsOf } from '../approvals/model'
+import { approverNames, documentStateWords, headerPhaseWords, stepsOf } from '../approvals/model'
 import { nameWords } from '../approvals/name-words'
 import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
 import { PlainSteps, SpecLine } from '../approvals/SpecSteps'
@@ -58,6 +59,7 @@ import { DocumentTree } from '../contents/DocumentTree'
 import { AddContractDialog } from '../contracts/ContractDialogs'
 import { ContractDocument } from '../contracts/ContractDocument'
 import { SpecFeaturesField } from '../features/SpecFeaturesField'
+import { WorkItemFromText } from '../items/WorkItemFromText'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { RehearsalsSection } from '../migration/RehearsalsSection'
 import { DocumentSignatures } from '../signatures/DocumentSignatures'
@@ -71,11 +73,15 @@ import { SpecRequestsField } from '../requests/SpecRequestsField'
 import { useSpecApprovals } from '../approvals/store'
 import { isDocumentKind, projectPath, scopePath, sourcesToCheckPath, specContractPath, specImpactPath, specPath, specPlanPath } from '../paths'
 import { specWorkItemsPath } from '../views/model/query-url'
-import { flowWords, phaseOf, TYPE_KEYS, workflowState } from '../phase'
+import { DOCUMENT_NAME_KEYS, flowWords, phaseOf, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
 import { useCurrentTabInSight, useOpenAtText } from './open-at-text'
+import { CopyLinkEntry } from './CopyLinkEntry'
 import { DocumentFrame, InFrame } from './DocumentFrame'
-import { SpecDocumentEditor, type DocumentBar } from './SpecDocumentEditor'
+import { InDocumentMenu, type DocumentMenuEntry } from './document-menu'
+import { DocumentPageBar, type DocumentBar } from './DocumentPageBar'
+import { PhaseLine, type Phase } from './PhaseLine'
+import { SpecDocumentEditor } from './SpecDocumentEditor'
 import { useUnsentHold } from './unsent-hold'
 // every tab, button and bar of a document
 import './document-parts'
@@ -121,7 +127,7 @@ export default function SpecPage({ projectKey, specSlug, documentKind, contractI
 }
 
 function SpecView({ org, project, specSlug, documentKind, contractId, impact, plan, client, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; specSlug: string; documentKind: SpecDocKind | null; contractId: string | null; impact: boolean; plan: boolean; client: SpecsClient; onRightsChanged?: () => void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { session } = useSession()
   // SGN-7: with a role on a part of the project, what the page reads from all of it is not there
   const part = seesLess(project)
@@ -290,10 +296,11 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   if (contractGone && !deletedHere) return <NotFoundPage />
 
   const phase = ready && headerPhaseWords(ready, part ? { status: 'error' } : approvals)
+  const approvalSteps = !part && approvals?.status === 'ready' ? stepsOf(approvals.value, nameWords(t), session?.user.id) : []
   // somebody with a part of the project does not read the approvals; the spec itself says whether tasks.md is approved
   const tasksStep = part
     ? { state: ready?.workflow.approvals.tasks ? 'approved' as const : 'waiting' as const, actions: [], file: SPEC_DOC_FILE_NAMES.tasks }
-    : approvals?.status === 'ready' ? stepsOf(approvals.value, nameWords(t), session?.user.id).find(step => step.phase === 'tasks') ?? null : null
+    : approvalSteps.find(step => step.phase === 'tasks') ?? null
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.project.spec.loading')
   const flow = ready && flowWords(ready)
   const kinds = ready ? specDocumentKinds(ready) : []
@@ -301,6 +308,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   const steps = ready ? flowPhases(workflowState(ready).flow).filter(item => kinds.includes(item)) : []
   const others = kinds.filter(item => !steps.includes(item))
   const hrefOf = (item: SpecDocKind) => specPath(org.slug, project.key, specSlug, item)
+  const contractPageHref = (id: string) => specContractPath(org.slug, project.key, specSlug, id)
   const planPlace = kinds.includes('tasks') ? { href: specPlanPath(org.slug, project.key, specSlug), current: plan } : null
   const onScreen = aside ? null : kind
   const details = ready && (
@@ -319,7 +327,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   const plainHeader = ready && flow && (
     <section aria-labelledby="spec-workflow-heading" className="flex min-w-0 flex-col gap-2">
       <SpecLine id="spec-workflow-heading" flow={flow.designLevel ? `${t(flow.flow)} (${t(flow.designLevel)})` : t(flow.flow)} status={phase} details={details} />
-      {plainSteps}
+      {!isNew && plainSteps}
     </section>
   )
   const band = ready && (
@@ -335,12 +343,13 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
           userId={session.user.id}
           hrefOf={hrefOf}
           impactHref={specImpactPath(org.slug, project.key, ready.slug)}
+          contractPageHref={contractPageHref}
           contractHref={documentId => specContractPath(org.slug, project.key, ready.slug, documentId, { view: 'changes' })}
           buildHref={specWorkItemsPath(org.slug, project.key, ready.id)}
           sourcesHref={documentId => sourcesToCheckPath(org.slug, project.key, documentId)}
           plan={planPlace}
           details={details}
-          without={plainSteps}
+          without={!isNew && plainSteps}
           plain={plainHeader}
           shown={onScreen}
           refreshKey={eventsSeen}
@@ -352,12 +361,39 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   /** The document or the API contract on the screen. */
   const shownId = contract?.id ?? (!aside && doc.status === 'ready' ? doc.value.id : null)
   const signatures = shownId && <DocumentSignatures key={`signatures-${shownId}`} client={client} orgId={org.orgId} documentId={shownId} refreshKey={`${eventsSeen}:${acted}`} />
+  // the plan and the impact are of the whole spec, an API contract is approved with the design
+  const statedKind = impact || plan ? null : kind
+  const state = documentStateWords(part
+    ? ready && statedKind && steps.includes(statedKind) ? { state: ready.workflow.approvals[statedKind] ? 'approved' : 'waiting', count: 0, outdatedNames: [], changedSources: 0 } : undefined
+    : approvals?.status === 'ready' && approvals.value.gated ? approvalSteps.find((step) => step.phase === statedKind) : undefined)
   const bar: DocumentBar = {
     title: ready?.title ?? '',
-    state: phase && { label: t(phase.key, phase.values), tone: phase.key.endsWith('.allApproved') ? 'good' : phase.key.endsWith('.noGates') ? 'neutral' : 'wait' },
-    fact: contract ? contract.name : impact ? t('specs.impact.title') : plan ? t('specs.approvals.build.name') : doc.status === 'ready' ? doc.value.title : null,
+    state: state && { label: t(state.key), tone: state.tone },
+    fact: contract ? contract.name : impact ? t('specs.impact.title') : plan ? t('specs.approvals.build.name') : summary && doc.status === 'ready' ? t('specs.frame.fact', { document: doc.value.title, when: formatRelative(summary.updatedAt, undefined, { locale: i18n.language || 'en' }) }) : null,
     actions: [connections],
   }
+  const phases: Phase[] = ready ? [
+    ...[...steps, ...others].filter((item) => contract === null || item === 'design').map((item): Phase => ({
+      id: item,
+      name: t(DOCUMENT_NAME_KEYS[item]),
+      href: hrefOf(item),
+      isCurrent: item === onScreen,
+      isDone: Boolean(ready.workflow.approvals[item]),
+      title: SPEC_DOC_FILE_NAMES[item],
+      data: { 'data-document-tab': item },
+    })),
+    ...(contract ? [{ id: 'contract', name: contract.name, href: contractPageHref(contract.id), isCurrent: true, isPart: true, title: contract.name, data: { 'data-contract-tab': contract.name } as const }] : []),
+    ...(planPlace && plan ? [{ id: 'build', name: t('specs.approvals.build.name'), href: planPlace.href, isCurrent: true, data: { 'data-plan-tab-link': '' } as const }] : []),
+  ] : []
+  const mayAddContract = kinds.length > 0 && contracts.status === 'ready' && (contracts.value.mayEdit || addLocked)
+  /** What the new screens have behind the three dots, and those of before in a line over the text. */
+  const pageEntries: Array<DocumentMenuEntry | false> = ready ? [
+    mayAddContract && { id: 'add-contract', group: 'insert', order: 200, icon: FileCode2, label: t('specs.frame.menu.addContract'), notNow: addLocked ? t('specs.contracts.errors.locked') : undefined, data: { 'data-add-contract': '' }, onSelect: () => setAdding(true) },
+    ...listed.filter(({ id }) => id !== contractId).map(({ id, name }): DocumentMenuEntry => ({ id: `contract-${id}`, group: 'see', order: 44, icon: FileCode2, label: t('specs.frame.menu.contract', { name }), data: { 'data-contract-tab': name }, href: contractPageHref(id) })),
+    planPlace !== null && !plan && { id: 'build', group: 'see', order: 46, icon: Hammer, label: t('specs.approvals.build.name'), data: { 'data-plan-tab-link': '' }, href: planPlace.href },
+    impactOn && kinds.length > 0 && !impact && { id: 'impact', group: 'see', order: 50, icon: Waypoints, label: t('specs.impact.title'), data: { 'data-impact-tab-link': '' }, href: specImpactPath(org.slug, project.key, ready.slug) },
+    scopeOn && kinds.includes('requirements') && { id: 'scope', group: 'see', order: 60, icon: Gauge, label: t('specs.scope.title'), data: { 'data-scope-tab-link': '' }, href: scopePath(org.slug, project.key, { type: 'spec', id: ready.id }) },
+  ] : []
   const about = ready && (
     <>
       {/* DOC-7: its folders, its number, and the parts before and after it */}
@@ -376,8 +412,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
         refreshKey={`${eventsSeen}:${acted}:${contractId ?? kind ?? ''}`}
         onChanged={() => void reloadApprovals()}
       />}
-      <div className="spec-tools" data-spec-documents="">
-        <nav ref={tabs} aria-label={t('specs.project.spec.also')} className="empty:hidden">
+      <div className={isNew ? 'contents' : 'spec-tools'} data-spec-documents="">
+        {!isNew && <nav ref={tabs} aria-label={t('specs.project.spec.also')} className="empty:hidden">
           <ul>
             {others.map(item => (
               <li key={item}>
@@ -386,13 +422,13 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
             ))}
             {listed.map(item => (
               <li key={item.id}>
-                <ShellLink href={specContractPath(org.slug, project.key, ready.slug, item.id)} aria-current={item.id === contractId ? 'page' : undefined} data-contract-tab={item.name} title={item.name}>
+                <ShellLink href={contractPageHref(item.id)} aria-current={item.id === contractId ? 'page' : undefined} data-contract-tab={item.name} title={item.name}>
                   {/* a flex box cuts its own text off without the dots */}
                   <span className="max-w-64 min-w-0 truncate font-mono">{item.name}</span>
                 </ShellLink>
               </li>
             ))}
-            {kinds.length > 0 && contracts.status === 'ready' && (contracts.value.mayEdit || addLocked) && (
+            {mayAddContract && (
               <li>
                 <button type="button" onClick={() => { setSayLocked(addLocked); setAdding(!addLocked) }} data-add-contract="">
                   {t('specs.contracts.add.action')}
@@ -410,9 +446,9 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
               </li>
             )}
           </ul>
-        </nav>
+        </nav>}
         {!part && (
-          <div className="spec-tools-actions">
+          <div className={isNew ? 'contents' : 'spec-tools-actions'}>
             <dl className="min-w-0 empty:hidden">
               <SpecRequestsField org={org} project={project} client={client} spec={{ id: ready.id, title: ready.title }} refreshKey={eventsSeen} />
             </dl>
@@ -543,11 +579,15 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
     <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={title} whole>
       <DocumentFrame label={ready?.title ?? t('specs.project.spec.loadingDocument')} tree={<DocumentTree client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />} isWide={aside}>
         {spec.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loading')} />}
+        <InFrame part="phases"><PhaseLine phases={phases} isLoading={spec.status === 'loading'} /></InFrame>
         {spec.status === 'error' && <SpecsProblemNotice problem={specsProblem(spec.error)} onRetry={() => void loadSpec(false)} />}
         {ready && (
           <>
             {/* a document brings the bar itself, with the people who are in it */}
-            {(aside || doc.status !== 'ready') && <InFrame part="bar"><PageBar {...bar} isHeading={false} /></InFrame>}
+            {(aside || doc.status !== 'ready') && <InFrame part="bar"><DocumentPageBar bar={bar} /></InFrame>}
+            <InDocumentMenu owner="spec-page" entries={pageEntries} />
+            <CopyLinkEntry />
+            <WorkItemFromText org={org} project={project} client={client} spec={ready} documentId={shownId} />
             <InFrame part="steps">{band}</InFrame>
             <InFrame part="about">
               <ProjectNotes orgSlug={org.slug} project={project} />
@@ -585,5 +625,5 @@ const isSameName = (one: string, other: string): boolean => one.trim().toLowerCa
 /** PGE-1: the name of the document over its text. A text that begins with the same words shows them itself; a screen reader finds the page's heading here all the same. */
 function DocumentName({ title, isInText }: { title: string; isInText: boolean }) {
   const heading = usePageHeadingFocus()
-  return <h1 ref={heading} tabIndex={-1} className={isInText ? 'sr-only' : 'document-name'} data-document-name=""><span {...nameProps(title, 200)} /></h1>
+  return <h1 ref={heading} tabIndex={-1} className={isInText ? 'sr-only' : 'document-name'} data-document-name="" data-names-page=""><span {...nameProps(title, 200)} /></h1>
 }

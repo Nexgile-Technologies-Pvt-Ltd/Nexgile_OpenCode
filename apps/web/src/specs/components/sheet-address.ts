@@ -72,13 +72,14 @@ export function isPassingOn(to: string | undefined): boolean {
 
 /**
  * Opens a sheet. When one is open, the new one takes its place. With `isInside` it is a further step instead, for a
- * link inside of the sheet: Back leads to what the sheet showed before, and closing it leads to the list.
+ * link inside of the sheet: Back leads to what the sheet showed before, and closing it leads to the list. `from` gets
+ * the focus back instead of what has it now, for a sheet that opens from something that goes, such as a form.
  */
-export function openSheet(sheet: SheetRef, { isInside = false }: { isInside?: boolean } = {}): void {
+export function openSheet(sheet: SheetRef, { isInside = false, from }: { isInside?: boolean; from?: Element | null } = {}): void {
   const open = sheetOf(window.location.search)
   if (open && sheetName(open) === sheetName(sheet)) return
   if (open && !isInside) return passTo(sheet)
-  if (!open) opener = isFocusLost() ? null : document.activeElement
+  if (!open) opener = from ?? (isFocusLost() ? null : document.activeElement)
   navigateShell(addressOf(sheet), { state: { sheetSteps: sheetSteps() + 1 } })
 }
 

@@ -23,6 +23,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
+import { chooseMode } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, untilStored } from './support/spec-editor.ts'
 
@@ -335,7 +336,7 @@ test('reading: Tab reaches a term and its meaning shows, Escape closes it, and T
   await openChecks(page)
   await expect(page.locator('[data-terms-toggle]')).toHaveCount(0)
   await expect(editorContent(page).locator('.spec-term')).toHaveCount(0)
-  await page.locator('[data-mode="viewing"]').click()
+  await chooseMode(page, 'viewing')
   await expect(editorContent(page).locator('.spec-term')).toHaveText(['shop', 'customer'])
 
   const reader = team.people[VIEWER]!.page

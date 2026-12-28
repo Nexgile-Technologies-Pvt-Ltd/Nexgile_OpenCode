@@ -5,6 +5,7 @@
  * Imported once by the spec page, in the browser only; a hot reload removes the registration before the module runs
  * again.
  */
+import { Download } from 'lucide-react'
 import { saveBlobAs } from '../../settings/audit-export'
 import { isHandledBySession } from '../../shell/errors'
 import { platform } from '../../shell/platform'
@@ -37,6 +38,6 @@ async function download(ctx: SpecDocumentContext): Promise<void> {
 }
 
 if (typeof window !== 'undefined') {
-  const remove = registerSpecDocumentAction({ id: DOWNLOAD_ACTION_ID, labelKey: 'specs.repo.download.document', placement: 'toolbar', shared: true, part: true, visible: () => true, run: download })
+  const remove = registerSpecDocumentAction({ id: DOWNLOAD_ACTION_ID, labelKey: 'specs.repo.download.document', placement: 'toolbar', place: 'menu', group: 'take', icon: Download, menuKey: 'specs.frame.menu.markdown', shared: true, part: true, visible: () => true, run: download })
   if (import.meta.hot) import.meta.hot.dispose(remove)
 }

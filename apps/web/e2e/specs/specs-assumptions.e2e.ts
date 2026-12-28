@@ -19,6 +19,7 @@ import type { Page } from '@playwright/test'
 import type { AgentChatQuestion, OpenPoint } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { inDocumentMenu, pressStep } from './support/document-actions.ts'
 import { finishWith, finishWithCard, literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { clientOf, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
@@ -288,8 +289,8 @@ test('an approval counts assumptions and waits only where the settings say so; a
   const specPage = specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements')
 
   await test.step('counted, and nothing waits', async () => {
-    await openShown(page, team, specPage, phase.locator('[data-step-action="approve"]'))
-    await phase.locator('[data-step-action="approve"]').click()
+    await openShown(page, team, specPage, page.locator('[data-editor-ready="true"]'))
+    await pressStep(page, 'requirements', 'approve')
     await expect(one).toContainText(TITLE)
     await expect(approve).toContainText(en('specs.approvals.approve.assumptions_one', { count: 1 }))
     await expect(approve).not.toContainText(blocks)
@@ -298,7 +299,7 @@ test('an approval counts assumptions and waits only where the settings say so; a
   })
 
   await test.step('the settings make it wait; Approve then says why', async () => {
-    await page.locator('[data-approval-policy-open]').click()
+    await (await inDocumentMenu(page, '[data-approval-policy-open]')).click()
     const policy = dialog(page, 'approval-policy')
     const box = policy.locator('[data-policy-block="assumptions"]')
     await expect(box).not.toBeChecked()
@@ -306,7 +307,7 @@ test('an approval counts assumptions and waits only where the settings say so; a
     await wellMade(page)
     await policy.locator('[data-approval-policy-save]').click()
     await expect(policy).toHaveCount(0)
-    await phase.locator('[data-step-action="approve"]').click()
+    await pressStep(page, 'requirements', 'approve')
     await expect(approve).toContainText(blocks)
     await approve.locator('[data-approve-confirm]').click()
     await expect(approve.getByRole('alert')).toHaveText(en('specs.approvals.errors.assumptions'))
