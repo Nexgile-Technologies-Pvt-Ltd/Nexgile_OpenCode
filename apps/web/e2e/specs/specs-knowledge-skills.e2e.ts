@@ -240,6 +240,8 @@ test.describe('KB-4: knowledge skills with runner containers', () => {
     await expect(change).toHaveAttribute('href', new RegExp(`/specs/knowledge/${documentId}\\?chat=`))
     await change.click()
     await expect(ana.locator('[data-knowledge-note-page]')).toBeVisible({ timeout: 30_000 })
+    // with the new screens the conversation stays open beside the note
+    await openPanel(ana, 'suggestions')
     const card = ana.locator('[data-suggestion-source="agent"]')
     await expect(card).toHaveCount(1, { timeout: 30_000 })
     await expectNoSeriousViolations(ana)

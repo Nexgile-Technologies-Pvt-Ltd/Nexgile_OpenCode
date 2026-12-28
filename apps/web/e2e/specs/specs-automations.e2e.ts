@@ -58,7 +58,7 @@ import { REPO_ROOT } from '../support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { editorSpec, seedDocument, writeFromOutside } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectOpenTab } from './support/project-tabs.ts'
 import { openPanel } from './support/side-panel.ts'
 
@@ -75,6 +75,9 @@ const REFINED = [DESIGN.trimEnd(), '', 'An idle session ends after 15 minutes; t
 const fenced = (markdown: string) => `Here is the document.\n\n\`\`\`\`markdown\n${markdown}\`\`\`\`\n`
 
 const automationsPath = (orgSlug: string, key: string) => `${specsPaths.project(orgSlug, key)}/automations`
+/** One automation on the page of its project: in the list of before, or among the other ones below **From idea to live code**. */
+const rowOf = (page: Page, id: string) => page.locator(HAS_NEW_SCREENS ? `[data-automation-others] [data-row="${id}"]` : `[data-automations-list] [data-automation="${id}"]`)
+const ROW_NAME = HAS_NEW_SCREENS ? '[data-row-stop="name"]' : '[data-automation-name]'
 const field = (page: Page, name: string) => page.locator(`[data-automation-field="${name}"]`)
 
 /** The organisation's shared AI connection to the scripted model, the default for every workspace (as SAG-01's e2e). */
@@ -220,7 +223,7 @@ test.describe('automations with runner containers', () => {
     await page.locator('[data-org-automations-resume]').click()
     await expect(page.locator('[data-org-automations="running"]')).toBeVisible()
     await page.goto(automationsPath(team.orgSlug, project.key))
-    await expect(page.locator('[data-automations-list]')).toBeVisible()
+    await expect(page.locator('[data-automation-state]')).toHaveAttribute('data-automation-state', 'active')
     await expect(page.locator('[data-automations-paused]')).toHaveCount(0)
 
     console.log(`[sag-04] e2e: the run was in the history ${queuedMs} ms after the move and succeeded ${succeededMs} ms after it`)
@@ -344,10 +347,18 @@ test.describe('automations with runner containers', () => {
     await page.goto(specsPaths.spec(team.orgSlug, project.key, target.spec.slug, 'design'))
     await openPanel(page, 'comments')
     const authorLabel = `Automation "${AP_NAME}" (runs as ${made[0]!.authorName})`
-    const listedAuthor = page.locator('[data-comment-thread-author]').filter({ hasText: AP_NAME })
-    await expect(listedAuthor).toHaveCount(1)
-    await expect(listedAuthor).toHaveText(authorLabel)
-    await listedAuthor.click()
+    if (HAS_NEW_SCREENS) {
+      // what an automation finds is a card on top of the comments; who wrote it stands in the thread that the card opens
+      const card = page.locator('[data-finding-card]')
+      await expect(card).toHaveCount(1)
+      await expect(card).toContainText(COMMENT)
+      await card.locator('[data-finding-reply]').click()
+    } else {
+      const listedAuthor = page.locator('[data-comment-thread-author]').filter({ hasText: AP_NAME })
+      await expect(listedAuthor).toHaveCount(1)
+      await expect(listedAuthor).toHaveText(authorLabel)
+      await listedAuthor.click()
+    }
     await expect(page.locator('[data-comment-author]').first()).toHaveText(authorLabel)
     await expectNoSeriousViolations(page)
 
@@ -686,7 +697,7 @@ test('AUTO-2.2: the owner adds a design review and a code push entry from Recomm
     await expect(reviewCard.locator('[data-recommended-added-automation]')).toHaveCount(1)
     await expect(reviewCard.locator('[data-recommended-add]')).toHaveCount(0)
     const reviewId = (await reviewCard.locator('[data-recommended-added-automation]').getAttribute('data-recommended-added-automation'))!
-    const row = page.locator(`[data-automations-list] [data-automation="${reviewId}"]`)
+    const row = rowOf(page, reviewId)
     await expect(row.locator('[data-automation-state]')).toHaveAttribute('data-automation-state', 'disabled')
     await expect(row.locator('[data-automation-update-available]')).toHaveCount(0)
     let all = (await client.call('specs.automations.list', { params })).items
@@ -745,10 +756,10 @@ test('AUTO-2.2: the owner adds a design review and a code push entry from Recomm
     await page.reload()
     await expect(row.locator('[data-automation-update-available]')).toHaveText(en('specs.automations.recommended.updateAvailable'))
     await expect(reviewCard.locator(`[data-recommended-added-automation="${reviewId}"] [data-automation-update-available]`)).toHaveCount(1)
-    await expect(page.locator(`[data-automation="${pushAutomation.id}"] [data-automation-update-available]`)).toHaveCount(0)
+    await expect(rowOf(page, pushAutomation.id).locator('[data-automation-update-available]')).toHaveCount(0)
 
     // the automation's page: where it came from, Review the update (what changes, axe)
-    await row.locator('[data-automation-name]').click()
+    await row.locator(ROW_NAME).click()
     await expect(page).toHaveURL(new RegExp(`/automations/${reviewId}$`))
     const notice = page.locator(`[data-automation-recommended="${tag}-review-design"]`)
     await expect(notice.locator('[data-automation-recommended-from]')).toHaveText(en('specs.automations.recommended.fromEntry', { name: `Review design changes ${tag}`, version: 1 }))
@@ -813,9 +824,9 @@ test('AUTO-2.2: the owner adds a design review and a code push entry from Recomm
     await expect(viewerSection.locator(`[data-recommended="${tag}-review-design"]`)).toHaveAttribute('data-recommended-version', '4')
     await expect(viewerSection.locator(`[data-recommended="${tag}-review-design"] [data-recommended-add]`)).toHaveCount(0)
     await expect(viewerSection.locator(`[data-recommended="${tag}-code-drift"] [data-recommended-every-repository]`)).toHaveCount(0)
-    await expect(viewer.locator(`[data-automation="${reviewId}"] [data-automation-update-available]`)).toHaveCount(1)
+    await expect(rowOf(viewer, reviewId).locator('[data-automation-update-available]')).toHaveCount(1)
     await expectNoSeriousViolations(viewer)
-    await viewer.locator(`[data-automations-list] [data-automation="${reviewId}"] [data-automation-name]`).click()
+    await rowOf(viewer, reviewId).locator(ROW_NAME).click()
     await expect(viewer.locator('[data-automation-update]')).toHaveAttribute('data-automation-update', '4')
     await expect(viewer.locator('[data-automation-update-review-open]')).toHaveCount(0)
     await expectNoSeriousViolations(viewer)
