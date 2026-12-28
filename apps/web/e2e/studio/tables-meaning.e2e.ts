@@ -136,7 +136,7 @@ test.describe('with a database', () => {
         // the project had no file, so it got a head and the name of the database: the check has nothing to say about either
         const { files } = await filesOf(page.request, org, project)
         expect(files.map(({ path }) => path)).toEqual(['agent-package.yaml', 'connections.yaml'])
-        expect(files[1]!.content).toMatch(/warehouse:\n +kind: sql/)
+        expect(files[1]!.content).toMatch(/warehouse: \{ kind: sql,/)
         await page.locator('[data-database-tables-link]').click()
         await expect(page.locator('[data-asked-list="6"]')).toBeVisible()
       })
@@ -426,6 +426,8 @@ test('200 tables with 5,000 columns, and 1,000 entries: the page is there in a s
     // looks at every picture that the browser draws: `expect` looks again only after half a second
     opened.push(await (await page.waitForFunction(() => document.querySelector('[data-asked-list="1000"]') && performance.now())).jsonValue() as number)
   }
+  // The words and code of the other areas wait until the page is there (`WARM_AFTER_MS` of ProductNav)
+  expect(await page.evaluate(() => performance.getEntriesByType('resource').filter(({ name }) => /locale-en-(app|specs)/.test(name)).length)).toBe(0)
   const find = page.locator('[data-find-asked]')
   const searched: number[] = []
   for (const words of ['column 7 of table 150', 'number 77', 'net amount', 'sales.table_19', 'region', 'nothing at all', 'table 3', 'email']) {

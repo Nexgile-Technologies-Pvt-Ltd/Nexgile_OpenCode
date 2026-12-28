@@ -107,7 +107,7 @@ function TwoMeanings({ entry, asked }: Pick<CardsProps, 'entry' | 'asked'>) {
   return (
     <ul role="list" className="flex min-w-0 flex-col gap-1 text-label-sm" data-two-meanings={words.length}>
       {words.map(({ word, here, there, isNumber }) => (
-        <li key={word} className="flex items-start gap-1.5"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" /><span dir="auto" className="min-w-0 wrap-anywhere">{t(isNumber ? 'studio.map.questions.list.twoMeaningsNumber' : 'studio.map.questions.list.twoMeaningsTable', { word: written(word), here: written(here), there: written(there) })}</span></li>
+        <li key={word} className="flex items-start gap-1.5"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info" /><span dir="auto" className="min-w-0 wrap-anywhere">{t(isNumber ? 'studio.map.questions.list.twoMeaningsNumber' : 'studio.map.questions.list.twoMeaningsTable', { word: written(word), here: written(here), there: written(there) })}</span></li>
       ))}
     </ul>
   )

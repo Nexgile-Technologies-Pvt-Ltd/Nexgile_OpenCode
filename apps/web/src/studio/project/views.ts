@@ -34,23 +34,27 @@ interface ViewOfProject {
   label: string
   icon: LucideIcon
   View: ComponentType<ProjectViewProps>
+  /** Gets the code of the view. The page asks for it while it still reads the project, so that the one does not wait for the other. */
+  load(): Promise<unknown>
   /** Only for who may change the package: nobody else is shown the way to it. */
   forEditors?: true
   /** What others save comes by itself while the page is open. Any other view has it as soon as the person comes back to the window. */
   isLive?: true
 }
 
+const page = (load: () => Promise<{ default: ComponentType<ProjectViewProps> }>) => ({ View: lazy(load), load })
+
 export const VIEWS: Readonly<Record<ProjectView, ViewOfProject>> = {
-  picture: { label: 'studio.project.views.picture', icon: Workflow, View: lazy(() => import('../canvas/WorkflowsView')), isLive: true },
-  code: { label: 'studio.project.views.code', icon: FileCode, View: lazy(() => import('../code/CodeView')) },
-  map: { label: 'studio.project.views.map', icon: MapPinned, View: lazy(() => import('../ontology/MapView')) },
-  documents: { label: 'studio.project.views.documents', icon: BookOpen, View: lazy(() => import('../documents/DocumentsView')) },
-  tables: { label: 'studio.project.views.tables', icon: Table2, View: lazy(() => import('../tables/TablesView')) },
-  assistant: { label: 'studio.project.views.assistant', icon: MessageSquareText, View: lazy(() => import('../assistant/AssistantView')), forEditors: true },
-  try: { label: 'studio.project.views.try', icon: FlaskConical, View: lazy(() => import('../try/TryView')) },
-  tests: { label: 'studio.project.views.tests', icon: ListChecks, View: lazy(() => import('../tests/TestsView')) },
-  versions: { label: 'studio.project.views.versions', icon: History, View: lazy(() => import('../changes/VersionsView')) },
-  releases: { label: 'studio.project.views.releases', icon: PackageCheck, View: lazy(() => import('../release/ReleasesView')) },
-  git: { label: 'studio.project.views.git', icon: GitBranch, View: lazy(() => import('../git/GitView')) },
-  members: { label: 'studio.project.views.members', icon: UsersRound, View: lazy(() => import('../access/MembersView')) },
+  picture: { label: 'studio.project.views.picture', icon: Workflow, ...page(() => import('../canvas/WorkflowsView')), isLive: true },
+  code: { label: 'studio.project.views.code', icon: FileCode, ...page(() => import('../code/CodeView')) },
+  map: { label: 'studio.project.views.map', icon: MapPinned, ...page(() => import('../ontology/MapView')) },
+  documents: { label: 'studio.project.views.documents', icon: BookOpen, ...page(() => import('../documents/DocumentsView')) },
+  tables: { label: 'studio.project.views.tables', icon: Table2, ...page(() => import('../tables/TablesView')) },
+  assistant: { label: 'studio.project.views.assistant', icon: MessageSquareText, ...page(() => import('../assistant/AssistantView')), forEditors: true },
+  try: { label: 'studio.project.views.try', icon: FlaskConical, ...page(() => import('../try/TryView')) },
+  tests: { label: 'studio.project.views.tests', icon: ListChecks, ...page(() => import('../tests/TestsView')) },
+  versions: { label: 'studio.project.views.versions', icon: History, ...page(() => import('../changes/VersionsView')) },
+  releases: { label: 'studio.project.views.releases', icon: PackageCheck, ...page(() => import('../release/ReleasesView')) },
+  git: { label: 'studio.project.views.git', icon: GitBranch, ...page(() => import('../git/GitView')) },
+  members: { label: 'studio.project.views.members', icon: UsersRound, ...page(() => import('../access/MembersView')) },
 }

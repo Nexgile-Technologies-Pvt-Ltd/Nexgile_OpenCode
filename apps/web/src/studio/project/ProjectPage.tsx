@@ -201,7 +201,9 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   const hasAccess = useGap('org', org.orgId) && !org.personal
   const hasFiles = useGap('flw', org.orgId)
   const progress = useProgress(client, org.orgId, { project: projectId, version: open?.version, place: view }).value?.projects[0] ?? null
-  const { isLive } = VIEWS[view]
+  const { isLive, load } = VIEWS[view]
+  // A failure here says nothing: the view asks again when it is shown, and tells the person then
+  useEffect(() => void load().catch(() => undefined), [load])
   const [asked, setAsked] = useState<DialogAction | null>(null)
   useEffect(() => {
     const timer = setInterval(() => {
