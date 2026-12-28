@@ -124,7 +124,7 @@ describe('nobody gets a picture', () => {
   })
 
   test('when the models change while the step is at work, or the rules of the area do: the next call goes without', async () => {
-    const model = new SeeingModel([() => ((model.sees = null), LOOKS_UP), says(GOOD)])
+    const model: SeeingModel = new SeeingModel([() => ((model.sees = null), LOOKS_UP), says(GOOD)])
     const { result } = await play(model, {})
     expect(result.kind).toBe('done')
     expect(model.requests.map((request) => picturesOf(request).length)).toEqual([2, 0])
