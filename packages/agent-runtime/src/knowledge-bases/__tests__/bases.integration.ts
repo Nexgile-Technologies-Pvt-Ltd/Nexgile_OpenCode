@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { excelFile } from '@nexgile/file-readers/testing/excel-file'
 import { fixture } from '@nexgile/file-readers/testing/fixtures'
+import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import { emlFile } from '@nexgile/file-readers/testing/message-file'
 import { createDocumentReader } from '../../documents/reader.ts'
 import { MOST_FOR_BASES, MOST_OF_A_FILE, MOST_UNUSED, USUAL_FILE_RULES } from '../../files/index.ts'
@@ -201,18 +202,21 @@ describe('Documents', () => {
       ['fees', 'Fees of 2026.xlsx', excelFile({ sheets: [{ name: 'Fees', rows: [['Country', 'Fee'], ['Latvia', 35]] }] }), 'What is the fee in Latvia?', '| Latvia | 35 |'],
       ['mail', 'Reply.eml', emlFile({ subject: 'Zeppelins', from: ['Ada Example', 'ada@acme.test'], text: 'A zeppelin needs a hangar.' }), 'What does a zeppelin need?', 'A zeppelin needs a hangar.'],
       ['slides', 'Terms.pptx', fixture('slides-notes.pptx'), 'What is the limit in France?', 'France'],
+      // one locked file says nothing about the others
+      ['terms', 'All terms.zip', zipFile([{ name: 'balloons.txt', bytes: 'A balloon needs a basket.' }, { name: 'secret.pdf', bytes: 'x', hasPassword: true }]), 'What does a balloon need?', 'A balloon needs a basket.'],
     ]
     for (const [key, name, bytes] of files) await send(key, name, bytes)
     await w.read()
-    expect((await w.bases.unreadable(AREA, EDDIE, base)).map(({ name, why }) => [name, why])).toEqual([['fees', 'other_kind'], ['mail', 'other_kind'], ['slides', 'other_kind']])
+    expect((await w.bases.unreadable(AREA, EDDIE, base)).map(({ name, why }) => [name, why])).toEqual([['fees', 'other_kind'], ['mail', 'other_kind'], ['slides', 'other_kind'], ['terms', 'password']])
     // in the change after that, the area has it
     for (const [key, name, bytes] of files) await send(key, name, bytes)
     await send('film', 'film.mp4', new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 109, 112, 52, 50, 0, 0, 0, 0]))
     await send('locked', 'Prices.xlsx', fixture('locked/pricing.xlsx'))
+    await send('out', 'Out.zip', zipFile([{ name: '../balloons.txt', bytes: 'x' }]))
     await w.program({ readsEveryKind: (area) => area === AREA }).round(AREA, new AbortController().signal)
-    expect((await w.bases.documents(AREA, SVEN, base)).documents.map(({ name, title }) => [name, title])).toEqual([['fees', 'Fees of 2026'], ['mail', 'Reply'], ['slides', 'Terms']])
+    expect((await w.bases.documents(AREA, SVEN, base)).documents.map(({ name, title }) => [name, title])).toEqual([['fees', 'Fees of 2026'], ['mail', 'Reply'], ['slides', 'Terms'], ['terms', 'All terms']])
     for (const [key, , , question, words] of files) expect((await ask(question)).find((said) => said.startsWith(`${key}@`))).toContain(words)
-    expect((await w.bases.unreadable(AREA, EDDIE, base)).map(({ name, why }) => [name, why])).toEqual([['film', 'other_file'], ['locked', 'password']])
+    expect((await w.bases.unreadable(AREA, EDDIE, base)).map(({ name, why }) => [name, why])).toEqual([['film', 'other_file'], ['locked', 'password'], ['out', 'archive_names']])
   }, 30_000)
 
   test('that came twice with the same bytes change nothing, and with others only themselves', async () => {

@@ -3,10 +3,14 @@
  * process has no secret in its environment, and it is ended when it takes too much time or memory. The program itself goes on.
  */
 import { fileURLToPath } from 'node:url'
+import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { ownProcess } from '../own-process/index.ts'
 import { noteOfScans, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
-import { isOldOfficeType, type ReadableContentType } from '@nexgile/file-readers/file-types'
+import { isMessageType, isOldOfficeType } from '@nexgile/file-readers/file-types'
 import type { Form } from './convert.ts'
+import type { WholeType } from './whole/kinds.ts'
+import type { Paper } from './whole/papers.ts'
+import { filesInside, papersIn, readInside } from './whole/read-inside.ts'
 import type { WholeFile } from './whole/read-whole.ts'
 
 /** So many files are read at the same time by one program. The others wait. */
@@ -28,8 +32,13 @@ export interface DocumentReaderOptions {
 export interface DocumentReader {
   /** The text of a file, in parts. Pages that are pictures are named in its notes. Rejects only when the signal ends it. */
   read(form: Form, bytes: Uint8Array, signal?: AbortSignal): Promise<ReadFile>
-  /** The text of any kind of file (`readerTypeOf`), with what is in it and what was not read. Pages that are pictures are in `scans` only. */
-  readWhole(type: ReadableContentType, bytes: Uint8Array, signal?: AbortSignal): Promise<WholeFile>
+  /**
+   * The text of any kind of file (`readerTypeOf`), with what is in it and what was not read. Pages that are pictures are in `scans` only, and those
+   * of an archive or an email in `papers`.
+   */
+  readWhole(type: WholeType, bytes: Uint8Array, signal?: AbortSignal): Promise<WholeFile>
+  /** The files in an archive or on an email of which somebody can see the pages. None: nothing of it may be opened. */
+  papers(type: string, bytes: Uint8Array, signal?: AbortSignal): Promise<Paper[]>
 }
 
 export function createDocumentReader({ mostMs, mostMemory, child = CHILD }: DocumentReaderOptions = {}): DocumentReader {
@@ -44,9 +53,15 @@ export function createDocumentReader({ mostMs, mostMemory, child = CHILD }: Docu
       return scans && read.kind === 'text' ? { ...read, notes: [noteOfScans(scans), ...read.notes] } : read
     },
     async readWhole(type, bytes, signal) {
+      if (type === TYPES.zip) return readInside(ofAll, type, bytes, null, signal)
       const answer = await ofAll.run(bytes, { args: ['whole', type], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
-      if (answer.ok) return JSON.parse(answer.said) as WholeFile
-      return { ...unreadable(answer.why === 'broken' ? 'damaged' : 'too_much'), about: { holds: {}, noticed: [] } }
+      if (!answer.ok) return { ...unreadable(answer.why === 'broken' ? 'damaged' : 'too_much'), about: { holds: {}, noticed: [] } }
+      const read = JSON.parse(answer.said) as WholeFile
+      return isMessageType(type) && (read.about.holds.files ?? 0) > 0 ? readInside(ofAll, type, bytes, read, signal) : read
+    },
+    async papers(type, bytes, signal) {
+      const inside = await filesInside(ofAll, type, bytes, signal)
+      return inside === null || 'refused' in inside ? [] : papersIn(type, inside.files)
     },
   }
 }

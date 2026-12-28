@@ -1,5 +1,6 @@
 /** Made-up saved emails for the converter's tests (DRD-11): `emlFile` writes one as mail programs do, `msgFile` as Outlook. */
-import { burn, type Entry } from '@kenjiuno/msgreader/lib/Burner'
+import { crc32 } from 'node:zlib'
+import { burn, type Entry } from '@kenjiuno/msgreader/lib/Burner.js'
 
 export interface MadeAttachment {
   name: string
@@ -30,7 +31,7 @@ const person = ([name, address]: [string, string]): string => (name ? `"${encode
 
 export function emlFile({ subject, from, to = [], cc = [], date, text, html, attachments = [] }: MadeMessage): Uint8Array {
   // a message inside a message has its own
-  const part = `part-${Bun.hash(`${subject}\n${text}`).toString(36)}`
+  const part = `part-${crc32(`${subject}\n${text}`).toString(36)}`
   const lines = [
     ...(from ? [`From: ${person(from)}`] : []),
     ...(to.length > 0 ? [`To: ${to.map(person).join(',\r\n ')}`] : []),

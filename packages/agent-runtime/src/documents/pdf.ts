@@ -82,6 +82,19 @@ export async function countPdf(bytes: Uint8Array, { now = () => performance.now(
   ], scans))
 }
 
+/** How many pages it has. None: it cannot be opened. */
+export async function pagesOfPdf(bytes: Uint8Array): Promise<number> {
+  const library = await PDFiumLibrary.init()
+  try {
+    const document = await library.loadDocument(bytes)
+    const count = document.getPageCount()
+    document.destroy()
+    return count
+  } catch {
+    return 0
+  }
+}
+
 /** PDFium writes a word that is cut at the end of a line with one of two marks. */
 const textOf = (page: Page) => plainWords(page.getText()).replaceAll('\r\n', '\n').replaceAll(/[\u0002\uFFFE]\n?/g, '')
 

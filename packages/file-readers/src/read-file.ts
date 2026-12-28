@@ -4,7 +4,7 @@
  */
 import { contentCharacters } from './characters.ts'
 import { isMessageType, isOldOfficeType, isTranscriptType, READABLE_CONTENT_TYPES, type ReadableContentType } from './file-types.ts'
-import type { AttachmentRules } from './message.ts'
+import type { AttachmentRules } from './message-parts.ts'
 import type { ReadingNote } from './notes.ts'
 import type { OpenFile, ReadPart } from './parts.ts'
 import type { Converted } from './pictures.ts'

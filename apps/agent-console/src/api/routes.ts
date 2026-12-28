@@ -5343,6 +5343,11 @@ export interface ApiRoutes {
         unsure: number
       }>
       count: number | null
+      papers: Array<{
+        name: string
+        first: number
+        count: number
+      }>
     }
   }
   /** What a program has read on one page of a scan or a photo: each word with its place and whether it is sure. */

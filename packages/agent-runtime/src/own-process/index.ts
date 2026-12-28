@@ -24,9 +24,9 @@ export type OwnProcessAnswer =
   | { ok: true; said: string }
   /**
    * `too_much`: it was ended, because it took more than one may. `no_room`: the machine or the container had no memory left for it, also when
-   * it was alone. `broken`: it has ended by itself, and not as a program that is done.
+   * it was alone. `broken`: it has ended by itself, and not as a program that is done. `said`: what it had answered before, when there is something.
    */
-  | { ok: false; why: 'too_much' | 'no_room' | 'broken' }
+  | { ok: false; why: 'too_much' | 'no_room' | 'broken'; said?: string }
 
 export interface OwnProcess {
   /** Rejects only when the signal ends it. */
@@ -153,9 +153,10 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
       const code = await process.exited
       signal?.throwIfAborted()
       // nobody here has ended it: that was the system, which had no memory left
-      if (ended === null && process.signalCode === 'SIGKILL') return { ok: false, why: 'no_room' }
-      if (ended === 'too_much' || ended === 'no_room') return { ok: false, why: ended }
-      return code === 0 ? { ok: true, said } : { ok: false, why: 'broken' }
+      const before = said !== '' && { said }
+      if (ended === null && process.signalCode === 'SIGKILL') return { ok: false, why: 'no_room', ...before }
+      if (ended === 'too_much' || ended === 'no_room') return { ok: false, why: ended, ...before }
+      return code === 0 ? { ok: true, said } : { ok: false, why: 'broken', ...before }
     } finally {
       atWork.delete(one)
       clearTimeout(time)

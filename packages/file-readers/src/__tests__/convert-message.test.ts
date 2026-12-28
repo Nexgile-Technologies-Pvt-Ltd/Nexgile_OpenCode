@@ -5,7 +5,8 @@
 import { describe, expect, test } from 'bun:test'
 import { domainOf, personOf, withoutAddresses } from '../email-addresses.ts'
 import { contentCharacters } from '../characters.ts'
-import { attachedFiles, convertMessage, type AttachmentRules } from '../message.ts'
+import { convertMessage } from '../message.ts'
+import { attachedFiles, type AttachmentRules } from '../message-parts.ts'
 import { emlFile, msgFile, type MadeMessage } from '../testing/message-file.ts'
 
 const EML = 'message/rfc822'

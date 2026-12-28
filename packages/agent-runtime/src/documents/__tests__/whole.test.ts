@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ReadFile } from '@nexgile/agent-spec/documents'
 import { OFFICE_ENDINGS, PICTURE_ENDINGS, READABLE_ENDINGS } from '@nexgile/agent-spec/schema'
-import { READABLE_CONTENT_TYPES } from '@nexgile/file-readers/file-types'
+import { READABLE_CONTENT_TYPES, type ReadableContentType } from '@nexgile/file-readers/file-types'
 import { READING_NOTES } from '@nexgile/file-readers/notes'
 import { excelFile, formula } from '@nexgile/file-readers/testing/excel-file'
 import { digestOf, fixture, markdownOf, READ_FIXTURES, textsOfFixtures, typeOfFixture } from '@nexgile/file-readers/testing/fixtures'
@@ -12,7 +12,7 @@ import { withoutUnseen } from '@nexgile/file-readers/unseen-words'
 import { plainText } from '../whole/plain-text.ts'
 import { readerTypeOf } from '../whole/kinds.ts'
 import { readWhole } from '../whole/read-whole.ts'
-import { LEFT_OUT, type NoteCode, sentenceOf } from '../whole/said.ts'
+import { LEFT_OUT, type NoteCode, OWN_CODES, sentenceOf } from '../whole/said.ts'
 
 const PLACED: readonly string[] = ['application/pdf']
 /** The words in their order, whatever stands between them. */
@@ -58,19 +58,20 @@ describe('the text', () => {
     expect(textOf(file)).toMatch(/notes/i)
   })
 
+  // its files are read beside it (inside-files.test.ts)
   test('of an email: who wrote it to whom, when, and the names of its files', async () => {
     const message: MadeMessage = { subject: 'Broken lamp', from: ['Ada Example', 'ada@acme.test'], to: [['Service', 'service@acme.test']], date: '2026-03-04T10:20:00Z', text: 'It broke on the way.\nPlease send a new one.', attachments: [{ name: 'receipt.pdf', type: 'application/pdf', bytes: new Uint8Array([1, 2, 3]) }] }
     for (const [bytes, type] of [[emlFile(message), 'message/rfc822'], [msgFile(message), 'application/vnd.ms-outlook']] as const) {
       const file = await readWhole(bytes, type)
       expect(textOf(file)).toContain('It broke on the way.')
       expect(JSON.stringify(file)).toContain('Broken lamp')
-      expect(file).toMatchObject({ kind: 'text', about: { holds: { files: 1 }, noticed: [{ code: 'attachments_left_out', count: 1 }] }, notes: ['1 file attached to the message was not read: "receipt.pdf".'] })
+      expect(file).toMatchObject({ kind: 'text', about: { holds: { files: 1 }, noticed: [] }, notes: [] })
     }
   })
 
   test.skipIf(Bun.which('soffice') === null)('of a file of an old office program is that of the same file of today', async () => {
     for (const name of ['old-office/rates.xls', 'old-office/roadmap.ppt', 'old-office/terms.doc', 'old-office/terms.odt', 'old-office/rates.ods', 'old-office/roadmap.odp', 'old-office/terms.rtf']) {
-      const type = readerTypeOf({ name, type: 'application/octet-stream' })!
+      const type = readerTypeOf({ name, type: 'application/octet-stream' }) as ReadableContentType
       const [file, markdown] = await Promise.all([readWhole(fixture(name), type), markdownOf(fixture(name), type)])
       const there = file.kind === 'text' ? file.parts.flatMap(({ place, text }) => wordsIn(`${place} ${text}`)) : []
       expect([name, wordsIn(markdown).filter((word) => !there.includes(word) && word !== 'removed'), there.length > 5]).toEqual([name, [], true])
@@ -91,7 +92,7 @@ describe('the text', () => {
 
   test('with a password, or broken: why, and never a half', async () => {
     for (const name of ['letter.docx', 'pricing.xlsx', 'roadmap.pptx', 'pricing.xls', 'letter.doc', 'letter.odt', 'rate-limits.pdf', 'rights.pdf'])
-      expect([name, await readWhole(fixture(`locked/${name}`), readerTypeOf({ name, type: 'application/octet-stream' })!)]).toEqual([name, { kind: 'unreadable', why: 'password', about: { holds: {}, noticed: [] } }])
+      expect([name, await readWhole(fixture(`locked/${name}`), readerTypeOf({ name, type: 'application/octet-stream' }) as ReadableContentType)]).toEqual([name, { kind: 'unreadable', why: 'password', about: { holds: {}, noticed: [] } }])
     // only changes of the cells are locked there: whoever opens it reads everything, and so does an agent
     expect(await read('locked/protected-against-changes.xlsx')).toMatchObject({ kind: 'text', about: { holds: { sheets: 1 } } })
     for (const type of READABLE_CONTENT_TYPES.filter((one) => !one.startsWith('text/') && !one.includes('subrip') && !one.includes('drawio') && !one.includes('mxfile') && one !== 'message/rfc822' && one !== 'application/rtf'))
@@ -110,7 +111,7 @@ describe('what is not in the text', () => {
   })
 
   test('every code of the readers has a sentence, for one and for several', () => {
-    const codes = [...READING_NOTES, 'unseen', 'charts'] as NoteCode[]
+    const codes: NoteCode[] = [...READING_NOTES, ...OWN_CODES]
     for (const code of codes) for (const count of [1, 2, 1_200]) {
       const said = sentenceOf({ code, count, places: ['Rates', 'Old'].slice(0, count) })
       expect([code, said]).toEqual([code, expect.stringMatching(/^[A-Z\d].*\.$/)])

@@ -5,6 +5,8 @@
 import type { Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { zipFile } from '../../../../packages/file-readers/src/testing/archive-file.ts'
+import { emlFile, msgFile } from '../../../../packages/file-readers/src/testing/message-file.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -115,7 +117,9 @@ test('a new version of a file takes the place of the old one, and one press take
   await expect(page.locator('[data-documents="0"]')).toBeVisible()
 })
 
-test('a workbook and slides become documents too, behind the switch (FIL-3)', async ({ page, org }) => {
+test('a workbook and slides become documents too, behind the switch (FIL-3)', async ({ page, org, consoleGuard }) => {
+  // the one with a password
+  consoleGuard.allow(/status of 422/)
   const fixture = (name: string) => readFileSync(join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures', name))
   const files = [file('fees.xlsx', fixture('excel-hidden.xlsx'), ''), file('slides.pptx', fixture('slides-notes.pptx'), '')]
   const project = await makeProject(page.request, org, 'Office', example('refund'))
@@ -136,6 +140,39 @@ test('a workbook and slides become documents too, behind the switch (FIL-3)', as
     await page.locator('[data-save-documents]').click()
     await expect(page.locator('[data-documents-added]')).toBeVisible()
     await expect(documents(page)).toHaveCount(2)
+  } finally {
+    await setGaps(page.request, org, 'fil', false)
+  }
+})
+
+test('an archive is opened in the browser, and an email of Outlook too: each file in it becomes a document or says why not (FIL-3)', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Claims', example('refund'))
+  await setGaps(page.request, org, 'fil', true)
+  try {
+    await page.goto(documentsPath(org, project))
+    await expect(page.getByText(en('studio.documents.add.hintOffice'))).toBeVisible()
+    const attachments = [{ name: 'prices.csv', bytes: 'article,price\nlamp,3\nhose,4\n' }]
+    const claim = zipFile([
+      { name: 'letters/returns.md', bytes: RETURNS },
+      { name: 'photos/1.jpg', bytes: 'x' },
+      { name: 'secret.pdf', bytes: 'x', hasPassword: true },
+      { name: 'mail.eml', bytes: emlFile({ subject: 'Zeppelins', text: 'A zeppelin needs a hangar.', attachments }) },
+    ])
+    await give(page, file('claim.zip', Buffer.from(claim), ''), file('Order.msg', Buffer.from(msgFile({ subject: 'Order', text: 'Please send 3 lamps.', attachments })), ''), file('out.zip', Buffer.from(zipFile([{ name: '../a.txt', bytes: 'x' }])), ''))
+    await read(page, 5)
+    const given = page.locator('[data-given-document]')
+    await expect(given.locator('p > bdi')).toHaveText(['claim.zip/letters/returns.md', 'claim.zip/photos/1.jpg', 'claim.zip/secret.pdf', 'claim.zip/mail.eml', 'claim.zip/mail.eml/prices.csv', 'Order.msg', 'Order.msg/prices.csv', 'out.zip'])
+    for (const [at, said] of [[1, 'picture'], [2, 'needs_password'], [7, 'archive_names']] as const) await expect(given.nth(at)).toContainText(en(`studio.documents.errors.${said}`))
+    await expectNoSeriousViolations(page)
+    await page.screenshot({ path: test.info().outputPath('archive.png'), fullPage: true })
+    await page.setViewportSize({ width: 320, height: 640 })
+    await expectNoSidewaysScroll(page, 'the files of an archive')
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await page.locator('[data-save-documents]').click()
+    await expect(documents(page)).toHaveCount(5)
+    await page.locator('[data-document-question]').fill('What does a zeppelin need?')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[data-found-part]').first()).toContainText('hangar')
   } finally {
     await setGaps(page.request, org, 'fil', false)
   }

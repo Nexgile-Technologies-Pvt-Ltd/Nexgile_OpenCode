@@ -87,6 +87,10 @@ describe('what an agent got of a file', () => {
     ['slides', PPTX, { why: null, holds: holds({ slides: 18, notes: 4 }), noticed: noticed({ pictures: 2 }) }, 'read', '18 slides, with notes · 2 pictures without a text', '18 Folien, mit Notizen · 2 Bilder ohne Text'],
     ['an email', 'message/rfc822', { why: null, holds: holds({ files: 2 }), noticed: noticed({ attachments_left_out: 2 }) }, 'look', '2 files inside · 2 files inside were not read', '2 Dateien darin · 2 Dateien darin wurden nicht gelesen'],
     ['one with a password', ZIP, { why: 'password', holds: [], noticed: [] }, 'look', 'ZIP file · 48 kB · opens only with a password', 'ZIP-Datei · 48 kB · öffnet sich nur mit einem Passwort'],
+    ['an archive', ZIP, { why: null, holds: holds({ files: 7 }), noticed: noticed({ files_password: 1 }) }, 'look', '7 files inside · 1 file has a password', '7 Dateien darin · 1 Datei hat ein Passwort'],
+    ['an archive of which all is read', ZIP, { why: null, holds: holds({ files: 1 }), noticed: noticed({ files_empty: 2 }) }, 'read', '1 file inside', '1 Datei darin'],
+    ['an archive of kinds that nobody reads', ZIP, { why: null, holds: holds({ files: 3 }), noticed: noticed({ files_other: 3 }) }, 'look', '3 files inside · 3 files of a kind that is not read', '3 Dateien darin · 3 Dateien einer Art, die nicht gelesen wird'],
+    ['an archive that wants out of its folder', ZIP, { why: 'archive_names', holds: [], noticed: [] }, 'look', 'ZIP file · 48 kB · a file in it wants to lie outside of its folder, so nobody opens it', 'ZIP-Datei · 48 kB · eine Datei darin will außerhalb ihres Ordners liegen, darum öffnet sie niemand'],
     ['one that holds nothing to count', 'text/plain', { why: null, holds: [], noticed: [] }, 'read', 'Text file · 48 kB', 'Textdatei · 48 kB'],
   ] as const)('%s', (_, type, read, standing, inEnglish, inGerman) => {
     const one = { ...file, type, read: read as Parameters<typeof aboutFileOfCase>[1]['read'] }
@@ -98,12 +102,22 @@ describe('what an agent got of a file', () => {
     expect([standingOf(one), aboutFileOfCase(en, one)]).toEqual(['read', 'Scan, 2 pages, text recognised · 1 hidden text left out'])
   })
 
+  test('an archive says first how much is in it, and then what was recognised in its pictures', () => {
+    const recognised = { pages: 3, words: 40, unsure: 1, unread: 0 }
+    const one = { ...file, type: ZIP, hasPictures: true, hasPassword: true, recognised, read: { why: null, holds: holds({ files: 7 }), noticed: noticed({ files_password: 1 }) } }
+    expect([standingOf(one), aboutFileOfCase(en, one)]).toEqual(['look', '7 files inside · Text in 3 pictures recognised, 97% sure · 1 word to check · 1 file has a password'])
+    // all that is in it are photos: it says the same, and none of them is a page of the archive
+    const photos = { ...one, hasPassword: false, read: { ...one.read, why: 'scan', noticed: [] } }
+    expect([aboutFileOfCase(en, photos), aboutFileOfCase(de, photos)]).toEqual(['7 files inside · Text in 3 pictures recognised, 97% sure · 1 word to check', '7 Dateien darin · Text in 3 Bildern erkannt, 97\u00a0% sicher · 1 Wort zu prüfen'])
+  })
+
   test('there is a word for everything that a reader can say, and none for what a later Runtime says', () => {
     const codes: Record<NoteCode, true> = {
       struck_text: true, open_changes: true, comments: true, hidden_sheets: true, hidden_cells: true, hidden_slides: true, hidden_text: true, macros: true, encoding_guessed: true, cells_left_out: true,
       formulas_left_out: true, attachments_left_out: true, pictures: true, charts: true, unseen: true,
+      files_password: true, files_damaged: true, files_left_out: true, files_other: true, files_empty: true,
     }
-    const whys: Record<Unreadable | 'lost', true> = { password: true, scan: true, empty: true, damaged: true, old_word: true, old_office: true, other_kind: true, other_file: true, too_much: true, unclear: true, lost: true }
+    const whys: Record<Unreadable | 'lost', true> = { password: true, scan: true, empty: true, damaged: true, old_word: true, old_office: true, other_kind: true, other_file: true, too_much: true, unclear: true, archive_size: true, archive_depth: true, archive_names: true, lost: true }
     for (const texts of [en, de]) {
       const all = (count: number) => noticedTexts(texts, Object.keys(codes).map((code) => ({ code, count })))
       expect([new Set(all(1)).size, new Set(all(2)).size]).toEqual([Object.keys(codes).length, Object.keys(codes).length])

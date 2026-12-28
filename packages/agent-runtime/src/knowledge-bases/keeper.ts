@@ -186,8 +186,9 @@ export class BaseKeeper {
     const file = await files.whenLookedAt(areaId, given, LOOKED_WITHIN_MS)
     if (file.state === 'refused') return { kind: 'unreadable', why: file.why! }
     if (file.state !== 'ready') return { kind: 'later' }
-    if (file.hasPassword) return { kind: 'unreadable', why: 'password' }
     const everyKind = this.parts.readsEveryKind?.(areaId) === true
+    // one locked file in an archive says nothing about the others
+    if (file.hasPassword && !(everyKind && readerTypeOf(file) === TYPES.zip)) return { kind: 'unreadable', why: 'password' }
     const why = cannotRead(file, everyKind)
     if (why !== null) return { kind: 'unreadable', why }
     const bytes = await files.whole(areaId, file)

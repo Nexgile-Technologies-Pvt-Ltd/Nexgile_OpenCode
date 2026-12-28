@@ -159,6 +159,7 @@
       },
       "devDependencies": {
         "@modelcontextprotocol/sdk": "1.32.2",
+        "@nexgile/file-readers": "workspace:*",
       },
     },
     "apps/cli": {
@@ -358,6 +359,7 @@
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/app-ui": "workspace:*",
         "@nexgile/feedback-button": "workspace:*",
+        "@nexgile/file-readers": "workspace:*",
         "@nexgile/platform-client": "workspace:*",
         "@nexgile/shared": "workspace:*",
         "@nexgile/spec-editor": "workspace:*",

@@ -2,11 +2,13 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { dotsOfPng } from '@nexgile/text-recognition/picture'
+import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import { createContentChecks, parseContentPolicy, storedHiddenValues } from '../../content-checks/index.ts'
 import type { Clock, Json, ModelPicture } from '../../contracts/index.ts'
+import { createDocumentReader } from '../../documents/index.ts'
 import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
-import { createPageShower, type PageReader, type PageShower, ReadPages, WordCorrections } from '../../recognition/index.ts'
+import { createPageShower, type PageReader, type PageShower, PapersOfFiles, ReadPages, WordCorrections } from '../../recognition/index.ts'
 import { KEYS, newOwner } from '../../recognition/__tests__/support.ts'
 import { deletePersonalData, StoredRunRecord } from '../../record/index.ts'
 import { giveFilesToRun } from '../../store/index.ts'
@@ -68,7 +70,7 @@ const pagesWith = (reader: PageReader) => new ReadPages({ store: t.store, keys: 
 const readBy = (id: string, reader: PageReader, may: ShownToModels, scope = owner) =>
   new StoredCaseFiles({ store: t.store, keys: KEYS, pictures: { pages: pagesWith(reader), isOn: () => true, shownToModels: () => may } }).read({ ...scope, releaseDigest: '' } as never, id)
 const casePictures = ({ may = CHECKED, policy = {}, shower = createPageShower() }: Asked = {}) =>
-  new StoredCasePictures({ store: t.store, keys: KEYS, clock, shower, pages: pagesWith(reads()), shownToModels: () => may, content: createContentChecks({ values: storedHiddenValues({ store: t.store, keys: KEYS }), policyOf: () => parseContentPolicy(policy) }) })
+  new StoredCasePictures({ store: t.store, keys: KEYS, clock, shower, papers: new PapersOfFiles(createDocumentReader()), pages: pagesWith(reads()), shownToModels: () => may, content: createContentChecks({ values: storedHiddenValues({ store: t.store, keys: KEYS }), policyOf: () => parseContentPolicy(policy) }) })
 const named = (file: string, ...pages: number[]): ModelPicture[] => pages.map((page) => ({ file, page, about: `page ${page}` }))
 const signal = new AbortController().signal
 const NOTHING = { pictures: [], shown: [] }
@@ -157,6 +159,15 @@ describe('which pages go', () => {
     const { pictures, shown } = await casePictures().forModel(owner, named(id, 1, 2, 3), { allowed: [] }, signal)
     expect(pictures.map(({ page }) => page)).toEqual([2])
     expect(shown).toEqual([{ file: id, pages: [2], unread: [], covered: 2 }])
+  }, 30_000)
+
+  test('of an archive each photo and scan in it, by the numbers that all their pages have together (FIL-3)', async () => {
+    const archive = zipFile([{ name: 'letter.txt', bytes: 'Hello' }, { name: 'photos/1.webp', bytes: sheet }, { name: 'photos/2.webp', bytes: sheet }])
+    const id = await handIn(archive, 'claim.zip')
+    expect(await readBy(id, reads(...LETTER), CHECKED)).toMatchObject({ kind: 'text', pictures: { pages: [1, 2], unread: [], names: ['photos/1.webp', 'photos/2.webp'] } })
+    const { pictures, shown } = await casePictures().forModel(owner, named(id, 1, 2, 3), { allowed: [] }, signal)
+    expect(shown).toEqual([{ file: id, pages: [1, 2], unread: [], covered: 4 }])
+    expect(await blackIn(pictures[1]!.jpeg!, LETTER.length)).toEqual(await blackIn(pictures[0]!.jpeg!, LETTER.length))
   }, 30_000)
 
   test('one that cannot be drawn is left out, and the others go', async () => {

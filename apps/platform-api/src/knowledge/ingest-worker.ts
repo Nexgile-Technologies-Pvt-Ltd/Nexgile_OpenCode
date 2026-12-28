@@ -119,7 +119,7 @@ async function main(): Promise<void> {
     }
     if (process.argv[3] === 'attachments') {
       if (!isMessageType(given)) throw new Error('no message')
-      await Bun.write(Bun.stdout, packFiles(await (await import('@nexgile/file-readers/message')).attachedFiles(file, given, KNOWLEDGE_ATTACHMENTS)))
+      await Bun.write(Bun.stdout, packFiles(await (await import('@nexgile/file-readers/message-parts')).attachedFiles(file, given, KNOWLEDGE_ATTACHMENTS)))
       return
     }
     const { bytes, contentType } = await readableFile(file, given, password)

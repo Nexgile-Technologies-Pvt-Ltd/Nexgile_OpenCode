@@ -1,5 +1,5 @@
 /** How much was read of some files, for a list: of the scans and photos among them (FIL-2), and what is in the others (FIL-3). The words themselves are in `file-pages.ts`. */
-import { formOfFile, isUnclear } from '@nexgile/agent-runtime/recognition'
+import { containerOf, formOfFile, isUnclear } from '@nexgile/agent-runtime/recognition'
 import { type AreaTx, countReadPages, type FileRow, readingsOf, type ReadPageRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 
@@ -62,6 +62,8 @@ export async function seenInList(tx: AreaTx, files: readonly Looked[]): Promise<
   const [recognised, readings] = await Promise.all([recognisedIn(tx, files.map(({ id }) => id)), readingsOf(tx, files)])
   return (file) => {
     const reading = readings.get(file.id)
-    return { read: reading ? { why: reading.why, holds: reading.holds, noticed: reading.noticed } : null, recognised: recognised.get(file.id) ?? null, hasPictures: formOfFile(file) !== null }
+    const read = recognised.get(file.id) ?? null
+    // whether an archive has a photo in it is known when an agent has got it
+    return { read: reading ? { why: reading.why, holds: reading.holds, noticed: reading.noticed } : null, recognised: read, hasPictures: formOfFile(file) !== null || (read !== null && containerOf(file) !== null) }
   }
 }

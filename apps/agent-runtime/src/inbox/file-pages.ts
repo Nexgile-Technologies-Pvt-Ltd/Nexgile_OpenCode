@@ -3,6 +3,7 @@
  * their places, and the page as a picture that is drawn anew. Somebody who works on the case says what a word is when it was read wrongly.
  */
 import { FileLost } from '@nexgile/agent-runtime/files'
+import { type Paper, paperOf } from '@nexgile/agent-runtime/documents'
 import { type Corrected, formOfFile, type KeptWord, type PageOfFile } from '@nexgile/agent-runtime/recognition'
 import { loadFile, namesOfIds } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -29,6 +30,14 @@ const Word = z.object({
   corrected: z.object({ was: z.string(), by: z.string().nullable(), at: Time }).nullable(),
 })
 export const FilePageSummary = z.object({ page: z.int(), state: PageState, words: z.int(), unsure: z.int() })
+/** A photo, a scan or a PDF in an archive or on an email. */
+export const PaperInFile = z.object({
+  /** Its way in the file, such as `photos/1.jpg`. */
+  name: z.string(),
+  /** The number of its first page among the pages of the file. */
+  first: z.int(),
+  count: z.int(),
+})
 export const FilePage = FilePageSummary.extend({
   /** Of the page, in the dots in which the places of the words are. */
   width: z.number(),
@@ -51,11 +60,21 @@ export async function pagesOf(runtime: Runtime, area: string, found: Found): Pro
 }
 export const summaryOf = (page: PageOfFile): z.input<typeof FilePageSummary> => ({ page: page.page, state: stateOf(page), words: page.words, unsure: page.unsure })
 
+/** The photos, scans and PDFs in the file, or the file itself. None: no page of it can be shown. */
+const papersIn = (runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<readonly Paper[]> => runtime.files.papers.of(area, found.file, () => bytesOf(runtime, area, found), signal)
+const isThere = ({ kind, file }: Found): boolean => kind === 'answer' || file.state === 'ready'
+
+/** Those in an archive or on an email. None for a file that is a paper itself. */
+export async function papersOf(runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<Array<z.input<typeof PaperInFile>>> {
+  const papers = isThere(found) && formOfFile(found.file) === null ? await papersIn(runtime, area, found, signal) : []
+  return papers.map(({ name, first, count }) => ({ name, first, count }))
+}
+
 /** What a file holds never changes, so it is opened once for this question. */
 const counts = new WeakMap<Runtime, Map<string, number>>()
 const MOST_COUNTS = 5000
 
-/** How many pages the file has. Null: it is no picture and no PDF, or nobody can open it. */
+/** How many pages a file has that is a paper itself. Null: it is no picture and no PDF, or nobody can open it. */
 export async function countOfPages(runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<number | null> {
   const known = counts.get(runtime) ?? new Map<string, number>()
   counts.set(runtime, known)
@@ -63,7 +82,7 @@ export async function countOfPages(runtime: Runtime, area: string, found: Found,
   const before = known.get(key)
   if (before !== undefined) return before
   const form = formOfFile(found.file)
-  const bytes = form && (found.kind === 'answer' || found.file.state === 'ready') ? await bytesOf(runtime, area, found) : null
+  const bytes = form && isThere(found) ? await bytesOf(runtime, area, found) : null
   if (form === null || bytes === null) return null
   const count = await runtime.files.shower.count(bytes, form, signal)
   if (count === null) return null
@@ -93,11 +112,12 @@ export const correctWord = async (runtime: Runtime, area: string, by: string, fo
 }
 
 export async function pictureOfPage(runtime: Runtime, area: string, found: Found, page: number, mostSide: number, signal: AbortSignal): Promise<Response> {
-  const form = formOfFile(found.file)
-  if (form === null) throw new HttpError('not_found', 'No page of this file can be shown as a picture.', { reason: 'no_picture' })
   const bytes = await bytesOf(runtime, area, found)
   if (bytes === null) throw new HttpError('not_found', 'This file is not there any more as it was given.', { reason: 'file_lost' })
-  const shown = await runtime.files.shower.show(bytes, { form, page, mostSide }, signal)
+  const papers = await papersIn(runtime, area, found, signal)
+  if (papers.length === 0) throw new HttpError('not_found', 'No page of this file can be shown as a picture.', { reason: 'no_picture' })
+  const at = paperOf(papers, page)
+  const shown = at ? await runtime.files.shower.show(bytes, { form: at.paper.form, inside: at.paper.inside, page: at.page, mostSide }, signal) : { ok: false as const, why: 'broken' as const }
   if (shown.ok) return new Response(shown.bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': 'image/webp' } })
   if (shown.why === 'no_room') throw new HttpError('unavailable', 'This machine has no memory left to show a picture. Try again in a moment.', { headers: { 'retry-after': '5' } })
   throw new HttpError('not_found', shown.why === 'broken' ? 'There is no such page, or it is damaged.' : 'This page is too large to be shown. Save the file, and open it with a program of your own.', { reason: shown.why === 'broken' ? 'page_damaged' : 'page_too_large' })

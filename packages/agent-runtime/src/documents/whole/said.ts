@@ -2,7 +2,9 @@
 import type { ReadingNote } from '@nexgile/file-readers/notes'
 
 /** `unseen`: words that nobody sees who opens the file, such as white ones on white. `charts`: drawn from cells, and not read. */
-export type NoteCode = ReadingNote['code'] | 'unseen' | 'charts'
+/** `files_…`: of an archive or an email, those that nobody has read. */
+export const OWN_CODES = ['unseen', 'charts', 'files_password', 'files_damaged', 'files_left_out', 'files_other', 'files_empty'] as const
+export type NoteCode = ReadingNote['code'] | (typeof OWN_CODES)[number]
 export interface Noticed {
   code: NoteCode
   count: number
@@ -25,6 +27,7 @@ function list({ places, count }: Noticed, write: (name: string) => string = clea
   return `${named.join(', ')}${others > 0 && named.length > 0 ? ` and ${others.toLocaleString('en-US')} more` : ''}`
 }
 const quoted = (name: string): string => `"${clean(name)}"`
+const was = ({ count }: Noticed): string => (count === 1 ? 'was' : 'were')
 /** `: "Rates", "Old"`, or nothing when the reader names none. */
 const named = (noticed: Noticed, write?: (name: string) => string): string => (noticed.places.length === 0 ? '' : `: ${list(noticed, write)}`)
 
@@ -43,10 +46,15 @@ const SENTENCES: Readonly<Record<NoteCode, (noticed: Noticed) => string>> = {
   attachments_left_out: (all) => `${plural(all.count, 'file')} attached to the message ${all.count === 1 ? 'was' : 'were'} not read${named(all, quoted)}.`,
   pictures: (all) => `${plural(all.count, 'picture has', 'pictures have')} no text here${named(all)}. What ${all.count === 1 ? 'it shows' : 'they show'} is not known.`,
   charts: ({ count }) => `${plural(count, 'chart has', 'charts have')} no text here. What ${count === 1 ? 'it shows' : 'they show'} is not known.`,
+  files_password: (all) => `${plural(all.count, 'file')} in it ${all.count === 1 ? 'opens' : 'open'} only with a password, and ${was(all)} not read${named(all, quoted)}.`,
+  files_damaged: (all) => `${plural(all.count, 'file')} in it ${all.count === 1 ? 'is' : 'are'} damaged, and ${was(all)} not read${named(all, quoted)}.`,
+  files_left_out: (all) => `${plural(all.count, 'file')} in it ${was(all)} not read, because ${all.count === 1 ? 'it is' : 'they are'} too large or there are too many${named(all, quoted)}.`,
+  files_other: (all) => `${plural(all.count, 'file')} in it ${was(all)} not read, because nothing here reads ${all.count === 1 ? 'its kind' : 'their kinds'}${named(all, quoted)}.`,
+  files_empty: (all) => `${plural(all.count, 'file')} in it ${all.count === 1 ? 'has' : 'have'} no text${named(all, quoted)}.`,
   unseen: ({ count }) => `In ${plural(count, 'place')} words stand that nobody sees who opens the file, such as white ones on white. They are left out.`,
 }
 
 export const sentenceOf = (noticed: Noticed): string => SENTENCES[noticed.code](noticed)
 
 /** Something of the file did not come to the agent. The others say how to read what did. */
-export const LEFT_OUT: readonly NoteCode[] = ['hidden_text', 'macros', 'cells_left_out', 'attachments_left_out', 'pictures', 'charts', 'unseen']
+export const LEFT_OUT: readonly NoteCode[] = ['hidden_text', 'macros', 'cells_left_out', 'attachments_left_out', 'pictures', 'charts', 'unseen', 'files_password', 'files_damaged', 'files_left_out', 'files_other']

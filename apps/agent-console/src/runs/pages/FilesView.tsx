@@ -8,7 +8,7 @@ import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { PageViewer } from '../../files/PageViewer.tsx'
 import { Reading } from '../../files/Reading.tsx'
 import type { FileOfCase, Value } from '../../files/recognised.ts'
-import { aboutFileOfCase, kindName, standingOf } from '../../files/words.ts'
+import { aboutFileOfCase, isArchive, kindName, standingOf } from '../../files/words.ts'
 import { FileLink } from '../../inbox/pages/GivenFiles.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { sizeOf } from '../../ui/FormField.tsx'
@@ -141,7 +141,7 @@ function Chosen({ area, run, file, page, values, times, onCorrected }: ChosenPro
         {file.state === 'ready' && <FileLink area={area} file={file}>{t('files.save')}</FileLink>}
       </div>
       <p className="mb-4 text-label break-words text-secondary">{facts}</p>
-      {file.state !== 'ready' ? null : file.hasPassword ? (
+      {file.state !== 'ready' ? null : file.hasPassword && !isArchive(file) ? (
         <Notice>{t('files.password')}</Notice>
       ) : file.hasPictures ? (
         <div className="space-y-4">

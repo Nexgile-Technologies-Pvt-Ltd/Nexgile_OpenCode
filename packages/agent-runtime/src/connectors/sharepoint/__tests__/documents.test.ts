@@ -1,5 +1,6 @@
 /** What an agent gets of a document (KDL-2): its text with title, address, version, time and place, or a clear word why there is none. */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import { excelFile } from '@nexgile/file-readers/testing/excel-file'
 import { fixture } from '@nexgile/file-readers/testing/fixtures'
 import { docxFile, heading, lockedDocx, oldWord, paragraph, pdfFile } from '../../../testing/made-up-documents.ts'
@@ -108,12 +109,15 @@ describe('a document that gives no text', () => {
     w.library.addFile('Fees.xlsx', excelFile({ sheets: [{ name: 'Fees', rows: [['Thing', 'Fee'], ['lantern', 35]] }] }), { words: 'lantern' })
     w.library.addFile('Terms.pptx', fixture('slides-notes.pptx'), { words: 'lantern' })
     w.library.addFile('Locked.xlsx', fixture('locked/pricing.xlsx'), { words: 'lantern' })
+    w.library.addFile('Claim.zip', zipFile([{ name: 'letters/one.txt', bytes: 'The lantern is broken.' }, { name: 'secret.pdf', bytes: 'x', hasPassword: true }]), { words: 'lantern' })
     w.library.addFile('Film.mp4', new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]), { words: 'lantern' })
     const asked: string[] = []
     const read = partsOf(await w.connector({ readsEveryKind: (area) => asked.push(area) > 0 }).read(callOf('lantern', {}, 30)))
     const [fees, terms] = ['Fees.xlsx', 'Terms.pptx'].map((name) => read.filter(({ title }) => title === name))
     expect(fees!.map(({ is_read, text }) => [is_read, text.includes('lantern | 35')])).toEqual([[true, true]])
     expect(terms!.length).toBeGreaterThan(0)
+    const claim = read.filter(({ title }) => title === 'Claim.zip')
+    expect(claim.map(({ is_read, place, text }) => [is_read, place.startsWith('letters/one.txt'), text.includes('The lantern is broken.')])).toEqual([[true, true, true]])
     expect(terms!.every(({ is_read, place }) => is_read && !place.startsWith('Line'))).toBe(true)
     expect(read.find(({ title }) => title === 'Locked.xlsx')).toMatchObject({ is_read: false, text: expect.stringContaining('It opens only with a password') })
     expect(read.find(({ title }) => title === 'Film.mp4')).toMatchObject({ is_read: false, text: expect.stringContaining('No text is read from this kind of file. PDF, Word, Excel') })

@@ -16,7 +16,7 @@ import type { Editing } from '../edit/use-editing'
 import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { CARD, SUMMARY } from '../layout'
-import { EVERY_TYPE, ReadingStore, type GivenDocument } from './reading-store'
+import { ReadingStore, type GivenDocument, WITH_ARCHIVES } from './reading-store'
 import { addCommands, cameFrom } from './shelf'
 
 /** So much of a text is shown before it is saved. The rest is there afterwards. */
@@ -40,7 +40,7 @@ export function AddDocuments({ client, projectId, editing, room }: { client: Stu
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
   const takesMore = useGap('fil', orgId)
-  const store = useMemo(() => new ReadingStore(client, { orgId, projectId }, takesMore ? { types: EVERY_TYPE } : {}), [client, orgId, projectId, takesMore])
+  const store = useMemo(() => new ReadingStore(client, { orgId, projectId }, takesMore ? { types: WITH_ARCHIVES } : {}), [client, orgId, projectId, takesMore])
   useEffect(() => () => store.leave(), [store])
   const given = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const [isOver, setOver] = useState(false)
@@ -93,7 +93,7 @@ export function AddDocuments({ client, projectId, editing, room }: { client: Stu
         <PrimaryButton ref={button} onClick={() => picker.current?.click()} disabled={isLocked} className="gap-1.5" data-choose-documents=""><FilePlus2 aria-hidden="true" className="size-4 shrink-0" />{t('studio.documents.add.choose')}</PrimaryButton>
         <p className="min-w-0 flex-1 basis-56 text-label-sm text-secondary">{t(takesMore ? 'studio.documents.add.hintOffice' : 'studio.documents.add.hint')}</p>
         <input
-          ref={picker} type="file" multiple accept={takesMore ? acceptOf(EVERY_TYPE) : DOCUMENT_ACCEPT} hidden tabIndex={-1} data-document-files=""
+          ref={picker} type="file" multiple accept={takesMore ? acceptOf(WITH_ARCHIVES) : DOCUMENT_ACCEPT} hidden tabIndex={-1} data-document-files=""
           onChange={({ target }) => {
             const files = [...(target.files ?? [])]
             // The same file can be chosen again

@@ -1,7 +1,9 @@
 /** A case with files for the browser tests: what came in, what was read in it, and what an agent has given. */
 import type { JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { createPageReader, formOfFile, type PageAnswer, type PageReader } from '@nexgile/agent-runtime/recognition'
+import { createDocumentReader } from '@nexgile/agent-runtime/documents'
+import { containerOf, createPageReader, formOfFile, type PageAnswer, type PageReader } from '@nexgile/agent-runtime/recognition'
 import { giveFilesToRun } from '@nexgile/agent-runtime/store'
+import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import type { Program } from '../program.ts'
 import { handIn, pageWith, photo, readBy } from './handed-in.ts'
 import { openRun } from './inbox-things.ts'
@@ -12,6 +14,8 @@ export interface FileOfCase {
   name: string
   /** Its bytes. Without them, it is a small picture. */
   base64?: string
+  /** An archive with these files. */
+  zip?: Array<{ name: string; base64: string; hasPassword?: boolean }>
   /** What was read on each page, as `pageWith` has it. `real`: the program of the Runtime reads them, which takes a few seconds. Without it, nobody has read it. */
   pages?: string[][] | { real: number[] }
   /** What the record says that an agent got of it (FIL-3). Without it, no agent has got it yet. */
@@ -45,18 +49,19 @@ export async function filesOfCase(program: Program, { area, caseKey, files, give
   const run = await openRun(program, { area, startedBy, release, ...(caseKey !== undefined && { caseKey }) })
   const { caseId } = await scopeOf(program, run, area)
   const ids: string[] = []
-  for (const [index, { name, base64, pages, read }] of files.entries()) {
-    const bytes = base64 === undefined ? await photo() : Buffer.from(base64, 'base64')
+  for (const [index, { name, base64, zip, pages, read }] of files.entries()) {
+    const bytes = zip ? zipFile(zip.map(({ base64, ...file }) => ({ ...file, bytes: Buffer.from(base64, 'base64') }))) : base64 === undefined ? await photo() : Buffer.from(base64, 'base64')
     const file = await handIn(program, name, bytes, { id: startedBy.id, headers: {} }, true, area)
     await program.runtime.store.inArea(area, (tx) => giveFilesToRun(tx, [{ id: file.id, field: `papers.${index + 1}` }], { runId: run, caseId }), 'test')
     ids.push(file.id)
     if (read) await program.runtime.record.append({ scope: await scopeOf(program, run, area), eventKey: `file.read:${file.id}`, actor: { kind: 'system' }, event: { type: 'file.read', v: 2, file: file.id, ...read, recognised: null } })
     if (pages === undefined) continue
-    const form = formOfFile(file)
-    if (form === null) throw new Error(`Nobody can read pages of ${name}.`)
+    const [form, container] = [formOfFile(file), containerOf(file)]
+    if (form === null && container === null) throw new Error(`Nobody can read pages of ${name}.`)
+    const given = { id: file.id, bytes, ...(form === null ? { papers: await createDocumentReader().papers(container!, bytes) } : { form }) }
     const owner = { areaId: area, runId: run, caseId }
-    if (Array.isArray(pages)) for (const [at, lines] of pages.entries()) await readBy(program, owner, { id: file.id, form, bytes }, [at + 1], { read: async () => ({ ok: true, read: { ...pageWith(lines), isBlank: lines.length === 0 } }) })
-    else await readBy(program, owner, { id: file.id, form, bytes }, pages.real, reader)
+    if (Array.isArray(pages)) for (const [at, lines] of pages.entries()) await readBy(program, owner, given, [at + 1], { read: async () => ({ ok: true, read: { ...pageWith(lines), isBlank: lines.length === 0 } }) })
+    else await readBy(program, owner, given, pages.real, reader)
   }
   if (gives) {
     const step = 'read-letter'

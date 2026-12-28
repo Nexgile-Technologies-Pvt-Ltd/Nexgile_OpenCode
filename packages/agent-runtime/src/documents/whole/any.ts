@@ -4,6 +4,8 @@ import { kindOfBytes, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { formOf, type Form } from '../convert.ts'
 import type { DocumentReader } from '../reader.ts'
 import { readerTypeOf } from './kinds.ts'
+import { nameOfPage } from './papers.ts'
+import { sentenceOf } from './said.ts'
 
 /** What a look into the file says, and what browsers say about one whose name has no ending, or an unknown one. */
 export const FORM_BY_TYPE: Readonly<Record<string, Form>> = { [TYPES.pdf]: 'pdf', [TYPES.docx]: 'docx', [TYPES.html]: 'html', [TYPES.markdown]: 'markdown', [TYPES.csv]: 'table', [TYPES.text]: 'text' }
@@ -32,6 +34,10 @@ export async function readAny(reader: Pick<DocumentReader, 'read' | 'readWhole'>
   }
   const type = readerTypeOf({ name, type: file.type ?? (await kindOfBytes(bytes, name)).type })
   if (type === null) return unreadable('other_file')
-  const { scans, about: _, ...read } = await reader.readWhole(type, bytes, signal)
-  return scans && read.kind === 'text' ? { ...read, notes: [noteOfScans(scans), ...read.notes] } : read
+  const { scans, about: _, files: __, papers = [], ...read } = await reader.readWhole(type, bytes, signal)
+  if (read.kind !== 'text') return read
+  const pictures = papers.flatMap((paper) => paper.scans.map((page) => nameOfPage(paper, page)))
+  if (read.parts.length === 0 && pictures.length > 0) return unreadable('scan')
+  const notes = [...(scans ? [noteOfScans(scans)] : []), ...(pictures.length > 0 ? [sentenceOf({ code: 'pictures', count: pictures.length, places: pictures })] : [])]
+  return { ...read, notes: [...notes, ...read.notes] }
 }

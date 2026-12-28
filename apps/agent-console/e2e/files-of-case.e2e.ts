@@ -485,3 +485,46 @@ test('files of an office: what is in each one, what an agent did not get of it, 
   await expectAccessible(theirs)
   await small.close()
 })
+
+test('an archive of a claim: what is in it, which file nobody could open, and each photo in it can be looked at by its name', async ({ context, browser, bench }) => {
+  const csv = Buffer.from('article,price\nlamp,3\n').toString('base64')
+  const zip = [
+    { name: 'photos/receipt 1.jpg', base64: picture('receipt-dark.jpg') },
+    { name: 'photos/note <b>two</b>.jpg', base64: picture('photo-24.jpg') },
+    { name: 'prices.csv', base64: csv },
+    { name: 'secret.csv', base64: csv, hasPassword: true },
+  ]
+  const read = { why: null, holds: [{ what: 'files', count: 4 }], noticed: [{ code: 'files_password', count: 1 }] }
+  const files = [
+    { name: 'receipts.zip', zip, pages: [['Lamp | 12,00', 'Total | 12,00'], ['Pump | l2?', 'Hose | 4']], read },
+    { name: 'too much.zip', zip: zip.slice(2, 3), read: { why: 'archive_size', holds: [], noticed: [] } },
+  ]
+  await listen(context)
+  const { page, run, files: ids } = await open(bench, context, { area: 'ledger', files })
+  await expect(row(page, 'receipts.zip')).toContainText('4 files inside · Text in 2 pictures recognised, 87% sure · 1 word to check · 1 file has a password')
+  await expect(row(page, 'receipts.zip')).toContainText('Look')
+  await expect(row(page, 'too much.zip')).toContainText('too much is in it, so nobody opens it')
+  const claim = shown(page, 'receipts.zip')
+  await expect(claim).toContainText('In the file: 4 files inside.')
+  await expect(claim).not.toContainText('opens only with a password')
+  const choose = claim.getByRole('combobox', { name: '2 files in it have pages to look at:' })
+  await expect(choose).toHaveValue('1')
+  await expect(choose.getByRole('option')).toHaveText(['photos/receipt 1.jpg', 'photos/note <b>two</b>.jpg'])
+  await drawn(page)
+  await choose.selectOption({ index: 1 })
+  await expect(paper(page, /^Page 2 of/)).toBeVisible()
+  await expect(claim.getByRole('button', { name: 'l2', exact: true })).toBeVisible()
+  await expect.poll(async () => (await heardOn(page)).filter(({ by }) => by === 'voice').map(({ text }) => text)).toContain('photos/note <b>two</b>.jpg is shown.')
+  await expect(page).toHaveURL(new RegExp(`${ids[0]}/2$`))
+  await expectAccessible(page)
+
+  const small = await phone(browser, { viewport: { width: 320, height: 740 }, colorScheme: 'dark' })
+  await bench.signInAs(small, 'Mia', { ledger: ['operator'] })
+  const theirs = await small.newPage()
+  await theirs.goto(addressOf(bench, 'ledger', { run, files: ids }, '0'))
+  await expect(cameIn(theirs, 'Was hereinkam')).toContainText('4 Dateien darin · Text in 2 Bildern erkannt')
+  await expect(theirs.getByRole('combobox', { name: '2 Dateien darin haben Seiten zum Ansehen:' })).toBeVisible()
+  await fits(theirs)
+  await expectAccessible(theirs)
+  await small.close()
+})

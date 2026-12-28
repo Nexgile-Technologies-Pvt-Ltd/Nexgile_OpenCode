@@ -35,9 +35,12 @@ export interface Scans {
  * - `other_kind`: no text is read from this kind of file here
  * - `other_file`: the same, where Excel, PowerPoint, emails and more are read (FIL-3)
  * - `too_much`: reading it took too long or too much memory
+ * - `archive_size`: an archive with too many files, or one that becomes too large when it is unpacked
+ * - `archive_depth`: an archive in an archive in an archive
+ * - `archive_names`: an archive in which a file wants to lie outside of the folder into which somebody unpacks it
  * - `unclear`: a picture in which a program finds nothing that it can read for sure
  */
-export const UNREADABLE = ['password', 'scan', 'empty', 'damaged', 'old_word', 'old_office', 'other_kind', 'other_file', 'too_much', 'unclear'] as const
+export const UNREADABLE = ['password', 'scan', 'empty', 'damaged', 'old_word', 'old_office', 'other_kind', 'other_file', 'too_much', 'archive_size', 'archive_depth', 'archive_names', 'unclear'] as const
 export type Unreadable = (typeof UNREADABLE)[number]
 
 /** For an agent, and for whoever reads what it was told. */
@@ -49,8 +52,11 @@ export const WHY_UNREADABLE: Readonly<Record<Unreadable, string>> = {
   old_word: 'It is a Word file of the time before 2007 (".doc"). Somebody has to save it as ".docx" first.',
   old_office: 'It is a file of an old office program, such as ".xls" or ".ppt", and nothing here opens it. Somebody has to save it as ".xlsx", ".pptx", ".docx" or PDF first.',
   other_kind: 'No text is read from this kind of file. PDF, Word, web pages and plain text are read.',
-  other_file: 'No text is read from this kind of file. PDF, Word, Excel, PowerPoint, emails, web pages, drawings of processes, plain text and pictures are read.',
+  other_file: 'No text is read from this kind of file. PDF, Word, Excel, PowerPoint, emails, web pages, drawings of processes, plain text, pictures and zip files with them are read.',
   too_much: 'It is too large or too complicated to be read in time.',
+  archive_size: 'It is an archive that holds more than 10,000 files, or more than 500 MB when it is unpacked. Such a file can be made to do harm, so nothing of it was read.',
+  archive_depth: 'It is an archive in which an archive lies that holds another archive. Such a file can be made to do harm, so nothing of it was read. Somebody has to send the files without so many archives.',
+  archive_names: 'It is an archive with a file that wants to be put outside of its own folder. Such a file can be made to do harm, so nothing of it was read.',
   unclear: 'It is a picture in which a program finds no text that it can read for sure: a photo of something else, handwriting, or a dark or blurred picture. A person has to look.',
 }
 

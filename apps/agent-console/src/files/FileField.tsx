@@ -13,7 +13,7 @@ import { visible } from '../ui/outside.ts'
 import { useFocusAfterDrawing } from '../ui/use-focus.ts'
 import { Said } from '../ui/Voice.tsx'
 import { type FileLimits, FilesOnTheirWay, isOnItsWay, type SentFile } from './sending.ts'
-import { kindName, limitsText, problemOfFile } from './words.ts'
+import { isArchive, kindName, limitsText, problemOfFile } from './words.ts'
 
 /** How an area takes files, as `starts.form` says it. */
 export interface FileRules {
@@ -215,7 +215,7 @@ function Row({ file, limits, isOff, onRemove, onGoOn }: { file: SentFile; limits
             </Button>
           </div>
         )}
-        {file.hasPassword && !isRefused && <p className="text-label break-words text-secondary">{t('files.password')}</p>}
+        {file.hasPassword && !isRefused && <p className="text-label break-words text-secondary">{t(file.type !== null && isArchive({ type: file.type }) ? 'files.password.inside' : 'files.password')}</p>}
       </div>
       {state === 'ready' ? (
         <p className={`mt-0.5 shrink-0 rounded-full px-2.5 py-0.5 text-label font-medium ${file.lookedBy === null ? 'bg-sunken' : 'bg-success-tint'}`}>{t(file.lookedBy === null ? 'files.state.here' : 'files.state.clean')}</p>

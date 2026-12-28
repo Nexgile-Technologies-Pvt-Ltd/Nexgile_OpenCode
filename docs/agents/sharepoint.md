@@ -117,7 +117,7 @@ A package takes the fields that it needs. When the items of `output` are texts (
 
 The [notes](gateway.md#notes) stand in the record of the run, and an agent takes them for words of ours. So they never hold the name of a document: anybody can give a file a name that reads like an order.
 
-**What is read:** PDF, Word (`.docx`), web pages, pages of SharePoint, Markdown and plain text. **What is not:** Excel, PowerPoint, OneNote, pictures, and Word files from before 2007. These are found and named. In an area with `files` among its `features`, Excel, PowerPoint, emails and [everything else that an agent reads](files.md#what-an-agent-reads-of-a-file) have a text too, and pictures and OneNote have none.
+**What is read:** PDF, Word (`.docx`), web pages, pages of SharePoint, Markdown and plain text. **What is not:** Excel, PowerPoint, OneNote, pictures, and Word files from before 2007. These are found and named. In an area with `files` among its `features`, Excel, PowerPoint, emails, archives and [everything else that an agent reads](files.md#what-an-agent-reads-of-a-file) have a text too, and pictures and OneNote have none.
 
 **What is missing in a text that was read:** the numbers that Word gives to headings by itself, headers, footers and comments. What somebody deleted while changes are recorded is left out, and so is hidden text. A text that is only struck through comes as `[struck out: …]`, except in a PDF. What a document quotes from elsewhere begins its lines with `> `. White letters on white paper are read like all others: the [content checks](content-checks.md) look at every text before a model sees it. The sign 0 and half of a sign stand as `�`.
 

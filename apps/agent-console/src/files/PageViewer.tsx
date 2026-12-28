@@ -3,7 +3,7 @@
  * that an agent has given. The Runtime decides who may open the file, and who may say what a word is.
  */
 import { useId, useMemo, useRef, useState } from 'react'
-import { addressOf } from '../api/client.ts'
+import { addressOf, type Answer } from '../api/client.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
 import { FIELD } from '../ui/field.ts'
@@ -39,12 +39,15 @@ export function PageViewer({ area, file, page, goTo, ...rest }: PageViewerProps)
   const pages = useAnswer('files.pages', { params: { area, file: file.id } })
   const read = pages.data?.pages ?? []
   const count = pages.data?.count ?? null
+  const papers = pages.data?.papers ?? []
+  const paper = papers.find(({ first, count: many }) => page >= first && page < first + many)
   const known = read.find((one) => one.page === page)
   const others = read.filter((one) => one.page !== page && (one.unsure > 0 || one.state === 'failed' || one.state === 'unclear'))
-  useHeard(() => (pages.data ? t('paper.page.shown', { page }) : null), { when: page })
+  useHeard(() => (!pages.data ? null : paper ? t('paper.inside.shown', { name: visible(paper.name), page: page - paper.first + 1, count: paper.count }) : t('paper.page.shown', { page })), { when: page })
   return (
     <KnownPart known={pages} isSecond>
       <div className="space-y-4">
+        {papers.length > 0 && <PaperChooser papers={papers} chosen={paper} goTo={goTo} />}
         <Pager page={page} count={count} goTo={goTo} />
         {others.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 text-label">
@@ -59,6 +62,26 @@ export function PageViewer({ area, file, page, goTo, ...rest }: PageViewerProps)
         {known ? <ReadPage key={page} area={area} file={file} page={page} refreshPages={pages.refresh} {...rest} /> : <PlainPage key={page} area={area} file={file} page={page} />}
       </div>
     </KnownPart>
+  )
+}
+
+type PaperOfArchive = Answer<'files.pages'>['papers'][number]
+
+/** The photos, scans and PDFs in an archive or on an email: whoever chooses one sees its first page. */
+function PaperChooser({ papers, chosen, goTo }: { papers: readonly PaperOfArchive[]; chosen: PaperOfArchive | undefined; goTo(page: number): void }) {
+  const { t } = useTexts()
+  return (
+    <label className="block text-label">
+      <span className="mb-1 block text-secondary">{t('paper.inside.choose', { count: papers.length })}</span>
+      <select value={chosen?.first ?? ''} onChange={(event) => goTo(Number(event.target.value))} className={`${FIELD} max-w-full`}>
+        {chosen === undefined && <option value="">{t('paper.inside.none')}</option>}
+        {papers.map(({ name, first, count }) => (
+          <option key={first} value={first}>
+            {count === 1 ? visible(name) : t('paper.inside.paper', { name: visible(name), count })}
+          </option>
+        ))}
+      </select>
+    </label>
   )
 }
 
