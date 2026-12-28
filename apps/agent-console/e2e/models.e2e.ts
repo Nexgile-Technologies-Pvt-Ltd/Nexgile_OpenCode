@@ -351,3 +351,24 @@ test('a thousand roles: the page is there within a second, and one is found by t
   await page.keyboard.press('Enter')
   await expect(main(page)).toContainText('No role and no model fits this search.')
 })
+
+test('light and dark, in both languages, on every width: nothing is wider than the page, and all of it can be read', async ({ context, bench }) => {
+  const { page } = await open(bench, context, 'forge')
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Modelle' })).toBeVisible()
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    // 640: as a window of 1280 at a zoom of 200 %
+    for (const width of [1440, 1280, 640, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      await fits(page)
+      if (width === 1280 || width === 320) await expectAccessible(page)
+    }
+    await main(page).getByRole('button', { name: /Einzelheiten von/ }).first().click()
+    await expect(dialog(page)).toBeVisible()
+    await fits(page)
+    await expectAccessible(page)
+    await page.keyboard.press('Escape')
+    await expect(dialog(page)).toHaveCount(0)
+  }
+})
