@@ -1,7 +1,7 @@
 /**
  * "Cowork builds this" in a work item (CWK-2): the newest cloud run as six bars, what goes on now in one line, the time and the money, **Watch**
- * (the run's page) and **Stop**. What it waits for, why it ended and what a person has to do stand in the place of that line. Runs
- * before it are under it, each with a link to its page.
+ * (the run's page) and **Stop**. What it waits for, why it ended and what a person has to do stand in the place of that line. Under it
+ * are the film of how it was tried out (`TriedOut.tsx`) and the runs before it, each with a link to its page.
  *
  * It is on the new screens and only for a run that has steps; `CloudRunPanel.tsx` shows every other.
  */
@@ -14,12 +14,14 @@ import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts
 import { nameProps } from '../../../shell/display'
 import { ShellLink, SpecsProblemNotice } from '../../components/parts'
 import { cloudRunPath, workItemPath } from '../../paths'
+import type { SpecsClient } from '../../hooks/useSpecsProject'
 import type { SpecsProblem } from '../../specs-errors'
 import { awaitsPullRequest, canStop, runEndKey, runStatusKey } from '../cloud-run-model'
 import { useSectionHeading } from '../ItemFold'
 import { barWords, dollars, effortWords, nowWords, reasonWords, STAGE_TITLES, stageOf, startedWords, STEP_NAMES, STEP_STATES, stepNow, stepsOf, type PullRequestState, type RunStage } from './run-model'
 import { asksInThread, RUN_LINK, RunNotes, RunWays } from './RunNotes'
 import { RunBars } from './RunSteps'
+import { TriedInBox } from './TriedOut'
 import './run.css'
 
 const STAGE_ICONS: Readonly<Record<RunStage, LucideIcon>> = {
@@ -28,9 +30,11 @@ const STAGE_ICONS: Readonly<Record<RunStage, LucideIcon>> = {
 }
 
 export interface CloudRunBoxProps {
+  orgId: string
   orgSlug: string
   projectKey: string
   itemKey: string
+  client: SpecsClient
   /** Newest first; the first one has steps. */
   runs: readonly CloudRun[]
   me: string
@@ -42,11 +46,12 @@ export interface CloudRunBoxProps {
   isStopping?: boolean
   problem?: SpecsProblem | null
   onStop(run: CloudRun): void
-  onRetry?(): void
+  /** Reads the runs again. */
+  onRetry(): void
 }
 
 export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(function CloudRunBox(props, heading) {
-  const { orgSlug, projectKey, itemKey, runs, me, allowed, pullRequest, now, isStopping = false, problem = null } = props
+  const { orgId, orgSlug, projectKey, itemKey, client, runs, me, allowed, pullRequest, now, isStopping = false, problem = null } = props
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
@@ -100,6 +105,7 @@ export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(func
           </SecondaryButton>
         )}
       </div>
+      <TriedInBox key={run.id} orgId={orgId} run={run} client={client} onReload={props.onRetry} />
       {problem && <SpecsProblemNotice problem={problem} onRetry={props.onRetry} />}
       {runs.length > 1 && (
         <details className="text-label-sm" data-run-history="">

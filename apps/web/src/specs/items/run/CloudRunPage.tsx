@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { Shield } from 'lucide-react'
 import { isActiveCloudRunStatus, type CloudRun, type SpecProjectDetail, type WorkItemDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../../cloud/agents/relative-time'
+import { formatDate } from '../../../format'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
 import { nameProps } from '../../../shell/display'
@@ -17,6 +18,7 @@ import NotFoundPage from '../../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
+import { useShellSearch } from '../../../shell/router'
 import { useSession } from '../../../shell/session'
 import { PageBar } from '../../components/PageBar'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../../components/parts'
@@ -24,16 +26,18 @@ import { ProjectFrame } from '../../components/ProjectFrame'
 import { useSearchAndAgent } from '../../components/useSearchAndAgent'
 import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
-import { workItemPath } from '../../paths'
+import { cloudRunPath, workItemPath } from '../../paths'
 import { awaitsPullRequest, canStop } from '../cloud-run-model'
 import { CloudRunPanelView } from '../CloudRunPanel'
 import { AskForChange } from './AskForChange'
-import { DoneWhen } from './DoneWhen'
+import { filmPlaceOf, withFilmPlace } from './film-model'
 import { useCloudRun } from './run-live'
 import { barWords, dollars, effortWords, hasSteps, nowWords, pullRequestNumber, pullRequestStateOf, STAGE_CHIPS, stageOf, startedWords, stepNow, stepsOf } from './run-model'
 import { hasLeft, RunLeftCard } from './RunLeft'
+import { shownTry } from './try-model'
 import { RunNotes, RunWays } from './RunNotes'
 import { RunStepList } from './RunSteps'
+import { keepFilmPlace, TriedOnPage } from './TriedOut'
 import '../item-screen.css'
 import './run.css'
 
@@ -87,7 +91,7 @@ function RunPage({ org, project, itemKey, runId, client }: { org: CurrentOrg; pr
       <div className="run-page">
         {state.is === 'loading' && <SkeletonRows rows={6} label={t('specs.cloudRun.page.loading')} />}
         {run && (hasSteps(run)
-          ? <RunOnPage org={org} project={project} itemKey={itemKey} item={item} run={run} me={me} now={now} isStopping={state.isStopping} onStop={() => void state.stop()} onAsk={state.askForChange} />
+          ? <RunOnPage org={org} project={project} itemKey={itemKey} item={item} run={run} me={me} now={now} client={client} isStopping={state.isStopping} onStop={() => void state.stop()} onAsk={state.askForChange} onReload={() => void reload()} />
           : (
             <>
               <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
@@ -147,7 +151,7 @@ function ReadPullRequest({ run }: { run: CloudRun }) {
 }
 
 /** The page as data (unit tests render it with `react-dom/server`). */
-export function RunOnPage({ org, project, itemKey, item, run, me, now, isStopping, onStop, onAsk }: OfRun & { me: string; isStopping: boolean; onStop(): void; onAsk(text: string, key: string): Promise<void> }) {
+export function RunOnPage({ org, project, itemKey, item, run, me, now, client, isStopping, onStop, onAsk, onReload }: OfRun & { me: string; client: SpecsClient; isStopping: boolean; onStop(): void; onAsk(text: string, key: string): Promise<void>; onReload(): void }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const [isAsking, setIsAsking] = useState(false)
@@ -157,6 +161,8 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, isStoppin
   const atWork = stepNow(run)
   const effort = effortWords(run, now, t, locale)
   const chip = STAGE_CHIPS[stage]
+  const place = filmPlaceOf(useShellSearch())
+  const path = cloudRunPath(org.slug, project.key, itemKey, run.id)
   return (
     <>
       <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
@@ -183,12 +189,12 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, isStoppin
           {stage === 'starting' && <p className="text-label-sm" data-run-starting="">{t('specs.cloudRun.now.starting')}</p>}
           {awaitsPullRequest(run, now) && <p className="text-label-sm" data-run-pr-pending="">{t('specs.cloudRun.steps.reason.awaitsPullRequest')}</p>}
           <RunNotes orgSlug={org.slug} projectKey={project.key} run={run} now={now} />
-          <Rounds run={run} now={now} />
+          <Rounds run={run} now={now} path={path} triedRound={shownTry(run, place.round)?.tried.round ?? null} />
           {stage === 'ready' && <p className="text-label-sm font-medium" data-run-left="">{t(run.mayAskForChange ? 'specs.cloudRun.page.leftOrChange' : 'specs.cloudRun.page.left')}</p>}
           <p className="run-only-people"><Shield aria-hidden="true" className="size-3.5 shrink-0" /><span>{t('specs.cloudRun.page.onlyPeople')}</span></p>
         </section>
         <div className="run-side">
-          <DoneWhen run={run} />
+          <TriedOnPage orgId={org.orgId} run={run} client={client} place={place} onPlace={(at) => keepFilmPlace(path, at)} lastPath={path} onReload={onReload} />
           {hasLeft(run) && <RunLeftCard left={run.left!} />}
           <About org={org} project={project} run={run} />
         </div>
@@ -203,8 +209,8 @@ function ChangeWords({ run, round }: { run: CloudRun; round: number }) {
   return change ? <blockquote dir="auto" className="run-change" data-run-change={round}>{change.text}</blockquote> : null
 }
 
-/** The round that is at work or was the last, and under it the ones before, folded. */
-function Rounds({ run, now }: { run: CloudRun; now: number }) {
+/** The round that is at work or was the last, and under it the ones before, folded. `triedRound`: the one whose try is shown beside them. */
+function Rounds({ run, now, path, triedRound }: { run: CloudRun; now: number; path: string; triedRound: number | null }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const asked = run.changes.find((change) => change.round === run.round)
@@ -228,6 +234,9 @@ function Rounds({ run, now }: { run: CloudRun; now: number }) {
           <div className="mt-2 flex flex-col gap-1">
             <ChangeWords run={run} round={round} />
             <RunStepList steps={stepsOf(run, round)} now={now} label={t('specs.cloudRun.page.stepsOfRound', { n: round })} />
+            {round !== triedRound && run.tries.some((tried) => tried.round === round && tried.lines.length > 0) && (
+              <p className="text-label-sm"><ShellLink href={`${path}${withFilmPlace('', { round, at: null })}`} className="underline underline-offset-2" data-run-round-tried={round}>{t('specs.cloudRun.page.triedInRound', { n: round })}</ShellLink></p>
+            )}
           </div>
         </details>
       ))}
@@ -240,6 +249,7 @@ function About({ org, project, run }: { org: CurrentOrg; project: SpecProjectDet
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const none = <span className="text-foreground/70">{t('specs.cloudRun.panel.none')}</span>
+  const video = shownTry(run)?.tried.film
   return (
     <section aria-labelledby="run-about" className="run-card" data-run-about="">
       <h2 id="run-about" className="text-body font-semibold">{t('specs.cloudRun.page.about')}</h2>
@@ -250,6 +260,12 @@ function About({ org, project, run }: { org: CurrentOrg; project: SpecProjectDet
         <dd className="font-mono break-all">{run.repository ?? none}</dd>
         <dt>{t('specs.cloudRun.panel.branch')}</dt>
         <dd className="font-mono break-all" data-run-branch="">{run.branch ?? none}</dd>
+        {video?.until && (
+          <>
+            <dt>{t('specs.cloudRun.film.video')}</dt>
+            <dd data-run-video-until="">{t('specs.cloudRun.film.keptUntil', { date: formatDate(video.until, { locale }) })}</dd>
+          </>
+        )}
         {run.seesCosts && (
           <>
             <dt>{t('specs.cloudRun.panel.cost')}</dt>

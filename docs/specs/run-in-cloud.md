@@ -209,20 +209,20 @@ An example of `.nexgile/start.json`:
 | `waitSeconds` | How long it may take to answer: 180 seconds when nothing is said, at most 900. |
 | `sites` | Addresses outside the workspace that it needs. |
 
-- **Each line gets a result**: it holds, it does not hold, or it could not be tried, with one sentence and the second of the recording at which
+- **Each line gets a result**: it holds, it does not hold, or it could not be tried, with one sentence and the second of the [video](#the-video-of-it) at which
   it was tried. The agent also looks at it in the window of a phone, and does one or two things that a user would do wrong.
   The page of the run shows them under **Done when**, with the addresses that the application asked for and did not get. Everybody who may
   see the item sees it.
 - **What does not hold goes back to the builder**, at most twice in a round. It repairs the cause, runs the tests again, and all of it is tried
   once more.
 - **Without pages** the agent sends requests, or runs the command as somebody would who installed it, and says so.
-- **The pull request** says in its first lines how it was tried out, what does not hold, or why nobody could try it. A later round
-  takes their place. The rest of the description stays as it is, with the boxes that you ticked.
+- **The pull request** says in its first lines how it was tried out, what does not hold, or why nobody could try it, and leads to the
+  [video](#the-video-of-it). A later round takes their place. The rest of the description stays as it is, with the boxes that you ticked.
 - **Test cases**: when a [test case](tests.md) checks one of the lines, the result is also a run of that test case, with the branch as its
   environment, made for the person who started the run. A case passes when all of its lines hold. A line that could not be tried says
   nothing of its case.
 - **Test accounts** are those of the environment of the kind `local` in [`.nexgile/browser.json`](test-accounts-file.md). A password `seed` or `generate` is made anew
-  each time; the application gets it as a variable, the agent types it by its name. No password is in a text, a picture or a recording.
+  each time; the application gets it as a variable, the agent types it by its name. No password is in a text, a picture or a video.
 - **Addresses outside the workspace are refused**, for the browser of this agent. Those under `sites` are open once they are in the branch the work
   started from: a run cannot open an address for itself. Hosts of an environment of the kind `production` are always refused.
 - It uses made-up data only. When the application needs a database, start it in `setup` or `start`. The application itself reaches what the
@@ -231,6 +231,34 @@ An example of `.nexgile/start.json`:
 - What the agent costs belongs to the budget of the run. When that is used up at the end of the run, the try ends with what was found until then.
 - When the application ends while it is tried, what was found until then stays, and the other lines say that it ended. A page whose script never
   ends is freed after 40 seconds, and the agent goes on with the next line.
+
+### The video of it
+
+While another agent uses your application, its browser is filmed. The time in which it thinks is cut out, so the video of three lines takes a
+minute or two. It has no sound. The mouse and what is pressed are marked, and a window of a phone stands beside the wide one.
+
+- **Where it is**: on the page of the run above **Done when**, and in the item's box of the run. Each line has the time at which it was tried
+  beside it: press it, and the video goes there. The line under the video leads to the same places. A round that was tried again shows its last try.
+- **The address keeps the place.** Reload the page, or send its address to a colleague who may see the item: the video opens at the same
+  second.
+- **What is seen, in words** opens under the video: what the agent did, what it saw and what came of it, with the seconds. The video works
+  with the keyboard: Space plays and stops, the arrow keys move its line.
+- **It arrives a moment after the try.** Until then the page says that the video is on its way. When it could not be made, or when the storage of your
+  organisation is full, the run goes on: you see a picture of each line instead, and the page says why.
+- **Who may see it**: everybody who may see the item, signed in. Its address gives nothing to anybody else.
+- **How long it is kept**: 90 days, then only its pictures stay. Whoever may change the project's settings chooses between 1 and 365 days
+  under **Settings**, **Pull requests**, **Videos of runs**. A video also goes when its item or its project is deleted for good.
+- Fields for passwords are covered in the video and in the pictures. The application is filmed as it is otherwise: use made-up data only.
+
+**The pull request** has a table: each "Done when" line, whether it holds, the [test cases](tests.md) that check it and its time in the
+video. Above it stand a picture of what the agent saw first and a link to the video. The link asks for a sign-in; somebody who may not see
+the item reads "You cannot open this" and nothing else. The video itself is never put into the repository or the pull request.
+
+- It is the same on GitHub, GitLab, Bitbucket and Azure DevOps. Azure DevOps takes 4,000 characters for a description: when there is more to
+  say, the words of the lines get shorter and their times are no links any more.
+- Whoever can read the pull request sees the picture without a sign-in, because the Git host has to fetch it. To leave it out, turn off **Show the first
+  picture in the pull request** under **Videos of runs**. Pictures that are already in a pull request are then gone too.
+- **In a public repository** the lines have their numbers instead of their words, what was seen is not said, and there is no picture.
 
 ### Ask for a change
 
