@@ -508,9 +508,11 @@ test('by keyboard alone, and said once to a screen reader: the focus goes on to 
   await notNow(page, 'flags').focus()
   await page.keyboard.press('Enter')
   await expect(reason(page, 'later')).toBeFocused()
-  await page.keyboard.press('ArrowDown')
-  await page.keyboard.press('ArrowDown')
-  await expect(reason(page, 'not_my_part')).toBeFocused()
+  // the menu moves the focus a moment after the key: a second press before that would count for the same line
+  for (const next of ['not_a_problem', 'not_my_part'] as const) {
+    await page.keyboard.press('ArrowDown')
+    await expect(reason(page, next)).toBeFocused()
+  }
   await page.keyboard.press('Enter')
   await expect.poll(() => alertKinds(page), soon).toEqual(['untested'])
   await expect(main(page, 'untested')).toBeFocused()
