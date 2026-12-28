@@ -35,6 +35,7 @@ COPY apps/platform-api/package.json apps/platform-api/
 COPY apps/relay/package.json apps/relay/
 COPY apps/web/package.json apps/web/
 COPY packages/adk/package.json packages/adk/
+COPY packages/agent-connectors/package.json packages/agent-connectors/
 COPY packages/agent-ontology/package.json packages/agent-ontology/
 COPY packages/agent-resources/package.json packages/agent-resources/
 COPY packages/agent-runtime/package.json packages/agent-runtime/
@@ -177,6 +178,8 @@ COPY --from=speech-package /speech/node_modules/ /app/node_modules/
 # Sources only (the package.json files came with the install); .dockerignore drops tests. Every workspace package
 # platform-api loads, followed through its `workspace:` dependencies, and those the root package.json's `overrides`
 # install in place of an npm package (packages/curry, for bash-parser) (infra/tests/image-rules.test.ts checks it).
+COPY packages/agent-connectors/src packages/agent-connectors/src
+COPY packages/agent-connectors/scripts packages/agent-connectors/scripts
 COPY packages/agent-ontology/src packages/agent-ontology/src
 COPY packages/agent-ontology/bench packages/agent-ontology/bench
 COPY packages/agent-resources/src packages/agent-resources/src
