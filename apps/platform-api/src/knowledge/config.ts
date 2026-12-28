@@ -23,7 +23,7 @@
 import { z } from 'zod'
 import { devModelDir, hasModelFiles } from '@nexgile/text-vectors/model'
 import { devSpeechModelDir, hasSpeechModel } from './recordings/model.ts'
-import { BUILT_IN_LANGUAGES, LANGUAGE_CODE, missingLanguages } from './recognise/languages.ts'
+import { BUILT_IN_LANGUAGES, LANGUAGE_CODE, missingLanguages } from '@nexgile/text-recognition/languages'
 
 export const KNOWLEDGE_EXTRACT_MODES = ['process', 'service'] as const
 export type KnowledgeExtractMode = (typeof KNOWLEDGE_EXTRACT_MODES)[number]
@@ -58,7 +58,7 @@ export interface KnowledgeConfig {
   extractMaxRssMb: number
   /** KNOWLEDGE_INGEST_CONCURRENCY: ingest jobs at a time per platform-api instance. */
   ingestConcurrency: number
-  /** KNOWLEDGE_OCR_LANGUAGES: the languages text recognition reads in scans, as Tesseract's codes (recognise/languages.ts). */
+  /** KNOWLEDGE_OCR_LANGUAGES: the languages text recognition reads in scans, as Tesseract's codes (`@nexgile/text-recognition`). */
   ocrLanguages: readonly string[]
   /** KNOWLEDGE_OCR_LANGUAGE_DIR: a folder with the operator's own language files; null for only those that come with the product. */
   ocrLanguageDir: string | null

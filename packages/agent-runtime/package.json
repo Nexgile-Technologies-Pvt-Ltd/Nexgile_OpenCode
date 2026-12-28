@@ -29,6 +29,7 @@
     "@nexgile/agent-spec": "workspace:*",
     "@nexgile/db": "workspace:*",
     "@nexgile/redaction": "workspace:*",
+    "@nexgile/text-recognition": "workspace:*",
     "@nexgile/text-vectors": "workspace:*",
     "fflate": "0.8.2",
     "htmlparser2": "10.1.0",

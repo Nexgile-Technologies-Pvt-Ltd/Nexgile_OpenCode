@@ -1,6 +1,6 @@
-/** Whether a page without words is blank (`../recognise/ink.ts`). */
+/** Whether a page without words is blank (`../ink.ts`). */
 import { describe, expect, test } from 'bun:test'
-import { hasInk } from '../recognise/ink.ts'
+import { hasInk } from '../ink.ts'
 
 const [width, height] = [500, 700]
 /** A page of one shade, with rectangles of others on it. */

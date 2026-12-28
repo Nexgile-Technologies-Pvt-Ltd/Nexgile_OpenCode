@@ -289,12 +289,10 @@
         "@nexgile/shared": "workspace:*",
         "@nexgile/spec-editor": "workspace:*",
         "@nexgile/spec-model": "workspace:*",
+        "@nexgile/text-recognition": "workspace:*",
         "@nexgile/text-vectors": "workspace:*",
         "@node-saml/node-saml": "5.2.0",
         "@resvg/resvg-wasm": "2.6.2",
-        "@tesseract.js-data/deu": "1.0.0",
-        "@tesseract.js-data/eng": "1.0.0",
-        "@tesseract.js-data/osd": "1.0.0",
         "@ts-audio/aac": "0.3.0",
         "@ts-audio/core": "0.3.0",
         "@ts-audio/mp3": "0.3.0",
@@ -314,7 +312,6 @@
         "pdf-parse-tt-message-gone": "^1.1.2",
         "postal-mime": "^4.3.0",
         "sherpa-onnx-node": "2.0.4",
-        "tesseract.js-core": "7.0.0",
         "turndown": "7.2.2",
         "y-protocols": "1.0.7",
         "yjs": "13.6.33",
@@ -451,6 +448,7 @@
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/db": "workspace:*",
         "@nexgile/redaction": "workspace:*",
+        "@nexgile/text-recognition": "workspace:*",
         "@nexgile/text-vectors": "workspace:*",
         "fflate": "0.8.2",
         "htmlparser2": "10.1.0",
@@ -796,6 +794,16 @@
       },
       "peerDependencies": {
         "zod": "^4.0.0",
+      },
+    },
+    "packages/text-recognition": {
+      "name": "@nexgile/text-recognition",
+      "version": "0.0.0",
+      "dependencies": {
+        "@tesseract.js-data/deu": "1.0.0",
+        "@tesseract.js-data/eng": "1.0.0",
+        "@tesseract.js-data/osd": "1.0.0",
+        "tesseract.js-core": "7.0.0",
       },
     },
     "packages/text-vectors": {
@@ -1549,6 +1557,8 @@
     "@nexgile/spec-editor": ["@nexgile/spec-editor@workspace:packages/spec-editor"],
 
     "@nexgile/spec-model": ["@nexgile/spec-model@workspace:packages/spec-model"],
+
+    "@nexgile/text-recognition": ["@nexgile/text-recognition@workspace:packages/text-recognition"],
 
     "@nexgile/text-vectors": ["@nexgile/text-vectors@workspace:packages/text-vectors"],
 

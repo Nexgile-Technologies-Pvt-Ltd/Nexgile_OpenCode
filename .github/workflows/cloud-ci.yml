@@ -48,6 +48,7 @@ on:
       - "packages/shared/**"
       - "packages/spec-editor/**"
       - "packages/spec-model/**"
+      - "packages/text-recognition/**"
       - "packages/text-vectors/**"
       - "packages/ui/**"
       - "infra/**"
