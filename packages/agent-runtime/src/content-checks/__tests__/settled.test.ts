@@ -78,6 +78,7 @@ describe('the end is held back while a value could begin in it', () => {
 
   test.each<[string, string, string]>([
     ['a birthday whose year is missing', 'She was born on 12 March ', 'She was '],
+    ['a phone number under digits that are a card for now', 'Call +495 4 3 5 8 5 2 3 6 0 5 9 4 9 1 3 1', 'Call '],
     ['a date with the word behind it', '他1990年5月1日 ', '他'],
     ['a phone number', 'Call +49 30 12', 'Call '],
     ['a line of a table until it is whole', 'Name;Passport\nReed;C01X00T47 ', 'Name;Passport\n'],
@@ -100,6 +101,12 @@ describe('cut at every place', () => {
     }
   })
 
+  test('a sign that the model writes itself shows whole or not at all: half of one could not be read back', async () => {
+    const { shown } = reader(POLICIES[0]!)
+    const text = 'Pay it to [iban 1 kfzqt] and tell [person 12 kfzqt]. Thank you.'
+    for (let cut = 1; cut <= text.length; cut++) expect((await shown(text.slice(0, cut))).replaceAll(/\[(?:iban 1|person 12) kfzqt\]/g, '')).not.toMatch(/[[\]]/)
+  })
+
   test('one value of every kind and country', async () => {
     for (const { text } of numberSamples(new Maker(randomFrom(1984)), 1)) await everyCut(`${text} Thank you, and goodbye.`, POLICIES[2]!)
   }, 60_000)
@@ -107,7 +114,7 @@ describe('cut at every place', () => {
   test(`${STREAMS} made-up answers, with values beside each other and in each other`, async () => {
     const make = new Maker(randomFrom(Number(process.env.SEED ?? 1984)))
     const texts = testSet().map(({ text }) => text)
-    const between = ['Pay to', 'and', 'the', '\n', ' ', ' ', ', ', '. ', '|', ';', '\t', '\r\n> ', 'in 2024', 'is 20', '4 1 1 1', '12', '3.5', '-', '/', '+49', '(', ')', 'born', 'geboren am', 'May', '出生', '1990年5月1日', '在北京', '😀', '\u200b', '\u00a0', '&nbsp;', '&#160;', '\\n', '\\u00a0', 'Project', 'Falcon', 'Falkenhorst', 'Cafe\u0301', 'Noir', 'K-1234', '56', 'Order 1234', 'AB', '北京 项目', '秘密', '项', 'thanks', '[source 1]', '[', ']', 'Bearer', 'sk-ant-', '-----BEGIN PRIVATE KEY-----', '-----END PRIVATE KEY-----', 'Passport;Name', 'IP', '192.168.', '10.0.0.1', 'IBAN', 'DE', 'tel', '手机']
+    const between = ['Pay to', 'and', 'the', '\n', ' ', ' ', ', ', '. ', '|', ';', '\t', '\r\n> ', 'in 2024', 'is 20', '4 1 1 1', '12', '3.5', '-', '/', '+49', '(', ')', 'born', 'geboren am', 'May', '出生', '1990年5月1日', '在北京', '😀', '\u200b', '\u00a0', '&nbsp;', '&#160;', '\\n', '\\u00a0', '\\textcolor{red}', 'Project', 'Falcon', 'Falkenhorst', 'Cafe\u0301', 'Noir', 'K-1234', '56', 'Order 1234', 'AB', '北京 项目', '秘密', '项', 'thanks', '[source 1]', '[', ']', 'Bearer', 'sk-ant-', '-----BEGIN PRIVATE KEY-----', '-----END PRIVATE KEY-----', 'Passport;Name', 'IP', '192.168.', '10.0.0.1', 'IBAN', 'DE', 'tel', '手机']
     const value = () => make.pick([
       () => make.cardWritten(), () => make.card().replace(/(.)/g, '$1 ').trim(), () => make.iban(), () => make.iban().replace(/(.{4})/g, '$1 ').trim(), () => `K-${make.digits(6)}`,
       () => `${make.int(100, 899)}-${make.int(10, 99)}-${make.int(1000, 9999)}`, () => `+49 30 ${make.digits(7)}`, () => `0${make.digits(3)} ${make.digits(6)}`, () => `ana.${make.digits(2)}@example.org`,

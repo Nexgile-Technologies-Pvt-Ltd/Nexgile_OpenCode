@@ -10,7 +10,7 @@ import { openPrivateKey, SECRET_PATTERNS } from '@nexgile/agent-spec/secrets'
 import { atOnce } from '../clock/index.ts'
 import { CONTENT_MEANINGS, type ContentShape } from '../contracts/index.ts'
 import { openHeads } from './beside.ts'
-import { FIRST_SHAPES, type FirstShape, findInReading, asksForMore, WIDE_SHAPES } from './find.ts'
+import { asksForMore, FIRST_SHAPES, findFirst, type FirstShape, findInReading, WIDE_SHAPES } from './find.ts'
 import { besideWords, MORE_PATTERNS } from './find-more.ts'
 import { findOwn, openOwn, type OwnRule, OwnWork } from './own-rules.ts'
 import type { ContentHit } from './kinds.ts'
@@ -24,9 +24,6 @@ export interface HiddenWhileWritten {
   own: readonly OwnRule[]
 }
 
-/** What the reading of a text cannot tell yet: the beginning of `&nbsp;`, `\u00a0` or `\textcolor`. */
-const HALF_WRITTEN = /(?:\\(?:u[0-9a-f]{0,3}|t(?:e(?:x(?:t(?:c(?:ol?o?)?)?)?)?)?)|&#?[0-9a-z]{0,8})$/i
-const HALF_WRITTEN_MAX = 12
 /** No pattern reaches over more words, and a key of 4,000 characters is one word. */
 const WINDOW = 1_000
 /** In a word that is longer, only its end says something: it waits as a whole. */
@@ -46,7 +43,7 @@ const moreOpen = MORE_PATTERNS.map(({ kind, pattern }) => ({ kind, pattern: unfi
  */
 export function settledTo(text: string, { kinds, own }: HiddenWhileWritten): number | null {
   if (CONTENT_MEANINGS.some((kind) => kinds.has(kind))) return null
-  const { read, startOf } = readingOf(withoutHalf(text))
+  const { read, startOf } = readingOf(text)
   const lastWord = wordAt(read, wholeWords(read))
   if (read.length - lastWord >= LONGEST_WORD) return 0
 
@@ -71,12 +68,14 @@ export function settledTo(text: string, { kinds, own }: HiddenWhileWritten): num
 
   const hitsIn = (part: string): Place[] => [...findInReading(part, asRead(part), kinds), ...atOnce(findOwn(own, asRead(part), new OwnWork())).hits]
   const hits = hitsIn(read)
+  // a phone number gives way to a card that lies over its end. That is over when the next digit makes the card none
+  const under = atOnce(findFirst(read)).filter(({ kind }) => kinds.has(kind))
   for (;;) {
     const at = wordAt(read, open)
     const inside = hitsIn(read.slice(0, at))
     // what lies over the end waits as a whole. And whoever reads this part alone has to find what the whole text says, also where a value is one
     // only because nothing stands behind it: `4 1 1 1 …` digit by digit
-    const other = [...hits.filter(({ start, end }) => start < at && !inside.some(sameAs({ start, end }))), ...inside.filter((hit) => !hits.some(sameAs(hit)))]
+    const other = [...hits.filter(({ start, end }) => start < at && !inside.some(sameAs({ start, end }))), ...inside.filter((hit) => !hits.some(sameAs(hit))), ...under.filter(({ start, end }) => start < at && at < end)]
     if (other.length === 0) return startOf(at)
     open = Math.min(...other.map(({ start }) => start))
   }
@@ -85,14 +84,6 @@ export function settledTo(text: string, { kinds, own }: HiddenWhileWritten): num
 type Place = Pick<ContentHit, 'start' | 'end'>
 const sameAs = (one: Place) => (other: Place): boolean => one.start === other.start && one.end === other.end
 const asRead = (read: string): Reading => ({ read, startOf: (index) => index, endOf: (index) => index })
-
-function withoutHalf(text: string): string {
-  const from = Math.max(0, text.length - HALF_WRITTEN_MAX)
-  const half = HALF_WRITTEN.exec(text.slice(from))
-  let end = half ? from + half.index : text.length
-  while (end > 0 && (text[end - 1] === '\\' || /[\uD800-\uDBFF]/.test(text[end - 1]!))) end--
-  return text.slice(0, end)
-}
 
 /** Without a last character that is a word by itself, such as a Chinese one: an accent may follow it. */
 const wholeWords = (text: string): number => /(?:\p{Lo}\p{M}{0,20})?$/u.exec(text.slice(-LAST_CHARACTER))!.index + Math.max(0, text.length - LAST_CHARACTER)

@@ -145,7 +145,7 @@ test('two programs work at once, and are killed at random places while 50 refund
 
 /** A page that stays open on this conversation, at whichever program there is. */
 function pageOn(who: TestCaller, conversation: string): TalkWindow {
-  const page = new TalkWindow(() => ({ url: [...running][Math.floor(Math.random() * running.size)]!.url }), who, `/api/v1/areas/finance/conversations/${conversation}/events`)
+  const page = new TalkWindow(() => ({ url: [...running][Math.floor(Math.random() * running.size)]!.url }), who, `/api/v1/areas/finance/conversations/${conversation}/events?after=0`)
   void page.stay()
   return page
 }

@@ -88,7 +88,7 @@ describe('a stream that comes through', () => {
       : pieces([ALIVE, written(text(2, 6, 'paid')), written(text(3, 10, ' and gone.')), written(ended(4))])))
     await until(() => got.length === 4)
     close()
-    expect([words(), asked]).toEqual(['It is paid and gone.', { streams: [0, 2], lists: [] }])
+    expect([words(), got.map((event) => 'number' in event && event.number), asked]).toEqual(['It is paid and gone.', [1, 2, 3, 4], { streams: [0, 2], lists: [] }])
   })
 
   test('ends with its page: nothing comes any more, and nobody asks', async () => {
@@ -130,9 +130,10 @@ describe('a proxy', () => {
 
   test('that cuts each stream at once: after three of them the page asks, and tries a stream again later', async () => {
     let isGood = false
-    const { there, got, asked, close } = setUp(() => (isGood ? pieces([ALIVE, written(ended(2))]) : pieces([ALIVE], { stays: false })), { streamAgainMs: 100 })
+    const { there, got, asked, close } = setUp(() => (isGood ? pieces([ALIVE, written(ended(2))]) : pieces([ALIVE], { stays: false })), { streamAgainMs: 200 })
     there.push(text(1, 0, 'It is paid.'))
     await until(() => got.length === 1)
+    await Bun.sleep(100)
     expect(asked.streams).toEqual([0, 0, 0])
     isGood = true
     await until(() => got.length === 2)

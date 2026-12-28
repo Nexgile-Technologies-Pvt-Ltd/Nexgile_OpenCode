@@ -1,6 +1,6 @@
 /**
  * What happens in a conversation, while it happens (#1984), for a page that shows it. It reads the stream of the Runtime, and goes on where it
- * was after a cut. Where something on the way holds a stream back or cuts it again and again, it asks once a second instead.
+ * was after a cut. Where something on the way holds a stream back or cuts it again and again, it asks about once a second instead.
  */
 import { ApiError, type Answer, type Client, type OpenStream, Unreachable } from './client.ts'
 
@@ -27,14 +27,14 @@ export interface FollowTimes {
   silentMs: number
   /** A stream that lives shorter than this was cut. */
   shortMs: number
-  /** Between two questions, where streams do not come through. */
+  /** Between two questions, where streams do not come through. A little less than a second, so that the first word is there within one. */
   askEveryMs: number
   /** After so long it is tried again whether they do: the way may be another one by then. */
   streamAgainMs: number
   /** Before it is tried again when the Runtime does not answer: this at first, and up to ten times as much. */
   againMs: number
 }
-const TIMES: FollowTimes = { firstMs: 3_000, silentMs: 40_000, shortMs: 10_000, askEveryMs: 1_000, streamAgainMs: 5 * 60_000, againMs: 1_000 }
+const TIMES: FollowTimes = { firstMs: 3_000, silentMs: 40_000, shortMs: 10_000, askEveryMs: 800, streamAgainMs: 5 * 60_000, againMs: 1_000 }
 /** So many streams in a row that were cut soon, and the page asks instead. */
 const CUTS = 3
 

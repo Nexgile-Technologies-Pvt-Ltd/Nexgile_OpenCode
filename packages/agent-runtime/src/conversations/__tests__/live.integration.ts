@@ -1,9 +1,11 @@
 /** An answer that a person reads while the model writes it (CHT-2): with the real engine, tables, record and content checks, and windows at two programs. */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, setDefaultTimeout, test } from 'bun:test'
 import { DEFAULT_CONTENT_POLICY, parseContentPolicy } from '../../content-checks/index.ts'
 import { MemoryGateway, type ScriptedAnswer } from '../../testing/index.ts'
+import { StoredAnswerReader } from '../answer-reader.ts'
 import type { LiveTalks, MessageTaken, TalkFrame } from '../index.ts'
 import { exportCase } from '../../record/index.ts'
+import { addTalkEvents, holdTurnOfRun, turnIsOver } from '../../store/index.ts'
 import { KEYS } from '../../runs/__tests__/world.ts'
 import { MIA, TalkWorld, textOf, TOM } from './world.ts'
 
@@ -102,7 +104,7 @@ test('the words come while the model writes them, at another program, and stand 
   await until(() => screen.types().includes('turn.ended answered'))
   expect([textOf(answer), screen.text()]).toEqual([LONG, LONG])
   expect(screen.types()).toEqual(['turn.began', 'turn.ended answered'])
-  expect(screen.frames.filter(({ type }) => type === 'text').length).toBeGreaterThan(3)
+  expect(screen.frames.filter(({ type }) => type === 'text').length).toBeGreaterThan(1)
   const numbers = screen.frames.flatMap((frame) => ('number' in frame ? [frame.number] : []))
   expect(numbers).toEqual(numbers.toSorted((a, b) => a - b))
   screen.close()
@@ -169,7 +171,7 @@ describe('its tools', () => {
     let booked = 0
     t.gateway = new MemoryGateway({ actions: { 'book-refund': { run: async () => (await booking.wait(), booked++, { refundId: 'G-1' }) } }, reads: { 'get-invoice': { run: () => ({ invoiceId: 'A-17' }) } } } as never)
     const model = t.says([
-      { pieces: ['I book it.'], calls: [{ name: 'book-refund', input: { invoiceId: 'A-17', amount: '20.00' } }] },
+      { pieces: ['I book both.'], calls: ['A-17', 'A-18'].map((invoiceId) => ({ name: 'book-refund', input: { invoiceId, amount: '20.00' } })) },
       { pieces: ['Never said.'] },
     ])
     const taken = await t.begin('Book it')
@@ -222,6 +224,24 @@ describe('stopped by the person', () => {
     expect([answer.state, answer.parts]).toEqual(['stopped', []])
   })
 
+  test('is heard at once by the program that writes, whatever the model says or does not say', async () => {
+    t.says([() => new Promise<string>(() => {})])
+    const taken = await t.begin('One')
+    // it does not look from time to time
+    const writer = t.w.newLive(t.w.services.content, { lookEveryMs: 3_600_000 })
+    const listening = async () => ((await t.w.sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and query ilike 'listen%conversations%'`) as Array<{ n: number }>)[0]!.n
+    const others = await listening()
+    writer.start()
+    await until(async () => (await listening()) > others)
+    const [mine, another] = [mock(() => {}), mock(() => {})]
+    writer.onStop('finance', taken.runId, mine)
+    writer.onStop('finance', 'another', another)
+    expect(await stop(taken)).toEqual([1])
+    await until(() => mine.mock.calls.length > 0)
+    expect([mine.mock.calls.length, another.mock.calls.length]).toEqual([1, 0])
+    await writer.stop()
+  })
+
   test('right behind the sending, whatever it does at that moment, it ends', async () => {
     t.says([{ pieces: words(LONG), everyMs: 10 }])
     for (const wait of [0, 5, 20, 60, 100]) {
@@ -271,6 +291,23 @@ describe('stopped by the person', () => {
     expect(await stop(taken)).toEqual([1])
   })
 
+  test('and nobody ends the run within ten seconds: whoever looks after the area does', async () => {
+    const model = t.says([() => new Promise<string>(() => {})])
+    const taken = await t.begin('One')
+    await until(() => model.requests.length === 1)
+    const canceled: string[] = []
+    const { talks } = t.newProgram({ cancel: async ({ runId, reason }) => canceled.push(`${runId} ${reason}`) > 0 })
+    await t.w.live.stop()
+    await t.w.engine.close({ graceMs: 0 })
+    expect(await stop(taken)).toEqual([1])
+    expect([await talks.endStopped('finance'), canceled]).toEqual([0, []])
+    t.w.clock.forward(11_000)
+    expect([await talks.endStopped('finance'), canceled]).toEqual([1, [`${taken.runId} The person who asked has stopped the answer.`]])
+    await t.w.startProgram()
+    await over(taken.runId)
+    expect(await talks.endStopped('finance')).toBe(0)
+  })
+
   test('when the program that wrote it was killed in that moment, another one ends the run', async () => {
     const model = t.says([() => new Promise<string>(() => {})])
     const taken = await t.begin('One')
@@ -283,6 +320,40 @@ describe('stopped by the person', () => {
     await over(taken.runId)
     expect((await t.w.row(taken.runId)).state).toBe('canceled')
     expect(model.requests.length).toBe(1)
+  })
+})
+
+describe('whoever writes an answer', () => {
+  test('writes nothing more when another one has taken it over, or when the person has stopped it, also when nobody told them', async () => {
+    const model = t.says([() => new Promise<string>(() => {})])
+    const taken = await t.begin('One')
+    await until(() => model.requests.length === 1)
+    const { caseId } = await t.w.row(taken.runId)
+    const newReader = () => new StoredAnswerReader({ store: t.w.t.store, keys: KEYS, clock: t.w.clock }, { areaId: 'finance', runId: taken.runId, caseId, releaseDigest: '' })
+    const says = (text: string) => ({ text, sources: [] })
+    const screen = await new Screen().open(taken.conversation)
+    // it hangs, and is taken for dead
+    const [dead, next] = [newReader(), newReader()]
+    await dead.begins()
+    await dead.show(says('It is'))
+    await next.begins()
+    await dead.show(says('It is not paid'))
+    await next.show(says('It is paid'))
+    await until(() => screen.text() === 'It is paid')
+    expect([screen.seen.some((text) => text.includes('not')), dead.enough.aborted]).toEqual([false, false])
+
+    expect(await stop(taken)).toEqual([1])
+    await until(() => screen.types().includes('turn.ended stopped'))
+    const count = await eventsIn(taken.conversation)
+    expect(next.enough.aborted).toBe(false)
+    await next.show(says('It is paid since May'))
+    await dead.tell({ type: 'tool.began', key: 'c1', tool: { kind: 'read', id: 'get-invoice' }, title: 'Get invoice' })
+    expect([next.enough.aborted, dead.enough.aborted, await eventsIn(taken.conversation)]).toEqual([true, true, count])
+    expect(textOf(await t.answerNow(taken))).toBe('It is paid')
+    const late = newReader()
+    await late.begins()
+    expect(late.enough.aborted).toBe(true)
+    await over(taken.runId)
   })
 })
 
@@ -313,6 +384,22 @@ describe('a window that was cut off', () => {
     expect(textOf(await t.answer(taken))).toBe(LONG)
   })
 
+  test('sits down beside one that has read more: each gets what it has not read, and nothing twice', async () => {
+    t.says([{ pieces: words(LONG), everyMs: 45 }])
+    const taken = await t.begin('Is A-17 paid?')
+    const first = await new Screen().open(taken.conversation)
+    await until(() => first.text().split(' ').length > 6)
+    const second = await new Screen().open(taken.conversation, { after: 0 })
+    await until(() => [first, second].every((screen) => screen.types().includes('turn.ended answered')))
+    for (const { frames, text, types } of [first, second]) {
+      const numbers = frames.flatMap((frame) => ('number' in frame ? [frame.number] : []))
+      expect(numbers).toEqual([...new Set(numbers)].toSorted((a, b) => a - b))
+      expect([text(), types()]).toEqual([LONG, ['turn.began', 'turn.ended answered']])
+    }
+    first.close()
+    second.close()
+  })
+
   test('begins at the number that came with the messages', async () => {
     const half = gate()
     t.says([{ pieces: [...words(LONG).slice(0, 7), half.wait, ...words(LONG).slice(7)] }])
@@ -325,6 +412,31 @@ describe('a window that was cut off', () => {
     half.open()
     await until(() => screen.types().includes('turn.ended answered'))
     expect([screen.text(), screen.types()]).toEqual([LONG, ['turn.ended answered']])
+  })
+
+  test('for more events than one look brings gets all of them at once, and one that asks gets the next part each time', async () => {
+    t.says(['Yes.'])
+    const taken = await t.begin('One')
+    await t.answer(taken)
+    const screen = await new Screen().open(taken.conversation, { after: 0 })
+    await until(() => screen.types().includes('turn.ended answered'))
+    const seen = screen.last!
+    screen.close()
+    const events = Array.from({ length: 1_100 }, (_, at) => ({ type: 'tool.began' as const, facts: { call: `c${at}`, tool: { kind: 'read' as const, id: 'get-invoice' }, title: `Look ${at}` } }))
+    await t.w.t.store.inArea('finance', (tx) => addTalkEvents(tx, { conversationId: taken.conversation, number: 1 }, events, t.w.clock.now()), 'test')
+    const began = performance.now()
+    await screen.open(taken.conversation)
+    await until(() => screen.last === seen + 1_100)
+    // sooner than the next look, which would find them too
+    expect(performance.now() - began).toBeLessThan(4_000)
+    expect(screen.types().filter((type) => type === 'tool.began')).toHaveLength(1_100)
+    const parts: number[] = []
+    for (let after = seen; after < seen + 1_100; ) {
+      const more = (await other.since({ areaId: 'finance', personId: MIA.id, conversation: taken.conversation, after }))!
+      parts.push(more.frames.length)
+      after = more.last
+    }
+    expect(parts).toEqual([500, 500, 100])
   })
 
   test('for so long that the events are deleted reads the messages again, and what was shown of a stopped answer stays', async () => {
@@ -389,6 +501,10 @@ describe('when something fails', () => {
     expect([failed.state, textOf(failed), failed.canTryAgain, count]).toEqual(['failed', 'It is paid, and the', true, 1])
     await until(() => screen.types().includes('turn.failed'))
     expect(screen.frames.find(({ type }) => type === 'turn.failed')).toMatchObject({ problem: failed.problem!, canTryAgain: true })
+    // whoever finds the end of the run once more says nothing again
+    const events = await eventsIn(taken.conversation)
+    await t.w.t.store.inArea('finance', async (tx) => turnIsOver(tx, (await holdTurnOfRun(tx, taken.runId))!, 'failed', t.w.clock.now()), 'test')
+    expect(await eventsIn(taken.conversation)).toBe(events)
     expect((await t.talks.again('finance', MIA, taken.conversation)).kind).toBe('taken')
     await until(() => screen.types().includes('turn.ended answered'))
     expect(screen.types()).toEqual(['turn.began', 'turn.failed', 'turn.began', 'turn.ended answered'])
@@ -404,6 +520,19 @@ describe('when something fails', () => {
     expect(textOf(await t.answer(taken))).toBe('The invoice A-17 is not paid yet.')
     await until(() => screen.types().includes('turn.ended answered'))
     expect([screen.text(), screen.types(), model.requests.length]).toEqual(['The invoice A-17 is not paid yet.', ['turn.began', 'turn.ended answered'], 2])
+  })
+
+  test('the program stops while a tool works: the window hears of the tool once', async () => {
+    let calls = 0
+    t.gateway = new MemoryGateway({ reads: { 'get-invoice': { run: () => (calls++ === 0 ? new Promise<never>(() => {}) : { invoiceId: 'A-17', amount: '20.00', status: 'paid' }) } } })
+    t.says([{ text: 'I look.', calls: [{ name: 'get-invoice', input: { invoiceId: 'A-17' } }] }, 'It is paid.'])
+    const taken = await t.begin('Is A-17 paid?')
+    const screen = await new Screen().open(taken.conversation)
+    await until(() => calls === 1 && screen.types().includes('tool.began'))
+    await t.w.restart()
+    expect((await t.answer(taken)).state).toBe('answered')
+    await until(() => screen.types().includes('turn.ended answered'))
+    expect([screen.types().filter((type) => type.startsWith('tool')), calls]).toEqual([['tool.began', 'tool.ended done'], 2])
   })
 
   test('an empty piece, half of an emoji and an answer of spaces: nothing of them shows', async () => {

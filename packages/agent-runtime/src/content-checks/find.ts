@@ -306,16 +306,8 @@ const NOTHING_MORE: ReadonlySet<ContentShape> = new Set()
 
 const WITH_DIGITS = [findCards, findIbans, findSocialSecurityNumbers, findPhonesWithCountry, findAmericanPhones, findChinesePhones, findNationalPhones]
 
-/** Every value in a text that was read already, by its place in the text as it is written, in order and without overlaps. */
-export const findInReading = (text: string, reading: Reading, asked?: ReadonlySet<ContentShape>): ContentHit[] => atOnce(findAll(text, reading, asked))
-
-/**
- * `asked`: the kinds that the area does something with in this place. What is looked for only on request counts from there, and the first six
- * kinds as ever: they are found also when the area lets them through.
- *
- * In a long text it rests between two kinds, and after many places of one.
- */
-export function* findAll(text: string, { read, startOf, endOf }: Reading, asked: ReadonlySet<ContentShape> = NOTHING_MORE): Generator<void, ContentHit[]> {
+/** Every value of the first six kinds in a text that was read already, also those that lie over each other. In a long text it rests between two kinds. */
+export function* findFirst(read: string): Generator<void, Array<ContentHit & { kind: FirstShape }>> {
   const rests = isLong(read)
   const found: Array<ContentHit & { kind: FirstShape }> = []
   const add: Found = (kind, start, end, value) => found.push({ kind, start, end, value })
@@ -331,9 +323,21 @@ export function* findAll(text: string, { read, startOf, endOf }: Reading, asked:
     }
   }
   if (rests) yield
-  found.sort((a, b) => a.start - b.start || RANK[a.kind] - RANK[b.kind] || b.end - a.end)
+  return found.sort((a, b) => a.start - b.start || RANK[a.kind] - RANK[b.kind] || b.end - a.end)
+}
+
+/** Every value in a text that was read already, by its place in the text as it is written, in order and without overlaps. */
+export const findInReading = (text: string, reading: Reading, asked?: ReadonlySet<ContentShape>): ContentHit[] => atOnce(findAll(text, reading, asked))
+
+/**
+ * `asked`: the kinds that the area does something with in this place. What is looked for only on request counts from there, and the first six
+ * kinds as ever: they are found also when the area lets them through.
+ *
+ * In a long text it rests between two kinds, and after many places of one.
+ */
+export function* findAll(text: string, { read, startOf, endOf }: Reading, asked: ReadonlySet<ContentShape> = NOTHING_MORE): Generator<void, ContentHit[]> {
   const out: ContentHit[] = []
-  for (const hit of found) {
+  for (const hit of yield* findFirst(read)) {
     const last = out.at(-1)
     if (!last || hit.start >= last.end) out.push(hit)
     else if (RANK[hit.kind] < RANK[last.kind as FirstShape]) out[out.length - 1] = hit
