@@ -23,7 +23,7 @@ width. `ProjectFrame` takes it as `bar`, in the place of the heading of before. 
 | Part | What stands in it | What does not |
 | --- | --- | --- |
 | `title` | the name of the page or of the thing that is open. It is the `h1`; `isHeading={false}` where the text below begins with it | a number of things, or a sentence |
-| `state` | one chip: where it stands (Draft, Waiting for approval) or who sees it. `good`: done or agreed, `wait`: somebody has to do something, `bad`: something is wrong, `neutral` and `accent`: only a fact | a second chip. What else is true of it is the fact, or stands in the page |
+| `state` | one chip: where it stands (Draft, Waiting for approval) or who sees it. `good`: done or agreed, `wait`: somebody has to do something, `bad`: something is wrong, `neutral` and `accent`: only a fact | a second chip. What else is true of it is the fact, or stands in the page. `control` puts a control in the place of the words, for a state that is changed here (a work item's) |
 | `fact` | the one thing that people look for up here, in a few words: which version, when it changed, whose it is | anything that has to be read before going on: it is the first part to leave the line |
 | `people` | who is here, or whose it is; `peopleLabel` says which. Three faces, then a number | the people who may see it: that is the project's Members |
 | `actions` | the one or two things that most people come for. The one that is next is `primary`. TypeScript refuses a third | what is needed once a month, and what cannot be undone |
@@ -32,6 +32,9 @@ width. `ProjectFrame` takes it as `bar`, in the place of the heading of before. 
 **What has no room** goes into the menu, with the same words: first the fact, then the people, the second button, the first button.
 The name and the state stay; when they are cut, the menu says them whole. The bar measures itself and not the window, because the
 agent's drawer takes room from the page. No page has to do anything for that, and none should hide a part by the width of the window.
+
+**The same menu elsewhere.** `MoreMenu` of the same file is the menu alone, for a place with a line of its own, such as the
+[sheet](#the-side-sheet) of a work item.
 
 **Keys.** `shortcut` is only shown and read out. The page listens for the keys itself, also while the button is in the menu.
 
@@ -95,6 +98,12 @@ rows once something is chosen. The page shows what can be done with the chosen o
 When a row goes away, the one that takes its place has the focus. A list with more than 200 rows draws only the ones in view; give `rowOf` the
 same function on every drawing (`useCallback`) then. The first page with rows is [Questions for people](question-sets.md).
 
+## Long texts
+
+`ReadOn` (`apps/web/src/specs/components/ReadOn.tsx`) folds a long text to its first lines (`lines`, twelve from the start) with **Read on** under it. What
+fits is shown whole, without a button. The whole text stands in the page also while it is folded: the browser's search finds it, and whoever
+comes to a link in the hidden part with the keyboard sees it unfold.
+
 ## The side sheet
 
 ![A list of work items on the left with the row SHOP-2 marked, and the sheet of SHOP-2 over the right two thirds: key and state, buttons for the item before and after, as a page and close, the text, and the fields at the side](../ui/side-sheet.webp)
@@ -139,6 +148,9 @@ Whoever adds a kind adds its line here. So that the address, Back and the list g
 **What it has.** `is` says whether the content is there: `'ready'`, `'loading'`, `'missing'`, or `{ problem, onRetry }` with a button
 to try again. `'missing'` is one sentence for what does not exist and for what the person may not see, without a title: a screen
 never tells the two apart. Show at once what the row already knows, and read the rest behind it.
+
+**Its line.** `beside` stands right after the title, such as the chip with the state; `actions` before the buttons of the sheet, such as a
+`MoreMenu`. `SHEET_BUTTON` gives a button of yours the look of the others.
 
 **Words that are not stored yet.** With `isUnsaved` the sheet asks once before it closes or goes to another thing. Without it, it never
 asks, so set it only while there is something to lose. `keepsText` says that the content keeps the words of each thing by itself: then only closing asks.

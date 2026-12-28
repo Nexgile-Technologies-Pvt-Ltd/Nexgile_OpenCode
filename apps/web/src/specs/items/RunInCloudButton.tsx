@@ -13,9 +13,11 @@ export interface RunInCloudButtonProps {
   state: RunButtonState
   onRun(): void
   onView(): void
+  /** Beside the run itself (WRK-2) nobody needs to be told what one does. */
+  isBare?: boolean
 }
 
-export const RunInCloudButton = forwardRef<HTMLButtonElement, RunInCloudButtonProps>(function RunInCloudButton({ state, onRun, onView }, ref) {
+export const RunInCloudButton = forwardRef<HTMLButtonElement, RunInCloudButtonProps>(function RunInCloudButton({ state, onRun, onView, isBare = false }, ref) {
   const { t } = useTranslation()
   const id = useId()
   if (state.kind === 'view') {
@@ -23,7 +25,7 @@ export const RunInCloudButton = forwardRef<HTMLButtonElement, RunInCloudButtonPr
   }
   const Button = state.quiet ? SecondaryButton : PrimaryButton
   // beside "Ask the agent" and "Start agent chat", the button says what it does that they do not
-  const about = state.reasonKey ?? (state.quiet ? null : 'specs.cloudRun.button.hint')
+  const about = state.reasonKey ?? (state.quiet || isBare ? null : 'specs.cloudRun.button.hint')
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <Button

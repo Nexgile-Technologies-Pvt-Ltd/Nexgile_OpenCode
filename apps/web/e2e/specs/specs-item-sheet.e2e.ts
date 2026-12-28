@@ -20,6 +20,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInNew } from '../support/people.ts'
 import { budgetCounts } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
+import { addToItem, inItemMenu, itemField, itemRow, setItemField, shownDay } from './support/item-screen.ts'
 import { editorSpec, seedDocument } from './support/spec-editor.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -31,7 +32,12 @@ const TEAM = [{ email: EDDIE, orgRole: 'editor' as const }, { email: VICTOR, org
 const sheet = (page: Page) => page.locator('[data-side-sheet]')
 const shows = (page: Page, key: string) => page.locator(`[data-side-sheet="item:${key}"]`)
 const ready = (page: Page, key: string) => shows(page, key).locator(`[data-item-sheet-text="ready"] [data-work-item="${key}"]`)
-const field = (page: Page, name: string) => sheet(page).locator(`[data-item-field="${name}"]`)
+const field = (page: Page, name: string) => itemField(sheet(page), name)
+/** Gives it a value, whether it has one or not. */
+const give = (page: Page, name: string, value: string | { label: string }) => setItemField(sheet(page), name, value)
+/** The day `n` from today, as an address of the API has it and as the item shows it. */
+const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+const title = (page: Page) => sheet(page).locator('[data-item-title]')
 const comment = (page: Page) => sheet(page).locator('[data-item-comment-input]')
 const row = (page: Page, key: string) => page.locator(`[data-work-item-row="${key}"]`)
 const link = (page: Page, key: string) => row(page, key).locator('[data-work-item-title]')
@@ -99,7 +105,7 @@ test.describe('a work item beside its list', () => {
       const [was, key] = [keys[4 + i]!, keys[5 + i]!]
       if (i === 3 || i === 6) {
         // The groups are by priority: a change of the state leaves the row where it is, but not in the filter
-        await field(page, 'status').selectOption(i === 3 ? 'in_progress' : 'done')
+        await give(page, 'status', i === 3 ? 'in_progress' : 'done')
         await expect(cell(page, was, 'status').locator('select')).toHaveValue(i === 3 ? 'in_progress' : 'done')
         await expect(page.locator('[data-item-stray="filter"]')).toBeVisible()
         await expect(row(page, was)).toBeVisible()
@@ -142,20 +148,18 @@ test.describe('a work item beside its list', () => {
     // In the row, then in the sheet
     await cell(page, 'SHOP-3', 'priority').locator('select').selectOption('urgent')
     await expect(field(page, 'priority')).toHaveValue('urgent')
-    await field(page, 'title').fill('Keep the basket')
-    await field(page, 'title').press('Enter')
+    await give(page, 'title', 'Keep the basket')
     await expect(link(page, 'SHOP-3')).toHaveText('Keep the basket')
-    await expect(sheet(page).locator('[data-item-sheet-title]')).toHaveText('Keep the basket')
+    await expect(title(page)).toHaveText('Keep the basket')
     await expect.poll(async () => (await item('SHOP-3')).title).toBe('Keep the basket')
     // One after the other, without waiting: each is stored
-    await field(page, 'type').selectOption('bug')
+    await give(page, 'type', 'bug')
     await cell(page, 'SHOP-3', 'priority').locator('select').selectOption('low')
-    await field(page, 'dueDate').fill('2027-03-01')
-    await field(page, 'dueDate').press('Enter')
+    await give(page, 'dueDate', '2027-03-01')
     await expect.poll(async () => { const { type, priority, dueDate } = await item('SHOP-3'); return { type, priority, dueDate } }).toEqual({ type: 'bug', priority: 'low', dueDate: '2027-03-01' })
 
     // Another group: it stays between its neighbours, and says so
-    await field(page, 'status').selectOption('in_progress')
+    await give(page, 'status', 'in_progress')
     await expect(page.locator('[data-item-stray="place"]')).toHaveText(en('specs.workItems.sheet.strayPlace'))
     expect(await keysOf(page)).toEqual(['SHOP-1', 'SHOP-2', 'SHOP-3', 'SHOP-4', 'SHOP-5', 'SHOP-6'])
     await sheet(page).locator('[data-sheet-neighbour="after"]').click()
@@ -167,7 +171,7 @@ test.describe('a work item beside its list', () => {
     // Somebody else: the title in the row and in the sheet, then the state
     await change('SHOP-2', { title: 'Changed by Olivia', description: { purpose: 'A new purpose.' } })
     await expect(link(page, 'SHOP-2')).toHaveText('Changed by Olivia')
-    await expect(field(page, 'title')).toHaveValue('Changed by Olivia')
+    await expect(title(page)).toHaveText('Changed by Olivia')
     await expect(sheet(page).locator('[data-item-section="purpose"]')).toContainText('A new purpose.')
     await change('SHOP-2', { status: 'done' })
     await expect(field(page, 'status')).toHaveValue('done')
@@ -175,7 +179,7 @@ test.describe('a work item beside its list', () => {
     expect((await keysOf(page)).slice(0, 2)).toEqual(['SHOP-1', 'SHOP-2'])
     await expect(page.locator('[data-item-stray="place"]')).toBeVisible()
     // Back where it was: there is nothing to say any more
-    await field(page, 'status').selectOption('ready')
+    await give(page, 'status', 'ready')
     await expect(page.locator('[data-item-stray]')).toHaveCount(0)
     await closeButton(page).click()
     await expect(sheet(page)).toHaveCount(0)
@@ -190,7 +194,7 @@ test.describe('a work item beside its list', () => {
     await sheet(second).getByRole('button', { name: en('specs.workItems.page.postComment') }).click()
     await expect(comment(second)).toHaveValue('')
     await expect(sheet(page).locator('[data-item-discussion]')).toContainText('Written in the second tab')
-    await field(second, 'priority').selectOption('urgent')
+    await give(second, 'priority', 'urgent')
     await expect(field(page, 'priority')).toHaveValue('urgent')
     await second.close()
   })
@@ -205,7 +209,7 @@ test.describe('a work item beside its list', () => {
     await expect(ready(page, 'SHOP-1')).toBeVisible()
     await comment(page).fill('Looks good, but')
     const purpose = (key: string) => shows(page, key).locator('[data-item-section="purpose"]')
-    await purpose('SHOP-1').getByRole('button', { name: en('specs.workItems.page.edit') }).click()
+    await purpose('SHOP-1').locator('[data-item-edit]').click()
     await purpose('SHOP-1').locator('textarea').fill('A purpose that is not finished')
     // To another row, the next one with the button, and back with the keys: nothing asks
     await link(page, 'SHOP-3').click()
@@ -262,12 +266,12 @@ test.describe('a work item beside its list', () => {
     const update = '**/work-items/SHOP-*'
     const refuse = async () => page.route(update, (route) => (route.request().method() === 'PATCH' ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'No.', requestId: 'x' } }) }) : route.fallback()))
     await refuse()
-    await field(page, 'priority').selectOption('urgent')
+    await give(page, 'priority', 'urgent')
     const problem = sheet(page).locator('[data-item-problem="failed"]')
     await expect(problem).toContainText(en('specs.workItems.errors.notSaved'))
     await problem.locator('[data-item-discard]').click()
-    await expect(field(page, 'priority')).not.toHaveValue('urgent')
-    await field(page, 'priority').selectOption('urgent')
+    await expect(itemRow(sheet(page), 'priority')).toHaveCount(0)
+    await give(page, 'priority', 'urgent')
     await expect(problem).toBeVisible()
     await page.unroute(update)
     await problem.locator('[data-item-retry]').click()
@@ -280,7 +284,7 @@ test.describe('a work item beside its list', () => {
       await new Promise((resolve) => setTimeout(resolve, 1_500))
       await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'No.', requestId: 'x' } }) })
     })
-    await field(page, 'type').selectOption('bug')
+    await give(page, 'type', 'bug')
     await link(page, 'SHOP-5').click()
     await expect(ready(page, 'SHOP-5')).toBeVisible()
     const behind = page.locator('[data-item-left-behind="SHOP-4"]')
@@ -295,7 +299,7 @@ test.describe('a work item beside its list', () => {
 
     consoleGuard.allow(/status of 409/)
     // Somebody else was quicker: what is written is kept, and is stored on top when the person says so
-    await purpose('SHOP-4').getByRole('button', { name: en('specs.workItems.page.edit') }).click()
+    await purpose('SHOP-4').locator('[data-item-edit]').click()
     await purpose('SHOP-4').locator('textarea').fill('Mine')
     await change('SHOP-4', { description: { purpose: 'Theirs' } })
     await purpose('SHOP-4').getByRole('button', { name: en('specs.workItems.page.save') }).click()
@@ -323,11 +327,11 @@ test.describe('a work item beside its list', () => {
       await expect(card(page, key)).toBeInViewport()
     }
     // Its state in the sheet: the card goes to the other column at once, and the sheet stays
-    await field(page, 'status').selectOption('in_review')
+    await give(page, 'status', 'in_review')
     await expect(column(page, 'in_review').locator('[data-board-card="SHOP-4"]')).toBeVisible()
     await expect(page.locator('[data-item-stray]')).toHaveCount(0)
     // Done is folded: the card is not to be seen any more, the item stays open, and the next one is the one that was next
-    await field(page, 'status').selectOption('done')
+    await give(page, 'status', 'done')
     await expect(card(page, 'SHOP-4')).toHaveCount(0)
     await expect(ready(page, 'SHOP-4')).toBeVisible()
     await expect(field(page, 'status')).toHaveValue('done')
@@ -412,7 +416,7 @@ test.describe('a work item beside its list', () => {
     await expect(sheet(page).locator('[data-sheet-neighbour="after"]')).toHaveAttribute('aria-disabled', 'true')
     // It leaves the filter: the card stays, with a note, until the person goes on
     const last = shown.at(-1)!
-    await field(page, 'status').selectOption('ready')
+    await give(page, 'status', 'ready')
     await expect(page.locator('[data-item-stray="filter"]')).toBeVisible()
     await expect(card(page, last)).toBeVisible()
     await closeButton(page).click()
@@ -421,7 +425,6 @@ test.describe('a work item beside its list', () => {
 
   test('on the roadmap a bar and an item without dates open; a drag and Alt with an arrow change the dates and open nothing; dates given in the sheet put it on the chart', async ({ browser, specsTeam }) => {
     test.setTimeout(240_000)
-    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
     const { team, list, item } = await shop(await specsTeam(browser, TEAM), 5, (i) => (i <= 3 ? { startDate: day(i * 3), dueDate: day(i * 3 + 4) } : {}))
     const { page } = team.people[EDDIE]!
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -438,18 +441,16 @@ test.describe('a work item beside its list', () => {
       await expect(key < 'SHOP-4' ? bar(page, key) : page.locator(`[data-unscheduled="${key}"]`)).toBeInViewport()
     }
     // Dates in the sheet: it is a bar now, and nothing is left of it in the other list
-    await field(page, 'startDate').fill(day(1))
-    await field(page, 'startDate').press('Enter')
+    await give(page, 'startDate', day(1))
     await expect(bar(page, 'SHOP-5')).toHaveAttribute('data-start', day(1))
-    await field(page, 'dueDate').fill(day(6))
-    await field(page, 'dueDate').press('Enter')
+    await give(page, 'dueDate', day(6))
     await expect(bar(page, 'SHOP-5')).toHaveAttribute('data-end', day(6))
     await expect(page.locator('[data-unscheduled="SHOP-5"]')).toHaveCount(0)
     await expect(page.locator('[data-item-stray]')).toHaveCount(0)
     // And back
     for (const name of ['startDate', 'dueDate']) {
-      await field(page, name).fill('')
-      await field(page, name).press('Enter')
+      await give(page, name, '')
+      await expect(itemRow(sheet(page), name)).toHaveCount(0)
     }
     await expect(page.locator('[data-unscheduled="SHOP-5"]')).toBeVisible()
     await expect(bar(page, 'SHOP-5')).toHaveCount(0)
@@ -471,12 +472,12 @@ test.describe('a work item beside its list', () => {
     await expect(sheet(page)).toHaveCount(0)
     await page.keyboard.press('Enter')
     await expect(ready(page, 'SHOP-3')).toBeVisible()
-    await expect(field(page, 'startDate')).toHaveValue(day(10))
+    await expect(itemRow(sheet(page), 'startDate')).toContainText(shownDay(day(10)))
     // Moved with the keys while it is open: both show it, and neither is a conflict of the other
     await bar(page, 'SHOP-3').focus()
     await page.keyboard.press('Alt+ArrowRight')
-    await expect(field(page, 'startDate')).toHaveValue(day(11))
-    await field(page, 'priority').selectOption('urgent')
+    await expect(itemRow(sheet(page), 'startDate')).toContainText(shownDay(day(11)))
+    await give(page, 'priority', 'urgent')
     await expect.poll(async () => { const { startDate, priority } = await item('SHOP-3'); return { startDate, priority } }).toEqual({ startDate: day(11), priority: 'urgent' })
     await page.keyboard.press('Escape')
     await expect(sheet(page)).toHaveCount(0)
@@ -514,15 +515,20 @@ test.describe('a work item beside its list', () => {
     await link(page, 'PAY-1').click()
     await expect(ready(page, 'PAY-1')).toBeVisible()
     await expect(page).toHaveURL((url) => url.pathname === path && url.searchParams.get('sheet') === 'item:PAY-1')
-    await field(page, 'phase').selectOption({ label: 'Launch' })
+    await give(page, 'phase', { label: 'Launch' })
     await expect.poll(async () => (await one.item('PAY-1')).phaseId).toBe(phase.id)
     await expectNoSeriousViolations(page)
     await sheet(page).locator('[data-sheet-title]').focus()
     await page.keyboard.press('j')
     await expect(ready(page, 'SHOP-1')).toBeVisible()
-    await expect(field(page, 'phase').locator('option')).toHaveCount(1)
+    // This project has no phases, and says so where one would be chosen
+    await addToItem(sheet(page), 'phase')
+    await expect(page.getByText(en('specs.workItems.fields.noPhases'))).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[data-item-add-entries]')).toHaveCount(0)
+    await expect(ready(page, 'SHOP-1')).toBeVisible()
     // Given to somebody else it is not mine any more: it stays until I go on
-    await field(page, 'assignee').selectOption(team.owner.userId)
+    await give(page, 'assignee', team.owner.userId)
     await expect(page.locator('[data-item-stray="filter"]')).toBeVisible()
     expect(await keysOf(page)).toEqual(['PAY-1', 'SHOP-1', 'SHOP-2'])
     await sheet(page).locator('[data-sheet-title]').focus()
@@ -572,7 +578,7 @@ test.describe('a work item beside its list', () => {
     await page.keyboard.press('j')
     await expect(ready(page, second)).toBeVisible()
     // Its story is folded: it is passed over
-    await field(page, 'status').selectOption('done')
+    await give(page, 'status', 'done')
     await expect(task('2.1').locator('[data-plan-status]')).toHaveText(en('specs.workItems.status.done'))
     await expect(epic.locator('.plan-epic [data-plan-progress]')).toHaveText(en('specs.plan.doneOf_other', { done: 1, count: 3 }))
     // Its button lies under the sheet
@@ -603,8 +609,13 @@ test.describe('a work item beside its list', () => {
     await openShown(victor, team, list, row(victor, 'SHOP-2'))
     await link(victor, 'SHOP-2').click()
     await expect(ready(victor, 'SHOP-2')).toContainText('What task 2 is for.')
-    await expect(sheet(victor).locator(':is(select, textarea, input):not([disabled], [readonly]), [contenteditable="true"]')).toHaveCount(0)
-    await expect(sheet(victor).locator('[data-item-cancel], [data-item-delete], [data-item-assign-me], [data-item-add-dependency]')).toHaveCount(0)
+    await expect(sheet(victor).locator('select, textarea, input, [contenteditable="true"], [data-item-edit], [data-item-field-open], [data-item-add-field]')).toHaveCount(0)
+    await sheet(victor).locator('[data-item-menu]').click()
+    await expect(victor.locator('[data-page-bar-entries]')).toBeVisible()
+    await expect(victor.locator('[data-item-cancel], [data-item-delete], [data-urgent-fix-open], [data-request-ask]')).toHaveCount(0)
+    await victor.keyboard.press('Escape')
+    await expect(victor.locator('[data-page-bar-entries]')).toHaveCount(0)
+    await sheet(victor).locator('[data-sheet-title]').focus()
     await expectNoSeriousViolations(victor)
     await victor.keyboard.press('j')
     await expect(ready(victor, 'SHOP-3')).toBeVisible()
@@ -612,9 +623,9 @@ test.describe('a work item beside its list', () => {
     // Eddie may see both projects: the item has the phases of its own, and the list behind it stays the one of the address
     const { page } = team.people[EDDIE]!
     await openShown(page, team, `${list}?sheet=item:PAY-1`, ready(page, 'PAY-1'))
-    await expect(field(page, 'phase').locator('option')).toContainText([/./, 'Launch'])
     await expect(row(page, 'SHOP-1')).toBeVisible()
-    await field(page, 'phase').selectOption({ label: 'Launch' })
+    await give(page, 'phase', { label: 'Launch' })
+    await expect(field(page, 'phase').locator('option')).toHaveText(['Launch', en('specs.views.groups.noPhase')])
     await expect.poll(async () => (await client.call('specs.workItems.get', { params: { orgId: team.orgId, key: 'PAY-1' } })).phaseId).not.toBeNull()
     await closeButton(page).click()
     await link(page, 'SHOP-2').click()
@@ -639,7 +650,7 @@ test.describe('a work item beside its list', () => {
     await guest.page.goto(list)
     await link(guest.page, 'SHOP-2').click()
     await expect(ready(guest.page, 'SHOP-2')).toContainText('What task 2 is for.')
-    await field(guest.page, 'priority').selectOption('urgent')
+    await give(guest.page, 'priority', 'urgent')
     await expect(cell(guest.page, 'SHOP-2', 'priority').locator('select')).toHaveValue('urgent')
     await expect.poll(async () => (await client.call('specs.workItems.get', { params: { orgId: team.orgId, key: 'SHOP-2' } })).priority).toBe('urgent')
     await guest.page.keyboard.press('Escape')
@@ -666,14 +677,22 @@ test.describe('a work item beside its list', () => {
       const field = one as HTMLInputElement
       return `${one.tagName} ${one.getAttribute('aria-label') ?? field.labels?.[0]?.textContent ?? one.textContent ?? ''}`.trim()
     }))
-    await expect(page.locator('[data-item-context]').getByRole('button', { name: 'Add context' })).toBeVisible()
     const onPage = await names(page.locator('[data-work-item="SHOP-2"]'))
-    expect(onPage.length).toBeGreaterThan(20)
-    await page.locator('[data-item-in-list]').click()
+    expect(onPage.length).toBeGreaterThan(5)
+    const entries = async (at: Locator | Page) => {
+      await at.locator('[data-item-menu], [data-page-bar-menu]').click()
+      const all = await page.locator('[data-page-bar-entries] [role="menuitem"]').allTextContents()
+      await page.keyboard.press('Escape')
+      await expect(page.locator('[data-page-bar-entries]')).toHaveCount(0)
+      return all
+    }
+    const inMenu = await entries(page)
+    await inItemMenu(page, '[data-item-in-list]')
     await expect(ready(page, 'SHOP-2')).toBeVisible()
     await expect(page).toHaveURL((url) => url.pathname === list && url.search === '?sheet=item:SHOP-2')
-    await expect(ready(page, 'SHOP-2').locator('[data-item-attachments]')).toBeVisible()
     await expect.poll(() => names(page.locator('[data-work-item="SHOP-2"]'))).toEqual(onPage)
+    // The page has the way to the list in its menu beside them, and on a narrow screen its search and the agent
+    expect(inMenu).toEqual(expect.arrayContaining(await entries(sheet(page))))
     await reloadShown(page, team, ready(page, 'SHOP-2'))
 
     // The first has nothing before it, the last nothing after it, and the keys do nothing there
@@ -692,14 +711,14 @@ test.describe('a work item beside its list', () => {
     await expect(page.locator('[data-views-failure]')).toHaveCount(0)
 
     // Canceled and taken back
-    await sheet(page).locator('[data-item-cancel]').click()
+    await inItemMenu(sheet(page), '[data-item-cancel]')
     await expect(sheet(page).locator('[data-item-canceled]')).toBeVisible()
     await expect.poll(async () => (await item('SHOP-4')).status).toBe('canceled')
     await sheet(page).locator('[data-item-restore]').click()
     await expect(sheet(page).locator('[data-item-canceled]')).toHaveCount(0)
     // Deleted, with words in the comment: they go with it, and nothing asks for them
     await comment(page).fill('Never mind')
-    await sheet(page).locator('[data-item-delete]').click()
+    await inItemMenu(sheet(page), '[data-item-delete]')
     const dialog = page.locator('[data-settings-dialog="delete-item"]')
     await expect(dialog).toContainText('SHOP-4')
     await dialog.getByRole('button', { name: en('specs.workItems.page.deleteItem') }).click()
@@ -717,9 +736,9 @@ test.describe('a work item beside its list', () => {
     const { team, list, change, item } = await shop(await specsTeam(browser, TEAM), 5)
     await change('SHOP-2', { title: 'Aquitelangewortohneleerzeichendamitesumbrechenmuss und noch ein paar Wörter dahinter', description: { purpose: `${'https://shop.example/a/very/long/address/'.repeat(6)}\n\n${'Words. '.repeat(80)}` } })
     const { page } = team.people[EDDIE]!
-    /** Nothing in the item is wider than it. */
+    /** Nothing in the item is wider than it. (The title's button reaches six pixels into the edge of the sheet, for its frame.) */
     const wider = () => ready(page, 'SHOP-2').evaluate((at) => {
-      const right = at.getBoundingClientRect().right + 1
+      const right = at.getBoundingClientRect().right + 7
       return [...at.querySelectorAll<HTMLElement>('*')].filter((one) => one.getClientRects().length > 0 && one.getBoundingClientRect().right > right && !one.closest('.sr-only, [data-item-scrolls]')).map((one) => `${one.tagName}.${one.className}`.slice(0, 80)).slice(0, 5)
     })
     for (const colorScheme of ['light', 'dark'] as const) {
@@ -727,7 +746,6 @@ test.describe('a work item beside its list', () => {
       for (const [width, height] of [[1440, 900], [1280, 800], [720, 450], [640, 400], [390, 844], [320, 640]] as const) {
         await page.setViewportSize({ width, height })
         await openShown(page, team, `${list}?sheet=item:SHOP-2`, ready(page, 'SHOP-2'))
-        await expect(ready(page, 'SHOP-2').locator('[data-item-attachments]')).toBeAttached()
         expect(await wider(), `${colorScheme}, ${width} wide`).toEqual([])
         expect(await sideways(page), `sideways at ${width}`).toBeLessThanOrEqual(0)
         if (width === 1440 || width === 390) await expectNoSeriousViolations(page)
@@ -740,7 +758,7 @@ test.describe('a work item beside its list', () => {
     await opener.click()
     await expect(ready(page, 'SHOP-3')).toBeVisible()
     await expect(sheet(page)).toHaveAttribute('data-sheet-place', 'page')
-    await field(page, 'status').selectOption('in_progress')
+    await give(page, 'status', 'in_progress')
     await expect.poll(async () => (await item('SHOP-3')).status).toBe('in_progress')
     await page.goBack()
     await expect(sheet(page)).toHaveCount(0)
@@ -792,7 +810,7 @@ test.describe('a work item beside its list', () => {
           const from = performance.now()
           const look = () => {
             const at = document.querySelector(`[data-side-sheet="item:${one}"] [data-item-sheet-text]`)
-            if (seen.row < 0 && at?.querySelector('[data-item-sheet-title]') && at.querySelector('[data-item-field="status"]')) seen.row = performance.now() - from
+            if (seen.row < 0 && at?.querySelector('[data-item-sheet-title], [data-item-title]') && at.closest('[data-side-sheet]')?.querySelector('.item-state')) seen.row = performance.now() - from
             if (at?.getAttribute('data-item-sheet-text') === 'ready' && at.textContent?.includes('works')) seen.all = performance.now() - from
             else requestAnimationFrame(look)
           }
@@ -832,7 +850,8 @@ test.describe('a work item beside its list', () => {
     await comment(page).fill('Once')
     await comment(page).locator('xpath=ancestor::form').getByRole('button').last().dblclick()
     await expect(sheet(page).locator('[data-item-comment]')).toHaveCount(1)
-    await sheet(page).locator('[data-item-cancel]').dblclick()
+    await sheet(page).locator('[data-item-menu]').click()
+    await page.locator('[data-item-cancel]').dblclick()
     await expect(sheet(page).locator('[data-item-canceled]')).toBeVisible()
     expect(sent).toEqual(['POST SHOP-11/comments', 'POST SHOP-11/cancel'])
     expect((await item('SHOP-11')).status).toBe('canceled')

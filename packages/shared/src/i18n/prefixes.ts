@@ -234,6 +234,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   review: 'specs',
   // UIK-1: the one line at the top of a page (components/PageBar.tsx)
   pageBar: 'specs',
+  // Specs product: WRK-2 (#1882). A long text that is folded to its first lines
+  readOn: 'specs',
   // SHL-1: the side menu of a project and All tools.
   menu: 'specs',
   workItems: 'specs',

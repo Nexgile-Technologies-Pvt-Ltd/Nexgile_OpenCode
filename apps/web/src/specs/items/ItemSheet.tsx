@@ -9,15 +9,16 @@
  * - An item of another project ("My work", or a link that somebody sent) reads that project itself: its rights, people and phases.
  * - `stray`: the list keeps the item in its row although a change put it elsewhere (`TableStore.hold`), and the sheet says so.
  */
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { useCallback, useLayoutEffect, useState } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail, WorkItemDetail, WorkItemListItem } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { MoreMenu } from '../components/PageBar'
 import { SkeletonRows } from '../components/parts'
-import { SideSheet } from '../components/SideSheet'
+import { SHEET_BUTTON, SideSheet } from '../components/SideSheet'
 import { closeSheet, openSheet, type SheetRef } from '../components/sheet-address'
 import { useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
 import { ITEM_KEY_PATTERN, workItemPath } from '../paths'
@@ -25,6 +26,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { projectKeyOf } from '../views/cells'
 import type { Stray } from '../views/model/sections'
 import { workItemProblem } from './errors'
+import { STATE_TONES } from './item-fields'
 import { useMemoriesNow, type ItemMemories, type LeftBehind } from './item-memory'
 import { ItemLinksContext, itemSheet } from './ItemLink'
 import { statusLabel } from './statuses'
@@ -70,6 +72,9 @@ export function ItemSheet(props: ItemSheetProps) {
   const { isBegun, refused } = useMemoriesNow(memories)
   const [last, setReport] = useState<Report | null>(null)
   const [deleted, setDeleted] = useState<{ key: string; next: SheetRef | null } | null>(null)
+  /** Where the item puts its state and its menu in the line of the sheet. */
+  const [chipPlace, setChipPlace] = useState<HTMLElement | null>(null)
+  const [menuPlace, setMenuPlace] = useState<HTMLElement | null>(null)
   const onReport = useCallback((next: Report) => setReport((was) => (was && was.key === next.key && was.is === next.is && was.item === next.item ? was : next)), [])
   // Somebody typed or cut the address: the platform would answer that this is no key
   const isKey = itemKey !== null && ITEM_KEY_PATTERN.test(itemKey)
@@ -88,7 +93,7 @@ export function ItemSheet(props: ItemSheetProps) {
   const known = report?.item ?? row
   const itemsProject = projectKeyOf(itemKey)
   const content: Omit<ContentProps, 'project' | 'lookups'> = {
-    org, itemKey, client, row, memories, onReport,
+    org, itemKey, client, row, memories, onReport, chipPlace, menuPlace,
     ...(props.onRead ? { onRead: props.onRead } : {}),
     onDeleted: () => {
       // At once: the question before leaving would still count what was begun in it
@@ -108,10 +113,17 @@ export function ItemSheet(props: ItemSheetProps) {
       title={
         <>
           <span className="text-muted-foreground">{itemKey}</span>
-          {known?.status && <span className="ms-2 inline-flex items-center rounded-full bg-accent-tint px-2 py-0.5 text-label-sm font-medium text-accent" data-sheet-status={known.status}>{statusLabel(t, { status: known.status, statusName: known.statusName ?? null })}</span>}
           <span className="sr-only"> {known?.title}</span>
         </>
       }
+      beside={
+        <span className="flex min-w-0 shrink-[99] items-center" data-sheet-status={known?.status}>
+          <span ref={setChipPlace} className="contents" />
+          {/* What the row knows, until the item is there and can be changed */}
+          {!report?.item && row?.status && <span className="item-state" data-tone={STATE_TONES[row.status]}><span className="truncate">{statusLabel(t, { status: row.status, statusName: row.statusName ?? null })}</span></span>}
+        </span>
+      }
+      actions={<span ref={setMenuPlace} className="contents" />}
       before={props.before}
       after={props.after}
       openFull={workItemPath(org.slug, itemsProject, itemKey)}
@@ -120,10 +132,10 @@ export function ItemSheet(props: ItemSheetProps) {
       {...(deleted?.key === itemKey ? { focusNext: deleted.next } : {})}
       onClose={() => memories.forget()}
     >
-      <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-5" aria-busy={report?.is !== 'ready'} data-item-sheet-text={report?.is ?? 'loading'}>
+      <div className="flex min-h-full min-w-0 flex-col gap-4 p-4 sm:p-5 [&>.item-screen]:flex-1" aria-busy={report?.is !== 'ready'} data-item-sheet-text={report?.is ?? 'loading'}>
         {behind}
         {props.stray && <Notice tone="info"><span data-item-stray={props.stray}>{t(STRAY_WORDS[props.stray])}</span></Notice>}
-        {known?.title !== undefined && <h3 className="text-xl font-semibold tracking-tight wrap-anywhere" data-item-sheet-title="" {...nameProps(known.title, 300)} />}
+        {!report?.item && row?.title !== undefined && <h3 className="item-title" data-item-sheet-title="" {...nameProps(row.title, 300)} />}
         <ItemLinksContext.Provider value="sheet">
           {project && props.lookups && project.key === itemsProject ? <Content key={itemKey} {...content} project={project} lookups={props.lookups} {...(props.onProjectChanged ? { onProjectChanged: props.onProjectChanged } : {})} /> : <OfOtherProject key={itemsProject} {...content} projectKey={itemsProject} />}
         </ItemLinksContext.Provider>
@@ -132,20 +144,22 @@ export function ItemSheet(props: ItemSheetProps) {
   )
 }
 
-interface ContentProps extends Omit<WorkItemContentProps, 'children' | 'memory'> {
+interface ContentProps extends Omit<WorkItemContentProps, 'children' | 'memory' | 'heading'> {
   memories: ItemMemories
+  chipPlace: HTMLElement | null
+  menuPlace: HTMLElement | null
   onReport(report: Report): void
 }
 
-function Content({ memories, onReport, ...props }: ContentProps) {
+function Content({ memories, onReport, chipPlace, menuPlace, ...props }: ContentProps) {
   return (
-    <WorkItemContent {...props} memory={memories.of(props.itemKey)}>
-      {(parts) => <InSheet itemKey={props.itemKey} parts={parts} onReport={onReport} />}
+    <WorkItemContent {...props} memory={memories.of(props.itemKey)} heading={3}>
+      {(parts) => <InSheet itemKey={props.itemKey} parts={parts} onReport={onReport} chipPlace={chipPlace} menuPlace={menuPlace} />}
     </WorkItemContent>
   )
 }
 
-function InSheet({ itemKey: key, parts: { item, is, buttons, body }, onReport }: { itemKey: string; parts: ItemParts; onReport(report: Report): void }) {
+function InSheet({ itemKey: key, parts: { item, is, body, state: itemState, menu }, onReport, chipPlace, menuPlace }: { itemKey: string; parts: ItemParts } & Pick<ContentProps, 'onReport' | 'chipPlace' | 'menuPlace'>) {
   const { t } = useTranslation()
   const [state, problem] = typeof is === 'object' ? (['failed', is.problem] as const) : [is, null]
   useLayoutEffect(() => {
@@ -155,7 +169,8 @@ function InSheet({ itemKey: key, parts: { item, is, buttons, body }, onReport }:
   }, [onReport, key, state, item])
   return (
     <>
-      {item && buttons}
+      {chipPlace && itemState && createPortal(itemState.chip, chipPlace)}
+      {menuPlace && item && createPortal(<MoreMenu menu={menu} className={SHEET_BUTTON} data={{ 'data-item-menu': '' }} />, menuPlace)}
       {body}
       {is === 'loading' && <SkeletonRows rows={6} label={t('specs.workItems.page.loading')} />}
     </>

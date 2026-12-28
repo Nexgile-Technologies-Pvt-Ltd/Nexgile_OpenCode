@@ -350,8 +350,9 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   useEffect(() => {
     if (s.newChatRequest === handledNewChat) return
     handledNewChat = s.newChatRequest
-    void store.open(null)
-  }, [s.newChatRequest, store])
+    const question = s.newChatQuestion
+    void store.open(null).then(() => question && store.setDraft(question))
+  }, [s.newChatRequest, s.newChatQuestion, store])
 
   // Escape inside the drawer closes it (not one in a dialog the drawer opened, which closes the dialog)
   const onKeyDown = useCallback((e: ReactKeyboardEvent<HTMLElement>) => {

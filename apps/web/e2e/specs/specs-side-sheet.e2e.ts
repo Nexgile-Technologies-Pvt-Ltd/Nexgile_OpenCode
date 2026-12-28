@@ -209,6 +209,8 @@ test.describe('the side sheet', () => {
     await expect(text(page)).toContainText('Task 39 of the shop')
     // A page that opens gives the focus to its heading, and Escape there closes the sheet too
     await expect(page.locator('main h1')).toBeFocused()
+    // The list is read again and brings the row into sight: the focus can go there
+    await expect(cell(page, 'SHOP-39', 'key')).toBeInViewport()
     await page.keyboard.press('Escape')
     await expect(sheet(page)).toHaveCount(0)
     await expect(page).toHaveURL((url) => url.pathname === list && !url.searchParams.has('sheet'))
@@ -493,7 +495,7 @@ test.describe('the side sheet', () => {
       await expect.poll(async () => { const at = await box(); return at.x >= 0 && at.x + at.width <= width + 0.5 }, { message: `the sheet stands in a window of ${width}` }).toBe(true)
       if (place !== 'beside') await expect(title(page), `the focus at ${width}`).toBeFocused()
       // Every button can be hit with a thumb, and none lies outside
-      for (const button of await sheet(page).locator('header :is(button, a)').all()) {
+      for (const button of await sheet(page).locator('header :is(button, a)').filter({ visible: true }).all()) {
         const at = (await button.boundingBox())!
         expect(Math.min(at.width, at.height)).toBeGreaterThanOrEqual(36)
         expect(at.x + at.width).toBeLessThanOrEqual(width)
