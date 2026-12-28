@@ -6,9 +6,10 @@
  *
  * Covered: a key in the title links the pull request and moves the item, with the host and the pull request in the item's history; the
  * end of a build, which no host tells of, found by the reads that follow; an approval; the merge; a draft; a pull request that names
- * nothing, read once and not asked for its checks; links made by address, and one that a person removed; a repository without a
- * webhook: its backfill, then the hourly look; the comment, one of them, edited; a connection that stopped working, and works
- * again; the host's switch; a repository of another host with the same name; the settings and the re-scan.
+ * nothing, read once and not asked for its checks; the one of an export, whose description lists work items; links made by address,
+ * and one that a person removed; a repository without a webhook: its backfill, then the hourly look; the comment, one of them, edited;
+ * a connection that stopped working, and works again; the host's switch; a repository of another host with the same name; the
+ * settings and the re-scan.
  *
  * Run by `bun run test:platform pr-sync-hosts` with TEST_DATABASE_URL.
  */
@@ -408,6 +409,27 @@ describe.each(HOSTS)('%s', (_name, connect) => {
     await tell(number, 'changed')
     await settle()
     expect(await shown(key)).toMatchObject({ status: 'in_review' })
+    await forgetWaiting()
+  })
+
+  test('the one of an export (SPC-13) lists the work items of its documents: it links none, and its merge finishes none', async () => {
+    const [listed, titled] = [await anItem(project, 'Nobody began this'), await anItem(project, 'Named in the title')]
+    const { status } = await item(listed)
+    const head = branch('nexgile/specs/shop')
+    await w.t.admin`
+      insert into spec_exports (id, org_id, project_id, repository_id, base_branch, branch, status, step, finished_at)
+      select ${Bun.randomUUIDv7()}, org_id, project_id, id, 'main', ${head}, 'opened', 'pull_request', now()
+      from spec_project_repositories where project_id = ${project.id} and git_repository_id = ${repo.gitRepositoryId}`
+    const number = repo.requests.open({ branch: head, title: `Specs for ${titled}`, body: `Work items: ${listed}, ${titled}` })
+    await tell(number, 'opened')
+    await settle()
+    expect(await item(listed)).toMatchObject({ status, links: [] })
+    expect(await shown(titled)).toMatchObject({ status: 'in_review', state: 'open' })
+    repo.requests.merge(number)
+    await tell(number, 'merged')
+    await settle()
+    expect(await item(listed)).toMatchObject({ status, links: [] })
+    expect(await shown(titled)).toMatchObject({ status: 'done', state: 'merged' })
     await forgetWaiting()
   })
 

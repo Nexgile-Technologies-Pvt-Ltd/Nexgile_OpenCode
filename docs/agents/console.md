@@ -302,7 +302,7 @@ An answer can get lost, a request may never arrive, and a session can be over at
 | The session was over | Shows `ErrorNotice`. After the person has signed in again, it says that nothing was done and that it can be sent now |
 
 - `Button` keeps the keyboard at its place: a button that is `disabled` while its request is on its way gets the focus back afterwards. Nobody has to write this again (`src/ui/use-kept-focus.ts`).
-- `ReasonDialog` does all of it for a button with a reason: give it `at`, `refresh` and `hasArrived`, or `goesAway` when the button is not there any more after it was done, and in `said` the sentence that is read out when it is closed.
+- `ReasonDialog` does all of it for a button with a reason: give it `at`, `refresh` and `hasArrived`, or `goesAway` when the button is not there any more after it was done, and in `said` the sentence that is read out when it is closed. When somebody else can change the thing meanwhile, `onOpen` is the moment to remember what the person has before them: send that version, and never put a newer text over what they write.
 - `useSend` and `SendingNotice` (`src/inbox`) are for what must not be sent before the page knows what holds.
 - When the page cannot find out, a second press has to be harmless, and the page says so. To start a run by hand is the only one of this kind: the same values start no second run.
 - The name of the sentence for "nobody knows" ends in `.unsure`, by which the test finds it.

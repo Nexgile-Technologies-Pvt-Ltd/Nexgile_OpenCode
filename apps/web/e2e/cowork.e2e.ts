@@ -1,8 +1,14 @@
 /** The first visit of Cowork reserves a private workspace without a Git connection or running machine; signing up and Home reserve none. */
-import { expect, test, type Page } from '@playwright/test'
+import { test as base, expect, type Browser, type Page } from '@playwright/test'
 import { ACME, errorAnswer, meBody } from '../src/shell/__tests__/fake-fetch'
 import { workspace } from '../src/cloud/agents/__tests__/fixtures'
 import { home, RECENT, setup } from '../src/home/__tests__/fixtures'
+import { withSizeShown } from './support/window-size'
+
+/** Playwright's own, because the server is made up here. A new size of the window is shown before the test goes on. */
+const test = base.extend<object, { browser: Browser }>({
+  browser: [async ({ browser }, use) => use(withSizeShown(browser)), { scope: 'worker' }],
+})
 
 test('sign-in layout fits the viewport and product previews share the sign-in accent', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
@@ -146,15 +152,19 @@ test('email sign-up, verification and required terms lead straight to Home, and 
   await expect(page.locator('[data-product-nav] a')).toHaveText(['Home', 'Cowork', 'Specs', 'Studio'])
   for (const width of [320, 390, 720, 1024, 1536]) {
     await page.setViewportSize({ width, height: 860 })
-    const boxes = await page.locator('.shell-bar a, .shell-bar button').evaluateAll(items =>
-      items.map(item => item.getBoundingClientRect().toJSON()).filter(box => box.width > 0))
-    for (const [index, box] of boxes.entries()) {
-      expect(box.left).toBeGreaterThanOrEqual(0)
-      expect(box.right).toBeLessThanOrEqual(width)
-      for (const other of boxes.slice(index + 1)) {
-        expect(box.right <= other.left || box.left >= other.right || box.bottom <= other.top || box.top >= other.bottom).toBe(true)
+    // A page gets its new size a moment after the window: until then its bar is as wide as before
+    await expect(async () => {
+      const boxes = await page.locator('.shell-bar a, .shell-bar button').evaluateAll(items =>
+        items.map(item => item.getBoundingClientRect().toJSON()).filter(box => box.width > 0))
+      expect(boxes.length).toBeGreaterThan(0)
+      for (const [index, box] of boxes.entries()) {
+        expect(box.left).toBeGreaterThanOrEqual(0)
+        expect(box.right).toBeLessThanOrEqual(width)
+        for (const other of boxes.slice(index + 1)) {
+          expect(box.right <= other.left || box.left >= other.right || box.bottom <= other.top || box.top >= other.bottom).toBe(true)
+        }
       }
-    }
+    }).toPass({ timeout: 10_000 })
   }
   expect(writes.filter(path => path === '/me/personal-space')).toHaveLength(1)
   expect(writes.filter(path => path.endsWith('/workspaces'))).toHaveLength(1)
@@ -361,6 +371,8 @@ test('Cowork reserves one personal workspace, focuses New and reuses it after re
   await page.goBack()
   await expect(page).toHaveURL(url => url.pathname === '/o/acme-dev/specs')
   await expect(page.locator('[data-product-nav] [aria-current="page"]')).toHaveText('Specs')
+  // The bar says Specs before the page is there. WebKit calls code that a new address cuts off an error of the page
+  await expect(specsHeader).toBeVisible()
   await page.goto('/')
   await expect(page).toHaveURL(url => url.pathname === '/o/acme-dev/home')
   await page.locator('[data-product-link="agents"]').click()
@@ -402,7 +414,8 @@ for (const [who, role, items, reason] of [
     const app = page.locator('[data-workspace-app]')
     const said = app.getByText(reason, { exact: true })
     const start = role === 'viewer' ? said : app.getByRole('textbox', { name: 'Describe what you’d like to work on' })
-    await expect(start).toBeVisible()
+    // the first visit loads the whole of Cowork's code
+    await expect(start).toBeVisible({ timeout: 60_000 })
     // Through the menus: an address opens the start page until a workspace runs
     const pages = [['Creations'], ['Workstreams'], ...['Sources', 'Skills', 'Specs', 'Automations', 'Hooks'].map(item => ['Toolkit', item]), ['More', 'Board'], ['More', 'Workflows']]
     for (const [entry, item] of pages) {

@@ -61,7 +61,7 @@ async function planned(team: SpecsTeam, roles: Record<string, 'editor' | 'viewer
 const itemOf = (team: SpecsTeam, key: string) => clientOf(team).call('specs.workItems.get', { params: { orgId: team.orgId, key }, query: {} })
 const assignees = async (team: SpecsTeam) => Promise.all([1, 2, 3, 4].map(async n => (await itemOf(team, `SHOP-${n}`)).assigneeId))
 
-test('stories go to a colleague, to the person’s own agent and to their computer', async ({ page, browser, specsTeam, consoleGuard }) => {
+test('stories go to a colleague, to the person’s own agent and to their computer', async ({ page, browser, browserName, specsTeam, consoleGuard }) => {
   test.setTimeout(150_000)
   // no program on this machine opens the desktop app's addresses, and Chromium says so
   consoleGuard.allow(/nexgilecode:/)
@@ -86,7 +86,8 @@ test('stories go to a colleague, to the person’s own agent and to their comput
   const request = card(page).locator('[data-build-request]')
   await expect(request).toHaveValue(/SHOP-1, SHOP-2,? and SHOP-4/)
   await expectNoSeriousViolations(page)
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  // The other browsers know no such permission, and need none
+  if (browserName === 'chromium') await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await go(page).press('Enter')
   await expect(said(page)).toContainText(en('specs.plan.build.done.copied'))
   await expect(said(page)).toBeFocused()

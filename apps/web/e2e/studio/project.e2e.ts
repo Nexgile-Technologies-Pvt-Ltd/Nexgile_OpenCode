@@ -17,7 +17,7 @@ import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
-import { loseAnswers } from './support/lost-answers.ts'
+import { loseAnswers, slowAnswer } from './support/lost-answers.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { askedRelease, releasesPath } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, studioPaths } from './support/studio.ts'
@@ -86,6 +86,9 @@ test('somebody else was faster: both changes stay, a deleted project is deleted,
   await expectNoSidewaysScroll(page, 'a long name')
   await choose(page, 'studio.project.about.heading')
   await client.call('studio.projects.update', { params, body: { title: 'Refund a guest' } })
+  // The page behind the dialog reads again when a person comes back to its window, and shows the new name before they save
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.locator('h1')).toHaveText('Refund a guest')
   const about = page.getByRole('dialog', { name: en('studio.project.about.heading') })
   await about.getByLabel(en('studio.project.about.description'), { exact: true }).fill('For the hotels in Graz')
   await about.getByRole('button', { name: en('studio.project.about.save') }).click()
@@ -102,9 +105,13 @@ test('somebody else was faster: both changes stay, a deleted project is deleted,
 
   await page.goto(projectPath(org, project))
   await choose(page, 'studio.project.delete.menu')
+  // The page looks at the project every few seconds, and would take the question away once it hears that the project is gone
+  const look = await slowAnswer(page, new RegExp(`/projects/${project.id}$`), { method: 'GET', isWaiting: true })
   await client.call('studio.projects.delete', { params })
   consoleGuard.allow(/Failed to load resource/)
   await page.getByRole('dialog').getByRole('button', { name: en('studio.project.delete.button') }).click()
+  await look.reached
+  await look.arrive()
   await expect(page.getByRole('button', { name: en('studio.project.deleted.bringBack') })).toBeVisible()
 })
 

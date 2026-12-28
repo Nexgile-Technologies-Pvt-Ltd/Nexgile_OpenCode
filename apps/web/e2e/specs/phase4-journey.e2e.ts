@@ -510,6 +510,12 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
       })
 
       await log.step(6, 'Ben and Chen press Run in cloud on NEX-1 at the same moment: one run starts, Chen is refused naming Ben', ['HND-02', 'SPC-10'], async () => {
+        // Asha and Vik have the item open before the run starts too: step 7 measures how long the change takes to all four
+        // pages, and the run can move the item before three pages in a row are loaded
+        for (const p of [asha, vik.page]) {
+          await p.goto(specsPaths.item(team.orgSlug, KEY, 'NEX-1'))
+          await expect(itemStatus(p)).toHaveValue('ready')
+        }
         for (const p of [ben.page, chen.page]) {
           await p.goto(specsPaths.item(team.orgSlug, KEY, 'NEX-1'))
           await expect(itemStatus(p)).toHaveValue('ready')
@@ -526,14 +532,15 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
         const refusedWith = (await refusal.first().getAttribute('data-run-problem')) ?? 'run_active'
         if (refusedWith.endsWith('assignedToOther')) await expect(refusal.first()).toContainText(names.ben)
         log.value('chenRefusedWith', refusedWith)
+        await chen.page.keyboard.press('Escape')
+        await expect(runDialog(chen.page)).toBeHidden()
         const runs = await clientOf(team).call('specs.cloudRuns.list', { params: { orgId: team.orgId, key: 'NEX-1' }, query: { limit: 20 } })
         expect(runs.runs).toHaveLength(1)
         expect(runs.runs[0]!.requestedBy).toBe(ben.userId)
       })
 
       await log.step(7, 'The thread starts: NEX-1 In progress for all four within 10 s; its pull request "NEX-1: …" links back; In review with its checks', ['HND-02', 'SPC-12'], async () => {
-        for (const p of [asha, chen.page, vik.page]) await p.goto(specsPaths.item(team.orgSlug, KEY, 'NEX-1'))
-        // when each of the four pages shows the item moved on (checked every 100 ms), against when the run moved it
+        // when each of the four open pages shows the item moved on (checked every 100 ms), against when the run moved it
         const seenAt: number[] = []
         await Promise.all([asha, ben.page, chen.page, vik.page].map(async (p) => {
           await p.waitForFunction(() => {

@@ -225,15 +225,21 @@ export function guardOf(team: GuardedTeam, page: Page): ConsoleGuard | undefined
 }
 
 /**
+ * How long a page of the Specs area may take to show. Nothing here is a promise about speed: on GitHub Firefox was still busy with a page's
+ * hundreds of modules 15 s after the load, and the page then showed. What has to be fast is measured in tests of its own (`perf.ts`).
+ */
+const LOAD_MS = 45_000
+
+/**
  * `page.goto(url)` until `ready` shows. The stack's runners start and stop behind Docker networks of their own, and
  * Chromium then cuts the requests in flight short (`net::ERR_NETWORK_CHANGED`): a lazily loaded module of the Specs
  * area that was cut never arrives, the page stays on the shell's error ("Failed to fetch dynamically imported module:
  * …/specs/routes.tsx", which failed GRN-3.1's and the agent drawer's journeys in CI), and only a new load shows it. So
  * the page loads again (`loadUntilShown`, `../../support/load.ts`) and the page's console guard lets that note through,
- * only once a load was cut. Without a cut, `ready` has 15 s, as an `expect` has.
+ * only once a load was cut. Without a cut, `ready` has `LOAD_MS`.
  */
 export async function openShown(page: Page, team: GuardedTeam, url: string, ready: Locator): Promise<void> {
-  await loadUntilShown(page, () => page.goto(url), ready, { guard: guardOf(team, page) })
+  await loadUntilShown(page, () => page.goto(url), ready, { guard: guardOf(team, page), timeout: LOAD_MS })
 }
 
 /**
@@ -248,7 +254,7 @@ export async function openInbox(page: Page, team: GuardedTeam & Pick<SpecsTeam, 
 
 /** `page.reload()` until `ready` shows, the same way as `openShown`. */
 export async function reloadShown(page: Page, team: GuardedTeam, ready: Locator): Promise<void> {
-  await loadUntilShown(page, () => page.reload(), ready, { guard: guardOf(team, page) })
+  await loadUntilShown(page, () => page.reload(), ready, { guard: guardOf(team, page), timeout: LOAD_MS })
 }
 
 /** Opens a spec's page (its document `doc`, else the one it opens on) and waits until the spec shows (`openShown`). */

@@ -239,8 +239,20 @@ test('RPL-5: two people rehearse, one on a phone: the same state within two seco
   await expect(running(ana, 3, 'done')).toBeVisible()
   await press(ana, 3, 'reopen')
   await expect(running(ana, 3, 'running')).toBeVisible()
+  // on a slow line she asks for the next step before the answer to the last press is here: her question stays open
+  let arrive = () => {}
+  const late = new Promise<void>((resolve) => (arrive = resolve))
+  const presses = /\/runs\/[^/]+\/entries$/
+  await ana.route(presses, async (route) => {
+    await late
+    await route.continue()
+  }, { times: 1 })
   await press(ana, 3, 'done')
   await press(ana, 2, 'solved')
+  await expect(dialog(ana)).toBeVisible()
+  arrive()
+  await expect(running(ana, 3, 'done')).toBeVisible()
+  await expect(dialog(ana)).toBeVisible()
   await answer(ana)
   await expect(running(ana, 2, 'running')).toBeVisible()
   await press(ana, 2, 'done')
@@ -274,6 +286,34 @@ test('RPL-5: two people rehearse, one on a phone: the same state within two seco
   await ana.locator('[data-cutover-run-view] nav a').click()
   await expect(ana.locator('[data-cutover-run="rehearsal"]')).toContainText(en('specs.cutover.outcome.done'))
   await expect(ana.locator('[data-cutover-delete]')).toBeVisible()
+})
+
+test('RPL-5: the answer about a proposal of the agent leaves the dialog open that was opened before it came', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+  const { make, url } = await aNight(team)
+  const ana = team.people[ANA]!.page
+  const plan = await make([{ kind: 'work', name: 'Laden schließen', minutes: 15 }])
+  // the proposal is made up in the answers of the API: here the page counts, not the agent
+  let isOpen = true
+  let arrive = () => {}
+  const late = new Promise<void>((resolve) => (arrive = resolve))
+  const proposal = { id: plan.id, at: new Date().toISOString(), steps: [{ kind: 'work', name: 'Daten kopieren', minutes: 60, conditions: [], waitsFor: [], waitsForPlan: [] }] }
+  await ana.route(new RegExp(`/cutover/${plan.id}(/proposal)?$`), async (route) => {
+    if (route.request().method() === 'POST') {
+      await late
+      isOpen = false
+      return route.fulfill({ json: await (await ana.request.get(route.request().url().replace(/\/proposal$/, ''))).json() })
+    }
+    const answer = await route.fetch()
+    return route.fulfill({ response: answer, json: { ...(await answer.json()), ...(isOpen ? { proposal } : {}) } })
+  })
+  await openShown(ana, team, url(plan), ana.locator('[data-cutover-accept]'))
+  await ana.locator('[data-cutover-accept]').click()
+  await ana.locator('[data-cutover-add-step]').first().click()
+  await expect(dialog(ana)).toBeVisible()
+  arrive()
+  await expect(ana.locator('[data-cutover-proposal]')).toHaveCount(0)
+  await expect(dialog(ana)).toBeVisible()
 })
 
 test('RPL-5: the real run goes back, its record is a document nobody can change, the kill switch leaves it to read, and all of it prints on A4', async ({ browser, browserName, specsTeam }) => {

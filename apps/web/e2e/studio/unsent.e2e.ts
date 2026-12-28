@@ -214,7 +214,8 @@ test('the tests and the trial runs', async ({ page, org }) => {
 })
 
 test('the session ends by itself: the same person goes on, and nobody else is shown a word', async ({ page: ofTheRun, org, addMember, browser, scriptedModel }) => {
-  test.setTimeout(150_000)
+  // Fifteen pages and three sign-ins one after the other
+  test.setTimeout(240_000)
   await addMember(org, 'admin@acme.test', 'admin')
   const project = await makeProject(ofTheRun.request, org, 'Refund a customer', example('refund'))
   await shareModel(ofTheRun.request, org, await scriptedModel(assistant({})))

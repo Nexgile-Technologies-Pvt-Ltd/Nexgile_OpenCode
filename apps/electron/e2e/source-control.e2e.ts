@@ -204,7 +204,8 @@ test('KR-12 / KR-21: lists changes, stages, writes an AI commit message, commits
   await giveUp.getByRole('button', { name: 'Give up the merge' }).click()
   await expect(window.getByText('The merge was given up')).toBeVisible()
   await expect(pane.getByRole('status')).toHaveCount(0)
-  expect(readFileSync(join(repo, 'README.md'), 'utf8')).toBe('# Mine\n')
+  // Git for Windows writes a file it brings back with Windows line ends
+  expect(readFileSync(join(repo, 'README.md'), 'utf8').replaceAll('\r\n', '\n')).toBe('# Mine\n')
   expect(readFileSync(join(repo, 'later.txt'), 'utf8')).toBe('not committed\n')
   expect(git(repo, 'log', '-1', '--format=%s')).toBe('docs: mine')
   expect(existsSync(join(repo, '.git', 'MERGE_HEAD'))).toBe(false)

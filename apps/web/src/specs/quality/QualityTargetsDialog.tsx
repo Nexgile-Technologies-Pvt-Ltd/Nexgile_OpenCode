@@ -141,6 +141,8 @@ function QuestionCard({ entry, language, system, called, draft, said, issues, te
                     inputMode={blank.kind === 'number' ? 'decimal' : undefined}
                     lang={blank.kind === 'text' ? language : undefined}
                     maxLength={QUALITY_ANSWER_MAX_CHARS}
+                    // The browser's own list of earlier words would take the first Escape of the dialog
+                    autoComplete="off"
                     placeholder={t('specs.quality.example', { example })}
                     aria-invalid={issue ? true : undefined}
                     aria-describedby={issue ? `${id}-${blank.id}-problem` : undefined}
@@ -160,6 +162,7 @@ function QuestionCard({ entry, language, system, called, draft, said, issues, te
               value={draft.measuredBy}
               lang={language}
               maxLength={QUALITY_PROOF_MAX_CHARS}
+              autoComplete="off"
               list={isAi && testSets.length > 0 ? `${id}-test-sets` : undefined}
               aria-describedby={`${id}-proof-hint`}
               onChange={(event) => onChange({ measuredBy: event.target.value })}
@@ -227,6 +230,7 @@ export function QualityForm({ quality, language, draft, says, issues, calledMiss
               value={called}
               lang={language}
               maxLength={CALLED_MAX_CHARS}
+              autoComplete="off"
               aria-invalid={calledMissing ? true : undefined}
               aria-describedby={calledMissing ? `${id}-called-problem` : language === 'en' ? undefined : `${id}-called-hint`}
               onChange={(event) => onDraft({ ...draft, called: event.target.value })}

@@ -11,6 +11,11 @@ import { editorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, openSpec, specsPaths, test } from './support/specs-fixtures.ts'
 
 const firstLine = (page: Page) => page.locator('.ProseMirror > *').first()
+/** Whether the first 24 px of the text, one line, are in the window with nothing over them. */
+const lineShows = (page: Page) => firstLine(page).evaluate((element) => {
+  const { left, top } = element.getBoundingClientRect()
+  return [2, 23].every((down) => element.contains(document.elementFromPoint(left + 20, top + down)))
+})
 const steps = (page: Page) => page.locator('.spec-steps')
 /** Where the page of the project begins: under the app's header (less than 0) once it opened further down. */
 const fromTop = (page: Page) => page.locator('[data-project-page]').evaluate((element) => element.getBoundingClientRect().top - document.querySelector('.shell-header')!.getBoundingClientRect().bottom)
@@ -42,7 +47,8 @@ test('a spec and a design open at their first line: under the title on a desktop
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width)
 
     await openShown(page, team, `${specsPaths.project(team.orgSlug, spec.project.key)}/design/billing`, firstLine(page))
-    await expect(firstLine(page)).toBeInViewport({ ratio: 1 })
+    // A design begins with a box of several lines. The first one has to be seen; how many more fit depends on the letters of the machine
+    await expect.poll(() => lineShows(page)).toBe(true)
   }
 
   // on the phone the way up is a scroll, and the page stays there
@@ -51,6 +57,8 @@ test('a spec and a design open at their first line: under the title on a desktop
   await page.mouse.move(195, 420)
   await page.mouse.wheel(0, -4_000)
   await expect(title(page).first()).toBeInViewport()
+  // WebKit is still on the way when the title comes into the window
+  await expect.poll(() => fromTop(page)).toBeGreaterThanOrEqual(0)
   await holds(async () => (await fromTop(page)) >= 0, true, 1_000, 'the top of the page')
 
   // an address with a place of its own is not moved

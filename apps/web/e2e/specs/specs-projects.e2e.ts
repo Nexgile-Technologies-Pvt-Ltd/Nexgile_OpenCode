@@ -347,6 +347,7 @@ const archivedSection = (page: Page) => page.locator('[data-archived-projects]')
 const archivedRow = (page: Page, key: string) => page.locator(`[data-archived-project="${key}"]`)
 
 test('SPJ-2: an owner archives "Gap check" after confirming, it leaves the home for Archived with its deletion date, and Restore brings it back with its specs and members; an Editor and a project Admin have no Archive and get 403', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(240_000) // four people open a dozen pages
   // the refusals below are 403s, and the archived project's address a 404, which browsers log
   consoleGuard.allow(/status of (403|404)/)
   const team = await specsTeam(browser, [
@@ -1461,7 +1462,8 @@ test('ACC-1: the header leads from Agents to Specs in one click and back, marks 
   })
   await productLink(page, 'agents').click()
   await expect(page).toHaveURL(url => url.pathname === `/o/${team.orgSlug}/agents/open`)
-  await expect(page.locator('[data-workspace-app] [data-host-menu]').first()).toBeVisible()
+  // The first look at Cowork loads its code, which takes the development server long beside another test
+  await expect(page.locator('[data-workspace-app] [data-host-menu]').first()).toBeVisible({ timeout: 60_000 })
   expect(reservations.length).toBeLessThanOrEqual(1)
   for (const body of reservations) expect(body).toMatchObject({ personal: true, repositoryIds: [] })
 

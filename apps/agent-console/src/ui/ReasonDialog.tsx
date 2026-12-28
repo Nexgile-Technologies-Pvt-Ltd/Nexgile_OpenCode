@@ -30,6 +30,8 @@ export interface ReasonDialogProps {
   reasonLabel: string
   /** What will happen, and what else has to be chosen. */
   children?: ReactNode
+  /** The person opens it: for a dialog about something that can change while they write. */
+  onOpen?(): void
   /** Rejects when it was not done. */
   send(reason: string): Promise<unknown>
   /** What to say after it failed. */
@@ -47,11 +49,15 @@ export interface ReasonDialogProps {
   goesAway?: boolean
 }
 
-export function ReasonDialog({ label, look, confirmLook = look, ...rest }: ReasonDialogProps) {
+export function ReasonDialog({ label, look, confirmLook = look, onOpen, ...rest }: ReasonDialogProps) {
   const [isOpen, setOpen] = useState(false)
+  const open = (): void => {
+    onOpen?.()
+    setOpen(true)
+  }
   return (
     <>
-      <Button look={look} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <Button look={look} aria-haspopup="dialog" onClick={open}>
         {label}
       </Button>
       {isOpen && <Asking look={confirmLook} close={() => setOpen(false)} {...rest} />}
@@ -59,7 +65,7 @@ export function ReasonDialog({ label, look, confirmLook = look, ...rest }: Reaso
   )
 }
 
-function Asking({ look, title, confirm, reasonLabel, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'confirmLook'> & { close(): void }) {
+function Asking({ look, title, confirm, reasonLabel, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'confirmLook' | 'onOpen'> & { close(): void }) {
   const { voice, address, texts: { t } } = useConsole()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)

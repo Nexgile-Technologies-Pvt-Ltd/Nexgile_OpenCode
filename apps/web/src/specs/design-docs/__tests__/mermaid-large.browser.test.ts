@@ -1,6 +1,7 @@
 /**
  * A diagram that is far wider than its place beside the source (a design of ten or more boxes) can be read: **Show
- * large** opens the same drawing in its own size, over the page, in Chromium with the editor's own styles.
+ * large** opens the same drawing in its own size, over the page, in Chromium with the editor's own styles. And a diagram
+ * whose code did not arrive says so, and is drawn after the next change.
  *
  * Needs Chromium (`npx playwright install chromium`); without it the tests are skipped with that reason.
  */
@@ -11,21 +12,32 @@ import { join } from 'node:path'
 import type { Browser, Page } from '@playwright/test'
 
 const WIDTH = 2_800
-const TEXTS = { 'common.close': 'Close', 'specs.designDocs.mermaid.preview': 'Diagram preview', 'specs.designDocs.mermaid.showLarge': 'Show large' }
+const TEXTS = { 'common.close': 'Close', 'specs.designDocs.mermaid.errorUnknown': 'This diagram could not be drawn.', 'specs.designDocs.mermaid.preview': 'Diagram preview', 'specs.designDocs.mermaid.showLarge': 'Show large' }
 
-/** The node view with a drawing of 2,800 by 700 pixels; `window.show(text)` types another source. */
+/** The node view with a drawing of 2,800 by 700 pixels; `window.show(text)` shows another source, `window.type(text)` changes it, and `window.missing` is how often the code does not arrive. */
 const ENTRY = `
 import { MermaidBlockView } from ${JSON.stringify(join(import.meta.dir, '../MermaidNodeView.ts'))}
+import { loadedOnce } from ${JSON.stringify(join(import.meta.dir, '../mermaid-renderer.ts'))}
 const texts = ${JSON.stringify(TEXTS)}
 const type = {}
 const node = (text) => ({ type, attrs: { info: 'mermaid' }, textContent: text })
-const render = async () => (code) => {
+window.missing = 0
+window.asked = 0
+window.unhandled = []
+window.addEventListener('unhandledrejection', (event) => window.unhandled.push(String(event.reason)))
+const render = loadedOnce(async () => {
+  window.asked++
+  if (window.missing-- > 0) throw new TypeError('Importing a module script failed.')
+  return draw
+})
+const draw = (code) => {
   if (code.includes('broken')) throw new Error('Parse error')
   return '<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="700" viewBox="0 0 ${WIDTH} 700"><text id="last" x="${WIDTH - 200}" y="600" font-size="16">OmsPortalOrder 下单</text></svg>'
 }
 window.show = (text) => {
   const view = new MermaidBlockView(node(text), (key) => texts[key] ?? key, render)
   document.querySelector('.spec-editor').replaceChildren(view.dom)
+  window.type = (changed) => view.update(node(changed))
 }
 `
 
@@ -100,6 +112,25 @@ describe.skipIf(typeof browser === 'string')('a diagram wider than its place', (
       await page.evaluate('window.show("flowchart LR\\n broken")')
       await page.locator('[data-mermaid-state="error"]').waitFor()
       expect(await page.getByRole('button', { name: 'Show large' }).count()).toBe(0)
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+
+  test('when the code that draws does not arrive, the block says so, and the next change asks for it again', async () => {
+    const page = await open()
+    try {
+      await page.evaluate('window.missing = 1; window.show("flowchart LR\\n A --> B")')
+      await page.locator('[data-mermaid-state="error"]').waitFor()
+      expect(await page.locator('figcaption').textContent()).toBe('This diagram could not be drawn.')
+      expect(await page.locator('.spec-mermaid-source').isVisible()).toBe(true)
+
+      await page.evaluate('window.type("flowchart LR\\n A --> C")')
+      await page.locator('[data-mermaid-state="drawn"]').waitFor()
+      expect(await page.locator('figcaption').textContent()).toBe('')
+      await page.evaluate('window.show("flowchart LR\\n B --> C")')
+      await page.locator('[data-mermaid-state="drawn"]').waitFor()
+      expect(await page.evaluate<unknown>('[window.asked, window.unhandled]')).toEqual([2, []])
     } finally {
       await page.close()
     }

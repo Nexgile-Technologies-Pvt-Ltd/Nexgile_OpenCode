@@ -122,8 +122,9 @@ test('owner: Secrets after Git; DEPLOY_TOKEN added with its hint; the value is n
   const nav = page.getByRole('navigation', { name: en('web.settings.navLabel') })
   // Secrets comes after Git; WEB-17's AI, WEB-16's Network access, PLT-18's Single sign-on, WEB-18's pages and SAG-02's
   // and SAG-04's pages follow it with SRC-2's Connections and DRD-14's Files nobody can read between them (OPS-07's Data
-  // comes after General, SGN-10's Guests after Members)
+  // comes after General, SGN-10's Guests after Members, and Setup before all of them)
   await expect(nav.getByRole('link')).toHaveText([
+    en('web.setup.title'),
     en('web.settings.general.title'),
     en('web.privacy.org.title'),
     en('web.settings.members.title'),

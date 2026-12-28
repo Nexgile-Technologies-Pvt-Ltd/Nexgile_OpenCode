@@ -104,12 +104,22 @@ interface OneEntryProps {
   onDeleted(): void
 }
 
+/**
+ * The version that a person has before them, from when they opened a dialog about it. A newer one does not take its place while they write: the Runtime
+ * refuses what they send then, and they read the entry again.
+ */
+function useSeen(now: Version): [seen: Version, look: () => void] {
+  const [seen, setSeen] = useState(now)
+  return [seen, () => setSeen(now)]
+}
+
 function OneEntry({ area, memory, entry: { number, versions }, at, mayChange, refresh, onLost, onDeleted }: OneEntryProps) {
   const { t, language } = useTexts()
   const { client } = useConsole()
   const id = useId()
   const [now, ...before] = versions as [Version, ...Version[]]
   const params = { area, memory, number: String(number) }
+  const [seen, look] = useSeen(now)
   return (
     <li aria-labelledby={id} className="rounded-lg border bg-paper px-4 py-3">
       <h2 id={id} className="mb-1 text-label font-semibold">
@@ -135,10 +145,11 @@ function OneEntry({ area, memory, entry: { number, versions }, at, mayChange, re
           <ReasonDialog
             label={t('memory.delete')}
             confirmLook="danger"
-            title={t('memory.delete.title', { entry: `${number}.${now.version}` })}
+            title={t('memory.delete.title', { entry: `${number}.${seen.version}` })}
             confirm={t('memory.delete.now')}
             reasonLabel={t('memory.reason')}
-            send={(reason) => isGone(client('memory.delete_entry', { params, body: { version: now.version, reason } }), onLost)}
+            onOpen={look}
+            send={(reason) => isGone(client('memory.delete_entry', { params, body: { version: seen.version, reason } }), onLost)}
             failed={(failure) => <NotDone failure={failure} />}
             refresh={refresh}
             at={at}
@@ -158,24 +169,24 @@ function Correct({ params, now, at, refresh }: { params: { area: string; memory:
   const { t } = useTexts()
   const { client } = useConsole()
   const [text, setText] = useState(now.text)
-  /** The version that the person has before them: a newer one is another text. */
-  const [seen, setSeen] = useState(now)
-  if (seen.version !== now.version) {
-    setSeen(now)
-    setText(now.text)
+  const [seen, look] = useSeen(now)
+  const open = (): void => {
+    if (seen.version !== now.version) setText(now.text)
+    look()
   }
   /** What was sent last. When only the answer got lost, the next version has this text. */
   const [sent, setSent] = useState<{ version: number; text: string } | null>(null)
   return (
     <ReasonDialog
       label={t('memory.correct')}
-      title={t('memory.correct.title', { entry: `${params.number}.${now.version}` })}
+      title={t('memory.correct.title', { entry: `${params.number}.${seen.version}` })}
       confirm={t('memory.correct.now')}
       confirmLook="main"
       reasonLabel={t('memory.reason')}
+      onOpen={open}
       send={(reason) => {
-        setSent({ version: now.version, text: text.trim() })
-        return client('memory.correct', { params, body: { version: now.version, text, reason } })
+        setSent({ version: seen.version, text: text.trim() })
+        return client('memory.correct', { params, body: { version: seen.version, text, reason } })
       }}
       failed={(failure) => <NotDone failure={failure} />}
       refresh={refresh}

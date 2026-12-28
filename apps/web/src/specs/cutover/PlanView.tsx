@@ -227,13 +227,17 @@ export function PlanView({ org, project, client, planId, seq, parityPlans, runHr
       round.current += 1
     }
   }, [read, seq])
-  const saved = (answer: CutoverPlan) => {
+  const taken = (answer: CutoverPlan) => {
     // a read that started before this answer is older than it
     round.current += 1
     setPlan(answer)
-    setDialog(null)
     setGone(null)
     onChanged()
+  }
+  // only what a dialog saved closes it: the answer about a proposal can come while the next dialog is open
+  const saved = (answer: CutoverPlan) => {
+    taken(answer)
+    setDialog(null)
   }
 
   const own = useMemo(() => (plan ? modelOf(plan) : null), [plan])
@@ -307,7 +311,7 @@ export function PlanView({ org, project, client, planId, seq, parityPlans, runHr
           plan={plan}
           client={client}
           params={params}
-          onSaved={saved}
+          onSaved={taken}
           onStale={(found) => {
             setGone(found)
             void read()

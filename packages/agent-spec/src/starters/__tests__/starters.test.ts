@@ -41,6 +41,12 @@ describe('a new file', () => {
     expect(findings.filter(({ severity, message }) => severity === 'error' && !message.includes('cannot tell the two apart')).map(({ file, message }) => `${file}: ${message}`)).toEqual([])
     expect(text(files.get(filePath('policies', id)))).toContain(`Agent::"${id}"`)
   })
+  test('it says the same in whatever order the files of the package come', () => {
+    const files = good('everything')
+    const turned = new Map([...files].reverse())
+    for (const part of PART_NAMES) expect(newFile(part, 'brand-new', turned, DAY)).toBe(newFile(part, 'brand-new', files, DAY))
+    expect(newFile('policies', 'brand-new', turned, DAY)).toContain('Action::"by-facts"')
+  })
   test('it names what the package has: the model, the owner, the object and the connection', () => {
     const files = good('refund')
     expect(newFile('agents', 'a', files, DAY)).toContain('\nmodel: main\n')

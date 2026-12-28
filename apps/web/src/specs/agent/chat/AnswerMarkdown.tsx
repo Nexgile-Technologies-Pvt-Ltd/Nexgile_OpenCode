@@ -8,9 +8,8 @@ import type { AgentChatCitation } from '@nexgile/platform-client'
 import { ShellLink } from '../../components/parts'
 import { ListItem } from '../../comments/markdown'
 import { previewOf } from '../../design-docs/mermaid-preview'
+import { loadDiagramRenderer, type RenderDiagram } from '../../design-docs/mermaid-renderer'
 import { answerBlocks, citationHref, citationLabel, type AnswerInline, type AnswerList, type ChatPlace } from './answer'
-
-type Render = (code: string) => string
 
 export interface AnswerMarkdownProps {
   text: string
@@ -24,15 +23,7 @@ export interface AnswerMarkdownProps {
    */
   diagrams?: boolean
   /** The preview's renderer (tests give their own). */
-  renderDiagram?: () => Promise<Render>
-}
-
-let renderer: Promise<Render> | null = null
-
-/** The preview's renderer, loaded once (it brings `beautiful-mermaid`, kept out of the page's first load). */
-function loadRenderer(): Promise<Render> {
-  renderer ??= import('@nexgile/ui/markdown/mermaid-inline-svg').then((m) => m.renderInlineMermaidSvg)
-  return renderer
+  renderDiagram?: () => Promise<RenderDiagram>
 }
 
 function CodeBlock({ text }: { text: string }) {
@@ -48,7 +39,7 @@ function CodeBlock({ text }: { text: string }) {
  * cleaned by DOMPurify and parsed in a detached document, and only its `<svg>` is moved in). Its source stays readable
  * under the drawing; until it is drawn, or when it cannot be, the block is its text.
  */
-function AnswerDiagram({ source, render }: { source: string; render: () => Promise<Render> }) {
+function AnswerDiagram({ source, render }: { source: string; render: () => Promise<RenderDiagram> }) {
   const { t } = useTranslation()
   const [svg, setSvg] = useState<string | null>(null)
   const holder = useRef<HTMLDivElement | null>(null)
@@ -201,7 +192,7 @@ function ListBlock({ list, depth, ...shared }: { list: AnswerList; depth: number
   )
 }
 
-export function AnswerMarkdown({ text, citations, place, onCiteHere, diagrams = false, renderDiagram = loadRenderer }: AnswerMarkdownProps) {
+export function AnswerMarkdown({ text, citations, place, onCiteHere, diagrams = false, renderDiagram = loadDiagramRenderer }: AnswerMarkdownProps) {
   const shared = { citations, place, ...(onCiteHere ? { onCiteHere } : {}) }
   return (
     <div className="flex min-w-0 flex-col gap-1.5 break-words text-label-sm" data-answer-body="">

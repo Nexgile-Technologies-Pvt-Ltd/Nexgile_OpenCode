@@ -40,11 +40,17 @@ export interface ProjectMenuProps {
   onChanged(): Promise<void>
 }
 
-/** The name and the description, for a project that is there or for its copy. */
+interface About {
+  title: string
+  description: string
+}
+
+/** The name and the description, for a project that is there or for its copy. `send` also gets what stood in the fields when the dialog opened. */
 function AboutDialog({ name, heading, text, button, title: first, description: before, send, onClose }: {
-  name: string; heading: string; text?: string; button: string; title: string; description: string; send(about: { title: string; description: string }): Promise<void>; onClose(): void
+  name: string; heading: string; text?: string; button: string; title: string; description: string; send(about: About, opened: About): Promise<void>; onClose(): void
 }) {
   const { t } = useTranslation()
+  const [opened] = useState<About>({ title: first, description: before })
   const [title, setTitle] = useState(first)
   const [description, setDescription] = useState(before)
   const [isMissing, setIsMissing] = useState(false)
@@ -61,7 +67,7 @@ function AboutDialog({ name, heading, text, button, title: first, description: b
     setBusy(true)
     setError(null)
     try {
-      await send({ title: wanted, description: textOf(description) })
+      await send({ title: wanted, description: textOf(description) }, opened)
     } catch (caught) {
       setError(caught)
       setBusy(false)
@@ -96,9 +102,9 @@ export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project
       return (
         <AboutDialog
           name="studio-describe-project" heading={t('studio.project.about.heading')} button={t('studio.project.about.save')} title={title} description={description} onClose={onClose}
-          send={async (about) => {
-            // Only what the person changed: somebody else may have written the other one meanwhile
-            const body = { ...(about.title !== title && { title: about.title }), ...(about.description !== description && { description: about.description }) }
+          send={async (about, opened) => {
+            // Only what the person changed: somebody else may have written the other one meanwhile, and the page behind the dialog may show that already
+            const body = { ...(about.title !== opened.title && { title: about.title }), ...(about.description !== opened.description && { description: about.description }) }
             if (Object.keys(body).length > 0) {
               await client.call('studio.projects.update', { params, body })
               await onChanged()

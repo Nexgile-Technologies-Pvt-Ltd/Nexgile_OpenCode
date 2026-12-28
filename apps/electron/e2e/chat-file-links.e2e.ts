@@ -14,15 +14,21 @@ import { sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 
 let llm: FakeLlmServer
-let folder: string
+const folders: string[] = []
+const newFolder = (prefix: string): string => {
+  const folder = mkdtempSync(join(tmpdir(), prefix))
+  folders.push(folder)
+  return folder
+}
 
-test.afterEach(async () => {
-  await llm?.close()
-  if (folder) rmSync(folder, { recursive: true, force: true })
+test.afterEach(async () => { await llm?.close() })
+// Not after each test: the app still runs then, and Windows removes no folder that a program works in
+test.afterAll(() => {
+  for (const folder of folders) rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
 })
 
 test('file links in a reply open the file, with either path separator (F12)', async ({ launch }) => {
-  folder = mkdtempSync(join(tmpdir(), 'nexgile-file-links-'))
+  const folder = newFolder('nexgile-file-links-')
   const readme = join(folder, 'README.md')
   const notes = join(folder, 'notes.md')
   const server = join(folder, 'server.js')
@@ -65,7 +71,7 @@ test('file links in a reply open the file, with either path separator (F12)', as
 })
 
 test('a file name that several files have offers them, and part of a path finds its file (#1799)', async ({ launch }) => {
-  folder = mkdtempSync(join(tmpdir(), 'nexgile-file-names-'))
+  const folder = newFolder('nexgile-file-names-')
   for (const project of ['Ordering.API', 'Catalog.API', 'Basket.API']) {
     const file = join(folder, 'src', project, 'Extensions', 'Extensions.cs')
     mkdirSync(dirname(file), { recursive: true })

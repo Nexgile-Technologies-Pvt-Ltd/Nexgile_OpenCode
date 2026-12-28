@@ -300,7 +300,8 @@ test('the Suggestions panel: in document order with author and source Person; th
   await items.nth(1).locator('[data-suggestion-show]').click()
   await expect.poll(() => owner.evaluate(() => window.getSelection()?.toString() ?? '')).toContain('30 minutes')
 
-  // Accept from the keyboard
+  // Accept from the keyboard. The focus follows the selection with the page's next picture: a key before that is typed into the text
+  await owner.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
   await items.nth(1).locator('[data-suggestion-accept]').focus()
   await owner.keyboard.press('Enter')
   await expect(items).toHaveCount(1, { timeout: 10_000 })

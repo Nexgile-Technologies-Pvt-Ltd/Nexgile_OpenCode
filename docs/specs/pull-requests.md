@@ -38,6 +38,9 @@ A pull request is linked to an item when it names the item's key (`NEX-12`):
   (`Fixes`, `Closes`, `Resolves`, `Implements`, `Completes`, `Finishes` or `Work item:`), also for several keys
   (`Fixes NEX-12 and NEX-14`) and for the list under a line that ends in such a word. When nothing says it, every key of
   the description is linked.
+- The pull request of an [export of documents](repository.md) lists the work items of its specs in its description. That
+  list links nothing and its merge finishes nothing: the pull request holds the documents, not the work. A key somebody
+  writes into its title counts as in any other pull request.
 - **A story that an agent builds in the cloud** ([run-in-cloud.md](run-in-cloud.md#stories)). The run links its pull
   request to every task of the story. A task that the description leaves out loses that link, and is Ready again when
   the run had moved it: one that the description names without a closing word ("NEX-16 belongs to the other repository

@@ -37,6 +37,7 @@ import { createCapturingLogger } from '../../../observability/logger.ts'
 import { specsActivityJobKind } from '../../activity.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
 import { registerSpecsJobs } from '../../jobs.ts'
+import { pullRequestBody } from '../../repo-sync/export.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { RECONCILE_JOB as TASKS_JOB } from '../../work-items/queue.ts'
 import { addLink, updateWorkItem, type WorkItemsContext } from '../../work-items/service.ts'
@@ -476,6 +477,53 @@ describe('merges and closes', () => {
     expect((await prLinks(alone)).map((l) => (l.kind === 'pull_request' ? l.ref.number : 0))).toEqual([other])
     await dev(REPO.alpha, `/${other}/close`)
     await deliver()
+  })
+
+  test('the pull request of an export lists the work items of its documents: it links none, and its merge finishes none', async () => {
+    const [ready, started, titled, before] = [
+      await newItem(project.nex, 'Nobody began this', 'ready'),
+      await newItem(project.nex, 'Somebody works on this', 'in_progress'),
+      await newItem(project.nex, 'Named in the title of an export', 'ready'),
+      await newItem(project.nex, 'Linked by an export of an older version', 'ready'),
+    ]
+    const exported = async (branch: string) => {
+      await w.t.admin`
+        insert into spec_exports (id, org_id, project_id, repository_id, base_branch, branch, status, step, finished_at)
+        select ${Bun.randomUUIDv7()}, org_id, project_id, id, 'main', ${branch}, 'opened', 'pull_request', now()
+        from spec_project_repositories where project_id = ${project.nex} and git_repository_id = ${repoId.alpha}`
+    }
+    const bodyOf = (...keys: string[]) =>
+      pullRequestBody({
+        project: { name: 'Nexgile', key: 'NEX', orgSlug: 'org-a' },
+        publicUrl: 'https://app.example.test',
+        exportId: Bun.randomUUIDv7(),
+        repository: REPO.alpha,
+        files: [{ path: '.nexgile/specs/lockout/tasks.md', revision: 3 }],
+        specs: [{ id: 'lockout', slug: 'lockout', title: 'Account lockout' }],
+        summaries: new Map([['lockout', { approvals: [], workItems: { count: keys.length, keys } }]]),
+        findings: [],
+      } as unknown as Parameters<typeof pullRequestBody>[0])
+
+    await exported('nexgile/specs/nex-20261227-0312')
+    const number = await open(REPO.alpha, 'Specs: lockout', { head: 'nexgile/specs/nex-20261227-0312', body: bodyOf(ready, started) })
+    await exported('nexgile/specs/nex-20261227-0313')
+    const other = await open(REPO.alpha, `Specs for ${titled}`, { head: 'nexgile/specs/nex-20261227-0313', body: bodyOf(ready, titled) })
+    // the version before linked every item of the description
+    const old = await open(REPO.alpha, 'Specs: lockout', { head: 'nexgile/specs/nex-20261227-0314', body: bodyOf(before) })
+    await deliver()
+    expect(await item(ready)).toMatchObject({ status: 'ready', links: [] })
+    expect(await item(started)).toMatchObject({ status: 'in_progress', links: [] })
+    expect((await item(titled)).status).toBe('in_review')
+    expect((await item(before)).status).toBe('in_review')
+
+    await exported('nexgile/specs/nex-20261227-0314')
+    for (const n of [number, other, old]) await dev(REPO.alpha, `/${n}/merge`)
+    await deliver()
+    expect(await item(ready)).toMatchObject({ status: 'ready', links: [] })
+    expect(await item(started)).toMatchObject({ status: 'in_progress', links: [] })
+    expect((await item(titled)).status).toBe('done')
+    expect((await item(before)).status).toBe('in_review')
+    expect((await prLinks(before)).map((l) => (l.kind === 'pull_request' ? l.ref.state : null))).toEqual(['merged'])
   })
 
   test("a story's cloud run: a task that its pull request leaves out loses the link and is Ready again; the merge finishes what the description claims (#1835)", async () => {

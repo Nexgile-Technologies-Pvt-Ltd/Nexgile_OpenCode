@@ -4,6 +4,7 @@
  * (`renderInlineMermaidSvg`: `beautiful-mermaid`, then DOMPurify with its SVG profiles, loaded the first time a
  * diagram shows). A syntax error keeps the last drawing and shows the error under it; a diagram type that
  * `beautiful-mermaid` does not draw shows "Shown on GitHub; no preview here"; a diagram over 50 KB is not previewed.
+ * When the code that draws does not arrive, the block says that it could not be drawn, and asks again at the next change.
  * **Show large** opens the drawing in its own size (`mermaid-large.ts`): beside the source a big one cannot be read.
  *
  * The source stays the node's own text (the editor's `contentDOM`): the preview only reads it, so the stored fence is
@@ -14,17 +15,9 @@ import type { EditorView, NodeView, ViewMutationRecord } from '@tiptap/pm/view'
 import { createDesignBlockView, isDesignBlockFence } from './DesignBlockView'
 import { openLargeDiagram } from './mermaid-large'
 import { MERMAID_PREVIEW_DEBOUNCE_MS, nextShown, previewOf } from './mermaid-preview'
+import { loadDiagramRenderer, type RenderDiagram } from './mermaid-renderer'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
-type Render = (code: string) => string
-
-let renderer: Promise<Render> | null = null
-
-/** The chat's renderer, loaded once (it brings `beautiful-mermaid`, kept out of the page's first load). */
-function loadRenderer(): Promise<Render> {
-  renderer ??= import('@nexgile/ui/markdown/mermaid-inline-svg').then(m => m.renderInlineMermaidSvg)
-  return renderer
-}
 
 export const isMermaidFence = (node: ProseMirrorNode): boolean => String(node.attrs.info ?? '').trim().split(/\s+/)[0]?.toLowerCase() === 'mermaid'
 
@@ -40,7 +33,7 @@ export class MermaidBlockView implements NodeView {
   private drawnText: string | null = null
   private destroyed = false
 
-  constructor(private node: ProseMirrorNode, private readonly t: Translate, private readonly render: () => Promise<Render> = loadRenderer) {
+  constructor(private node: ProseMirrorNode, private readonly t: Translate, private readonly render: () => Promise<RenderDiagram> = loadDiagramRenderer) {
     this.dom = document.createElement('div')
     this.dom.className = 'spec-mermaid'
     this.dom.setAttribute('data-mermaid-block', '')
@@ -105,8 +98,14 @@ export class MermaidBlockView implements NodeView {
   private async draw(): Promise<void> {
     const text = this.node.textContent
     if (text === this.drawnText) return
-    const render = await this.render()
+    const render = await this.render().catch(() => null)
     if (this.destroyed || text !== this.node.textContent) return
+    if (!render) {
+      // The code that draws did not arrive: the last drawing stays, and the next change asks for the code again
+      this.dom.setAttribute('data-mermaid-state', 'error')
+      this.message.textContent = this.t('specs.designDocs.mermaid.errorUnknown')
+      return
+    }
     this.drawnText = text
     const started = performance.now()
     const next = nextShown(this.shown, previewOf(text, render))

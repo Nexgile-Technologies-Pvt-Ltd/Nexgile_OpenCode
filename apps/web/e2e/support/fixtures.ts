@@ -47,6 +47,7 @@ import { rescueCutLoads } from './load.ts'
 import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
 import { stack } from './stack.ts'
+import { withSizeShown } from './window-size.ts'
 
 export { expect }
 export { signInAs, signInNew, signedInRequestContext, signInPath, waitForSignedIn } from './people.ts'
@@ -441,7 +442,7 @@ export async function startScriptedModel(respond: FakeResponder, options: Script
 
 export const test = base.extend<Fixtures, { browser: Browser }>({
   // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing)
-  browser: [async ({ browser }, use) => use(withErrorsInWords(withLateDrawing(browser, lateDrawing()))), { scope: 'worker' }],
+  browser: [async ({ browser }, use) => use(withSizeShown(withErrorsInWords(withLateDrawing(browser, lateDrawing())))), { scope: 'worker' }],
 
   machineShare: [async ({}, use, testInfo) => {
     const waited = await enterTest()

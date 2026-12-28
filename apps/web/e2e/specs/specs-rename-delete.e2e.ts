@@ -71,6 +71,8 @@ test('a spec is renamed by an Editor, deleted by an Owner, and restored from the
   await restore.click()
   await expect(deletedRow(page, spec.slug)).toContainText(en('specs.deletedSpecs.nameTaken'))
   await clientOf(team).call('specs.specs.delete', { params: { orgId: team.orgId, specId: newer.id } })
+  // Its row, of the same folder name, comes in above, and would move the button away from the click
+  await expect(deletedRow(page, newer.slug)).toHaveCount(2)
   await restore.click()
   await expect(page.locator('[data-deleted-specs] [role=status]')).toHaveText(en('specs.deletedSpecs.restored', { title: 'Refund <b>reasons</b> 💳' }))
   await expect(restore).toHaveCount(0)

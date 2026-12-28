@@ -10,7 +10,8 @@
  * 1. The projects of the organisation connected to the repository (not archived). None: nothing is done.
  * 2. Mentions (`mentions.ts`) whose key is one of those projects' and whose item exists are linked (origin `mention`),
  *    at most `MENTIONS_PER_PR`. A pull request linked to the item already (any origin), or whose link to it a person
- *    removed, is not linked again.
+ *    removed, is not linked again. The description of an export (SPC-13) is Nexgile's own text, with every work item of
+ *    the documents in it: it says nothing about work that the pull request does, so only its title and branch count.
  *    A cloud run links its pull request to every task of its story (origin `thread`, HND-02) before anybody has read
  *    what the pull request says. The link of a task that the description leaves out (`leftOut`) is taken away here,
  *    and the task is Ready again when the run had moved it: the merge would otherwise finish work that the agent says
@@ -27,6 +28,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { PullRequestHost, WorkItemStatus } from '@nexgile/platform-client'
 import { readOnlyRow } from '../authz.ts'
+import { isExportBranch } from '../repo-sync/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import type { FollowedRequest } from '../repo-sync/followed-request.ts'
 import { pullRequestName } from '../repo-sync/host-pages.ts'
@@ -186,9 +188,12 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
 
   // 2. links from mentions
   const fresh = new Set<string>()
+  const exported = !!pr && (await isExportBranch(tx, repo.id, pr.headRef))
+  const named = new Set<string>()
   if (pr && ref) {
-    const { items, overLimit, claimed, inPassing } = await mentionedItems(tx, mentionedKeys(pr), projects)
+    const { items, overLimit, claimed, inPassing } = await mentionedItems(tx, mentionedKeys(exported ? { ...pr, body: null } : pr), projects)
     out.overLimit = overLimit
+    for (const item of items) named.add(item.id)
     // what a cloud run linked for its story and the description leaves out (before the mentions: such a link is never
     // made again by one)
     const byRun = links.filter((l) => l.unlinkedAt === null && l.origin === 'thread')
@@ -223,9 +228,11 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
     await tx.named('specs.pr_sync.link_ref')`
       update work_item_links set ref = ${JSON.stringify(next)}::text::jsonb where id = ${link.id} and org_id = ${tx.orgId}`
     if (!fresh.has(link.id)) out.refreshed += 1
+    link.ref = next
+    // the description of an export linked the item, before such descriptions stopped counting: its merge finishes nothing
+    if (exported && link.origin === 'mention' && !named.has(link.itemId)) continue
     if (fresh.has(link.id) || (before.state ?? null) !== (next.state ?? null)) changedItems.add(link.itemId)
     if (!fresh.has(link.id) && (!before.state || isOpen(before.state)) && !isOpen(next.state)) endedItems.add(link.itemId)
-    link.ref = next
   }
 
   // 4. the status rules

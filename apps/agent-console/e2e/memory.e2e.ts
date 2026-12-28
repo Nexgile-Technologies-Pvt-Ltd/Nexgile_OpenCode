@@ -72,7 +72,7 @@ test('an operator finds what an agent remembers about a customer, corrects one e
   await expect(page.getByRole('main').getByText('Nothing that agents remember fits this search.')).toBeVisible()
 })
 
-test('somebody who was slower hears it, and a hidden number is not taken', async ({ context, bench }) => {
+test('somebody who was slower hears it and keeps their words, and a hidden number is not taken', async ({ context, bench }) => {
   const who = customer()
   const { id } = await bench.tell('remembered', { value: who, texts: ['Paper.'] })
   const page = await open(bench, context, `memory/${id}`)
@@ -87,8 +87,31 @@ test('somebody who was slower hears it, and a hidden number is not taken', async
   await dialog.getByLabel('What the agent remembers').fill('By me.')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog.getByRole('alert')).toContainText('This entry has changed in the meantime.')
+  // the page knows the new text by now, and leaves the words of the person where they are
+  const entry = page.getByRole('listitem').filter({ hasText: 'Entry 1.2' })
+  await expect(entry).toContainText('By the agent.')
+  await expect(dialog.getByLabel('What the agent remembers')).toHaveValue('By me.')
   await dialog.getByRole('button', { name: 'Go back' }).click()
-  await expect(page.getByRole('listitem').filter({ hasText: 'Entry 1.2' })).toContainText('By the agent.')
+  await page.getByRole('button', { name: 'Correct' }).click()
+  await expect(page.getByRole('dialog', { name: 'Correct entry 1.2' }).getByLabel('What the agent remembers')).toHaveValue('By the agent.')
+})
+
+test('nobody deletes a text that they have not read: an agent writes a new one while the dialog is open', async ({ context, bench }) => {
+  const who = customer()
+  const { id } = await bench.tell('remembered', { value: who, texts: ['Paper.'] })
+  await context.clock.install()
+  const page = await open(bench, context, `memory/${id}`)
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Delete entry 1.1?' })
+  await dialog.getByLabel('Why?').fill('Paper is over.')
+  await bench.tell('remembered', { value: who, texts: ['By the agent.'], replaces: { number: 1, version: 1 } })
+  // the page asks again by itself every half minute
+  await page.clock.fastForward(31_000)
+  const entry = page.getByRole('listitem').filter({ hasText: 'Entry 1.2' })
+  await expect(entry).toContainText('By the agent.')
+  await dialog.getByRole('button', { name: 'Delete it' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('This entry has changed in the meantime.')
+  await expect(entry).toBeVisible()
 })
 
 test('an auditor reads and has no buttons, a builder has no such page, and strange texts break nothing', async ({ context, bench, browser }) => {
