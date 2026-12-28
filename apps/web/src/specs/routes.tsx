@@ -342,7 +342,7 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'oddities':
       return <OdditiesPage key={`${route.key}/oddities`} projectKey={route.key} />
     case 'difference':
-      return <DifferencePage key={`${route.key}/differences/${route.number}`} projectKey={route.key} />
+      return <DifferencePage key={`${route.key}/differences/${route.number}`} projectKey={route.key} number={route.number} />
     case 'openPoint':
       return <OpenPointPage key={`${route.key}/open-points/${route.number}`} projectKey={route.key} number={route.number} />
     case 'parity':

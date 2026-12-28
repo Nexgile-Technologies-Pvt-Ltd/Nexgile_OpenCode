@@ -262,6 +262,7 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   automations: 'specs',
   codeIndex: 'specs',
   drift: 'specs',
+  differences: 'specs',
   feedback: 'specs',
   knowledge: 'specs',
   skillsLibrary: 'specs',
@@ -478,6 +479,13 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.agent.chat.progress.sum.*': 'apps/web/src/specs/agent/chat/progress.ts',
   // LIV-4: the cards of an answer's helpers, by their state and by why one did not simply finish.
   'specs.agent.chat.helpers.*': 'apps/web/src/specs/agent/chat/helpers.ts',
+  // DFT-3: the names of the sides of a difference in a sentence, what a side says when it says nothing, and why an answer was not kept.
+  'specs.differences.answers.change.*': 'apps/web/src/specs/differences/DifferenceView.tsx',
+  'specs.differences.chip.from.*': 'apps/web/src/specs/differences/model.ts',
+  'specs.differences.lost.*': 'apps/web/src/specs/differences/DifferenceView.tsx',
+  'specs.differences.side.*': 'apps/web/src/specs/differences/model.ts',
+  'specs.differences.sideAt.*': 'apps/web/src/specs/differences/model.ts',
+  'specs.differences.sides.silent.*': 'apps/web/src/specs/differences/SideCards.tsx',
   // DSI-7: what is open about a feature that uses AI, by the finding.
   'specs.ai.checks.*': 'packages/spec-model/src/checks.ts',
   // SCP-14: the buttons for one requirement, for those that are ticked and for all, by the action, and what was done.

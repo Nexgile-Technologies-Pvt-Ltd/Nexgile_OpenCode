@@ -99,7 +99,9 @@ export async function basketShop(team: SpecsTeam, fakeGithub: FakeGithubHelpers,
 
 export interface NewDifference {
   question: string
-  passages: Array<{ documentId: string; anchor: string; says?: string; value?: string }>
+  /** `says` null: the document says nothing about it. */
+  passages: Array<{ documentId: string; anchor: string; says?: string | null; value?: string }>
+  /** `line`: the extract, one line or more of `text`. */
   code: Array<{ path: string; text: string; line: string; value?: string }>
   opinion?: { side: 'code' | 'text' | 'unsure'; reason?: string }
 }
@@ -124,7 +126,7 @@ export async function found(shop: BasketShop, differences: readonly NewDifferenc
     : { by: 'automation', key, commit: shop.commit, repositoryId: shop.repository.id }
   const rows = differences.map((d) => ({
     ...d,
-    code: d.code.map(({ path, text, line, value }) => ({ repositoryId: shop.repository.id, commit: shop.commit, path, lineFrom: text.split('\n').indexOf(line) + 1, code: line, value, file: text.split('\n') })),
+    code: d.code.map(({ path, text, line, value }) => ({ repositoryId: shop.repository.id, commit: shop.commit, path, lineFrom: text.split('\n').indexOf(line.split('\n')[0]!) + 1, code: line, value, file: text.split('\n') })),
   }))
   const dir = mkdtempSync(join(tmpdir(), 'spec-difference-'))
   try {

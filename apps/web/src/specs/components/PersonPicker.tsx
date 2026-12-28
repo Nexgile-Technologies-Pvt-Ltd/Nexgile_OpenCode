@@ -60,6 +60,8 @@ export interface PersonInputProps<P extends Pickable = Member> {
   onChange(person: P | null): void
   /** Enter while no list is open. */
   onEnter?(): void
+  /** Whom can be found, under the field; left out: somebody in the organisation. */
+  hint?: string
   /** What is wrong with it, under the field. */
   problem?: string
   inputRef?: RefObject<HTMLInputElement>
@@ -68,7 +70,7 @@ export interface PersonInputProps<P extends Pickable = Member> {
 }
 
 /** The type-ahead: `value` is the person chosen, null while something else is typed. */
-export function PersonInput<P extends Pickable = Member>({ people, exclude, busy, label, value, onChange, onEnter, problem, inputRef, children }: PersonInputProps<P>) {
+export function PersonInput<P extends Pickable = Member>({ people, exclude, busy, label, value, onChange, onEnter, hint, problem, inputRef, children }: PersonInputProps<P>) {
   const { t } = useTranslation()
   const id = useId()
   const unnamed = t('specs.members.unnamed')
@@ -173,7 +175,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
       </div>
       {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive">{problem}</p>}
       <p id={`${id}-hint`} className="text-label-sm text-foreground/70">
-        {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : t('specs.members.personHint')}
+        {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : (hint ?? t('specs.members.personHint'))}
       </p>
       <p aria-live="polite" className="text-label-sm text-foreground/70 empty:sr-only" data-person-matches="">
         {/* It stays when the field is left: a line that went away then moved the button under the pointer, and the press was lost */}

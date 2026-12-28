@@ -177,6 +177,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.deputies.errors.notAllowed': 'team',
   'specs.deputies.errors.roleMissing': 'team',
   'specs.deputies.titleOf': 'team',
+  // DFT-3: the only member of a personal space may give every answer
+  'specs.differences.answers.mayNotCode': 'team',
+  'specs.differences.answers.mayNotText': 'team',
+  'specs.differences.whoCan.roles': 'team',
   // SCP-6: only an organisation can have guests, so nobody outside a personal space is asked there
   'specs.questionSets.ask.outside': 'team',
   'specs.questionSets.people.email': 'team',

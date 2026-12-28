@@ -110,7 +110,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, how far a colleague is with a step of the setup, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, what a program looks at in a judge, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, what Studio's documents and facts say was done and by whom, the menus of the document's toolbar, LIV-2's sums of what the agent did, the buttons of the direct Cowork chat, and the file of all agents of Studio (LIB-1)", () => {
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, how far a colleague is with a step of the setup, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, what a program looks at in a judge, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, what Studio's documents and facts say was done and by whom, the menus of the document's toolbar, LIV-2's sums of what the agent did, DFT-3's sides of a difference, the buttons of the direct Cowork chat, and the file of all agents of Studio (LIB-1)", () => {
     expect(SHARED_SPECS_KEYS).toEqual([
       "specs.designLevel.highLevel",
       "specs.designLevel.lowLevel",
@@ -147,6 +147,12 @@ describe("prefix registry", () => {
       "specs.demands.export.columns.*": "apps/platform-api/src/specs/demands/export.ts",
       "specs.contracts.view.*": "apps/web/src/specs/contracts/ContractDocument.tsx",
       "specs.ai.checks.*": "packages/spec-model/src/checks.ts",
+      "specs.differences.answers.change.*": "apps/web/src/specs/differences/DifferenceView.tsx",
+      "specs.differences.chip.from.*": "apps/web/src/specs/differences/model.ts",
+      "specs.differences.lost.*": "apps/web/src/specs/differences/DifferenceView.tsx",
+      "specs.differences.side.*": "apps/web/src/specs/differences/model.ts",
+      "specs.differences.sideAt.*": "apps/web/src/specs/differences/model.ts",
+      "specs.differences.sides.silent.*": "apps/web/src/specs/differences/SideCards.tsx",
       "specs.goals.act.*": "apps/web/src/specs/goals/GoalRows.tsx",
       "specs.goals.said.*": "apps/web/src/specs/goals/GoalsPage.tsx",
       "specs.goals.work.act.*": "apps/web/src/specs/goals/GoalRows.tsx",

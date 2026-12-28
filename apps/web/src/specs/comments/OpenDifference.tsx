@@ -6,6 +6,9 @@ import { useTranslation } from 'react-i18next'
 import type { DifferenceState, SpecCommentThread } from '@nexgile/platform-client'
 import { SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
+import { SheetLink } from '../components/SideSheet'
+import type { SheetRef } from '../components/sheet-address'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { differencePath } from '../paths'
 
 export type ThreadDifference = NonNullable<SpecCommentThread['difference']>
@@ -18,6 +21,10 @@ export const DIFFERENCE_STATE_WORDS: Readonly<Record<DifferenceState, string>> =
   not_a_difference: 'specs.comments.difference.notADifference',
   gone: 'specs.comments.difference.gone',
 }
+
+/** `?sheet=difference:12`: the question beside the text (`differences/DifferenceSheet.tsx`). */
+export const DIFFERENCE = 'difference'
+export const differenceSheet = (number: number): SheetRef => ({ kind: DIFFERENCE, id: String(number) })
 
 /** Its page, from the page the person is on; null outside an organisation. */
 export function differenceHref(difference: ThreadDifference, pathname: string): string | null {
@@ -39,12 +46,11 @@ export function OpenDifference(props: OpenDifferenceProps) {
 
 export function DifferenceLink({ href, difference, name, className = '' }: OpenDifferenceProps & { href: string }) {
   const { t } = useTranslation()
+  const newScreens = useNewScreens()
   const words = t('specs.comments.difference.show')
-  return (
-    <ShellLink href={href} className={`${SECONDARY_BUTTON_CLASS} no-underline ${className}`} aria-label={t('specs.comments.kinds.of', { action: words, name })} data-open-difference={difference.number}>
-      {words}
-    </ShellLink>
-  )
+  const look = { className: `${SECONDARY_BUTTON_CLASS} no-underline ${className}`, 'aria-label': t('specs.comments.kinds.of', { action: words, name }), 'data-open-difference': difference.number }
+  // on the new screens the question opens beside the text (DFT-3)
+  return newScreens ? <SheetLink sheet={differenceSheet(difference.number)} href={href} {...look}>{words}</SheetLink> : <ShellLink href={href} {...look}>{words}</ShellLink>
 }
 
 /** "Difference 12: a person decides which side is right." */

@@ -133,6 +133,8 @@ characters; it may hold any character, also a colon. A kind that a page does not
 | `item` | the key of a work item | `items/ItemSheet.tsx`, on the table, the board and the roadmap of work items, in My work and on the Epics page |
 | `passage` | the id of a comment thread | `comments/PassageSheet.tsx`, on the page of a document: the place that a finding contradicts |
 | `links`, `links-map`, `links-list` | what the [connections](connections.md) are of, as `<kind>:<id>`; then the open box and the kinds that are unfolded | `connections/ConnectionsSheet.tsx`, on every page of a project. Without `-map` or `-list` the width says which it is |
+| `difference` | the number of a difference | `differences/DifferenceSheet.tsx`, on the page of a document: the question, the sides and the answers |
+| `difference-place` | the number of a difference and the position of the side, as in `12/3` | `differences/PlaceSheet.tsx`, on the page of a difference and of a document: the passage or the lines of code |
 
 Whoever adds a kind adds its line here. So that the address, Back and the list go together:
 
