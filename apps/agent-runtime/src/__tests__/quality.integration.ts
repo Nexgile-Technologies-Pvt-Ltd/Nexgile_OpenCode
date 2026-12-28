@@ -3,6 +3,7 @@
  * cost, when somebody is warned, and who reads what. The lot and the sums are tested in packages/agent-runtime/src/quality.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import type { QualityDeskOptions } from '@nexgile/agent-runtime/quality'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { answered, letterFiles, lettersIn, MovedClock, morningAfter, peopleOf, type People, POLITE, QualityWorld } from './quality-world.ts'
@@ -246,6 +247,41 @@ describe('when something is away', () => {
     clock.goTo(new Date(clock.now().getTime() + 3_600_000))
     await until('all are judged', async () => (await waiting()) === 0)
     expect((await agent()).newest).toMatchObject({ judged: 5, waits: 0, leftOut: 0, problem: null })
+  })
+
+  test('one of two judges is away: the other one has said its word, and is not paid for it twice', async () => {
+    await begin({ letters: { ...POLITE, judges: [...POLITE.judges, { ready: 'tone', version: 1 }] } })
+    world.before = async () => { world.judge.refuses = 503 }
+    await answered(program, people.olga, letters(1))
+    await nextMorning(async () => ((await t.owner`select count(*)::int as n from quality_runs where problem = 'judge_away'`) as [{ n: number }])[0].n === 1)
+    expect(world.asked).toHaveLength(1)
+    world.before = async () => {}
+    world.judge.refuses = null
+    clock.goTo(new Date(clock.now().getTime() + 3_600_000))
+    await until('it is judged', async () => (await waiting()) === 0)
+    expect(world.asked).toHaveLength(2)
+    expect((await get(people.olga, '/quality/runs')).runs).toMatchObject([{ state: 'judged', judges: [{ problem: null }, { problem: null }] }])
+  })
+
+  test('a run on which something breaks is tried five times, and is then a gap with its reason. The next one is judged', async () => {
+    await begin({ letters: { ...POLITE, atMost: 5 } })
+    const desk = program.runtime.quality as unknown as { options: QualityDeskOptions }
+    const { releases } = desk.options
+    let tried = 0
+    desk.options = { ...desk.options, releases: { load: async () => (tried++, Promise.reject(new Error('The disk is gone'))) }, onError: () => {} }
+    await answered(program, people.olga, letters(1))
+    await nextMorning(async () => tried === 1)
+    for (let more = 2; more <= 5; more++) {
+      clock.goTo(new Date(clock.now().getTime() + 3_600_000))
+      await until(`it is tried ${more} times`, async () => tried === more)
+    }
+    await until('it is given up', async () => (await waiting()) === 0)
+    clock.goTo(new Date(clock.now().getTime() + 3_600_000))
+    desk.options = { ...desk.options, releases }
+    expect((await days()).days).toMatchObject([{ judged: 0, noResult: 1, average: null, problem: 'broken' }])
+    await answered(program, people.olga, letters(1, 'a chair'))
+    await nextMorning()
+    expect([tried, (await days()).days.at(-1).judged]).toEqual([5, 1])
   })
 
   test('nobody asks a model while an administrator has stopped the area, and what is asked at this moment ends', async () => {

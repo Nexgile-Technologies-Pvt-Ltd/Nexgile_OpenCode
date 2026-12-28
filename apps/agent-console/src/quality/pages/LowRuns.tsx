@@ -138,5 +138,5 @@ function Reason({ judge, words }: { judge: JudgedRun['judges'][number]; words: J
   if (judge.reason !== null) return <bdi>{visible(judge.reason)}</bdi>
   if (words === 'others_data') return <span className="text-secondary">{hiddenText(texts, words)}</span>
   // who sees no words at all reads it above the list, and a program gives no reason
-  return words === 'hidden' ? <span aria-hidden>–</span> : <span className="text-secondary">{texts.t(judge.model === null ? 'quality.words.program' : 'quality.words.none')}</span>
+  return words === 'hidden' ? <span aria-hidden className="max-sm:hidden">–</span> : <span className="text-secondary">{texts.t(judge.model === null ? 'quality.words.program' : 'quality.words.none')}</span>
 }
