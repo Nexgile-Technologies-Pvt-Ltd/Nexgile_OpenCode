@@ -238,8 +238,8 @@ async function setFlag(key: string, rules: Record<string, unknown> | null): Prom
   await flags.refresh()
 }
 
-/** LRN-4's tool is a run's of Improve our skills, and SHL-3's, KNW-5's and PGE-7's wait for the new screens, which are off here. */
-const NOT_IN_THIS_CHAT = new Set(['propose_drawing', 'propose_summary', 'read_drawing', 'read_learning_places', 'read_what_waits'])
+/** LRN-4's tool is a run's of Improve our skills. */
+const NOT_IN_THIS_CHAT = new Set(['read_learning_places'])
 /** DBR-10: a tool that only a session about a lost program lists and calls. */
 const programOnly = (tool: string): boolean => ([...SPECS_MCP_PROGRAM_ONLY_TOOLS, ...SPECS_MCP_STUDIO_ONLY_TOOLS] as readonly string[]).includes(tool)
 

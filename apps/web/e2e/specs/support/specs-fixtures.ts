@@ -27,9 +27,9 @@
  *   loaded again when a runner's network change on the machine cut a module short (`../../support/load.ts`), with the
  *   page's own console guard (`guardOf`) told so. Every load of a Specs page goes through one of them or `openSpec`.
  *   A plain `page.goto` of the test's page or a member's is rescued too (`rescueCutLoads`), `settleMs` later.
- * - `setNewScreens(team, on)`: the new screens of plan #1848 (`useNewScreens()`) for the team's organisation alone. Off is
- *   said too (`--deny-org`), so that a test of the screens of before holds on a stack where they are on for everyone.
- *   `NEXGILE_E2E_NEW_SCREENS=1` turns them on for every team of a run: the tests of a page hold on both.
+ * - `setNewScreens(team, on)`: the new screens of plan #1848 (`useNewScreens()`) for the team's organisation alone. They are
+ *   on for everyone (SHL-6), so a test of the screens of before says `false`.
+ *   `NEXGILE_E2E_NEW_SCREENS=0` turns them off for every team of a run: the tests of a page hold on both.
  * - `specsPaths`: the Specs area's addresses (`apps/web/src/specs/paths.ts`, which the suite does not import: it is
  *   the app's code).
  * - `specsPrs` (SPC-12 step 9): pull requests on the fake GitHub, each change sending its signed webhook as GitHub
@@ -155,7 +155,7 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
         if (me.id !== userId) throw new Error(`specsTeam: ${member.email} signed in as ${me.id}, accepted the invitation as ${userId}`)
         team.people[member.email] = person
       }
-      if (HAS_NEW_SCREENS) await setNewScreens(team, true)
+      await setNewScreens(team, HAS_NEW_SCREENS)
       return team
     })
     for (const person of opened) await pageEnds(person.page)
@@ -232,8 +232,8 @@ export async function apiTokenOf(team: Pick<SpecsTeam, 'orgId'>, email: string, 
   }
 }
 
-/** Whether this run has the new screens on for every team. */
-export const HAS_NEW_SCREENS = process.env.NEXGILE_E2E_NEW_SCREENS === '1'
+/** Whether the teams of this run begin with the new screens, as everybody does. */
+export const HAS_NEW_SCREENS = process.env.NEXGILE_E2E_NEW_SCREENS !== '0'
 
 /** What a sentence calls a document of a spec: the name on its tab on the new screens, its file before them. */
 export const documentCalled = (kind: 'requirements' | 'bugfix' | 'design' | 'tasks'): string => (HAS_NEW_SCREENS ? en(`specs.approvals.document.${kind}`) : `${kind}.md`)
@@ -241,9 +241,9 @@ export const documentCalled = (kind: 'requirements' | 'bugfix' | 'design' | 'tas
 /** Switches the new screens on or off for the team's organisation, and waits until its people are told so. An open page follows within a minute, a loaded one at once. */
 export async function setNewScreens(team: SpecsTeam, isOn: boolean): Promise<void> {
   const areOn = async () => (await clientOf(team).call('me.get', {})).productFlags?.[team.orgId]?.['specs.new_screens'] === true
-  // A flag names at most 1,000 organisations, so one that has what the test wants already is not added
+  // A flag names at most 1,000 organisations, so one that has what the test wants already is not added, and one that gets them back is taken off
   if ((await areOn()) === isOn) return
-  await setFlag('specs.new_screens', ...(isOn ? ['--enabled', 'true', '--allow-org', team.orgSlug] : ['--deny-org', team.orgSlug]))
+  await setFlag('specs.new_screens', ...(isOn ? ['--enabled', 'true', '--remove-deny-org', team.orgSlug] : ['--deny-org', team.orgSlug]))
   await expect.poll(areOn, { timeout: 60_000 }).toBe(isOn)
 }
 

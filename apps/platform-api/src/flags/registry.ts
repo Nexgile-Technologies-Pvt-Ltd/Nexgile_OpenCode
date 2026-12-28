@@ -2763,10 +2763,10 @@ export const FLAGS = [
   {
     key: 'specs.new_screens',
     description:
-      'The new screens of Specs (UIK-1, plan #1848): one menu with eight places, one page bar of a single line and the pages built with them. Off by default until all of them are there (SHL-6, #1883); it is turned on for one organisation at a time to look at them. It changes only what the web app draws: no route, right or stored text depends on it. Off: the screens of before, with the same data.',
+      'The new screens of Specs (UIK-1, plan #1848): one menu with eight places, one page bar of a single line and the pages built with them. On for everyone since all of them are there (SHL-6, #1883); it goes, with the screens of before, when nobody needed those for a while. It changes only what the web app draws: no route, right or stored text depends on it. Off, for everyone or for one organisation: the screens of before, with the same data.',
     owner: OWNER,
     killSwitch: false,
-    defaultOn: false,
+    defaultOn: true,
     created: '2026-12-28',
     expires: '2027-06-25',
     enforcedIn: 'the web app only (apps/web/src/specs/hooks/useNewScreens.ts); me.get carries it, so that no page draws the old screen first',
