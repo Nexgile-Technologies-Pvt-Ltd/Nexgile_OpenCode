@@ -156,9 +156,10 @@ test(`the database is away for ${AWAY_MS / 1000} seconds in the middle: the roun
     studio.endLeases()
     const end = await endOf(id)
     const talks = talksOf(id)
-    console.log(JSON.stringify([end.end, end.reason ?? null, talks.map(({ place, result, reason }) => [place, result, reason])]).slice(0, 1500))
+    console.log(`${talks.filter(({ end }) => end === 'broken').length} of 8 conversations were broken by it`)
     expect([end.end, talks.map(({ place }) => place).toSorted((a, b) => a - b)]).toEqual(['all', ALL])
-    expect(talks.filter(({ result }) => result === 'not_good')).toEqual([])
+    // nobody can say how those would have ended
+    expect(talks.filter(({ end, result }) => (end === 'broken') !== (result === 'unknown') || result === 'not_good')).toEqual([])
     expect(running.child.exitCode).toBeNull()
   } finally {
     await killProcess(running, 'SIGTERM')
