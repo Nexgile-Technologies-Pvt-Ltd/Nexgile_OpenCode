@@ -550,7 +550,13 @@ test('how much of the code is read: the same words in four places at the same ti
     }
     await page.emulateMedia({ colorScheme: null })
   }
-  // a thumb finds the button
+  // a thumb finds what can be pressed
   await settings.setViewportSize({ width: 390, height: 800 })
   expect((await settingsState(billing!.fullName).getByRole('button', { name: /Try again/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  ofShop = { ...read, partly: true, leftOut: { files: 3, groups: [{ reason: 'too_large', label: null, files: 3 }], asText: [] } }
+  await settings.goto(`${specsPaths.project(team.orgSlug, project.key)}/ask`)
+  await expect(codeLine(settings)).toBeVisible({ timeout: LATER })
+  expect((await codeLine(settings).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await codeLine(settings).click()
+  expect((await codeRead(chat(settings), shop!.fullName).getByText(/What was left out/).boundingBox())!.height).toBeGreaterThanOrEqual(44)
 })
