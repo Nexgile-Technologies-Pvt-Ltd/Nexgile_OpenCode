@@ -37,6 +37,8 @@ import {
   CODE,
   commit,
   decide,
+  DESIGN,
+  exported,
   follow,
   gh,
   git,
@@ -292,6 +294,23 @@ describe('a place that is not what the call says', () => {
       { at: 'code.0', code: 'source_refused' },
     ])
     await nothingWritten(s)
+  })
+
+  test('the document was changed in the repository to go with the code: nothing to decide, an import settles it', async () => {
+    const s = await scene()
+    const [requirements, design] = [`.nexgile/specs/report-${s.projectId}/requirements.md`, `.nexgile/specs/report-${s.projectId}/design.md`]
+    await push(s, { [requirements]: REQUIREMENTS(), [design]: DESIGN() })
+    await exported(s, s.requirements, requirements, REQUIREMENTS())
+    await exported(s, s.design, design, DESIGN())
+    const turn = await turnOf(s)
+    const at = (commit: string) => reported(s, { code: [{ ...reported(s).code[0]!, commit }] })
+    const both = await push(s, { [requirements]: REQUIREMENTS('60 days'), [design]: DESIGN('60 days') })
+    const [code, says] = refused(await turn.call(at(both)))
+    expect([code, says]).toEqual(['source_refused', expect.stringContaining('A person brings it into the document with an import')])
+    await nothingWritten(s)
+    // the design was forgotten: that is one
+    const one = await push(s, { [design]: DESIGN() })
+    expect(answered(await turn.call(at(one))).is).toBe('new')
   })
 
   test('a wrong line, a path as a workspace has it, copied line numbers and Markdown marks are put right', async () => {
