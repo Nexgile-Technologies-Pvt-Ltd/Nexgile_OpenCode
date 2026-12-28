@@ -1637,6 +1637,30 @@
       },
       "private": null,
       "digest": "418506144240921ae268cd469a68fc49a53d2261e31dc2f1ad10c29f66f31ab1"
+    },
+    {
+      "number": 64,
+      "key": "example-64",
+      "at": "2026-12-04T10:01:04.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "answers.pinned",
+      "v": 1,
+      "previousDigest": "418506144240921ae268cd469a68fc49a53d2261e31dc2f1ad10c29f66f31ab1",
+      "details": {
+        "type": "answers.pinned",
+        "v": 1,
+        "steps": [
+          "pay>check/2"
+        ],
+        "reads": [
+          "list-orders"
+        ]
+      },
+      "private": null,
+      "digest": "34f289800e6e2985ecfc4de179afcea727a72ebf2b8599f8bc931e0a12c31023"
     }
   ]
 }

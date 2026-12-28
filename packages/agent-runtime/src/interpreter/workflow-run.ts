@@ -94,6 +94,7 @@ export class WorkflowRun {
     const deadline = new Date(Date.parse(this.start.begunAt ?? this.start.startedAt) + deadlineMs)
     const frame: Frame = { loops: [], items: [], steps: {}, rests: new Map(), passed: new Map(), because: this.start.rests?.because ?? [], deadline, stretch: newStretch(workflow.steps, readBefore(together(this.start.rests?.because ?? [], this.start.rests?.input ?? []))) }
     const notBegun = (await this.waitsForWord(deadline)) ?? (await this.findKept()) ?? (this.start.trial?.from ? await this.takeOver(this.start.trial.from, frame) : await this.repeatBefore())
+    if (!notBegun) await this.tellPins()
     let end = notBegun ?? (await this.stretch(frame))
     let output: Json = null
     let observationIds: string[] = []
@@ -123,6 +124,16 @@ export class WorkflowRun {
     // The engine offers this step to an operator, who can let it go again
     if (end.kind === 'failed') throw end.cause
     return { result, end: last && { step: last.step, result: last.result, message: last.message } }
+  }
+
+  /** The record says it before anything is done: what is pinned, nobody has asked. */
+  private async tellPins(): Promise<void> {
+    const { pins } = this.start.trial ?? {}
+    if (!pins) return
+    await this.durable('@pins', async () => {
+      await this.services.journal.hasPins(this.scope, { steps: Object.keys(pins.steps), reads: Object.keys(pins.reads) })
+      return null
+    })
   }
 
   /** The text that began it can hurt somebody, and a person says whether it is worked on. Null: it is. */
@@ -431,7 +442,7 @@ export class WorkflowRun {
     const when = step.when === undefined ? ({ value: true, rests: [] } as const) : await this.condition(`${key}@when`, step, around, 'when')
     const work: Work = { step, name, frame: 'value' in when && when.rests.length > 0 ? { ...around, because: together(around.because, when.rests) } : around }
     try {
-      const done = 'problem' in when ? await this.refuse(work, when.problem) : when.value ? await doStep(this, work) : await this.skip(work)
+      const done = 'problem' in when ? await this.refuse(work, when.problem) : when.value ? ((await this.pinned(work, place)) ?? (await doStep(this, work))) : await this.skip(work)
       if (done.kind === 'skipped') {
         goesOn(this.checked.canStop(step) ? work.frame.because : [])
         stretch.ended.set(step.id, 'skipped')
@@ -478,6 +489,17 @@ export class WorkflowRun {
   private async whyItFailed(runId: string): Promise<string[] | null> {
     const end = await this.services.runs.resultOf(this.scope.areaId, runId)
     return end?.problem?.code === DATA_CHANGED ? null : (end?.observationIds ?? [])
+  }
+
+  /** The answer of this step is pinned in this try: it stands there, and the step is not done. Null: it is not pinned. */
+  private async pinned(work: Work, place: string): Promise<Done | null> {
+    const steps = this.start.trial?.pins?.steps
+    if (!steps || !Object.hasOwn(steps, place)) return null
+    const kept = await this.durable<{ overdue: true } | { output: Json; rests: string[] }>(work.name.key, async signal => {
+      if (this.isOver(work.frame)) return { overdue: true }
+      return this.writeDone(work, await this.looked(work, 'from_outside', steps[place]!, signal), [])
+    })
+    return 'overdue' in kept ? OVERDUE : { kind: 'done', ...kept }
   }
 
   private async skip(work: Work): Promise<{ kind: 'skipped' } | Overdue> {

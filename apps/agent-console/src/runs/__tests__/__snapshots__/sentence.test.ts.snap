@@ -294,6 +294,14 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"answers.pinned: Somebody tries a draft here, with a pinned answer: “Read the letter”. Nobody was asked for it.
+    (plain)"
+,
+  
+"answers.pinned: Somebody tries a draft here, with 2 pinned answers: “Book the refund” and “Invoice”. Nobody was asked for them.
+    (plain)"
+,
+  
 "step.retried: Olivia Owner let “Read the letter” try again.
     (plain)
     Reason: Ada Example has called."
@@ -1561,6 +1569,14 @@ exports[`every event has a sentence in every language de 1`] = `
 ,
   
 "steps.taken: Die Ergebnisse von 12 Schritten sind aus dem Lauf davor übernommen: „Read the letter“, „step-1“, „step-2“, „step-3“, „step-4“, „step-5“, „step-6“, „step-7“ und 4 weitere.
+    (plain)"
+,
+  
+"answers.pinned: Hier probiert jemand einen Entwurf aus, mit einer festen Antwort: „Read the letter“. Niemand wurde danach gefragt.
+    (plain)"
+,
+  
+"answers.pinned: Hier probiert jemand einen Entwurf aus, mit 2 festen Antworten: „Book the refund“ und „Invoice“. Niemand wurde danach gefragt.
     (plain)"
 ,
   

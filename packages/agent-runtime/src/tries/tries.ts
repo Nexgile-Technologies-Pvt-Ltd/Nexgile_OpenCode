@@ -7,14 +7,14 @@
  * - The run has a case of its own. Two tries never count as the same piece of work, and what a person typed goes with the case after 30 days.
  * - Approvals and questions go to made-up people (`people/testers.ts`), and the person who tries it answers for them.
  */
-import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, type Step } from '@nexgile/agent-spec/schema'
-import { type StudioLinkFile, type StudioLinkOrder, TRY_LIMITS, type TryProgress, type TryResult, TrySaid, type TryStep } from '@nexgile/agent-spec/studio-link'
+import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, type Step, walkSteps } from '@nexgile/agent-spec/schema'
+import { PIN_LIMITS, type PinProblem, problemOfPin, type StudioLinkFile, type StudioLinkOrder, TRY_LIMITS, type TryProgress, type TryResult, TrySaid, type TryStep } from '@nexgile/agent-spec/studio-link'
 import { whyInputHeld } from '../agent-step/index.ts'
 import { type BudgetDesk, OverBudget, toldOf } from '../budgets/index.ts'
 import { saysSomething } from '../content-checks/note.ts'
 import { pause } from '../clock/index.ts'
 import type { Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, Problem, Questions } from '../contracts/index.ts'
-import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, inputOf, lookAtEvent, PROGRAM, type RunStart } from '../interpreter/index.ts'
+import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, inputOf, lookAtEvent, type Pins, PROGRAM, type RunStart } from '../interpreter/index.ts'
 import { type AnswerProblem, type PostgresQuestions, TESTERS } from '../people/index.ts'
 import { CaseIsOpen, type DeletionOptions, deletePersonalData } from '../record/index.ts'
 import { connectionsOf, problemsInArchive, sayProblem } from '../releases/index.ts'
@@ -67,6 +67,7 @@ interface Begun {
   caseId: string
   workflow: string
   pkg: AgentPackage
+  pins: Pins | undefined
 }
 
 const STUDIO = { kind: 'api', id: 'studio' } as const
@@ -105,8 +106,8 @@ export class Tries {
   private async watch(begun: Begun, { file, said, tell, stopped, closing, leaving }: OrderInput<'try'>): Promise<TryResult> {
     const { clock } = this.options
     const { lookMs, slowMs, longestMs } = this.times
-    const { areaId, runId, workflow, pkg } = begun
-    const steps = new TrySteps(this.options, pkg, { areaId, runId, workflow })
+    const { areaId, runId, workflow, pkg, pins } = begun
+    const steps = new TrySteps(this.options, pkg, { areaId, runId, workflow, ...(pins && { pins: { steps: new Set(Object.keys(pins.steps)), reads: new Set(Object.keys(pins.reads)) } }) })
     const testers = new Map<string, number[]>()
     const ended = AbortSignal.any([stopped, closing, leaving])
     for (let wait = lookMs; ; ) {
@@ -160,7 +161,8 @@ export class Tries {
       return { there: run, isTry: run !== null && (await isTryCase(tx, run.caseId)) }
     }, 'tries.find')
     const caseId = there?.caseId ?? Bun.randomUUIDv7()
-    const begun: Begun = { areaId, runId, caseId, workflow, pkg }
+    const pins = order.pins && Object.hasOwn(pkg.workflows, workflow) ? pinsOf(pkg, order) : undefined
+    const begun: Begun = { areaId, runId, caseId, workflow, pkg, pins }
     // Studio gives the number. Of a run that is no try it hears nothing, and it does not stop one
     if (there && !isTry) throw new OrderFailed('input_refused', 'The number of this try belongs to other work of this Runtime. Start a new one.')
     if (there && there.state !== 'queued') return begun
@@ -198,7 +200,7 @@ export class Tries {
         const kept = await store.keep(areaId, `runs/${runId}`, whole)
         await this.write(begun, { archive, digest, version: opened.model.manifest.version, format: opened.model.manifest.format, caseId, earlierCase: goesOn?.caseId, input: kept, files, at })
       } else await store.inArea(areaId, (tx) => giveFilesToRun(tx, files, { runId, caseId }), 'tries.files')
-      const trial = { ...(model !== undefined && { model }), ...(from && { from }) }
+      const trial = { ...(model !== undefined && { model }), ...(from && { from }), ...(pins && { pins }) }
       const input: RunStart = { ...runStart({ areaId, runId, caseId, workflow, releaseDigest: digest, startedBy: STUDIO, forPerson: null, ...first, input: whole, createdAt: at }), trial }
       await engine.start({ runId, program: PROGRAM, input: input as unknown as Json })
       return begun
@@ -359,6 +361,48 @@ export class Tries {
       }
     }
     return count
+  }
+}
+
+/**
+ * The pinned answers of a try, when all of them hold in this draft. One that begins in the middle has the results of the steps before from the
+ * earlier try, and does the step with which it begins, so these have no pin in it.
+ */
+function pinsOf(pkg: AgentPackage, { start, from, pins }: TryOrder): Pins | undefined {
+  const workflow = 'workflow' in start ? start.workflow : null
+  const without = new Set<string>()
+  if (workflow !== null && from) {
+    without.add(from.step)
+    walkSteps({ steps: checkedWorkflow(pkg, workflow).notAfter(from.step) ?? [] }, ({ id }) => void without.add(id))
+  }
+  const steps = pins!.steps.filter(({ step }) => !without.has(step.split(/[/>]/)[0]!))
+  const { reads } = pins!
+  const refuse = (words: string) => new OrderFailed('input_refused', words)
+  let bytes = 0
+  for (const pin of [...steps, ...reads]) {
+    const what = 'read' in pin ? `The pinned answer of the read "${pin.read}"` : `The pinned answer of the step "${pin.step}"`
+    const problem = problemOfPin(pkg, workflow, pin)
+    if (problem) throw refuse(`${what} cannot be used: ${whyNotPinned(problem)} Take the pin out, or pin another answer.`)
+    const size = Buffer.byteLength(JSON.stringify(pin.output))
+    if (size > PIN_LIMITS.bytes) throw refuse(`${what} is too large: at most ${PIN_LIMITS.bytes / 1024} KB can be pinned.`)
+    bytes += size
+  }
+  if (bytes > PIN_LIMITS.allBytes) throw refuse(`The pinned answers are too large: all of them together can have at most ${PIN_LIMITS.allBytes / 1024 / 1024} MB.`)
+  if (steps.length + reads.length === 0) return undefined
+  return { steps: Object.fromEntries(steps.map(({ step, output }) => [step, output])), reads: Object.fromEntries(reads.map(({ read, output }) => [read, output])) }
+}
+const whyNotPinned = (problem: PinProblem): string => {
+  switch (problem.why) {
+    case 'gone':
+      return 'the draft does not have it.'
+    case 'changes':
+      return 'it changes something, or gives nothing.'
+    case 'documents':
+      return 'the sources of its documents stand beside it.'
+    case 'file':
+      return 'a file is in it.'
+    case 'shape':
+      return `it does not fit any more. ${placesOf(problem.problems)}`
   }
 }
 

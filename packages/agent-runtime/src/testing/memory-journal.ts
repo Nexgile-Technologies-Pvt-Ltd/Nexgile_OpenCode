@@ -90,6 +90,10 @@ export class MemoryJournal implements Journal {
     await this.record.append({ scope, eventKey: 'steps.taken', actor: this.workflow(this.runs.get(scope.runId)!), event: { type: 'steps.taken', v: 1, run: from, steps: steps.map(({ key, kind, result, observationIds }) => ({ step: key, kind, result, observationIds })) } })
   }
 
+  async hasPins(scope: RunScope, pins: { steps: string[]; reads: string[] }): Promise<void> {
+    await this.record.append({ scope, eventKey: 'answers.pinned', actor: this.workflow(this.runs.get(scope.runId)!), event: { type: 'answers.pinned', v: 1, ...pins } })
+  }
+
   /** The steps of a run by their key, as the last of them stands. */
   stepsOf(runId: string): Record<string, MemoryStep['state']> {
     return Object.fromEntries([...this.steps.values()].filter(step => step.runId === runId).map(({ key, state }) => [key, state]))

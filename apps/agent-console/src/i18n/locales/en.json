@@ -6155,6 +6155,8 @@
   "runs.story.passed.slow": "{{model}} was too slow",
   "runs.story.passed.stopped": "a person stopped {{model}}",
   "runs.story.passed.too_long": "the text was too long for {{model}}",
+  "runs.story.pinned_one": "Somebody tries a draft here, with a pinned answer: {{answers}}. Nobody was asked for it.",
+  "runs.story.pinned_other": "Somebody tries a draft here, with {{count}} pinned answers: {{answers}}. Nobody was asked for them.",
   "runs.story.questionAnswered": "{{who}} answered the question.",
   "runs.story.questionAsked": "{{role}} was asked a question and had until {{deadline}} to answer.",
   "runs.story.questionAskedAll": "{{role}} was asked a question, and so were those who stand in, at the same time.",

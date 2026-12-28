@@ -6155,6 +6155,8 @@
   "runs.story.passed.slow": "{{model}} zu langsam war",
   "runs.story.passed.stopped": "jemand {{model}} angehalten hat",
   "runs.story.passed.too_long": "der Text für {{model}} zu lang war",
+  "runs.story.pinned_one": "Hier probiert jemand einen Entwurf aus, mit einer festen Antwort: {{answers}}. Niemand wurde danach gefragt.",
+  "runs.story.pinned_other": "Hier probiert jemand einen Entwurf aus, mit {{count}} festen Antworten: {{answers}}. Niemand wurde danach gefragt.",
   "runs.story.questionAnswered": "{{who}} hat die Frage beantwortet.",
   "runs.story.questionAsked": "{{role}} wurde etwas gefragt und hatte bis {{deadline}} Zeit für eine Antwort.",
   "runs.story.questionAskedAll": "{{role}} wurde etwas gefragt, und zur gleichen Zeit auch die Vertretung.",

@@ -297,7 +297,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listOldSummaries: { call: (tx) => store.listOldSummaries(tx, new Date('2030-01-01')), answer: [] },
   shortenSummary: { call: (tx) => store.shortenSummary(tx, { conversationId: TALK.id, number: 1 }, { body: new Uint8Array([4]), oldestAt: at }), answer: undefined },
   deleteSummary: { call: (tx) => store.deleteSummary(tx, { conversationId: TALK.id, number: 1 }), answer: undefined },
-  deleteTrouble: { call: (tx) => store.deleteTrouble(tx, { code: TROUBLE.code, about: TROUBLE.about }), answer: undefined },
   // conversation-events.ts
   holdTurnOfRun: { call: (tx, ids) => store.holdTurnOfRun(tx, ids.runId), answer: null },
   takeWriting: { call: (tx, ids) => store.takeWriting(tx, heldOf(ids), 'me', at), answer: undefined },

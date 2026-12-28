@@ -149,6 +149,9 @@ interface Who {
   timeZone: string
 }
 
+/** Whether the answer of this read stands in the request, because somebody tries a draft with it. */
+const isPinned = ({ request: { pinned } }: Pick<Passage, 'request'>, tool: PreparedTool): boolean => tool.kind === 'read' && pinned !== undefined && Object.hasOwn(pinned, tool.id)
+
 /** Whose input or answer it is, for a server of the company. */
 const aboutOf = ({ scope, agentId, tool }: Pick<ActionRequest, 'scope' | 'agentId' | 'tool'>, { workflowId }: Pick<RunFacts, 'workflowId'>): ContentAbout => ({ run: scope.runId, workflow: workflowId, ...(agentId !== null && { agent: agentId }), tool })
 
@@ -200,6 +203,7 @@ export class Gateway implements ActionGateway {
       const by: Passage['by'] | null = agentOf(request)
       const { run, release } = await this.begin(asked.request.scope)
       const passage: Passage = Object.assign(asked, { run, release, signal, first: null, accounts: new Map<string, string>(), by: by ?? { kind: 'workflow' as const, id: run.workflowId } })
+      if (request.pinned && !run.isTry) throw new Refused('not_valid', 'Only a try of a draft has pinned answers.')
       if (request.tool.kind === 'read') onlyReads()
       return await this.withAccess(passage, () => (request.tool.kind === 'read' ? this.read(passage) : this.change(passage)))
     } catch (err) {
@@ -345,10 +349,14 @@ export class Gateway implements ActionGateway {
     if (unkept) throw new Refused('bad_input', `The input does not fit. ${unkept.join('.') || 'The input'}: This text holds a character that cannot be kept, the character 0 or half of a character.`)
     const { allowedBy, asking } = await this.policy(p, who, tool, input) // 6
     if (asking.length > 0) throw notNow(awayWords(asking.map(({ check }) => check)))
-    await this.connected(p, tool)
-    await this.personAccess(p, tool)
-    await this.worker(p, tool, input.value)
-    const back = await this.back(p, tool)
+    let back: Back | undefined
+    // nobody asks the system for what is pinned
+    if (!isPinned(p, tool)) {
+      await this.connected(p, tool)
+      await this.personAccess(p, tool)
+      await this.worker(p, tool, input.value)
+      back = await this.back(p, tool)
+    }
     p.signal?.throwIfAborted()
 
     await this.noteAsked(p)
@@ -383,8 +391,8 @@ export class Gateway implements ActionGateway {
 
   /** One read. For a decision, only documents that their owner has approved are in the answer (KDL-5). */
   private async readNow(p: Passage, asking: Asking, tool: PreparedRead, input: JsonObject, forPerson: string | null): Promise<(Extract<Seen, { kind: 'done' }> & { sources: SourceDocument[] }) | Exclude<Seen, { kind: 'done' }>> {
-    if (tool.use === null) {
-      const seen = await this.systems.read(asking, tool, input, forPerson)
+    if (tool.use === null || isPinned(p, tool)) {
+      const seen = isPinned(p, tool) ? await this.systems.pinned(asking, tool, p.request.pinned![tool.id]!) : await this.systems.read(asking, tool, input, forPerson)
       return seen.kind === 'done' ? { ...seen, sources: [] } : seen
     }
     const { agentId, scope: { areaId }, about } = p.request
@@ -979,8 +987,8 @@ export class Gateway implements ActionGateway {
       countsOf: ({ observationId, tool: read, forPerson }) => {
         const again = p.release.tool(read)
         if (again && personOf(again, forPerson) === null) open?.add(observationId)
-        // each question is a new task for an agent of another platform, and no two of its answers are the same word for word
-        if (again?.connection.kind === 'a2a') return []
+        // each question is a new task for an agent of another platform, and no two of its answers are the same word for word. What is pinned never changes
+        if (again?.connection.kind === 'a2a' || (again && isPinned(p, again))) return []
         return p.release.countsIn(tool, read)
       },
       readAgain: async (observation) => {

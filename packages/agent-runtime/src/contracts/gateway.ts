@@ -44,6 +44,8 @@ export interface ActionRequest {
   answersQuestion?: { question: string; text: string }
   /** The approval that an earlier `waiting` named, once it is given. */
   approvalId?: string
+  /** Only in a try of a draft: what these reads give, by their ids, without the system being asked (FLW-10). */
+  pinned?: Readonly<Record<string, Json>>
   /**
    * For a step of the workflow itself: how often a person had let a failed step of the run go again (`DurableContext.retries`). When people
    * said no before that, or nobody answered, they are asked anew. Leave it out for an agent: it gets the same no however often it asks.
