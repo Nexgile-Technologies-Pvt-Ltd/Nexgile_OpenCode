@@ -313,7 +313,7 @@ describe('the first message', () => {
   const input = { title: 'SHOP-1: Keep the basket', lines: LINES, kind: 'web' as const, address: 'http://localhost:4000/' }
   it('holds the lines, the address, the accounts and where to look', () => {
     const text = tryOutMessage({ ...input, accounts: ['LOCAL_LEA_EMAIL (lea@shop.test)', 'LOCAL_LEA_PASSWORD'], lookAt: 'The basket is behind the icon at the top right.', askedFor: 'Say how many things are in it.', sites: ['fonts.example.com'] })
-    for (const part of ['1. The basket is kept after a reload', '3. It is empty after paying', 'http://localhost:4000/', 'LOCAL_LEA_PASSWORD', 'icon at the top right', 'how many things', 'fonts.example.com', 'is being recorded', 'each of the 3 lines']) expect(text).toContain(part)
+    for (const part of ['1. The basket is kept after a reload', '3. It is empty after paying', 'http://localhost:4000/', 'LOCAL_LEA_PASSWORD', 'icon at the top right', 'how many things', 'fonts.example.com', 'is being recorded', 'covered with dots', 'each of the 3 lines']) expect(text).toContain(part)
   })
   it('holds nothing of the change', () => {
     const lookAt = 'On /basket.\n```ts\nconst kept = true\n```\ndiff --git a/src/basket.ts b/src/basket.ts\n@@ -1,3 +1,4 @@\n+ localStorage.setItem("basket", x)\n- old()\nI changed src/shop/basket.ts:12 and it works.'

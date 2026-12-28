@@ -3,14 +3,15 @@
  * both windows stand beside each other, and a jump shows what happened there. Skipped with the reason without a Chromium for this Playwright.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright-core'
 import type { BrowserFilm } from '@nexgile/server-core/handlers'
+import { readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'
 import { keepBunChildPipes } from '../chromium'
 import type { FilmPage } from '../film/page'
-import { HeadlessBrowserPaneManager } from '../manager'
+import { HeadlessBrowserPaneManager, type HeadlessBrowserPaneManagerOptions } from '../manager'
 import { loopbackOnlyNetwork } from '../network'
 
 keepBunChildPipes()
@@ -32,7 +33,7 @@ describe.skipIf(!available)('a film of what a chat\'s browsers show', () => {
   let configDir: string
   const films = new Map<string, Uint8Array>()
 
-  const start = (more: { openFilmPage?: () => Promise<FilmPage> } = {}) => new HeadlessBrowserPaneManager({
+  const start = (more: Partial<HeadlessBrowserPaneManagerOptions> = {}) => new HeadlessBrowserPaneManager({
     configDir: mkdtempSync(join(configDir, 'host-')),
     network: loopbackOnlyNetwork(),
     sweep: false,
@@ -51,11 +52,11 @@ describe.skipIf(!available)('a film of what a chat\'s browsers show', () => {
       hostname: '127.0.0.1',
       port: 0,
       fetch: (request) => {
-        const { pathname } = new URL(request.url)
+        const { pathname, searchParams } = new URL(request.url)
         const film = films.get(pathname)
         if (film) return new Response(film, { headers: { 'content-type': 'video/webm' } })
         const button = (color: string) => `<button onclick="document.body.style.background = getComputedStyle(this).color" style="color: rgb(${COLORS[color as Color].join()})">${color}</button>`
-        return new Response(`<!doctype html><title>Colours</title><meta name="viewport" content="width=device-width"><body style="background: #fff">${['red', 'green', 'blue'].map(button).join('')}<input aria-label="Password" type="password">`, { headers: { 'content-type': 'text/html' } })
+        return new Response(`<!doctype html><title>Colours</title><meta name="viewport" content="width=device-width"><body style="background: #fff">${['red', 'green', 'blue'].map(button).join('')}<input aria-label="Password" type="password">${searchParams.has('says') ? `<p>${searchParams.get('says')}</p>` : ''}`, { headers: { 'content-type': 'text/html' } })
       },
     })
     manager = start()
@@ -195,6 +196,114 @@ describe.skipIf(!available)('a film of what a chat\'s browsers show', () => {
     expect(await video.color(video.seconds - 0.05, 0.5, 0.5)).toBe('blue')
     await video.page.close()
   }, 60_000)
+
+  test('a password stays dots in every picture, also where the page shows what its field holds; nothing else is touched', async () => {
+    const id = await manager.createForSessionAsync('chat-passwords', {})
+    await manager.navigate(id, address())
+    await manager.startFilm('chat-passwords')
+    const run = (script: string) => manager.evaluate(id, script)
+    /** Which of the places are dots, by their ids. */
+    const dots = async () => String(await run(`(() => {
+      const all = (root) => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? all(el.shadowRoot) : [])])
+      return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(all(document).filter((el) => el.id && el.type !== 'password' && getComputedStyle(el).webkitTextSecurity === 'disc').map((el) => el.id).join()))))
+    })()`))
+    const type = async (name: string, value: string) => manager.fillElement(id, (await manager.getAccessibilitySnapshot(id)).nodes.find((node) => node.name === name)!.ref, value)
+    const body = (html: string) => run(`document.body.innerHTML = ${JSON.stringify(html)}`)
+    const FIELDS = '<input id="password" aria-label="Password" type="password"><input id="mail" aria-label="Email"><p id="words">Your basket</p>'
+
+    // a page that shows none is as it was
+    await body(FIELDS)
+    await type('Password', 'sun-and-rain-7')
+    await type('Email', 'lea@shop.test')
+    expect(await run('document.body.innerHTML')).toBe(FIELDS)
+    expect(await dots()).toBe('')
+
+    // "Show password": the field becomes another, once with and once without a handler of its own before
+    await run(`document.getElementById('password').type = 'text'`)
+    expect(await dots()).toBe('password')
+    await run(`document.getElementById('password').removeAttribute('style')`)
+    expect(await dots()).toBe('password')
+
+    // pressed before anything is typed: what comes after is a password too, also where the page writes its style again
+    await body('<input id="password" type="password">')
+    await run(`(() => { const field = document.getElementById('password'); field.type = 'text'; field.setAttribute('aria-label', 'Shown') })()`)
+    await type('Shown', 'fog-until-noon')
+    expect(await dots()).toBe('password')
+    await run(`document.getElementById('password').setAttribute('style', 'color: red')`)
+    expect(await dots()).toBe('password')
+
+    // another field takes its place, a text repeats it, and a script fills one that was there without any other change
+    await body(FIELDS)
+    await type('Password', 'sun-and-rain-7')
+    await run(`document.getElementById('password').replaceWith(Object.assign(document.createElement('input'), { id: 'instead', value: 'sun-and-rain-7' }))`)
+    await run(`document.getElementById('words').textContent = 'You signed in with sun-and-rain-7.'`)
+    expect(await dots()).toBe('instead,words')
+    await body(`${FIELDS}<textarea id="copy"></textarea><button id="show" aria-label="Show" onclick="document.getElementById('copy').value = document.getElementById('password').value">Show</button>`)
+    await type('Password', 'hail')
+    await manager.clickElement(id, (await manager.getAccessibilitySnapshot(id)).nodes.find((node) => node.name === 'Show')!.ref)
+    expect(await dots()).toBe('copy')
+    // a short one is covered where it stands alone, not as a part of a word
+    await run(`document.getElementById('words').textContent = 'hailstones'`)
+    expect(await dots()).toBe('copy')
+
+    // a field in a component that has a tree of its own
+    await body('<div id="host"></div>')
+    await run(`document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<input id="inside" aria-label="Password" type="password">'`)
+    await type('Password', 'wind-from-the-west')
+    await run(`document.getElementById('host').shadowRoot.getElementById('inside').type = 'text'`)
+    expect(await dots()).toBe('inside')
+
+    // two passwords of one length look the same, also in the picture that is kept
+    const pictures = []
+    for (const password of ['aaaa-bbbb-cccc', 'zzzz-yyyy-wwww']) {
+      await body('<input id="password" aria-label="Password" type="password" style="font: 40px monospace; width: 600px">')
+      await type('Password', password)
+      await run(`document.getElementById('password').type = 'text'; document.activeElement.blur()`)
+      await dots()
+      pictures.push((await manager.screenshot(id)).imageBuffer.toString('base64'))
+    }
+    expect(pictures[0]).toBe(pictures[1]!)
+    await manager.finishFilm('chat-passwords', { folder: configDir, name: 'passwords', marks: [] })
+    await manager.destroyForSession('chat-passwords')
+  })
+
+  test('a password that was typed by its name is covered on the next page, and in another browser of the chat', async () => {
+    const project = mkdtempSync(join(configDir, 'project-'))
+    mkdirSync(join(project, '.nexgile'))
+    writeFileSync(join(project, '.nexgile', 'browser.json'), JSON.stringify({ environments: { staging: { kind: 'staging', url: `http://127.0.0.1:${server.port}`, accounts: { lea: { email: 'lea@shop.test', password: 'secret:lea' } } } } }))
+    const own = start({
+      projectFolderOf: () => project,
+      secretStore: { get: async () => 'Clouds-over-the-sea', locked: async () => false },
+      readProject: (folder) => {
+        const read = readBrowserProjectFile(folder!)
+        return read.exists ? { folder: read.folder, parsed: read.parsed, approved: true } : null
+      },
+    })
+    try {
+      const says = `${address()}?says=${encodeURIComponent('Lea has Clouds-over-the-sea')}`
+      const isDots = (id: string) => own.evaluate(id, `getComputedStyle(document.querySelector('p')).webkitTextSecurity`)
+      const id = await own.createForSessionAsync('chat-named', {})
+      await own.navigate(id, says)
+      expect(await isDots(id)).toBe('none')
+      await own.startFilm('chat-named')
+      const ref = (await own.getAccessibilitySnapshot(id)).nodes.find((node) => node.name === 'Password')!.ref
+      await own.fillElement(id, ref, 'STAGING_LEA_PASSWORD')
+      expect(await isDots(id)).toBe('disc')
+      await own.navigate(id, says)
+      expect(await isDots(id)).toBe('disc')
+      const second = await own.createForSessionAsync('chat-named', { browserSession: 'phone' })
+      await own.navigate(second, says)
+      await own.getAccessibilitySnapshot(second)
+      await own.navigate(second, says)
+      expect(await isDots(second)).toBe('disc')
+      // without a film nothing of a page is changed
+      await own.finishFilm('chat-named', { folder: configDir, name: 'named', marks: [] })
+      await own.navigate(id, says)
+      expect(await isDots(id)).toBe('none')
+    } finally {
+      await own.shutdown()
+    }
+  })
 
   test('nothing filmed is no film, and a chat that is deleted leaves nothing behind', async () => {
     expect(await manager.finishFilm('nobody', { folder: configDir, name: 'x', marks: [] })).toBeNull()
