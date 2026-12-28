@@ -62,7 +62,7 @@ export interface IncomingMail {
   overLimit(orgId: string): Promise<boolean>
 }
 
-export type MailRefusal = NotProven | 'unknown_address' | 'switched_off' | 'busy' | 'not_a_member' | 'may_not_add' | 'over_day' | 'full' | 'too_large' | 'type_off'
+export type MailRefusal = NotProven | 'unknown_address' | 'switched_off' | 'busy' | 'not_a_member' | 'may_not_add' | 'over_day' | 'full' | 'too_large' | 'type_off' | 'no_words'
 export type MailResult = 'stored' | 'known' | MailRefusal
 export const isTaken = (result: MailResult): boolean => result === 'stored' || result === 'known'
 /** Too many at once is no refusal: the sender's mail server is told to try again. */

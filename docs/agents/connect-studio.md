@@ -164,7 +164,9 @@ has nothing of the real work:
   A SharePoint needs nothing: [its documents stand in the test](tests.md#documents), and yours is not asked.
 - **No [functions of your own](tests.md#your-own-functions).** Their worker would have to find a program that is there for a few minutes. When the
   area has a connection to one for tests, the page says so: run these tests with `nexgile-agents test`, and add the report by hand.
-- **The models of the area,** with the roles `reserve` and `judge` when it has them. They cost as in the real work: each case runs three times,
+- **The models of the area,** with the roles `reserve` and `judge` when it has them, as they are when the tests begin: also those that an
+  administrator has chosen on the page [Models](models.md#the-page-models), and [the providers](models.md#providers-on-the-page) added there. Their keys go to
+  the process over its standard input and stand in no file. They cost as in the real work: each case runs three times,
   as often with the release before and with the reserve, and [one agent alone](teams.md) runs them too in the place of a team.
   Give the area a [budget](budgets.md) for the day, and a key of its own with a limit at the provider.
 - **One run after the other** in each program of the Runtime, and each needs as much memory as a second Runtime: with the tests of the example

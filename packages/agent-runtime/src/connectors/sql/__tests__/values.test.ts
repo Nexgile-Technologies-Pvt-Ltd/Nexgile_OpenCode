@@ -82,6 +82,10 @@ describe('one value', () => {
     for (const [text, read] of [['{"a":  1.10}', '{"a":  1.10}'], ['[]', '[]'], ['true', 'true'], ['12345678901234567890', '12345678901234567890'], ['"x \\"y\\" 🧾"', 'x "y" 🧾'], ['""', ''], ['null', null]] as const) expect(value(text, 'json_text')).toBe(read)
   })
 
+  test('a column of JSON that holds something else is said, and the rest of the answer is there', () => {
+    for (const kind of ['json', 'json_text'] as const) expect(value('{"a": ', kind)).toEqual({ lost: 'unreadable' })
+  })
+
   test('24:00 is no time of a clock, and stays as a text', () => {
     expect([value('24:00:00', 'clock'), value('23:59:59.999999', 'clock'), value('24:00:00', 'time')]).toEqual([{ lost: 'no_time' }, '23:59:59.999999', '24:00:00'])
   })

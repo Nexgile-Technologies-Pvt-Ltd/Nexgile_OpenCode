@@ -1,0 +1,218 @@
+/** One message on the page of a conversation: what the person said, or the answer with its cards, its sources and how it stands. */
+import { memo, useRef, useState, type ReactNode } from 'react'
+import { addressOf, ApiError, Unreachable } from '../../api/client.ts'
+import { withLateTexts, type TextKey } from '../../i18n/index.ts'
+import { toldSentence } from '../../runs/budget.ts'
+import type { Times } from '../../runs/times.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
+import { useConsole, useTexts } from '../../state/console.tsx'
+import { failureOf, type Lost } from '../../state/lost.ts'
+import { Button } from '../../ui/Button.tsx'
+import { sizeOf } from '../../ui/FormField.tsx'
+import { Icon } from '../../ui/Icon.tsx'
+import { Notice } from '../../ui/Notice.tsx'
+import { visible } from '../../ui/outside.ts'
+import type { Entry } from '../entries.ts'
+import { type AnswerMessage, isOver, type Part, partsOf, type PersonMessage, type Talk, textOf } from '../talk.ts'
+import { problemWords } from '../words.ts'
+import { AgentTile } from './AgentTile.tsx'
+import { AnswerButtons } from './AnswerButtons.tsx'
+import { AnswerText, type AnswerTextProps } from './AnswerText.tsx'
+import type { TalkPlace } from './Card.tsx'
+import { NotTaken } from './NotTaken.tsx'
+import { ToolLines } from './ToolLines.tsx'
+
+/** Loaded with the first thing that somebody is asked: most answers ask nothing. */
+const CARD = { path: 'chat/card', load: async () => (await withLateTexts(import('./AskedCard.tsx'), 'chat')).AskedCard }
+
+export interface TalkEntryProps {
+  entry: Entry
+  place: TalkPlace
+  conversation: string
+  agent: string
+  /** What the person had asked, for a part of an answer that stands further down. */
+  asked: string
+  talk: Talk
+  times: Times
+  onSource: AnswerTextProps['onSource']
+}
+
+/** Words come in many times a second, and only the last one of perhaps a thousand messages changes with them. */
+export const TalkEntry = memo(
+  function TalkEntry({ entry, ...rest }: TalkEntryProps) {
+    return entry.by === 'person' ? <Said message={entry.message} {...rest} /> : <Answered entry={entry} {...rest} />
+  },
+  ({ entry: before, ...others }, { entry: now, ...rest }) =>
+    before.message === now.message && (before.by === 'person' || now.by === 'person' || (before.isFirst === now.isFirst && before.isLast === now.isLast)) && (Object.keys(others) as Array<keyof typeof others>).every((name) => others[name] === rest[name]),
+)
+
+function Said({ message, place, times }: Pick<TalkEntryProps, 'place' | 'times'> & { message: PersonMessage }) {
+  const { t } = useTexts()
+  const { address } = useConsole()
+  const text = textOf(message)
+  const files = partsOf(message, 'file')
+  return (
+    <article aria-label={t('chat.you.at', { at: times.moment(message.at) })} className="ms-auto w-fit max-w-[85%] min-w-0 rounded-2xl bg-accent-tint px-4 py-2.5">
+      {message.isReadable ? <p dir="auto" className="break-words whitespace-pre-wrap">{visible(text)}</p> : <p className="text-secondary">{t('chat.notReadable')}</p>}
+      {files.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-2">
+          {files.map((file) => (
+            <li key={file.id} className="min-w-0">
+              <FileChip file={file} href={address.base + addressOf('files.content', { area: place.area.id, file: file.id })} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-1 text-end text-label text-secondary">{times.time(message.at)}</p>
+    </article>
+  )
+}
+
+function FileChip({ file, href }: { file: Part<'file'>; href: string }) {
+  const { language } = useTexts()
+  return (
+    <a href={href} target="_blank" rel="noopener" className="inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full bg-paper px-3 text-label underline-offset-2 hover:underline pointer-coarse:min-h-11">
+      <Icon name="file" />
+      <bdi className="truncate">{visible(file.name)}</bdi> <span className="shrink-0 text-secondary">{sizeOf(language, file.size)}</span>
+    </a>
+  )
+}
+
+function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversation, agent, asked, talk, times, onSource }: Omit<TalkEntryProps, 'entry'> & { entry: Extract<Entry, { by: 'agent' }> }) {
+  const { t } = useTexts()
+  if (!isFirst && !isLast && blocks.length === 0) return null
+  const tools = partsOf(message, 'tool')
+  const sources = partsOf(message, 'source')
+  const isWritten = isLast && message.state === 'works'
+  return (
+    <article aria-label={t('chat.agent.at', { agent, at: times.moment(message.at) })} className="flex min-w-0 gap-3">
+      <AgentTile title={agent} />
+      <div className="min-w-0 flex-1 space-y-3">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+          <p className="font-semibold break-words">{agent}</p>
+          {isFirst && <ToolLines place={place} conversation={conversation} answer={message} times={times} />}
+        </div>
+        {isFirst && message.isNewer && <p className="text-label text-secondary">{t('chat.newer', { version: visible(message.release.version) })}</p>}
+        {asked !== '' && <p className="text-label break-words text-secondary">{t('chat.goesOn', { text: visible(inShort(asked)) })}</p>}
+        {!message.isReadable && <p className="text-secondary">{t('chat.notReadable')}</p>}
+        {blocks.map((block, index) =>
+          block.kind === 'text' ? (
+            <AnswerText key={index} text={block.text} sources={sources} isWritten={isWritten && index === blocks.length - 1} onSource={onSource} />
+          ) : (
+            <OpenPage key={block.asked.id} page={CARD} place={place} asked={block.asked} tool={tools.find(({ call }) => call === block.asked.call)} times={times} />
+          ),
+        )}
+        {isLast && <HowItStands place={place} answer={message} conversation={conversation} talk={talk} times={times} />}
+        {isLast && isOver(message) && message.isReadable && <AnswerButtons place={place} answer={message} talk={talk} />}
+      </div>
+    </article>
+  )
+}
+
+const inShort = (text: string): string => {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length <= 80 ? line : `${line.slice(0, 80).replace(/[\ud800-\udbff]$/, '').trimEnd()}…`
+}
+
+/** What a person has to know of an answer that is not there. */
+function HowItStands({ place, answer, conversation, talk, times }: Pick<TalkEntryProps, 'place' | 'conversation' | 'talk' | 'times'> & { answer: AnswerMessage }) {
+  const texts = useTexts()
+  const { t } = texts
+  switch (answer.state) {
+    case 'in_line':
+      return <Quiet>{answer.waitsFor ? toldSentence(texts, answer.waitsFor, { does: 'waits', isTheirs: true, moment: times.moment }) : t('chat.state.in_line')}</Quiet>
+    case 'works': {
+      const tool = partsOf(answer, 'tool').findLast(({ state }) => state === 'works')
+      return (
+        <Quiet>
+          <span aria-hidden className="size-4 shrink-0 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin" />
+          {tool ? t('chat.state.uses', { tool: visible(tool.title) }) : t('chat.state.works')}
+        </Quiet>
+      )
+    }
+    case 'waits':
+      return (
+        <div className="flex flex-wrap gap-2">
+          <Stop place={place} conversation={conversation} talk={talk} turn={answer.turn} text="chat.stop.one" />
+        </div>
+      )
+    case 'held':
+      return <Notice>{t('chat.state.held')}</Notice>
+    case 'stopped':
+      return <Quiet>{t('chat.state.stopped')}</Quiet>
+    case 'failed':
+      return (
+        <Notice kind="bad">
+          <p>{answer.problem ? problemWords(texts, answer.problem) : t('chat.problem.failed')}</p>
+          {answer.canTryAgain && <Again place={place} conversation={conversation} talk={talk} />}
+        </Notice>
+      )
+    default:
+      return null
+  }
+}
+
+const Quiet = ({ children }: { children: ReactNode }) => <p className="flex items-center gap-2 text-label text-secondary">{children}</p>
+
+/** A button that sends something without words of the person. A second press while it is on its way sends nothing. */
+function usePressed(talk: Talk, does: () => Promise<unknown>): { press(): void; isOff: boolean; error: ReactNode } {
+  const [state, setState] = useState<'idle' | 'sends' | ApiError | Lost>('idle')
+  const isBusy = useRef(false)
+  const press = async (): Promise<void> => {
+    if (isBusy.current) return
+    isBusy.current = true
+    setState('sends')
+    try {
+      await does()
+      setState('idle')
+    } catch (error) {
+      if (!(error instanceof ApiError || error instanceof Unreachable)) throw error
+      setState(failureOf(error))
+    } finally {
+      isBusy.current = false
+      void talk.refresh()
+    }
+  }
+  return {
+    press: () => void press(), isOff: state === 'sends',
+    error: <NotTaken error={typeof state === 'object' ? state : null} at={talk.get().at} />,
+  }
+}
+
+/** With `turn` it stops that one answer, also when a person has to decide. Without it, whatever is on its way or in the line. */
+export function Stop({ place, conversation, talk, turn, text }: { place: TalkPlace; conversation: string; talk: Talk; turn?: number; text: TextKey }) {
+  const { t } = useTexts()
+  const { client } = useConsole()
+  const button = useRef<HTMLSpanElement>(null)
+  const { press, isOff, error } = usePressed(talk, async () => {
+    // the button goes away. Whoever has pressed it beside the field goes on there, and not at the top of a long page
+    const field = button.current?.closest('form')?.querySelector('textarea')
+    talk.stopped((await client('conversations.stop', { params: { area: place.area.id, conversation }, body: { ...(turn !== undefined && { turn }) } })).turns)
+    if (document.activeElement === document.body) field?.focus()
+  })
+  return (
+    <>
+      <span ref={button} className="contents">
+        <Button disabled={isOff} onClick={press}>
+          <Icon name="stop" />
+          {t(text)}
+        </Button>
+      </span>
+      <div className="order-last basis-full empty:hidden has-[>:empty]:hidden">{error}</div>
+    </>
+  )
+}
+
+function Again({ place, conversation, talk }: { place: TalkPlace; conversation: string; talk: Talk }) {
+  const { t } = useTexts()
+  const { client } = useConsole()
+  const { press, isOff, error } = usePressed(talk, () => client('conversations.again', { params: { area: place.area.id, conversation } }))
+  return (
+    <>
+      <Button className="mt-2" disabled={isOff} onClick={press}>
+        {t('chat.again')}
+      </Button>
+      {error}
+    </>
+  )
+}

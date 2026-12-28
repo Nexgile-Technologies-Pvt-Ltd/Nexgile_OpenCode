@@ -363,9 +363,9 @@ export class Gateway implements ActionGateway {
     const output = seen.shown.value
     const { observationId } = await this.parts.observations.keep({ scope: request.scope, tool: request.tool, input: p.shown, forPerson: request.forPerson, at: seen.at, version: seen.version, output, ...(tool.use && { documents: pagesOf(seen.sources, tool.use) }) })
     if (back && back.answers.length > 0) await this.parts.asksBack!.noteRead(askedAbout(request), observationId)
-    const { sources, notes } = seen
+    const { sources, notes, used = null } = seen
     const documents = sources.map(({ parts: _, places: __, ...one }) => one)
-    return this.end(p, `done/${observationId}`, { type: 'action.done', v: 3, requestKey, receipt: observationId, output, allowedBy, saw: null, notes, documents }, doneWith(output, observationId, notes, sources))
+    return this.end(p, `done/${observationId}`, { type: 'action.done', v: 4, requestKey, receipt: observationId, output, allowedBy, saw: null, notes, documents, used }, doneWith(output, observationId, notes, sources))
   }
 
   /** One read. For a decision, only documents that their owner has approved are in the answer (KDL-5). */
@@ -1293,7 +1293,7 @@ export class Gateway implements ActionGateway {
   }
 
   private asking(p: Passage): Asking {
-    return { scope: p.request.scope, requestKey: p.request.requestKey, accounts: p.accounts, onlyForTests: p.run.isTry, passOn: p.run.passOn, about: aboutOf(p.request, p.run), signal: p.signal ?? this.closing, note: (answer) => this.writeContent(p.request.scope, p.request.requestKey, 'from_outside', answer) }
+    return { scope: p.request.scope, requestKey: p.request.requestKey, agentId: p.request.agentId, accounts: p.accounts, onlyForTests: p.run.isTry, passOn: p.run.passOn, about: aboutOf(p.request, p.run), signal: p.signal ?? this.closing, note: (answer) => this.writeContent(p.request.scope, p.request.requestKey, 'from_outside', answer) }
   }
 
   private noteContent(p: Passage, answer: ContentAnswer): Promise<void> {

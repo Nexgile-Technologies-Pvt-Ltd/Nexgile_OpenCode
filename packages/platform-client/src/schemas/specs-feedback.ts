@@ -78,8 +78,8 @@ import { ThemeAnswered, ThemeCover, ThemeNext } from './specs-theme-answers.ts'
 import { MarkThemeLiveBody, TellThemeLiveBody, ThemeLiveState } from './specs-theme-live.ts'
 import { THEME_VERDICTS, ThemeVerdictState } from './specs-theme-verdicts.ts'
 
-/** `application`: a customer's own application, with a sender's key (BTN-1). `alarm`: a monitoring tool, through the project's address for alarms (BTN-4). */
-export const FEEDBACK_SOURCES = ['web_form', 'api', 'mcp', 'member', 'application', 'alarm'] as const
+/** `application`: a customer's own application, with a sender's key (BTN-1). `alarm`: a monitoring tool, through the project's address for alarms (BTN-4). `email`: a member forwarded it to the project's address for feedback (BTN-3). */
+export const FEEDBACK_SOURCES = ['web_form', 'api', 'mcp', 'member', 'application', 'alarm', 'email'] as const
 export type FeedbackSource = (typeof FEEDBACK_SOURCES)[number]
 /** BTN-1: what the person said it is, where they were asked. */
 export const FEEDBACK_KINDS = ['problem', 'wish', 'praise'] as const

@@ -84,7 +84,7 @@ encryptionKeys:
 | Personal data of cases | Nobody can read it again: the Console shows such a case as one whose personal data was deleted, and [a copy](record.md) says `"personalData": "key lost"`. What happened, and when, stays in the record |
 | Open cases | They go on, and what is written from now on can be read. A step that needs a value which stood in the personal data fails, and names the key. [End such a case](stops.md) and start it anew |
 | Questions to action workers | The run asks again by itself. An answer that a worker gave and no run has read is lost, and the step fails with `key_lost` |
-| Stored secrets | [Store them again](secrets.md#give-a-secret-to-the-runtime) |
+| Stored secrets | [Store them again](secrets.md#give-a-secret-to-the-runtime), and the keys of models [on their page](models.md#providers-on-the-page) |
 | Accounts of people, sessions | People connect their accounts and sign in again |
 | Studio | [Connect it again](connect-studio.md) |
 | Signed lists of the record | Their signatures cannot be checked with the settings any more. Whoever has the [public key](record.md) of that time can still check them |
@@ -164,7 +164,7 @@ It is the `secret` of a [connection](secrets.md#where-a-secret-can-lie), also th
 
 ## The key of a model
 
-It is the `key` of a [model connection](models.md#settings). Vendors let several keys work at the same time: make the second one, change the file or the variable, and take the first one away. From a file, the next question goes out with the new key.
+It is the `key` of a [model connection](models.md#settings). Vendors let several keys work at the same time: make the second one, change the file or the variable, and take the first one away. From a file, the next question goes out with the new key. One that an administrator has typed on the page **Models** is changed there, with [New key](models.md#providers-on-the-page), and the next question has it too.
 
 While the vendor refuses the key, agents [wait](agent-step.md#a-model-that-is-away): they ask again after 10 seconds, a minute, 5 minutes and then every 5 to 30 minutes, and go on where they were. Nothing of their work is lost, and a refused question costs nothing. Operators have an entry that names the connection. A step for which the package has an answer to a failure (`on_failure`) does not wait and takes that way at once.
 

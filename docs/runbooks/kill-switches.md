@@ -1165,6 +1165,8 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
 
 Not a kill switch: emails that people forward to a project (SRC-13, [ADR 0030](../adr/0030-incoming-mail.md)), off by default. While
 it is on for an organisation, its projects can have an address, and an email that an Editor or above sends there becomes a file.
+The same switch is for the address of a project's feedback (BTN-3): an email that a member forwards there becomes a message in
+the inbox.
 
 - **Before it is on for anybody**: the mail domain and the Worker are set up ([fly.md](../cloud/fly.md#emails-to-projects)),
   `PLATFORM_INBOUND_MAIL_DOMAIN` and its secret are set, Cloudflare is named to customers as a subprocessor for emails
@@ -1174,7 +1176,7 @@ it is on for an organisation, its projects can have an address, and an email tha
   `set specs.knowledge_mail --enabled true --percent 100`.
 - **When to take it away**: emails come in that nobody meant to send, or a forged sender got through (then for everyone, at once).
   `kill specs.knowledge_mail`, or `--remove-allow-org <slug>` for one organisation.
-- **What people see**: **Forwarded emails** is gone from the page after a reload, and every email is refused for good, so its sender
+- **What people see**: **Forwarded emails** is gone from the page of Knowledge, and **Email** from the page Connect of Feedback, after a reload, and every email is refused for good, so its sender
   is told. **Keeps working**: the files that came by email, and saved emails that people upload. The addresses are kept: back on,
   they work again.
 
@@ -2421,6 +2423,18 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
   control loses its proof. Proposals wait.
 - **Command and back on**: `kill specs.test_case_rules`, then `set specs.test_case_rules --enabled true`. Guide:
   [../specs/tests.md](../specs/tests.md#cases-and-rules).
+
+### specs.drawings
+
+- **When**: clickable designs and slides (KNW-5) misbehave: they are made in great numbers, or the page of one harms who opens it.
+- **What stops**: none is made, changed, kept, renamed or deleted, and nobody comments on one (every such route answers 403
+  `feature_disabled`). The agent's tools `propose_drawing` and `read_drawing` are not listed, and **Make a clickable design** and
+  **Make slides** are gone from the menu of a document.
+- **What people see**: the drawings that are there still open and can be pressed through, with the versions and comments they have. To
+  keep the page of one from opening too, somebody of its project deletes it before the switch, or restores an earlier version.
+- **What stays**: every drawing. What the agent drafted and nobody kept is still deleted after 7 days.
+- **Command and back on**: `kill specs.drawings`, then `set specs.drawings --enabled true`. Guide:
+  [../specs/clickable-designs.md](../specs/clickable-designs.md).
 
 ### specs.test_data
 

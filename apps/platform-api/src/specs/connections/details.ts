@@ -117,7 +117,7 @@ const documentJson = (tx: OrgTx): SqlFragment => tx.fragment`
   'kind', d.kind, 'name', d.name, 'title', d.title, 'specId', d.spec_id, 'spec', s.slug, 'specTitle', s.title, 'isApproved', d.lock = 'approved', 'isRetired', d.retired_at is not null, 'isEmpty', d.size_bytes = 0`
 
 /** The last result that says something of the test case `c`, on the product, as `LastResult`. */
-const lastTelling = (tx: OrgTx): SqlFragment => tx.fragment`(
+export const lastTelling = (tx: OrgTx): SqlFragment => tx.fragment`(
   select jsonb_build_object('result', e.result, 'at', coalesce(e.finished_at, e.updated_at), 'same', e.case_steps = c.steps and e.case_preconditions = c.preconditions)
   from test_executions e join test_runs t on t.org_id = e.org_id and t.id = e.run_id and t.deleted_at is null and ${productRun(tx)}
   where e.org_id = c.org_id and e.case_id = c.id and e.result = any(${`{${TELLING_RESULTS.join(',')}}`}::text[])

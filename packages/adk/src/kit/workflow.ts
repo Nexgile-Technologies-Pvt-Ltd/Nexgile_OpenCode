@@ -9,9 +9,9 @@
 import { formShape, type DataSchema, type FormField } from '@nexgile/agent-spec/schema'
 import type { AgentEntry } from './agent.ts'
 import { askingOf, type MailSpec, type OutsideSpec, type QuestionMailWords } from './asks.ts'
-import { dataOf, objectOf, type DecimalText, type Day, type Described, type Duration, type Fields, type FieldSpec, type OptionalNames, type Shape } from './data.ts'
+import { dataOf, list, objectOf, optional, type DecimalText, type Day, type Described, type Duration, type Field, type Fields, type FieldSpec, type HoldsOf, type OptionalNames, type Shape } from './data.ts'
 import { DescriptionError, inWords, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Money, type Ref, type Role } from './entry.ts'
-import { conditionText, describing, expressionText, isExpr, itemsOf, namedValue, passedOn, pathOf, root, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type ListExpr, type NamedExpr, type ObjectExpr, type RunExpr, type SpecOf, type UnknownExpr, type ValueFor } from './expr.ts'
+import { conditionText, describing, expressionText, isExpr, itemsOf, namedValue, passedOn, pathOf, root, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type Language, type ListExpr, type NamedExpr, type ObjectExpr, type RunExpr, type SpecOf, type TextExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 import { isKept, keptOf, WAY_FIELDS, type GivenByWay, type Kept, type KeptWay } from './kept.ts'
 import type { With as WithMore } from './list-types.ts'
 import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
@@ -31,6 +31,8 @@ export const STEP_FIELDS = {
   repeat: ['max'],
   wait: ['for', 'until', 'event', 'key', 'deadline', 'output'],
   data: ['only'],
+  rows: ['sheet', 'header', 'language'],
+  column: ['heading', 'column', 'type', 'optional'],
   code: ['connection', 'function', 'version', 'with', 'output'],
   remember: WAY_FIELDS,
   end: ['id', 'title', 'description', 'after', 'when', 'state', 'message'],
@@ -145,6 +147,38 @@ type FieldsMade<Made> = { readonly [Name in keyof Made]: SpecOf<Made[Name]> }
 /** What later steps can use of a step `data`: all that its function gave back. */
 type ResultsOf<Given> = [Given] extends [ResultFields] ? NamedExpr<Given> : UnknownExpr
 
+/** What stands in the cells of a column of a file, as the format calls it. `time` is a day with a time by the clock of the workflow. */
+interface CellWords {
+  text: 'text'
+  whole: 'integer'
+  decimal: 'decimal'
+  date: 'date'
+  time: 'date-time'
+  boolean: 'boolean'
+}
+/** One column of a table in a file. It is found by its `heading`, which is the name of the field when nothing is said, or by its letter. */
+export interface ColumnSpec {
+  readonly heading?: string
+  /** `'C'`, where a heading is missing or is there twice. */
+  readonly column?: string
+  /** What stands in its cells: `'text'` when nothing is said. */
+  readonly type?: keyof CellWords
+  /** A cell may be empty. The field is left out then. */
+  readonly optional?: true
+}
+interface FileRowsOptions {
+  /** The name of the sheet, or its number among those that Excel shows. The first one when nothing is said. */
+  sheet?: string | number
+  /** The number of the row with the headings. Without it, the first row that has all of them. */
+  header?: number
+  /** How numbers are written that stand in the file as a text: `'de'` for 1.234,50. */
+  language?: Language
+}
+type Columns = { readonly [field: string]: ColumnSpec }
+type CellOf<Column extends ColumnSpec> = Column extends { type: infer Type extends keyof CellWords } ? CellWords[Type] : 'text'
+/** One row: what is optional may be missing. */
+type RowOf<Of extends Columns> = { readonly [Name in keyof Of]: Of[Name] extends { optional: true } ? Field<HoldsOf<CellOf<Of[Name]>>, true> : CellOf<Of[Name]> }
+
 /** The functions that write the results of a step `data` down. A result that is written here can be used by those after it. */
 export interface ResultBuilder {
   /**
@@ -165,6 +199,13 @@ export interface ResultBuilder {
   each<Item extends FieldSpec, Made extends ResultFields>(name: string, items: ListExpr<Item>, fields: (item: ExprOf<Item>, index: IntegerExpr) => Made, options: { only: true }): ListExpr<FieldsMade<Made>>
   each<Item extends FieldSpec, Made extends ResultFields>(name: string, items: ListExpr<Item>, fields: (item: ExprOf<Item>, index: IntegerExpr) => Made, options?: { only?: boolean }): ListExpr<WithMore<Item, FieldsMade<Made>>>
   each(name: string, items: UnknownExpr | string, fields: (item: UnknownExpr, index: IntegerExpr) => ResultFields, options?: { only?: boolean }): ListExpr
+  /**
+   * The rows of an Excel or CSV file as a list, with a field for each column. A cell that is not what its column says stops the step, with its place.
+   *
+   * @example
+   * const lines = data.rows('lines', w.input.file, { part: { heading: 'Part number' }, pieces: { heading: 'Pieces', type: 'whole' } }, { sheet: 'Order' })
+   */
+  rows<const Of extends Columns>(name: string, file: TextExpr | UnknownExpr | string, columns: Of, options?: FileRowsOptions): ListExpr<RowOf<Of>>
 }
 
 /** The functions that write steps down. `w` in `workflow(id, spec, (w) => …)`, and `b` inside a branch, a loop or `onFailure`. */
@@ -753,6 +794,8 @@ function givenByRemember(what: Kept, { put, look, forget }: { put?: unknown; loo
 }
 
 /** The results of one step `data`, in the order in which they are written down. */
+const WORD_OF_CELL: CellWords = { text: 'text', whole: 'integer', decimal: 'decimal', date: 'date', time: 'date-time', boolean: 'boolean' }
+
 class ResultList {
   readonly results: Record<string, unknown> = {}
   readonly shapes = new Map<string, DataSchema | undefined>()
@@ -793,6 +836,20 @@ class ResultList {
     const schema = options.only || item?.type === 'object' ? { type: 'object' as const, properties: { ...kept, ...Object.fromEntries(known.map(([field, value]) => [field, schemaOfValue(value)])) } as Record<string, DataSchema> } : undefined
     const written = Object.fromEntries(known.map(([field, value]) => [field, expressionText(value, `The field "${field}" of ${what}`)]))
     return this.write(name, said({ each: expressionText(items, `The list of ${what}`), fields: written, only: options.only }), schema && { type: 'array', items: schema }, items)
+  }
+
+  rows(name: string, file: unknown, columns: unknown, options: Record<string, unknown> = {}): unknown {
+    const what = `The result "${name}" of the step "${this.step}"`
+    if (!isGroup(columns) || !Object.values(columns).every(isGroup)) throw new DescriptionError(`${what} needs its columns by the names of their fields: data.rows('${name}', file, { part: { heading: 'Part number' }, pieces: { type: 'whole' } }).`)
+    if (!isGroup(options)) throw new DescriptionError(`The options of the result "${name}" are an object: { sheet: 'Order' }.`)
+    only(options, what, STEP_FIELDS.rows)
+    const read = Object.fromEntries(Object.entries(columns as Columns).map(([field, column]) => {
+      only(column, `The column "${field}" of the result "${name}"`, STEP_FIELDS.column)
+      return [field, { ...column }]
+    }))
+    const { sheet, header, language } = options
+    const cells = Object.entries(read).map(([field, { type = 'text', optional: isOptional }]): [string, FieldSpec] => [field, isOptional ? optional(WORD_OF_CELL[type] ?? 'text') : (WORD_OF_CELL[type] ?? 'text')])
+    return this.write(name, said({ rows_of: expressionText(file, `The file of the result "${name}"`), sheet, header, language, columns: read }), dataOf(list(Object.fromEntries(cells))), file)
   }
 
   /** What the function gave back: what has no name yet gets it now. */

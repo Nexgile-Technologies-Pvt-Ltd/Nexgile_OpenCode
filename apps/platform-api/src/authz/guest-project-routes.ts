@@ -59,6 +59,21 @@ const MORE = [
   'specs.openPoints.suggestWording',
   'specs.openPoints.keepQuestions',
 
+  // clickable designs and slides
+  'specs.drawings.list',
+  'specs.drawings.ofDocument',
+  'specs.drawings.get',
+  'specs.drawings.html',
+  'specs.drawings.create',
+  'specs.drawings.update',
+  'specs.drawings.delete',
+  'specs.drawings.addVersion',
+  'specs.drawings.keep',
+  'specs.drawings.drop',
+  'specs.drawings.comment',
+  'specs.drawings.changeComment',
+  'specs.drawings.deleteComment',
+
   // tests
   'specs.testCases.create',
   'specs.testCases.criteria',

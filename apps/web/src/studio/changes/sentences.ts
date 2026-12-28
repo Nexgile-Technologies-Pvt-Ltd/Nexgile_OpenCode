@@ -252,8 +252,7 @@ export function sentenceOf(change: StudioChange, t: TFunction, titles?: StepTitl
       ;[was, is] = part && words[0] !== words[1] ? words : [asData(b), asData(a)]
     }
     if (!below && (was.length > LONGEST_VALUE || is.length > LONGEST_VALUE)) below = { form: 'text', ...(before !== undefined && { before: was }), ...(after !== undefined && { after: is }) }
-    values.before = short(was)
-    values.after = short(is)
+    ;[values.before, values.after] = shortOfBoth(was, is)
     values.value = kind === 'removed' ? values.before : values.after
   }
   if (kind === 'added' && how?.facts) for (const [name, fact] of Object.entries(how.facts)) values[name] = short(fact(after, say))
@@ -322,6 +321,17 @@ function different(before: Json | undefined, after: Json | undefined): [Json | u
 function asData(value: Json | undefined, room = false): string {
   return value === undefined ? '…' : typeof value === 'string' ? value : JSON.stringify(value, null, room ? 2 : undefined)
 }
+
+/** Two long values that are different only behind their beginning are shown from a few words before the difference on. */
+function shortOfBoth(before: string, after: string): [string, string] {
+  const both: [string, string] = [short(before), short(after)]
+  if (both[0] !== both[1] || before === after) return both
+  let at = 0
+  while (before[at] === after[at]) at++
+  const from = before.lastIndexOf(' ', at - WORDS_BEFORE) + 1
+  return [`…${short(before.slice(from))}`, `…${short(after.slice(from))}`]
+}
+const WORDS_BEFORE = 60
 
 function short(text: string): string {
   if (text.length <= LONGEST_VALUE) return text

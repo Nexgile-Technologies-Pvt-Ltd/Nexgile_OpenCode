@@ -83,7 +83,7 @@ const FROM_REPORTED = [
 ]
 
 /** Names and answers that go by themselves within days (removed-files.md names them). */
-const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'notifications', 'email_outbox', 'webhook_deliveries', 'runner_events', 'automation_runs', 'relay_orders', 'relay_parts', 'studio_runtime_orders', 'studio_tries', 'studio_try_steps', 'studio_try_said', 'spec_decision_undos']
+const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'notifications', 'email_outbox', 'webhook_deliveries', 'runner_events', 'automation_runs', 'relay_orders', 'relay_parts', 'studio_runtime_orders', 'studio_tries', 'studio_try_steps', 'studio_try_said', 'spec_decision_undos', 'feedback_tests']
 
 /** Tables that hold no sentence of a file, by what they hold instead. */
 const HOLDS_NONE: Record<string, string> = {
@@ -97,7 +97,7 @@ const HOLDS_NONE: Record<string, string> = {
     spec_folders spec_folder_items spec_put_offs spec_review_walks spec_review_passes project_places feature_place_states project_topic_checks knowledge_connection_tools publish_targets publish_projects spec_publications spec_code_owner_people`,
   'keys and secrets, encrypted': `connected_system_people connected_system_sign_ins tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events spec_skill_uses abuse_signals subprocessor_notices`,
-  'what happened, by ids and codes': `activity_events spec_agent_chat_steps audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
+  'what happened, by ids and codes': `activity_events work_item_label_starts spec_agent_chat_steps audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
     schema_migrations design_standard_checks drift_checks drift_difference_asks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters feedback_told test_counters spec_exports knowledge_removals knowledge_removal_places
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states recovery_runs spec_impact_approvals lost_program_sessions`,
   'code and repositories': `studio_git_commits code_sort_repositories code_sort_files code_sort_pieces code_sort_jobs rule_verdict_jobs code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
@@ -121,7 +121,7 @@ const HOLDS_NONE: Record<string, string> = {
   'the components of an SAP or Salesforce project, by the names in its repositories': `vendor_inventories vendor_objects vendor_files`,
   'what was measured of a system that runs, from a file of numbers that a person sends to the project': `measurement_imports measurement_series requirement_source_measurements`,
   'a question for documents that are not here yet, which goes with its answer': `knowledge_source_asks`,
-  'the address of a project for emails, and that an email came, by a digest of its id': `knowledge_mail_addresses knowledge_mails`,
+  'the addresses of a project for emails, and that an email came, by a digest of its id': `knowledge_mail_addresses feedback_mail_addresses knowledge_mails`,
   'the relays of a company: their names, their public keys, the sources that their own file names, and the marks of requests they sent': `relays relay_nonces`,
   'the Runtimes of the agents that are connected with Studio: their names, their public keys, the ids of their areas, packages and agents, and how many runs those had': `studio_runtimes studio_runtime_nonces studio_runtime_numbers studio_runtime_agent_numbers studio_runtime_agents`,
   'short names that people give the agents of Studio to find them again: folders, tags, roles and filters': `studio_registry_folders studio_registry_notes studio_registry_views`,
@@ -325,6 +325,10 @@ describe('a file whose words stand everywhere', () => {
 describe('what the report reads', () => {
   /** Columns that cannot hold 40 characters of a file: one word of ours, a name of a branch, an id, a digest, a cursor, an address. */
   const NOT_READ: Record<string, string> = {
+    spec_drawings: 'kind requirement',
+    // the ids of criteria, and names of hosts
+    spec_drawing_versions: 'marks reaches',
+    spec_drawing_comments: '',
     spec_documents: 'kind name markdown_sha256 lock sources_since_version design_scope export_path skill_source position repository_path authors_since_version agent_chats_since_version criterion_ids',
     spec_document_versions: 'kind name state markdown_sha256 source authors sources agent_chats requirement_sources',
     requirement_sources: 'anchor anchor_text kind url label heading_path quote_sha256 origin source source_ref wording_key confirm_note valid_seen_step valid_told_step',
@@ -538,7 +542,7 @@ describe('what the report reads', () => {
         JSON.stringify(
           await w.t.db.withOrg(A, async (tx) => {
             await tx.sql`select set_config('search_path', 'scans, public', true)`
-            return [await scan.read(tx, '00000000-0000-0000-0000-000000000000', 10), scan.kind === 'document' ? await tx.sql`select markdown from spec_document_versions where org_id = ${A}` : []]
+            return [await scan.read(tx, '00000000-0000-0000-0000-000000000000', 10), scan.kind === 'document' ? await tx.sql`select markdown from spec_document_versions where org_id = ${A}` : scan.kind === 'drawing' ? await tx.sql`select html from spec_drawing_versions where org_id = ${A}` : []]
           }),
         )
       let seen = await read()

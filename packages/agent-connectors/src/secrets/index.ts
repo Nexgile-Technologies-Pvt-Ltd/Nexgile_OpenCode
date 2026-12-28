@@ -58,9 +58,16 @@ function ofWay(signIn: unknown): Part[] {
   }
 }
 
+/** How an account signs in to a database when the settings do not name a way. */
+export const usualWay = (system: unknown): string => (system === 'snowflake' ? 'key_pair' : 'password')
+
 const ofDatabase = (way: string): SecretPart[] =>
   way === 'password'
     ? [{ name: 'password', isRequired: true, isLong: false }]
+    : way === 'oauth'
+    ? [{ name: 'client_secret', isRequired: true, isLong: false }]
+    : way === 'key_pair'
+    ? [{ name: 'private_key', isRequired: true, isLong: true }, { name: 'private_key_password', isRequired: false, isLong: false }]
     : [{ name: way, isRequired: true, isLong: true }, { name: `${way}_password`, isRequired: false, isLong: false }, { name: 'password', isRequired: false, isLong: false }]
 
 /** Every secret that a function of a worker needs, by the names that the functions have for them. */
@@ -74,7 +81,7 @@ export function secretsOfFunctions(functions: unknown): string[] {
  * `settings` are those that its description makes of them (`openApp`): what it signs in with stands there.
  */
 export function partsOfKind(kind: string, settings: Readonly<Record<string, unknown>>): SecretPart[] {
-  if (kind === 'sql') return ofDatabase(typeof settings.sign_in === 'string' ? settings.sign_in : 'password')
+  if (kind === 'sql') return ofDatabase(typeof settings.sign_in === 'string' ? settings.sign_in : usualWay(settings.system))
   if (kind === 'worker') return secretsOfFunctions(settings.functions).map((name) => ({ name, isRequired: true, isLong: true }))
   return partsFor(settings)
 }

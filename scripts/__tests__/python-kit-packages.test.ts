@@ -69,6 +69,7 @@ test.skipIf(!uv).each([
   ['offer', 'tests/packages/offer.py'],
   // a step that puts lists together and reshapes them
   ['orders', 'tests/packages/orders.py'],
+  ['bulk-order', 'tests/packages/bulk_order.py'],
   // what a workflow keeps from one run for the next one
   ['letters', 'tests/packages/letters.py'],
   // what tables mean, whose rows a role sees, and numbers that have one meaning
@@ -98,8 +99,9 @@ test.skipIf(!uv).each([
   }
 })
 
-test('the step on the page about reshaping data is the one of the package "orders"', () => {
+test('the steps on the page about reshaping data are those of the packages "orders" and "bulk-order"', () => {
   const read = (path: string) => readFileSync(resolve(import.meta.dir, '../..', path), 'utf8').replaceAll('\r\n', '\n')
-  const step = /```python\n([\s\S]*?)```/.exec(read('docs/agents/reshape-data.md'))![1]!
-  expect(read('sdks/python/tests/packages/orders.py')).toContain(step.trimEnd().split('\n').map((line) => `    ${line}`).join('\n'))
+  const steps = [...read('docs/agents/reshape-data.md').matchAll(/```python\n([\s\S]*?)```/g)].map(([, step]) => step!.trimEnd().split('\n').map((line) => `    ${line}`).join('\n'))
+  expect(steps).toHaveLength(2)
+  for (const [index, name] of ['orders', 'bulk_order'].entries()) expect(read(`sdks/python/tests/packages/${name}.py`)).toContain(steps[index]!)
 })

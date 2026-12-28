@@ -70,6 +70,16 @@ async function fileOfPage(program: Program) {
   return { path: `${path}/${added.file.id}/content`, headers }
 }
 
+/** Nobody looks for its address, because a region says it. */
+const BEDROCK = { kind: 'amazon-bedrock', region: 'eu-central-1', access: { key: 'stored' } }
+async function savedModels(program: Program): Promise<{ name: string; seen: number | null }> {
+  const name = `made-${crypto.randomUUID().slice(0, 8)}`
+  if (!hasFeature(program.runtime.settings, 'finance', 'models')) return { name, seen: null }
+  const answer = await program.runtime.modelConnections.save('finance', { name, value: BEDROCK, keys: null, replaces: null, reason: 'Our own', by: (await addPerson(program, 'Adam', { finance: ['administrator'] })).id })
+  if (answer.kind !== 'saved') throw new Error(JSON.stringify(answer))
+  return { name, seen: answer.saved.number }
+}
+
 const at = (path: string) => async () => ({ path })
 const WHY = 'The ERP books it.'
 const ofHook = (deed: string, body: (hook: WebhookRow) => object) => async (program: Program) => {
@@ -539,6 +549,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'models.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models') },
   // the area has no connection to a model
   'models.test': { who: ['operator', 'administrator'], status: 400, request: async () => ({ path: '/api/v1/areas/finance/models/test', body: { connection: 'nobody', model: 'large' } }) },
+  'models.connection': { who: ['administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/models/connections/${(await savedModels(program)).name}` }) },
+  'models.save_connection': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/models/connections/made-${crypto.randomUUID().slice(0, 8)}`, body: { value: BEDROCK, keys: { key: 'made-up' }, replaces: null, reason: WHY } }) },
+  'models.give_key': { who: ['administrator'], keys: false, status: 204, request: async (program) => { const { name, seen } = await savedModels(program); return { path: `/api/v1/areas/finance/models/connections/${name}/key`, body: { keys: { key: 'made-up' }, seen } } } },
   'memory.list': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory') },
   'memory.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}` }) },
   'memory.correct': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/entries/1`, body: { version: 1, text: 'By mail.', reason: 'She called.' } }) },

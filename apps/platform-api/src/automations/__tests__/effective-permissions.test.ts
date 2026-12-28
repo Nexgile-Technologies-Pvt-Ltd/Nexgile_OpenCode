@@ -4,9 +4,9 @@
  * press Take over, and an automation's state.
  */
 import { describe, expect, test } from 'bun:test'
-import { AutomationRestrictions, DEFAULT_AUTOMATION_RESTRICTIONS, SPECS_ROLES, type AutomationAction, type AutomationRestrictions as Restrictions } from '@nexgile/platform-client'
+import { AutomationRestrictions, DEFAULT_AUTOMATION_RESTRICTIONS, SPECS_ROLES, type AutomationAction, type AutomationRestrictions as Restrictions, type AutomationTrigger } from '@nexgile/platform-client'
 import { automationActionsOf, roleMayUseRiskySettings } from '../authz.ts'
-import { automationState, effectivePermissions, nextRunAs, permitsAction, riskyChanges, sameJson, type RunAsState } from '../rules.ts'
+import { automationState, effectivePermissions, nextRunAs, permitsAction, riskyChanges, sameJson, startersWidened, type RunAsState } from '../rules.ts'
 
 const R = (over: Partial<Restrictions> = {}): Restrictions => AutomationRestrictions.parse({ ...over })
 const ALICE = '0190a1b2-0000-7000-8000-00000000000a'
@@ -86,6 +86,22 @@ describe('who may do what (authz.ts)', () => {
     ])
     expect(automationActionsOf(null)).toBeNull()
     expect(roleMayUseRiskySettings(null)).toBe(false)
+  })
+})
+
+describe('CWK-6: startersWidened', () => {
+  const label = (startedBy?: { roles: Array<'owner' | 'admin' | 'editor'>; people?: string[] }): AutomationTrigger => ({ type: 'work_item_labeled', labels: ['build it'], ...(startedBy ? { startedBy: { people: [], ...startedBy } } : {}) })
+  const other: AutomationTrigger = { type: 'work_item_created' }
+  test('a role or a person more, the condition gone, or another trigger in its place: more people than before', () => {
+    const owners = [label({ roles: ['owner'], people: ['ann'] })]
+    for (const next of [[label()], [label({ roles: ['owner', 'editor'], people: ['ann'] })], [label({ roles: ['owner'], people: ['ann', 'bob'] })], [other], [], [...owners, label()]]) expect([next, startersWidened(owners, next)]).toEqual([next, true])
+  })
+  test('the same, fewer, or another label for the same people is not', () => {
+    const owners = [label({ roles: ['owner', 'admin'], people: ['ann'] })]
+    for (const next of [owners, [label({ roles: ['owner'] })], [label({ roles: [], people: ['ann'] })], [...owners, other], [{ ...owners[0]!, labels: ['go'] } as AutomationTrigger]]) expect([next, startersWidened(owners, next)]).toEqual([next, false])
+  })
+  test('where everybody who edits could start it, or nobody by a label, nothing gets wider', () => {
+    for (const prev of [[label()], [label({ roles: ['owner', 'admin', 'editor'], people: ['ann'] })], [other], []]) expect(startersWidened(prev, [label({ roles: ['editor'], people: ['bob'] })])).toBe(false)
   })
 })
 

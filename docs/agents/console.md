@@ -339,7 +339,7 @@ Where the area has the part [`memory`](kept-values.md), the page has a second pa
 
 ## Models
 
-The page **Models** (`areas/<area>/models`) is there when the area has the part [`models`](models.md#models-in-their-order). It shows [which model plays each role, and which ones step in](models.md#the-page-models). Administrators and operators test them. With the part `settings`, administrators change the order and the values, each time with a reason. More than six roles have a search.
+The page **Models** (`areas/<area>/models`) is there when the area has the part [`models`](models.md#models-in-their-order). It shows [which model plays each role, and which ones step in](models.md#the-page-models). Administrators and operators test them. Beside the roles stand [the providers](models.md#providers-on-the-page): how the Runtime signs in at each one, and which of its models have passed a test. With the part `settings`, administrators change the order and the values, and add and change providers, each time with a reason. More than six roles or eight providers have a search.
 
 ## Quality
 

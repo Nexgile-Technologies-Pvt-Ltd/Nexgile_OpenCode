@@ -6,27 +6,36 @@
  * Which repositories the reader may open is asked at the Git host, where that counts (BRN-4), before a transaction.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { Difference, SPECS_DIFFERENCE_ROUTES } from '@nexgile/platform-client'
+import type { Difference, DifferenceChecksCost, SPECS_DIFFERENCE_ROUTES } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { decide as mayDo, orgScope, scopesOf } from '../../authz/authorize.ts'
+import { envOf } from '../../automations/routes.ts'
+import { mergeHosts } from '../../feedback/alarms/merges.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
+import { ResultCache } from '../../specs/checks/runner.ts'
 import { deputiesNow, standsInFor } from '../../specs/deputies/store.ts'
-import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../../specs/http.ts'
+import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../../specs/http.ts'
 import { openPointsEnv } from '../../specs/open-points/routes.ts'
 import { readerOf } from '../../specs/requirement-sources.ts'
 import { mayOnTests } from '../../testing/authz.ts'
+import { checksCost, checksNotNow, differenceChecks, switchChecksOn, type ChecksEnv } from './checks.ts'
 import { decide, handOver, reopen, takeOverTest, workAgain } from './decide.ts'
 import { differencesEnv } from './env.ts'
 import { lookAfter, lookedAfter } from './looked-after.ts'
+import { differenceOverview } from './overview.ts'
 import { actionsOf } from './rights.ts'
 import { countDifferences, listDifferences, readDifference, type DifferenceRow } from './store.ts'
+import { decideTogether } from './together.ts'
 import { differencesFor, type DifferenceReader } from './view.ts'
 import { differenceWorkEnv, planFor } from './work.ts'
+
+/** How long what the checks cost is kept: it is worked out from the answers of Git hosts. */
+const COST_KEPT_MS = 600_000
 
 interface Params {
   orgId: string
@@ -70,6 +79,17 @@ export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERE
       return one(ctx, tx, params, reader)
     })
 
+  /** DFT-6: the checks as they are now, for this reader. */
+  const checksFor = async (ctx: RequestContext, projectId: string) => {
+    const { tx } = orgScope(ctx)
+    const { actions } = await actionsOf(tx, { userId: readerOf(ctx.principal).userId, source: 'person', scopes: scopesOf(ctx.principal) ?? undefined }, projectId)
+    return differenceChecks(tx, checksEnv(ctx), projectId, actions.has('project.manage'))
+  }
+  const checksEnv = (ctx: RequestContext): ChecksEnv => ({ automations: envOf(deps, ctx), catalogue: deps.recommendedAutomations, events: specsContext(deps, ctx) })
+  /** What the checks cost, kept for ten minutes: it asks the Git hosts. */
+  const costs = new ResultCache<z.input<typeof DifferenceChecksCost>>(200)
+  const manage = { authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: projectResource }, rateLimit: WRITES } as const
+
   const authz = { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' } as const
   const read = { authz, rateLimit: READS, audit: null } as const
   const write = { authz, rateLimit: WRITES, audit: { none: OWN_AUDIT } } as const
@@ -86,6 +106,54 @@ export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERE
     'specs.differences.counts': {
       ...read,
       handle: (ctx, { params }) => asCaller(ctx, params, 'specs.differences.counts', (tx, reader) => countDifferences(tx, params.projectId, reader.me)),
+    },
+
+    'specs.differences.overview': {
+      ...read,
+      handle: (ctx, { params, query }) => asCaller(ctx, params, 'specs.differences.overview', (tx, reader) => differenceOverview(tx, params.projectId, query, reader, deps.now())),
+    },
+
+    'specs.differences.decideTogether': {
+      ...write,
+      handle: (ctx, { params, body }) =>
+        asCaller(ctx, params, 'specs.differences.decide_together', (tx, reader) => decideTogether(tx, differenceWorkEnv(deps), actorOf(ctx), reader, params.projectId, body)),
+    },
+
+    'specs.differences.checks': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      handle: (ctx, { params }) => checksFor(ctx, params.projectId),
+    },
+
+    'specs.differences.checksCost': {
+      authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: READS,
+      audit: null,
+      handle: (ctx, { params }) => {
+        const { userId } = readerOf(ctx.principal)
+        return costs.once(`${params.orgId}:${params.projectId}:${Math.floor(deps.now() / COST_KEPT_MS)}`, () =>
+          checksCost({ db: deps.db, hosts: mergeHosts(deps), automations: envOf(deps, ctx), catalogue: deps.recommendedAutomations, logger: deps.logger }, { userId }, params.orgId, params.projectId),
+        )
+      },
+    },
+
+    'specs.differences.switchChecksOn': {
+      ...manage,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        await switchChecksOn(orgScope(ctx).tx, checksEnv(ctx), actorOf(ctx), params.projectId, body)
+        return checksFor(ctx, params.projectId)
+      },
+    },
+
+    'specs.differences.checksNotNow': {
+      ...manage,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        await checksNotNow(orgScope(ctx).tx, checksEnv(ctx), actorOf(ctx), params.projectId)
+        return checksFor(ctx, params.projectId)
+      },
     },
 
     'specs.differences.get': {

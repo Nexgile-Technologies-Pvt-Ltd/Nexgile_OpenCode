@@ -723,13 +723,13 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_mail',
     description:
-      'Emails that people forward to a project (SRC-13): while on for an organisation, a project can have an address, and an email that an Editor or above sends there from their confirmed address becomes a knowledge file. Off by default until the mail service of the deployment was tried with real mail servers (#1104); nothing works without PLATFORM_INBOUND_MAIL_DOMAIN either. Off again: every email is refused at once, no address is made or shown, and the files that came stay.',
+      'Emails that people forward to a project (SRC-13): while on for an organisation, a project can have an address, and an email that an Editor or above sends there from their confirmed address becomes a knowledge file. The same for an address of the project for feedback (BTN-3), where the email of a member becomes a message in the inbox. Off by default until the mail service of the deployment was tried with real mail servers (#1104); nothing works without PLATFORM_INBOUND_MAIL_DOMAIN either. Off again: every email is refused at once, no address is made or shown, and the files that came stay.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     created: '2026-12-23',
     expires: '2027-06-20',
-    gates: { routes: ['specs.knowledgeMail.make'] },
+    gates: { routes: ['specs.knowledgeMail.make', 'specs.feedbackMail.make'] },
   },
   {
     key: 'specs.knowledge_labels',
@@ -1556,7 +1556,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-28',
-    gates: { routes: ['specs.differences.list', 'specs.differences.counts', 'specs.differences.get', 'specs.differences.decide', 'specs.differences.handOver', 'specs.differences.reopen', 'specs.differences.work', 'specs.differences.takeTest', 'specs.differences.lookedAfter', 'specs.differences.lookAfter'] },
+    gates: { routes: ['specs.differences.list', 'specs.differences.counts', 'specs.differences.overview', 'specs.differences.decideTogether', 'specs.differences.checks', 'specs.differences.checksCost', 'specs.differences.switchChecksOn', 'specs.differences.checksNotNow', 'specs.differences.get', 'specs.differences.decide', 'specs.differences.handOver', 'specs.differences.reopen', 'specs.differences.work', 'specs.differences.takeTest', 'specs.differences.lookedAfter', 'specs.differences.lookAfter'] },
     enforcedIn: 'also drift/differences/ (what checks write down, the pushes and the notice), per organisation',
   },
   {
@@ -1694,6 +1694,17 @@ export const FLAGS = [
     created: '2026-12-28',
     gates: { routes: ['specs.testData.create', 'specs.testData.update', 'specs.testData.setPlan', 'specs.testData.decide', 'specs.testData.keep', 'specs.testData.setOfCase'] },
     enforcedIn: 'testing/test-data/service.ts (workOnSet: the job)',
+  },
+  {
+    key: 'specs.drawings',
+    description:
+      'Clickable designs and slides (KNW-5): while off, none is made, changed, kept or commented on, by a person or by the agent (403 feature_disabled). What is there can still be read, pressed through and deleted.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.drawings.create', 'specs.drawings.update', 'specs.drawings.addVersion', 'specs.drawings.keep', 'specs.drawings.comment', 'specs.drawings.changeComment'] },
+    enforcedIn: 'mcp/tools/drawings.ts (the agent of a chat), specs/drawings/routes.ts (the list says that nothing can be made)',
   },
   {
     key: 'specs.contracts',

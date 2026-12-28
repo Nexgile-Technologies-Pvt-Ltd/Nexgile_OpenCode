@@ -14,12 +14,10 @@ function inForm(real: string, digits: string): string | null {
 }
 
 /**
- * `K-0001` for `K-4711`. The digits count, the last one first, and when there are too few of them the letters do too. `keepsLetters`: the letters
- * in front say what it is, as in `INV-2071`, and nobody's name.
+ * `K-0001` for `K-4711`. The digits count, the last one first. `keepsLetters`: the letters in front say what it is, as in `INV-2071`, and nobody's
+ * name. Otherwise they count too.
  */
 export function numberLike(real: string, count: number, keepsLetters: boolean): string {
-  const letters = real.match(/\p{L}/gu)?.length ?? 0
-  const hidesLetters = !keepsLetters || letters > 5
   const places = [...real]
   let left = count
   const isWhole = /^\d+$/.test(real)
@@ -28,14 +26,16 @@ export function numberLike(real: string, count: number, keepsLetters: boolean): 
     if (/\d/.test(place)) {
       places[at] = String(left % 10)
       left = Math.floor(left / 10)
-    } else if (/\p{L}/u.test(place) && (hidesLetters || left > 0)) {
+    } else if (/\p{L}/u.test(place) && !keepsLetters) {
       const letter = String.fromCharCode(65 + ((23 + left) % 26))
       left = Math.floor(left / 26)
       places[at] = place === place.toLowerCase() && place !== place.toUpperCase() ? letter.toLowerCase() : letter
     }
   }
   // a number that begins with a zero is a shorter one for many systems
-  if (isWhole && places[0] === '0' && real[0] !== '0' && places.length > 1) places[0] = '1'
+  if (isWhole && left === 0 && places[0] === '0' && real[0] !== '0' && places.length > 1) places[0] = '1'
+  // `inv-1` has no room for twelve of them
+  if (left > 0) places.splice(Math.max(0, places.findIndex((place) => /\d/.test(place))), 0, String(left))
   return places.join('')
 }
 

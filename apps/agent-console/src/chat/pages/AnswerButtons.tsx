@@ -15,22 +15,24 @@ import { takenAlong } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 
 const LONGEST_WHY = 2000
+const AGAIN_MS = 3000
 const SMALL = 'min-h-8 shrink-0 border-transparent bg-transparent px-2 text-secondary'
 
 export interface AnswerButtonsProps {
   place: TalkPlace
   answer: AnswerMessage
   talk: Talk
-  /** When the conversation was heard last. */
-  at: number | null
 }
 
-export function AnswerButtons({ place, answer, talk, at }: AnswerButtonsProps) {
+export function AnswerButtons({ place, answer, talk }: AnswerButtonsProps) {
   const { t } = useTexts()
   const { client, voice } = useConsole()
-  /** The line below the thumbs is there. */
-  const [asksWhy, setAsksWhy] = useState(false)
+  /** The line below the thumbs is there. `person`: the person has asked for it, and goes on to write in it. */
+  const [asksWhy, setAsksWhy] = useState<'no' | 'thumb' | 'person'>('no')
+  const why = useRef<HTMLSpanElement>(null)
   const [state, setState] = useState<{ wanted: Mark; failure: ApiError | Lost | null } | null>(null)
+  /** When this answer was read last because nobody knew what holds. */
+  const [at, setAt] = useState<number | null>(null)
   const [isCopied, setCopied] = useState<boolean | null>(null)
   const isBusy = useRef(false)
   const text = textOf(answer)
@@ -40,14 +42,24 @@ export function AnswerButtons({ place, answer, talk, at }: AnswerButtonsProps) {
 
   const done = (wanted: Mark): void => {
     setState(null)
-    setAsksWhy(wanted !== null)
+    setAsksWhy(wanted === null ? 'no' : 'thumb')
     talk.marked(answer.run, wanted)
     voice.say(t(wanted === null ? 'chat.mark.gone' : wanted === 'good' ? 'chat.mark.good.said' : 'chat.mark.bad.said'))
   }
-  // the answer got lost, and the conversation says now that it was done after all
+  // no answer came: the conversation says whether it was done after all, as soon as it can be read again
+  const isUnsure = failure instanceof Lost && !isHeard(at, failure.since)
+  useEffect(() => {
+    if (!isUnsure) return
+    const look = async (): Promise<void> => {
+      if (await talk.look(answer.turn)) setAt(Date.now())
+    }
+    void look()
+    const timer = setInterval(() => void look(), AGAIN_MS)
+    return () => clearInterval(timer)
+  }, [isUnsure])
   useEffect(() => {
     if (state && failure instanceof Lost && isHeard(at, failure.since) && mark === state.wanted) done(state.wanted)
-  }, [at, mark])
+  }, [at])
   const send = async (wanted: Mark): Promise<void> => {
     if (isBusy.current) return
     isBusy.current = true
@@ -58,7 +70,6 @@ export function AnswerButtons({ place, answer, talk, at }: AnswerButtonsProps) {
       done(wanted)
     } catch (error) {
       setState({ wanted, failure: failureOf(error) })
-      void talk.refresh()
     } finally {
       isBusy.current = false
     }
@@ -86,14 +97,28 @@ export function AnswerButtons({ place, answer, talk, at }: AnswerButtonsProps) {
             ))}
           </div>
         )}
-        {mark !== null && !asksWhy && mayMark && (
-          <Button onClick={() => setAsksWhy(true)} className={SMALL}>
-            {t('chat.mark.why.open')}
-          </Button>
+        {mark !== null && mayMark && (
+          <span ref={why} className="contents">
+            <Button aria-expanded={asksWhy !== 'no'} onClick={() => setAsksWhy(asksWhy === 'no' ? 'person' : 'no')} className={SMALL}>
+              {t('chat.mark.why.open')}
+            </Button>
+          </span>
         )}
         {isCopied !== null && <span className="text-label text-secondary">{t(isCopied ? 'chat.copied' : 'chat.notCopied')}</span>}
       </div>
-      {mark !== null && asksWhy && mayMark && <WhyLine key={mark} area={place.area.id} run={answer.run} mark={mark} onClose={() => setAsksWhy(false)} />}
+      {mark !== null && asksWhy !== 'no' && mayMark && (
+        <WhyLine
+          key={mark}
+          area={place.area.id}
+          run={answer.run}
+          mark={mark}
+          isFirst={asksWhy === 'person'}
+          onClose={() => {
+            why.current?.querySelector('button')?.focus()
+            setAsksWhy('no')
+          }}
+        />
+      )}
       <div role="alert" className="empty:hidden">
         {failure instanceof Lost && <NoAnswer text="chat.mark.unsure" at={at} lost={failure} />}
         {failure instanceof ApiError && <ErrorWords error={failure} />}
@@ -105,7 +130,7 @@ export function AnswerButtons({ place, answer, talk, at }: AnswerButtonsProps) {
 type Mark = 'good' | 'bad' | null
 
 /** One line why. The thumb counts already without it. */
-function WhyLine({ area, run, mark, onClose }: { area: string; run: string; mark: 'good' | 'bad'; onClose(): void }) {
+function WhyLine({ area, run, mark, isFirst, onClose }: { area: string; run: string; mark: 'good' | 'bad'; /** The keyboard goes there. */ isFirst: boolean; onClose(): void }) {
   const { t } = useTexts()
   const { client, voice } = useConsole()
   const { data, at, refresh, error: cannotRead } = useAnswer('quality.run', { params: { area, run } })
@@ -140,7 +165,7 @@ function WhyLine({ area, run, mark, onClose }: { area: string; run: string; mark
     <form onSubmit={(event) => void save(event)} className="max-w-xl space-y-2 rounded-lg border border-subtle bg-sunken px-3 py-2">
       <label className="block text-label">
         <span className="mb-1 block font-medium">{t(mark === 'good' ? 'chat.mark.why.good' : 'chat.mark.why.bad')}</span>
-        <input autoFocus value={text ?? known} maxLength={LONGEST_WHY} autoComplete="off" onChange={(event) => setText(event.target.value)} className={FIELD} />
+        <input autoFocus={isFirst} value={text ?? known} maxLength={LONGEST_WHY} autoComplete="off" onChange={(event) => setText(event.target.value)} className={FIELD} />
       </label>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={state === 'sends'}>

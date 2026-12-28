@@ -6,6 +6,8 @@
  *   code and the work of the open part are one press away, on the card over the picture and under its row in the list.
  * - The open part, the open groups, the place and the view are in the address (`map-address.ts`). Opening is a step of the browser's
  *   history; moving and zooming is none.
+ * - What the boxes say is a switch under the picture and over the list (`MapLegend.tsx`, MAP-3), with what the words mean; the line below
+ *   it is what is most important on the level (`MapFirstLine.tsx`). A sign on a box leads to the item that somebody works on.
  * - On a small window, and with text of twice the size, the list comes first: there the picture has no room for its words.
  * - The picture that is printed and saved is drawn beside it on light paper (`MapPaper`), and fits on one page.
  */
@@ -13,8 +15,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ArrowRight, Box, Component, FilePlus2, Plus, X, type LucideIcon } from 'lucide-react'
-import type { DesignMapBox, DesignMapChanged, SpecProjectDetail } from '@nexgile/platform-client'
-import { Notice } from '../../pages/page-parts'
+import type { DesignMapBox, DesignMapChanged, DesignMapFact, DesignMapShow, SpecProjectDetail } from '@nexgile/platform-client'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { useScrollableMenu } from '../../shell/menu-scroll'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -30,7 +32,7 @@ import { useMedia } from '../hooks/use-media'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { PlaceTip } from '../help/PlaceTip'
 import { useAskAgent } from '../help/useAskAgent'
-import { designDocPath, suggestionHref } from '../paths'
+import { designDocPath, releasesPath, suggestionHref, workItemPath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 import '../components/print-sheet.css'
 import { BoxSheet, BoxText } from './BoxSheet'
@@ -40,12 +42,15 @@ import { BOX_TABS, boxSheet, readBoxSheet, readMapPlace, withMapPlace, type BoxT
 import { savePicture } from './map-file'
 import { INSIDE, groupId, inOrder, shownMap, viewShowing } from './map-model'
 import { sceneOfMap } from './map-scene'
+import { workBeside, workWords } from './map-states'
 import { measurer, type Measure } from './map-text'
 import { boxWords, spokenWords } from './map-words'
 import { MapBar } from './MapBar'
-import { MapPaper } from './MapDrawing'
+import { MapPaper, type WorkSign } from './MapDrawing'
 import { MapFacts } from './MapFacts'
+import { MapFirstLine } from './MapFirstLine'
 import { MapForm, type MapFormOf } from './MapForm'
+import { MapLegend, Meanings } from './MapLegend'
 import { MapList } from './MapList'
 import { MapPicture } from './MapPicture'
 import { documentHref, MapTree } from './MapTree'
@@ -55,6 +60,8 @@ import './map.css'
 /** On less than this the picture would be too small to read. */
 const SMALL = '(max-width: 47.99rem)'
 const TAB_KEYS: Readonly<Record<BoxTab, string>> = { text: 'specs.designMap.box.text', code: 'specs.designMap.box.code', work: 'specs.designMap.box.work', arrows: 'specs.designMap.box.arrows' }
+
+const FAILED_KEYS: Readonly<Record<DesignMapFact, string>> = { differences: 'specs.designMap.failed.differences', work: 'specs.designMap.failed.work', tests: 'specs.designMap.failed.tests', changes: 'specs.designMap.failed.changes' }
 
 /** Measures with the typeface of the page, and again when it has arrived. */
 function useMeasure(): Measure {
@@ -86,8 +93,8 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const isSmall = useMedia(SMALL)
   // a link to a heading of the documents, such as the new code of a notification
   const view: MapViewName = place.view ?? (hash !== '' ? 'text' : isSmall ? 'list' : 'map')
-  const system = useMapLevel(client, org.orgId, project.id, SYSTEM)
-  const part = useMapLevel(client, org.orgId, project.id, place.part)
+  const system = useMapLevel(client, org.orgId, project.id, SYSTEM, place.show)
+  const part = useMapLevel(client, org.orgId, project.id, place.part, place.show)
   const at = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
   const isPartly = seesLess(project)
   const mayChange = projectAllows(project, 'document.suggest') && !isPartly
@@ -95,9 +102,11 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const hasAgent = useAgentDrawer().project !== null
   const ask = useAskAgent(org.orgId, project)
 
-  const shown = useMemo(() => system.map && shownMap(system.map, part.map, place), [system.map, part.map, place])
+  // a link to something that this project does not have, such as its tests while that module is off
+  const about = system.map && !system.map.shows.includes(place.show) ? 'state' : place.show
+  const shown = useMemo(() => system.map && shownMap(system.map, part.map, place, about), [system.map, part.map, place, about])
   const measure = useMeasure()
-  const scene = useMemo(() => shown && sceneOfMap(shown, (item) => boxWords(t, item), measure), [shown, t, measure])
+  const scene = useMemo(() => shown && sceneOfMap(shown, (item) => boxWords(t, item, shown.about), measure), [shown, t, measure])
   const open = shown?.part ?? null
   const isEmpty = system.map !== null && system.map.boxes.length === 0
 
@@ -140,10 +149,10 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
     }
     focusOn(box.id)
   }, [system.map, view, isSmall, go, focusOn])
-  const hrefOf = useCallback((box: DesignMapBox | null) => {
+  const hrefOf = useCallback((box: DesignMapBox | null, tab: BoxTab | null = null) => {
     if (!box) return withMapPlace('', {}) || window.location.pathname
-    if (box.parent === null && box.pieces > 0) return `${window.location.pathname}${withMapPlace('', { part: box.id })}`
-    return `${window.location.pathname}${withMapPlace(`?sheet=${encodeURIComponent(`box:text:${box.id}`)}`, { part: box.parent })}`
+    if (!tab && box.parent === null && box.pieces > 0) return `${window.location.pathname}${withMapPlace('', { part: box.id })}`
+    return `${window.location.pathname}${withMapPlace(`?sheet=${encodeURIComponent(`box:${tab ?? 'text'}:${box.id}`)}`, { part: box.parent })}`
   }, [])
 
   // ── changes ─────────────────────────────────────────────────────────────────
@@ -187,6 +196,20 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
     const item = shown && inOrder(shown).find((i) => i.id === id)
     return shown && item ? spokenWords(t, shown, item, locale) : ''
   }, [shown, t, locale])
+  const itemHref = useCallback((key: string) => workItemPath(at.orgSlug, at.projectKey, key), [at])
+  const signs = useMemo(() => new Map(shown ? inOrder(shown).flatMap((item): Array<[string, WorkSign]> => {
+    const { work, count } = workBeside(item)
+    const [first] = work
+    if (item.is !== 'box' || !first) return []
+    const isOne = count === 1
+    return [[item.id, {
+      label: isOne ? t('specs.designMap.work.open', { item: first.key, at: workWords(t, first), title: first.title }) : t('specs.designMap.work.openAll', { count, name: item.box.name }),
+      href: isOne ? itemHref(first.key) : hrefOf(item.box, 'work'),
+      sheet: isOne ? null : boxSheet(item.id, 'work'),
+      isAgent: work.some((w) => w.run !== null),
+    }]]
+  }) : []), [shown, t, itemHref, hrefOf])
+  const workOf = useCallback((id: string) => signs.get(id) ?? null, [signs])
   const tabs = BOX_TABS.filter((tab) => tab !== 'work' || !isPartly)
   const ways = (box: DesignMapBox) => (
     <div className="map-ways" role="group" aria-label={t('specs.designMap.box.tabsOf', { name: box.name })}>
@@ -195,14 +218,19 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
       ))}
     </div>
   )
+  const failed = system.map?.failed ?? []
   const isStale = place.part !== null && system.map !== null && open === null && !system.isReading
   const notes = (
     <>
       {isStale && <Notice tone="info"><span data-map-stale="">{t('specs.designMap.stale')}</span></Notice>}
+      {failed.length > 0 && <Notice><span data-map-failed={failed.join(' ')}>{failed.map((fact) => t(FAILED_KEYS[fact])).join(' ')}</span> <SecondaryButton className="map-legend-button" onClick={reload} disabled={system.isReading} data-map-again="">{t('specs.project.retry')}</SecondaryButton></Notice>}
       {system.map?.truncated && <Notice tone="info"><span data-map-truncated="">{t('specs.designMap.truncated')}</span></Notice>}
     </>
   )
-  const hasNotes = isStale || system.map?.truncated === true
+  const hasNotes = isStale || failed.length > 0 || system.map?.truncated === true
+  const level = open && part.map ? part.map : system.map
+  const legend = system.map && shown && <MapLegend map={shown} shows={system.map.shows} onShow={(show: DesignMapShow) => go({ show }, { isStep: false })} release={system.map.release} waits={!system.isOther ? null : system.problem ? 'failed' : 'reading'} onRetry={reload} releases={releasesPath(org.slug, project.key)} />
+  const first = level && <MapFirstLine orgId={org.orgId} at={at} project={project} client={client} level={level} />
   let content: ReactNode
   if (view === 'text') content = open && system.map ? <div className="map-text"><BoxText org={org} at={at} system={system.map} documents={open.documents} /></div> : <><PlaceTip />{documents}</>
   else if (!system.map || !shown || !scene) content = system.problem ? <SpecsProblemNotice problem={system.problem} onRetry={() => void system.reload()} retrying={system.isReading} /> : <SkeletonRows rows={6} label={t('specs.designMap.loading')} />
@@ -211,18 +239,23 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
     <div className="map-rows">
       <PlaceTip />
       {notes}
-      <MapList map={shown} label={t('specs.designMap.list.label')} current={boxOfSheet?.box ?? null} focus={focus} isOpen={isOpen} onPress={onPress} open={open && ways(open)} />
+      {legend}
+      {first}
+      <MapList map={shown} label={t('specs.designMap.list.label')} current={boxOfSheet?.box ?? null} focus={focus} isOpen={isOpen} onPress={onPress} open={open && ways(open)} itemHref={itemHref} />
     </div>
   )
   else content = (
     <div className="map-room" data-map-room="">
-      <div className="map-over" data-print-hide="">
-        <div className="map-notes empty:hidden"><PlaceTip />{hasNotes && notes}</div>
-        <div className="map-hint" data-map-hint={open ? 'part' : 'whole'}>
-          {open ? <><strong dir="auto" title={open.name}>{open.name}</strong>{ways(open)}</> : <p>{t('specs.designMap.hint')}</p>}
+      <div className="map-stage">
+        <div className="map-over" data-print-hide="">
+          <div className="map-notes empty:hidden"><PlaceTip />{hasNotes && notes}</div>
+          <div className="map-hint" data-map-hint={open ? 'part' : 'whole'}>
+            {open ? <><strong dir="auto" title={open.name}>{open.name}</strong>{ways(open)}</> : <p>{t('specs.designMap.hint')}</p>}
+          </div>
         </div>
+        <MapPicture scene={scene} label={t('specs.designMap.picture', { name })} spot={place.spot} onSpot={onSpot} saysOf={saysOf} workOf={workOf} isOpen={isOpen} current={boxOfSheet?.box ?? null} focus={focus} onPress={onPress} />
       </div>
-      <MapPicture scene={scene} label={t('specs.designMap.picture', { name })} spot={place.spot} onSpot={onSpot} saysOf={saysOf} isOpen={isOpen} current={boxOfSheet?.box ?? null} focus={focus} onPress={onPress} />
+      <div className="map-foot">{legend}{first}</div>
     </div>
   )
   const isDrawn = scene !== null && !isEmpty && view !== 'text'
@@ -263,7 +296,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
             {said ? <Said said={said} at={at} onClose={() => setSaid(null)} /> : <CodeReadingCard reading={reading} at={at} system={system.map} mayConnect={projectAllows(project, 'repositories.manage')} />}
           </div>
         </InFrame>
-        <InFrame part="connections">{system.map && <MapFacts at={at} level={open && part.map ? part.map : system.map} />}</InFrame>
+        <InFrame part="connections">{system.map && <MapFacts at={at} level={level ?? system.map} />}</InFrame>
         <InFrame part="about"><ProjectNotes orgSlug={org.slug} project={project} /></InFrame>
         <InFrame part="comments"><p className="text-label-sm text-muted-foreground">{t('specs.frame.noText')}</p></InFrame>
         <InFrame part="history"><p className="text-label-sm text-muted-foreground">{t('specs.designMap.facts.noHistory')}</p></InFrame>
@@ -273,6 +306,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
         <div ref={paper} className="print-sheet map-sheet" data-print-sheet="design-map">
           <h1>{t('specs.designMap.paperTitle', { project: project.name, name })}</h1>
           <MapPaper scene={scene} title={t('specs.designMap.picture', { name })} />
+          {shown && system.map && !system.isOther && <Meanings map={shown} release={system.map.release} />}
         </div>
       )}
       {boxOfSheet && sheet && system.map && (

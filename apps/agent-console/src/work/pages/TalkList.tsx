@@ -2,6 +2,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
+import { AgentTile } from '../../chat/pages/AgentTile.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { workPath } from '../../state/address.ts'
@@ -14,7 +15,6 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
 import { groupOf } from '../groups.ts'
-import { AgentTile } from './AgentTile.tsx'
 import type { Agent } from './ChooseAgent.tsx'
 
 type Conversation = Answer<'conversations.list'>['conversations'][number]

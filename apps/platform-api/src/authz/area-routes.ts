@@ -105,6 +105,7 @@ const ROUTES = [
   // DFT-1: the differences with a passage in their parts; no repository is of a part, so what the code says is not there
   'specs.differences.list',
   'specs.differences.counts',
+  'specs.differences.overview',
   'specs.differences.get',
   'specs.differences.decide',
   'specs.differences.handOver',
@@ -156,6 +157,21 @@ const ROUTES = [
   'specs.attachments.html',
   'specs.attachments.listForItem',
   'specs.attachments.delete',
+
+  // clickable designs and slides of their documents
+  'specs.drawings.list',
+  'specs.drawings.ofDocument',
+  'specs.drawings.get',
+  'specs.drawings.html',
+  'specs.drawings.create',
+  'specs.drawings.update',
+  'specs.drawings.delete',
+  'specs.drawings.addVersion',
+  'specs.drawings.keep',
+  'specs.drawings.drop',
+  'specs.drawings.comment',
+  'specs.drawings.changeComment',
+  'specs.drawings.deleteComment',
 
   // tests
   'specs.testCases.list',

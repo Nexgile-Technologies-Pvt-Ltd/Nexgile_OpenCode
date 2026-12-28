@@ -232,7 +232,9 @@ async function applyToItem(env: HandoffEnv, tx: OrgTx, run: RunRow, sync: WorkIt
       const item = await readItem(tx, itemId)
       if (item && item.status !== 'done' && item.status !== 'canceled') {
         try {
-          await updateWorkItem(tx, env.work, actor, itemId, { status: sync.status, ...(sync.blockedReason ? { blockedReason: sync.blockedReason } : {}) }, { ignoreVersion: true })
+          // CWK-6: a run that a label started works on an item that is somebody else's, and it stays theirs
+          const kept = run.source === 'automation' && item.assigneeId && item.assigneeId !== actor.userId ? { assigneeId: item.assigneeId } : {}
+          await updateWorkItem(tx, env.work, actor, itemId, { status: sync.status, ...kept, ...(sync.blockedReason ? { blockedReason: sync.blockedReason } : {}) }, { ignoreVersion: true })
         } catch (err) {
           refusedChange(env, run, 'status', err)
         }

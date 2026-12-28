@@ -7,7 +7,7 @@
  *   ("9 more services"); a press shows them all. The same inside an open part.
  * - **An open part** has its pieces inside it, and its arrows start at the piece they belong to.
  */
-import type { DesignMap, DesignMapArrow, DesignMapBox, DesignMapKind, DesignMapPlace } from '@nexgile/platform-client'
+import type { DesignMap, DesignMapArrow, DesignMapBox, DesignMapFact, DesignMapKind, DesignMapPlace, DesignMapShow } from '@nexgile/platform-client'
 
 export const BOXES_MAX = 12
 /** What is joined first when two kinds have as many boxes. */
@@ -40,6 +40,8 @@ export interface ShownGroup {
   key: GroupKey
   /** How many it joins. */
   count: number
+  /** What it joins, while it is closed. */
+  hides: readonly DesignMapBox[]
   isOpen: boolean
   place: DesignMapPlace
 }
@@ -51,7 +53,14 @@ export interface ShownArrow {
   word: string | null
 }
 
+/** What the boxes say, and what of it could not be read. */
+export interface MapAbout {
+  show: DesignMapShow
+  failed: readonly DesignMapFact[]
+}
+
 export interface ShownMap {
+  about: MapAbout
   /** In reading order: from left to right, in a column from top to bottom. */
   items: ShownItem[]
   /** Between two things of this picture, those inside the open part too. */
@@ -64,8 +73,8 @@ export interface ShownMap {
 
 const byPlace = (a: { place: DesignMapPlace }, b: { place: DesignMapPlace }): number => a.place.column - b.place.column || BANDS[a.place.band] - BANDS[b.place.band] || a.place.row - b.place.row
 
-/** Whether something is known to be wrong with it: it is not joined with others before the rest is. */
-const weightOf = (box: DesignMapBox, arrows: ReadonlyMap<string, number>): number => (arrows.get(box.id) ?? 0) + (box.state === 'differs' ? 1000 : 0)
+/** What differs, and what somebody works on, is not joined with others before the rest is. */
+const weightOf = (box: DesignMapBox, arrows: ReadonlyMap<string, number>): number => (arrows.get(box.id) ?? 0) + (box.state === 'differs' ? 2000 : 0) + (box.workCount > 0 ? 1000 : 0)
 
 /** Splits the boxes of a level into those that stand alone and those that are joined, by group. */
 function joined(boxes: readonly DesignMapBox[], arrows: readonly DesignMapArrow[], keep: string | null, keyOf: (box: DesignMapBox) => GroupKey): { alone: DesignMapBox[]; groups: Map<GroupKey, DesignMapBox[]> } {
@@ -101,7 +110,7 @@ function placeOfGroup(members: readonly DesignMapBox[], boxes: readonly DesignMa
   return { column, band, row: Math.max(-1, ...rows) + 1 }
 }
 
-export function shownMap(system: DesignMap, part: DesignMap | null, view: MapView): ShownMap {
+export function shownMap(system: DesignMap, part: DesignMap | null, view: MapView, show: DesignMapShow = 'state'): ShownMap {
   const byId = new Map(system.boxes.map((b) => [b.id, b]))
   const open = view.part === null ? null : (byId.get(view.part) ?? null)
   const isOpen = (key: GroupKey) => view.groups.includes(groupId(key))
@@ -115,7 +124,7 @@ export function shownMap(system: DesignMap, part: DesignMap | null, view: MapVie
     for (const [key, members] of groups) {
       if (isOpen(key)) shown.push(...members)
       else for (const m of members) standsFor.set(m.id, groupId(key))
-      items.push({ is: 'group', id: groupId(key), key, count: members.length, isOpen: isOpen(key), place: placeOfGroup(members, boxes) })
+      items.push({ is: 'group', id: groupId(key), key, count: members.length, hides: isOpen(key) ? [] : members, isOpen: isOpen(key), place: placeOfGroup(members, boxes) })
     }
     return [...shown.map((box): ShownBox => ({ is: 'box', id: box.id, box, place: box.place, inside: inside(box) })), ...items].sort(byPlace)
   }
@@ -150,7 +159,7 @@ export function shownMap(system: DesignMap, part: DesignMap | null, view: MapVie
       if ([a.from, a.to].some((id) => id === open!.id || byId.get(id)?.parent === open!.id)) add(a)
     }
   }
-  return { items, arrows: [...arrows.values()], part: open, count: top.length }
+  return { about: { show, failed: system.failed }, items, arrows: [...arrows.values()], part: open, count: top.length }
 }
 
 /** Everything that can be pressed, in reading order: what is inside the open part comes after it. */

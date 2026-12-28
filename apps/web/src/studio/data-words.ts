@@ -5,6 +5,7 @@
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { i18n } from '@nexgile/shared/i18n'
+import { formatLanguageName } from '../format'
 import * as v from './changes/values'
 import type { Phrase, Speaker } from './changes/values'
 import { expressionWords, fixedCondition, type StepTitles } from './words'
@@ -88,13 +89,32 @@ export function shapeLines(value: Json | undefined, say: Speaker): string[] {
   return [type, detailWords(value, say), ...inside].filter((line) => line !== '')
 }
 
-/** One result of a step `data`: its value, what it takes out of each item, or a value and the shape that it has to have. */
+const CELLS: Readonly<Record<string, string>> = { text: 'studio.words.cell.text', whole: 'studio.words.cell.whole', decimal: 'studio.words.cell.decimal', date: 'studio.words.cell.date', time: 'studio.words.cell.time', boolean: 'studio.words.cell.boolean' }
+/** The rows of a file: which sheet, and where each field comes from. */
+function rowsWords(result: Fields, file: string, say: Speaker): string {
+  const { sheet, header, language, columns } = result
+  const where = [
+    sheet === undefined ? say.t('studio.canvas.result.sheetFirst') : typeof sheet === 'number' ? say.t('studio.canvas.result.sheetAt', { number: sheet }) : say.t('studio.canvas.result.sheet', { sheet: v.plain(sheet, say) }),
+    header === undefined ? '' : say.t('studio.canvas.result.header', { number: v.plain(header, say) }),
+    language === undefined ? '' : say.t('studio.canvas.result.language', { language: formatLanguageName(v.plain(language, say)) }),
+  ]
+  const lines = Object.entries(fieldsOf(columns)).map(([field, one]) => {
+    const { heading, column, type = 'text', optional } = fieldsOf(one)
+    const kind = Object.hasOwn(CELLS, String(type)) ? say.t(CELLS[String(type)]!) : v.plain(type, say)
+    const words = column === undefined ? say.t('studio.canvas.result.column', { field, heading: v.plain(heading ?? field, say), type: kind }) : say.t('studio.canvas.result.columnAt', { field, column: v.plain(column, say), type: kind })
+    return optional === true ? say.t('studio.canvas.result.mayBeEmpty', { column: words }) : words
+  })
+  return say.t('studio.canvas.result.rows', { file, where: where.filter((one) => one !== '').join(', '), columns: lines.join('; ') })
+}
+
+/** One result of a step `data`: its value, what it takes out of each item, the rows of a file, or a value and the shape that it has to have. */
 export function resultWords(value: Json | undefined, say: Speaker): string {
   const said = (one: Json | undefined): string => {
     if (typeof one !== 'string' || one === '') return v.any(one, say)
     return v.yesNo(fixedCondition(one) ?? expressionWords(say.t, one, say.titles), say)
   }
-  const { each, fields, only, value: inside, schema } = fieldsOf(value)
+  const { each, fields, only, value: inside, schema, rows_of: file } = fieldsOf(value)
+  if (file !== undefined) return rowsWords(fieldsOf(value), said(file), say)
   if (each !== undefined) {
     return say.t(only === true ? 'studio.canvas.result.only' : 'studio.canvas.result.each', { list: said(each), fields: Object.entries(fieldsOf(fields)).map(([name, one]) => `${name} = ${said(one)}`).join('; ') })
   }

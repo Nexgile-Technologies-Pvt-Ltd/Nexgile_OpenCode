@@ -71,7 +71,7 @@ export function madeUpModels(first: VectorModel | null): VectorModels & { now: V
       if (models.now) known.set(models.now.name, models.now)
       return models.now && { model: models.now, uses: { connection: 'made-up', model: models.now.name } }
     },
-    again: (name: string) => known.get(name) ?? null,
+    again: (_area: string, name: string) => known.get(name) ?? null,
     close: async () => {},
   }
   models.of()

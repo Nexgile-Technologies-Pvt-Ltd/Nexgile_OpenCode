@@ -286,6 +286,7 @@
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/db": "workspace:*",
+        "@nexgile/feedback-button": "workspace:*",
         "@nexgile/file-readers": "workspace:*",
         "@nexgile/platform-client": "workspace:*",
         "@nexgile/server-core": "workspace:*",
@@ -375,6 +376,7 @@
         "@tiptap/pm": "3.30.5",
         "@tiptap/react": "3.30.5",
         "@tiptap/y-tiptap": "3.3.3",
+        "acorn": "8.19.2",
         "i18next": "^26.0.3",
         "i18next-browser-languagedetector": "^8.2.1",
         "jotai": "^2.16.0",
@@ -616,7 +618,7 @@
     },
     "packages/feedback-button": {
       "name": "@nexgile/feedback-button",
-      "version": "1.0.1",
+      "version": "1.0.2",
     },
     "packages/file-readers": {
       "name": "@nexgile/file-readers",

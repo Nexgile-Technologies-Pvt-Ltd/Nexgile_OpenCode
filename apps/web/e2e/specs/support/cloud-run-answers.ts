@@ -4,7 +4,7 @@
  * tested by `apps/platform-api/test/handoff-steps.integration.ts`, and with a real workspace by `../specs-run-in-cloud.e2e.ts`.
  */
 import type { Page, Route } from '@playwright/test'
-import type { CloudRun, CloudRunLeft, CloudRunStep, CloudRunStepName, CloudRunStepState, CloudRunTry, CloudRunTryLine } from '@nexgile/platform-client'
+import type { CloudRun, CloudRunLeft, CloudRunStep, CloudRunStepName, CloudRunStepState, CloudRunTry, CloudRunTryLine, LabelStart } from '@nexgile/platform-client'
 
 export const PULL_REQUEST = 'https://github.com/acme-dev/shop/pull/219'
 /** `minutes` ago, by the clock of this machine (the platform's too, on the local stack). */
@@ -78,6 +78,7 @@ export function cloudRunAnswer(at: RunPlace, more: Partial<CloudRun> = {}): Clou
     prUrl: null,
     spentUsd: 1.4,
     seesCosts: true,
+    startedByLabel: null,
     round: 1,
     steps: AT_TESTS,
     tries: [],
@@ -100,6 +101,8 @@ export const readyRun = (at: RunPlace, more: Partial<CloudRun> = {}) =>
 export interface RunAnswers {
   /** What the platform has now, newest first. */
   runs: CloudRun[]
+  /** What came of the last label that asked for the agent (CWK-6). */
+  labelStart: LabelStart | null
   /** Each request that changed something: `stop`, or the words of a change with its key. */
   asked: Array<{ what: 'stop' } | { what: 'change'; text: string; key: string | null }>
   /** Answers a request itself when it returns true. */
@@ -108,7 +111,7 @@ export interface RunAnswers {
 
 /** Answers the page's questions about cloud runs from `runs`, which a test changes as it likes. */
 export async function answerCloudRuns(page: Page, runs: CloudRun[]): Promise<RunAnswers> {
-  const state: RunAnswers = { runs, asked: [] }
+  const state: RunAnswers = { runs, labelStart: null, asked: [] }
   await page.route(/\/api\/v1\/orgs\/[^/]+\/(work-items\/[^/]+\/cloud-runs|cloud-runs\/[^/]+(\/(stop|changes))?)(\?|$)/, async (route) => {
     const request = route.request()
     const { pathname } = new URL(request.url())
@@ -116,7 +119,7 @@ export async function answerCloudRuns(page: Page, runs: CloudRun[]): Promise<Run
     if (what === 'stop') state.asked.push({ what })
     if (what === 'change') state.asked.push({ what, text: (request.postDataJSON() as { text: string }).text, key: request.headers()['idempotency-key'] ?? null })
     if (await state.instead?.(route, what)) return
-    if (pathname.includes('/work-items/')) return route.fulfill({ json: { runs: state.runs } })
+    if (pathname.includes('/work-items/')) return route.fulfill({ json: { runs: state.runs, labelStart: state.labelStart } })
     const id = pathname.split('/cloud-runs/')[1]!.split('/')[0]
     const run = state.runs.find((r) => r.id === id)
     if (!run) return route.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'Not found.' } } })

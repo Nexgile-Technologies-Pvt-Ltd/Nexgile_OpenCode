@@ -25,6 +25,9 @@ const LISTED = 50
 const FILES_READ = 25
 const REPOSITORIES = 10
 
+/** How many merged ones of a repository are read at most: with so many there may be more. */
+export const mostMerged = (provider: string): number => (provider === 'github' ? LISTED : FILES_READ)
+
 export interface MergedRequest {
   repository: string
   number: number

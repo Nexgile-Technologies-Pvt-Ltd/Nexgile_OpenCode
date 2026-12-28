@@ -379,6 +379,23 @@ describe('what stays in the browser', () => {
     expect(keeper.drafts.size).toBe(1)
   })
 
+  test('what was saved while the page went away is not offered again, whenever the page hears of it', async () => {
+    const keeper = new Keeper()
+    const changes: [string, string | null][] = [[HEAD, 'title: mine\n'], [REFUND, null]]
+    await keeper.keep({ id: 'a', base: 1, changes, at: 1 })
+    const { store, now } = setUp({ keeper })
+    await store.open()
+    expect(now().kept).toHaveLength(1)
+    // somebody else saved, and only a part of it is the same
+    store.follow({ version: 2, files: bytes({ ...OLD, [HEAD]: 'title: mine\n' }) })
+    expect(now().kept).toHaveLength(1)
+    store.follow({ version: 3, files: bytes({ [HEAD]: 'title: mine\n' }) })
+    expect([now().kept, keeper.drafts.size]).toEqual([[], 0])
+    await keeper.keep({ id: 'b', base: 1, changes, at: 1 })
+    await store.open()
+    expect([now().kept, keeper.drafts.size]).toEqual([[], 0])
+  })
+
   test('a later visit goes on with it on its own version, and the same draft is written on', async () => {
     const first = setUp()
     first.store.change(HEAD, 'title: 1\n')

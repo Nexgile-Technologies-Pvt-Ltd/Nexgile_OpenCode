@@ -5,7 +5,7 @@ origin; WEB-10 adds the app page's own policy and headers.
 
 ## The frames origin
 
-Agents and people make HTML: creations (artifacts), pages, app creations, HTML previews in chats, HTML blocks in Markdown,
+Agents and people make HTML: creations (artifacts), [clickable designs and slides](../specs/clickable-designs.md), pages, app creations, HTML previews in chats, HTML blocks in Markdown,
 SVG pictures and Office previews. That HTML is untrusted: a page can come from a model that read a hostile web page or
 email. The desktop app draws it in sandboxed `srcdoc` frames inside a window whose policy it controls. In a browser a
 `srcdoc` frame takes the policy of the page that holds it, and the app page holds the person's signed-in session, so the

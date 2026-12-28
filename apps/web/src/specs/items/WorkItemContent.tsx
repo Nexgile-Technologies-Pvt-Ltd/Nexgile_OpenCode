@@ -30,9 +30,9 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
 import { useFlag } from '../../shell/flags'
 import type { PageBarGroup } from '../components/PageBar'
-import { ShellLink } from '../components/parts'
+import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { toAnswer, useDrawnAnew } from '../hooks/save-turns'
-import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { useAgentsAtWorkEvents, useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { seesLess } from '../permissions'
 import { connectAgentPath, specPath, workItemPath } from '../paths'
 import { RunInCloudButton } from './RunInCloudButton'
@@ -41,6 +41,9 @@ import { useConfirmDone } from './DoneWaitsDialog'
 import { RunInCloudDialog } from './RunInCloudDialog'
 import { activeRunOf, runButtonState, runInCloudRequest, RUN_IN_CLOUD_PARAM, CREATED_WORKSPACE_PARAM } from './cloud-run-model'
 import { CloudRunPanelView, RunStartedNotice, useCloudRuns } from './CloudRunPanel'
+import { showsLabelStart } from './run/label-start-model'
+import { LabelStartNote } from './run/LabelStartNote'
+import { useReadSoon } from './run/run-live'
 import { CloudRunBox } from './run/CloudRunBox'
 import { hasSteps, pullRequestStateOf } from './run/run-model'
 import { ItemRequests } from '../requests/ItemRequests'
@@ -186,6 +189,8 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     void cloudRuns.reload()
   }
   useProjectEvents(org.orgId, project.id, refreshAll)
+  // CWK-6: that an item waits for its turn, or moved up, changes nothing that the project's events tell
+  useAgentsAtWorkEvents(org.orgId, part ? null : project.id, useReadSoon(cloudRuns.reload))
   // Its row is newer: somebody changed it there, or the list heard of it first
   const newer = state.item && row && row.version > state.item.version ? row.version : null
   useEffect(() => {
@@ -405,6 +410,9 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
   const runs = (
     <>
       {startedPending && item && <RunStartedNotice itemKey={item.key} />}
+      {showsLabelStart(cloudRuns.labelStart, cloudRuns.runs) && <LabelStartNote orgSlug={org.slug} projectKey={project.key} start={cloudRuns.labelStart} now={serverNow()} />}
+      {/* no run was read: without a word the item would look as if none had been made */}
+      {!newest && cloudRuns.problem && <SpecsProblemNotice problem={cloudRuns.problem} onRetry={() => void cloudRuns.reload()} />}
       {newest && heading && hasSteps(newest) ? (
         <CloudRunBox
           ref={runPanel}

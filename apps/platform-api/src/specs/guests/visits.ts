@@ -19,11 +19,13 @@ async function documentOf(tx: OrgTx, resource: NonNullable<GuestVisit['resource'
   const from =
     resource.type === 'spec_attachment'
       ? tx.fragment`spec_attachments x where x.org_id = ${tx.orgId} and x.id = ${resource.id}`
-      : resource.type === 'spec_comment_thread'
-        ? tx.fragment`spec_comment_threads x where x.org_id = ${tx.orgId} and x.id = ${resource.id}`
-        : resource.type === 'spec_comment'
-          ? tx.fragment`spec_comment_threads x join spec_comments c on c.org_id = x.org_id and c.thread_id = x.id where x.org_id = ${tx.orgId} and c.id = ${resource.id}`
-          : null
+      : resource.type === 'spec_drawing'
+        ? tx.fragment`spec_drawings x where x.org_id = ${tx.orgId} and x.id = ${resource.id}`
+        : resource.type === 'spec_comment_thread'
+          ? tx.fragment`spec_comment_threads x where x.org_id = ${tx.orgId} and x.id = ${resource.id}`
+          : resource.type === 'spec_comment'
+            ? tx.fragment`spec_comment_threads x join spec_comments c on c.org_id = x.org_id and c.thread_id = x.id where x.org_id = ${tx.orgId} and c.id = ${resource.id}`
+            : null
   if (!from) throw new Error(`guests: no document for a ${resource.type}`)
   const [row] = await tx.named('guests.visit_document')<{ id: string | null }>`select x.document_id::text as id from ${from}`
   return row?.id ?? null

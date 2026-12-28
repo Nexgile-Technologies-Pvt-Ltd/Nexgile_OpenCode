@@ -9,6 +9,7 @@ import { checkNames, queryText, tableText, type Dialect, type TableColumn } from
 import { secretOf, secretsIn } from '../secret.ts'
 import { settingsProblem, SqlSettingsSchema, type SqlSettings } from '../settings.ts'
 import { howToRead, refusalOf, SYSTEMS, systemOf } from '../systems.ts'
+import { AROUND } from './world.ts'
 import { testConnection, type ConnectionTest } from '../test.ts'
 import { checkWords, type Words } from '../words.ts'
 
@@ -115,7 +116,7 @@ describe('settings', () => {
   test('each new system has its own ones, and a person reads what to repair', () => {
     for (const system of ['oracle', 'mysql', 'mariadb']) expect(settingsProblem({ system, ...base, tls: 'verify', at_once: 3, time_zone: 'Europe/Berlin' })).toBeNull()
     for (const [settings, says] of [
-      [{ system: 'db2' }, 'There are the systems "postgresql", "sqlserver", "oracle", "mysql" and "mariadb".'],
+      [{ system: 'db2' }, 'There are the systems "postgresql", "sqlserver", "oracle", "mysql", "mariadb" and "snowflake".'],
       [{ system: 'oracle', person_setting: 'app.person' }, 'person_setting'],
       [{ system: 'mysql', sign_in: 'wallet' }, 'sign_in'],
       [{ system: 'oracle', sign_in: 'certificate' }, 'sign_in'],
@@ -132,7 +133,7 @@ describe('settings', () => {
   })
 
   test('each system has its port, its words and a way to make an account that can only read', () => {
-    expect(Object.keys(SYSTEMS).sort()).toEqual(['mariadb', 'mysql', 'oracle', 'postgresql', 'sqlserver'])
+    expect(Object.keys(SYSTEMS).sort()).toEqual(['mariadb', 'mysql', 'oracle', 'postgresql', 'snowflake', 'sqlserver'])
     const settings = (more: object) => SqlSettingsSchema.parse({ ...base, ...more })
     const port = (one: SqlSettings) => systemOf(one).portOf(one)
     expect([port(settings({ system: 'oracle' })), port(settings({ system: 'oracle', tls: 'off' })), port(settings({ system: 'mysql' })), port(settings({ system: 'mariadb', port: 3310 }))]).toEqual([2484, 1521, 3306, 3310])
@@ -207,7 +208,7 @@ describe('the test of a connection', () => {
     const opened = spyOn(SYSTEMS.mysql, 'open').mockResolvedValue({ inspect: async () => report, tryToWrite: async () => false, destroy() {}, ...session } as unknown as Session)
     const reader = spyOn(SYSTEMS.mysql, 'reader').mockReturnValue({ list: async () => [{ readable: true }] } as unknown as ReturnType<typeof SYSTEMS.mysql.reader>)
     try {
-      return await testConnection(settings, { password: 'made-up' })
+      return await testConnection(settings, { password: 'made-up' }, AROUND)
     } finally {
       opened.mockRestore()
       reader.mockRestore()

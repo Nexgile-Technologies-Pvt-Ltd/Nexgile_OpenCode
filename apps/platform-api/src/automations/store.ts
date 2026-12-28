@@ -552,6 +552,11 @@ export async function documentOfProject(tx: OrgTx, projectId: string, documentId
 }
 
 /** Whether a feedback theme belongs to the project. */
+export async function phaseOfProject(tx: OrgTx, projectId: string, phaseId: string): Promise<boolean> {
+  const rows = await tx.named('automations.phase_of_project')`select 1 from spec_project_phases where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${phaseId}`
+  return rows.length > 0
+}
+
 export async function themeOfProject(tx: OrgTx, projectId: string, themeId: string): Promise<boolean> {
   const rows = await tx.named('automations.project_theme')<{ id: string }>`
     select id from feedback_themes where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${themeId}`

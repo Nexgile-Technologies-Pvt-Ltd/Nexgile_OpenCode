@@ -30,6 +30,7 @@ from nexgile_adk import (
     build,
     business_object,
     call,
+    column,
     connection,
     data,
     expr,
@@ -333,6 +334,38 @@ def test_the_results_of_a_step_that_reshapes_data() -> None:
         w.data("sums", {"count": length(w.input.lines)}).result("count", length(w.input.lines))
 
     assert says(lambda: a_workflow(twice)) == 'The step "sums" has two results that are called "count". Each one has a name of its own.'
+
+
+def test_the_rows_of_a_file() -> None:
+    def describe(w: Steps) -> None:
+        order = w.data("order")
+        lines = order.rows(
+            "lines",
+            w.input.file,
+            {"part": column("Part number"), "pieces": column(type="whole", optional=True), "price": column(letter="AB", type="decimal")},
+            sheet="Order",
+            header=3,
+            language="de",
+        )
+        order.rows("prices", "${input.file}", {"part": column()}, sheet=2)
+        order.result("count", length(lines))
+
+    [order] = steps_of(describe)
+    assert order["results"] == {
+        "lines": {
+            "rows_of": "${input.file}",
+            "sheet": "Order",
+            "header": 3,
+            "language": "de",
+            "columns": {
+                "part": {"heading": "Part number"},
+                "pieces": {"type": "whole", "optional": True},
+                "price": {"column": "AB", "type": "decimal"},
+            },
+        },
+        "prices": {"rows_of": "${input.file}", "sheet": 2, "columns": {"part": {}}},
+        "count": "len(${steps.order.output.lines})",
+    }
 
 
 def test_a_value_that_is_kept() -> None:

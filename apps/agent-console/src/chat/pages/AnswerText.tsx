@@ -13,7 +13,7 @@ export interface AnswerTextProps {
   /** More of it is coming. */
   isWritten?: boolean
   /** Opens a source beside the conversation. */
-  onSource(source: Source): void
+  onSource(source: Source, button: HTMLElement): void
 }
 
 const CURSOR = <span key="cursor" aria-hidden className="ms-0.5 inline-block h-[1em] w-2 translate-y-0.5 bg-accent-solid motion-safe:animate-pulse" />
@@ -87,7 +87,7 @@ export function takenAlong(text: string, sources: readonly Source[], title: stri
 
 const MARK = 'mx-0.5 inline-flex max-w-60 min-h-6 items-center gap-1 rounded-full bg-accent-tint px-2 align-baseline text-label leading-tight font-medium text-accent'
 
-function SourceMark({ number, source, onSource }: { number: number; source: Source | undefined; onSource(source: Source): void }) {
+function SourceMark({ number, source, onSource }: Pick<AnswerTextProps, 'onSource'> & { number: number; source: Source | undefined }) {
   const { t } = useTexts()
   const words = (
     <>
@@ -99,7 +99,7 @@ function SourceMark({ number, source, onSource }: { number: number; source: Sour
   // its number has come, and what it stands for not yet
   if (!source) return <span className={MARK}>{words}</span>
   return (
-    <button type="button" data-source={number} title={visible(source.title) || undefined} onClick={() => onSource(source)} className={`${MARK} hover:underline pointer-coarse:min-h-8`}>
+    <button type="button" data-source={number} title={visible(source.title) || undefined} onClick={({ currentTarget }) => onSource(source, currentTarget)} className={`${MARK} hover:underline pointer-coarse:min-h-8`}>
       {words}
     </button>
   )

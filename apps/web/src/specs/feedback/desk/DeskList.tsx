@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
-import { AppWindow, ArrowRightLeft, ClipboardList, Headset, ListChecks, Plug, Siren, UserRound, X, Zap, type LucideIcon } from 'lucide-react'
+import { AppWindow, ArrowRightLeft, ClipboardList, Headset, ListChecks, Mail, Plug, Siren, UserRound, X, Zap, type LucideIcon } from 'lucide-react'
 import type { FeedbackSource, FeedbackSummary, Theme } from '@nexgile/platform-client'
 import { relativeTime } from '../../../cloud/agents/relative-time'
 import { formatNumber } from '../../../format'
@@ -25,7 +25,7 @@ import { movableItem, type Movable } from './moves'
 import { DeskChip, DotsMenu } from './parts'
 
 /** By which way a message came. Support desks and other systems send through the API. */
-const WAY_ICONS: Readonly<Record<FeedbackSource, LucideIcon>> = { web_form: ClipboardList, application: AppWindow, api: Headset, mcp: Plug, member: UserRound, alarm: Siren }
+const WAY_ICONS: Readonly<Record<FeedbackSource, LucideIcon>> = { web_form: ClipboardList, application: AppWindow, api: Headset, mcp: Plug, member: UserRound, alarm: Siren, email: Mail }
 
 export interface DeskPlace {
   orgSlug: string

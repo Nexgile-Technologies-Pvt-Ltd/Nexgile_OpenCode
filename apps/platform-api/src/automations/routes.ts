@@ -33,6 +33,7 @@ import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { cut } from '../modules/identity/store.ts'
 import { actorOf, OWN_AUDIT, specsContext, traceProject } from '../specs/http.ts'
 import { connectedPushPaths } from '../specs/repo-sync/push-files.ts'
+import { workItemsEnv } from '../specs/work-items/live.ts'
 import { dbMcpStore } from '../mcp/store.ts'
 import { runApprovedCall } from '../mcp/approved-call.ts'
 import { enqueueLookNow } from './actions/queue.ts'
@@ -68,17 +69,19 @@ export const AUTOMATION_PAUSES: RateLimitRule = { key: 'user', limit: 10, window
 export const AUTOMATIONS_OWN_AUDIT = 'the automations module writes its own audit rows (automations.*) in the transaction of each change, with ids, types and field names only'
 
 export function automationsEnvOf(deps: AppDeps, meta?: AutomationsEnv['meta']): Omit<AutomationsEnv, 'log'> {
-  const { automations, specsAgent } = deps.config
+  const { automations, specsAgent, handoff } = deps.config
   return {
     audit: deps.auditSink,
     notifier: deps.notifier,
     now: deps.now,
-    limits: { projectMax: automations.projectMax, orgRunsPerHour: automations.orgRunsPerHour, disabled: automations.disabled, jobMaxCostUsd: specsAgent.jobMaxCostUsd },
+    limits: { projectMax: automations.projectMax, orgRunsPerHour: automations.orgRunsPerHour, disabled: automations.disabled, jobMaxCostUsd: specsAgent.jobMaxCostUsd, cloudRunMaxCostUsd: handoff.maxBudgetUsd },
     featureEnabled: (orgId) => deps.flags.isEnabled('specs.automations', { orgId }),
     flagEnabled: (key, orgId) => deps.flags.isEnabled(key as FlagKey, { orgId }),
     specsLimits: deps.config.specs,
     pushedPaths: (orgId, push) => connectedPushPaths(deps, orgId, push),
+    workItems: workItemsEnv(deps).work,
     metrics: {
+      labelStarts: deps.metrics.automationLabelStarts,
       runs: deps.metrics.automationRuns,
       skips: deps.metrics.automationSkips,
       schedulerLag: deps.metrics.automationSchedulerLag,

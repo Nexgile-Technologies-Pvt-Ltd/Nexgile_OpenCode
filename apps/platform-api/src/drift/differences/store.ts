@@ -306,8 +306,15 @@ const stateSql = (tx: OrgTx, projectId: string, state: DifferenceFilter['state']
   return tx.fragment`(d.state = ${state} and not d.before_merge)`
 }
 
+/**
+ * Those that a check found first between two times, never one that only a person wrote down, nor one that turned out to be another: as the
+ * page of the automations counts them (automations/overview.ts).
+ */
+const foundSql = (tx: OrgTx, found: { from: Date; to: Date }): Fragment => tx.fragment`(d.created_at >= ${found.from} and d.created_at < ${found.to} and d.ended_why is distinct from 'same'
+  and exists (select 1 from drift_difference_findings f where f.org_id = d.org_id and f.difference_id = d.id and f.found_by in ('automation', 'pull_request')))`
+
 /** A page of a project's differences, the newest first. `me`: whose `mine=true` asks for, the reader and the people they stand in for (SGN-8). */
-export async function listDifferences(tx: OrgTx, projectId: string, query: DifferenceFilter, me: readonly string[]): Promise<{ rows: DifferenceRow[]; nextCursor: string | null }> {
+export async function listDifferences(tx: OrgTx, projectId: string, query: DifferenceFilter & { found?: { from: Date; to: Date } | undefined }, me: readonly string[]): Promise<{ rows: DifferenceRow[]; nextCursor: string | null }> {
   const after = decodeCursor(query.cursor)
   const mine = query.mine === 'true'
   const place = (which: Fragment) => tx.fragment`exists (select 1 from drift_difference_places x where x.org_id = d.org_id and x.difference_id = d.id and ${which})`
@@ -318,6 +325,7 @@ export async function listDifferences(tx: OrgTx, projectId: string, query: Diffe
       and ${query.pullRequest === undefined ? tx.fragment`true` : tx.fragment`(d.pr_number = ${query.pullRequest} or exists (select 1 from drift_difference_findings f where f.org_id = d.org_id and f.difference_id = d.id and f.pr_number = ${query.pullRequest}))`}
       and ${query.documentId === undefined ? tx.fragment`true` : place(tx.fragment`x.document_id = ${query.documentId}`)}
       and ${query.repositoryId === undefined ? tx.fragment`true` : place(tx.fragment`x.repository_id = ${query.repositoryId}`)}
+      and ${query.found ? foundSql(tx, query.found) : tx.fragment`true`}
       and ${mine ? tx.fragment`${waitsForSql(tx, me)} and ${waitsSql(tx, projectId)}` : tx.fragment`true`}
       and ${mine && query.state === 'waiting' ? tx.fragment`true` : stateSql(tx, projectId, query.state)}
     order by d.since desc, d.number desc limit ${query.limit + 1}`

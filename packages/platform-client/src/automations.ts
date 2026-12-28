@@ -17,6 +17,7 @@
  */
 import { z } from 'zod'
 import { isGitBranchName } from './git-branch.ts'
+import { WORK_ITEM_TYPES } from './schemas/specs-work-items.ts'
 
 export const AUTOMATION_TRIGGER_TYPES = [
   'schedule',
@@ -25,6 +26,7 @@ export const AUTOMATION_TRIGGER_TYPES = [
   'document_created',
   'document_edited',
   'work_item_created',
+  'work_item_labeled',
   'work_item_status',
   'knowledge_file_added',
   'knowledge_file_changed',
@@ -144,6 +146,10 @@ export const AUTOMATION_DOCUMENT_KINDS = ['requirements', 'bugfix', 'design', 't
 /** Work item statuses (SPC-10's names). */
 export const AUTOMATION_WORK_ITEM_STATUSES = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled'] as const
 
+/** CWK-6: who of a project may start an automation with a label, by their role; anybody else only when they are named. */
+export const AUTOMATION_LABEL_STARTER_ROLES = ['owner', 'admin', 'editor'] as const
+export type AutomationLabelStarterRole = (typeof AUTOMATION_LABEL_STARTER_ROLES)[number]
+
 /** SAG-04 step 13's input limits (Proposed). */
 export const AUTOMATION_LIMITS = {
   nameChars: 120,
@@ -170,6 +176,9 @@ export const AUTOMATION_LIMITS = {
   branches: 20,
   branchChars: 100,
   labels: 20,
+  /** CWK-6: the people a label trigger may name, and the most items one automation builds at the same time. */
+  labelStarters: 50,
+  maxAtOnce: 20,
   sourceSlugs: 20,
   maxRunsPerDay: 288,
   defaultMaxRunsPerDay: 24,
@@ -177,6 +186,8 @@ export const AUTOMATION_LIMITS = {
   maxCostUsdPerRun: 1000,
   /** LRN-1: the most a month's cost limit can be set to. */
   maxCostUsdPerMonth: 100_000,
+  /** CWK-6: the most a day's cost limit can be set to. */
+  maxCostUsdPerDay: 100_000,
   quietMinutesMin: 5,
   quietMinutesMax: 240,
   defaultQuietMinutes: 10,
@@ -252,6 +263,36 @@ const Phases = z.array(z.enum(AUTOMATION_PHASES)).min(1).max(AUTOMATION_PHASES.l
 
 const DocumentKinds = z.array(z.enum(AUTOMATION_DOCUMENT_KINDS)).min(1).max(AUTOMATION_DOCUMENT_KINDS.length)
 
+/** The labels of a work item trigger: any of them, compared without regard to case. */
+const ItemLabels = z.array(z.string().min(1).max(64).regex(OneLine)).max(AUTOMATION_LIMITS.labels)
+
+/**
+ * CWK-6: a label's name as a label trigger compares it: `Build It`, `build-it` and `build_it` are the same, because Jira has no
+ * label with a space in it.
+ */
+export const labelWords = (name: string): string => name.toLowerCase().replace(/[\s_-]+/g, ' ').trim()
+
+/**
+ * CWK-6: who may start an automation by putting its label on an item: the people with one of `roles` in the project, and the
+ * members named in `people`. A guest of the organisation only when they are named.
+ */
+export const AutomationStartedBy = z
+  .strictObject({
+    roles: z
+      .array(z.enum(AUTOMATION_LABEL_STARTER_ROLES))
+      .max(AUTOMATION_LABEL_STARTER_ROLES.length)
+      .refine((r) => new Set(r).size === r.length, { message: 'names a role twice' }),
+    people: z
+      .array(Uuid)
+      .max(AUTOMATION_LIMITS.labelStarters)
+      .default([])
+      .refine((p) => new Set(p).size === p.length, { message: 'names a person twice' }),
+  })
+  .refine((v) => v.roles.length > 0 || v.people.length > 0, { message: 'names a role or a person' })
+export type AutomationStartedBy = z.output<typeof AutomationStartedBy>
+/** Who may start it when the trigger says nothing: everybody who may put a label on an item. */
+export const LABEL_STARTED_BY_DEFAULT: AutomationStartedBy = { roles: [...AUTOMATION_LABEL_STARTER_ROLES], people: [] }
+
 /** How long after the last edit an edit trigger runs (a document's, a test case's). */
 const QuietMinutes = z.number().int().min(AUTOMATION_LIMITS.quietMinutesMin).max(AUTOMATION_LIMITS.quietMinutesMax).default(AUTOMATION_LIMITS.defaultQuietMinutes)
 
@@ -281,7 +322,21 @@ export const AutomationTrigger = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('work_item_created'),
     specId: Uuid.optional(),
-    labels: z.array(z.string().min(1).max(64).regex(OneLine)).max(AUTOMATION_LIMITS.labels).optional(),
+    labels: ItemLabels.optional(),
+  }),
+  /**
+   * CWK-6: one of these labels was put on an item: by a person or the API, on an item that is there or with a new one, or in the
+   * tracker its labels come from. Once for each time the label is put on. Compared as `labelWords` says.
+   */
+  z.strictObject({
+    type: z.literal('work_item_labeled'),
+    labels: ItemLabels.min(1),
+    specId: Uuid.optional(),
+    phaseId: Uuid.optional(),
+    /** The items' types (`bug`); none named: any. */
+    itemTypes: z.array(z.enum(WORK_ITEM_TYPES)).min(1).max(WORK_ITEM_TYPES.length).optional(),
+    /** Only for an automation that builds the item (`buildsLabeledItems`). Left out: everybody who may put a label on an item. */
+    startedBy: AutomationStartedBy.optional(),
   }),
   z.strictObject({
     type: z.literal('work_item_status'),
@@ -548,6 +603,15 @@ export const HostName = z
   .max(253)
   .regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/, 'must be an exact host name in lower case, such as hooks.example.com')
 
+/** `08:00`, on a clock of 24 hours. */
+const ClockTime = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'is not a time of the day such as 08:00')
+
+/** CWK-6: the hours of the day in which an item may start, in a timezone; `to` before `from` is over midnight. */
+export const AutomationHours = z
+  .strictObject({ from: ClockTime, to: ClockTime, timezone: TimezoneText })
+  .refine((h) => h.from !== h.to, { message: 'begins and ends at the same time', path: ['to'] })
+export type AutomationHours = z.output<typeof AutomationHours>
+
 export const AutomationRestrictions = z.strictObject({
   /** At most SAG-01's per-job cap (checked by platform-api). */
   maxCostUsdPerRun: z.number().gt(0).max(AUTOMATION_LIMITS.maxCostUsdPerRun).default(AUTOMATION_LIMITS.defaultMaxCostUsdPerRun),
@@ -557,6 +621,14 @@ export const AutomationRestrictions = z.strictObject({
    * platform-api). Once it is used up, its runs are skipped `month_limit` until the next month. Left out: no such limit.
    */
   maxCostUsdPerMonth: z.number().gt(0).max(AUTOMATION_LIMITS.maxCostUsdPerMonth).optional(),
+  /**
+   * CWK-6, for an automation that builds the items a label is put on (`buildsLabeledItems`): what its runs of one day (UTC) may
+   * cost together, at least `maxCostUsdPerRun` (checked by platform-api); how many items are built at the same time; and the
+   * hours of the day in which one may start. An item that comes over a limit waits. Left out: no such limit.
+   */
+  maxCostUsdPerDay: z.number().gt(0).max(AUTOMATION_LIMITS.maxCostUsdPerDay).optional(),
+  maxAtOnce: z.number().int().min(1).max(AUTOMATION_LIMITS.maxAtOnce).optional(),
+  hours: AutomationHours.optional(),
   cloudTaskPermissionMode: z.enum(AUTOMATION_PERMISSION_MODES).default('safe'),
   mayChangeWorkItemStatus: z.boolean().default(false),
   mayOpenPullRequests: z.boolean().default(false),
@@ -573,6 +645,16 @@ export const AutomationRestrictions = z.strictObject({
 })
 export type AutomationRestrictions = z.output<typeof AutomationRestrictions>
 export type AutomationRestrictionsInput = z.input<typeof AutomationRestrictions>
+
+/**
+ * CWK-6: whether the automation builds the items that its label is put on: a cloud task on the item itself. Such an item is
+ * checked before it starts, waits when a limit is reached, and has a label of the agent's while it is built.
+ */
+export const buildsLabeledItems = (a: { triggers: ReadonlyArray<{ type: string }>; action: { type: string; useTriggerWorkItem?: unknown } }): boolean =>
+  a.action.type === 'cloud_task' && a.action.useTriggerWorkItem === true && a.triggers.some((t) => t.type === 'work_item_labeled')
+
+/** The restrictions that only such an automation has. */
+export const LABELED_ITEM_LIMITS = ['maxCostUsdPerDay', 'maxAtOnce', 'hours'] as const satisfies ReadonlyArray<keyof AutomationRestrictions>
 
 /** The kinds of document an agent job works on with its spec; a steering document has none (`target` `steering-<name>` names it). */
 export const AUTOMATION_SPEC_DOCUMENT_KINDS = ['requirements', 'bugfix', 'design', 'tasks'] as const satisfies ReadonlyArray<(typeof AUTOMATION_DOCUMENT_KINDS)[number]>
@@ -596,7 +678,7 @@ export function documentKindsOf(trigger: { kinds?: readonly AutomationDocumentKi
 
 /** Whether what fires the trigger has a spec (or a document) an agent job can work on: a document or a work item does. */
 export function triggerNamesSpec(trigger: { type: AutomationTriggerType; kinds?: readonly AutomationDocumentKind[] | undefined }, action: AutomationAction): boolean {
-  if (trigger.type === 'work_item_created' || trigger.type === 'work_item_status') return true
+  if (trigger.type === 'work_item_created' || trigger.type === 'work_item_labeled' || trigger.type === 'work_item_status') return true
   // a phase is a document of its spec
   if (isPhaseTriggerType(trigger.type)) return true
   return (trigger.type === 'document_created' || trigger.type === 'document_edited') && documentKindsOf(trigger, action).length > 0
@@ -689,6 +771,9 @@ export function narrowestRestrictions(accepted: AutomationRestrictions, next: Au
     maxCostUsdPerRun: next.maxCostUsdPerRun,
     maxRunsPerDay: next.maxRunsPerDay,
     ...(next.maxCostUsdPerMonth === undefined ? {} : { maxCostUsdPerMonth: next.maxCostUsdPerMonth }),
+    ...(next.maxCostUsdPerDay === undefined ? {} : { maxCostUsdPerDay: next.maxCostUsdPerDay }),
+    ...(next.maxAtOnce === undefined ? {} : { maxAtOnce: next.maxAtOnce }),
+    ...(next.hours === undefined ? {} : { hours: next.hours }),
     cloudTaskPermissionMode: mode,
     mayChangeWorkItemStatus: next.mayChangeWorkItemStatus && accepted.mayChangeWorkItemStatus,
     mayOpenPullRequests: next.mayOpenPullRequests && accepted.mayOpenPullRequests,

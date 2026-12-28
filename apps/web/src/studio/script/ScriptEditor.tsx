@@ -59,12 +59,13 @@ export const ScriptEditor = forwardRef<ScriptText, ScriptEditorProps>(function S
   const said = useRef(onTyped)
   said.current = onTyped
 
+  const page = useRef({ editing, kept, title })
+  page.current = { editing, kept, title }
   const hold = useCallback((next: { from: string; text: string } | null) => {
     waiting.current = next
     setTyped(next)
+    page.current.editing.store.writing(next !== null)
   }, [])
-  const page = useRef({ editing, kept, title })
-  page.current = { editing, kept, title }
   const onText = useCallback((_: string, next: string) => {
     // What is in the package now, and not what the page has drawn: it can be behind
     const from = waiting.current?.from ?? textOf(page.current.editing.store.files, file) ?? ''
@@ -92,7 +93,10 @@ export const ScriptEditor = forwardRef<ScriptText, ScriptEditorProps>(function S
     },
   }), [keep])
   // Another step was opened, or another view
-  useLayoutEffect(() => () => { keep() }, [keep])
+  useLayoutEffect(() => () => {
+    keep()
+    page.current.editing.store.writing(false)
+  }, [keep])
   // The tab may be gone a moment after it is out of sight
   useEffect(() => {
     const save = () => {

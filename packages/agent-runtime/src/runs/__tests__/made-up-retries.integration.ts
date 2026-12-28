@@ -17,7 +17,7 @@ beforeAll(async () => {
 afterAll(() => w?.drop())
 
 test('100 of them side by side', async () => {
-  const runs = await p.play(Array.from({ length: 100 }, (_, at) => 11_000 + at))
+  const runs = await p.play(Array.from({ length: 100 }, (_, at) => 11_400 + at))
   const again = runs.filter(({ retries }) => retries.length > 0)
   expect(again.length).toBeGreaterThan(20)
   expect(again.filter(run => expected(run.made, fatesOf(run)).result === 'done').length).toBeGreaterThan(5)

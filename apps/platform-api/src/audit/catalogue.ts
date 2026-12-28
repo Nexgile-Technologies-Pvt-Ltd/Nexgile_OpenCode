@@ -126,6 +126,7 @@ import {
   TEST_DATA_USED_BY,
   TEST_DATA_WAYS,
   THEME_LIVE_SOURCES,
+  DRAWING_KINDS,
   THEME_VERDICT_SOURCES,
   THEME_VERDICT_ANSWERS,
   THEME_VERDICTS,
@@ -186,8 +187,10 @@ import {
   RELAY_TRACKER_KINDS,
   REPOSITORY_TEMPLATE_USERS,
   REQUIREMENT_SOURCE_KINDS,
+  TRACKER_CONNECTION_KINDS,
   WORK_ITEM_CONTEXT_KINDS,
   WORK_ITEM_FIELDS,
+  WORK_ITEM_LIMITS,
   WORK_ITEM_LINK_KINDS,
   WORK_ITEM_LINK_ORIGINS,
   WORK_ITEM_STATUSES,
@@ -310,7 +313,9 @@ const ApprovalStepKey = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
 /**
  * SPC-10: what every work item event says: the item's key as `item` (a detail whose name holds `key` is redacted as a
  * secret), the fields a change touched (never their values), and a status change's words (`statusFrom`, `statusTo`:
- * SAG-04's status trigger matches them).
+ * SAG-04's status trigger matches them). CWK-6: the ids of the labels that were put on and taken off (`labelsAdded`,
+ * `labelsRemoved`: the label trigger matches them), and for those that came from a tracker which kind it is and, for
+ * each, the member who put it on there (`unlinked`: an account that nobody is linked to; `unknown`: the tracker did not say).
  */
 const WorkItemStatus = z.enum(WORK_ITEM_STATUSES)
 const WorkItemDetails = z.strictObject({
@@ -318,6 +323,11 @@ const WorkItemDetails = z.strictObject({
   fields: z.array(z.enum(WORK_ITEM_FIELDS)).max(WORK_ITEM_FIELDS.length),
   statusFrom: WorkItemStatus.optional(),
   statusTo: WorkItemStatus.optional(),
+  labelsAdded: z.array(Uuid).max(WORK_ITEM_LIMITS.labelsPerItem).optional(),
+  labelsRemoved: z.array(Uuid).max(WORK_ITEM_LIMITS.labelsPerItem).optional(),
+  labeledIn: z.enum(TRACKER_CONNECTION_KINDS).optional(),
+  /** Who put each of `labelsAdded` on there: a person's id, `unlinked` (no account here) or `unknown`. */
+  labeledBy: z.array(z.string().max(36).regex(/^(?:unlinked|unknown|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/)).max(WORK_ITEM_LIMITS.labelsPerItem).optional(),
 })
 const TestCaseDetails = z.strictObject({
   projectId: Uuid,
@@ -3586,6 +3596,31 @@ export const AUDIT_ACTIONS = {
     description: 'Someone downloaded test data, a whole set or the rows of a test case, as CSV or SQL. For rows of several sets `way` is `real` when one of them is.',
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', way: 'made_up', format: 'csv', tables: 1, rows: 6 },
   },
+  // KNW-5: clickable designs and slides. Never a title, a word of the page or of a comment.
+  'specs.drawing.created': {
+    targetType: 'spec_drawing',
+    details: z.strictObject({ kind: z.enum(DRAWING_KINDS), version: Count, byAgent: z.boolean() }),
+    description: 'A clickable design or slides are there for the others from now on: somebody uploaded them, or kept what the agent had made for them (`byAgent`).',
+    sample: { kind: 'clickable', version: 1, byAgent: true },
+  },
+  'specs.drawing.changed': {
+    targetType: 'spec_drawing',
+    details: z.strictObject({ kind: z.enum(DRAWING_KINDS), version: Count, byAgent: z.boolean() }),
+    description: 'A clickable design or slides have a new version, which somebody uploaded, brought back or kept from the agent (`byAgent`), or a new name.',
+    sample: { kind: 'clickable', version: 3, byAgent: false },
+  },
+  'specs.drawing.deleted': {
+    targetType: 'spec_drawing',
+    details: z.strictObject({ kind: z.enum(DRAWING_KINDS), versions: Count }),
+    description: 'Someone deleted a clickable design or slides, with all versions and comments.',
+    sample: { kind: 'slides', versions: 4 },
+  },
+  'specs.drawing.commented': {
+    targetType: 'spec_drawing',
+    details: z.strictObject({ kind: z.enum(DRAWING_KINDS), commentId: Uuid, hasPlace: z.boolean() }),
+    description: 'Someone wrote a comment on a clickable design or on slides, at a place in it (`hasPlace`) or on all of it.',
+    sample: { kind: 'clickable', commentId: '01a2273d-97a2-7000-9e62-918f72541ca0', hasPlace: true },
+  },
   // SGN-3: Word files and PDFs of documents. Never a title, a text or a file's name.
   'specs.document_file.made': {
     targetType: null,
@@ -4707,9 +4742,22 @@ export const AUDIT_ACTIONS = {
   },
   'feedback.sender_changed': {
     targetType: 'feedback_sender',
-    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['name', 'addresses', 'enabled'])), enabled: z.boolean() }),
-    description: 'A feedback sender got another name or other allowed addresses, or was switched on or off (BTN-1): which of them, never their values.',
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['name', 'addresses', 'look', 'work_item', 'enabled'])), enabled: z.boolean() }),
+    description: 'A feedback sender got another name, other allowed addresses or another look of its button, was switched on or off (BTN-1), or a work item was made of it for an agent (BTN-3): which of them, never their values.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['enabled'], enabled: false },
+  },
+  // BTN-3: the address of a project for emails that become feedback (never the address).
+  'feedback.mail_address_made': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, replaced: z.boolean() }),
+    description: 'BTN-3: a project got an address for emails that become feedback; `replaced`: it had one before, which takes no emails any more.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', replaced: false },
+  },
+  'feedback.mail_address_removed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'BTN-3: the address of a project for emails that become feedback was taken away. The messages that came stay.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
   },
   'feedback.sender_key_changed': {
     targetType: 'feedback_sender',

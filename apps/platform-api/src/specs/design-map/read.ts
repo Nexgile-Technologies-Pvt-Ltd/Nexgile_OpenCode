@@ -97,7 +97,7 @@ const linksOf = (tx: OrgTx, documents: readonly string[]) =>
  * its id, or by the id of the project's connection to it.
  * A guest may not read it, and gets its place holder (`HIDDEN_REPOSITORY`), so a mark stands at the same piece for them.
  */
-async function repositoryNames(tx: OrgTx, projectId: string): Promise<(id: string | null) => string | null> {
+export async function repositoryNames(tx: OrgTx, projectId: string): Promise<(id: string | null) => string | null> {
   const rows = await tx.named('specs.design_map.repositories')<{ id: string; git: string; name: string | null }>`
     select c.id, c.git_repository_id as git, r.full_name as name from spec_project_repositories c left join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId}`

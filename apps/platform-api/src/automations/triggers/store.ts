@@ -102,15 +102,15 @@ export async function specDocumentKinds(tx: OrgTx, specId: string): Promise<stri
   return rows.map((r) => r.kind)
 }
 
-/** A work item's spec and label names, lower case (null when it is gone). */
-export async function workItemFacts(tx: OrgTx, itemId: string): Promise<{ specId: string | null; labels: string[] } | null> {
-  const items = await tx.named('automations.work_item')<{ specId: string | null }>`
-    select spec_id as "specId" from work_items where org_id = ${tx.orgId} and id = ${itemId}`
+/** A work item's spec, phase, type and label names, lower case (null when it is gone). */
+export async function workItemFacts(tx: OrgTx, itemId: string): Promise<{ specId: string | null; phaseId: string | null; type: string; labels: string[] } | null> {
+  const items = await tx.named('automations.work_item')<{ specId: string | null; phaseId: string | null; type: string }>`
+    select spec_id as "specId", phase_id as "phaseId", type from work_items where org_id = ${tx.orgId} and id = ${itemId}`
   if (!items[0]) return null
   const labels = await tx.named('automations.work_item_labels')<{ name: string }>`
     select lower(l.name) as name from work_item_label_links k join work_item_labels l on l.org_id = k.org_id and l.id = k.label_id
     where k.org_id = ${tx.orgId} and k.item_id = ${itemId} order by 1`
-  return { specId: items[0].specId, labels: labels.map((l) => l.name) }
+  return { ...items[0], labels: labels.map((l) => l.name) }
 }
 
 /** A feedback item's theme (undefined when the item is gone). */
@@ -128,6 +128,8 @@ export interface EventActivity {
   objectId: string
   /** The document the event is about, when its row names one. */
   documentId: string | null
+  /** Who did it (null: a program, or an account that was deleted). */
+  actorUserId: string | null
   source: SpecsEventSource
   sourceRef: string | null
   chainDepth: number
@@ -139,7 +141,7 @@ export interface EventActivity {
 export async function readEventActivity(tx: OrgTx, activityId: string): Promise<EventActivity | null> {
   if (!/^[1-9][0-9]{0,18}$/.test(activityId)) return null
   const rows = await tx.named('automations.activity')<EventActivity>`
-    select id::text as id, project_id as "projectId", verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", source,
+    select id::text as id, project_id as "projectId", verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", actor_user_id as "actorUserId", source,
       source_ref as "sourceRef", chain_depth as "chainDepth", data, at
     from spec_activity where org_id = ${tx.orgId} and id = ${activityId}::bigint`
   return rows[0] ?? null

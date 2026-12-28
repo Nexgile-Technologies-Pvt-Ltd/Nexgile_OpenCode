@@ -293,6 +293,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'knowledgeFile':
       // on the new screens a file opens beside the others (KNW-1)
       return newScreens ? <KnowledgeScreen key={`${route.key}/knowledge`} projectKey={route.key} fileId={route.fileId} /> : <KnowledgeFilePage key={`${route.key}/knowledge/${route.fileId}`} projectKey={route.key} fileId={route.fileId} />
+    case 'drawings':
+    case 'drawing':
+      // KNW-5: beside the files in the same way; there is no such page on the screens of before
+      return newScreens ? <KnowledgeScreen key={`${route.key}/knowledge`} projectKey={route.key} drawingId={route.page === 'drawing' ? route.drawingId : null} /> : <NotFoundPage />
     case 'orgKnowledgeFile':
       return <KnowledgeFilePage key={route.fileId} projectKey={null} fileId={route.fileId} />
     case 'ask':

@@ -24,6 +24,8 @@ export interface EditSnapshot {
   isSaving: boolean
   /** The service does not answer. It is tried again by itself. */
   isWaiting: boolean
+  /** Somebody is writing a text that is saved when they leave it. */
+  isWriting: boolean
   /** These lines look like a key or a password. Nothing is saved before the person says so. */
   secrets: readonly SecretLine[]
 }
@@ -87,7 +89,7 @@ export class EditStore {
 
   constructor(private readonly deps: EditStoreDeps) {
     this.history = deps.history ?? newHistory()
-    this.snapshot = { code: deps.code.getSnapshot(), ...this.nextWords(), isSaving: false, isWaiting: false, secrets: [] }
+    this.snapshot = { code: deps.code.getSnapshot(), ...this.nextWords(), isSaving: false, isWaiting: false, isWriting: false, secrets: [] }
     deps.code.subscribe(() => this.set({ code: deps.code.getSnapshot() }))
   }
 
@@ -291,6 +293,11 @@ export class EditStore {
   /** The person takes them out first. The next change is looked at again. */
   leaveSecrets(): void {
     this.set({ secrets: [] })
+  }
+
+  /** For the word "Saved": a text in which somebody is still writing is no change yet. */
+  writing(isWriting: boolean): void {
+    if (this.snapshot.isWriting !== isWriting) this.set({ isWriting })
   }
 
   /** Writes what is not saved into this browser now: the tab may be closed at any moment. */

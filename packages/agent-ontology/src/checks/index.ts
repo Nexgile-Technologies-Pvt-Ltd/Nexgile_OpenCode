@@ -13,5 +13,6 @@ export { RESULTS_FORMAT, resultsFile, type ResultsFile } from './results-file.ts
 export * from './rows.ts'
 export * from './run.ts'
 export type { RuleNumbers } from './rules.ts'
+export { snowflakeRows } from './snowflake.ts'
 export { sqlServerRows } from './sqlserver.ts'
 export { daysBetween, timeColumns } from './time.ts'

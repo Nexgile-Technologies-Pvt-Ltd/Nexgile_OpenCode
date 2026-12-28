@@ -152,9 +152,39 @@ depends_on:
 - **An arrow** is an entry of `depends_on`, which may say in a word or two what for (`PaymentGateway: takes the money`, at
   most 80 characters), or a link in the document's own section Depends on or Used by.
 
-**What each box knows of the code.** `matches`: every place in the code that its document links is there. `differs`: some
-are not. `not_checked`: nobody looked yet, or it links none. `not_written`: it has no document. A part counts what its
-pieces have.
+### What each box says
+
+Nothing is worked out for the map a second time: it puts what other pages know on the box that it belongs to (MAP-3,
+`design-map/around.ts` reads it, `design-map/known.ts` places it).
+
+**The state.** Each box has one of six, and a part the worst of its own and those of its pieces, in this order:
+
+| `state` | On the map | It means |
+| --- | --- | --- |
+| `differs` | **2 differences** | [Differences](drift-checks.md) between the text and the code that wait for an answer, and places that the text names and that are not in the code (`missing`), together. |
+| `unknown` | **Not known** | The differences could not be read just now, so nothing is claimed. |
+| `decided` | **Being put right** | Somebody said which side is right (`code_wrong`, `text_wrong`), and the sides do not agree yet. |
+| `not_checked` | **Not checked**, or **Not checked lately** | Nobody looked at its code yet, or its text names none; or the last look (`checkedAt`) was more than 30 days ago. |
+| `not_written` | **Not written yet** | No document describes it. |
+| `matches` | **Matches the code** | All its places were found in the last 30 days, and no difference is known. |
+
+- A difference is at the box of the page and heading that it quotes, and at the closest box of its code. One that touches two boxes
+  of a part counts once in the part. One that a person called no difference, or that is gone, is not counted, and neither is one of a pull
+  request that is not merged.
+- A piece that has nothing to look at (no document, or no code named) does not make its part "not written" or "not checked".
+- People, stores, systems of others and pieces whose text names no code have no words while nothing is known of them.
+
+**The work** (`work`, `workCount`): the items that are in progress or in review, and those that an agent has. An item is at the boxes of
+the pages that somebody put on it or of the difference that it puts right, else at those of its spec: the boxes that the design of the
+spec names, or the lasting design of a feature that it changes, and the designs that its requirements or tasks link.
+
+**The tests** (`?show=tests`): of the criteria of these specs, how many are proved and how many have a test that failed, as
+[Connections](connections.md) says it of each. **What changed** (`?show=changes`): whether the text is new or says something else than
+in the newest frozen release of the whole project, and how many of its items were finished since. These two are read only when they
+are asked for.
+
+**What cannot be read** is named in `failed`, and the map is there without it. `differences` lists the differences of the level by
+their numbers alone: what they say is on their own page, for whoever may read it. A guest of the project is not told what agents do.
 
 **What is beside it.** The decisions of the project's log, each at the parts that it links or that link to it; the designs
 of features, at the parts they link; and [what must not be touched](oddities.md#do-not-touch), at the smallest piece whose code it is in, with why.
@@ -621,14 +651,23 @@ several parts use, the designs of the features, the decisions, and what must not
   text of twice the size, the list comes first. **Text** is the documents behind it: of the whole system the lists below, of an open part
   its own document.
 - **At most 12 boxes** on a level. Of more, those with the fewest arrows are joined, each kind into one box with a number ("9 more
-  services"), and a press shows them. A box that differs from the code always stands alone.
+  services"), and a press shows them. A box that differs from the code, or that somebody works on, is joined last; a group says how many
+  in it differ.
+- **State, Work, Tests, Changes** (MAP-3): a switch under the picture and over the list says which of [the four](#what-each-box-says) the
+  boxes show, one at a time, and under it what each word on the map means. Each state has a border of its own too, so that they are told
+  apart without colour. It is in the address (`?show=work`), and on paper the meanings stand under the map.
+- **A sign on the corner of a box** says that somebody works on it: a press opens the item, or, of several, the page of the box with
+  all of them. In the list the items stand under their row.
+- **The line at the lower end** has what is most important on the level, with its button: a difference that waits (**Decide the
+  difference**, for those who may; with **Read why** when something that must not be touched stands at the same box), else a place that is not
+  in the code, else what must not be touched.
 - **A press** on a part opens it in place with its pieces; on anything else it opens its page beside the map: its text, its code (each
   place with whether it is there), the work and the tests connected to it, and its arrows. The open part has the same on a card over
   the picture. The path in the bar ("Whole system / Checkout service") and Back lead out of it.
 - **Moving and zooming:** drag, the wheel or two fingers move the map; Ctrl with the wheel, pinching, + and − change its size; **Fit** or 0
   shows all of it. Tab and the arrow keys go from box to box as the map is read, Enter opens. A box says its name, its line, what is
   known of it, its kind and its arrows to a screen reader.
-- **The place is the address:** `?part=<box>&more=<groups>&at=<x>,<y>,<zoom>&view=map|list|text&sheet=box:<what>:<box>`. A link, a reload and
+- **The place is the address:** `?part=<box>&more=<groups>&at=<x>,<y>,<zoom>&show=work|tests|changes&view=map|list|text&sheet=box:<what>:<box>`. A link, a reload and
   a second tab show the same.
 - **Changes** of somebody else, such as another name of a part, come by themselves; what is open stays open.
 - **Forms:** whoever may suggest gets **+** (new part, piece, arrow) and **Change its words** on the page of a box. What they write is an
@@ -734,5 +773,6 @@ parts the code already builds with their files and proposes work items only for 
   64 characters, a text of at most 2,000, 100 entries in a list and 200 fields in a model. The registry keeps the first
   200 blocks of each document and lists at most 5,000 blocks a project. A block names the first 20 components that use
   it.
-- The map: 1,000 boxes and 5,000 arrows (then `truncated` is true), 500 decisions, marks and designs of features each.
+- The map: 1,000 boxes and 5,000 arrows (then `truncated` is true), 500 decisions, marks and designs of features each, 500 differences, and the first 5 items
+  of a box beside their number.
 - 50 design categories a project; a name of at most 60 characters and a starting text of at most 20,000.

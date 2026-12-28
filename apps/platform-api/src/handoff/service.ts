@@ -31,6 +31,7 @@ import { CLOUD_TASK_PROMPT_MAX, cloudTaskThreadTitle, workItemSyncText } from '@
 import { handoffConfigOf } from '../agent-limits/limits.ts'
 import type { AuditDetailsOf } from '../audit/catalogue.ts'
 import type { AuditSink } from '../audit/sink.ts'
+import { enqueueLookNow } from '../automations/actions/queue.ts'
 import type { HandoffConfig } from '../config.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RunnerCallDeps } from '../modules/runners/call-runner.ts'
@@ -298,6 +299,8 @@ export interface CreateCloudRunInput {
   requestedBy: string
   source: 'person' | 'automation'
   automationRunId?: string
+  /** CWK-6: a label on the item asked for it (source `automation`): it waits for a place, and whoever has the item keeps it. */
+  byLabel?: boolean
   /** An automation's restrictions: the only sources the thread's session may use. */
   enabledSourceSlugs?: readonly string[]
   meta?: SpecsRequestMeta
@@ -397,7 +400,7 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
     const running = await activeRunOfItem(tx, row.id)
     if (running) throw runActive(running)
   }
-  const takenOver = items.filter((row) => row.assigneeId && row.assigneeId !== input.requestedBy)
+  const takenOver = input.byLabel ? [] : items.filter((row) => row.assigneeId && row.assigneeId !== input.requestedBy)
   const [other] = takenOver
   if (other && !input.takeOver) {
     const name = other.assigneeFormer ? 'Former member' : (other.assigneeName ?? null)
@@ -409,13 +412,13 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
   if (input.source === 'person' && !input.rateChecked) await checkPersonRate(env, tx, input.requestedBy, nowMs)
   // one that waits for other work takes no place yet: it looks for one when that is done
   const room = waits ? null : await noRoomFor(config, tx, budget, nowMs)
-  if (room && input.source === 'automation') refuseForRoom(env, tx.orgId, room)
+  if (room && input.source === 'automation' && !input.byLabel) refuseForRoom(env, tx.orgId, room)
   if (waits || room) await checkMayWait(env, tx)
 
-  // The claim: an unassigned item is the person's from now; a take-over reassigns it and tells the previous assignee.
+  // The claim: an unassigned item is the person's from now; a take-over reassigns it and tells the previous assignee. A label takes nothing over.
   const work = input.work ?? env.work
   for (const row of items) {
-    if (row.assigneeId === input.requestedBy || setByTicket(row).has('assignee')) continue
+    if (row.assigneeId === input.requestedBy || (row.assigneeId && input.byLabel) || setByTicket(row).has('assignee')) continue
     await updateWorkItem(tx, work, { userId: input.requestedBy, source: 'person', ...(input.meta ? { meta: input.meta } : {}) }, row.id, { assigneeId: input.requestedBy }, { ignoreVersion: true })
   }
 
@@ -590,6 +593,8 @@ export async function finishRun(env: HandoffEnv, tx: OrgTx, run: RunRow, f: Fini
   const row = await readRun(tx, run.id)
   if (!row) throw new Error('work_item_runs: the finished run is gone')
   if (run.waitsFor.length === 0 && !run.heldBy) await roomFreed(tx, `${run.id}:${env.now()}`)
+  // the automation's run ends with it, not at its watchdog's next look: the item's label and what waits for its place go on at once (CWK-6)
+  if (run.automationRunId) await enqueueLookNow(tx, run.automationRunId, `cloud:${run.id}:${env.now()}`)
   await env.audit.record(
     {
       action: 'work_item.cloud_run_finished',

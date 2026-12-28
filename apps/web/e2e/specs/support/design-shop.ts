@@ -18,6 +18,9 @@ export interface DesignShop {
   /** The documents by name. */
   ids: Record<string, string>
   at: { orgId: string; projectId: string }
+  /** Its code, where it has some, and the newest commit of it. */
+  repository: { id: string; fullName: string } | null
+  commit: string
   /** The page Designs, with what comes after its address. */
   url(more?: string): string
 }
@@ -31,16 +34,24 @@ export async function designs(team: SpecsTeam, documents: readonly ShopDocument[
   for (const d of documents) ids[d.name] = (await client.call('specs.projectDocs.create', { params: at, body: { kind: 'system_design', name: d.name, title: d.title, scope: d.scope } })).id
   if (documents.length > 0) await seedDocuments(team, documents.map((d) => ({ document: ids[d.name]!, markdown: `---\ninclusion: manual\n---\n\n# ${d.title}\n\n${d.text}\n` })), { links: true })
   await setNewScreens(team, true)
-  return { team, project, ids, at, url: (more = '') => `${specsPaths.project(team.orgSlug, key)}/design${more}` }
+  return { team, project, ids, at, repository: null, commit: '', url: (more = '') => `${specsPaths.project(team.orgSlug, key)}/design${more}` }
 }
 
-/** The whole shop: its code is looked up, two features have a design, and one thing must not be touched. */
-export async function designShop(team: SpecsTeam, fakeGithub: Pick<FakeGithubHelpers, 'installApp' | 'pushCommit'>, key = 'SHOP'): Promise<DesignShop> {
+/** The program that clears old baskets, for a shop in which nothing is missing. */
+export const JOB = 'services/checkout/src/clearing.ts'
+export const JOB_CODE = `import { deleteOldBaskets } from './baskets'\n\nexport const RUNS_AT = '03:10'\nexport const run = () => deleteOldBaskets(90)\n`
+
+/**
+ * The whole shop: its code is looked up, two features have a design, and one thing must not be touched. `hasJob`: every place that the texts name is
+ * in the code, and what must not be touched is in the clearing job.
+ */
+export async function designShop(team: SpecsTeam, fakeGithub: Pick<FakeGithubHelpers, 'installApp' | 'pushCommit'>, key = 'SHOP', { hasJob = false } = {}): Promise<DesignShop> {
   const client = clientOf(team)
   // the places in the texts are said from the top of the repository, not from the folder of the documents
   const shop = await designs(team, SHOP.map((d) => ({ ...d, text: d.text.replaceAll(/\]\((apps|services)\//g, '](/$1/') })), { key })
   const [repository] = (await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })).repositories
-  await fakeGithub.pushCommit(repository!.fullName, CODE, 'The shop')
+  shop.repository = repository!
+  shop.commit = await fakeGithub.pushCommit(repository!.fullName, hasJob ? { ...CODE, [JOB]: JOB_CODE } : CODE, 'The shop')
   await client.call('specs.repositories.connect', { params: shop.at, body: { gitRepositoryId: repository!.id } })
   for (const documentId of Object.values(shop.ids)) {
     const params = { orgId: team.orgId, documentId }
@@ -49,6 +60,6 @@ export async function designShop(team: SpecsTeam, fakeGithub: Pick<FakeGithubHel
     await expect.poll(isRead, { timeout: 60_000 }).toBe(true)
   }
   for (const feature of ['Saved basket', 'Failed payment retry']) await createSpec(team, shop.project.id, { name: feature, type: 'feature', flow: 'design-first' })
-  await client.call('specs.openPoints.create', { params: shop.at, body: { kind: 'oddity', title: 'Clearing job runs at 03:10, not at midnight', note: 'At midnight the old price list is still loaded and baskets lose their prices.', reliedOnBy: 'Finance', code: [{ path: 'services/checkout/index.ts', lineFrom: 1, lineTo: 1 }] } }, { idempotencyKey: randomUUID() })
+  await client.call('specs.openPoints.create', { params: shop.at, body: { kind: 'oddity', title: 'Clearing job runs at 03:10, not at midnight', note: 'At midnight the old price list is still loaded and baskets lose their prices.', reliedOnBy: 'Finance', code: [hasJob ? { path: JOB, lineFrom: 3, lineTo: 3 } : { path: 'services/checkout/index.ts', lineFrom: 1, lineTo: 1 }] } }, { idempotencyKey: randomUUID() })
   return shop
 }

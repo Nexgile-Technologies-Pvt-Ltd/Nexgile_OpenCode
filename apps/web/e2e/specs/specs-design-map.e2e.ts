@@ -316,8 +316,8 @@ test.describe('the map of a system', () => {
     const focused = () => page.evaluate(() => (document.activeElement?.matches('[data-map-box]') ? document.activeElement.querySelector('.map-name')!.textContent : document.activeElement?.outerHTML.slice(0, 80)))
 
     await test.step('what a box says', async () => {
-      await expect(page.getByRole('button', { name: 'Payment gateway. Takes the money. Matches the code. Service. Sends to CardProvider. Used by Checkout service (takes the money)', exact: true })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Checkout service. Basket, prices and orders. 1 difference. Service. Has 4 pieces. Sends to Payment gateway (takes the money), Baskets and orders, and CardProvider. Used by Web shop', exact: true })).toHaveAttribute('aria-expanded', 'false')
+      await expect(page.getByRole('button', { name: /^Payment gateway\. Takes the money\. Matches the code\. Looked up on [^.]*20\d\d\. Service\. Sends to CardProvider\. Used by Checkout service \(takes the money\)$/ })).toBeVisible()
+      await expect(page.getByRole('button', { name: /^Checkout service\. Basket, prices and orders\. 1 difference\. Looked up on [^.]*20\d\d\. Service\. Has 4 pieces\. Sends to Payment gateway \(takes the money\), Baskets and orders, and CardProvider\. Used by Web shop$/ })).toHaveAttribute('aria-expanded', 'false')
       await expect(page.getByRole('group', { name: m('picture', { name: m('whole') }), exact: true })).toHaveAccessibleDescription(m('keys'))
     })
     await test.step('Tab goes to the first box, then through them in the order in which they are read', async () => {
@@ -356,8 +356,10 @@ test.describe('the map of a system', () => {
       expect(await focused()).toBe('Basket merge')
     })
     await test.step('plus, minus and 0; a box that gets the focus comes into sight', async () => {
+      // the picture is a little higher when no part is open any more, because fewer words are explained under it
+      const before = await steady(() => zoom(page), 300)
       for (let i = 0; i < 4; i++) await page.keyboard.press('+')
-      expect(await zoom(page)).toBeGreaterThan(200)
+      expect(await zoom(page) / before).toBeCloseTo(1.25 ** 4, 1)
       await page.keyboard.press('End')
       expect(await focused()).toBe('CardProvider')
       // the outline without its line: the browser counts more to that than it draws
@@ -596,7 +598,7 @@ test.describe('the map of a system', () => {
     await test.step('one box: as large as it is, and nothing else', async () => {
       const one = await designs(team, overview(['name: Shop', 'kind: service']), { key: 'ONE', name: 'One box' })
       await openShown(page, team, one.url(), map(page))
-      expect(await drawn(page)).toEqual({ boxes: [{ id: 'name:shop', name: 'Shop', line: '', state: '' }], arrows: [] })
+      expect(await drawn(page)).toEqual({ boxes: [{ id: 'name:shop', name: 'Shop', line: '', state: m('state.notChecked') }], arrows: [] })
       expect(await zoom(page)).toBe(100)
       await expectSound(page)
       await named(page, 'Shop').click()

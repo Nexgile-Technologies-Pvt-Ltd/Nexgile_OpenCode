@@ -4,9 +4,13 @@
  */
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight, ChevronUp, Layers } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronUp, Layers, Sparkles, SquareKanban } from 'lucide-react'
+import { ShellLink } from '../components/parts'
+import { openSheet } from '../components/sheet-address'
+import { boxSheet } from './map-address'
 import { KIND_ICONS } from './kind-icons'
 import { tiesOf, type ShownItem, type ShownMap } from './map-model'
+import { lookedUp, workBeside, workWords } from './map-states'
 import { boxWords, KIND_KEYS } from './map-words'
 
 export interface MapListProps {
@@ -18,9 +22,11 @@ export interface MapListProps {
   onPress(id: string, from: Element): void
   /** What stands under the open part: its text, its code and its work. */
   open: ReactNode
+  /** The page of a work item. */
+  itemHref(key: string): string
 }
 
-export function MapList({ map, label, current, focus, isOpen, onPress, open }: MapListProps) {
+export function MapList({ map, label, current, focus, isOpen, onPress, open, itemHref }: MapListProps) {
   const list = useRef<HTMLOListElement>(null)
   const focused = useRef(0)
   useEffect(() => {
@@ -34,6 +40,7 @@ export function MapList({ map, label, current, focus, isOpen, onPress, open }: M
   const rowOf = (item: ShownItem): ReactNode => (
     <li key={item.id}>
       <Row map={map} item={item} isOpen={isOpen(item.id)} isCurrent={current === item.id} onPress={onPress} />
+      <RowWork item={item} itemHref={itemHref} />
       {item.is === 'box' && item.inside && (
         <>
           {open}
@@ -47,7 +54,9 @@ export function MapList({ map, label, current, focus, isOpen, onPress, open }: M
 
 function Row({ map, item, isOpen, isCurrent, onPress }: { map: ShownMap; item: ShownItem; isOpen: boolean | null; isCurrent: boolean; onPress: MapListProps['onPress'] }) {
   const { t } = useTranslation()
-  const { name, line, state } = boxWords(t, item)
+  const { about } = map
+  const { name, line, state } = boxWords(t, item, about)
+  const looked = item.is === 'box' ? lookedUp(t, item.box, about) : null
   const ties = tiesOf(map, item.id)
   const Icon = item.is === 'group' ? Layers : KIND_ICONS[item.box.kind]
   const Sign = isOpen === null ? ChevronRight : isOpen ? ChevronUp : ChevronDown
@@ -65,11 +74,36 @@ function Row({ map, item, isOpen, isCurrent, onPress }: { map: ShownMap; item: S
         <span className="map-row-facts">
           {item.is === 'box' && <span>{t(KIND_KEYS[item.box.kind])}</span>}
           {state && <span className="map-row-state" data-state={state.is}>{state.words}</span>}
+          {looked && <span>{looked}</span>}
         </span>
         {arrows('to', ties.to, 'specs.designMap.list.to')}
         {arrows('from', ties.from, 'specs.designMap.list.from')}
       </span>
       <Sign aria-hidden="true" className="map-row-sign rtl:-scale-x-100" />
     </button>
+  )
+}
+
+/** The items that somebody works on, under the row of the box, each a link of its own. */
+function RowWork({ item, itemHref }: { item: ShownItem; itemHref: MapListProps['itemHref'] }) {
+  const { t } = useTranslation()
+  const { work, count } = workBeside(item)
+  if (work.length === 0) return null
+  const more = count - work.length
+  return (
+    <ul className="map-row-work" data-map-row-work={item.id}>
+      {work.map((w) => {
+        const Icon = w.run === null ? SquareKanban : Sparkles
+        return (
+          <li key={w.id}>
+            <ShellLink href={itemHref(w.key)} data-map-work={w.key}>
+              <Icon aria-hidden="true" />
+              <span>{t('specs.designMap.work.open', { item: w.key, at: workWords(t, w), title: w.title })}</span>
+            </ShellLink>
+          </li>
+        )
+      })}
+      {more > 0 && <li><button type="button" onClick={(event) => openSheet(boxSheet(item.id, 'work'), { from: event.currentTarget })} data-map-work-more={more}>{t('specs.designMap.work.more', { count: more })}</button></li>}
+    </ul>
   )
 }

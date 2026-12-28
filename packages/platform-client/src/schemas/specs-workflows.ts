@@ -93,9 +93,9 @@ const Paths = z
 
 export const ProductArea = z.strictObject({
   name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe('As people say it'),
-  answer: z.enum(PRODUCT_AREA_ANSWERS).describe('What the person said happens with it; replaced: it is being replaced; unknown: they do not know yet'),
+  answer: z.enum(PRODUCT_AREA_ANSWERS).describe('What the person said happens with it; unknown: they do not know yet'),
   paths: Paths,
-  lastChanged: Day.optional().describe('The day its code was last changed (get_code_coverage: lastChanged), such as 2024-03-18'),
+  lastChanged: Day.optional().describe('lastChanged of get_code_coverage: 2024-03-18'),
   document: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe("The name of its folder in the feature tree: the area's feature document, once proposed"),
 })
 export type ProductArea = z.infer<typeof ProductArea>
@@ -108,7 +108,7 @@ export const GetStartedState = z
       .array(ProductArea)
       .max(WORKFLOW_STATE_LIMITS.productAreas)
       .optional()
-      .describe("With product mixed only: the product's areas, each with what happens with it, as the person answered"),
+      .describe("With product mixed only: its areas"),
     scope: z.enum(['one', 'all']).optional().describe('One feature first, or all of them, as the person chose'),
     features: z
       .array(GetStartedFeature)
@@ -172,8 +172,8 @@ export const ReverseEngineeringScope = z.strictObject({
     .max(WORKFLOW_STATE_LIMITS.areas)
     .optional()
     .describe('What the project already covers, by the names of its documents'),
-  leftOut: z.array(ReverseEngineeringLeftOut).max(WORKFLOW_STATE_LIMITS.areas).optional().describe('What the run leaves out: areas for a later run, and what no run analyses'),
-  budgetUsd: z.number().min(0).max(1000).optional().describe("The run's estimated cost in US dollars, from the scope's file counts"),
+  leftOut: z.array(ReverseEngineeringLeftOut).max(WORKFLOW_STATE_LIMITS.areas).optional().describe('What the run leaves out'),
+  budgetUsd: z.number().min(0).max(1000).optional().describe("Its estimated cost, from the file counts"),
   confirmed: z.boolean().describe('True once the person confirmed the scope, or an autonomous run settled it'),
 })
 export type ReverseEngineeringScope = z.infer<typeof ReverseEngineeringScope>
@@ -222,7 +222,7 @@ export const ReverseEngineeringState = z
     step: z.enum(REVERSE_ENGINEERING_STEPS),
     mode: z.enum(REVERSE_ENGINEERING_MODES).optional().describe('cooperative (the person confirms the scope and the feature tree) or autonomous (no cards; questions become comments)'),
     scope: ReverseEngineeringScope.optional(),
-    featureTreeConfirmed: z.boolean().optional().describe('True once the person confirmed the feature tree, or an autonomous run settled it'),
+    featureTreeConfirmed: z.boolean().optional().describe('As confirmed of the scope'),
     features: z
       .array(ReverseEngineeringFeature)
       .max(WORKFLOW_STATE_LIMITS.features)

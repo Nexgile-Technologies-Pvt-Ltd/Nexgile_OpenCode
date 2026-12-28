@@ -4642,6 +4642,46 @@ export interface ApiRoutes {
         labels: Array<string>
         at: string
         mostTemperature: number
+        from: "file" | "page"
+        signIn: "key" | "machine" | "client" | "none"
+        signsInAs: string | null
+        key: "kept" | "missing" | "none" | "elsewhere"
+        tested: Array<{
+          model: string
+          problem: {
+            code: string
+            message: string
+          } | null
+          at: string
+        }>
+        good: number
+        change: {
+          number: number
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+          reason: string
+        } | null
+        waits: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+          reason: string
+        } | null
+      }>
+      canAdd: boolean
+      newOnes: Array<{
+        name: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        reason: string
       }>
       labels: Array<string>
       roles: Array<{
@@ -4781,6 +4821,55 @@ export interface ApiRoutes {
         } | null
       } | null
     }
+  }
+  /** A connection to models, for whoever changes it: what a page has saved, and which keys it needs. Of one that the settings file names, only that is shown. Never a key. */
+  'models.connection': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      from: "file" | "page"
+      change: number | null
+      value: Record<string, unknown> | null
+      parts: Array<string>
+      key: "kept" | "missing" | "none" | "elsewhere"
+    }
+  }
+  /** Saves a connection to models, a new one or another version of one that a page has saved, and its key. It is a change of the setting `modelConnections.<name>` with its rules: another address of an existing one, or a new label, needs a second administrator. The key is held to the connection first: one that is cut, that belongs to a person, or a certificate that has ended, is not taken. */
+  'models.save_connection': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      value: Record<string, unknown>
+      keys: Record<string, string> | null
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+      key: "kept" | "missing" | "none"
+    }
+  }
+  /** Gives the Runtime the key of a connection to models that says `stored`, or another one in its place. The next call signs in with it. All parts of a sign-in are given together. No route gives them out again. */
+  'models.give_key': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      keys: Record<string, string>
+      seen: number | null
+    }
+    answer: null
   }
   /** Sends a harmless and a harmful text to the service of a cloud that the settings file names, both made up, and says what it found in each. Nothing of a case is in them, and nothing is changed. The area does not have to ask this service yet. */
   'checks.test': {
@@ -5457,6 +5546,10 @@ export interface ApiRoutes {
         examples: Array<string>
         keepMs: number | null
       }>
+      files: {
+        most: number
+        lookedBy: string | null
+      } | null
     }
   }
   /** Begins a conversation with its first message, and answers before the agent does. With the header Idempotency-Key, the same request can be sent again and is one message. */
@@ -5625,6 +5718,10 @@ export interface ApiRoutes {
         version: string
         changedAt: string | null
         isUsed: boolean
+        texts: Array<{
+          place: string
+          text: string
+        }>
       }>
     }
   }
@@ -10119,6 +10216,9 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'settings.refuse': { method: 'POST', path: '/api/v1/areas/{area}/settings/proposals/{proposal}/refuse', roles: ['administrator'] },
   'models.list': { method: 'GET', path: '/api/v1/areas/{area}/models', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'models.test': { method: 'POST', path: '/api/v1/areas/{area}/models/test', roles: ['operator', 'administrator'] },
+  'models.connection': { method: 'GET', path: '/api/v1/areas/{area}/models/connections/{connection}', roles: ['administrator'] },
+  'models.save_connection': { method: 'PUT', path: '/api/v1/areas/{area}/models/connections/{connection}', roles: ['administrator'] },
+  'models.give_key': { method: 'PUT', path: '/api/v1/areas/{area}/models/connections/{connection}/key', roles: ['administrator'] },
   'checks.test': { method: 'POST', path: '/api/v1/areas/{area}/checks/{check}/test', roles: ['administrator'] },
   'tools.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes', roles: ['*'] },
   'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },

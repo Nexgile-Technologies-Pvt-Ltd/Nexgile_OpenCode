@@ -135,6 +135,7 @@ import { SPECS_DRIFT_ROUTES } from './schemas/specs-drift.ts'
 import { SPECS_DIFFERENCE_ROUTES } from './schemas/specs-differences.ts'
 import { SPECS_FEEDBACK_ROUTES } from './schemas/specs-feedback.ts'
 import { SPECS_FEEDBACK_ALARM_ROUTES } from './schemas/specs-feedback-alarms.ts'
+import { SPECS_FEEDBACK_MAIL_ROUTES } from './schemas/specs-feedback-mail.ts'
 import { SPECS_FEEDBACK_SENDER_ROUTES } from './schemas/specs-feedback-senders.ts'
 import { SPECS_RELEASE_FIXES_ROUTES } from './schemas/specs-release-fixes.ts'
 import { SPECS_RELEASES_ROUTES } from './schemas/specs-releases.ts'
@@ -190,6 +191,7 @@ import { SPECS_REVIEW_WALK_ROUTES } from './schemas/specs-review-walk.ts'
 import { SPECS_SECOND_LOOK_ROUTES } from './schemas/specs-second-look.ts'
 import { SPECS_EXPERT_INTERVIEWS_ROUTES } from './schemas/specs-expert-interviews.ts'
 import { SPECS_LINE_TEST_ROUTES } from './schemas/specs-line-tests.ts'
+import { SPECS_DRAWING_ROUTES } from './schemas/specs-drawings.ts'
 import { SPECS_RULE_TESTS_ROUTES } from './schemas/specs-rule-tests.ts'
 import { SPECS_AI_TEST_ROUTES } from './schemas/specs-ai-tests.ts'
 import { SPECS_SOURCE_QUESTIONS_ROUTES } from './schemas/specs-source-questions.ts'
@@ -304,6 +306,7 @@ export const ROUTES = {
   ...SPECS_EXPERT_INTERVIEWS_ROUTES,
   ...SPECS_RULE_TESTS_ROUTES,
   ...SPECS_LINE_TEST_ROUTES,
+  ...SPECS_DRAWING_ROUTES,
   ...SPECS_AI_TEST_ROUTES,
   ...SPECS_NEW_CODE_ROUTES,
   ...SPECS_URGENT_FIX_ROUTES,
@@ -320,6 +323,7 @@ export const ROUTES = {
   ...SPECS_FEEDBACK_ROUTES,
   ...SPECS_FEEDBACK_SENDER_ROUTES,
   ...SPECS_FEEDBACK_ALARM_ROUTES,
+  ...SPECS_FEEDBACK_MAIL_ROUTES,
   ...SPECS_TESTS_ROUTES,
   ...SPECS_RELEASES_ROUTES,
   ...SPECS_RELEASE_FIXES_ROUTES,

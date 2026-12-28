@@ -168,4 +168,29 @@ const oracle: QuestionSql = {
   written: (number) => `to_char(${number}, 'TM9')`,
 }
 
-export const QUESTION_SQL: Readonly<Record<DatabaseEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql }
+const snowflake: QuestionSql = {
+  quoted: (name) => `"${name.replaceAll('"', '""')}"`,
+  place: () => '?',
+  text: (name, { kind }) => (kind === 'text' ? name : kind === 'json' ? `to_json(${name})` : `to_varchar(${name})`),
+  hasValue: (name, { kind }) => (kind === 'text' ? `trim(${name}) <> ''` : `${name} is not null`),
+  same: (name, sort, text) => `${snowflake.text(name, sort)} = ${text()}`,
+  // a column can have an order of letters of its own, and two different ones cannot be compared
+  sameColumns: (left, right) => `collate(${left}, '') = collate(${right}, '')`,
+  sameAddress: (name, sort, text) => `lower(${snowflake.text(name, sort)}) = lower(${text()})`,
+  apart: (text) => text,
+  position: (whole, part) => `charindex(${part}, ${whole})`,
+  number: (name, { kind, type }) => (/^float/i.test(type) ? `cast(${name} as number(38, 10))` : kind === 'boolean' ? `cast(${name} as number(1, 0))` : name),
+  count: (what) => `count(${what})`,
+  divided: (left, right) => `cast(${left} as number(38, 12)) / nullif(${right}, 0)`,
+  yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
+  timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^timestamp_l?tz/i.test(type) ? 'instant' : 'local'),
+  fixedDay: (day) => `date '${day}'`,
+  fixedTime: (time, sort) => (snowflake.timeSort(sort) === 'instant' ? `cast('${time} +00:00' as timestamp_tz)` : `cast('${time}' as timestamp_ntz)`),
+  inUtc: (name) => `cast(convert_timezone('UTC', ${name}) as timestamp_ntz)`,
+  later: (time, minutes) => `dateadd(minute, ${minutes}, ${time})`,
+  dayOf: (time) => `cast(${time} as date)`,
+  daysBetween: (from, to) => `datediff(day, ${from}, ${to})`,
+  written: (number) => `to_varchar(${number})`,
+}
+
+export const QUESTION_SQL: Readonly<Record<DatabaseEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake }

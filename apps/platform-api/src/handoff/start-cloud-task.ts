@@ -11,11 +11,14 @@
  * - `enabledSourceSlugs`: the only sources the thread's session may use (`[]`: none); absent, the session's default.
  * - The workspace: `workspaceId`, else `runAs`'s most recently used workspace that holds one of the project's
  *   repositories (where they ran last, else the one active last). The repository is the workspace's first one that is
- *   connected to the project. `runAs` must have `workspace.connect` there as its owner or an editor (a viewer only
+ *   connected to the project; for a work item, the one its work usually goes into (`usualRepository`) when a workspace holds
+ *   it. `runAs` must have `workspace.connect` there as its owner or an editor (a viewer only
  *   reads): otherwise, or when they have no such workspace, it is refused with `run_as_no_access` (403).
  * - The kill switch `specs.run_in_cloud` (`feature_disabled`: SAG-04 then skips the run), the budget (`budget_invalid`)
  *   and the organisation's active runs and day's budget (`quota_exceeded`) apply as to a person's run; an automation has
  *   no hourly rate.
+ * - `byLabel` (CWK-6): a person put a label on the item. Its run waits for a place like one that a person asked for, and an item
+ *   that is somebody else's stays theirs.
  *
  * It commits in its own transaction of the organisation and returns the run's id; the dispatcher starts the thread, and
  * the run's status follows it as for any run (`specs.cloudRuns.get`). Refusals are `ApiError`s with PLT-01's codes.
@@ -26,7 +29,7 @@ import { findLiveProject } from '../specs/authz.ts'
 import { readItem } from '../specs/work-items/records.ts'
 import { createCloudRun, createCloudTaskRun, handoffEnv, type HandoffEnv } from './service.ts'
 import { isUuid } from './store.ts'
-import { mostRecentlyUsed, projectRepositories, runnableWorkspaces } from './workspaces.ts'
+import { mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
 
 export type CloudTaskPermissionMode = 'safe' | 'ask' | 'allow-all'
 
@@ -47,6 +50,8 @@ export interface StartCloudTaskInput {
   workspaceId?: string
   automationRunId?: string
   enabledSourceSlugs?: string[]
+  /** CWK-6: a label on the item asked for it. */
+  byLabel?: boolean
 }
 
 const PERMISSION_MODES: readonly CloudTaskPermissionMode[] = ['safe', 'ask', 'allow-all']
@@ -80,10 +85,8 @@ export async function startCloudTaskWith(env: HandoffEnv, input: StartCloudTaskI
         throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.run_in_cloud' } })
       }
       if (!(await findLiveProject(tx, input.projectId))) throw new ApiError('not_found')
-      if (input.workItemId) {
-        const item = await readItem(tx, input.workItemId)
-        if (!item || item.projectId !== input.projectId) throw new ApiError('not_found')
-      }
+      const item = input.workItemId ? await readItem(tx, input.workItemId) : null
+      if (input.workItemId && item?.projectId !== input.projectId) throw new ApiError('not_found')
       const repositories = await projectRepositories(tx, input.projectId)
       if (input.workspaceId) {
         const known = await tx.named('handoff.start_task.workspace')<{ id: string }>`
@@ -92,9 +95,11 @@ export async function startCloudTaskWith(env: HandoffEnv, input: StartCloudTaskI
         if (!known[0]) throw new ApiError('not_found')
       }
       const usable = await runnableWorkspaces(tx, input.runAs, repositories.map((r) => r.id), input.workspaceId)
-      const workspace = mostRecentlyUsed(usable)
+      const usual = item && repositories.length > 1 ? await usualRepository(tx, item, repositories.map((r) => r.id)) : null
+      const holding = usual ? usable.filter((w) => w.repositories.includes(usual)) : []
+      const workspace = mostRecentlyUsed(holding.length > 0 ? holding : usable)
       if (!workspace) throw noAccess()
-      const repositoryId = workspace.repositories[0] as string
+      const repositoryId = holding.length > 0 ? usual! : (workspace.repositories[0] as string)
       const common = {
         workspaceId: workspace.id,
         repositoryId,
@@ -105,7 +110,7 @@ export async function startCloudTaskWith(env: HandoffEnv, input: StartCloudTaskI
         ...(input.automationRunId ? { automationRunId: input.automationRunId } : {}),
         ...(input.enabledSourceSlugs !== undefined ? { enabledSourceSlugs: input.enabledSourceSlugs } : {}),
       }
-      if (input.workItemId) return createCloudRun(env, tx, { ...common, key: input.workItemId, source: 'automation' })
+      if (input.workItemId) return createCloudRun(env, tx, { ...common, key: input.workItemId, source: 'automation', ...(input.byLabel ? { byLabel: true } : {}) })
       return createCloudTaskRun(env, tx, { ...common, projectId: input.projectId, prompt: input.prompt as string })
     },
     { name: 'handoff.start_cloud_task' },

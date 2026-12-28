@@ -27,12 +27,12 @@ test('folders: made, named, moved and deleted from the row and from their page',
   const team = await specsTeam(browser, [])
   const shop = await knowledgeShop(team)
   await start(page, team, shop)
-  await homeOf(page).getByRole('button', { name: 'New note' }).click()
+  await homeOf(page).getByRole('button', { name: 'Write a note' }).click()
   await page.keyboard.press('Escape')
   await expect(dialogOf(page, 'knowledge-note')).toHaveCount(0)
 
   await page.locator('[data-tree-add-button]').click()
-  expect(await menuOf(page)).toEqual(['Add files', 'New note', 'New folder'])
+  expect(await menuOf(page)).toEqual(['Add files', 'New note', 'New folder', 'Clickable designs'])
   await page.locator('[data-tree-add="folder"]').click()
   // a name that cannot be is told at the field
   await giveName(page, 'a/b')

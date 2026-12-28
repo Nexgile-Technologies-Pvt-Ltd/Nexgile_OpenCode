@@ -9,7 +9,10 @@
 import { evaluate, evaluatorOfItems, parseExpression, sizeOf, writeInto, type CheckedExpression, type Expr, type ExprProblem, type ExprValues, type Json } from '../expr/index.ts'
 import { fitData } from '../schema/data-check.ts'
 import { VALUE_LIMIT } from '../schema/limits.ts'
-import type { DataResult, DataStep } from '../schema/workflows.ts'
+import type { DataResult, DataStep, FileTable } from '../schema/workflows.ts'
+import { MOST_FILE_ROWS, type RowsRead } from './rows.ts'
+
+export { MOST_FILE_ROWS, rowsOfFile, type FileCell, type FileRow, type RowsRead } from './rows.ts'
 
 /** Where an expression of the step stands in it: `['results', 'priced', 'fields', 'total']`. */
 export type ResultPath = readonly string[]
@@ -23,11 +26,15 @@ export interface ResultPart {
 export function partsOfResult(name: string, result: DataResult): ResultPart[] {
   if (typeof result === 'string') return [{ path: ['results', name], text: result }]
   if ('value' in result) return [{ path: ['results', name, 'value'], text: result.value }]
+  if ('rows_of' in result) return [{ path: ['results', name, 'rows_of'], text: result.rows_of }]
   return [{ path: ['results', name, 'each'], text: result.each }, ...Object.entries(result.fields).map(([field, text]) => ({ path: ['results', name, 'fields', field], text }))]
 }
 
 /** The places of all expressions of a step. */
 export const resultPlaces = ({ results }: Pick<DataStep, 'results'>): ResultPath[] => Object.entries(results).flatMap(([name, result]) => partsOfResult(name, result).map(({ path }) => path))
+
+/** The results that are the rows of a file. Nobody has looked at what stands in it before. */
+export const resultsOfFiles = ({ results }: Pick<DataStep, 'results'>): string[] => Object.entries(results).flatMap(([name, result]) => (typeof result === 'object' && 'rows_of' in result ? [name] : []))
 
 /** The other results of its own step that an expression uses. Null: the whole output of the step, so all of them. */
 function usedIn(expr: Expr, step: string, names: Set<string | null>): void {
@@ -105,8 +112,17 @@ export function orderOfResults(step: Pick<DataStep, 'id' | 'results'>): ResultOr
 
 export type Calculated = { ok: true; value: Record<string, Json> } | { ok: false; problem: ExprProblem & { path: ResultPath } }
 
-/** A list of results holds at most so many items. */
-export const MOST_RESULT_ITEMS = 100_000
+/** A list of results holds at most so many items: as many as a file can bring. */
+export const MOST_RESULT_ITEMS = MOST_FILE_ROWS
+
+/** What a calculation asks for on its way: the rows of a file, which only the caller can read. It goes on with them. */
+export interface RowsWanted {
+  /** The name of the result. */
+  result: string
+  file: string
+  table: FileTable
+}
+export type Calculation = Generator<RowsWanted | void, Calculated, RowsRead | void>
 
 type Wrong = Extract<Calculated, { ok: false }>
 const wrong = (path: ResultPath, problem: Pick<ExprProblem, 'code' | 'message'> & Partial<ExprProblem>): Wrong => ({ ok: false, problem: { from: 0, to: 0, ...problem, path } })
@@ -115,11 +131,11 @@ type One = { ok: true; value: Json | undefined } | Wrong
 
 /**
  * Calculates the results. `checked` gives the checked expression at a place. It stops after each piece of a long list with `yield`, so that
- * whoever runs it can let others go on, or stop it: nothing else depends on how it is stopped.
+ * whoever runs it can let others go on, or stop it: nothing else depends on how it is stopped. Where it yields a file, it goes on with its rows.
  *
  * `goOn` is for a page on which somebody still writes: it hears of a result that cannot be calculated, and the others are calculated all the same.
  */
-export function* calculateResults(step: Pick<DataStep, 'id' | 'results'>, checked: (path: ResultPath) => CheckedExpression, values: ExprValues, goOn?: (name: string, problem: Wrong['problem']) => void): Generator<void, Calculated, void> {
+export function* calculateResults(step: Pick<DataStep, 'id' | 'results'>, checked: (path: ResultPath) => CheckedExpression, values: ExprValues, goOn?: (name: string, problem: Wrong['problem']) => void): Calculation {
   const done: Record<string, Json> = {}
   const withDone: ExprValues = { ...values, steps: { ...values.steps, [step.id]: { output: done } } }
   const room = { left: VALUE_LIMIT }
@@ -135,7 +151,7 @@ export function* calculateResults(step: Pick<DataStep, 'id' | 'results'>, checke
   return { ok: true, value: Object.fromEntries(Object.keys(step.results).flatMap((name) => (Object.hasOwn(done, name) ? [[name, done[name]!]] : []))) }
 }
 
-function* calculateOne(name: string, result: DataResult, checked: (path: ResultPath) => CheckedExpression, values: ExprValues, room: { left: number }): Generator<void, One, void> {
+function* calculateOne(name: string, result: DataResult, checked: (path: ResultPath) => CheckedExpression, values: ExprValues, room: { left: number }): Generator<RowsWanted | void, One, RowsRead | void> {
   const isFull = (value: Json): boolean => (room.left -= sizeOf(value, room.left)) < 0
   const tooLarge = (path: ResultPath) => wrong(path, { code: 'value_too_large', message: `The results would hold more than ${VALUE_LIMIT / 1_000_000} million characters, and no value of a run may be larger. Take only the fields that are needed.` })
   if (typeof result === 'string') {
@@ -155,6 +171,16 @@ function* calculateOne(name: string, result: DataResult, checked: (path: ResultP
       return wrong(path, { code: 'wrong_value', message: `${at.length === 0 ? 'The value' : `At "${at.join('.')}" the value`} has another shape than "schema" says. ${message}` })
     }
     return isFull(fitting.value) ? tooLarge(path) : { ok: true, value: fitting.value }
+  }
+  if ('rows_of' in result) {
+    const path = ['results', name, 'rows_of']
+    const file = evaluate(checked(path), values)
+    if (!file.ok) return wrong(path, file.problem)
+    const { rows_of: _, ...table } = result
+    const read = yield { result: name, file: file.value as string, table }
+    if (!read) return wrong(path, { code: 'missing', message: 'Only a run reads the file. Try the workflow with a file, and its rows stand here.' })
+    if (!read.ok) return wrong(path, { code: read.code === 'too_large' ? 'value_too_large' : read.code, message: read.message })
+    return isFull(read.rows) ? tooLarge(path) : { ok: true, value: read.rows }
   }
   const path = ['results', name, 'each']
   const list = evaluate(checked(path), values)
@@ -186,10 +212,11 @@ function* calculateOne(name: string, result: DataResult, checked: (path: ResultP
 /** A result or a field that is one reference and nothing else is left out when there is no value, as in the `with` of a step. */
 const isLeftOut = (expression: CheckedExpression, problem: ExprProblem): boolean => problem.code === 'missing' && expression.expr.kind === 'reference'
 
-/** Runs a calculation to its end at once, for small lists and for tests. */
-export function resultsAtOnce(work: Generator<void, Calculated, void>): Calculated {
-  for (;;) {
-    const next = work.next()
+/** Runs a calculation to its end at once, for small lists and for tests. Without `rowsOf`, the rows of a file are missing. */
+export function resultsAtOnce(work: Calculation, rowsOf?: (wanted: RowsWanted) => RowsRead | undefined): Calculated {
+  for (let given: RowsRead | undefined; ;) {
+    const next = work.next(given)
     if (next.done) return next.value
+    given = next.value ? rowsOf?.(next.value) : undefined
   }
 }

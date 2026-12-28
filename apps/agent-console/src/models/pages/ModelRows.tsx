@@ -111,7 +111,7 @@ export function ModelRows({ lines, draft, connections, timeZone, isOpen, hasList
               </div>
               <Cell name={names[1]}>{whenText(texts, index, one.when)}</Cell>
               <Cell name={names[2]}>
-                <LastTest line={line} index={index} timeZone={timeZone} />
+                <LastTest line={line} index={index} timeZone={timeZone} connection={connections.find(({ name }) => name === one.connection)} />
               </Cell>
               {isOpen && (
                 <span className="absolute end-0 top-1 sm:static">
@@ -175,7 +175,7 @@ function Name({ line: { one, price }, connection }: { line: Line; connection: Co
   )
 }
 
-function LastTest({ line, index, timeZone }: { line: Line; index: number; timeZone: string }) {
+function LastTest({ line, index, timeZone, connection }: { line: Line; index: number; timeZone: string; connection: Connection | undefined }) {
   const texts = useTexts()
   const { t, language } = texts
   const now = useNow()
@@ -186,7 +186,7 @@ function LastTest({ line, index, timeZone }: { line: Line; index: number; timeZo
     : test === null
       ? t(isNext ? 'models.test.never.next' : 'models.test.never')
       : test.problem
-        ? `${problemText(texts, test.problem)}${isNext ? ` ${t('models.staysOut')}` : ''}`
+        ? `${problemText(texts, test.problem, connection)}${isNext ? ` ${t('models.staysOut')}` : ''}`
         : t('models.test.good', { time: secondsIn(language, test.ms) })
   const at = test && Date.parse(test.at)
   const notFor = isNext ? (known?.notFor ?? []) : (known?.notFor ?? []).filter(({ why }) => why === 'labels')

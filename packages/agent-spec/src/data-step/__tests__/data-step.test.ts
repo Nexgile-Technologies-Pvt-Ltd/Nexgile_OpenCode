@@ -1,11 +1,18 @@
 import { describe, expect, test } from 'bun:test'
+import { parse } from 'yaml'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
 import { type DataResult, PACKAGE_LIMITS, WorkflowSchema } from '../../schema/index.ts'
-import { MOST_RESULT_ITEMS, orderOfResults } from '../index.ts'
-import { got, said, START, typesOf, work, workflowWith } from './helpers.ts'
+import { checkExpressions } from '../../places/index.ts'
+import { MOST_RESULT_ITEMS, orderOfResults, resultsAtOnce } from '../index.ts'
+import { got, packageWith, said, said as saidOfAll, START, typesOf, work, workflowWith } from './helpers.ts'
 
 const PRICED = 'lines: { each: "where(${input.lines}, \\"price\\")", fields: { total: "${item.quantity} * ${item.price}" } }'
 const order = (results: Record<string, DataResult>) => orderOfResults({ id: 'made', results })
+/** What the reader of a file says about these results, with their places. Null: nothing. */
+const wrongIn = (results: string): string | null => {
+  const read = WorkflowSchema.safeParse({ ...workflowWith('a: "1"'), steps: [{ id: 'made', title: 'Made', kind: 'data', results: parse(results) }] })
+  return read.success ? null : JSON.stringify(read.error.issues.flatMap(function all(issue: any): string[] { return [`${issue.path.join('.')}: ${issue.message}`, ...(issue.errors ?? []).flat().flatMap(all)] })).replaceAll('\\"', '"')
+}
 const own = (name: string) => `\${steps.made.output.${name}}`
 
 describe('the order of the results', () => {
@@ -118,6 +125,60 @@ describe('what the check knows', () => {
     expect(said('open: "1"', each('parse_json(${input.text})'))).toEqual(['error steps.1.items: parse_json(…) opens a text, and nobody has looked at what is in it. Open it in a step of the kind "data", where the area checks it, and use its result here.'])
     // yes or no shows nothing of it
     expect(said('open: "1"', `  - { id: again, title: Again, kind: end, result: done, when: 'base64_decode(\${input.text}) == "yes"' }`)).toEqual([])
+  })
+})
+
+describe('the rows of a file', () => {
+  /** The file of this workflow may be missing, which the check says each time. */
+  const said = (results: string) => saidOfAll(results).filter((one) => !one.includes('${input.file} may be missing'))
+  const rows = (more = '', columns = 'part: { heading: Part number }, pieces: { type: whole }, price: { type: decimal, optional: true }, day: { type: date, optional: true }') => `lines: { rows_of: "\${input.file}", columns: { ${columns} }${more} }`
+  test('are a list with a field for each column, and the check knows their kinds', () => {
+    expect(said(`${rows()}\namount: { each: "where(${own('lines')}, \\"price\\")", fields: { total: "\${item.pieces} * \${item.price}", late: "\${item.day} < today()" } }`)).toEqual([expect.stringMatching(/^warning results\.amount\.fields\.late: .*day} may be missing/)])
+    expect(said(`${rows()}\nwrong: sum(${own('lines')}, "part")`)[0]).toStartWith('error results.wrong: ')
+    expect(said(`${rows()}\nwrong: pick(${own('lines')}, "Pieces")`)[0]).toStartWith('error results.wrong: ')
+    expect(said(rows('', 'at: { type: time }, is: { type: boolean }') + `\nhours: { each: "${own('lines')}", fields: { hour: "format_date(\${item.at}, \\"HH:mm\\")", no: "not \${item.is}" } }`)).toEqual([])
+    // as many as a file may have, so that no later result is warned
+    expect(said(`${rows()}\nagain: { each: "${own('lines')}", fields: { a: "1" } }`)).toEqual([])
+  })
+  test('only a file has rows: not a text, not a list of files, and nothing that may be missing without a word', () => {
+    const of = (text: string) => said(`lines: { rows_of: "${text}", columns: { part: {} } }`)
+    expect(of('${input.text}')).toEqual(['error results.lines.rows_of: This has to be a file, and it is a text. Take a field with "format: file" in its schema, or read the text with parse_csv.'])
+    expect(of('lower(${input.file})')).toEqual([expect.stringContaining('This has to be a file')])
+    expect(of('${input.files}')[0]).toStartWith('error results.lines.rows_of: ')
+    expect(of('${input.file}')).toEqual([])
+    expect(saidOfAll(rows())).toEqual([expect.stringMatching(/^warning results\.lines\.rows_of: \$\{input\.file\} may be missing/)])
+    // its place in a list, with a step "each" around this one
+    const inEach = workflowWith('a: "1"', `  - { id: all, title: All, kind: each, items: '\${input.files}', at_once: 1, max: 5, steps: [{ id: one, title: One, kind: data, results: { lines: { rows_of: "\${item}", columns: { part: {} } } } }] }`)
+    expect(checkExpressions(packageWith(inEach)).filter(({ severity }) => severity === 'error')).toEqual([])
+  })
+  test('the calculation asks for them, and goes on with them', () => {
+    const steps = work(`${rows(', sheet: Order, header: 3')}\ncount: len(${own('lines')})`, { file: 'file-1' })
+    const asked: unknown[] = []
+    const given = resultsAtOnce(steps, (wanted) => (asked.push(wanted), { ok: true, rows: [{ part: 'P-10', pieces: 3 }] }))
+    expect(given).toEqual({ ok: true, value: { lines: [{ part: 'P-10', pieces: 3 }], count: 1 } })
+    expect(asked).toEqual([{ result: 'lines', file: 'file-1', table: { sheet: 'Order', header: 3, columns: { part: { heading: 'Part number' }, pieces: { type: 'whole' }, price: { type: 'decimal', optional: true }, day: { type: 'date', optional: true } } } }])
+    expect(resultsAtOnce(work(rows(), { file: 'file-1' }), () => ({ ok: false, code: 'wrong_value', message: 'In row 3.' }))).toMatchObject({ ok: false, problem: { code: 'wrong_value', message: 'In row 3.', path: ['results', 'lines', 'rows_of'] } })
+    expect(got(rows(), { file: 'file-1' })).toBe('missing at results.lines.rows_of: Only a run reads the file. Try the workflow with a file, and its rows stand here.')
+    expect(got(rows())).toStartWith('missing at results.lines.rows_of: ${input.file} is missing.')
+  })
+  test('the format takes them as they can be, and says what is wrong', () => {
+    const wrong = (more: string, columns?: string): string => {
+      const read = wrongIn(rows(more, columns))
+      return read === null ? 'right' : read
+    }
+    expect([wrong(''), wrong(', sheet: 1'), wrong(', sheet: 1000'), wrong(', header: 1048576'), wrong(', language: de'), wrong('', 'a: { column: XFD }')]).toEqual(Array(6).fill('right'))
+    expect(wrong(', sheet: 0')).toContain('results.lines.sheet: ')
+    expect(wrong(', sheet: 1.5')).toContain('A sheet is its name, or its number: 1 is the first.')
+    expect(wrong(', header: 0')).toContain('results.lines.header')
+    expect(wrong(', header: 1048577')).toContain('results.lines.header')
+    expect(wrong(', language: xx')).toContain('language: Invalid option')
+    expect(wrong('', 'a: { heading: x, column: B }')).toContain('A column is found by its heading or by its letter. Write one of them.')
+    expect(wrong('', 'a: { column: b }')).toContain('The letter of a column is written like "C" or "AB".')
+    expect(wrong('', 'a: { type: money }')).toContain('columns.a.type: ')
+    expect(wrong('', 'a: { optional: false }')).toContain('columns.a.optional: ')
+    expect(wrong('', '')).toContain('Write at least one of the columns.')
+    const many = (count: number) => Array.from({ length: count }, (_, index) => `c${index}: {}`).join(', ')
+    expect([wrong('', many(100)), wrong('', many(101))]).toEqual(['right', expect.stringContaining('These are 101 columns. At most 100 are possible.')])
   })
 })
 

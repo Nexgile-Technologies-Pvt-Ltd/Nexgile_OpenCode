@@ -1,0 +1,7 @@
+# A process that takes its data out of an Excel file. No agent reads the file, and no model can get a number wrong.
+format: nexgile.agents/v1
+name: bulk-order
+version: "1.0.0"
+title: Take an order as an Excel file
+description: A customer sends an order as an Excel file with the parts on one sheet and the agreed prices on another. The process takes the rows of both, puts them together and adds them up.
+owner: role:purchasing-lead

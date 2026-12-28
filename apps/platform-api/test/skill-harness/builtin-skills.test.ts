@@ -90,6 +90,8 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'agent-operating-guide': true,
   'bring-copies-together': true,
   'check-design-references': true,
+  // clickable-design.test.ts
+  'clickable-design': true,
   'compare-old-specs': true,
   // compare-releases.test.ts
   'compare-releases': true,

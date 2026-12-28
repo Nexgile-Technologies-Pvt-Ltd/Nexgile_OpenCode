@@ -379,7 +379,8 @@ Settings > AI: [what agents may spend](../cloud/organisation-ai.md#what-agents-m
 
 A run that waits for its turn starts by itself, the oldest first. One whose budget does not fit into what is left of the day
 lets a smaller one pass. It can be stopped like any other, and it ends after 30 days without a start. The item's page and the
-plan say what it waits for. An automation's run does not wait: it is refused, and the automation tries again at its next time.
+plan say what it waits for. An automation's run does not wait: it is refused, and the automation tries again at its next time. An item
+with the label **build it** waits before its run is made ([Build it](automations.md#build-it)).
 
 The organisation's plan may refuse to start a stopped workspace; the run then ends Refused ("The organisation's plan
 does not allow starting the workspace now."). Automations' runs count toward the organisation's limits too.
@@ -389,7 +390,8 @@ does not allow starting the workspace now."). Automations' runs count toward the
 SAG-04's automations start cloud runs with `startCloudTask` (`apps/platform-api/src/handoff/start-cloud-task.ts`), as
 the person the automation runs as:
 
-- with a work item, a run as above (its panel shows "Started by: An automation" once that person is gone);
+- with a work item, a run as above (its panel shows "Started by: An automation" once that person is gone). One that a label started says so
+  with the label's name; what happens before such a run, and what it waits for, is in [Build it](automations.md#build-it);
 - without one, a **cloud task**: a thread whose task is the automation's prompt, titled with its first line, on one of
   the project's repositories. Its run has no item to change; the prompt is kept only until the thread has it.
 - `permissionMode: 'safe'` runs it read only, and its task says so; `ask` and `allow-all` run it in Code mode under the

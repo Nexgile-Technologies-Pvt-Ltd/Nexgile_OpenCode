@@ -5,7 +5,7 @@
  * It holds no value of a row, except in `examples`, and those are only there when the setting of the area allows it.
  */
 
-export const DATABASE_ENGINES = ['postgresql', 'sqlserver', 'oracle', 'mysql', 'mariadb'] as const
+export const DATABASE_ENGINES = ['postgresql', 'sqlserver', 'oracle', 'mysql', 'mariadb', 'snowflake'] as const
 export type DatabaseEngine = (typeof DATABASE_ENGINES)[number]
 
 export interface TableName {

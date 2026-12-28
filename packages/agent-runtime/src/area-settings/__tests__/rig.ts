@@ -38,6 +38,8 @@ export const kindsOf = (files: Record<string, Files>, doors: DoorSeen[] = []) =>
     key: /^[a-z]+$/, console: { how: 'free' }, second: 'never', forRuns: 'kept',
     ofFile: (area) => files[area]?.colours ?? {},
     read: (_area, value) => (typeof value === 'string' && value !== 'gone' ? { ok: true, value } : { ok: false, problems: [{ path: ['shade'], message: 'is no colour' }] }),
+    // `as front` is the colour of a door, which has to be there
+    fits: (_area, value, now) => (value.startsWith('as ') && !Object.hasOwn(now('doors') as object, value.slice(3)) ? [{ path: ['shade'], message: 'is that of no door' }] : []),
     write: (value) => value,
     needs: (_area, would, now, key) => [
       ...(would.wall !== undefined && would.wall === would.door ? [{ path: [], message: `${key} makes the wall and the door the same` }] : []),

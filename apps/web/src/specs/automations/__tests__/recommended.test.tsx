@@ -175,7 +175,7 @@ describe('a Recommended entry in words', () => {
 
   test("a code push may be added once per repository: the ones its automations use are left out", () => {
     const made = [{ id: A1, trigger: { type: 'code_push', repositoryId: REPO1, branches: ['main'] } }] as Array<Pick<Automation, 'id' | 'trigger'>>
-    const added = PUSH({ added: [{ automationId: A1, name: 'Check code against the design', version: 1, updateAvailable: false }] })
+    const added = PUSH({ added: [{ automationId: A1, name: 'Check code against the design', version: 1, updateAvailable: false, changesTrigger: false }] })
     expect(repositoriesToAdd(added, made, REPOS)).toEqual([REPOS[1]])
     // an automation the list does not have (deleted meanwhile) uses none
     expect(repositoriesToAdd(added, [], REPOS)).toEqual(REPOS)
@@ -184,7 +184,7 @@ describe('a Recommended entry in words', () => {
     expect(mayAdd(added, true, 0)).toBe(false)
     expect(mayAdd(added, false, 1)).toBe(false)
     expect(mayAdd(entry(), true, 0)).toBe(true)
-    expect(mayAdd(entry({ added: [{ automationId: A1, name: 'x', version: 1, updateAvailable: false }] }), true, 0)).toBe(false)
+    expect(mayAdd(entry({ added: [{ automationId: A1, name: 'x', version: 1, updateAvailable: false, changesTrigger: false }] }), true, 0)).toBe(false)
   })
 
   test('SYNC-1.2: a push that must change a linked file says so; the first check for the repository chosen: its documents, at most 30 read, the estimate; none with nothing to read or no first run', () => {
@@ -214,7 +214,7 @@ describe('a Recommended entry in words', () => {
     expect(shown(true, false, { id: 'improve-skills' })).toContain(en('specs.automations.errors.adminsOnlyLearning'))
     expect(shown(true, false, { id: 'improve-skills' })).not.toContain(en('specs.automations.recommended.adminsOnly'))
     expect(shown(false, false)).not.toContain('data-recommended-admins-only')
-    expect(shown(true, false, { added: [{ automationId: A1, name: 'Build it', version: 1, updateAvailable: false }] })).not.toContain('data-recommended-admins-only')
+    expect(shown(true, false, { added: [{ automationId: A1, name: 'Build it', version: 1, updateAvailable: false, changesTrigger: false }] })).not.toContain('data-recommended-admins-only')
     expect(shown(true, false, { adminsOnly: false })).toContain('data-recommended-add=""')
   })
 
@@ -335,7 +335,7 @@ describe('the Recommended section', () => {
     expect(viewer).not.toContain('data-recommended-knowledge-file=""')
     expect(viewer).not.toContain('data-recommended-no-knowledge-file')
     // added already: neither the picker nor the notice
-    const added = cardOf(section({ state: { status: 'ready', items: [STANDARDS({ added: [{ automationId: A1, name: 'Architecture standards', version: 1, updateAvailable: false }] })], canManage: true }, knowledgeFiles: [] }), 'architecture-standards')
+    const added = cardOf(section({ state: { status: 'ready', items: [STANDARDS({ added: [{ automationId: A1, name: 'Architecture standards', version: 1, updateAvailable: false, changesTrigger: false }] })], canManage: true }, knowledgeFiles: [] }), 'architecture-standards')
     expect(added).not.toContain('data-recommended-no-knowledge-file')
     expect(added).not.toContain('data-recommended-knowledge-file=""')
   })
@@ -368,7 +368,7 @@ describe('the Recommended section', () => {
       { id: A1, trigger: { type: 'code_push', repositoryId: REPO1, branches: ['main'] } },
       { id: A2, trigger: { type: 'code_push', repositoryId: REPO2, branches: ['main'] } },
     ] as Array<Pick<Automation, 'id' | 'trigger'>>
-    const both = PUSH({ added: [{ automationId: A1, name: 'Drift (api)', version: 1, updateAvailable: false }, { automationId: A2, name: 'Drift (web)', version: 1, updateAvailable: false }] })
+    const both = PUSH({ added: [{ automationId: A1, name: 'Drift (api)', version: 1, updateAvailable: false, changesTrigger: false }, { automationId: A2, name: 'Drift (web)', version: 1, updateAvailable: false, changesTrigger: false }] })
     const every = section({ state: { status: 'ready', items: [both], canManage: true }, automations: made })
     expect(textOf(every)).toContain(en('specs.automations.recommended.everyRepository'))
     expect(every).not.toContain('data-recommended-add=""')
@@ -378,7 +378,7 @@ describe('the Recommended section', () => {
   })
 
   test('an entry the project has: its automations with their version and Update available, and no second Add', () => {
-    const html = section({ state: { status: 'ready', items: [entry({ version: 2, added: [{ automationId: A1, name: `Mine ${SCRIPT}`, version: 1, updateAvailable: true }] })], canManage: true } })
+    const html = section({ state: { status: 'ready', items: [entry({ version: 2, added: [{ automationId: A1, name: `Mine ${SCRIPT}`, version: 1, updateAvailable: true, changesTrigger: false }] })], canManage: true } })
     expect(html).toContain(`href="/o/acme-dev/specs/NEX/automations/${A1}"`)
     expect(textOf(html)).toContain(`Added as Mine ${SCRIPT} version 1`)
     expect(html).not.toContain('<script>')
@@ -582,6 +582,19 @@ describe("the automation's Recommended entry and its update", () => {
     const skill = update({ reviewing: true, entry: { status: 'ready', entry: entry({ version: 2, action: { ...entry().action, skill: null } as RecommendedAutomation['action'] }) } })
     expect(textOf(skill)).toContain('The skill: design-writing-rules → none')
     expect(textOf(skill)).toContain(en('specs.automations.recommended.sameInstructions'))
+  })
+
+  test('CWK-6: a new version that starts at something else says so, when nobody changed what starts this one', () => {
+    const trigger = { type: 'work_item_labeled' as const, labels: ['build it'] }
+    const of = (changesTrigger: boolean, more: Partial<RecommendedAutomation> = {}) =>
+      update({ reviewing: true, entry: { status: 'ready', entry: entry({ version: 2, trigger, added: [{ automationId: automation().id, name: 'Build it', version: 1, updateAvailable: true, changesTrigger }], ...more }) } })
+    expect(textOf(of(true))).toContain('What starts it becomes: A work item gets the label “build it”.')
+    expect(textOf(of(true))).toContain(en('specs.automations.recommended.staysOther'))
+    expect(textOf(of(true))).not.toContain(en('specs.automations.recommended.stays'))
+    // nothing else changes: that is still a change
+    expect(of(true)).not.toContain('data-update-change="nothing"')
+    expect(of(false)).not.toContain('data-update-change="trigger"')
+    expect(textOf(of(false))).toContain(en('specs.automations.recommended.stays'))
   })
 
   test('unsaved changes in the form are named before the update replaces them', () => {

@@ -7,11 +7,13 @@
  * - `whole` and a type: the readers of every kind (FIL-3)
  * - `list` and the type of an archive or an email: the files in it
  * - `inside`, the type and an order: the texts of files in it, one line of JSON for each
+ * - `rows`, the type and an order: the rows of a table as data
  */
 import { cut, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
 import type { ReadableContentType } from '@nexgile/file-readers/file-types'
 import { convert, type Form } from './convert.ts'
 import type { InsideOrder } from './whole/look-inside.ts'
+import type { RowsOrder } from './whole/table.ts'
 
 const [, , form = '', type = '', order = ''] = process.argv
 const bytes = new Uint8Array(await Bun.stdin.arrayBuffer())
@@ -19,7 +21,10 @@ const say = (value: unknown, end = ''): Promise<number> => Bun.write(Bun.stdout,
 
 if (form === 'list') await say(await (await import('./whole/look-inside.ts')).listInside(bytes, type))
 else if (form === 'inside') for await (const read of (await import('./whole/look-inside.ts')).readInside(bytes, type, JSON.parse(order) as InsideOrder)) await say(read, '\n')
-else {
+else if (form === 'rows') {
+  const { readRows } = await import('./whole/rows.ts')
+  await say(await readRows(bytes, type, JSON.parse(order) as RowsOrder))
+} else {
   let result: ReadFile
   try {
     result = form === 'whole' ? await (await import('./whole/read-whole.ts')).readWhole(bytes, type as ReadableContentType) : cut(await convert(form as Form, bytes))

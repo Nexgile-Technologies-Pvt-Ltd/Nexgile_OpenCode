@@ -1,5 +1,6 @@
 /** Made-up workflows on the real engine, many at once: each ends as the plain reading of its steps says, also when the process ends again and again. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { MadeUpBoxes } from '../../box/testing/index.ts'
 import type { JsonObject } from '../../contracts/index.ts'
 import { countedIn, expected, fateOf, INPUT, type MadeUp, madeUpWorkflow, outsideOf, RUN } from '../../interpreter/__tests__/random-workflows.ts'
 import { verifyRecord } from '../../record/index.ts'
@@ -55,6 +56,9 @@ async function play(seeds: readonly number[], meanwhile: () => Promise<void> = a
   const of = (runId: string) => names.get(runId)!
   w.outside.gateway = { act: (call, signal) => of(call.scope.runId).outside.gateway.act(call, signal) }
   w.outside.functions = (call, signal) => of(call.scope.runId).outside.functions(call, signal)
+  // a box knows of no run, and these scripts get its id in their input
+  await w.services.code!.turn('finance', true, 'For the tests.', { kind: 'person', id: 'hugo' })
+  w.outside.boxes = new MadeUpBoxes((input, call) => of(String(input.run)).outside.boxes.answer(input, call))
   const runs: Running[] = []
   const before = await rounds()
   for (const seed of seeds) {

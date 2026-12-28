@@ -4,7 +4,7 @@ import { shapeOf } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
 import { openDatabase } from '../catalogue.ts'
 import { tryMadeChecks } from './made-checks.ts'
-import { addressOf, codeOf, expectSameTables, idsOf, query, systemTests } from './system-tests.ts'
+import { addressOf, codeOf, expectSameTables, idsOf, query, startSystem, systemTests } from './system-tests.ts'
 import { TEXTS } from './told-before.ts'
 import { rows } from './world.ts'
 
@@ -17,6 +17,12 @@ const FORM = `'YYYY-MM-DD"T"HH24:MI:SS`
 systemTests(
   {
     system: 'oracle',
+    start: startSystem('oracle'),
+    howToRead: /Make an account that can only read: create user .*grant select/,
+    readsNothing: 'no_access',
+    missingIs: 'no_table',
+    noDatabaseIs: 'no_login',
+    refusesWrite: 'ORA-01456',
     version: /^Oracle (19|2\d)\./,
     longest: 38,
     marks: 'as "c0"',

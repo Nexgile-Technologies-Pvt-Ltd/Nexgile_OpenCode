@@ -16112,6 +16112,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "member",
                     "application",
                     "alarm",
+                    "email",
                   ],
                   "type": "string",
                 },
@@ -23881,7 +23882,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "answersThread": {
-          "description": "The id of an open comment thread on this document (list_document_comments) that this change answers, such as a drift comment it fixes: when a person accepts the suggestion, the thread is resolved with a note naming it",
+          "description": "The id of an open comment thread on this document (list_document_comments) that this change answers, such as a drift comment: it is resolved when a person accepts the suggestion",
           "format": "uuid",
           "type": "string",
         },
@@ -24494,7 +24495,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "line": {
                 "description": "The first line of extract",
-                "minimum": 1,
                 "type": "integer",
               },
               "path": {
@@ -24683,7 +24683,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Propose a new document",
     },
-    "description": "Propose a new spec, product, steering, system design or feature document, or knowledge note, in the project of this chat, with the Markdown to start with. Nothing is created now: the person sees the proposal under your answer and presses Create; your text then arrives in the new document as suggestions they review.",
+    "description": "Propose a new spec, product, steering, system design or feature document, or knowledge note, in the project of this chat, with the Markdown to start with. Nothing is created until the person presses Create under your answer; your text then arrives as suggestions they review.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -24724,11 +24724,9 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "lineFrom": {
-                "minimum": 1,
                 "type": "integer",
               },
               "lineTo": {
-                "minimum": 1,
                 "type": "integer",
               },
               "part": {
@@ -24794,7 +24792,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "parent": {
-          "description": "feature only: the name of the feature it goes under in the feature tree (a feature of the project, or one you propose before it); without it, the top",
+          "description": "feature only: the feature it goes under, by name, also one you propose before it; without it, the top",
           "maxLength": 64,
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "type": "string",
@@ -24866,7 +24864,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "object",
               },
               "comment": {
-                "minimum": 1,
                 "type": "integer",
               },
               "fileId": {
@@ -24941,7 +24938,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "type": {
-          "description": "spec (a feature or bugfix spec with its documents), product, steering, system_design or feature (a document of the project; feature: a living feature document of the Features tab), or note (a knowledge note of the project)",
+          "description": "spec (a feature or bugfix spec with its documents), product, steering, system_design, feature (a living feature document) or note (a knowledge note)",
           "enum": [
             "spec",
             "product",
@@ -25282,15 +25279,15 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "array",
               },
               "link": {
-                "description": "The ticket or page outside Nexgile the item comes from: Create links it to the item",
+                "description": "The ticket or page outside Nexgile the item comes from",
                 "properties": {
                   "title": {
-                    "description": "What the link is, such as the ticket's key: SHOP-12",
+                    "description": "Such as its key: SHOP-12",
                     "maxLength": 200,
                     "type": "string",
                   },
                   "url": {
-                    "description": "An https address outside Nexgile, such as https://acme.atlassian.net/browse/SHOP-12",
+                    "description": "https, such as https://acme.atlassian.net/browse/SHOP-12",
                     "maxLength": 2048,
                     "type": "string",
                   },
@@ -25345,7 +25342,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "array",
         },
         "phase": {
-          "description": "The phase the items go in, by its name: one of the project's phases, or a new phase that Create makes. Propose the items of each phase separately",
+          "description": "The phase the items go in, by its name; Create makes a new one. One call for each phase",
           "maxLength": 100,
           "type": "string",
         },
@@ -25353,7 +25350,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "source": {
-          "description": "The document the items are extracted from (its id): a spec's design, a feature document or a system design document. Each item is linked to it, items of a spec's design go in that spec, and an item whose title an item linked to it already has is refused (list_work_items with document lists those).",
+          "description": "The document the items are extracted from (its id): a spec's design, a feature document or a system design document. Each item is linked to it; items of a spec's design go in that spec. A title that an item linked to it has already is refused (list_work_items with document lists those).",
           "type": "string",
         },
         "spec": {
@@ -26804,6 +26801,169 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "idempotentHint": false,
       "openWorldHint": false,
       "readOnlyHint": false,
+      "title": "Propose a clickable design or slides",
+    },
+    "description": "A draft for the person, on a page of its own: a clickable design of a requirement, each part with its criterion (data-criterion="1.2"), or up to 20 slides (<section data-slide>). New: kind and title. A change: drawing and version.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "properties": {
+        "document": {
+          "description": "What it draws",
+          "type": "string",
+        },
+        "drawing": {
+          "description": "One that changes",
+          "type": "string",
+        },
+        "html": {
+          "description": "The whole page; nothing from another site",
+          "maxLength": 500000,
+          "type": "string",
+        },
+        "kind": {
+          "enum": [
+            "clickable",
+            "slides",
+          ],
+          "type": "string",
+        },
+        "note": {
+          "description": "What changed since that version",
+          "maxLength": 500,
+          "type": "string",
+        },
+        "requestId": {
+          "type": "string",
+        },
+        "requirement": {
+          "description": "Its requirement there",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$",
+          "type": "string",
+        },
+        "title": {
+          "maxLength": 200,
+          "type": "string",
+        },
+        "version": {
+          "description": "With drawing: the one you read",
+          "type": "integer",
+        },
+      },
+      "required": [
+        "html",
+      ],
+      "type": "object",
+    },
+    "name": "propose_drawing",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "drawing": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "format": "uuid",
+                  "type": "string",
+                },
+                "kind": {
+                  "enum": [
+                    "clickable",
+                    "slides",
+                  ],
+                  "type": "string",
+                },
+                "title": {
+                  "maxLength": 200,
+                  "type": "string",
+                },
+                "url": {
+                  "maxLength": 2048,
+                  "type": "string",
+                },
+                "version": {
+                  "minimum": 1,
+                  "type": "integer",
+                },
+              },
+              "required": [
+                "id",
+                "kind",
+                "title",
+                "version",
+                "url",
+              ],
+              "type": "object",
+            },
+            "marked": {
+              "items": {
+                "maxLength": 40,
+                "type": "string",
+              },
+              "maxItems": 200,
+              "type": "array",
+            },
+            "missing": {
+              "items": {
+                "maxLength": 40,
+                "type": "string",
+              },
+              "maxItems": 200,
+              "type": "array",
+            },
+            "slides": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+          },
+          "required": [
+            "drawing",
+            "marked",
+            "missing",
+            "slides",
+          ],
+          "type": "object",
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+            },
+            "details": {
+              "type": "object",
+            },
+            "message": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "code",
+            "message",
+          ],
+          "type": "object",
+        },
+      ],
+      "type": "object",
+    },
+    "title": "Propose a clickable design or slides",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
       "title": "Suggest quality targets",
     },
     "description": "Suggest the person's answers to list_quality_questions as acceptance criteria of a spec's requirements document, or of the project's constraints document: each answer becomes the question's sentence with its numbers, under the requirement Quality targets, and what does not matter is listed there with its reason. Send only numbers the person gave or agreed to, never a guess or a usual value, and every answer in one call. A person accepts the suggestion in the document.",
@@ -27755,7 +27915,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "place": {
                 "description": "The number of a listed place that is one demand as it stands",
                 "maximum": 100000,
-                "minimum": 1,
                 "type": "integer",
               },
               "quote": {
@@ -28832,7 +28991,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "minutes": {
                 "maximum": 10080,
-                "minimum": 0,
                 "type": "integer",
               },
               "name": {
@@ -28851,7 +29009,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "default": [],
                 "items": {
                   "maximum": 100,
-                  "minimum": 1,
                   "type": "integer",
                 },
                 "maxItems": 50,
@@ -28860,7 +29017,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "waitsForPlan": {
                 "items": {
                   "maximum": 200,
-                  "minimum": 1,
                   "type": "integer",
                 },
                 "maxItems": 50,
@@ -29050,7 +29206,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "keepYears": {
                 "maximum": 100,
-                "minimum": 1,
                 "type": "integer",
               },
               "kind": {
@@ -30054,7 +30209,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     },
                     "openPoint": {
                       "description": "12 for OP-12",
-                      "minimum": 1,
                       "type": "integer",
                     },
                     "options": {
@@ -30346,7 +30500,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "goal": {
                 "description": "3 for GOAL-3",
                 "maximum": 999999,
-                "minimum": 1,
                 "type": "integer",
               },
               "place": {
@@ -30574,7 +30727,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Propose an open point",
     },
-    "description": "Propose that two sources contradict each other, with the words of each; that a rule of a feature looks wrong beside a source (behaviour); that the code does something odd that somebody may rely on (oddity); or that you go on with an assumption. It waits until a person decides or dismisses it; only people do that. Each quote is looked for in its file; one that is not there refuses the call. The answer names a point that is there. No contradiction: another country, year or edition, or other words.",
+    "description": "Propose what people have to decide: two sources contradict each other, a rule of a feature looks wrong beside a source, the code does something odd that somebody may rely on, or you go on with an assumption (kind). Only a person decides or dismisses it. A quote that is not in its file refuses the call. No contradiction: another country, year or edition, or other words.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -30590,11 +30743,9 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "items": {
             "properties": {
               "lineFrom": {
-                "minimum": 1,
                 "type": "integer",
               },
               "lineTo": {
-                "minimum": 1,
                 "type": "integer",
               },
               "path": {
@@ -31026,7 +31177,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "recommended": {
                 "description": "The index in options of the answer you recommend, if any",
                 "maximum": 5,
-                "minimum": 0,
                 "type": "integer",
               },
             },
@@ -31085,6 +31235,288 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "type": "object",
     },
     "title": "Ask the person questions",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Read a clickable design or slides",
+    },
+    "description": "The clickable designs and slides of this project; with drawing: the page of one, its criteria, which of them a part carries, and the open comments.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "properties": {
+        "cursor": {
+          "type": "string",
+        },
+        "drawing": {
+          "type": "string",
+        },
+        "version": {
+          "description": "An earlier one",
+          "type": "integer",
+        },
+      },
+      "type": "object",
+    },
+    "name": "read_drawing",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "drawings": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "document": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                  "draft": {
+                    "type": "boolean",
+                  },
+                  "id": {
+                    "format": "uuid",
+                    "type": "string",
+                  },
+                  "kind": {
+                    "enum": [
+                      "clickable",
+                      "slides",
+                    ],
+                    "type": "string",
+                  },
+                  "openComments": {
+                    "minimum": 0,
+                    "type": "integer",
+                  },
+                  "requirement": {
+                    "anyOf": [
+                      {
+                        "maxLength": 40,
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "type": "string",
+                  },
+                  "url": {
+                    "maxLength": 2048,
+                    "type": "string",
+                  },
+                  "version": {
+                    "minimum": 1,
+                    "type": "integer",
+                  },
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "title",
+                  "document",
+                  "requirement",
+                  "version",
+                  "draft",
+                  "openComments",
+                  "url",
+                ],
+                "type": "object",
+              },
+              "maxItems": 200,
+              "type": "array",
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "comments": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "by": {
+                            "anyOf": [
+                              {
+                                "maxLength": 200,
+                                "type": "string",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "criterion": {
+                            "anyOf": [
+                              {
+                                "maxLength": 40,
+                                "type": "string",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "on": {
+                            "anyOf": [
+                              {
+                                "maxLength": 120,
+                                "type": "string",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "slide": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "text": {
+                            "maxLength": 4000,
+                            "type": "string",
+                          },
+                          "version": {
+                            "minimum": 1,
+                            "type": "integer",
+                          },
+                        },
+                        "required": [
+                          "version",
+                          "by",
+                          "text",
+                          "on",
+                          "criterion",
+                          "slide",
+                        ],
+                        "type": "object",
+                      },
+                      "maxItems": 200,
+                      "type": "array",
+                    },
+                    "criteria": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "maxLength": 40,
+                            "type": "string",
+                          },
+                          "marked": {
+                            "type": "boolean",
+                          },
+                          "text": {
+                            "maxLength": 4000,
+                            "type": "string",
+                          },
+                        },
+                        "required": [
+                          "id",
+                          "text",
+                          "marked",
+                        ],
+                        "type": "object",
+                      },
+                      "maxItems": 200,
+                      "type": "array",
+                    },
+                    "html": {
+                      "maxLength": 100000,
+                      "type": "string",
+                    },
+                    "latest": {
+                      "minimum": 1,
+                      "type": "integer",
+                    },
+                    "next": {
+                      "anyOf": [
+                        {
+                          "maxLength": 9,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "total": {
+                      "minimum": 0,
+                      "type": "integer",
+                    },
+                    "version": {
+                      "minimum": 1,
+                      "type": "integer",
+                    },
+                  },
+                  "required": [
+                    "version",
+                    "latest",
+                    "criteria",
+                    "comments",
+                    "html",
+                    "total",
+                    "next",
+                  ],
+                  "type": "object",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+          },
+          "required": [
+            "drawings",
+            "page",
+          ],
+          "type": "object",
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+            },
+            "details": {
+              "type": "object",
+            },
+            "message": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "code",
+            "message",
+          ],
+          "type": "object",
+        },
+      ],
+      "type": "object",
+    },
+    "title": "Read a clickable design or slides",
   },
   {
     "annotations": {
@@ -31426,7 +31858,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "items": {
             "properties": {
               "endLine": {
-                "minimum": 1,
                 "type": "integer",
               },
               "path": {
@@ -31442,7 +31873,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "startLine": {
-                "minimum": 1,
                 "type": "integer",
               },
             },
@@ -31729,12 +32159,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "additionalProperties": false,
                           "properties": {
                             "areas": {
-                              "description": "With product mixed only: the product's areas, each with what happens with it, as the person answered",
+                              "description": "With product mixed only: its areas",
                               "items": {
                                 "additionalProperties": false,
                                 "properties": {
                                   "answer": {
-                                    "description": "What the person said happens with it; replaced: it is being replaced; unknown: they do not know yet",
+                                    "description": "What the person said happens with it; unknown: they do not know yet",
                                     "enum": [
                                       "stays",
                                       "replaced",
@@ -31749,7 +32179,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "string",
                                   },
                                   "lastChanged": {
-                                    "description": "The day its code was last changed (get_code_coverage: lastChanged), such as 2024-03-18",
+                                    "description": "lastChanged of get_code_coverage: 2024-03-18",
                                     "type": "string",
                                   },
                                   "name": {
@@ -31861,7 +32291,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "additionalProperties": false,
                           "properties": {
                             "featureTreeConfirmed": {
-                              "description": "True once the person confirmed the feature tree, or an autonomous run settled it",
+                              "description": "As confirmed of the scope",
                               "type": "boolean",
                             },
                             "features": {
@@ -32011,7 +32441,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   "type": "array",
                                 },
                                 "budgetUsd": {
-                                  "description": "The run's estimated cost in US dollars, from the scope's file counts",
+                                  "description": "Its estimated cost, from the file counts",
                                   "maximum": 1000,
                                   "minimum": 0,
                                   "type": "number",
@@ -32030,7 +32460,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   "type": "array",
                                 },
                                 "leftOut": {
-                                  "description": "What the run leaves out: areas for a later run, and what no run analyses",
+                                  "description": "What the run leaves out",
                                   "items": {
                                     "additionalProperties": false,
                                     "properties": {
@@ -32223,11 +32653,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             {
               "properties": {
                 "areas": {
-                  "description": "With product mixed only: the product's areas, each with what happens with it, as the person answered",
+                  "description": "With product mixed only: its areas",
                   "items": {
                     "properties": {
                       "answer": {
-                        "description": "What the person said happens with it; replaced: it is being replaced; unknown: they do not know yet",
+                        "description": "What the person said happens with it; unknown: they do not know yet",
                         "enum": [
                           "stays",
                           "replaced",
@@ -32242,7 +32672,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "type": "string",
                       },
                       "lastChanged": {
-                        "description": "The day its code was last changed (get_code_coverage: lastChanged), such as 2024-03-18",
+                        "description": "lastChanged of get_code_coverage: 2024-03-18",
                         "type": "string",
                       },
                       "name": {
@@ -32348,7 +32778,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             {
               "properties": {
                 "featureTreeConfirmed": {
-                  "description": "True once the person confirmed the feature tree, or an autonomous run settled it",
+                  "description": "As confirmed of the scope",
                   "type": "boolean",
                 },
                 "features": {
@@ -32458,7 +32888,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "properties": {
                           "files": {
                             "description": "How many files it has, from the code index",
-                            "minimum": 0,
                             "type": "integer",
                           },
                           "name": {
@@ -32486,9 +32915,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "type": "array",
                     },
                     "budgetUsd": {
-                      "description": "The run's estimated cost in US dollars, from the scope's file counts",
+                      "description": "Its estimated cost, from the file counts",
                       "maximum": 1000,
-                      "minimum": 0,
                       "type": "number",
                     },
                     "confirmed": {
@@ -32505,11 +32933,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "type": "array",
                     },
                     "leftOut": {
-                      "description": "What the run leaves out: areas for a later run, and what no run analyses",
+                      "description": "What the run leaves out",
                       "items": {
                         "properties": {
                           "files": {
-                            "minimum": 0,
                             "type": "integer",
                           },
                           "later": {
@@ -32581,7 +33008,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "type": "object",
             },
           ],
-          "description": "Where the workflow stands now, all of it, in the shape of this workflow",
+          "description": "All of it, in the shape of this workflow",
         },
         "workflow": {
           "description": "get_started: from an idea to a project's first specs and work items; reverse_engineering: documents written from the code of an existing product",
@@ -32755,12 +33182,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "additionalProperties": false,
                           "properties": {
                             "areas": {
-                              "description": "With product mixed only: the product's areas, each with what happens with it, as the person answered",
+                              "description": "With product mixed only: its areas",
                               "items": {
                                 "additionalProperties": false,
                                 "properties": {
                                   "answer": {
-                                    "description": "What the person said happens with it; replaced: it is being replaced; unknown: they do not know yet",
+                                    "description": "What the person said happens with it; unknown: they do not know yet",
                                     "enum": [
                                       "stays",
                                       "replaced",
@@ -32775,7 +33202,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "string",
                                   },
                                   "lastChanged": {
-                                    "description": "The day its code was last changed (get_code_coverage: lastChanged), such as 2024-03-18",
+                                    "description": "lastChanged of get_code_coverage: 2024-03-18",
                                     "type": "string",
                                   },
                                   "name": {
@@ -32887,7 +33314,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "additionalProperties": false,
                           "properties": {
                             "featureTreeConfirmed": {
-                              "description": "True once the person confirmed the feature tree, or an autonomous run settled it",
+                              "description": "As confirmed of the scope",
                               "type": "boolean",
                             },
                             "features": {
@@ -33037,7 +33464,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   "type": "array",
                                 },
                                 "budgetUsd": {
-                                  "description": "The run's estimated cost in US dollars, from the scope's file counts",
+                                  "description": "Its estimated cost, from the file counts",
                                   "maximum": 1000,
                                   "minimum": 0,
                                   "type": "number",
@@ -33056,7 +33483,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   "type": "array",
                                 },
                                 "leftOut": {
-                                  "description": "What the run leaves out: areas for a later run, and what no run analyses",
+                                  "description": "What the run leaves out",
                                   "items": {
                                     "additionalProperties": false,
                                     "properties": {
@@ -36063,7 +36490,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "properties": {
               "note": {
                 "description": "The number of a note that is there; left out for a new one",
-                "minimum": 1,
                 "type": "integer",
               },
               "part": {
@@ -36169,7 +36595,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "from": {
           "description": "The number of the first place to read; 1 when left out",
           "maximum": 10000,
-          "minimum": 1,
           "type": "integer",
         },
       },
@@ -36254,14 +36679,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "properties": {
               "change": {
                 "maximum": 5,
-                "minimum": 1,
                 "type": "integer",
               },
               "places": {
                 "description": "The numbers of the places after its day that show the same again; empty when none does",
                 "items": {
                   "maximum": 10000,
-                  "minimum": 1,
                   "type": "integer",
                 },
                 "maxItems": 200,
@@ -36283,14 +36706,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "pattern": {
                 "description": "The number of a pattern that you noted before: the places are added to it",
                 "maximum": 10,
-                "minimum": 1,
                 "type": "integer",
               },
               "places": {
                 "description": "The numbers of all places that show it",
                 "items": {
                   "maximum": 10000,
-                  "minimum": 1,
                   "type": "integer",
                 },
                 "maxItems": 200,
@@ -36557,7 +36978,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "The numbers of the places that show it",
           "items": {
             "maximum": 10000,
-            "minimum": 1,
             "type": "integer",
           },
           "maxItems": 200,
@@ -36973,7 +37393,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 {
                   "properties": {
                     "amount": {
-                      "minimum": 0,
                       "type": "number",
                     },
                     "basis": {
@@ -37023,7 +37442,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "description": "How many have it",
               "properties": {
                 "amount": {
-                  "minimum": 0,
                   "type": "integer",
                 },
                 "basis": {
@@ -37071,7 +37489,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "description": "The value as one number with its unit (120 hours a month)",
               "properties": {
                 "amount": {
-                  "minimum": 0,
                   "type": "number",
                 },
                 "basis": {

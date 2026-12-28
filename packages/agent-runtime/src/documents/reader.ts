@@ -5,6 +5,7 @@
 import { fileURLToPath } from 'node:url'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { ownProcess } from '../own-process/index.ts'
+import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import { noteOfScans, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
 import { isMessageType, isOldOfficeType } from '@nexgile/file-readers/file-types'
 import type { Form } from './convert.ts'
@@ -12,6 +13,7 @@ import type { WholeType } from './whole/kinds.ts'
 import type { Paper } from './whole/papers.ts'
 import { filesInside, papersIn, readInside } from './whole/read-inside.ts'
 import type { WholeFile } from './whole/read-whole.ts'
+import { notRead, type RowsOrder } from './whole/table.ts'
 
 /** So many files are read at the same time by one program. The others wait. */
 const AT_ONCE = 3
@@ -39,6 +41,8 @@ export interface DocumentReader {
   readWhole(type: WholeType, bytes: Uint8Array, signal?: AbortSignal): Promise<WholeFile>
   /** The files in an archive or on an email of which somebody can see the pages. None: nothing of it may be opened. */
   papers(type: string, bytes: Uint8Array, signal?: AbortSignal): Promise<Paper[]>
+  /** The rows of a table as data, or which cell is not what its column says. `type` is one with tables (`isTable`). */
+  rows(type: string, bytes: Uint8Array, order: RowsOrder, signal?: AbortSignal): Promise<RowsRead>
 }
 
 export function createDocumentReader({ mostMs, mostMemory, child = CHILD }: DocumentReaderOptions = {}): DocumentReader {
@@ -62,6 +66,10 @@ export function createDocumentReader({ mostMs, mostMemory, child = CHILD }: Docu
     async papers(type, bytes, signal) {
       const inside = await filesInside(ofAll, type, bytes, signal)
       return inside === null || 'refused' in inside ? [] : papersIn(type, inside.files)
+    },
+    async rows(type, bytes, order, signal) {
+      const answer = await ofAll.run(bytes, { args: ['rows', type, JSON.stringify(order)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
+      return answer.ok ? (JSON.parse(answer.said) as RowsRead) : notRead(answer.why === 'broken' ? 'damaged' : 'too_much')
     },
   }
 }

@@ -39,7 +39,7 @@ areas:
 - A changed secret works without a restart and without a new release.
 - A line break at the end of a value is a common mistake with files. It is cut, and the operators of the area are told.
 - A stored secret opens only under its name and in its area. Somebody who copies its bytes to another row of the database gets nothing. When a key of `encryptionKeys` is changed, [`keys renew`](change-secrets.md#the-encryption-key) encrypts it anew.
-- When [a connection that a page saved](connections.md#the-secret) leads elsewhere or is taken away, its stored secret is deleted.
+- When [a connection that a page saved](connections.md#the-secret) leads elsewhere or is taken away, its stored secret is deleted. The same holds for the key of a [provider of models](models.md#providers-on-the-page), which lies in the same table as `model:<name>`.
 - Only the settings say where a secret lies and to which address it goes. The database repeats both, so that people can see it. Somebody who changes a row there does not change what the Runtime does, and the log says which row it is (`connection_is_not_as_set`).
 
 The secrets that [your own functions](workers.md#secrets-for-a-function) get lie in the same places, each one for itself, and so do their rows in the database.

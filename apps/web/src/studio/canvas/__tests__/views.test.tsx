@@ -40,6 +40,7 @@ function look(files: PackageFiles, id: string, more: Finding[] = []) {
 const refund = look(fixture('refund'), 'refund')
 const everything = look(fixture('everything'), 'everything')
 const orders = look(fixture('orders'), 'price-order')
+const bulk = look(fixture('bulk-order'), 'take-order')
 const deliveries = look(fixture('deliveries'), 'late-delivery')
 const letters = look(fixture('letters'), 'letters-of-a-day')
 
@@ -77,7 +78,7 @@ describe('notes in the list of steps (FLW-8)', () => {
 
 describe('the picture and the list', () => {
   test('have the same steps in the same order, with the same facts', () => {
-    for (const shown of [refund, everything, orders, deliveries, letters]) {
+    for (const shown of [refund, everything, orders, bulk, deliveries, letters]) {
       const [picture, list] = [drawPicture(shown), drawList(shown)]
       const ids = shown.picture.steps.map(({ id }) => id)
       expect(all(picture, /data-step="([^"]*)"/g)).toEqual(ids)
@@ -149,7 +150,7 @@ describe('the words about a step', () => {
     }
   })
   test('every field of every step is on the side page, and no key of a text', () => {
-    for (const { picture, context } of [refund, everything, orders, deliveries, letters]) {
+    for (const { picture, context } of [refund, everything, orders, bulk, deliveries, letters]) {
       for (const step of picture.steps) {
         const rows = rowsOf(context, step)
         const labels = rows.map(({ label }) => label)
@@ -172,6 +173,18 @@ describe('the words about a step', () => {
     // the usual limits are said too, although nothing in the file says them
     const usual = { ...late, value: { ...late.value, limits: undefined } }
     expect(rowsOf(deliveries.context, usual).find(({ label }) => label === 'Its limits')!.text).toBe('10 seconds and 256 MB')
+  })
+  test('a step that takes the rows of a file: its sheets on the card, and every column on its side page', () => {
+    expect(factsInWords(bulk.context, bulk.step('order'))[0]!.text).toBe('rows of “Order” · merge by “part” · sums')
+    const { text } = rowsOf(bulk.context, bulk.step('order')).find(({ label }) => label === 'What it makes of it')!
+    expect((text as string[]).slice(0, 2)).toEqual([
+      'lines: the rows of “file” from the start, sheet “Order”, numbers written as in German: part is the column “Part number”, a text; pieces is the column “Pieces”, a whole number; needed is the column “Needed by”, a day, and may be empty; remark is the column “Remark”, a text, and may be empty',
+      'prices: the rows of “file” from the start, sheet 2, headings in row 2: number is column A, a text; price is the column “Price, net”, a number',
+    ])
+    const half = (results: unknown) => ({ ...bulk.step('order'), value: { ...bulk.step('order').value, results } }) as never
+    expect(factsInWords(bulk.context, half({ a: { rows_of: '' } }))[0]!.text).toBe('rows of a file')
+    // half-written, or with a word that nobody knows: it is said as it stands there
+    expect(rowsOf(bulk.context, half({ a: { rows_of: '${input.file}', columns: { b: { type: 'colour' }, c: null } } })).find(({ label }) => label === 'What it makes of it')!.text).toEqual(['a: the rows of “file” from the start, first sheet: b is the column “b”, colour; c is the column “c”, a text'])
   })
   test('a step that reshapes data: in short on its card, and each result on its side page', () => {
     const [what] = factsInWords(orders.context, orders.step('together'))

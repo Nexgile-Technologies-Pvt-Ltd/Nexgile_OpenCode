@@ -68,3 +68,14 @@ test('a list that is put together in another way makes it fail, with what is not
   expect(exit).toBe(1)
   expect(error).toContain('${output.without_price} == 1 is not true')
 }, 60_000)
+
+test('rows that a test writes as CSV, two sheets in one file, become the lines of an order', async () => {
+  const folder = join(folders.root, 'sheets')
+  cpSync(resolve(EXAMPLE, '../bulk-order'), folder, { recursive: true })
+  const { exit, error } = await folders.call(['test', folder], {})
+  expect({ exit, error }).toEqual({ exit: 0, error: expect.stringContaining('1 test: 1 passed, 0 failed, 0 could not run.') })
+  change(join(folder, 'tests/two-sheets.yaml'), '3;P-20;;', 'three;P-20;;')
+  const wrong = await folders.call(['test', folder], {})
+  expect(wrong.exit).toBe(1)
+  expect(wrong.error).toContain('In row 6 the cell of "Pieces" (A6) is not a whole number.')
+}, 60_000)

@@ -43,7 +43,8 @@ describe('the six lines', () => {
   });
 
   test('Build it starts from its label, works on the item, and only Owners and Admins may add it', () => {
-    expect(BUILD_IT_ENTRY.trigger).toEqual({ type: 'work_item_created', labels: [BUILD_IT_LABEL] });
+    expect(BUILD_IT_ENTRY.trigger).toEqual({ type: 'work_item_labeled', labels: [BUILD_IT_LABEL] });
+    expect(BUILD_IT_ENTRY.restrictions).toMatchObject({ maxCostUsdPerRun: 5, maxRunsPerDay: 5, maxCostUsdPerDay: 25, maxAtOnce: 2 });
     expect(entryAction(BUILD_IT_ENTRY)).toEqual({ type: 'cloud_task', prompt: BUILD_IT_ENTRY.instructions, useTriggerWorkItem: true });
     expect(BUILD_IT_ENTRY.adminsOnly).toBe(true);
     expect(BUILD_IT_ENTRY.instructions.length).toBeLessThanOrEqual(4000);
@@ -87,6 +88,8 @@ describe('what does the same as a line', () => {
   test('a second start beside the line’s own does not hide it, and a sorting tool set by hand is enough', () => {
     expect(lineOf(byHand('sort', { triggers: [{ type: 'schedule', cron: '0 6 * * *', timezone: 'UTC' }, { type: 'feedback_created' }] }))).toBe('sort');
     expect(lineOf(byHand('sort', { action: { type: 'agent_prompt', instructions: 'x', tools: { triage_feedback: 'allow' } } }))).toBe('sort');
+    // the trigger of version 1 of Build it: a team that has it still has the line
+    expect(lineOf(byHand('build', { triggers: [{ type: 'work_item_created', labels: ['build it'] }] }))).toBe('build');
     expect(lineOf(byHand('build', { triggers: [{ type: 'work_item_status', to: ['ready'] }], restrictions: { cloudTaskPermissionMode: 'ask' } }))).toBe('build');
   });
 

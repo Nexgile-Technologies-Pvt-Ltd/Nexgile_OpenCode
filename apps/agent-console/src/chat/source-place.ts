@@ -12,8 +12,8 @@ export function inBase({ page, version }: Pick<Document, 'page' | 'version'>): {
 
 /** The place where the document opens on the web. Null: it has none. */
 export function onWeb(address: string): URL | null {
-  if (!/^https?:\/\//i.test(address) || !URL.canParse(address)) return null
-  const url = new URL(address)
+  const url = URL.parse(address)
+  if (url?.protocol !== 'https:' && url?.protocol !== 'http:') return null
   // the page of a knowledge base in the Console itself, which an answer without that base still names
   return /\/areas\/[^/]+\/knowledge-bases\/[^/]+\/document$/.test(url.pathname) ? null : url
 }

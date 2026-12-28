@@ -1,5 +1,6 @@
 /** The first page of the chat: which agents there are, and questions with which somebody can begin. */
 import type { Answer } from '../../api/client.ts'
+import { AgentTile } from '../../chat/pages/AgentTile.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { workPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
@@ -9,7 +10,6 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import type { Look } from '../work-pages.ts'
 import { AboutData } from './AboutData.tsx'
-import { AgentTile } from './AgentTile.tsx'
 
 export type Agent = Answer<'conversations.agents'>['agents'][number]
 

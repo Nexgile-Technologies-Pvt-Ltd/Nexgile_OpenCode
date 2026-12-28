@@ -105,6 +105,8 @@ import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type
 import { makeAlarmAddress } from '../src/feedback/alarms/address.ts'
 import { countAlarms } from '../src/feedback/alarms/count.ts'
 import { readAlarms } from '../src/feedback/alarms/read.ts'
+import { keepTest } from '../src/feedback/connect.ts'
+import { makeFeedbackAddress } from '../src/feedback/mail/address.ts'
 import { createSender, makeSenderSecret } from '../src/feedback/senders.ts'
 import { insertLink } from '../src/feedback/store.ts'
 import { addTestCaseComment, createTestCase, type TestsEnv } from '../src/testing/service.ts'
@@ -2381,12 +2383,15 @@ async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemI
       // BTN-1: a sender with its public and its secret key
       const sender = await createSender(tx, env, { userId: owner }, p.projectId, { name: 'A secret sender', addresses: ['https://a-secret-shop.example'] })
       await makeSenderSecret(tx, { ...env, encryptForOrg: (t, c, v) => ctx.world.deps.keys.encryptForOrg(t, c, v) }, { userId: owner }, sender.id, null)
+      // BTN-3: a test message of its button, and an address for forwarded emails
+      await keepTest(tx, sender, { messageId: null, words: 'A secret test message', kind: null, metadata: {}, errors: null, from: null }, new Date(ctx.world.clock.now))
+      const { localPart } = await makeFeedbackAddress(tx, env.audit, { userId: owner }, p.projectId, { domain: 'in.example.com' })
       // BTN-4: an address for alarms, and an alarm that came through it
       const { secret } = await makeAlarmAddress(tx, env, { userId: owner }, p.projectId, null)
       const alarm = readAlarms({ name: 'A secret alarm', service: 'a-secret-service', text: 'A secret text of an alarm' })
       if (alarm.ok) await countAlarms(tx, env, p.projectId, [{ tool: alarm.tool, alarm: alarm.alarms[0]! }], ctx.world.clock.now)
       const ids = [
-        secret, 'A secret alarm', 'a-secret-service',
+        secret, 'A secret alarm', 'a-secret-service', 'A secret test message', localPart,
         sender.id, sender.publicKey, 'A secret sender', 'https://a-secret-shop.example',
         ...p.ids, item.id, theme.id, link.id, made.id, quote.id, verdictId, form.token, 'A secret feedback', 'A secret submitter', 'a-secret-submitter@a.test', 'A secret theme', 'A secret intro',
         answerId, 'A secret reason to wait',
@@ -2484,6 +2489,27 @@ function testDataFixture(
       )
       const input = make({ projectId: c.projectId, setId, caseId: c.caseId }, ctx)
       return { input, ids: [...c.ids, setId, 'A secret set of test data', 'a secret table', 'a secret column', 'A secret value'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** KNW-5: a clickable design of A's requirements with a version that everybody sees, a draft of A's owner and a comment. */
+function drawingFixture(make: (d: { projectId: string; documentId: string; drawingId: string; commentId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const [drawingId, commentId, at] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(ctx.world.clock.now)]
+      const documentId = p.documentIds[0]!
+      const admin = ctx.world.t.admin
+      const title = `A secret design ${drawingId}`
+      const html = (words: string) => `<!doctype html><title>x</title><p>${words}</p>`
+      await admin`insert into spec_drawings (id, org_id, project_id, kind, title, document_id, created_by, created_at, updated_at) values (${drawingId}, ${A(ctx)}, ${p.projectId}, 'clickable', ${title}, ${documentId}, ${owner}, ${at}, ${at})`
+      await admin`insert into spec_drawing_versions (org_id, drawing_id, number, html, is_by_agent, note, made_by, made_at, kept_by, kept_at)
+        values (${A(ctx)}, ${drawingId}, 1, ${html('A secret page')}, false, 'A secret change', ${owner}, ${at}, ${owner}, ${at}), (${A(ctx)}, ${drawingId}, 2, ${html('A secret draft')}, true, 'A secret note', ${owner}, ${at}, null, null)`
+      await admin`insert into spec_drawing_comments (id, org_id, drawing_id, version, body, author_id, created_at) values (${commentId}, ${A(ctx)}, ${drawingId}, 1, 'A secret comment', ${owner}, ${at})`
+      const input = make({ projectId: p.projectId, documentId, drawingId, commentId }, ctx)
+      return { input, ids: [...p.ids, drawingId, commentId, title, 'A secret page', 'A secret draft', 'A secret change', 'A secret note', 'A secret comment'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -2672,7 +2698,7 @@ async function anAutomation(ctx: TwoOrgContext): Promise<{ projectId: string; au
     notifier: ctx.world.deps.notifier,
     now: () => ctx.world.clock.now,
     log: ctx.world.deps.logger,
-    limits: { projectMax: 100, orgRunsPerHour: 120, disabled: false, jobMaxCostUsd: 1 },
+    limits: { projectMax: 100, orgRunsPerHour: 120, disabled: false, jobMaxCostUsd: 1, cloudRunMaxCostUsd: 50 },
     featureEnabled: () => true,
   }
   return ctx.world.t.db.withOrg(
@@ -5778,6 +5804,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // DFT-1: another organisation's differences between code and documents answer not_found, on every route
   'specs.differences.list': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { state: 'all', documentId: f.documentId } })),
   'specs.differences.counts': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.differences.overview': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { show: 'all' } })),
+  'specs.differences.decideTogether': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { answer: 'code_wrong', differences: [{ number: Number(f.number) }] } })),
+  'specs.differences.checks': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.differences.checksCost': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.differences.switchChecksOn': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { pullRequests: true, merges: true } })),
+  'specs.differences.checksNotNow': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.differences.get': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number } })),
   'specs.differences.decide': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number }, body: { answer: 'not_a_difference', reason: 'Said by B' } })),
   'specs.differences.handOver': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number }, body: { userId: null } })),
@@ -6335,6 +6367,19 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testCases.comment': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId }, body: { body: 'Written by B' } })),
   'specs.testCases.attachments': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
   // OLD-8: A's test data; B's members get 404, nothing of A (no name, column or value), and nothing is made, kept, changed or deleted
+  'specs.drawings.list': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId } })),
+  'specs.drawings.create': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId }, body: { kind: 'clickable', title: 'B was here', html: '<!doctype html><title>B</title><p>B</p>', documentId: d.documentId } })),
+  'specs.drawings.ofDocument': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d.documentId } })),
+  'specs.drawings.get': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId } })),
+  'specs.drawings.update': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId }, body: { title: 'Renamed by B' } })),
+  'specs.drawings.delete': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId } })),
+  'specs.drawings.html': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId, number: '1' } })),
+  'specs.drawings.addVersion': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId }, body: { after: 2, from: 1 } })),
+  'specs.drawings.keep': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId, number: '2' } })),
+  'specs.drawings.drop': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId, number: '2' } })),
+  'specs.drawings.comment': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId }, body: { version: 1, body: 'B was here' } })),
+  'specs.drawings.changeComment': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId, commentId: d.commentId }, body: { done: true } })),
+  'specs.drawings.deleteComment': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), drawingId: d.drawingId, commentId: d.commentId } })),
   'specs.testData.list': testDataFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId } })),
   'specs.testData.create': testDataFixture((d, ctx) => ({
     params: { orgId: A(ctx), projectId: d.projectId },
@@ -6432,6 +6477,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.feedbackSenders.changeKey': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId }, body: { key: f.senderKey } })),
   'specs.feedbackSenders.makeSecret': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId }, body: { secretMadeAt: null } })),
   'specs.feedbackSenders.removeSecret': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId } })),
+  // BTN-3: a work item of A's sender, the test messages of its button, and the address for emails
+  'specs.feedbackSenders.workItem': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId } })),
+  'specs.feedbackSenders.tests': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.feedbackMail.get': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.feedbackMail.make': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: {} })),
+  'specs.feedbackMail.remove': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   // BTN-4: A's address for alarms by B's members, and the route of the address, which only sends
   'specs.feedback.alarm': { exempt: PUBLIC_FEEDBACK_ALARMS },
   'specs.feedbackAlarms.read': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),

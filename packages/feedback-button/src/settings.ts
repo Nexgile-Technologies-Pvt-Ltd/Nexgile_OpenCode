@@ -6,7 +6,7 @@ import type { Language } from './language.ts'
 import type { Words } from './words.ts'
 
 /** The attributes, in the order of the guide. */
-export const SETTINGS = ['form', 'label', 'heading', 'language', 'color', 'theme', 'position', 'button', 'version', 'person', 'private', 'picture', 'link', 'server'] as const
+export const SETTINGS = ['form', 'label', 'heading', 'language', 'color', 'theme', 'position', 'button', 'version', 'person', 'private', 'picture', 'link', 'test', 'server'] as const
 export type Setting = (typeof SETTINGS)[number]
 
 export interface FeedbackSettings extends Partial<Record<Setting, string>> {

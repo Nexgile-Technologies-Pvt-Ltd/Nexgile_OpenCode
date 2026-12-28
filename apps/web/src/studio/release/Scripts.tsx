@@ -25,7 +25,7 @@ export function Scripts({ comparison: { changes, touched }, hrefOf }: { comparis
       <p className="text-secondary">{t('studio.releases.scripts.about')}</p>
       <ul role="list" className="flex min-w-0 flex-col divide-y divide-border">
         {scripts.map((change) => (
-          <li key={change.key} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2" data-script-to-read={change.file}>
+          <li key={`${change.file} ${change.key}`} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2" data-script-to-read={change.file}>
             <span className="min-w-0"><span dir="ltr" className="font-mono text-label-sm wrap-anywhere">{change.file}</span> <span className="text-label-sm text-secondary">{t(STANDS[change.kind]!)}</span></span>
             <ShellLink href={hrefOf(change.file)} className={LINK} aria-label={t('studio.releases.scripts.readOf', { file: change.file })}>{t('studio.releases.scripts.read')}</ShellLink>
             {touchedWords(t, touched[change.touches], change).map((words) => <p key={words} dir="auto" className="w-full text-label-sm text-secondary wrap-anywhere">{words}</p>)}

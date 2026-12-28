@@ -118,9 +118,12 @@ export const basketDifference = (shop: BasketShop, more: Partial<NewDifference> 
   ...more,
 })
 
+/** Where differences are written down: a project with its code. */
+export type DifferencesAt = Pick<BasketShop, 'team' | 'project' | 'repository' | 'commit'>
+
 let checks = 0
 /** Writes the differences down as the automation's run would, and answers what became of each. `merged`: as the check of a merged pull request. */
-export async function found(shop: BasketShop, differences: readonly NewDifference[], pullRequest?: { number: number; title: string; author: string }): Promise<Array<{ is: string; number: number }>> {
+export async function found(shop: DifferencesAt, differences: readonly NewDifference[], pullRequest?: { number: number; title: string; author: string }): Promise<Array<{ is: string; number: number }>> {
   const key = `e2e-${Date.now()}-${++checks}`
   const by = pullRequest
     ? { by: 'pull_request', key, commit: shop.commit, pullRequest: { repositoryId: shop.repository.id, ...pullRequest, mergedAt: new Date().toISOString() } }

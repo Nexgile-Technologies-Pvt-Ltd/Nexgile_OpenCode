@@ -429,7 +429,7 @@ export class TryOuts {
           stopListening()
           if (!origin) return
           try {
-            if (isFilmed && !signal.aborted) film = await this.keepFilm(threadId, record, id, browser!, tally)
+            if (isFilmed && !signal.aborted) film = await this.keepFilm(threadId, record, id, browser!, tally, clean)
           } finally {
             browser!.destroyForSession(id)
             setTryOutBrowsing(id, undefined)
@@ -493,7 +493,7 @@ export class TryOuts {
   }
 
   /** Ends the film and puts it where it stays, in place of those of the thread's earlier tries; each result gets its second of it. */
-  private async keepFilm(threadId: string, record: ThreadRunSteps, sessionId: string, browser: TryOutBrowser, tally: TryTally): Promise<TryFilm | undefined> {
+  private async keepFilm(threadId: string, record: ThreadRunSteps, sessionId: string, browser: TryOutBrowser, tally: TryTally, clean: (text: string) => Promise<string>): Promise<TryFilm | undefined> {
     try {
       const folder = this.host.films(threadId)
       rmSync(folder, { recursive: true, force: true })
@@ -506,7 +506,11 @@ export class TryOuts {
         if (mark.second !== undefined) found.second = mark.second
         return [{ ...('line' in found ? { line: found.line } : { extra: tally.extras.indexOf(found) }), file: mark.picture }]
       })
-      return { width: film.width, height: film.height, ...(film.video ? { video: film.video } : {}), pictures, steps: filmSteps(film.steps) }
+      // a page may show a password or a key as the name of one of its buttons
+      const words = new Map<string, string>()
+      for (const { what } of filmSteps(film.steps)) if (what && !words.has(what)) words.set(what, oneLine(await clean(what)))
+      const steps = filmSteps(film.steps).map(({ what, ...step }) => ({ ...step, ...(what && words.get(what) ? { what: words.get(what)! } : {}) }))
+      return { width: film.width, height: film.height, ...(film.video ? { video: film.video } : {}), pictures, steps }
     } catch (error) {
       this.host.log?.warn(`[threads] thread ${threadId}: the film of the try was not kept: ${error instanceof Error ? error.message : String(error)}`)
       return undefined

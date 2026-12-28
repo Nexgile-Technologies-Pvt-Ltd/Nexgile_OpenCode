@@ -24,6 +24,7 @@
 import type { ComponentPartKind, DesignBlockDetails, DesignMap, DesignMapArrow, DesignMapBox, DesignMapDocument, DesignMapKind, DesignMapState, DesignMark, DesignMarkQuestion, DesignScopeName } from '@nexgile/platform-client'
 import { DESIGN_MAP_LIMITS } from '@nexgile/platform-client'
 import { shortened, type DesignFacts } from './facts.ts'
+import { knownOf, type KnownOfMap } from './known.ts'
 import { placesOf } from './places.ts'
 
 export interface MapDocument {
@@ -94,7 +95,7 @@ export interface MapInput {
   points: readonly MapPoint[]
 }
 
-interface Place {
+export interface Place {
   repository: string | null
   path: string
 }
@@ -113,13 +114,16 @@ export interface MapBox {
   own: MapDocument | null
   documents: MapDocument[]
   component: string | null
-  /** The document its component block, or the sheet of a system of others, is written in, and which of the two it is. */
+  /** The document its component block, or the sheet of a system of others, is written in, which of the two it is, and what it says. */
   blockIn: string | null
   blockKind: 'component' | 'integration' | null
+  block: MapBlock['details'] | null
   isWritten: boolean
   code: Place[]
-  state: DesignMapState
-  differences: number
+  /** What the links of its own document into the code say; known.ts adds the rest, and what its pieces have. */
+  state: Extract<DesignMapState, 'differs' | 'matches' | 'not_checked' | 'not_written'>
+  /** The places of these links that are not there, each once. */
+  missing: Place[]
   checkedAt: Date | null
   usedBy: number
 }
@@ -157,6 +161,7 @@ export const HIDDEN_REPOSITORY = '#'
 const shownRepository = (name: string | null): string | null => (name?.startsWith(HIDDEN_REPOSITORY) ? null : name)
 
 const placeKey = (p: Place): string => `${p.repository?.toLowerCase() ?? ''}//${p.path}`
+export const eachOnce = (places: readonly Place[]): Place[] => [...new Map(places.map((p) => [placeKey(p), p] as const).toReversed()).values()].toReversed()
 /** Whether `path` is the place itself or lies below it. */
 const lies = (p: Place, below: Place): boolean => (p.repository?.toLowerCase() ?? null) === (below.repository?.toLowerCase() ?? null) && (below.path === '' || p.path === below.path || p.path.startsWith(`${below.path}/`))
 
@@ -176,8 +181,8 @@ export function buildMap(input: MapInput): SystemMap {
   const uses: Array<{ from: MapBox; to: { name?: string; box?: MapBox }; word: string | null }> = []
   const parentNames = new Map<MapBox, string>()
 
-  const add = (b: Omit<MapBox, 'parent' | 'state' | 'differences' | 'checkedAt' | 'usedBy' | 'code' | 'blockKind'> & { code?: Place[] }, ...names: Array<string | null>): MapBox => {
-    const box: MapBox = { ...b, code: b.code ?? [], blockKind: null, parent: null, state: 'not_written', differences: 0, checkedAt: null, usedBy: 0 }
+  const add = (b: Omit<MapBox, 'parent' | 'state' | 'missing' | 'checkedAt' | 'usedBy' | 'code' | 'blockKind' | 'block'> & { code?: Place[] }, ...names: Array<string | null>): MapBox => {
+    const box: MapBox = { ...b, code: b.code ?? [], blockKind: null, block: null, parent: null, state: 'not_written', missing: [], checkedAt: null, usedBy: 0 }
     boxes.push(box)
     byId.set(box.id, box)
     for (const name of [b.name, ...names]) {
@@ -233,6 +238,7 @@ export function buildMap(input: MapInput): SystemMap {
         box.component = b.name
         box.blockIn = d.id
         box.blockKind = at.kind
+        box.block = at
       }
       box.isWritten = true
       if (!box.documents.includes(d)) box.documents.push(d)
@@ -295,27 +301,20 @@ export function buildMap(input: MapInput): SystemMap {
     const box = byDocument.get(l.documentId)
     if (!box || l.code === null) continue
     box.code.push({ repository: l.code.repository, path: l.code.path })
-    if (l.code.status === 'missing') box.differences++
+    if (l.code.status === 'missing') box.missing.push({ repository: l.code.repository, path: l.code.path })
     if (l.code.checkedAt !== null && (box.checkedAt === null || l.code.checkedAt < box.checkedAt)) box.checkedAt = l.code.checkedAt
   }
   const looked = Map.groupBy(input.links.filter((l) => l.code !== null && byDocument.has(l.documentId)), (l) => byDocument.get(l.documentId)!.id)
   for (const box of boxes) {
-    const seen = new Set<string>()
-    box.code = box.code.filter((p) => !seen.has(placeKey(p)) && seen.add(placeKey(p)))
+    box.code = eachOnce(box.code)
+    box.missing = eachOnce(box.missing)
     const places = looked.get(box.id) ?? []
-    if (box.isWritten) box.state = box.differences > 0 ? 'differs' : places.length > 0 && places.every((l) => l.code!.status === 'ok') ? 'matches' : 'not_checked'
+    if (box.isWritten) box.state = box.missing.length > 0 ? 'differs' : places.length > 0 && places.every((l) => l.code!.status === 'ok') ? 'matches' : 'not_checked'
     if (box.state === 'not_checked' || box.state === 'not_written') box.checkedAt = null
   }
 
   homes({ boxes, byId, byName, byDocument, documents, links: input.links, parentNames, arrows: [...arrows.values()], blocks: input.blocks })
 
-  // of a part that is written, what its pieces have counts too
-  for (const box of boxes) {
-    const at = box.level === 'piece' && box.parent !== null ? byId.get(box.parent) : undefined
-    if (!at || box.differences === 0) continue
-    at.differences += box.differences
-    if (at.isWritten) at.state = 'differs'
-  }
   const users = new Map<string, Set<string>>()
   for (const { from, to } of arrows.values()) users.set(to.id, (users.get(to.id) ?? new Set()).add(from.id))
   for (const box of boxes) box.usedBy = users.get(box.id)?.size ?? 0
@@ -349,7 +348,7 @@ function homes(m: {
     let at = byName.get(key)
     if (at === box) continue
     if (!at) {
-      at = { id: `name:${key}`, kind: kindOfWords(name), isKindSaid: false, level: 'part', name, line: null, parent: null, since: `${box.since} ${key}`, own: null, documents: [], component: null, blockIn: null, blockKind: null, isWritten: false, code: [], state: 'not_written', differences: 0, checkedAt: null, usedBy: 0 }
+      at = { id: `name:${key}`, kind: kindOfWords(name), isKindSaid: false, level: 'part', name, line: null, parent: null, since: `${box.since} ${key}`, own: null, documents: [], component: null, blockIn: null, blockKind: null, block: null, isWritten: false, code: [], state: 'not_written', missing: [], checkedAt: null, usedBy: 0 }
       boxes.push(at)
       m.byId.set(at.id, at)
       byName.set(key, at)
@@ -426,8 +425,8 @@ export function changesOf(b: MapBox): DesignMapBox['changes'] {
 /** The box on a level that stands for one below it. */
 const topOf = (box: MapBox): string => box.parent ?? box.id
 
-/** One level of the map; null when there is no such part. */
-export function levelOf(map: SystemMap, level: string): DesignMap | null {
+/** One level of the map with what is known of its boxes; null when there is no such part. */
+export function levelOf(map: SystemMap, level: string, known: KnownOfMap = knownOf(map)): DesignMap | null {
   const { input } = map
   const byId = new Map(map.boxes.map((b) => [b.id, b]))
   const part = level === 'system' ? null : byId.get(level)
@@ -465,24 +464,28 @@ export function levelOf(map: SystemMap, level: string): DesignMap | null {
 
   const pieceCount = new Map<string, number>()
   for (const b of map.boxes) if (b.parent !== null) pieceCount.set(b.parent, (pieceCount.get(b.parent) ?? 0) + 1)
-  const boxJson = (b: MapBox): DesignMapBox => ({
-    id: b.id,
-    kind: b.kind,
-    level: b.level,
-    name: b.name.slice(0, 200),
-    line: b.line === null ? null : shortened(b.line.replace(/\s+/g, ' ').trim(), 160) || null,
-    parent: b.parent !== null && ids.has(b.parent) ? b.parent : null,
-    state: b.state,
-    differences: b.differences,
-    checkedAt: b.checkedAt?.toISOString() ?? null,
-    pieces: pieceCount.get(b.id) ?? 0,
-    usedBy: b.usedBy,
-    documents: b.documents.slice(0, DESIGN_MAP_LIMITS.documents).map(documentJson),
-    component: b.component,
-    code: b.code.slice(0, DESIGN_MAP_LIMITS.code).map((at) => ({ ...at, repository: shownRepository(at.repository) })),
-    changes: changesOf(b),
-    place: places.get(b.id)!,
-  })
+  const boxJson = (b: MapBox): DesignMapBox => {
+    const { work, checkedAt, ...facts } = known.of(b)
+    return {
+      id: b.id,
+      kind: b.kind,
+      level: b.level,
+      name: b.name.slice(0, 200),
+      line: b.line === null ? null : shortened(b.line.replace(/\s+/g, ' ').trim(), 160) || null,
+      parent: b.parent !== null && ids.has(b.parent) ? b.parent : null,
+      ...facts,
+      checkedAt: checkedAt?.toISOString() ?? null,
+      work: work.slice(0, DESIGN_MAP_LIMITS.work).map(({ id, key, title, status, run }) => ({ id, key, title, status, run })),
+      workCount: work.length,
+      pieces: pieceCount.get(b.id) ?? 0,
+      usedBy: b.usedBy,
+      documents: b.documents.slice(0, DESIGN_MAP_LIMITS.documents).map(documentJson),
+      component: b.component,
+      code: b.code.slice(0, DESIGN_MAP_LIMITS.code).map((at) => ({ ...at, repository: shownRepository(at.repository) })),
+      changes: changesOf(b),
+      place: places.get(b.id)!,
+    }
+  }
 
   const boxesOf = boxesOfDocuments(map)
   const here = (found: readonly string[]) => found.filter((id) => ids.has(id)).slice(0, DESIGN_MAP_LIMITS.boxes)
@@ -497,6 +500,11 @@ export function levelOf(map: SystemMap, level: string): DesignMap | null {
     decisions: some(input.documents.filter((d) => d.scope === 'decision').map((d) => ({ document: documentJson(d), status: d.status, date: d.date, boxes: here(boxesOf(d.id)) }))),
     marks: some(input.points.map((p) => ({ ...markJson(p), boxes: here(markedBoxes(map.boxes, p.places)) }))),
     features: some([...input.documents.filter((d) => d.scope === 'feature'), ...input.documents.filter((d) => d.scope === null)].map((d) => ({ document: documentJson(d), feature: (d.feature ?? d.title).slice(0, 200), boxes: here(boxesOf(d.id)) }))),
+    // of a part: its own and those of its pieces, not those of its neighbours
+    differences: known.differences.filter((d) => !part || d.boxes.some((id) => topOf(byId.get(id)!) === part.id)).map((d) => ({ ...d, boxes: here(d.boxes) })).slice(0, DESIGN_MAP_LIMITS.differences),
+    release: known.release && { ...known.release, at: known.release.at.toISOString() },
+    shows: known.shows,
+    failed: known.failed,
     others: part ? [] : input.documents.filter((d) => d.scope === 'category').map(documentJson).slice(0, DESIGN_MAP_LIMITS.entries),
     truncated: map.truncated || all.length > DESIGN_MAP_LIMITS.arrows,
   }
@@ -532,7 +540,7 @@ export function marksBeside(map: SystemMap, at: { documentId?: string | undefine
 }
 
 /** The boxes a document has to do with: those it links or that link to it, those it names with `#`, and those its blocks describe. */
-function boxesOfDocuments(map: SystemMap): (documentId: string) => string[] {
+export function boxesOfDocuments(map: SystemMap): (documentId: string) => string[] {
   const byDocument = new Map(map.boxes.flatMap((b) => (b.own ? [[b.own.id, b.id] as const] : [])))
   const byName = new Map(map.boxes.flatMap((b) => (b.component !== null ? [[nameKey(b.component), b.id] as const] : [])))
   const found = new Map<string, Set<string>>()
@@ -551,7 +559,7 @@ function boxesOfDocuments(map: SystemMap): (documentId: string) => string[] {
 }
 
 /** The boxes whose code holds one of these places: of several, the one that names it most closely. */
-function markedBoxes(boxes: readonly MapBox[], places: ReadonlyArray<Place>): string[] {
+export function markedBoxes(boxes: readonly MapBox[], places: ReadonlyArray<Place>): string[] {
   const out = new Set<string>()
   for (const place of places) {
     let most = -1

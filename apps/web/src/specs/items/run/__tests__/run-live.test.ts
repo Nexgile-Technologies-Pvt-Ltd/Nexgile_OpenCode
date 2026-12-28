@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { CLOUD_RUN_POLL_MS } from '../../cloud-run-model'
 import { RUN_OVER_POLL_MS, RUN_STEPS_POLL_MS } from '../run-model'
 import { AnswerOrder, keepReading, readAgainAfter, type Seen } from '../run-live'
-import { before, cloudRun, finishedRun, NOW, PR_URL, step } from './fixtures'
+import type { LabelStart } from '@nexgile/platform-client'
+import { before, cloudRun, finishedRun, labelStart, NOW, PR_URL, RUN_ID, step } from './fixtures'
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
@@ -39,6 +40,15 @@ describe('when a run is read again', () => {
     expect(readAgainAfter(finishedRun({ prUrl: null, finishedAt: before(0) }), NOW)).toBe(CLOUD_RUN_POLL_MS)
     expect(readAgainAfter(finishedRun({ prUrl: null, finishedAt: before(5) }), NOW)).toBe(RUN_OVER_POLL_MS)
     expect(readAgainAfter(finishedRun({ prUrl: PR_URL, threadState: 'working' }), NOW)).toBe(CLOUD_RUN_POLL_MS)
+  })
+  test('CWK-6: soon while a label was taken up and its run is not there yet, seldom while it waits for its turn, never for one that started nothing', () => {
+    const start = (over: Partial<LabelStart>) => labelStart(over)
+    expect(readAgainAfter(null, NOW, start({ state: 'running', runId: null }))).toBe(RUN_STEPS_POLL_MS)
+    expect(readAgainAfter(null, NOW, start({}))).toBe(RUN_OVER_POLL_MS)
+    // a run of a person on the same item is read as often as ever
+    expect(readAgainAfter(cloudRun(), NOW, start({}))).toBe(RUN_STEPS_POLL_MS)
+    expect(readAgainAfter(cloudRun(), NOW, start({ state: 'running', runId: RUN_ID }))).toBe(RUN_STEPS_POLL_MS)
+    for (const state of ['refused', 'withdrawn', 'ended'] as const) expect(readAgainAfter(null, NOW, start({ state }))).toBeNull()
   })
 })
 

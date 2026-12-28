@@ -366,6 +366,19 @@ async function judgeOf(bench: Bench, context: BrowserContext, area: string, role
   return { ...opened, judge, saved: async (): Promise<any> => (await opened.get('models')).roles.find((one: any) => one.role === 'judge') }
 }
 
+/** A resource in Azure (#2029) with its card open on the page: without a key, or with one that nobody has given yet. */
+async function provider(bench: Bench, context: BrowserContext, { isThere = true, hasKey = false } = {}) {
+  const { address, key } = await bench.tell('cloud')
+  const name = unique('azure').toLowerCase()
+  const value = { kind: 'azure-openai', address, ...(hasKey ? { key: 'stored' } : { access: 'machine' }) }
+  const opened = await at(bench, context, 'smelter', `models?search=${name}`, ['administrator'], {
+    first: async (send) => isThere && send('PUT', `models/connections/${name}`, { value, keys: null, replaces: null, reason: 'First' }),
+  })
+  await settled(opened.page)
+  const one = async (): Promise<any> => (await opened.get('models')).connections.find((each: any) => each.name === name)
+  return { ...opened, name, address, key, one, card: main(opened.page).getByRole('region', { name, exact: true }) }
+}
+
 /** The budgets of `echo`. `made`: a new one for an agent, which is so large that no other test comes to its end, and its row is open. */
 async function budgetsOf(bench: Bench, context: BrowserContext, made?: 'made') {
   const opened = await at(bench, context, 'echo', 'cost', ['administrator'])
@@ -758,6 +771,62 @@ export const BUTTONS: Record<string, PressedButton> = {
       await judge.getByRole('slider', { name: /^Temperature/ }).press('ArrowLeft')
       const form = await inDialog(page, judge.getByRole('button', { name: 'Save' }), 'Reason, for the record', 'Save now')
       return { page, ...form, shows: () => expect(judge.getByText('It is not saved yet')).toHaveCount(0), count: async () => ((await saved()).setting.change.number > number ? 1 : 0) }
+    },
+  },
+  'a provider that is added': {
+    route: 'models.save_connection',
+    hears: /^Saved\. It holds within five seconds\./,
+    async open(bench, context) {
+      const { page, name, address, one, card } = await provider(bench, context, { isThere: false })
+      const form = await inDialog(page, main(page).getByRole('button', { name: '+ Add a provider' }), 'Reason, for the record', 'Add it')
+      await dialog(page).getByLabel('Name', { exact: true }).fill(name)
+      await dialog(page).getByLabel('Address', { exact: true }).fill(address)
+      return { page, ...form, shows: () => expect(card).toContainText('No key is stored.'), count: async () => ((await one()) ? 1 : 0) }
+    },
+  },
+  'a provider that signs in in another way': {
+    route: 'models.save_connection',
+    hears: /^Saved\. It holds within five seconds\./,
+    async open(bench, context) {
+      const { page, key, one, card } = await provider(bench, context)
+      await card.getByRole('radio', { name: 'Key' }).check()
+      await card.getByLabel('Key, never shown again').fill(key)
+      const form = await inDialog(page, card.getByRole('button', { name: 'Save' }), 'Reason, for the record', 'Save now')
+      return { page, ...form, shows: () => expect(card).toContainText('Its key is stored encrypted'), count: async () => ((await one()).key === 'kept' ? 1 : 0) }
+    },
+  },
+  'the key of a provider': {
+    route: 'models.give_key',
+    hears: /^The new key is kept\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, key, one, card } = await provider(bench, context, { hasKey: true })
+      await card.getByRole('button', { name: 'Give the key' }).click()
+      await card.getByLabel('Key, never shown again').fill(key)
+      await card.getByRole('button', { name: 'Save' }).click()
+      const button = (): Locator => dialog(page).getByRole('button', { name: 'Save now' })
+      return { page, button, shows: () => expect(card).toContainText('Its key is stored encrypted'), count: async () => ((await one()).key === 'kept' ? 1 : 0) }
+    },
+  },
+  'the test of a provider': {
+    route: 'models.test',
+    hears: /^The test is over: 1 of 1 is good\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, one, card } = await provider(bench, context)
+      await card.getByLabel('Name of a deployment').fill('large')
+      // after the first test another button stands there, which tests all of them once more
+      const button = (): Locator => card.getByRole('button', { name: 'Test' }).first()
+      return { page, button, shows: () => expect(card).toContainText('may use 1 deployment'), count: async () => (await one()).tested.length }
+    },
+  },
+  'a provider that is taken away': {
+    route: 'settings.back',
+    hears: /^“azure-.*” is taken away\./,
+    async open(bench, context) {
+      const { page, one, card } = await provider(bench, context)
+      const form = await inDialog(page, card.getByRole('button', { name: 'Take it away' }), 'Reason, for the record', 'Take it away')
+      return { page, ...form, shows: () => expect(card).toHaveCount(0), count: async () => ((await one()) ? 0 : 1) }
     },
   },
   'a setting that goes back': {

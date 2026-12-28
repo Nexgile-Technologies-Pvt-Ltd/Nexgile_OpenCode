@@ -203,6 +203,17 @@ test('answers that take seconds, that refuse and that never come', async ({ page
   const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms) })
   const json = (code: string, message: string, more: object = {}) => ({ json: { error: { code, message, requestId: 'req_e2e', ...more } } })
 
+  // The item cannot read its runs: it says so, and shows them after Try again
+  answers.instead = async (route) => { await route.fulfill({ status: 503, ...json('unavailable', 'Not now.') }); return true }
+  await page.goto(item)
+  const unread = page.locator('main [data-specs-problem]')
+  await expect(unread).toBeVisible({ timeout: 45_000 })
+  await expect(box(page)).toHaveCount(0)
+  answers.instead = undefined
+  await unread.getByRole('button', { name: en('specs.project.retry') }).click()
+  await expect(box(page)).toBeVisible()
+  await expect(unread).toHaveCount(0)
+
   // Reading takes three seconds: the page says that it reads, and then shows it
   answers.instead = async () => { await wait(3_000); return false }
   await page.goto(pageOf(run))

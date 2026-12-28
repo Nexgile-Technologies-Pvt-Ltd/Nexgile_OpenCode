@@ -79,6 +79,8 @@ export const AutomationFacts = z.strictObject({
   runs: Count,
   waiting: Count,
   costUsd: Usd,
+  /** The pull requests that those runs opened: only what builds in the cloud opens any (CWK-6). */
+  pullRequests: Count,
   /** Its limit of the month (null: none). */
   limitUsd: Usd.nullable(),
   /** Its runs on each of the last `AUTOMATION_BAR_DAYS` days (UTC), oldest first. */

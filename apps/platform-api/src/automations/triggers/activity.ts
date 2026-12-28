@@ -13,6 +13,7 @@
  * | `document_created`     | `specs.spec.created` (its starter documents), `specs.project_document.created`, `specs.design_document.created` | `kinds` |
  * | `document_edited`      | `specs.document.changed` (each saved revision)                                     | `kinds`, `quietMinutes`         |
  * | `work_item_created`    | `specs.work_item.created`                                                          | `specId`, `labels` (any, case ignored) |
+ * | `work_item_labeled`    | `specs.work_item.created`, `.updated`, `.canceled`, `.restored` with `labelsAdded` (CWK-6) | `labels` (any, `labelWords`), `specId`, `phaseId`, `itemTypes` |
  * | `work_item_status`     | `specs.work_item.updated`, `.canceled`, `.restored` with `statusFrom` and `statusTo` | `from`, `to`                  |
  * | `knowledge_file_added` | `specs.knowledge.file_added` of a project's file, its first version                | none                            |
  * | `knowledge_file_changed` | `specs.knowledge.file_changed`: the text of a later version of a project's file was read (TRC-2) | none             |
@@ -42,6 +43,10 @@
  * saw (the automation also has a `document_created` trigger, and that run began after the last edit) starts no second
  * run: creating a document and its first save make one run, not two.
  *
+ * CWK-6: a label trigger of an automation that builds the item (`buildsLabeledItems`) starts no run by itself: `labelAsked`
+ * (label-starts/) looks who put the label on, what the item lacks and what the limits leave, and starts it then, or later.
+ * An event that takes such a label off withdraws what still waits.
+ *
  * A trigger whose module is not deployed simply never fires. The loop guard is the run's (`startRun`,
  * `loopGuardTrips`): an event whose `sourceRef` names the automation, or a chain 3 deep, gives a `skipped` run
  * `loop_guard`. Such an edit skips the quiet period, so the skip shows at once; any other edit keeps its chain depth in
@@ -51,8 +56,11 @@
  * threads `cloud-run:<id>` (the automation run that started the cloud run, its automation and depth plus one).
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { AUTOMATION_PHASES, documentKindsOf, testBugKey, testCaseKey, type AutomationAction, type AutomationTrigger, type AutomationTriggerType } from '@nexgile/platform-client'
+import { AUTOMATION_PHASES, buildsLabeledItems, documentKindsOf, testBugKey, testCaseKey, type AutomationAction, type AutomationTrigger, type AutomationTriggerType } from '@nexgile/platform-client'
 import type { SpecsActivityEntry } from '../../specs/activity.ts'
+import { startingLabels } from '../label-starts/checks.ts'
+import { labelAsked, labelsTakenOff } from '../label-starts/service.ts'
+import { labelNames } from '../label-starts/store.ts'
 import { loopGuardTrips } from '../rules.ts'
 import { startRun, type AutomationsEnv } from '../service.ts'
 import { readAutomation, recentChainDepth, runOfCloudRun } from '../store.ts'
@@ -76,15 +84,16 @@ import {
 export const AUTOMATIONS_ACTIVITY_SUBSCRIBER = 'automations'
 
 /** The activity verbs each event trigger reads. */
-export const AUTOMATION_ACTIVITY_EVENTS: Readonly<Record<string, AutomationTriggerType>> = {
+export const AUTOMATION_ACTIVITY_EVENTS: Readonly<Record<string, AutomationTriggerType | readonly AutomationTriggerType[]>> = {
   'specs.spec.created': 'document_created',
   'specs.project_document.created': 'document_created',
   'specs.design_document.created': 'document_created',
   'specs.document.changed': 'document_edited',
-  'specs.work_item.created': 'work_item_created',
-  'specs.work_item.updated': 'work_item_status',
-  'specs.work_item.canceled': 'work_item_status',
-  'specs.work_item.restored': 'work_item_status',
+  // CWK-6: each of them may have put a label on too
+  'specs.work_item.created': ['work_item_created', 'work_item_labeled'],
+  'specs.work_item.updated': ['work_item_status', 'work_item_labeled'],
+  'specs.work_item.canceled': ['work_item_status', 'work_item_labeled'],
+  'specs.work_item.restored': ['work_item_status', 'work_item_labeled'],
   'specs.knowledge.file_added': 'knowledge_file_added',
   'specs.knowledge.file_changed': 'knowledge_file_changed',
   'specs.feedback.created': 'feedback_created',
@@ -98,9 +107,11 @@ export const AUTOMATION_ACTIVITY_EVENTS: Readonly<Record<string, AutomationTrigg
   'specs.release.frozen': 'release_frozen',
 }
 export const AUTOMATION_ACTIVITY_VERBS = Object.keys(AUTOMATION_ACTIVITY_EVENTS)
+const typesOf = (verb: string): readonly AutomationTriggerType[] => [AUTOMATION_ACTIVITY_EVENTS[verb] ?? []].flat()
 
 type Facts = Pick<EventActivity, 'verb' | 'objectType' | 'objectId' | 'data'>
 
+const stringsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : [])
 const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null)
 
 /** The document kinds an event is about (one for a document, a spec's starter documents for a new spec). */
@@ -132,6 +143,13 @@ export async function triggerMatches(tx: OrgTx, trigger: AutomationTrigger, acti
       if (trigger.specId && item.specId !== trigger.specId) return false
       if (trigger.labels?.length && !trigger.labels.some((l) => item.labels.includes(l.toLowerCase()))) return false
       return true
+    }
+    case 'work_item_labeled': {
+      const added = stringsOf(e.data.labelsAdded)
+      if (added.length === 0 || startingLabels(trigger, await labelNames(tx, added)).length === 0) return false
+      if (!trigger.specId && !trigger.phaseId && !trigger.itemTypes) return true
+      const item = await workItemFacts(tx, e.objectId)
+      return item !== null && (!trigger.specId || item.specId === trigger.specId) && (!trigger.phaseId || item.phaseId === trigger.phaseId) && (!trigger.itemTypes || (trigger.itemTypes as readonly string[]).includes(item.type))
     }
     case 'work_item_status': {
       const to = str(e.data.statusTo)
@@ -165,13 +183,13 @@ export async function triggerMatches(tx: OrgTx, trigger: AutomationTrigger, acti
 }
 
 /**
- * AUTO-3: the indexes of an automation's triggers that fire for the event (of its type, whose filters it meets), in
+ * AUTO-3: the indexes of an automation's triggers that fire for the event (of one of its types, whose filters it meets), in
  * the automation's order.
  */
-export async function matchingTriggers(tx: OrgTx, automation: { triggers: readonly AutomationTrigger[]; action: AutomationAction }, type: AutomationTriggerType, e: Facts): Promise<number[]> {
+export async function matchingTriggers(tx: OrgTx, automation: { triggers: readonly AutomationTrigger[]; action: AutomationAction }, types: readonly AutomationTriggerType[], e: Facts): Promise<number[]> {
   const out: number[] = []
   for (const [i, t] of automation.triggers.entries()) {
-    if (t.type === type && (await triggerMatches(tx, t, automation.action, e))) out.push(i)
+    if (types.includes(t.type) && (await triggerMatches(tx, t, automation.action, e))) out.push(i)
   }
   return out
 }
@@ -229,19 +247,22 @@ const editFacts = (subject: DebounceSubject): Facts =>
  * automation, or the quiet period of a document edit). Idempotent. Returns how many automations it matched.
  */
 export async function onAutomationActivity(db: Db, entry: SpecsActivityEntry): Promise<number> {
-  const type = AUTOMATION_ACTIVITY_EVENTS[entry.verb]
-  if (!type) return 0
+  const types = typesOf(entry.verb)
+  if (types.length === 0) return 0
   return db.withOrg(
     entry.orgId,
     async (tx) => {
       let matched = 0
       let origin: { sourceRef: string | null; chainDepth: number } | null = null
-      for (const automation of await automationsForEvent(tx, entry.projectId, [type])) {
-        const matches = await matchingTriggers(tx, automation, type, entry)
+      // CWK-6: before what the event starts: the label may have been taken off here and put on again there
+      const removed = stringsOf(entry.data.labelsRemoved)
+      if (removed.length > 0) await labelsTakenOff(tx, entry.objectId, removed, new Date(entry.at))
+      for (const automation of await automationsForEvent(tx, entry.projectId, types)) {
+        const matches = await matchingTriggers(tx, automation, types, entry)
         if (matches.length === 0) continue
         matched++
         origin ??= await eventOrigin(tx, entry)
-        const subject = editedSubject(type, entry)
+        const subject = types.map((type) => editedSubject(type, entry)).find((s) => s !== null) ?? null
         // An edit the loop guard refuses (the automation's own, or a chain at its depth) goes straight to the event
         // job, whose run the guard skips and shows; any other edit waits for the quiet period, keeping its depth.
         const guarded = loopGuardTrips(automation.id, origin)
@@ -360,13 +381,16 @@ export async function runEventJob(env: AutomationsEnv, db: Db, orgId: string, pa
     async (tx) => {
       const automation = await readAutomation(tx, payload.automationId, { forUpdate: true })
       const activity = await readEventActivity(tx, payload.activityId)
-      const type = activity ? AUTOMATION_ACTIVITY_EVENTS[activity.verb] : undefined
-      if (!automation || !activity || !type) return 'gone'
-      // the first trigger that matches now; one of the event's type when the filters changed since (it matched then)
-      const index = (await matchingTriggers(tx, automation, type, activity))[0] ?? automation.triggers.findIndex((t) => t.type === type)
-      if (index < 0) return 'gone'
+      const types = activity ? typesOf(activity.verb) : []
+      if (!automation || !activity || types.length === 0) return 'gone'
+      // the first trigger that matches now; one of the event's type when the filters changed since (it matched then). A label
+      // that starts nothing now does not
+      const index = (await matchingTriggers(tx, automation, types, activity))[0] ?? automation.triggers.findIndex((t) => t.type !== 'work_item_labeled' && types.includes(t.type))
+      const fired = automation.triggers[index]
+      if (!fired) return 'gone'
+      if (fired.type === 'work_item_labeled' && buildsLabeledItems(automation)) return (await labelAsked(tx, env, automation, activity)) === 'asked' ? 'started' : 'gone'
       const origin = await eventOrigin(tx, activity)
-      await startRun(tx, env, automation, { summary: eventSummary(type, firedIndex(automation.triggers, index), activity), chainDepth: origin.chainDepth, sourceRef: origin.sourceRef })
+      await startRun(tx, env, automation, { summary: eventSummary(fired.type, firedIndex(automation.triggers, index), activity), chainDepth: origin.chainDepth, sourceRef: origin.sourceRef })
       return 'started'
     },
     { name: 'automations.event' },
@@ -393,7 +417,7 @@ export async function runDebounceJob(
       const automation = await readAutomation(tx, payload.automationId, { forUpdate: true })
       const debounce = await readDebounce(tx, payload.automationId, subject)
       if (!automation || !debounce) return 'gone'
-      const matches = await matchingTriggers(tx, automation, editTypeOf(subject), editFacts(subject))
+      const matches = await matchingTriggers(tx, automation, [editTypeOf(subject)], editFacts(subject))
       if (matches.length === 0) return 'gone'
       const now = env.now()
       const quietUntil = debounce.lastEditAt.getTime() + quietMinutesOf(automation.triggers, matches) * 60_000

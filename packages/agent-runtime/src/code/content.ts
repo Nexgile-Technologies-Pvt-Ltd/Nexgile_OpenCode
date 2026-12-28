@@ -44,6 +44,8 @@ export interface KnownFiles {
   files: readonly BoxFile[]
   /** The files of the answer as the step can use them, before the content checks look at them. */
   taken(files: readonly BoxFile[]): readonly BoxFile[]
+  /** The errors as a person can use them, before the content checks look at them. */
+  said(errors: string): string
   /** The signs again in the place of the true values. */
   hide<Made extends Json>(made: Made): Made
 }

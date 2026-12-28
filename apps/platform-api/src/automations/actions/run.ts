@@ -228,6 +228,7 @@ export function cloudTaskInput(orgId: string, automation: AutomationRow, run: Ru
     runAs: p.runAsUserId,
     automationRunId: run.id,
     enabledSourceSlugs: [...p.allowedSourceSlugs],
+    ...(item && str(run.triggerSummary.labelStartId) ? { byLabel: true } : {}),
   }
 }
 

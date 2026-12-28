@@ -55,13 +55,13 @@ export interface ModelTestsParts {
 }
 
 /** Asks one model alone, whatever role it has. */
-export function askOne(parts: Omit<ModelClientParts, 'settings' | 'reserveTested' | 'states'> & { connections: ModelSettings['connections'] }): ModelTestsParts['ask'] {
-  const { connections, ...others } = parts
+export function askOne(parts: Omit<ModelClientParts, 'settings' | 'reserveTested' | 'states'> & { connectionsOf(areaId: string): ModelSettings['connections'] }): ModelTestsParts['ask'] {
+  const { connectionsOf, ...others } = parts
   let count = 0
   const asked = new Map<string, ModelChoice>()
   const client = createModelClient({
     ...others,
-    settings: ({ areaId }) => ({ exchangeRates: {}, connections, areas: { [areaId]: Object.fromEntries(asked) } }),
+    settings: ({ areaId }) => ({ exchangeRates: {}, connections: connectionsOf(areaId), areas: { [areaId]: Object.fromEntries(asked) } }),
     reserveTested: () => Promise.resolve(false),
   })
   return async (areaId, { next: _next, slowAfter: _slowAfter, ...chosen }, signal) => {

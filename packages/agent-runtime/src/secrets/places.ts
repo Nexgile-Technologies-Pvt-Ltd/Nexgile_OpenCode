@@ -2,8 +2,17 @@
 import { resolve } from 'node:path'
 import { z } from 'zod'
 
+/** A part of what an administrator of an area has given to the Runtime for a connection to models, such as its `key`. It is kept encrypted (`model-keys.ts`). */
+export interface KeptPlace {
+  area: string
+  /** The name of the connection. */
+  kept: string
+  part: string
+}
 /** Where a secret of the installation itself lies: the settings name the place, never the value. */
-export type KeyPlace = { env: string } | { file: string }
+export type KeyPlace = { env: string } | { file: string } | KeptPlace
+/** How a place is written: by the installation (`keyPlace`), or for one area, whose administrators can give the value themselves. `part`: which of the secrets of a connection it is. */
+export type PlaceOf = (part: string) => z.ZodType<KeyPlace>
 export const keyPlace = z.union(
   [
     z.strictObject({ env: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,199}$/, 'use the name of an environment variable') }),
@@ -29,19 +38,21 @@ const line = z.string().min(1).max(500).regex(/^\S+$/, 'use one word without spa
 const mount = z.string().max(200).regex(/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/, 'use a path without "auth/" and without a slash at its ends')
 
 /** Who the program is in Azure. `machine`: the managed identity of the machine, the app or the container. */
-export const azureAccess = z.union(
-  [
-    z.literal('machine'),
-    /** One of several identities that the machine has, by its client id. */
-    z.strictObject({ identity: line }),
-    z.strictObject({ tenant: line, clientId: line, secret: keyPlace }),
-    /** The certificate of the client with its key, as PEM. `password`: for a key that is locked with one. */
-    z.strictObject({ tenant: line, clientId: line, certificate: keyPlace, password: keyPlace.optional() }),
-    /** The identity that Kubernetes gives to the pod. */
-    z.strictObject({ tenant: line, clientId: line, tokenFile: z.string().min(1).max(4096) }),
-  ],
-  { error: 'use machine, { identity: … } for one of several identities of the machine, or { tenant: …, clientId: … } with a secret, a certificate or a tokenFile' },
-)
+export const azureAccessWith = (place: PlaceOf) =>
+  z.union(
+    [
+      z.literal('machine'),
+      /** One of several identities that the machine has, by its client id. */
+      z.strictObject({ identity: line }),
+      z.strictObject({ tenant: line, clientId: line, secret: place('secret') }),
+      /** The certificate of the client with its key, as PEM. `password`: for a key that is locked with one. */
+      z.strictObject({ tenant: line, clientId: line, certificate: place('certificate'), password: place('password').optional() }),
+      /** The identity that Kubernetes gives to the pod. */
+      z.strictObject({ tenant: line, clientId: line, tokenFile: z.string().min(1).max(4096) }),
+    ],
+    { error: 'use machine, { identity: … } for one of several identities of the machine, or { tenant: …, clientId: … } with a secret, a certificate or a tokenFile' },
+  )
+export const azureAccess = azureAccessWith(() => keyPlace)
 export type AzureAccess = z.output<typeof azureAccess>
 export const azureSignIn = secretAddress('https://login.microsoftonline.com').default('https://login.microsoftonline.com')
 

@@ -744,6 +744,15 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 | `results.<name>.each` | yes | text | The list. Inside, "${item}" is one of its items and "${index}" its place, from 0. |
 | `results.<name>.fields` | yes | by name: text | What each item gets: a new field, or one that is written in another way. |
 | `results.<name>.only` |  | `true` | True: an item has these fields and no others. |
+| `results.<name>.rows_of` | yes | text | A file: "${input.order}". Its rows become a list. It is an Excel workbook, or a table that is written as text (CSV). |
+| `results.<name>.sheet` |  | text or whole number | The name of the sheet, or its number among those that Excel shows. The first one when nothing is written. |
+| `results.<name>.header` |  | whole number | The number of the row with the headings. Without it, the first row that has all of them. |
+| `results.<name>.language` |  | `en`, `de`, `de-AT`, `de-CH`, `fr`, `es`, `it`, `nl`, `pl`, `pt`, `cs`, `hu`, `ro`, `da`, `sv`, `nb`, `fi`, `tr` | How numbers are written that stand in the file as a text: "de" for 1.234,50. Without it: 1234.50. |
+| `results.<name>.columns` | yes | by name: fields | The columns that are needed. Each one becomes a field of the item. |
+| `results.<name>.columns.<name>.heading` |  | text | What stands above the column. The name of the field when nothing is written. |
+| `results.<name>.columns.<name>.column` |  | text | Its letter, where a heading is missing or is there twice. |
+| `results.<name>.columns.<name>.type` |  | `text`, `whole`, `decimal`, `date`, `time`, `boolean` | What stands in its cells: text (when nothing is written), whole, decimal, date, time (a day with a time) or boolean. |
+| `results.<name>.columns.<name>.optional` |  | `true` | True: a cell may be empty. The field is left out then. |
 
 **`kind: script`**
 

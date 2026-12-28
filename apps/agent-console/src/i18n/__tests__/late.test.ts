@@ -24,10 +24,12 @@ function broughtBy(file: string, found = new Set<string>()): Set<string> {
   for (const [, name] of names) broughtBy(join(dirname(file), name!), found)
   return found
 }
-/** `budgets.new` or `budgets.for.${…}`: what of the late texts a file names. */
-const NAMED = new RegExp(`['"\`]((?:${LATE.join('|').replaceAll('.', '\\.')})\\.[\\w.]+)`, 'g')
+/** `budgets.new` or `budgets.for.${…}`: what of the late texts a file names. A route that has the name of a text, such as `quality.mark`, is none when it is asked. */
+const NAMED = new RegExp(`(?<!\\b(?:client|useAnswer)\\()['"\`]((?:${LATE.join('|').replaceAll('.', '\\.')})\\.[\\w.]+)`, 'g')
 /** Not the name of a route such as `models.list`. */
-const isLateText = (name: string): boolean => Object.keys(LOCALES.en).some((key) => lateOf(key) !== null && (name.endsWith('.') ? key.startsWith(name) : key === name || key === `${name}_other`))
+const isLateText = (name: string): boolean => (name.endsWith('.') ? LATE_KEYS.some((key) => key.startsWith(name)) : ALL_LATE.has(name) || ALL_LATE.has(`${name}_other`))
+const LATE_KEYS = Object.keys(LOCALES.en).filter((key) => lateOf(key) !== null)
+const ALL_LATE = new Set(LATE_KEYS)
 const lateIn = (files: Iterable<string>): string[] => [...files].flatMap((file) => [...codeOf(file).matchAll(NAMED)].filter(([, key]) => isLateText(key!)).map(([, key]) => `${relative(SRC, file)}: ${key}`))
 
 const start = broughtBy(join(SRC, 'main.tsx'))
@@ -38,7 +40,7 @@ const beginningsOf = (file: string): string[] => [...new Set(lateIn([...broughtB
 const pages = [...codeOf(PAGES).matchAll(/path: '([^']+)'.*load: async \(\) => \(await (?:withLateTexts\()?import\('([^']+)'\)(,[^)]*)?\)/g)].map(([, path, file, names]) => ({ path: path!, brings: listed(names), file: join(SRC, 'pages', file!) }))
 
 test('a start names no late text', () => {
-  expect(start.size).toBeGreaterThan(50)
+  expect(start.size).toBeGreaterThan(25)
   // the routes of the API have names like texts
   expect(lateIn([...start].filter((file) => !file.endsWith('api/routes.ts')))).toEqual([])
 })

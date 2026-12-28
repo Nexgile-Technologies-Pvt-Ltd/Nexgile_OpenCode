@@ -1923,6 +1923,26 @@ The base tables:
   convention, with `area_limit`. `work_item_run_films`: the film of the last try of each round of a cloud run, with what was done and when, its stored video
   (`video_id`, null again once the days of the project are over) and the unguessable part of the address of the picture in a pull request.
   `work_item_run_film_pictures`: its pictures, one for each result. Both go with the run; the job `handoff.films.sweep` deletes the files. Expand only.
+- `0494_feedback_connect.sql` (BTN-3, [../specs/feedback.md](../specs/feedback.md#connect)) adds to `feedback_senders` how its button
+  looks (`look`), when its first message came (`first_heard_at`, for a sender that was heard from before the oldest message that is still
+  there), and the work item that was made of it for an agent. `feedback_tests`, on the tenant convention with `area_limit`: messages that a
+  button marked as a test, kept apart from the feedback and deleted by the hourly job `feedback.tests_sweep` a day after they came.
+  `feedback_mail_addresses`: a project's address for emails that become feedback; the emails themselves are counted in `knowledge_mails`.
+  `feedback_items` takes the source `email`. Expand only.
+- `0495_work_item_label_starts.sql` (CWK-6, [../specs/automations.md](../specs/automations.md#build-it)) adds `work_item_label_starts` on the
+  tenant convention, with `area_limit`: one row for each time the label of an automation that builds items was put on an item, who put it on,
+  whether it waits for a place, runs, was refused or is over, and why. A partial unique index lets one label at a time start an item; the
+  event that put the label on is written once for each automation, so that a job that runs twice starts nothing twice. Rows go with the item,
+  the automation or its run, and 90 days after the label was put on. `tracker_links.labeled_by` says which account of the tracker put which
+  label on the ticket, as its message said, until the ticket is read. An automation may start with the label (`work_item_labeled`). The
+  checks are added `not valid` and validated afterwards. An open page hears of a change of a row as of other work of agents (`agents_at_work`).
+  Expand only.
+- `0496_work_item_runs_automation_index.sql` (CWK-6) indexes the runs in the cloud by the automation's run they belong to, `concurrently`.
+- `0497_drawings.sql` (KNW-5, [clickable-designs.md](../specs/clickable-designs.md)) adds three tables on the tenant convention, with
+  `area_limit`: `spec_drawings` (a clickable design or slides of a project, of a document or of a requirement in it, with which it goes),
+  `spec_drawing_versions` (each one a whole page of at most 2 MB, with what the agent drafted and nobody kept yet) and
+  `spec_drawing_comments`. A guest who was given the document sees its drawings and the versions that were kept, and no comments. Expand
+  only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

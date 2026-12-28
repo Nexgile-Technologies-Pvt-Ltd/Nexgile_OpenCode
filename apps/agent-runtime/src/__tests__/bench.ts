@@ -21,7 +21,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
-import { startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
+import { startAzure, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
 import { DEV_ENTRA, DEV_TODOIST, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
 import { startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
@@ -211,6 +211,31 @@ const MODEL_AREAS: Record<string, { is?: string; roles: string }> = {
   tongs: { roles: `{ ${MAIN_LIST} }` },
   hammer: { roles: `{ ${MAIN_LIST}, ${Array.from({ length: 999 }, (_, i) => `role-${String(i + 1).padStart(4, '0')}: { connection: in-our-network, model: medium-${i + 1}, ${CHEAP} }`).join(', ')} }` },
 }
+// and those of the providers that a page saves (#2029): with a made-up resource in Azure and the identity of the machine. In `crucible` two people have to agree, in
+// `bloomery` the file has locked them, and `trove` has a thousand
+const [foundry, cloud] = await Promise.all([startVendors(), startAzure({ tenant: 'tenant-1', audiences: ['https://cognitiveservices.azure.com'], roles: ['Cognitive Services OpenAI User'], takesKeys: true })])
+const AGENTS = { clientId: 'id-agents', name: 'agents-finance', tenant: 'tenant-1', roles: ['Cognitive Services OpenAI User'] }
+cloud.identities.push({ ...AGENTS })
+const [PROVIDER_KEY, PROVIDER_SECRET] = ['made-up-key-of-the-resource', 'made-up-secret-of-the-client']
+cloud.clients.push({ ...AGENTS, clientId: 'client-1', name: 'agents-client', secret: PROVIDER_SECRET })
+foundry.otherwise = ({ headers, body }) => {
+  const key = headers['api-key'] ?? headers.authorization?.replace(/^Bearer /, '')
+  const no = key === PROVIDER_KEY ? null : headers['api-key'] !== undefined ? { status: 401, code: '401', message: 'Access denied due to invalid subscription key.' } : cloud.refuses(headers.authorization, false)
+  if (no) return { kind: 'error', ...no }
+  if (String(body.model).startsWith('missing')) return { kind: 'error', status: 404, code: 'DeploymentNotFound', message: 'The API deployment for this resource does not exist.' }
+  return JSON.stringify(body.tools ?? []).includes('"note"') ? { kind: 'tool', name: 'note', input: '{"word":"ready"}' } : { kind: 'text' }
+}
+const OWN_PROVIDERS = '    connectionHosts: [127.0.0.1]\n'
+Object.assign(MODEL_AREAS, {
+  furnace: { is: OWN_PROVIDERS, roles: '{}' },
+  smelter: { is: OWN_PROVIDERS, roles: '{}' },
+  crucible: { is: `${OWN_PROVIDERS}    twoPeople: [modelConnections]\n`, roles: '{}' },
+  bloomery: { is: `${OWN_PROVIDERS}    locked: [modelConnections]\n`, roles: `{ ${MAIN_LIST} }` },
+  trove: { is: OWN_PROVIDERS, roles: '{}' },
+})
+const THOUSAND_PROVIDERS = `  areaConnections:
+    trove: { ${Array.from({ length: 1000 }, (_, i) => `provider-${String(i + 1).padStart(4, '0')}: { kind: openai-compatible, address: '${foundry.address}/v1/${i + 1}', key: none }`).join(', ')} }
+`
 // and those of the scores of real work (#2042): one that begins without any, those of the pictures, where two people have to agree, where the file holds them, where no page changes a setting, and one with a thousand. The buttons are pressed in `refrain`
 const quality = new QualityWorld()
 const judgedBy = (agent: string, name = 'service') => ({ package: name, agent, judges: [{ ready: 'rests-on-sources', version: 1 }, { ready: 'answers-question', version: 1 }], percent: 5, atLeast: 5, atMost: 200, money: '1.00', warnUnder: 4 })
@@ -324,7 +349,7 @@ const CLINIC = `  clinic:
 const withBookings = (text: string): string =>
   `${text
     .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n${desk.connection}${MODEL_CONNECTIONS}`)
-    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n$&${BOOKING_AREAS.map((id) => TALK_AREAS.includes(id) ? `    ${id}: ${desk.models()}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}network: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
+    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n${THOUSAND_PROVIDERS}$&${BOOKING_AREAS.map((id) => TALK_AREAS.includes(id) ? `    ${id}: ${desk.models()}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}network: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
 
 /** What `starts` adds for a workflow that reads with the access of a person. */
 const READ_AS_PERSON = {
@@ -394,7 +419,7 @@ Object.assign(installation.env, boxes.env, { CHECK_SECRET: COMPANY_SECRET })
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, MADE_UP_MODELS: 'made-up' }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), callsWith: programAt, channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, MADE_UP_MODELS: 'made-up' }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), callsWith: programAt, channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
@@ -1109,6 +1134,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async askedModels() {
     return { count: models.seen.length }
   },
+  /** A made-up resource in Azure, another one each time, and what somebody gives to get in there with a key. `identity`: from now on the machine is somebody else there, or has other roles, until it is told nothing. */
+  async cloud({ identity }: { identity?: { name?: string; roles?: string[] } }) {
+    const machine = cloud.identities[0]!
+    // its name stands in the token. Its roles stand at the resource, so a token that it has already gets them too
+    if (machine.name !== (identity?.name ?? AGENTS.name)) cloud.revoke()
+    Object.assign(machine, AGENTS, identity)
+    return { address: `${foundry.address}/${crypto.randomUUID().slice(0, 8)}`, key: PROVIDER_KEY, signIn: cloud.service.url, secret: PROVIDER_SECRET, asked: foundry.seen.length }
+  },
   /** The Runtime looks now at what was reached of the budgets, as it does from time to time. */
   async budgetRound({ area }) {
     return program!.runtime.budgets.round(area)
@@ -1227,5 +1260,6 @@ await business.stop()
 await boxes.stop()
 await scanner.close()
 await models.close()
+await Promise.all([foundry.close(), cloud.close()])
 await desk.world.stop()
 process.exit(0)

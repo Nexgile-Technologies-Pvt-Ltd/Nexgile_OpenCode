@@ -63,6 +63,7 @@
  *   '<KEY>/knowledge'                    the project's knowledge files (SAG-02)
  *   '<KEY>/knowledge/<fileId>'           the text of a file, at a passage with `?version=` and `?passage=` (TRC-6);
  *                                        'knowledge/file/<fileId>' is the same outside a project
+ *   '<KEY>/knowledge/drawings[/<id>]'    the clickable designs and slides, and one of them (KNW-5)
  *   '<KEY>/ask'                          the Agent page: the person's chats in the project (SAG-09, AGT-1)
  *   '<KEY>/automations'                  the project's automations (SAG-04)
  *   '<KEY>/automations/new'              a new automation (SAG-04)
@@ -233,6 +234,9 @@ export type SpecsRoute =
   | { page: 'knowledge'; key: string }
   /** TRC-6: the text of a knowledge file; `orgKnowledgeFile` outside a project. */
   | { page: 'knowledgeFile'; key: string; fileId: string }
+  /** KNW-5: clickable designs and slides, and one of them. */
+  | { page: 'drawings'; key: string }
+  | { page: 'drawing'; key: string; drawingId: string }
   | { page: 'orgKnowledgeFile'; fileId: string }
   /** Ask the agent: the person's own chats in the project (SAG-09). */
   | { page: 'ask'; key: string }
@@ -436,6 +440,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'history') return third === undefined ? { page: 'history', key } : NOT_FOUND
   if (second === 'knowledge') {
     if (third === undefined) return { page: 'knowledge', key }
+    if (third === 'drawings') {
+      if (fourth === undefined) return { page: 'drawings', key }
+      return parts.length === 4 && UUID.test(fourth) ? { page: 'drawing', key, drawingId: fourth.toLowerCase() } : NOT_FOUND
+    }
     return parts.length === 3 && UUID.test(third) ? { page: 'knowledgeFile', key, fileId: third.toLowerCase() } : NOT_FOUND
   }
   if (second === 'ask') return third === undefined ? { page: 'ask', key } : NOT_FOUND
@@ -989,6 +997,12 @@ export function projectHistoryPath(orgSlug: string, key: string, documentId?: st
 export function knowledgePath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/knowledge`
 }
+
+/** KNW-5: the clickable designs and slides of the project. */
+export const drawingsPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}/drawings`
+
+/** KNW-5: one of them; what its page shows of it is `drawings/model.ts`. */
+export const drawingPath = (orgSlug: string, key: string, drawingId: string): string => `${drawingsPath(orgSlug, key)}/${enc(drawingId)}`
 
 /** KNW-1: the page of a folder: what is in it (KB-2's address). */
 export function knowledgeFolderPath(orgSlug: string, key: string, folderId: string): string {

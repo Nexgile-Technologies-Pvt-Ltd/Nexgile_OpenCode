@@ -90,7 +90,7 @@ the two ways has an entry:
 - why it went, when, who deleted it, its project and source, how many versions and how much was stored, and how many quotes were
   taken out. **It has no name**: a list of the names of deleted files would keep what had to go.
 - **Its words still stand in 3 places**, with **Show them**: each document, suggestion, comment, conversation, ticket, work item,
-  test case, change request, finding, decision between code and handbook, version of a [shared requirement](shared-requirements.md), [project in Studio](../agents/projects.md) with its business map or other text that has at least 40 characters of the file in a row. Spaces, line breaks, capitals, dashes
+  [clickable design or slide](clickable-designs.md), test case, change request, finding, decision between code and handbook, version of a [shared requirement](shared-requirements.md), [project in Studio](../agents/projects.md) with its business map or other text that has at least 40 characters of the file in a row. Spaces, line breaks, capitals, dashes
   and formatting do not count. Each entry says how many characters, whether only an earlier version has them, and whether the
   text was deleted since. A press on the name opens it, so that you can change it.
 - **Another file with the same words** is another knowledge file, of any project or of the organisation, that has at least 40
@@ -111,7 +111,7 @@ Not looked through, because Nexgile cannot open them or keeps them only for a sh
 - what is kept for a time and then goes by itself: notifications and runs of automations (90 days), emails that were sent (30
   days), messages from and to other systems (14 days), exports of the organisation (7 days), the note of an approval that
   somebody is about to sign (1 day), answers kept so that a repeated request is not done twice (1 day), the text around a suggestion
-  that somebody just decided, so that they can undo it (1 day), and what a relay just read for us, encrypted (15 minutes). They can hold the file's name, or a sentence of it.
+  that somebody just decided, so that they can undo it (1 day), test messages of a feedback button (1 day), and what a relay just read for us, encrypted (15 minutes). They can hold the file's name, or a sentence of it.
 
 And one thing is looked through and not told: what somebody keeps [for themselves](private-area.md) under **Only you**. Nobody else learns
 that such a page or file is there, so the list does not say that the words stand in one, and its number leaves them out. A private copy that

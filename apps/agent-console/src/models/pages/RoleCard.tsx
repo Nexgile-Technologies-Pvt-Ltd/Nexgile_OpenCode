@@ -12,7 +12,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { type Connection, type Draft, draftOf, isChanged, type ModelsOfArea, type Role, type Test, testKey, testOf } from '../draft.ts'
+import { type Connection, type Draft, draftOf, isChanged, type ModelsOfArea, type Role, savedDraft, type Test, testKey, testOf } from '../draft.ts'
 import { linesOf } from '../standing.ts'
 import { namesIn, roleUse, valueNames } from '../words.ts'
 import { AddModel } from './ModelDialog.tsx'
@@ -30,6 +30,8 @@ export interface RoleCardProps {
   known: Shown<ModelsOfArea>
   /** The names of the models that the area uses already, by their connection. */
   models: ReadonlyMap<string, readonly string[]>
+  /** This person can add a connection on this page. */
+  canAdd: boolean
 }
 
 /** `base`: the number of the change on which it was made. Null: there was none. */
@@ -40,7 +42,7 @@ export interface Edit {
 /** What nobody has saved yet stays while the person looks at another page. */
 const kept = new Map<string, Edit>()
 
-export function RoleCard({ area, me, role, connections, timeZone, hasMainList, known, models }: RoleCardProps) {
+export function RoleCard({ area, me, role, connections, timeZone, hasMainList, known, models, canAdd }: RoleCardProps) {
   const texts = useTexts()
   const { t } = texts
   const { client, voice } = useConsole()
@@ -60,7 +62,7 @@ export function RoleCard({ area, me, role, connections, timeZone, hasMainList, k
   const number = setting?.change?.number ?? null
   const mayChange = maySee({ needs: 'settings.set' }, area.roles)
   const isOpen = mayChange && setting !== null && setting.may === 'free' && setting.waits === null && role.writes
-  const saved = draftOf(setting?.value ?? asValue(role))
+  const saved = savedDraft(role)
   const draft = edit?.draft ?? saved
   const setEdit = (next: Edit | null): void => {
     if (next) kept.set(place, next)
@@ -137,7 +139,7 @@ export function RoleCard({ area, me, role, connections, timeZone, hasMainList, k
         <div role="alert" className="empty:hidden">
           {problem === 'long' ? <Notice>{t('models.test.long')}</Notice> : problem instanceof Lost ? <Notice kind="bad">{t('models.test.unsure')}</Notice> : problem && <ErrorWords error={problem} />}
         </div>
-        {isOpen && role.role !== 'reserve' && <AddModel draft={draft} connections={connections} models={models} change={change} />}
+        {isOpen && role.role !== 'reserve' && <AddModel draft={draft} connections={connections} models={models} canAdd={canAdd} change={change} />}
         {role.writes && lines.length > 0 && <Values draft={draft} role={role} connections={connections} isOpen={isOpen} change={change} />}
         {notTaken.map((sentence) => (
           <p key={sentence} className="text-label">
@@ -166,14 +168,6 @@ export function RoleCard({ area, me, role, connections, timeZone, hasMainList, k
       </div>
     </section>
   )
-}
-
-/** What the page shows of a role that nobody can change here, in the form of a change. */
-const asValue = ({ models, thinking, temperature, topP, agentsMaySet, slowAfter }: Role): unknown => {
-  if (models.length === 0) return null
-  const [first, ...next] = models.map(({ connection, model, when, price }) => ({ connection, model, ...(when && { when }), ...(price?.from === 'settings' && { prices: { input: price.input, output: price.output } }) }))
-  const range = { ...(agentsMaySet.temperature && { temperature: agentsMaySet.temperature }), ...(agentsMaySet.topP && { topP: agentsMaySet.topP }) }
-  return { ...first, thinking, slowAfter, ...(temperature !== null && { temperature }), ...(topP !== null && { topP }), ...(Object.keys(range).length > 0 && { agentsMaySet: range }), ...(next.length > 0 && { next }) }
 }
 
 /** An administrator reads why there is nothing to change. */

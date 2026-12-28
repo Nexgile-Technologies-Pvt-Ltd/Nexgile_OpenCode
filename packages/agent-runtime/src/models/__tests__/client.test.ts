@@ -8,7 +8,7 @@ import type { ModelAnswer, ModelMessage, Stop } from '../../contracts/index.ts'
 import { startVendors, type MadeUpUsage, type MadeUpVendors, type VendorPlan } from '../../testing/vendors.ts'
 import { isSaveable } from '../../store/saveable.ts'
 import { compare } from '../decimal.ts'
-import { localSecrets, readModelSettings } from '../index.ts'
+import { localSecrets, readModelSettings, statesInMemory } from '../index.ts'
 import { connections, KEY_LINE, KINDS, madeUpEnv, makeClient, MARKER, modelAt, PRICES, REFUND_TOOL, request, settingsOf } from './setup.ts'
 
 let vendors: MadeUpVendors
@@ -412,6 +412,48 @@ describe('prices', () => {
     settings = settingsOf(vendors, { main: { ...main, model: 'made-up-next' } })
     await client.call(request())
     expect(vendors.seen.map(one => one.body.model)).toEqual(['made-up-main', 'made-up-next'])
+  })
+})
+
+describe('a connection that an administrator has saved on a page', () => {
+  test('goes nowhere else when its server says so: neither the key nor the texts leave, for every kind', async () => {
+    const elsewhere = await startVendors()
+    try {
+      for (const kind of KINDS) {
+        for (const status of [301, 302, 307, 308]) {
+          vendors.reset()
+          elsewhere.reset()
+          vendors.plan(...times(3, { kind: 'error', status, headers: { location: `${elsewhere.address}/v1/chat/completions` }, body: '' }))
+          const asked: string[] = []
+          const { client } = makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: modelAt(kind), prices: PRICES } }), { staysAtItsAddress: (area, connection) => asked.push(`${area}/${connection}`) > 0 })
+          const answer = (await client.call(request())) as Failed
+          expect([kind, status, elsewhere.seen.length, answer.kind, answer.tries.length]).toEqual([kind, status, 0, 'failed', 1])
+          expect([kind, answer.code, answer.message]).toEqual([kind, 'not_set_up', expect.stringContaining(`The server of the connection "${kind}" leads to another address, and the Runtime does not follow it there`)])
+          // what AWS's own client sends never follows anybody
+          expect(asked).toEqual(kind.startsWith('bedrock') ? [] : [`finance/${kind}`])
+        }
+      }
+    } finally {
+      await elsewhere.close()
+    }
+  })
+
+  test('was taken away while a run was open: the run hears which, and goes on with its other models', async () => {
+    const { connections: all, ...others } = settingsOf(vendors, { main: { ...main, next: [{ connection: 'chat', model: 'second', prices: PRICES, when: ['away'] }, { connection: 'responses', model: 'third', prices: PRICES, when: ['away'] }] }, reserve, more: { connection: 'responses', model: 'x' } })
+    const without = (...names: string[]) => ({ ...others, connections: Object.fromEntries(Object.entries(all).filter(([name]) => !names.includes(name))) })
+    const ready = { ...tested, states: statesInMemory(() => true) }
+    const { client, notices } = makeClient(vendors, without('anthropic'), ready)
+    const answer = (await client.call(request())) as Failed
+    expect(answer).toMatchObject({ kind: 'failed', code: 'not_set_up', tries: [], costUsd: '0' })
+    expect(answer.message).toBe('The model of the role "main" has the connection "anthropic", which somebody has taken away since this run began. A new run works with the model that the area has now.')
+    expect(notices).toEqual([expect.objectContaining({ code: 'not_set_up', message: answer.message })])
+
+    vendors.plan(...times(3, DOWN))
+    const next = (await makeClient(vendors, without('chat'), ready).client.call(request())) as Answered
+    expect([next.kind, next.model.model]).toEqual(['answer', 'third'])
+    // and one with the name of something that every object has
+    const odd = { ...others, connections: all, areas: { finance: { main: { ...others.areas.finance!.main!, connection: 'constructor' } } } }
+    expect(await makeClient(vendors, odd).client.call(request())).toMatchObject({ kind: 'failed', code: 'not_set_up' })
   })
 })
 

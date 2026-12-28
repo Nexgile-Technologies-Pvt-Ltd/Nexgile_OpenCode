@@ -6,7 +6,7 @@
  * | --- | --- | --- |
  * | `sort` Sort new feedback | `triage-feedback` | when feedback arrives |
  * | `decide` Decide what to do with it | `decide-on-feedback` | each working day, for the themes that grew |
- * | `build` Build it | `build-it` | when a work item is made with the label "build it" |
+ * | `build` Build it | `build-it` | when somebody puts the label "build it" on a work item |
  * | `compare` Compare code and documents | `detect-code-drift` | when code is pushed, for each repository |
  * | `design` Keep the design in step | `requirements-and-design-in-step` | when requirements or a design were changed |
  * | `weekly` Weekly notes of what changed | `release-notes-each-friday` | Fridays at 16:00 (UTC) |
@@ -78,7 +78,7 @@ const SAME: Readonly<Record<IdeaToCodeLine, (a: LineAutomation) => boolean>> = {
     a.action.type === 'cloud_task' &&
     a.action.useTriggerWorkItem === true &&
     (a.restrictions.cloudTaskPermissionMode ?? 'safe') !== 'safe' &&
-    startsOn(a, (t) => t.type === 'work_item_created' || t.type === 'work_item_status'),
+    startsOn(a, (t) => t.type === 'work_item_labeled' || t.type === 'work_item_created' || t.type === 'work_item_status'),
   compare: (a) => follows(a, 'detect-code-drift') && startsOn(a, (t) => t.type === 'code_push'),
   design: (a) => follows(a, 'requirements-and-design-in-step') && startsOn(a, (t) => t.type === 'document_edited'),
   weekly: (a) => follows(a, 'release-notes') && startsOn(a, (t) => t.type === 'schedule'),

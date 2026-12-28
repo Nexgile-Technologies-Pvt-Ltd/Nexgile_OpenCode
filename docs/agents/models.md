@@ -234,10 +234,65 @@ A person who [reads an answer while it is written](conversations.md#while-the-an
 
 - **Test all** asks the models of a role now, with the values that stand on the page, also with ones that are not saved yet. Administrators and operators can do it. An operator can only test what the settings name.
 - **An administrator changes the list** when the area has the part [`settings`](area-settings.md) too: the order, with the handle at the end of a row, its arrow keys, or the place in its details; when a model steps in and its price; other models of the connections in the settings file; the values. Nothing holds before it is saved, with a reason. When another administrator was faster, the page says who and why, and saves nothing over it without a second look.
-- **A new connection** still stands in the settings file, because it names a place for the data and a key.
+- **The providers** stand beside the roles: the connections of this area, and what each one can do now. An administrator [adds and changes them there](#providers-on-the-page).
 - Each change stands under **Changes** with its reason, and there is the way back.
 
 A program gets the same over [HTTP](runtime-openapi.json): `GET /api/v1/areas/{area}/models` for the list, `POST …/models/test` for one test, which answers `running` when the model needs more than 15 seconds, and `PUT …/settings/models.{role}` for a change.
+
+### Providers on the page
+
+Beside the roles stands a card for each provider, which is a connection to models: where it leads, how the Runtime signs in, whether its key is there, which roles use it, and which of its models have passed a test. For an identity in Azure it has the name that Azure knows, so an administrator finds it there: "The identity “agents-finance” may use 4 deployments. No key is stored." When a test fails, the card says what is missing, such as the name of the role in Azure.
+
+With the parts `models` and [`settings`](area-settings.md) an administrator of the area adds a provider, chooses another way to sign in, changes it, tests a model of it, gives a new key, and takes it away. Each step has a reason, stands under **Changes** as `modelConnections.<name>`, and holds within five seconds, also in runs that have begun.
+
+| Provider | Ways to sign in on the page |
+| --- | --- |
+| Azure OpenAI or Azure AI Foundry | A key, the managed identity of the machine, or a service principal with a secret or a certificate |
+| Anthropic | A key of the API |
+| Amazon Bedrock | A Bedrock key, the role of the machine, or an access key |
+| Google Vertex AI | The identity of the machine, or a service account |
+| OpenAI, or a server that answers in the same way | A key, or none |
+
+**A key is typed once.** Before anything is saved, the Runtime looks whether it can be one: whole, for this kind of provider, a certificate with its own private key that has not ended. Then it is stored [encrypted](secrets.md), under `model:<name>` of the area. No page, no route, no log and no message shows it again. A new key takes the place of the old one, which is deleted, and what was tested with the old one counts no more. A key goes to the address for which somebody gave it and to no other: when the address or the way to sign in changes, the key is deleted, and somebody gives the new one.
+
+**What stands in the settings file alone.** Whoever writes the file runs the machine, and an administrator of one area does not:
+
+- A name in the file stays with the file. A page adds others beside it, at most 100 for an area.
+- A page leads to addresses in the internet over https. An address in your network, or one with http, needs its host under `connectionHosts` of the area.
+- The identity of the machine is one for the whole installation. An area uses it on a page only where the file has allowed it: at a host of `connectionHosts`, or where a connection of the file already signs in with it.
+- The place of a key in a file or a variable, the token of a pod, and a [model on this machine](search.md#the-model-on-this-machine).
+- A label that the file asks of all models of the area ([`modelLabels`](#labels)). It is a promise about where the data goes.
+
+**A second administrator** agrees first when an existing provider leads elsewhere, to another address, region, project or location, or when it gets a new label. With `twoPeople: [modelConnections]` every change waits, and with `locked: [modelConnections]` nobody adds or changes one on a page. A provider is not taken away while a role has a model of it.
+
+When the server of an area's own provider answers with "it is over there" (3xx), the Runtime does not follow, because the key was given for one address. The test says so.
+
+The settings file can have connections for one area alone too, beside `connections`, which all areas have. Only there a key can be `stored`: then the file says that there is one, and an administrator gives it on the page.
+
+```yaml
+areas:
+  finance:
+    name: Finance
+    features: [models, settings]
+models:
+  connections: {}
+  areaConnections:
+    finance:
+      azure-eu:
+        kind: azure-openai
+        address: https://example.openai.azure.com
+        access: machine
+        labels: [eu, no-training]
+      azure-reserve:
+        kind: azure-openai
+        address: https://example-reserve.openai.azure.com
+        key: stored
+  areas:
+    finance:
+      main: { connection: azure-eu, model: large, prices: { input: "3.00", output: "15.00" } }
+```
+
+A program of an administrator that is signed in as a person has the same steps: `GET` and `PUT /api/v1/areas/{area}/models/connections/{connection}`, `PUT …/key` for a key alone, and `POST …/settings/modelConnections.{connection}/back` with `"to": 0` to take it away.
 
 ### The test of a model
 
@@ -248,6 +303,7 @@ A model steps in only when its last test was good. A test is one small question,
 - **A test that was not good** says why: the key is refused, the model is gone, it called no tool. The model does not step in, and the program asks again after an hour, because such a thing is often repaired outside of the settings.
 - **A model that is only away for now**, or stopped by a person, keeps the good test that it had. The program asks again after a quarter of an hour. While the runs find it away, they ask it themselves after each pause, and no test comes beside them.
 - **After a change** of the address, the key's place, the name of the model, `thinking`, `temperature` or `topP`, the old test says nothing any more, and a new one is needed. Another order, other labels or other prices need none.
+- **A test says something about a place** and not about a name: two providers that lead to the same resource and sign in there as the same identity share it. With a stored key each one has its own.
 - When a model could have stepped in and had no good test, the operators get an entry (`model.not_tested`).
 - The tests stand in the table `model_tests`, without anything of a case, and are deleted when nobody has used them for 90 days.
 

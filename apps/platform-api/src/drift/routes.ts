@@ -24,16 +24,12 @@ import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject 
 import { wantsHostComment } from './comment.ts'
 import { enqueueGitHubWrite } from './github-writes.ts'
 import { checkJson, readCheck, listChecks, suggestionsToReview, type DriftCheckRow } from './store.ts'
-import { driftSettingsJson, readDriftSettings, responsibleOf } from './settings.ts'
+import { driftSettingsJson, readDriftSettings, saveDriftSettings } from './settings.ts'
 
 /** Step 12's route rules. */
 export const DRIFT_SETTINGS_WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
 export const DRIFT_LIST_READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 export const DRIFT_RETRIES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
-
-const SETTINGS = ['checks', 'conclusionOnDifference', 'comment', 'forkPullRequests', 'secondAfterDays', 'adminsAfterDays', 'timeZone'] as const
-/** DFT-5: who is asked about a difference, and when, says nothing about whom the checks are attributed to. */
-const ONLY_DAYS: ReadonlySet<string> = new Set(['secondAfterDays', 'adminsAfterDays', 'timeZone'])
 
 /** The `spec_drift_check` resolver: a drift check's project. */
 export function registerDriftResolver(registry: ResourceGrantRegistry = defaultResourceGrants): void {
@@ -50,8 +46,8 @@ export const driftCheckResource = (i: { params: { orgId: string; driftCheckId: s
 
 const githubWebUrl = (deps: AppDeps): string => deps.config.github.webUrl
 
-async function settingsOrNotFound(tx: OrgTx, projectId: string, forUpdate = false) {
-  const row = await readDriftSettings(tx, projectId, forUpdate)
+async function settingsOrNotFound(tx: OrgTx, projectId: string) {
+  const row = await readDriftSettings(tx, projectId)
   if (!row) throw new ApiError('not_found')
   return row
 }
@@ -79,34 +75,7 @@ export function driftHandlers(deps: AppDeps): Handlers<typeof SPECS_DRIFT_ROUTES
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
-        const actor = actorOf(ctx)
-        const row = await settingsOrNotFound(tx, params.projectId, true)
-        const changes: Record<string, { from: unknown; to: unknown }> = {}
-        for (const key of SETTINGS) {
-          const to = body[key]
-          if (to !== undefined && to !== row[key]) changes[key] = { from: row[key], to }
-        }
-        if (Object.keys(changes).length === 0) return driftSettingsJson(tx, params.projectId, row, check)
-        const before = responsibleOf(row)
-        const isSwitched = Object.keys(changes).some((key) => !ONLY_DAYS.has(key))
-        if (isSwitched && before !== actor.userId) changes.responsible = { from: before, to: actor.userId }
-        const next = { ...row, ...Object.fromEntries(SETTINGS.filter((k) => body[k] !== undefined).map((k) => [k, body[k]])), ...(isSwitched ? { updatedBy: actor.userId } : {}) }
-        await tx.named('drift.settings_update')`
-          update spec_projects set drift_checks = ${next.checks}, drift_conclusion_on_difference = ${next.conclusionOnDifference},
-            drift_comment = ${next.comment}, drift_fork_prs = ${next.forkPullRequests}, drift_settings_updated_by = ${next.updatedBy},
-            drift_second_after_days = ${next.secondAfterDays}, drift_admins_after_days = ${next.adminsAfterDays}, time_zone = ${next.timeZone},
-            updated_at = greatest(updated_at, ${new Date(deps.now())})
-          where id = ${params.projectId} and org_id = ${tx.orgId}`
-        await recordSpecsEvent(tx, specsContext(deps, ctx), {
-          projectId: params.projectId,
-          verb: 'specs.drift.settings_changed',
-          objectType: 'spec_project',
-          objectId: params.projectId,
-          ...eventActor(actor),
-          data: { project_id: params.projectId, changes } as never,
-          meta: actor.meta,
-        })
-        ctx.log.info('Drift check settings changed', { event: 'specs.drift.settings_changed', project_id: params.projectId, changed: Object.keys(changes).join(',') })
+        const next = await saveDriftSettings(tx, { events: specsContext(deps, ctx), now: deps.now, log: ctx.log }, actorOf(ctx), params.projectId, body)
         return driftSettingsJson(tx, params.projectId, next, check)
       },
     },

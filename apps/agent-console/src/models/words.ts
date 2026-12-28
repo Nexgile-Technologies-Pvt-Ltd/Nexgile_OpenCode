@@ -35,7 +35,19 @@ const PROBLEMS: Readonly<Record<string, TextKey>> = {
   no_tool_call: 'models.test.no_tool_call', not_allowed: 'models.test.not_allowed', model_gone: 'models.test.model_gone', not_set_up: 'models.test.not_set_up', bad_request: 'models.test.bad_request', filtered: 'models.test.filtered', too_long: 'models.test.bad_request',
   no_connection: 'models.test.away', server_error: 'models.test.away', broken_answer: 'models.test.away', rate_limited: 'models.test.rate_limited', stopped: 'models.test.stopped',
 }
-export const problemText = ({ t }: Pick<Texts, 't'>, { code, message }: { code: string; message: string }): string => (Object.hasOwn(PROBLEMS, code) ? t(PROBLEMS[code]!) : visible(message))
+/** Without a key, there is none that the vendor could refuse. */
+const PROBLEMS_WITHOUT_KEY: Readonly<Record<string, TextKey>> = { not_allowed: 'models.test.not_allowed.identity', not_set_up: 'models.test.not_set_up.other' }
+export function problemText({ t }: Pick<Texts, 't'>, { code, message }: { code: string; message: string }, connection?: Pick<Connection, 'signIn' | 'key'>): string {
+  const isOther = connection && (code === 'not_allowed' ? connection.signIn !== 'key' : connection.key !== 'missing')
+  const words = (isOther ? PROBLEMS_WITHOUT_KEY[code] : undefined) ?? (Object.hasOwn(PROBLEMS, code) ? PROBLEMS[code] : undefined)
+  return words ? t(words) : visible(message)
+}
+
+/** `The identity “agents-finance” may use 3 deployments.` It counts those that have answered a test. */
+export function canText({ t }: Pick<Texts, 't'>, { kind, signsInAs, good }: Pick<Connection, 'kind' | 'signsInAs' | 'good'>): string {
+  const what = kind === 'azure-openai' ? 'deployments' : 'models'
+  return signsInAs === null ? t(`models.provider.can.answers.${what}`, { count: good }) : t(`models.provider.can.identity.${what}`, { name: visible(signsInAs), count: good })
+}
 
 export const valueNames = ({ t, language }: Texts, values: ModelOfRole['doesNotTake']): string => listIn(language, values.map((value) => t(value === 'top_p' ? 'models.topP' : 'models.temperature')), 'conjunction')
 export const namesIn = ({ language }: Pick<Texts, 'language'>, names: readonly string[]): string => listIn(language, names.map(visible), 'conjunction')

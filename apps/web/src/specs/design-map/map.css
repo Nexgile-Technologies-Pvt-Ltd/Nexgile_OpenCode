@@ -37,11 +37,12 @@
 
   & text { fill: var(--map-text); unicode-bidi: plaintext; white-space: pre; }
   & .map-line { fill: var(--map-soft); }
-  & .map-state[data-state=matches] { fill: var(--map-good); }
-  & .map-state[data-state=differs] { fill: var(--map-wrong); }
+  & .map-state { fill: var(--map-soft); }
+  & .map-state:is([data-state=matches], [data-state=proved]) { fill: var(--map-good); }
+  & .map-state:is([data-state=differs], [data-state=decided], [data-state=failed], [data-state=waits]) { fill: var(--map-wrong); }
   & .map-outline { fill: var(--map-ground); stroke: var(--map-edge); stroke-width: 1.25; }
-  & .map-chip { fill: var(--map-wrong-ground); stroke: none; }
-  & .map-chip[data-state=matches] { fill: none; }
+  & .map-chip { fill: none; stroke: none; }
+  & .map-chip:is([data-state=differs], [data-state=failed], [data-state=waits]) { fill: var(--map-wrong-ground); }
   /* The words of an arrow stand on the ground of the map: the line does not run through them */
   & .map-word { fill: var(--map-soft); paint-order: stroke; stroke: var(--map-behind); stroke-width: 4; stroke-linejoin: round; }
   & .map-arrow-line { fill: none; stroke: var(--map-edge); stroke-width: 1.5; }
@@ -51,9 +52,14 @@
 .map-box {
   &[data-shape=person] .map-outline { fill: var(--map-quiet); }
   &[data-shape=outside] .map-outline { stroke-dasharray: 5 4; }
-  &[data-state=matches] .map-outline { stroke: var(--map-good-edge); }
-  &[data-state=differs] .map-outline { fill: var(--map-wrong-ground); stroke: var(--map-wrong-edge); stroke-width: 1.75; }
-  &[data-state=differs][data-shape=open] .map-outline { fill: var(--map-wrong-open); }
+  /* Each has a line of its own too, so that they are told apart without colour: whole, strong, long strokes, dots */
+  &:is([data-state=matches], [data-state=proved]) .map-outline { stroke: var(--map-good-edge); }
+  &:is([data-state=differs], [data-state=failed], [data-state=waits]) .map-outline { fill: var(--map-wrong-ground); stroke: var(--map-wrong-edge); stroke-width: 2; }
+  &:is([data-state=differs], [data-state=failed], [data-state=waits])[data-shape=open] .map-outline { fill: var(--map-wrong-open); }
+  &[data-state=decided] .map-outline { stroke: var(--map-wrong-edge); stroke-width: 2; stroke-dasharray: 12 5; }
+  &:is([data-state=work], [data-state=changed]) .map-outline { stroke: var(--map-soft); stroke-width: 2; }
+  &:is([data-state=not_checked], [data-state=unknown]) .map-outline { stroke-width: 1.75; stroke-dasharray: .1 4; stroke-linecap: round; }
+  &[data-state=not_written] .map-outline { stroke-dasharray: 2 6; }
 }
 
 .map-picture {
@@ -70,9 +76,19 @@
     touch-action: none;
 
     &[data-moving] { cursor: grabbing; }
-    &[data-moving] .map-box { pointer-events: none; }
+    &[data-moving] :is(.map-box, .map-sign) { pointer-events: none; }
   }
   & .map-box { cursor: pointer; outline: none; }
+  & .map-sign {
+    cursor: pointer;
+    outline: none;
+
+    & > .map-sign-reach { fill: transparent; }
+    & > .map-sign-ring { fill: var(--map-ground); stroke: var(--map-edge); stroke-width: 1.25; }
+    & > svg { color: var(--map-soft); }
+    &:is(:hover, :focus-visible) > .map-sign-ring { fill: var(--map-quiet); stroke: var(--accent-solid); }
+    &:focus-visible > .map-sign-ring { stroke-width: 3; }
+  }
   & .map-box:hover .map-outline { stroke: var(--accent-solid); }
   /* the ring of the focus, drawn as the edge: an outline of a `g` is a rectangle, and not every browser draws it */
   & .map-box[aria-current] .map-outline { stroke: var(--accent-solid); stroke-width: 2.5; }
@@ -96,6 +112,7 @@
     --map-wrong-open: Canvas;
     --map-behind: Canvas;
     & .map-box:is(:focus-visible, [aria-current]) .map-outline { stroke: Highlight; }
+    & .map-sign:focus-visible > .map-sign-ring { stroke: Highlight; }
   }
 }
 
@@ -135,7 +152,67 @@
 /* The map fills the part in the middle to its edges, and moves by itself */
 .frame-scroll:has(> .frame-column > .map-room) { overflow: hidden; scrollbar-gutter: auto; }
 .frame-column:has(> .map-room), .document-frame[data-phone] .frame-column:has(> .map-room) { height: 100%; padding: 0; }
-.map-room { position: relative; width: 100%; height: 100%; min-height: 0; container-type: inline-size; }
+.map-room { display: flex; width: 100%; height: 100%; min-height: 0; flex-direction: column; overflow-y: auto; container-type: inline-size; }
+/* In a low window the picture keeps its height, and what stands under it is scrolled to */
+.map-stage { position: relative; min-height: max(10rem, min(17rem, 100% - 2.5rem)); flex: 1 0 0; }
+
+/* ── what the boxes say, and what to look at first ────────────────────────── */
+
+/* Under the picture, not over it: no box is ever behind it */
+.map-foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: .625rem;
+  padding: .625rem .75rem .75rem;
+  border-block-start: 1px solid var(--border);
+  background: var(--background);
+}
+.map-legend { display: flex; flex-direction: column; gap: .375rem; font-size: var(--fs-label-sm); }
+.map-legend-says { color: var(--text-secondary); }
+.map-meanings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: .125rem 1rem;
+
+  & dt, & dd { display: inline; }
+  & dt { margin-inline-end: .375rem; color: var(--foreground); font-weight: 500; }
+}
+.map-swatch {
+  display: inline-block;
+  width: 1rem;
+  height: .75rem;
+  margin-inline-end: .375rem;
+  border: 1.5px solid var(--border-control);
+  border-radius: .1875rem;
+  vertical-align: -.0625rem;
+
+  &:is([data-state=matches], [data-state=proved]) { border-color: var(--success-solid); }
+  &:is([data-state=differs], [data-state=failed], [data-state=waits]) { border-width: 2px; border-color: var(--info-solid); background: color-mix(in srgb, var(--info-raw) 13%, var(--background)); }
+  &[data-state=decided] { border: 2px dashed var(--info-solid); }
+  &:is([data-state=work], [data-state=changed]) { border-width: 2px; border-color: var(--text-secondary); }
+  &:is([data-state=not_checked], [data-state=unknown], [data-state=not_written]) { border-style: dotted; }
+}
+.map-legend-button { min-height: 1.75rem; padding: 0 .625rem !important; font-size: var(--fs-label-sm); @media (pointer: coarse) { min-height: 2.75rem; } }
+
+.map-first {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .625rem 1rem;
+  padding: .75rem .875rem;
+  border: 1px solid var(--info-solid);
+  border-radius: .625rem;
+  background: var(--background);
+  font-size: var(--fs-label-sm);
+
+  & > svg { width: 1.25rem; height: 1.25rem; flex: none; color: var(--info-text); }
+  & > div:not(.map-first-buttons) { min-width: min(100%, 14rem); flex: 1; overflow-wrap: anywhere; }
+  & h2 { font-weight: 600; }
+  & p { color: var(--text-secondary); &:empty { display: none; } }
+  &[data-map-first=mark] { border-color: var(--border-control); }
+}
+.map-first-buttons { display: flex; flex-wrap: wrap; gap: .5rem; & > * { min-height: 2rem; @media (pointer: coarse) { min-height: 2.75rem; } } }
 
 /* What stands over the picture; between its cards the picture can be moved */
 .map-over {
@@ -366,8 +443,11 @@
   text-align: start;
 
   &[data-shape=outside] { border-style: dashed; border-color: var(--border-control); }
-  &[data-state=matches] { border-color: var(--success-solid); }
-  &[data-state=differs] { border-color: var(--info-solid); }
+  &:is([data-state=matches], [data-state=proved]) { border-color: var(--success-solid); }
+  &:is([data-state=differs], [data-state=failed], [data-state=waits]) { border-width: 2px; border-color: var(--info-solid); }
+  &[data-state=decided] { border: 2px dashed var(--info-solid); }
+  &:is([data-state=work], [data-state=changed]) { border-width: 2px; border-color: var(--text-secondary); }
+  &:is([data-state=not_checked], [data-state=unknown], [data-state=not_written]) { border-style: dotted; border-color: var(--border-control); }
   &:hover { background: var(--fill-hover); }
   &[aria-current=true] { border-color: var(--accent-solid); background: var(--accent-tint); }
   &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
@@ -377,7 +457,25 @@
 .map-row-name { font-size: var(--fs-label); font-weight: 600; }
 .map-row-facts { display: flex; flex-wrap: wrap; column-gap: .75rem; color: var(--text-secondary); }
 .map-row-arrows { color: var(--text-secondary); }
-.map-row-state { font-weight: 500; &[data-state=matches] { color: var(--success-text); } &[data-state=differs] { color: var(--info-text); } }
+.map-row-state {
+  color: var(--foreground);
+  font-weight: 500;
+
+  &:is([data-state=matches], [data-state=proved]) { color: var(--success-text); }
+  &:is([data-state=differs], [data-state=decided], [data-state=failed], [data-state=waits]) { color: var(--info-text); }
+}
+.map-row-work {
+  display: flex;
+  flex-direction: column;
+  padding-block-start: .25rem;
+  padding-inline-start: 2.375rem;
+  font-size: var(--fs-label-sm);
+
+  & a, & button { display: inline-flex; min-height: 1.75rem; align-items: center; gap: .5rem; color: var(--accent-text); text-align: start; overflow-wrap: anywhere; @media (pointer: coarse) { min-height: 2.75rem; } }
+  & :is(a, button):hover { text-decoration: underline; text-underline-offset: 2px; }
+  & button:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; border-radius: .25rem; }
+  & svg { width: .875rem; height: .875rem; flex: none; }
+}
 
 /* ── the page of a box ────────────────────────────────────────────────────── */
 
@@ -462,6 +560,7 @@
     break-inside: avoid;
 
     & > h1 { height: 8mm; margin: 0; overflow: hidden; font-size: 13pt; font-weight: 600; }
-    & > svg { display: block; width: 277mm; height: 178mm; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    & > svg { display: block; width: 277mm; height: 158mm; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    & > .map-meanings { max-height: 20mm; overflow: hidden; margin-block-start: 1.5mm; font-size: 8.5pt; }
   }
 }

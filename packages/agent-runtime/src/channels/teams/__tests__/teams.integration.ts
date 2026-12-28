@@ -4,6 +4,8 @@ import { DEV_ENTRA } from '../../../../../../infra/dev/fake-apps.ts'
 import { listChannels } from '../../../store/index.ts'
 import { saying } from '../../testing/index.ts'
 import type { Turn } from '../../talks.ts'
+import type { SignsIn } from '../../channel.ts'
+import type { TeamsChannel } from '../index.ts'
 import { certificate, directoryOf, TENANT, type TeamsWorld, teamsWorld, words } from './world.ts'
 
 const SECOND = 1000
@@ -339,6 +341,41 @@ describe('known without a link, by the sign-in of the company', () => {
     expect(actionsOf(MIA)).toMatchObject([{ title: 'Sign in' }])
     expect(w.heard).not.toContain(412)
     expect(w.talks.said).toHaveLength(0)
+  })
+
+  test('a word of Microsoft Entra is good for the one who sends it alone, and only while the switch is on', async () => {
+    w.another({ knowsPeople: true })
+    const { channel } = w
+    const read = channel.read.bind(channel)
+    const sent: any[] = []
+    channel.read = (raw) => {
+      sent.push(JSON.parse(new TextDecoder().decode(raw.body)))
+      return read(raw)
+    }
+    await say('Was it paid?')
+    await later()
+    const shown = sent.find(({ name }) => name === 'signin/tokenExchange')
+    const personOf = (of: TeamsChannel, from: object) => (of.read({ headers: new Headers(), body: new TextEncoder().encode(JSON.stringify({ ...shown, from: { ...shown.from, ...from } })) }) as SignsIn).directoryId()
+    channel.read = read
+    expect(await personOf(channel, {})).toBe(directoryOf('mia'))
+    expect(await personOf(channel, { aadObjectId: directoryOf('victor').split('/')[1] })).toBeNull()
+    w.another({})
+    expect(await personOf(w.channel, {})).toBeNull()
+  })
+})
+
+describe('what is no question', () => {
+  const read = (more: object) => w.channel.read({ headers: new Headers(), body: new TextEncoder().encode(JSON.stringify({ type: 'message', id: '1', channelId: 'msteams', serviceUrl: 'https://smba.trafficmanager.net/emea/x/', text: 'Hello', from: { id: '29:1', name: 'Mia', aadObjectId: 'o1' }, conversation: { id: 'a:1', conversationType: 'personal', tenantId: TENANT }, ...more })) }) as { kind: string; event?: { files: unknown[] } }
+
+  test('the word of another bot, so that two of them do not talk for ever', () => {
+    expect(read({}).kind).toBe('event')
+    for (const from of [{ id: '28:other', name: 'Bot', aadObjectId: 'o2' }, { id: '29:2', name: 'Bot', aadObjectId: 'o2', role: 'bot' }, { id: '29:3', name: 'Nobody' }]) expect(read({ from })).toEqual({ kind: 'nothing' })
+  })
+
+  test('a picture that lies elsewhere is not looked at, because the token of the bot would go there', () => {
+    const picture = (contentUrl: string) => read({ attachments: [{ contentType: 'image/png', contentUrl }] }).event!.files.length
+    expect(picture('https://smba.trafficmanager.net/emea/x/v3/attachments/1/views/original')).toBe(1)
+    for (const address of ['https://evil.test/1.png', 'https://smba.trafficmanager.net.evil.test/emea/x/1', 'https://smba.trafficmanager.net/emea/xyz/1', '']) expect([address, picture(address)]).toEqual([address, 0])
   })
 })
 

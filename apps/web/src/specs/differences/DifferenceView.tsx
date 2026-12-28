@@ -38,7 +38,7 @@ import { specsProblem } from '../specs-errors'
 import { askAboutDifference } from './ask-agent'
 import { askedTooWords, firstWords, givenWords, isGiven, nextWords } from './asked'
 import { Changes } from './Changes'
-import { againWords, coworkOf, followsOf, sidesToAsk, type Sentence } from './follows'
+import { againWords, coworkOf, followsOf, problemKey, sidesToAsk, type Sentence } from './follows'
 import { answersOf, opinionSide, rightOf, sideName, type AnswerView, type Words } from './model'
 import { PersonForm, PRESS, Spinner, WORDS_MAX } from './PersonForm'
 import { SIDE_ICONS, SideCards } from './SideCards'
@@ -163,7 +163,7 @@ export function DifferenceView(props: DifferenceViewProps) {
       {isWaiting && d.openedAgain && (
         <p className="flex min-w-0 items-start gap-2 text-label-sm text-foreground/80" data-difference-again={d.openedAgain.by}>
           <RotateCcw aria-hidden="true" className="mt-px size-4 shrink-0" />
-          <span className="min-w-0 wrap-anywhere">{t(againWords(d.openedAgain.by).key, { when: formatDateTime(d.openedAgain.at) })}</span>
+          <span className="min-w-0 wrap-anywhere">{d.openedAgain.problem === null ? t(againWords(d.openedAgain.by).key, { when: formatDateTime(d.openedAgain.at) }) : `${t('specs.differences.again.failed', { when: formatDateTime(d.openedAgain.at) })} ${t(problemKey(d.openedAgain.problem))}`}</span>
         </p>
       )}
       {isWaiting && d.asked && d.state === 'asked' && <Asked d={d} t={t} me={me} boxRef={asked} doing={doing} onTakeBack={takeBack} />}

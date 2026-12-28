@@ -61,7 +61,7 @@ async function tell(runId: string, events: ReadonlyArray<{ key: string; at: stri
   }
 }
 const asked = (requestKey: string, id: string, kind: 'read' | 'action' = 'read', step = 'look'): RunEvent => ({ type: 'action.asked', v: 1, requestKey, step, tool: { kind, id }, agentId: 'clerk', forPerson: null, input: {}, undoes: null })
-const done = (requestKey: string): RunEvent => ({ type: 'action.done', v: 3, requestKey, receipt: `receipt of ${requestKey}`, output: null, allowedBy: [], saw: null, notes: [], documents: [] })
+const done = (requestKey: string): RunEvent => ({ type: 'action.done', v: 4, requestKey, receipt: `receipt of ${requestKey}`, output: null, allowedBy: [], saw: null, notes: [], documents: [], used: null })
 const problem = (code: string) => ({ code, by: null, message: 'No.' })
 const called = (step: string, model: string | null, costUsd: string | null, failure: string | null = null): RunEvent => ({
   type: 'model.called', v: 1, step, role: 'main', model: model === null ? null : { connection: 'house', model, version: null }, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, estimated: false }, costUsd, failure,

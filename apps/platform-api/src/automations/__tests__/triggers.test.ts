@@ -67,7 +67,7 @@ describe('RPO-14: release branches', () => {
 
 describe('activity verbs', () => {
   test('every event trigger reads at least one verb; schedule, once and code push read none', () => {
-    const covered = new Set(Object.values(AUTOMATION_ACTIVITY_EVENTS))
+    const covered = new Set(Object.values(AUTOMATION_ACTIVITY_EVENTS).flat())
     expect(AUTOMATION_TRIGGER_TYPES.filter((t) => !covered.has(t))).toEqual(['schedule', 'once', 'code_push'])
   })
 
@@ -76,7 +76,7 @@ describe('activity verbs', () => {
   })
 
   test("TST-6: the Tests triggers read TST-1's, TST-3's and TST-5's verbs; a case's deletion and a bug's other changes start nothing", () => {
-    const tests = Object.entries(AUTOMATION_ACTIVITY_EVENTS).filter(([, t]) => (AUTOMATION_TESTS_TRIGGER_TYPES as readonly string[]).includes(t))
+    const tests = Object.entries(AUTOMATION_ACTIVITY_EVENTS).filter(([, t]) => (AUTOMATION_TESTS_TRIGGER_TYPES as readonly string[]).includes(String(t)))
     expect(Object.fromEntries(tests)).toEqual({
       'specs.test_case.created': 'test_case_created',
       'specs.test_case.updated': 'test_case_edited',
@@ -94,7 +94,7 @@ describe('what an approval or a release adds to its run summary', () => {
   const VERSION = '0190a1b2-0000-7000-8000-000000000003'
 
   test('each reads its own verb; one approval of several and one sent back start nothing', () => {
-    const events = Object.entries(AUTOMATION_ACTIVITY_EVENTS).filter(([, t]) => (AUTOMATION_APPROVAL_TRIGGER_TYPES as readonly string[]).includes(t))
+    const events = Object.entries(AUTOMATION_ACTIVITY_EVENTS).filter(([, t]) => (AUTOMATION_APPROVAL_TRIGGER_TYPES as readonly string[]).includes(String(t)))
     expect(Object.fromEntries(events)).toEqual({
       'specs.phase.review_requested': 'review_requested',
       'specs.phase.approved': 'phase_approved',

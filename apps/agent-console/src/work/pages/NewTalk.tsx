@@ -58,7 +58,7 @@ export function NewTalk({ area, look, agent, files, example, hasOthers, onBegan 
           at={null}
           draft={`new ${agent.package} ${agent.agent}`}
           send={(message, key) => client('conversations.begin', { params: { area: area.id }, body: { package: agent.package, agent: agent.agent, ...message } }, { idempotencyKey: key })}
-          onTaken={({ conversation }) => onBegan(conversation)}
+          onTaken={(taken) => taken && onBegan(taken.conversation)}
           onFailed={() => {}}
         />
       </div>

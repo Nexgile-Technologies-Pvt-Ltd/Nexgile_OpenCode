@@ -1,0 +1,80 @@
+/** The functions of the warehouses that PostgreSQL has not, or has in another way. Each vendor has a schema of its own for them. */
+import type { Vendor } from './tokens.ts'
+
+/** What PostgreSQL has with the same name and the same meaning, for all three. */
+const EVERYWHERE = 'count sum min max avg coalesce nullif upper lower trim ltrim rtrim abs round floor ceil sign mod power sqrt concat replace left right greatest least row_number rank dense_rank lag lead first_value last_value ntile extract substring reverse lpad rpad exists stddev variance'
+
+export const NATIVE: Readonly<Record<Vendor, ReadonlySet<string>>> = {
+  snowflake: new Set(`${EVERYWHERE} length to_char split_part regexp_instr regexp_replace substr`.split(' ')),
+  databricks: new Set(`${EVERYWHERE} length char_length split_part regexp_replace substr`.split(' ')),
+  bigquery: new Set(`${EVERYWHERE} length char_length strpos substr`.split(' ')),
+}
+
+const PARTS = `case lower(part) when 'second' then '1 second'::interval when 'minute' then '1 minute' when 'hour' then '1 hour' when 'day' then '1 day' when 'week' then '7 days' when 'month' then '1 month' when 'year' then '1 year' end`
+
+/** `$s`: the schema. The context of the session stands in settings of the transaction. */
+export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
+  snowflake: `
+    create function $s.startswith(a text, b text) returns boolean immutable language sql as $$ select starts_with(a, b) $$;
+    create function $s.charindex(a text, b text) returns integer immutable language sql as $$ select strpos(b, a) $$;
+    create function $s.collate(a text, spec text) returns text immutable language sql as $$ select a $$;
+    create function $s.to_varchar(a anyelement) returns text stable language sql as $$ select a::text $$;
+    create function $s.to_json(a jsonb) returns text immutable language sql as $$ select replace(replace(pg_catalog.to_json(a)::text, '": ', '":'), ', "', ',"') $$;
+    create function $s.parse_json(a text) returns jsonb immutable language sql as $$ select a::jsonb $$;
+    create function $s.regexp_like(a text, b text) returns boolean immutable language sql as $$ select a ~ ('^(?:' || b || ')$') $$;
+    create function $s.dateadd(part text, n numeric, at timestamptz) returns timestamptz stable language sql as $$ select at + n * ${PARTS} $$;
+    create function $s.dateadd(part text, n numeric, at timestamp) returns timestamp immutable language sql as $$ select at + n * ${PARTS} $$;
+    create function $s.dateadd(part text, n numeric, at date) returns date immutable language sql as $$ select (at + n * ${PARTS})::date $$;
+    create function $s.datediff(part text, a timestamp, b timestamp) returns bigint immutable language sql as $$ select case lower(part) when 'day' then b::date - a::date when 'hour' then (extract(epoch from date_trunc('hour', b) - date_trunc('hour', a)) / 3600)::bigint when 'minute' then (extract(epoch from date_trunc('minute', b) - date_trunc('minute', a)) / 60)::bigint end $$;
+    create function $s.convert_timezone(zone text, at timestamptz) returns timestamptz stable language sql as $$ select at $$;
+    create function $s.convert_timezone(zone text, at timestamp) returns timestamptz stable language sql as $$ select at at time zone zone $$;
+    create function $s.current_version() returns text stable language sql as $$ select '9.38.1' $$;
+    create function $s.current_role() returns text stable language sql as $$ select current_setting('wh.role') $$;
+    create function $s.current_user() returns text stable language sql as $$ select current_setting('wh.user') $$;
+    create function $s.current_warehouse() returns text stable language sql as $$ select current_setting('wh.warehouse') $$;
+    create function $s.current_schema() returns text stable language sql as $$ select nullif(current_setting('wh.schema'), '') $$;
+    create function $s.current_database() returns text stable language sql as $$ select current_setting('wh.database') $$;
+    create function $s.current_available_roles() returns text stable language sql as $$ select current_setting('wh.roles') $$;
+    create function $s.current_secondary_roles() returns text stable language sql as $$ select current_setting('wh.secondary') $$;
+    create function $s.flatten("INPUT" jsonb) returns table ("SEQ" integer, "KEY" text, "PATH" text, "INDEX" bigint, "VALUE" jsonb) immutable language sql as $$ select 1, null::text, '[' || n - 1 || ']', n - 1, v from jsonb_array_elements($1) with ordinality as t(v, n) $$;
+    create function $s.generator("ROWCOUNT" integer) returns table ("_" integer) immutable language sql as $$ select generate_series(1, $1) $$;
+    create function wh.text_of(a jsonb) returns text immutable language sql as $$ select a #>> '{}' $$;
+    create cast (jsonb as text) with function wh.text_of(jsonb);
+    create function $s.system$wait(n integer) returns text volatile language sql as $$ select 'waited ' || n || ' seconds' from pg_sleep(n) $$;`,
+  databricks: `
+    create function $s.startswith(a text, b text) returns boolean immutable language sql as $$ select starts_with(a, b) $$;
+    create function $s.collate(a text, spec text) returns text immutable language sql as $$ select a $$;
+    create function $s.locate(a text, b text) returns integer immutable language sql as $$ select strpos(b, a) $$;
+    create function $s.to_json(a jsonb) returns text immutable language sql as $$ select replace(replace(a::text, '": ', '":'), ', "', ',"') $$;
+    create function $s.from_json(a text, what text) returns text[] immutable language sql as $$ select array(select jsonb_array_elements_text(a::jsonb)) $$;
+    create function $s.explode(a text[]) returns setof text immutable language sql as $$ select unnest(a) $$;
+    create function $s.unix_micros(at timestamptz) returns bigint immutable language sql as $$ select (extract(epoch from at) * 1000000)::bigint $$;
+    create function $s.date_format(at timestamp, form text) returns text immutable language sql as $$ select to_char(at, case form when 'yyyy-MM-dd' then 'YYYY-MM-DD' when 'HH:mm:ss' then 'HH24:MI:SS' end) $$;
+    create function $s.date_add(at date, n integer) returns date immutable language sql as $$ select at + n $$;
+    create function $s.datediff(b date, a date) returns integer immutable language sql as $$ select b - a $$;
+    create function $s.convert_timezone(zone text, at timestamptz) returns timestamp stable language sql as $$ select at at time zone zone $$;
+    create function $s.version() returns text stable language sql as $$ select '17.3.2 6ed1cf6f9ad2f7d5b7a1b0a2ef3bd9b2f0a7e0d1' $$;
+    create function $s.current_user() returns text stable language sql as $$ select current_setting('wh.user') $$;
+    create function $s.session_user() returns text stable language sql as $$ select current_setting('wh.user') $$;
+    create function $s.current_catalog() returns text stable language sql as $$ select current_setting('wh.catalog') $$;
+    create function $s.current_schema() returns text stable language sql as $$ select current_setting('wh.schema') $$;
+    create function $s.current_timezone() returns text stable language sql as $$ select 'Etc/UTC' $$;
+    create function $s.is_account_group_member(name text) returns boolean stable language sql as $$ select name = any(string_to_array(current_setting('wh.groups'), ',')) $$;`,
+  bigquery: `
+    create function $s.starts_with(a text, b text) returns boolean immutable language sql as $$ select pg_catalog.starts_with(a, b) $$;
+    create function $s.collate(a text, spec text) returns text immutable language sql as $$ select a $$;
+    create function $s.to_json_string(a jsonb) returns text immutable language sql as $$ select replace(replace(a::text, '": ', '":'), ', "', ',"') $$;
+    create function $s.json_value_array(a text) returns text[] immutable language sql as $$ select array(select jsonb_array_elements_text(a::jsonb)) $$;
+    create function $s.regexp_contains(a text, b text) returns boolean immutable language sql as $$ select a ~ b $$;
+    create function $s.date(at date) returns date immutable language sql as $$ select at $$;
+    create function $s.date(at timestamp) returns date immutable language sql as $$ select at::date $$;
+    create function $s.date(at timestamptz) returns date immutable language sql as $$ select (at at time zone 'UTC')::date $$;
+    create function $s.datetime(at timestamptz, zone text) returns timestamp stable language sql as $$ select at at time zone zone $$;
+    create function $s.date_add(at date, n interval) returns date immutable language sql as $$ select (at + n)::date $$;
+    create function $s.date_diff(b date, a date, part text) returns bigint immutable language sql as $$ select case part when 'day' then b - a end $$;
+    create function $s.ifnull(a anyelement, b anyelement) returns anyelement immutable language sql as $$ select coalesce(a, b) $$;
+    create function $s.session_user() returns text stable language sql as $$ select current_setting('wh.user') $$;`,
+}
+
+/** The names of the functions that a text makes. */
+export const ownOf = (vendor: Vendor): ReadonlySet<string> => new Set([...FUNCTIONS[vendor].matchAll(/create function \$s\.([\w$]+)\(/g)].map(([, name]) => name!))

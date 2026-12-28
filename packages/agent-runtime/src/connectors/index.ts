@@ -101,6 +101,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
       return { settings: row.settings, password: await secretOf(areaId, row.secret) }
     },
     addressOf: async (areaId, person) => (await store.inArea(areaId, (tx) => getPersonInArea(tx, person), 'connectors.person'))?.email ?? null,
+    fetch,
     now,
   })
   const connectionsOf = (kind: 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'app') => async (areaId: string, name: string, forPerson: string | null) => {

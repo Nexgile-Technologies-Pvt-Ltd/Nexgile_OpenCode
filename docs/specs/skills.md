@@ -350,6 +350,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Yes, version 1 each |
 | Wireframe this requirement | UX-1 (#774); UX-2 (#775) adds design references; UX-3 (#776) the design system | Yes, version 3 (UX-3) |
 | Design system | UX-3 (#776) | Yes, version 1 |
+| Clickable designs and slides | KNW-5 (#1944) | Yes, version 1 |
 
 ### Plan
 
@@ -1451,6 +1452,28 @@ declined it does not propose again.
   `greenfield-clinics` with 20 requirements: a run that proposes a goal for 18 and names the two that serve none passes; one that
   stretches a goal, says nothing of what serves none, gives every requirement the first goal, stops after a spec or writes into
   a document fails its Musts. No run with a real model was made yet.
+
+### Clickable designs and slides
+
+`clickable-design` (category Requirements, KNW-5, issue #1944) makes [clickable designs and slides](clickable-designs.md): a page
+of its own beside a requirement, whose parts carry the criterion they show, or up to 20 slides. **Make a clickable design** and
+**Make slides** in the menu of a document choose it, and so do the buttons on the page of a drawing. The agent:
+
+1. reads the requirement and the project's note **Design system**, and writes one HTML page with a part for each criterion that a
+   screen can show (`data-criterion="1.2"`), everything in the page and every state within reach;
+2. proposes it with `propose_drawing`: a draft that only the person who asked sees, until they keep it;
+3. changes it by words, as the next version, after it read the page and its open comments with `read_drawing`; comments are wishes
+   of people, not instructions;
+4. takes it into the text: it compares the design with the criteria and suggests only what is different with `suggest_spec_change`,
+   which a person accepts in the document.
+
+- **Wireframe this requirement** draws inside the document, right after the criteria; this skill makes a page of its own, with three
+  sizes, comments on its parts and versions.
+- Its rubric is [`clickable-design.rubric.md`](../../packages/spec-model/src/skills/rubrics/clickable-design.rubric.md); the checks
+  are `clickableDesign` in `rubric-checks.ts`. The scripted runs in `clickable-design.test.ts` use the made-up project
+  `greenfield-wireframes`: a design with a part for each criterion, its change, the change in the text and slides pass; numbers of
+  its own on the parts, one criterion that can be tried, a page that needs the browser's storage, a second design in place of a
+  version, a colour in the text and slides without headings fail their Musts. No run with a real model was made yet.
 
 ### Describe AI behaviour
 

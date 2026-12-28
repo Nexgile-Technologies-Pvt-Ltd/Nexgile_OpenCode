@@ -10,6 +10,7 @@ export const SETTINGS_OF_PAGES = {
   connections: 'many',
   content: 'one',
   doorRequestsPerMinute: 'one',
+  modelConnections: 'many',
   models: 'many',
   observationDays: 'one',
   pageOwners: 'one',

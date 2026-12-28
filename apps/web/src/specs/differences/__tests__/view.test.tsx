@@ -133,10 +133,12 @@ describe('the answers', () => {
   })
 
   test('open again: why, above the answers; also for who only reads', () => {
-    const again = (by: NonNullable<Difference['openedAgain']>['by']) => textOf(view(difference({ openedAgain: { by, at: AT }, may: NOTHING })))
+    const again = (by: NonNullable<Difference['openedAgain']>['by'], problem: string | null = null) => textOf(view(difference({ openedAgain: { by, at: AT, problem }, may: NOTHING })))
     expect(again('item')).toMatch(/It is open again: the bug for it was closed, and the code still says something else \(.+2026.*\)\./)
     expect(again('suggestions')).toContain('the suggestions for the documents were decided, and the sides still say different things')
     for (const by of ['person', 'check', 'code', 'text'] as const) expect(again(by)).toMatch(/open(ed it)? again/)
+    // one answer for several was given, and the agent could not suggest anything for this one
+    expect(again('suggestions', 'nothing_written')).toMatch(/It is open again, because the documents could not be brought up to date \(.+2026.*\)\. The agent found nothing to change\./)
     expect(view(difference())).not.toContain('data-difference-again')
   })
 
@@ -296,12 +298,16 @@ describe('after an answer', () => {
 
     test('what it left with its reason, and a test with both texts, taken over by who may', () => {
       const tests = [{ id: PROJECT_ID, key: 'TC-7', title: 'A basket goes', state: 'waiting' as const, changes: [{ part: 'action' as const, step: 1, was: 'Wait 90 days', now: 'Wait <b>60</b> days' }, { part: 'title' as const, step: null, was: 'After 90', now: 'After 60' }] }]
-      const d = wrong({ left: [{ document: design().document!, why: 'It is about another job.' }], tests }, { may: { ...NOTHING, takeTests: true } })
+      const d = wrong({ left: [{ document: design().document!, why: 'It is about another job.', isRequirement: false }], tests }, { may: { ...NOTHING, takeTests: true } })
       expect(section(d)).toEndWith('The agent left these as they are: Checkout service › Design : It is about another job. The agent would also change these tests: TC-7 A basket goes Step 2, what to do: Deletes: Wait 90 days Inserts: Wait <b>60</b> days Title: Deletes: After 90 Inserts: After 60 Change this test')
       expect(view(d)).not.toContain('<b>60')
       expect(section({ ...d, may: NOTHING })).not.toContain('Change this test')
       expect(section(wrong({ tests: [{ ...tests[0]!, state: 'taken' }] }, { may: { ...NOTHING, takeTests: true } }))).toEndWith('This test was changed.')
       expect(section(wrong({ tests: [{ ...tests[0]!, state: 'changed' }] }, { may: { ...NOTHING, takeTests: true } }))).toEndWith('Somebody changed this test since then, so change it there yourself.')
+    })
+
+    test('a requirement that says the old thing too is not changed with several others', () => {
+      expect(section(wrong({ left: [{ document: requirement().document!, why: '', isRequirement: true }] }))).toEndWith('The agent left these as they are: Saved basket › Requirements : This requirement says the old thing too. A requirement is not changed together with others, so decide it by itself.')
     })
 
     test('it is not there after another answer', () => {

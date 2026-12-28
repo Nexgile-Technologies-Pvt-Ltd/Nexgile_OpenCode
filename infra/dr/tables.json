@@ -328,10 +328,16 @@
   "feedback_links": {
     "optional": true
   },
+  "feedback_mail_addresses": {
+    "optional": true
+  },
   "feedback_quotes": {
     "optional": true
   },
   "feedback_senders": {
+    "optional": true
+  },
+  "feedback_tests": {
     "optional": true
   },
   "feedback_theme_cases": {
@@ -1115,6 +1121,15 @@
   "spec_documents": {
     "optional": true
   },
+  "spec_drawing_comments": {
+    "optional": true
+  },
+  "spec_drawing_versions": {
+    "optional": true
+  },
+  "spec_drawings": {
+    "optional": true
+  },
   "spec_exports": {
     "optional": true
   },
@@ -1586,6 +1601,9 @@
     "optional": true
   },
   "work_item_label_links": {
+    "optional": true
+  },
+  "work_item_label_starts": {
     "optional": true
   },
   "work_item_labels": {

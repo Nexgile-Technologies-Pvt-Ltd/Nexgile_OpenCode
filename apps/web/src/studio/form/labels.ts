@@ -13,7 +13,7 @@ import { formatLanguageName } from '../../format'
 const said = (t: TFunction, key: string): string => (i18n.exists(key) ? t(key) : '')
 
 /** Names that a person chose stand between two fields: `connections › ledger › kind`. */
-const FREE_BELOW = new Set(['properties', 'fields', 'connections', 'models', 'things', 'results', 'kept'])
+const FREE_BELOW = new Set(['properties', 'fields', 'connections', 'models', 'things', 'results', 'kept', 'columns'])
 
 /** The names around a field, from the inside to the outside, without places in lists and names that a person chose. */
 function around(part: PartName, path: StepPath): string[] {
@@ -70,9 +70,16 @@ export function wayWord(t: TFunction, ids: readonly string[], id: string, path: 
 }
 const groupOf = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : WAYS[ids[0] ?? '']) ?? (ids.includes('expr') ? 'cell' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
 
-/** What comes with the ready connections (CNX-3): a form offers it only where they are switched on. */
-const OF_CONNECTIONS: ReadonlySet<string> = new Set(['call.action', 'key.connection', 'start.app'])
-export const isOfConnections = (ids: readonly string[], id: string, path: StepPath): boolean => OF_CONNECTIONS.has(`${groupOf(ids, path)}.${id}`)
+/** What a form offers only where a new part is switched on: what comes with the ready connections (CNX-3), and the rows of a file (FIL-3). */
+export interface NewParts {
+  hasConnections?: boolean
+  hasFiles?: boolean
+}
+const NEW_WAYS: Readonly<Record<string, keyof NewParts>> = { 'call.action': 'hasConnections', 'key.connection': 'hasConnections', 'start.app': 'hasConnections', 'result.rows_of': 'hasFiles' }
+export function isOfferedWay(ids: readonly string[], id: string, path: StepPath, parts: NewParts): boolean {
+  const needs = NEW_WAYS[`${groupOf(ids, path)}.${id}`]
+  return needs === undefined || parts[needs] === true
+}
 /** The kinds of a connection that came with a new part, by the switch that a form asks for them, and their own fields. */
 const NEW_KINDS: Readonly<Record<string, { needs: 'hasConnections' | 'hasBases'; fields: readonly string[] }>> = {
   app: { needs: 'hasConnections', fields: ['app'] },

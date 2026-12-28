@@ -24,7 +24,7 @@ import { SPECS_BADGE as BADGE } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Automation, RecommendedAutomation } from '@nexgile/platform-client'
-import { CalendarClock, ChevronDown, FileText, GitBranch, Info, MessageSquare, Plus, Sparkles, Workflow, type LucideIcon } from 'lucide-react'
+import { CalendarClock, ChevronDown, FileText, GitBranch, Info, MessageSquare, Plus, Sparkles, SquareCheck, Workflow, type LucideIcon } from 'lucide-react'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -41,6 +41,7 @@ const TRIGGER_ICONS: Partial<Record<RecommendedAutomation['trigger']['type'], Lu
   feedback_created: MessageSquare,
   once: CalendarClock,
   schedule: CalendarClock,
+  work_item_labeled: SquareCheck,
 }
 
 /** Whether the focus was lost: the button that had it is gone (Add once added, Review once the update is out of date). */
@@ -446,7 +447,7 @@ export function RecommendedSection(p: RecommendedSectionProps) {
 export type RecommendedEntryState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; entry: RecommendedAutomation | null }
 
 export interface RecommendedUpdateProps {
-  automation: Pick<Automation, 'action' | 'recommended'>
+  automation: Pick<Automation, 'id' | 'action' | 'recommended'>
   entry: RecommendedEntryState
   canManage: boolean
   reviewing: boolean
@@ -466,10 +467,12 @@ function SkillName({ skill }: { skill: string | null }) {
 }
 
 function UpdateReview(p: RecommendedUpdateProps & { entry: { status: 'ready'; entry: RecommendedAutomation } }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const id = useId()
   const next = p.entry.entry
   const changes = updateChanges(p.automation.action, next.action)
+  // CWK-6: what starts it changes only when nobody changed it here
+  const starts = next.added.some((a) => a.automationId === p.automation.id && a.changesTrigger) ? recommendedTriggerWords(next.trigger, i18n.language || 'en', t) : null
   // opened by Review the update, which is gone now: the focus goes to the review's heading
   const headingRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -482,7 +485,8 @@ function UpdateReview(p: RecommendedUpdateProps & { entry: { status: 'ready'; en
         {t('specs.automations.recommended.reviewTitle', { version: next.version })}
       </h3>
       <ul className="flex list-disc flex-col gap-1 pl-5 text-label-sm" aria-labelledby={`${id}-title`} data-automation-update-changes="">
-        {changes.nothing && <li data-update-change="nothing">{t('specs.automations.recommended.changeNothing')}</li>}
+        {starts && <li data-update-change="trigger">{t('specs.automations.recommended.changeTrigger', { trigger: t(starts.key, starts.values) })}</li>}
+        {changes.nothing && !starts && <li data-update-change="nothing">{t('specs.automations.recommended.changeNothing')}</li>}
         {changes.actionType && <li data-update-change="action">{t('specs.automations.recommended.changeAction')}</li>}
         {changes.instructions ? (
           <li data-update-change="instructions">
@@ -508,7 +512,7 @@ function UpdateReview(p: RecommendedUpdateProps & { entry: { status: 'ready'; en
           </li>
         ))}
       </ul>
-      <p className="text-label-sm text-foreground/70">{t('specs.automations.recommended.stays')}</p>
+      <p className="text-label-sm text-foreground/70">{t(starts ? 'specs.automations.recommended.staysOther' : 'specs.automations.recommended.stays')}</p>
       {p.dirty && (
         <Notice tone="info">
           <span data-automation-update-dirty="">{t('specs.automations.recommended.dirty')}</span>

@@ -25,7 +25,7 @@ describe('a box says', () => {
     expect(say(SHOP, 'name:webshop', null)).toBe('Web shop. Pages of the shop. Matches the code. Application. Sends to Checkout service. Used by Customer')
   })
   test('a line that ends in a full stop has one', () => {
-    expect(say(system([box('Shop', { line: 'Sells things.' })]), 'name:shop', null)).toBe('Shop. Sells things. Service')
+    expect(say(system([box('Shop', { line: 'Sells things.' })]), 'name:shop', null)).toBe('Shop. Sells things. Not checked. Service')
   })
   test('what is joined says how many, and what a press does', () => {
     const map = many(60)

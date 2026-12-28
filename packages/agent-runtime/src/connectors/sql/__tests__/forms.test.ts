@@ -5,30 +5,49 @@ import { settingsProblem, SqlSettingsSchema } from '../settings.ts'
 import { SYSTEMS } from '../systems.ts'
 
 const PEM = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----'
-const FILLED: Record<string, unknown> = { host: 'db.acme.test', port: 5000, database: 'orders', user: 'reads', tls: 'verify', ca: PEM, time_zone: 'Europe/Berlin', at_once: 3, person_setting: 'app.person' }
+const FILLED: Record<string, unknown> = { host: 'db.acme.test', port: 5000, database: 'orders', user: 'reads', tls: 'verify', ca: PEM, time_zone: 'Europe/Berlin', at_once: 3, person_setting: 'app.person', most_rows: 200, most_seconds: 20, most_megabytes: 500,
+  account: 'ACME-EU1', warehouse: 'AGENTS', schema: 'SALES', role: 'NEXGILE_READER', token_url: 'https://login.acme.test/oauth2/token', client_id: 'agents', scope: 'session:role:READER' }
+/** What a secret opens the door with, where it is not a password. */
+const KEYS = { client_secret: 'secret', private_key: 'key', private_key_password: 'key' } as Record<string, string>
 
 test('there is a form for every system, and one that is filled in is right', () => {
   const forms = databaseForms()
   expect(forms.map(({ system }) => system).sort()).toEqual(Object.keys(SYSTEMS).sort() as never)
   for (const { system, title, fields, signIn } of forms) {
     expect(title).toBe(SYSTEMS[system].title)
-    for (const { way, secret } of signIn) {
-      const settings = { system, ...(way !== 'password' && { sign_in: way }), ...Object.fromEntries(fields.map(({ name }) => [name, FILLED[name]])) }
+    for (const [at, { way, secret, fields: own }] of signIn.entries()) {
+      const filled = (some: typeof fields) => Object.fromEntries(some.map(({ name }) => [name, FILLED[name]]))
+      const settings = { system, ...(at > 0 && { sign_in: way }), ...filled(fields), ...filled(own) }
       expect({ system, way, problem: settingsProblem(settings) }).toEqual({ system, way, problem: null })
+      const least = { system, ...(at > 0 && { sign_in: way }), ...filled([...fields, ...own].filter(({ isRequired }) => isRequired)) }
+      expect({ system, way, problem: settingsProblem(least) }).toEqual({ system, way, problem: null })
+      // nothing that is asked for can be left out, and a field of another way is refused
+      for (const { name } of [...fields, ...own].filter(({ isRequired }) => isRequired)) expect(settingsProblem({ ...least, [name]: undefined })).toContain(name)
+      for (const { name } of signIn.filter((other) => other.way !== way).flatMap((other) => other.fields).filter(({ name }) => !own.some((mine) => mine.name === name))) expect(settingsProblem({ ...settings, [name]: FILLED[name] })).toContain(name)
+      if (secret.some(({ name }) => KEYS[name])) continue
       const given = secret.length === 1 ? 'a password' : JSON.stringify(Object.fromEntries(secret.map(({ name, isLong }) => [name, isLong ? PEM : 'x'])))
       expect(secretOf(SqlSettingsSchema.parse(settings), given).password).toBe(secret.length === 1 ? 'a password' : 'x')
       // the parts that are asked for are enough
-      const least = Object.fromEntries(secret.filter(({ isRequired }) => isRequired).map(({ name, isLong }) => [name, isLong ? PEM : 'x']))
-      if (secret.length > 1) expect(secretOf(SqlSettingsSchema.parse(settings), JSON.stringify(least)).password).toBe('')
+      const leastSecret = Object.fromEntries(secret.filter(({ isRequired }) => isRequired).map(({ name, isLong }) => [name, isLong ? PEM : 'x']))
+      if (secret.length > 1) expect(secretOf(SqlSettingsSchema.parse(settings), JSON.stringify(leastSecret)).password).toBe('')
     }
-    const least = { system, ...Object.fromEntries(fields.filter(({ isRequired }) => isRequired).map(({ name }) => [name, FILLED[name]])) }
-    expect(settingsProblem(least)).toBeNull()
   }
 })
 
 test('the form of Oracle', () => {
   const oracle = databaseForms().find(({ system }) => system === 'oracle')!
   expect(oracle).toMatchObject({ title: 'Oracle', port: 2484, signIn: [{ way: 'password', secret: [{ name: 'password', isRequired: true, isLong: false }] }, { way: 'wallet', secret: [{ name: 'wallet', isRequired: true, isLong: true }, { name: 'wallet_password' }, { name: 'password' }] }] })
-  expect(oracle.fields.map(({ name, type, isRequired }) => `${name} ${type}${isRequired ? ' !' : ''}`)).toEqual(['host text !', 'port number', 'database text !', 'user text !', 'tls choice', 'ca long_text', 'time_zone text', 'at_once number'])
+  expect(oracle.fields.map(({ name, type, isRequired }) => `${name} ${type}${isRequired ? ' !' : ''}`)).toEqual(['host text !', 'port number', 'database text !', 'user text !', 'tls choice', 'ca long_text', 'time_zone text', 'at_once number', 'most_rows number'])
   expect(oracle.fields.find(({ name }) => name === 'at_once')).toMatchObject({ least: 1, most: 50 })
+})
+
+test('the form of Snowflake asks for each way to sign in what belongs to it, and offers the limits that hold when nobody writes one', () => {
+  const { port, fields, signIn } = databaseForms().find(({ system }) => system === 'snowflake')!
+  const written = (some: typeof fields) => some.map(({ name, isRequired }) => `${name}${isRequired ? ' !' : ''}`)
+  expect([port, ...written(fields)]).toEqual([443, 'host !', 'account', 'warehouse !', 'database !', 'schema', 'role', 'most_seconds', 'most_megabytes', 'most_rows', 'port', 'tls', 'ca', 'time_zone', 'at_once'])
+  expect(signIn.map(({ way, secret, fields: own }) => [way, secret.map(({ name }) => name), written(own)])).toEqual([
+    ['key_pair', ['private_key', 'private_key_password'], ['user !']],
+    ['oauth', ['client_secret'], ['token_url !', 'client_id !', 'scope']],
+  ])
+  expect(fields.filter(({ usual }) => usual !== undefined).map(({ name, usual }) => [name, usual])).toEqual([['most_seconds', 20], ['most_megabytes', 500], ['most_rows', 1_000], ['tls', 'verify']])
 })

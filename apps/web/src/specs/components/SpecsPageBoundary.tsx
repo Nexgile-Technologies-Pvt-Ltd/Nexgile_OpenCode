@@ -28,7 +28,7 @@ const pagePlaces: Record<ProjectPage, PlaceId | null> = {
   lostPrograms: 'features', lostProgram: 'features', whatChanged: 'features', forks: 'features',
   design: 'design', designDoc: 'design', designComponent: 'design', databaseImport: 'design', uploadedCode: 'design',
   codeUses: 'design', unusedCode: 'design', configTables: 'design', configTable: 'design', recovery: 'design', oldSystem: 'design',
-  skills: 'skills', skill: 'skills', knowledge: 'knowledge', oldSpecs: 'knowledge', knowledgeFile: null, documentFile: null,
+  skills: 'skills', skill: 'skills', knowledge: 'knowledge', oldSpecs: 'knowledge', drawings: 'knowledge', drawing: 'knowledge', knowledgeFile: null, documentFile: null,
   ask: 'ask', waitingTexts: 'ask', automations: 'automations', automation: 'automations', automationRun: 'automations', automationRuns: 'automations',
   securityFindings: 'security', securityFinding: 'security', openPoints: 'openPoints', openPoint: 'openPoints', oddities: 'openPoints',
   questionSets: 'questionSets', questionSet: 'questionSets', questionAnswers: 'questionSets', topics: 'topics',
@@ -41,7 +41,10 @@ const pagePlaces: Record<ProjectPage, PlaceId | null> = {
 const isViewer = (page: SpecsRoute['page'], newScreens: boolean) => page === 'documentFile' || (page === 'knowledgeFile' && !newScreens)
 
 /** PGE-1: the pages that are a `DocumentFrame` on the new screens. */
-const DOCUMENT_PAGES: ReadonlySet<SpecsRoute['page']> = new Set(['spec', 'contract', 'specImpact', 'specPlan', 'knowledge', 'knowledgeFile'])
+const DOCUMENT_PAGES: ReadonlySet<SpecsRoute['page']> = new Set(['spec', 'contract', 'specImpact', 'specPlan', 'knowledge', 'knowledgeFile', 'drawings', 'drawing'])
+
+/** KNW-1, KNW-5: the files and drawings of a project open beside their tree, which stays. */
+const KNOWLEDGE_PAGES: ReadonlySet<SpecsRoute['page']> = new Set(['knowledgeFile', 'drawings', 'drawing'])
 
 /** SHL-1: where a page stands on the new screens. A few that stood under a tab have a place of their own. */
 export function placeOf(route: SpecsRoute): PlaceId | null {
@@ -86,7 +89,7 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
   // Documents, contracts, Impact and Plan share a live editor. Keep it mounted within the same spec.
   // On the new screens a theme and a message open beside the list of Feedback, which stays (FDB-2).
   // In the same way a knowledge file opens beside the tree of the others (KNW-1).
-  const page = 'specSlug' in route ? 'spec' : !newScreens ? route.page : route.page === 'theme' || route.page === 'feedbackItem' ? 'feedback' : route.page === 'knowledgeFile' ? 'knowledge' : route.page
+  const page = 'specSlug' in route ? 'spec' : !newScreens ? route.page : route.page === 'theme' || route.page === 'feedbackItem' ? 'feedback' : KNOWLEDGE_PAGES.has(route.page) ? 'knowledge' : route.page
   const isInProject = org !== null && key !== null && frame !== null && (!frame || (frame.org.orgId === org.orgId && frame.key === key))
   const isWithMenu = newScreens && isInProject && !isViewer(route.page, newScreens)
   const address = Object.values(route).join('/')

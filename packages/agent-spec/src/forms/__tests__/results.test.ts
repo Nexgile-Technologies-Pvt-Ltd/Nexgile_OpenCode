@@ -102,12 +102,50 @@ describe('the results of a step on a page', () => {
   })
 
   test('that are half-written are no reason to break', () => {
-    for (const result of ['', '${', 'merge(', {}, { each: '' }, { each: '${steps.order.output.lines}', fields: 7 }, { value: 'x', schema: null }, null, 7, ['a']]) {
+    for (const result of ['', '${', { rows_of: '' }, { rows_of: '${input.orderId}', columns: null }, { rows_of: '${', columns: { a: 7 } }, 'merge(', {}, { each: '' }, { each: '${steps.order.output.lines}', fields: 7 }, { value: 'x', schema: null }, null, 7, ['a']]) {
       const files = after(orders, set(['steps', 2, 'results', 'new'], result as never))
       const now = resultsNow(files, FLOW, ['steps', 2], { values: VALUES })
       expect(now.has('new')).toBe(true)
       expect(now.get('without_price')?.outcome).toEqual({ ok: true, value: 1 })
     }
+  })
+})
+
+describe('the rows of a file on a page', () => {
+  const [bulk, at] = [good('bulk-order'), 'workflows/take-order.yaml']
+  const line = { part: '00471', pieces: 1200, needed: '2027-03-31' }
+  const price = { number: '00471', price: '0.05' }
+  const input = { number: 'ORD-7', file: 'file-1' }
+  const outcomes = (options: ResultsOptions, files = bulk) => Object.fromEntries([...resultsNow(files, at, ['steps', 0], options)].map(([name, { outcome }]) => [name, outcome === null ? null : outcome.ok ? outcome.value : outcome.message]))
+  const ONLY_A_RUN = 'Only a run reads the file. Try the workflow with a file, and its rows stand here.'
+
+  test('have a type without values, and without rows they say who has them', () => {
+    expect(resultsNow(bulk, at, ['steps', 0]).get('lines')).toMatchObject({ errors: [], outcome: null, type: { kind: 'list', of: { kind: 'object', fields: { part: { type: { kind: 'text' } }, pieces: { type: { kind: 'whole' } }, needed: { type: { kind: 'date' }, optional: true } } } } })
+    const now = outcomes({ values: { input } })
+    expect(now).toMatchObject({ lines: ONLY_A_RUN, prices: ONLY_A_RUN })
+    expect(now.total).toBeString()
+  })
+
+  test('are those of the last try, and the results that use them are calculated again', () => {
+    const steps = { order: { output: { lines: [line, { part: 'P-99', pieces: 5 }], prices: [price], total: 'of before' } } }
+    expect(outcomes({ values: { input, steps } })).toMatchObject({ lines: [line, { part: 'P-99', pieces: 5 }], priced: [{ ...line, price: '0.05', total: '60.00' }], total: '60.00', without_price: 1 })
+  })
+
+  test.each([
+    ['a column more', { columns: { part: {}, pieces: { type: 'whole' }, needed: { type: 'date' }, colour: {} } }],
+    ['a column less', { columns: { part: {}, pieces: { type: 'whole' } } }],
+    ['a column of another kind', { columns: { part: {}, pieces: {}, needed: { type: 'date' } } }],
+  ])('of the last try are not shown for %s', (_, { columns }) => {
+    const draft = { name: 'lines', result: { rows_of: '${input.file}', columns } as DataResult }
+    expect(outcomes({ values: { input, steps: { order: { output: { lines: [line], prices: [price] } } } }, draft })).toMatchObject({ lines: ONLY_A_RUN, prices: [price] })
+  })
+
+  test('are those of the file that the page has, before those of the last try', () => {
+    const steps = { order: { output: { lines: [line], prices: [price] } } }
+    const asked: string[] = []
+    const now = outcomes({ values: { input, steps }, rowsOf: ({ result, file, table }) => { asked.push(`${result} ${file} ${table.sheet}`); return result === 'lines' ? { ok: true, rows: [{ part: 'P-1', pieces: 1 }] } : undefined } })
+    expect(now).toMatchObject({ lines: [{ part: 'P-1', pieces: 1 }], prices: [price], without_price: 1 })
+    expect(asked.sort()).toEqual(['lines file-1 Order', 'prices file-1 2'])
   })
 })
 

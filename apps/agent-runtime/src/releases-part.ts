@@ -25,7 +25,7 @@ export function createReleases({ settings, areaSettings, store, clock, inTest, o
     models: (area) => Object.fromEntries(Object.entries(areaSettings.of(area, 'models')).map(([role, choice]) => [role, hasFeature(settings, area, 'models') ? { name: choice.model, values: reportValuesOf(choice) } : choice.model])),
     lacksLabels: (area, role, labels) => {
       const choice = areaSettings.of(area, 'models')[role]
-      return choice ? lacksInRole(settings.models.connections, choice, labels) : []
+      return choice ? lacksInRole(areaSettings.of(area, 'modelConnections'), choice, labels) : []
     },
     dollarsFor: dollarsFor(settings.models),
     isForTests: (area) => areas.get(area)?.forTests ?? false,

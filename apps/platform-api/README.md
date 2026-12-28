@@ -6285,6 +6285,21 @@ customer's administrator [docs/specs/connect-azure-boards.md](../../docs/specs/c
   answer from a cut of the official schemas (`github-issues.graphql`, `gitlab-issues.graphql`), so a question with a field that is not in them fails.
   In the local stack: `infra/dev/fake-issues.ts`.
 
+## Clickable designs and slides
+
+KNW-5 (#1944), `src/specs/drawings/`, migration `0497_drawings.sql`, [docs/specs/clickable-designs.md](../../docs/specs/clickable-designs.md): one
+HTML page in versions, of a requirement, of a document or of the project. To the service it is text: nothing here runs or renders it, and
+the web app draws it in the frame of the frames origin only.
+
+- `service.ts` checks a page (`pageOf`: UTF-8 of at most 2 MB, something of HTML, no credential, at most 20 slides) and changes a
+  drawing under its lock. `store.ts` reads: a version of the agent that nobody kept is there for `made_by` alone, in every list and number.
+- `routes.ts` has the 13 routes `specs.drawings.*`; `mcp/tools/drawings.ts` has `propose_drawing` and `read_drawing` for the agent of a
+  chat, for who has the new screens. What it proposes is a draft: a person keeps it, and only then activity, audit and the live event follow.
+- `sweep.ts` deletes drafts after 7 days, each hour. The kill switch `specs.drawings` stops everything but reading and deleting.
+- A guest reads the kept versions of a document they were given (policy `guest_read`), and no comments.
+- Tests: `src/specs/drawings/__tests__/drawings.integration.ts`, `test/mcp-drawings.integration.ts`, and the skill's
+  `test/skill-harness/clickable-design.test.ts`.
+
 ## Frames from Figma
 
 DSI-5 (#1099): `src/specs/frames`, migration `0256_figma_frames.sql`. A frame of a design file can be the source of a

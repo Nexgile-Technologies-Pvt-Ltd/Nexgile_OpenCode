@@ -45,7 +45,8 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
   return (
     <Page title={t('inbox.title')}>
       <div className="max-w-4xl">
-        <Others place={place} unknown={counted?.unknown ?? 0} />
+        {/* what somebody has to look after stands on pages that employees do not have */}
+        {address.get().kind !== 'work' && <Others place={place} unknown={counted?.unknown ?? 0} />}
         <ListForm
           values={{ ...filter }}
           from={after ?? ''}

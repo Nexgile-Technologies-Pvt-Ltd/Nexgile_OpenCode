@@ -5,7 +5,9 @@
 import { randomBytes } from 'node:crypto'
 import { connect } from 'node:net'
 import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
-import type { Session } from './driver.ts'
+import { WAKE_WITHIN_MS } from '../../contracts/index.ts'
+import { networkFailure } from '../failure.ts'
+import type { Around, Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
 import type { DatabaseSecret } from './secret.ts'
 import type { SqlSettings } from './settings.ts'
@@ -50,7 +52,7 @@ const NOT_TESTED: Record<TestQuestion, string> = {
 /** Which question a failure while connecting answers with no. */
 const FAILED_AT: Record<string, TestQuestion> = { not_trusted: 'certificate', not_encrypted: 'certificate', no_login: 'sign_in' }
 
-export async function testConnection(settings: SqlSettings, secret: DatabaseSecret): Promise<ConnectionTest> {
+export async function testConnection(settings: SqlSettings, secret: DatabaseSecret, around: Around): Promise<ConnectionTest> {
   const system = systemOf(settings)
   const steps = new Map<TestQuestion, TestStep>()
   const set = (question: TestQuestion, state: TestStep['state'], message: string, code?: string) => steps.set(question, { question, state, message, ...(code !== undefined && { code }) })
@@ -58,8 +60,9 @@ export async function testConnection(settings: SqlSettings, secret: DatabaseSecr
   let warnings: string[] = []
   const result = (): ConnectionTest => ({ ok: TEST_QUESTIONS.every((question) => steps.get(question)?.state === 'yes' || (question === 'certificate' && settings.tls === 'off')), version, warnings, steps: TEST_QUESTIONS.map((question) => steps.get(question) ?? { question, state: 'not_tested', message: NOT_TESTED[question] }) })
 
-  const signal = AbortSignal.timeout(TEST_MS)
-  const reached = await reach(settings.host, system.portOf(settings))
+  const testMs = TEST_MS + (system.inCloud ? WAKE_WITHIN_MS : 0)
+  const signal = AbortSignal.timeout(testMs)
+  const reached = await (system.inCloud ? reachOverHttp(system.inCloud.addressOf(settings), around.fetch) : reach(settings.host, system.portOf(settings)))
   if (typeof reached === 'string') {
     set('reached', 'no', `The server does not answer (${reached}).`, 'not_reachable')
     return result()
@@ -67,9 +70,9 @@ export async function testConnection(settings: SqlSettings, secret: DatabaseSecr
   set('reached', 'yes', `The server answers in ${reached} ms.`)
   let session: Session
   try {
-    session = await system.open(settings, secret, signal)
+    session = await system.open(settings, secret, signal, around)
   } catch (error) {
-    const failure = failureIn(error)
+    const failure = failureIn(error, testMs)
     const at = FAILED_AT[failure.code] ?? (settings.tls === 'off' ? 'sign_in' : 'certificate')
     if (at === 'sign_in') certificateIsRight()
     set(at, 'no', failure.message, failure.code)
@@ -97,7 +100,7 @@ export async function testConnection(settings: SqlSettings, secret: DatabaseSecr
     if (change === null) set('no_write', 'yes', 'It can only read. The server refused to make a table.')
     else set('no_write', 'no', refusalOf(settings, { ...report, canChange: change }) ?? `The account can change something (${change}). ${howToRead(settings)}`, 'too_many_rights')
   } catch (error) {
-    const failure = failureIn(error)
+    const failure = failureIn(error, testMs)
     set(steps.has('can_read') ? 'no_write' : 'can_read', 'no', failure.message, failure.code)
   } finally {
     session.destroy()
@@ -112,12 +115,26 @@ async function canRead(session: Session, system: DatabaseSystem, signal: AbortSi
   return `It can read ${count === 1 ? 'one table' : `${count.toLocaleString('en-US')} tables and views`}.`
 }
 
-function failureIn(error: unknown): { code: string; message: string } {
+function failureIn(error: unknown, testMs: number): { code: string; message: string } {
   if (error instanceof SqlFailure) return error
   if (error instanceof ConnectionLost) return { code: 'connection_lost', message: error.message }
   if (error instanceof SqlFailed) return { code: 'failed', message: `The database could not say what is in it (code ${error.code}).` }
-  if (error instanceof Error && error.name === 'TimeoutError') return { code: 'timeout', message: `The database did not answer within ${TEST_MS / 1000} seconds.` }
+  if (error instanceof Error && error.name === 'TimeoutError') return { code: 'timeout', message: `The database did not answer within ${testMs / 1000} seconds.` }
   throw error
+}
+
+/** Milliseconds until something answers there, whatever it says to somebody who is not signed in. A certificate that is not right has a line of its own. */
+async function reachOverHttp(address: string, fetch: Around['fetch']): Promise<number | string> {
+  const begin = performance.now()
+  try {
+    const answer = await fetch(address, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(REACH_MS) })
+    await answer.body?.cancel()
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') return `no answer in ${REACH_MS / 1000} seconds`
+    const { code, message } = networkFailure(error, 'The server')
+    if (code !== 'not_trusted') return message
+  }
+  return Math.max(1, Math.round(performance.now() - begin))
 }
 
 /** Milliseconds until the server takes a connection, or why it does not. */

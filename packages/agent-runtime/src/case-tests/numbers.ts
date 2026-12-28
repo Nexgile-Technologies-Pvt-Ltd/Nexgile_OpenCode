@@ -9,6 +9,8 @@ const THING_FIELD = /^(?:customer|kunde|client|debitor|order|bestellung|auftrag|
 const NOT_PERSONAL = /^(?:version|page|line|position|pos|row|step|count|quantity|size|weight|port|article|artikel|product|produkt|sku|item|material|model|type|category|kategorie|ean|gtin|tariff|tarif|currency|country|language|locale|status|state|error|reason|group|class|plan|unit|warehouse|lager|tax|vat|rate|zip|plz|postcode|postal|chapter|floor|room|serial|color|colour)$/
 /** A `code` alone is a reason, a discount or a country as often as a number. */
 const PERHAPS = /^(?:code|codigo)$/
+/** `letter` of `letter-88231` says what it is, and leads to nobody. */
+export const isWordForThing = (word: string): boolean => THING_FIELD.test(word.toLowerCase())
 const LIKE_A_NUMBER = /^(?=.*\d)[\p{L}\p{N}][\p{L}\p{N}._/#: -]{0,79}$/u
 
 export const wordsOfField = (name: string): string[] => name.normalize('NFKD').replace(/\p{M}/gu, '').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
@@ -24,8 +26,8 @@ export function isNumberField(fields: readonly string[], value: string): boolean
   if (GLUED.test(last)) return true
   const isThing = words.some((word) => THING_FIELD.test(word))
   if (PERHAPS.test(last)) return isThing && /\d{2}/.test(value)
-  // `"article": { "id": … }`
-  if (words.length === 1 && NUMBER_FIELD.test(last) && wordsOfField(fields.at(-2) ?? '').some((word) => NOT_PERSONAL.test(word.replace(/s$/, '')))) return false
+  // `"article": { "id": … }`. What a system calls `items` can be a list of anything
+  if (words.length === 1 && NUMBER_FIELD.test(last) && wordsOfField(fields.at(-2) ?? '').some((word) => word !== 'items' && NOT_PERSONAL.test(word.replace(/s$/, '')))) return false
   return NUMBER_FIELD.test(last) || (THING_FIELD.test(last) && /\d{2}/.test(value))
 }
 

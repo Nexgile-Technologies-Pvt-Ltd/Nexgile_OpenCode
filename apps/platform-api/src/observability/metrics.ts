@@ -367,6 +367,7 @@ export interface HttpMetrics {
   /** SAG-04: automation runs that ended (by trigger, action and status), skips by reason, schedule lag, webhook sends. */
   automationRuns: Counter
   automationSkips: Counter
+  automationLabelStarts: Counter
   automationSchedulerLag: Histogram
   automationWebhookRequests: Counter
   /** HND-02: cloud runs that ended (by outcome and source), the time to start, the runner events and the limit refusals. */
@@ -660,6 +661,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsAgentDailyCostOrgs: registry.gauge('specs_agent_daily_cost_orgs', "Organisations this instance refused at the day's agent cost limit (SPECS_AGENT_ORG_DAILY_COST_USD) in the last hour (SAG-01)."),
     automationRuns: registry.counter('automation_runs_total', 'Cloud automation runs that ended, by trigger type, action type and status (succeeded, failed, skipped, canceled; SAG-04).', ['trigger', 'action', 'status']),
     automationSkips: registry.counter('automation_skips_total', 'Cloud automation runs skipped, by reason (run_as_no_access, daily_limit, loop_guard, org_paused, feature_disabled, quota_exceeded, …; SAG-04).', ['reason']),
+    automationLabelStarts: registry.counter('automation_label_starts_total', 'Labels that asked for an agent on a work item, by result (started, not_allowed, not_a_person, not_linked, not_known, not_started, or the first thing the item lacks: closed, epic, criteria, waits_for, repository, which_repository, workspace, run_active; CWK-6).', ['result']),
     automationSchedulerLag: registry.histogram('automation_scheduler_lag_seconds', "Seconds from a schedule or once automation's due time to its run starting (SAG-04).", [], AUTOMATION_SCHEDULER_LAG_BUCKETS),
     automationWebhookRequests: registry.counter('automation_webhook_requests_total', 'Webhook sends of cloud automations, by result (2xx, 4xx, 5xx, timeout, refused, error; SAG-04).', ['result']),
     handoffCloudRuns: registry.counter('handoff_cloud_runs_total', 'Cloud runs of work items that ended, by outcome (finished, failed, stopped, refused), source (person, automation) and error code (a code of the run, none or other; HND-02).', ['outcome', 'source', 'error_code']),

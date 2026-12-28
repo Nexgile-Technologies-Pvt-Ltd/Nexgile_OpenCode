@@ -19,8 +19,9 @@ const openSystem = (system: Extract<SystemName, 'oracle' | 'mysql' | 'mariadb'>)
   if (!found.success) throw new WrongAddress(`The address of the database cannot be used: ${found.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`).join(' ')}`)
   const settings = found.data
   const { open, reader, rows, title } = systemOf(settings)
+  const around = { fetch: globalThis.fetch, now: () => new Date(), kept: new Map(), area: 'none' }
   const pool = new SessionPool(connections, async (signal) => {
-    const session = await open(settings, { password }, signal)
+    const session = await open(settings, { password }, signal, around)
     try {
       const { refusal } = await session.inspect(signal)
       if (refusal !== null) throw new SqlFailure('refused', 'wrong_system', refusal)

@@ -1,5 +1,8 @@
 /** The boxes, arrows and words of a map (MAP-2), as SVG: the same on the page, on paper and in a file. */
 import { Fragment, memo, type KeyboardEvent, type MouseEvent } from 'react'
+import { Sparkles, SquareKanban } from 'lucide-react'
+import { navigateShell } from '../../shell/router'
+import { openSheet, type SheetRef } from '../components/sheet-address'
 import { headOf, pathOf } from './map-layout'
 import { LINE, LINE_HEIGHT, NAME, outlineOf, PAD, padOf, STATE, WORD, type Scene, type SceneArrow, type SceneBox } from './map-scene'
 
@@ -76,6 +79,47 @@ export const MapPaper = memo(function MapPaper({ scene, title }: { scene: Scene;
       ))}
       {scene.arrows.map((arrow) => <ArrowDrawing key={`${arrow.from}>${arrow.to}`} arrow={arrow} />)}
     </svg>
+  )
+})
+
+/** The work on a box, as its sign leads to it. */
+export interface WorkSign {
+  /** What it says: the item and what it is at, or how many there are. */
+  label: string
+  /** The item's page; of several that of the box, which lists them. */
+  href: string
+  sheet: SheetRef | null
+  isAgent: boolean
+}
+/** In the picture's own units: a finger hits the ring around the sign too. */
+const SIGN = { radius: 11, reach: 16, icon: 13 } as const
+
+/** A quiet sign on the corner of a box that somebody works on. It is a link of its own beside the box, not in it. */
+export const WorkMark = memo(function WorkMark({ box, sign }: { box: SceneBox; sign: WorkSign }) {
+  const Icon = sign.isAgent ? Sparkles : SquareKanban
+  const corner = box.shape === 'person' ? 30 : 16
+  return (
+    <g transform={`translate(${box.x + (box.isRightToLeft ? corner : box.width - corner)} ${box.y})`}>
+      <a
+        className="map-sign"
+        href={sign.href}
+        aria-label={sign.label}
+        draggable={false}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+          event.preventDefault()
+          if (event.detail >= 2) return
+          if (sign.sheet) openSheet(sign.sheet, { from: event.currentTarget })
+          else navigateShell(sign.href)
+        }}
+        data-map-sign={box.id}
+      >
+        <title>{sign.label}</title>
+        <circle className="map-sign-reach" r={SIGN.reach} />
+        <circle className="map-sign-ring" r={SIGN.radius} />
+        <Icon aria-hidden="true" x={-SIGN.icon / 2} y={-SIGN.icon / 2} width={SIGN.icon} height={SIGN.icon} />
+      </a>
+    </g>
   )
 })
 

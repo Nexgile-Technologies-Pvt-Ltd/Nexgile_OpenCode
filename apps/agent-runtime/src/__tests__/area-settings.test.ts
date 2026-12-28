@@ -37,8 +37,8 @@ describe('the settings file', () => {
   test('every setting of an area is either for pages or for the file alone, and none is for both', () => {
     const { id, written, ...area } = read().areas[0]!
     const pages = Object.keys(SETTINGS_OF_PAGES)
-    // the models of an area stand beside `areas`
-    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'models'].toSorted())
+    // the models of an area, and its own connections to them, stand beside `areas`
+    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'models', 'modelConnections'].toSorted())
     expect(Object.keys(kinds())).toEqual(pages)
     expect([id, written]).toEqual(['finance', ['name', 'timeZone', 'roles', 'models.main', 'models.reserve']])
   })
@@ -78,6 +78,11 @@ describe('the kinds', () => {
     ],
     content: [{}, { places: { to_model: { email: 'hide' } }, own: [{ name: 'Project', words: ['Bluebird'], then: 'refuse' }], topics: [{ name: 'Law', about: 'A question about the law' }] }],
     doorRequestsPerMinute: [1, 100_000],
+    modelConnections: [
+      { kind: 'anthropic', key: 'stored' },
+      { kind: 'azure-openai', address: 'https://contoso-eu.openai.azure.com', access: { tenant: 'contoso', clientId: 'loan-agents', certificate: 'stored', password: 'stored' }, api: 'chat', firstAnswerWithin: 60, labels: ['eu'] },
+      { kind: 'amazon-bedrock', region: 'eu-central-1', access: { accessKeyId: 'stored', secretAccessKey: 'stored' } },
+    ],
     models: [{ connection: 'house', model: 'small' }, { connection: 'other', model: 'x', price: undefined }].map((one) => JSON.parse(JSON.stringify(one)) as Json),
     observationDays: [1, 36_500],
     pageOwners: [[], ['finance-lead', 'it']],
@@ -95,30 +100,33 @@ describe('the kinds', () => {
         const written = write(first.value)
         expect(take('finance', JSON.parse(JSON.stringify(written)) as Json, keyOf(name))).toEqual(first)
       }
-      // and what the settings file says is a value of its kind
+      // and what the settings file says is a value of its kind, but where that stays with the file
+      if (all[name].console.how === 'beside') continue
       const file = all[name].ofFile('finance') as object
       for (const one of SETTINGS_OF_PAGES[name] === 'many' ? Object.values(file) : [file]) expect(take('finance', write(one), keyOf(name))).toEqual({ ok: true, value: one })
     }
   })
 
   test('a mistake is said with its field, as for the settings file, and never with the value', () => {
-    const { content, models, pageOwners, observationDays } = kinds()
+    const { content, models, modelConnections, pageOwners, observationDays } = kinds()
+    const gone = models.fits!('finance', { connection: 'geheim', model: 'x', thinking: 'off' }, () => modelConnections.ofFile('finance'), 'main')
     const wrong = [
-      content.read('finance', { places: { to_model: { email: 'geheim' } }, colour: 1 }, null), models.read('finance', { connection: 'geheim', model: 'x' }, 'main'), models.read('finance', { model: 'x', geheim: 1 }, 'main'),
+      content.read('finance', { places: { to_model: { email: 'geheim' } }, colour: 1 }, null), { ok: false as const, problems: gone }, models.read('finance', { model: 'x', geheim: 1 }, 'main'),
       pageOwners.read('finance', ['Geheim!'], null), observationDays.read('finance', 0, null), observationDays.read('finance', '5', null), observationDays.read('finance', 1.5, null),
     ].map((reading) => (reading.ok ? 'taken' : reading.problems.map(({ path, message }) => `${path.join('.')}: ${message}`)))
     expect(wrong).toEqual([
-      [expect.stringMatching(/^places\.to_model\.email: /), 'colour: is not a setting'], ['connection: is no connection of "models.connections" in the settings file'], ['connection: is missing', 'geheim: is not a setting'],
+      [expect.stringMatching(/^places\.to_model\.email: /), 'colour: is not a setting'], ['connection: is no connection to models of this area: neither in the settings file, nor saved on the page "Models"'], ['connection: is missing', 'geheim: is not a setting'],
       ['0: is not a role: small letters, digits and "-", at most 64'], [': has to be 1 or more'], [': has to be a number'], [': has to be a whole number'],
     ])
     expect(JSON.stringify(wrong)).not.toMatch(/geheim(?!: is not a setting)/i)
   })
 
   test('a model that makes vectors has the role "embedding" and no other one', () => {
-    const { models } = kinds()
+    const { models, modelConnections } = kinds()
     const problemOf = (role: string, value: Json) => {
       const reading = models.read('finance', value, role)
-      return reading.ok ? 'taken' : reading.problems.map(({ path, message }) => `${path.join('.')}: ${message}`).join('; ')
+      const problems = reading.ok ? models.fits!('finance', reading.value, () => modelConnections.ofFile('finance'), role) : reading.problems
+      return problems.length === 0 ? 'taken' : problems.map(({ path, message }) => `${path.join('.')}: ${message}`).join('; ')
     }
     const here = { connection: 'here', model: 'granite-embedding-311m-multilingual-r2' }
     expect(problemOf('embedding', here)).toBe('taken')

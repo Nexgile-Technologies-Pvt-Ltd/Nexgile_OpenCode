@@ -95,6 +95,7 @@ import { opensOnDemand, searchesAllCode } from '../agent-jobs/project-repositori
 import { forgetRunnerWorkspace, runnerWorkspaceId, unreachableCode } from '../agent-jobs/runner-workspace.ts'
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
 import { TEST_DATA_FLAG } from '../../testing/test-data/service.ts'
+import { DRAWINGS_FLAG } from '../drawings/service.ts'
 import { areasOf } from '../areas/store.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { inTreeOrder } from '../feature-tree.ts'
@@ -186,7 +187,7 @@ export interface AgentChatTurnsDeps {
    * (the feedback writes in the prompt), IMP-10's `specs.security_findings` (where a weakness goes), and LIV-3's
    * `specs.agent_helpers` (the answer's helpers).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_helpers' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.folders' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.goals' | 'specs.open_points' | 'specs.change_requests' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes' | 'specs.connected_systems' | 'specs.knowledge_connections' | 'specs.drift_differences' | 'specs.test_data', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_helpers' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.drawings' | 'specs.folders' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.goals' | 'specs.open_points' | 'specs.change_requests' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes' | 'specs.connected_systems' | 'specs.knowledge_connections' | 'specs.drift_differences' | 'specs.test_data', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -657,6 +658,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...(tools && deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId }) && deps.toolFlag('specs.test_case_rules', { orgId: turn.orgId, userId: turn.userId }) && (await hasCasesToLink(tx, project.id)) ? { testLinksAvailable: true } : {}),
         // OLD-8: made-up rows for the rules that a person wants to test
         ...(tools && !narrow && deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId }) && deps.toolFlag(TEST_DATA_FLAG, { orgId: turn.orgId, userId: turn.userId }) ? { testDataAvailable: true } : {}),
+        // KNW-5: clickable designs and slides, each a page of its own
+        ...(tools && !narrow && deps.toolFlag(DRAWINGS_FLAG, { orgId: turn.orgId, userId: turn.userId }) ? { drawingsAvailable: true } : {}),
         // RPL-7: the project says where its features are live
         ...(tools && deps.toolFlag('specs.places', { orgId: turn.orgId, userId: turn.userId }) && (await hasPlaces(tx, project.id)) ? { placesAvailable: true } : {}),
         // SGN-4.2: a programme's numbers and its weekly page, in a chat of a programme

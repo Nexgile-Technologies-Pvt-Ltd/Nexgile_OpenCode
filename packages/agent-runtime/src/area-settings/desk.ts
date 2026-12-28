@@ -253,6 +253,7 @@ export class SettingsDesk {
     if (isOfFileAlone(named, areaId)) return { refused: refuse('locked', `The settings file of the installation names "${name}": what stands there holds, and no page changes it.`) }
     if (isLocked(areaId, name)) return { refused: refuse('locked', `The settings file of the installation locks "${name}": what stands there holds, and no page changes it.`) }
     const { kind, key } = named
+    const now = (other: string): unknown => live.of(areaId, other)
     let own: unknown
     if (value !== null) {
       if (!isNoDeeperThan(value, MOST_LEVELS)) return { refused: refuse('not_usable', 'The value cannot be used.', { problems: [{ path: [], message: `has more than ${MOST_LEVELS} levels` }] }) }
@@ -263,13 +264,14 @@ export class SettingsDesk {
       if (secrets.length > 0) return { refused: refuse('not_usable', 'A key or a password stands in the value. A secret is stored with its connection and never here.', { problems: secrets }) }
       const reading = kind.read(areaId, value, key)
       if (!reading.ok) return { refused: refuse('not_usable', 'The value cannot be used.', { problems: reading.problems }) }
+      const problems = kind.fits?.(areaId, reading.value, now, key) ?? []
+      if (problems.length > 0) return { refused: refuse('not_usable', 'The value cannot be used.', { problems }) }
       const limit = limitOf(named, areaId)
       const looser = limit && kind.looser ? kind.looser(limit.value, reading.value) : []
       if (looser.length > 0) return { refused: refuse('looser', 'A page can make this setting stricter than the settings file of the installation and the rules of the organisation in Studio, and not looser.', { problems: looser }) }
       own = reading.value
     }
     const after = value === null ? withoutChange(named, areaId)?.value : withChange(named, areaId, own)
-    const now = (other: string): unknown => live.of(areaId, other)
     let needs: SettingProblem[] | undefined
     if (kind.keyed) {
       const { [key!]: _, ...others } = live.of(areaId, named.id) as Readonly<Record<string, unknown>>

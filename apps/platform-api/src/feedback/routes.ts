@@ -3,7 +3,7 @@
  * PLT-14 tokens, the inbox, an item and its triage, themes (and the work item or spec made from one), links, and the
  * form's settings. The public form's two routes are in public-form.ts, an item's files in attachments.ts, Suggest
  * themes and its proposals in theme-proposal-routes.ts, the senders of a customer's own application in senders.ts and its
- * messages in send.ts (BTN-1), the alarms of a monitoring tool and their address in alarms/ (BTN-4). Quotes (FB-1): a theme's quotes, quoting an item's words in a
+ * messages in send.ts (BTN-1), the work item for an agent and test messages in connect.ts, forwarded emails in mail/ (BTN-3), the alarms of a monitoring tool and their address in alarms/ (BTN-4). Quotes (FB-1): a theme's quotes, quoting an item's words in a
  * theme, and removing a quote.
  *
  * Who may do what is PLT-04's `feedback.read`, `feedback.triage` and `feedback.submit`, given by the resolvers of
@@ -14,7 +14,7 @@
  * after an idempotent replay, which counts nothing), triage, theme, link and form writes 120 a minute per person,
  * reads 600 a minute.
  */
-import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, normalizeExternalUrl, REQUIREMENT_SOURCE_LIMITS, themeKey, workItemKey, type SPECS_FEEDBACK_ALARM_ROUTES, type SPECS_FEEDBACK_ROUTES, type SPECS_FEEDBACK_SENDER_ROUTES, type ThemeFixWay } from '@nexgile/platform-client'
+import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, normalizeExternalUrl, REQUIREMENT_SOURCE_LIMITS, themeKey, workItemKey, type SPECS_FEEDBACK_ALARM_ROUTES, type SPECS_FEEDBACK_MAIL_ROUTES, type SPECS_FEEDBACK_ROUTES, type SPECS_FEEDBACK_SENDER_ROUTES, type ThemeFixWay } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import { decide, orgScope } from '../authz/authorize.ts'
@@ -48,6 +48,8 @@ import { coverageOf, coverWord, peopleBehind } from './evidence.ts'
 import { FEEDBACK_READS, MEMBER_POSTS, TOKEN_POSTS, TRIAGE_WRITES } from './limits.ts'
 import { feedbackAttachmentHandlers } from './attachments.ts'
 import { FEEDBACK_OWN_AUDIT, hitLimit, publicFormHandlers } from './public-form.ts'
+import { feedbackConnectHandlers } from './connect.ts'
+import { feedbackMailHandlers } from './mail/address.ts'
 import { sendFeedbackHandlers } from './send.ts'
 import { feedbackSenderHandlers } from './senders.ts'
 import { themeProposalHandlers } from './theme-proposal-routes.ts'
@@ -270,10 +272,12 @@ export async function specOfTheme(deps: AppDeps, ctx: RequestContext, tx: OrgTx,
   return { spec: { id: created.spec.id, slug: created.spec.slug }, link }
 }
 
-export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_ROUTES & typeof SPECS_FEEDBACK_SENDER_ROUTES & typeof SPECS_FEEDBACK_ALARM_ROUTES> {
+export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_ROUTES & typeof SPECS_FEEDBACK_SENDER_ROUTES & typeof SPECS_FEEDBACK_ALARM_ROUTES & typeof SPECS_FEEDBACK_MAIL_ROUTES> {
   const check = specsCheckOf(deps)
   return {
     ...feedbackSenderHandlers(deps, (ctx) => feedbackEnv(deps, ctx), personOf),
+    ...feedbackConnectHandlers(deps, (ctx) => feedbackEnv(deps, ctx), personOf),
+    ...feedbackMailHandlers(deps, personOf),
     ...sendFeedbackHandlers(deps, (ctx) => feedbackEnv(deps, ctx)),
     ...alarmAddressHandlers(deps, (ctx) => feedbackEnv(deps, ctx), personOf),
     ...alarmHandlers(deps),

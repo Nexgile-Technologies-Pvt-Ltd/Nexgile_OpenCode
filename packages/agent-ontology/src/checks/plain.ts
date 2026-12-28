@@ -100,7 +100,7 @@ export function plainRows(connection: SqlConnection, sql: PlainSql, questions: Q
   async function newest(table: TableDescription, times: readonly (string | null)[], today: string): Promise<(string | null)[]> {
     const read = times.filter((name) => name !== null)
     if (read.length === 0) return times.map(() => null)
-    const answer = await answered(() => one(`select ${read.map((name, index) => `(select ${sql.dayOf(`max(f.${sql.quoted(name)})`)} from ${tableIn(sql, table)} f where f.${sql.quoted(name)} < ${sql.dayAfterTomorrow(sql.place(index + 1))}) as ${as(`t${index}`)}`).join(', ')}${sql.fromNothing}`, read.map(() => today)), whyOf)
+    const answer = await answered(() => one(`select ${read.map((name, index) => `(select ${sql.dayOf(`max(f.${sql.quoted(name)})`)} from ${tableIn(sql, table)} f where f.${sql.quoted(name)} < ${sql.dayAfterTomorrow(sql.place(index + 1), sortIn(table, name))}) as ${as(`t${index}`)}`).join(', ')}${sql.fromNothing}`, read.map(() => today)), whyOf)
     return times.map((name) => (name === null || !answer.ok ? null : ((answer.value[`t${read.indexOf(name)}`] as string | null) ?? null)))
   }
 }

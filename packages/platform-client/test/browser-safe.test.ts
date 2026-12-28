@@ -1131,6 +1131,9 @@
  *
  * KNW-2 (2026-12-28): a page of Knowledge that is deleted, brought back and copied with everything below it (seven routes) comes after
  * the designs of features: 2,918 bytes and 569 gzip, inside the budget of MAP-4.
+ *
+ * CWK-6 (2026-12-28): the trigger "a label is added", who may start it, its hours and limits and what came of a label add 3,193 bytes
+ * minified and 904 gzip, inside the budget of MAP-4.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

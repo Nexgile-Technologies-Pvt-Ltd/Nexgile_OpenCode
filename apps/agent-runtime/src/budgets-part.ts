@@ -47,10 +47,11 @@ export async function createBudgets({ settings, areaSettings, store, releases, c
   const models = new Map<string, ModelsOfArea>()
   const lookAtModels = async (area: string): Promise<void> => {
     const found: ModelsOfArea = {}
+    const connections = areaSettings.of(area, 'modelConnections')
     for (const [role, choice] of Object.entries(areaSettings.of(area, 'models'))) {
       if (role === EMBEDDING_ROLE) continue
       found[role] = await Promise.all(modelsInOrder(choice).map(async (one) => {
-        const { listed, prices } = await pricesFor(settings.models.connections[one.connection]!, one)
+        const { listed, prices } = await pricesFor(connections[one.connection]!, one)
         return { prices, contextTokens: one.contextTokens ?? listed?.contextTokens ?? null, outputTokens: one.maxOutputTokens ?? listed?.maxOutputTokens ?? null }
       }))
     }
@@ -58,7 +59,7 @@ export async function createBudgets({ settings, areaSettings, store, releases, c
   }
   for (const area of on) await lookAtModels(area)
   const forget = areaSettings.onChange(({ areaId, names }) => {
-    if (on.includes(areaId) && names.some((name) => name.split('.')[0] === 'models')) void lookAtModels(areaId).catch((err: unknown) => log.error('budgets_models_failed', { area: areaId, ...errorWords(err) }))
+    if (on.includes(areaId) && names.some((name) => ['models', 'modelConnections'].includes(name.split('.')[0]!))) void lookAtModels(areaId).catch((err: unknown) => log.error('budgets_models_failed', { area: areaId, ...errorWords(err) }))
     // one that was made larger may let somebody in
     if (on.includes(areaId) && names.some((name) => name.split('.')[0] === 'budgets')) onMore()
   })

@@ -7,6 +7,7 @@ import type { Times } from '../../runs/times.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
+import { Lingers } from '../../ui/Lingers.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { openDialog } from '../../ui/open-dialog.ts'
 import { visible } from '../../ui/outside.ts'
@@ -33,6 +34,8 @@ export function SummaryWindow({ area, conversation, mayCorrect, times, onClose, 
   /** What the person writes, and the number of the summary in whose place it comes. */
   const [draft, setDraft] = useState<{ text: string; instead: number } | null>(null)
   const [state, setState] = useState<'idle' | 'sends' | ApiError | Lost>('idle')
+  /** The person comes back from the field to the button. */
+  const wasCorrecting = useRef(false)
   useEffect(() => openDialog(dialog.current), [])
   const isOther = draft !== null && data !== undefined && data.number !== draft.instead
   const done = (): void => {
@@ -115,19 +118,31 @@ export function SummaryWindow({ area, conversation, mayCorrect, times, onClose, 
           )}
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-subtle bg-paper px-4 py-3 sm:px-6">
-          {draft !== null ? (
-            <>
-              <Button look="main" disabled={state === 'sends' || draft.text.trim() === '' || isOther} onClick={() => void save()}>
-                {t('chat.summary.correct.save')}
+          <Lingers isShown={draft !== null}>
+            <Button look="main" disabled={state === 'sends' || draft?.text.trim() === '' || isOther} onClick={() => void save()}>
+              {t('chat.summary.correct.save')}
+            </Button>
+            <Button
+              disabled={state === 'sends'}
+              onClick={() => {
+                setDraft(null)
+                setState('idle')
+              }}
+            >
+              {t('reason.back')}
+            </Button>
+          </Lingers>
+          <Lingers isShown={draft === null}>
+            {mayCorrect && data?.isReadable && data.isNewest && (
+              <Button autoFocus={wasCorrecting.current} onClick={() => {
+                  wasCorrecting.current = true
+                  setDraft({ text: data.text, instead: data.number })
+                }}>
+                {t('chat.summary.correct')}
               </Button>
-              <Button disabled={state === 'sends'} onClick={() => (setDraft(null), setState('idle'))}>{t('reason.back')}</Button>
-            </>
-          ) : (
-            <>
-              {mayCorrect && data?.isReadable && data.isNewest && <Button onClick={() => setDraft({ text: data.text, instead: data.number })}>{t('chat.summary.correct')}</Button>}
-              <Button onClick={() => dialog.current?.close()}>{t('chat.source.close')}</Button>
-            </>
-          )}
+            )}
+            <Button onClick={() => dialog.current?.close()}>{t('chat.source.close')}</Button>
+          </Lingers>
         </div>
       </div>
     </dialog>

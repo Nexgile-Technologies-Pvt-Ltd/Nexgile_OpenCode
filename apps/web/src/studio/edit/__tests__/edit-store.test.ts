@@ -280,6 +280,17 @@ describe('two people', () => {
   })
 })
 
+test('while somebody writes a text that is saved when they leave it, the store says so', () => {
+  const olivia = new Service(FILES).person()
+  let times = 0
+  olivia.store.subscribe(() => { times++ })
+  olivia.store.writing(true)
+  olivia.store.writing(true)
+  expect([olivia.now().isWriting, times]).toEqual([true, 1])
+  olivia.store.writing(false)
+  expect([olivia.now().isWriting, times]).toEqual([false, 2])
+})
+
 describe('without a network', () => {
   test('the work goes on, and everything is saved when it is back, once', async () => {
     const service = new Service(FILES)

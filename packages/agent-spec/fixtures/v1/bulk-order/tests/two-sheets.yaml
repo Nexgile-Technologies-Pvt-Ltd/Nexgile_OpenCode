@@ -1,0 +1,31 @@
+id: two-sheets
+title: The rows of two sheets become lines with their amounts
+workflow: take-order
+input:
+  number: ORD-7
+  file:
+    name: order.xlsx
+    # Of a workbook, a test writes each sheet as CSV below a line with its name.
+    text: |
+      ## Order
+      Order of Example Works
+      Delivery;Dock 4
+
+      Pieces;Part number;Needed by;Remark
+      1.200;00471;2027-03-31;"Call first; then deliver"
+      3;P-20;;
+      5;P-99;2027-04-02;
+
+      ## Prices
+      ;Agreed;Agreed
+      ;Price, net;Price, gross
+      00471;0.05;0.06
+      P-20;12.50;14.88
+expect:
+  result: taken
+  output:
+    - len(${output.lines}) == 2
+    - ${output.total} == 97.50
+    - ${output.without_price} == 1
+    - join(pick(${output.lines}, "part"), ", ") == "00471, P-20"
+    - contains(pick(where(${output.lines}, "remark"), "remark"), "Call first; then deliver")

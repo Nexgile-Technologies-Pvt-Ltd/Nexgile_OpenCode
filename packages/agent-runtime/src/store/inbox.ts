@@ -190,6 +190,13 @@ export async function listApprovalsOfRequest(tx: AreaTx, request: { runId: strin
   return await listApprovalsById(tx, rows.map(row => row.id))
 }
 
+/** Every approval that a run asked for, the first one first. */
+export async function listApprovalsOfRun(tx: AreaTx, runId: string): Promise<ApprovalRow[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`select id from approvals where area_id = ${tx.area} and run_id = ${runId} order by created_at, id`
+  const place = new Map(rows.map((row, index) => [row.id, index]))
+  return (await listApprovalsById(tx, [...place.keys()])).sort((a, b) => place.get(a.id)! - place.get(b.id)!)
+}
+
 /** Open approvals that the same rule asked the same people for, in runs of the same workflow: those that could be decided together. */
 export async function listApprovalsAlike(tx: AreaTx, approvalId: string, limit = 200): Promise<ApprovalRow[]> {
   const rows = await sqlOf(tx)<{ id: string }>`
@@ -363,7 +370,12 @@ export async function listQuestionsAbout(tx: AreaTx, approvalId: string): Promis
   return await listQuestionsWhere(tx, { approvalId })
 }
 
-async function listQuestionsWhere(tx: AreaTx, by: { id?: string; approvalId?: string }): Promise<QuestionRow[]> {
+/** Every question of a run, the first one first. */
+export async function listQuestionsOfRun(tx: AreaTx, runId: string): Promise<QuestionRow[]> {
+  return await listQuestionsWhere(tx, { runId })
+}
+
+async function listQuestionsWhere(tx: AreaTx, by: { id?: string; approvalId?: string; runId?: string }): Promise<QuestionRow[]> {
   const rows = await sqlOf(tx)<RawQuestion>`
     select q.id, q.run_id as "runId", r.case_id as "caseId", rel.digest as "releaseDigest", q.request_key as "requestKey", q.title,
       q.request::text as "requestJson", q.request_digest as "requestDigest", q.request_size as "requestSize", q.role, q.to_people as "toPeople", q.stand_in_role as "standIn",
@@ -377,7 +389,7 @@ async function listQuestionsWhere(tx: AreaTx, by: { id?: string; approvalId?: st
       left join people asker on asker.id = q.asked_by
       left join decisions d on d.area_id = q.area_id and d.question_id = q.id
       left join people answerer on answerer.id = d.person_id
-    where q.area_id = ${tx.area} and (q.id = ${by.id ?? null}::text or q.about_approval = ${by.approvalId ?? null}::text)
+    where q.area_id = ${tx.area} and (q.id = ${by.id ?? null}::text or q.about_approval = ${by.approvalId ?? null}::text or q.run_id = ${by.runId ?? null}::text)
     order by q.created_at, q.id`
   return rows.map(toQuestion)
 }
@@ -533,6 +545,21 @@ export async function listDecisions(tx: AreaTx, approvalId: string): Promise<Dec
   return all(await sqlOf(tx)<DecisionRow>`
     select d.id, coalesce('outside:' || d.outside_id, d.person_id) as person, p.name as "personName", d.answer, d.reason, d.wanted, d.role, d.own_reason as "ownReason", d.saw, d.at
     from decisions d join people p on p.id = d.person_id where d.area_id = ${tx.area} and d.approval_id = ${approvalId} order by d.at, d.id`)
+}
+
+/** What one person said, to an approval or to a question. */
+export interface DecisionOfRun extends Pick<DecisionRow, 'person' | 'answer' | 'reason' | 'wanted' | 'role' | 'at'> {
+  /** The id of the approval or of the question. */
+  about: string
+  asStandIn: boolean
+}
+
+/** Everything that was said to what a run asked, in the order of time. */
+export async function listDecisionsOfRun(tx: AreaTx, runId: string): Promise<DecisionOfRun[]> {
+  return all(await sqlOf(tx)<DecisionOfRun>`
+    select coalesce(d.approval_id, d.question_id) as about, coalesce('outside:' || d.outside_id, d.person_id) as person, d.answer, d.reason, d.wanted, d.role, d.as_stand_in as "asStandIn", d.at
+    from decisions d where d.area_id = ${tx.area} and (d.approval_id in (select id from approvals where area_id = ${tx.area} and run_id = ${runId}) or d.question_id in (select id from questions where area_id = ${tx.area} and run_id = ${runId}))
+    order by d.at, d.id`)
 }
 
 /** Who said yes and who said no to each of these approvals, in the order of time. */

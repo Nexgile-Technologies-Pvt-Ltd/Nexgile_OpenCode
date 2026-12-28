@@ -182,6 +182,18 @@ describe('on the page', () => {
     expect(await has(SECRET)).toEqual([])
   })
 
+  test('the settings and the secret hold together, or neither does', async () => {
+    await takeAway()
+    await t.owner`alter table channel_secrets add constraint nothing_fits check (false) not valid`
+    try {
+      expect((await save(TEAMS, { secret: SECRET })).status).toBe(500)
+      expect(await channel()).toMatchObject({ from: null, settings: null })
+    } finally {
+      await t.owner`alter table channel_secrets drop constraint nothing_fits`
+    }
+    expect(await save(TEAMS, { secret: SECRET })).toMatchObject({ status: 200, state: 'changed' })
+  })
+
   test('another secret, a wrong one and none', async () => {
     await save(TEAMS, { secret: SECRET })
     expect((await ask('PUT', '/teams/secrets/secret', { value: 'what-nobody-knows' })).status).toBe(204)
@@ -338,6 +350,25 @@ describe('an agent in Teams', () => {
     expect(desk.heard).toEqual([])
     await olga.ask('DELETE', `/stops/${body.stop.stopId}`, { reason: 'It is over' })
     await hears('Good morning.')
+  })
+
+  test('shows within 1.5 seconds that it works, however long it thinks', async () => {
+    desk.script = async ({ asked }) => {
+      await Bun.sleep(1_700)
+      return `${/INV-\d+/.exec(asked.at(-1)!)![0]} was paid.`
+    }
+    const took: number[] = []
+    for (let time = 0; time < 10; time++) {
+      const from = teams.log.length
+      const begun = performance.now()
+      await teams.do('teams', 'say', { person: 'mia', text: `Is INV-${time} paid?` })
+      const calls = () => teams.log.slice(from).filter(({ way, what }) => way === 'call' && /^POST .*\/activities$/.test(what))
+      await until('the bot says something', () => calls().length > 0)
+      took.push(performance.now() - begun)
+      await hears(`INV-${time} was paid.`)
+    }
+    console.log(`the first sign: ${took.map(Math.round).toSorted((a, b) => a - b).join(', ')} ms`)
+    expect(Math.max(...took)).toBeLessThan(1_500)
   })
 })
 

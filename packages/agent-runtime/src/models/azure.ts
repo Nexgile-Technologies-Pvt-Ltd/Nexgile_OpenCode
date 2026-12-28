@@ -56,6 +56,8 @@ export interface AzureToken {
   token(): Promise<string>
   /** Another one in place of one that was refused, or null when there is none. */
   again(refused: string): Promise<string | null>
+  /** The one that is there already, or null. Nobody is asked for it. */
+  held(): string | null
 }
 
 /** The tokens of all connections, each asked for once for all calls. */
@@ -76,6 +78,7 @@ function tokenOf(login: ReturnType<typeof azureLogin>, now: () => Date): AzureTo
   let askedAt = 0
   return {
     token: () => login.token(),
+    held: () => login.held(),
     async again(refused) {
       try {
         const current = await login.token()
@@ -110,6 +113,13 @@ export function withAzureToken(send: Fetch, login: AzureToken, first: string, on
     await response.body?.cancel()
     return ask(other)
   }
+}
+
+/** The name of the identity with which the program has signed in for this connection. Null: it has none, or nobody has signed in since the program began. */
+export function signedInAs(tokens: AzureTokens, name: string, connection: ConnectionSettings): string | null {
+  if (connection.kind !== 'azure-openai' || connection.access === undefined) return null
+  const token = tokens(name, { ...connection, access: connection.access }).held()
+  return token === null ? null : nameInToken(token).name
 }
 
 /** Who the program is there, in the words of an administrator. */

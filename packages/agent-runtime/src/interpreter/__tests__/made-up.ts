@@ -54,6 +54,7 @@ input:
     invoiceId: { type: string }
     amount: { type: string, format: decimal }
     day: { type: string, format: date }
+    file: { type: string, format: file }
     list: { type: array, maxItems: 100000, items: { type: string } }
 steps:
 ${steps.trim().split('\n').map(line => `  ${line}`).join('\n')}

@@ -43,13 +43,14 @@ This step puts the lines of an order and a price book together. It is part of th
 
 A later step uses a result by its name: `${steps.together.output.plants}`. So does another result of the same step, in whatever order they stand in the file. Results that need each other in a circle are a mistake that the check finds.
 
-Each result has one of three forms:
+Each result has one of four forms:
 
 | Form | Gives |
 | --- | --- |
 | `plants: "group_sum(…)"` | The value of one expression |
 | `lines: { each: "…", fields: { total: "…" } }` | A list with the items of `each`. Each item keeps its fields and gets those of `fields`; `${item}` is the item and `${index}` its place, from 0. With `only: true` it has the fields of `fields` and no others |
 | `remarks: { value: "…", schema: { … } }` | A value whose shape nobody knows before, such as that of a text in JSON. `schema` says which shape it has to have: a value of another shape fails the step, and fields that are not named are left out |
+| `lines: { rows_of: "${input.file}", columns: { … } }` | The rows of a table in an Excel or CSV file, with a field for each column ([below](#the-rows-of-an-excel-or-csv-file)) |
 
 A result that is one reference and nothing else is left out when there is no value. Everywhere else a missing value [fails the step](expressions.md#a-value-that-is-missing).
 
@@ -111,6 +112,136 @@ together.result("plants", group_sum(lines, "plant, currency", "quantity, total")
 together.result(
     "remarks", parse_json(order.output.remarks), holds=data.object({"gift": data.boolean(), "discount": data.decimal(optional=True)})
 )
+```
+
+The rows of a file, as [below](#the-rows-of-an-excel-or-csv-file):
+
+```ts
+const order = w.data('order', (data) => {
+  // The first row that has these headings. A title and an address may stand above it.
+  const lines = data.rows('lines', w.input.file, {
+    part: { heading: 'Part number' },
+    pieces: { heading: 'Pieces', type: 'whole' },
+    needed: { heading: 'Needed by', type: 'date', optional: true },
+    remark: { heading: 'Remark', optional: true },
+  }, { sheet: 'Order', language: 'de' }) // some customers write numbers as text, and they do it as in German
+  // This sheet has two rows with headings, and no name above the numbers of the parts.
+  const prices = data.rows('prices', w.input.file, {
+    number: { column: 'A' },
+    price: { heading: 'Price, net', type: 'decimal' },
+  }, { sheet: 2, header: 2 })
+  const priced = data.each('priced', lines.mergedWith(prices, 'part = number', 'both'), (line) => ({ total: line.pieces.times(line.price) }))
+  const total = data.result('total', priced.sum('total'))
+  return { priced, total, without_price: lines.length().minus(priced.length()) }
+}, { title: 'Take the rows of the order', onFailure: 'stop' })
+```
+
+```python
+order = w.data("order", title="Take the rows of the order", on_failure="stop")
+# The first row that has these headings. A title and an address may stand above it.
+lines = order.rows("lines", w.input.file, {
+    "part": column("Part number"),
+    "pieces": column("Pieces", type="whole"),
+    "needed": column("Needed by", type="date", optional=True),
+    "remark": column("Remark", optional=True),
+}, sheet="Order", language="de")  # fmt: skip # some customers write numbers as text, and they do it as in German
+# This sheet has two rows with headings, and no name above the numbers of the parts.
+prices = order.rows("prices", w.input.file, {
+    "number": column(letter="A"),
+    "price": column("Price, net", type="decimal"),
+}, sheet=2, header=2)  # fmt: skip
+priced = order.each("priced", merge(lines, prices, "part = number", "both"), {"total": order.item.pieces * order.item.price})
+order.result("total", sum_of(priced, "total"))
+order.result("without_price", length(lines) - length(priced))
+```
+
+## The rows of an Excel or CSV file
+
+An order comes as an Excel file, a price book as CSV. A step can take the rows of such a table as data, with the kinds of its columns: no agent reads the file, so no model can get a number wrong. This step takes two sheets of one file. It is part of the example package [`bulk-order`](../../packages/agent-spec/fixtures/v1/bulk-order).
+
+```yaml
+- id: order
+  title: Take the rows of the order
+  kind: data
+  results:
+    # The first row that has these headings. A title and an address may stand above it.
+    lines:
+      rows_of: ${input.file}
+      sheet: Order
+      # some customers write numbers as text, and they do it as in German
+      language: de
+      columns:
+        part: { heading: Part number }
+        pieces: { heading: Pieces, type: whole }
+        needed: { heading: Needed by, type: date, optional: true }
+        remark: { heading: Remark, optional: true }
+    # This sheet has two rows with headings, and no name above the numbers of the parts.
+    prices:
+      rows_of: ${input.file}
+      sheet: 2
+      header: 2
+      columns:
+        number: { column: A }
+        price: { heading: "Price, net", type: decimal }
+    priced:
+      each: 'merge(${steps.order.output.lines}, ${steps.order.output.prices}, "part = number", "both")'
+      fields: { total: "${item.pieces} * ${item.price}" }
+    total: 'sum(${steps.order.output.priced}, "total")'
+    without_price: len(${steps.order.output.lines}) - len(${steps.order.output.priced})
+  on_failure: stop
+```
+
+`rows_of` is a file of the case: a field with `format: file` in the schema of the input, of an answer, or of what a step gave. The rows come out as a list, and everything on this page works with it.
+
+| Field | What it says |
+| --- | --- |
+| `sheet` | The name of the sheet, or its number among those that Excel shows. The first one when nothing is said. A CSV file has one sheet |
+| `header` | The number of the row with the headings. Without it, the first row that has all headings of `columns` is taken. It has to be among the first 100 rows that hold something, so a title and an address may stand above the table |
+| `language` | How numbers are written that stand in the file as text: `de` for `1.234,50`. A number that Excel keeps as a number needs none |
+| `columns` | A field for each column that is needed. All others are left out |
+
+| Field of a column | What it says |
+| --- | --- |
+| `heading` | What stands in the row with the headings. The name of the field when nothing is said. Capital letters and more than one space make no difference |
+| `column` | The letter of the column instead, such as `C`, when it has no heading or two have the same |
+| `type` | What stands in its cells, from the table below. `text` when nothing is said |
+| `optional: true` | A cell may be empty. The field is missing in this row then |
+
+| `type` | Gives | From |
+| --- | --- | --- |
+| `text` | A text | What the cell shows, so a part number `00471` keeps its zeros. A text that looks like a formula stays a text |
+| `whole` | A whole number | A number without digits after the point |
+| `decimal` | An amount such as `"12.50"`, with all digits that Excel keeps | A number, also when the cell shows fewer digits. `5%` is `0.05` |
+| `date` | A day | A cell that shows a day, or a text such as `2027-01-31`. The time of the day is left out |
+| `time` | A day with a time, by the clock of the workflow (`time_zone`) | A cell that shows both, or a text such as `2027-01-31 14:30` |
+| `boolean` | Yes or no | `TRUE` or `FALSE` |
+
+**Nothing is guessed and nothing is lost without a word.** A cell that is not what its column says ends the step, and so do an empty cell, an error such as `#N/A`, a formula without its result, a heading that is not there and one that is there twice. The message says where, and never what stands there: `In row 14 the cell of "Pieces" (B14) is not a whole number.`
+
+- **Rows without anything in the wanted columns** are passed over: an empty line, or a remark below the table. A row with a sum below the table is a row like the others. Take it out with `where`, by a column that it does not have.
+- **Hidden rows** and rows that a filter hides are read like the others. A hidden sheet is read by its name.
+- **Cells that were joined downwards** count for each of their rows.
+- **Days** before 1900 do not exist in Excel, and workbooks whose days count from 1904 are read as they are meant. A day that somebody typed in another way, such as `31.01.2027`, is a text: take the column as `text` and read it with `parse_date`.
+- **Formulas** are never calculated: their last result in the file counts. Macros are not run and links to other files are not followed.
+- **Files that are read:** Excel (`.xlsx`, `.xlsm`), CSV and other tables that are written as text. Old Excel (`.xls`) and OpenDocument (`.ods`) are read where the Runtime [can open them](files.md#what-an-agent-reads-of-a-file). A file with a password is not read.
+
+The area needs `files` among its `features` ([Files in runs](files.md)). Everything that was taken out of a file goes through the [content checks](content-checks.md) of the area before another step gets it, and the record says which file and which sheet was read, and how many rows came out.
+
+**In a test or a try,** write each sheet as CSV below a line with its name:
+
+```yaml
+input:
+  number: ORD-7
+  file:
+    name: order.xlsx
+    text: |
+      ## Order
+      Part number;Pieces
+      00471;1.200
+
+      ## Prices
+      Part;Price, net
+      00471;0.05
 ```
 
 ## Every function with an example
@@ -258,13 +389,13 @@ areas:
 | --- | --- |
 | Results of one step | 50 |
 | Fields of `each` | 100 |
-| Items of a list that a function or a result gives | 100,000 |
+| Items of a list that a function or a result gives, and rows of a file | 200,000 |
 | All results of a step together | 20 million characters, as [every value of a run](interpreter.md#how-much-a-run-may-hold) |
 | Text that a function opens or writes | 5 million characters |
 | Depth of a text in JSON | 100 values inside each other |
 | Work of one expression | 10 million small pieces, such as an item that is looked at. More is a failure |
 
-Every function goes through its list once or a fixed number of times. None can run without end. A list of 10,000 lines with 10,000 prices is put together in less than 0.1 seconds.
+Every function goes through its list once or a fixed number of times. None can run without end. A list of 10,000 lines with 10,000 prices is put together in less than 0.1 seconds. An Excel file with 200,000 rows and 8 columns, 10.9 MB, becomes a list in 9 seconds with 403 MB of memory (`packages/agent-runtime/bench/rows-of-excel.ts`, 4 cores). It is read in a process of its own, so other runs go on meanwhile.
 
 ## For who runs the Runtime
 

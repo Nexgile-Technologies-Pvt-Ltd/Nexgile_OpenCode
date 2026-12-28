@@ -109,6 +109,36 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // KNW-5: a draft of the agent that nobody kept is for who asked for it alone, and in nobody's export
+  spec_drawings: {
+    columns: ['id', 'org_id', 'project_id', 'kind', 'title', 'document_id', 'requirement', 'created_by', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spec_drawings')<Row>`
+        select t.id, t.org_id, t.project_id, t.kind, t.title, t.document_id, t.requirement, t.created_by, t.created_at, t.updated_at
+        from spec_drawings t
+        where t.org_id = ${tx.orgId} and exists (select 1 from spec_drawing_versions v where v.org_id = t.org_id and v.drawing_id = t.id and v.kept_at is not null)
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  spec_drawing_versions: {
+    columns: ['org_id', 'drawing_id', 'number', 'html', 'is_by_agent', 'note', 'marks', 'reaches', 'slides', 'made_by', 'made_at', 'kept_by', 'kept_at'],
+    // a page has at most 2 MB
+    pageRows: 10,
+    page: (tx, after, limit) => tx.named('privacy.export_t_spec_drawing_versions')<Row>`
+        select t.org_id, t.drawing_id, t.number, t.html, t.is_by_agent, t.note, t.marks, t.reaches, t.slides, t.made_by, t.made_at, t.kept_by, t.kept_at
+        from spec_drawing_versions t
+        where t.org_id = ${tx.orgId} and t.kept_at is not null
+          and (${afterKey(after, 'drawing_id')}::uuid is null or (t.drawing_id, t.number) > (${afterKey(after, 'drawing_id')}::uuid, ${afterKey(after, 'number')}::int))
+        order by t.drawing_id, t.number limit ${limit}`,
+  },
+  spec_drawing_comments: {
+    columns: ['id', 'org_id', 'drawing_id', 'version', 'body', 'place', 'author_id', 'created_at', 'done_by', 'done_at'],
+    pageRows: 200,
+    page: (tx, after, limit) => tx.named('privacy.export_t_spec_drawing_comments')<Row>`
+        select t.id, t.org_id, t.drawing_id, t.version, t.body, t.place, t.author_id, t.created_at, t.done_by, t.done_at
+        from spec_drawing_comments t
+        where t.org_id = ${tx.orgId} and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
   spec_suggestions: {
     columns: [
       'id', 'org_id', 'project_id', 'document_id', 'author_user_id', 'source', 'source_ref', 'source_key', 'kind', 'anchor', 'before_text', 'after_text',

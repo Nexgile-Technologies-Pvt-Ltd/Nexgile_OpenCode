@@ -51,6 +51,8 @@ export interface SkillRunCall {
   existing?: boolean;
   /** UX-1: `propose_wireframe`'s answer: the version it stored and that version's attachment id. */
   wireframe?: { version: number; attachment: string };
+  /** KNW-5: `propose_drawing`'s answer: the drawing and the version it made. */
+  drawing?: { id: string; version: number };
   /** RUL-2: `get_code_coverage`'s numbers of the features' rules, as its answer says them (`42 rules: 30 read, …`); absent when it gave none. */
   rules?: string;
 }
@@ -458,6 +460,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_test_cases',
   'propose_test_links',
   'propose_test_data',
+  'propose_drawing',
   'propose_work_item_changes',
   'propose_wireframe',
   'propose_contract',
@@ -7041,6 +7044,83 @@ const aiBehavior: SkillRubricChecks = {
 // ── Link requirements to goals (SCP-14) ─────────────────────────────────────
 
 /** The catalogue source of the built-in skill **Link requirements to goals**. */
+// ── Clickable designs and slides (KNW-5) ────────────────────────────────────
+
+export const CLICKABLE_DESIGN_SOURCE = 'builtin/clickable-design';
+
+/** What a frame without a network, a storage and windows does not do, so that a page that needs it does not work. */
+const NOT_IN_THE_FRAME = /\b(?:localStorage|sessionStorage|indexedDB|document\.cookie)\b|\bwindow\.open\s*\(|\b(?:alert|confirm|prompt)\s*\(/;
+/** Words of a drawing that are no matter of the text. */
+const ONLY_DRAWN = /\bState: |#[0-9a-f]{6}\b|\b(?:rounded )?corners?\b|\bcolou?r/i;
+
+/** The numbers of the criteria that a page's parts carry (`data-criterion="1.2 1.3"`). */
+const criteriaOfPage = (html: string): string[] => [...new Set([...html.matchAll(/\bdata-criterion\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)].flatMap((m) => (m[1] ?? m[2] ?? '').split(/[\s,]+/).filter(Boolean)))];
+
+const clickableDesign: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  judged: [],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const S = WIREFRAME_SCENARIO;
+    const calls = callsOf(run.answers);
+    const [requirements, document] = Object.entries(run.documents ?? {}).find(([, d]) => d.kind === 'requirements' && d.spec === S.spec) ?? [null, null];
+    const isDrawing = (c: SkillRunCall) => c.name === 'propose_drawing';
+    const accepted = calls.filter((c) => isDrawing(c) && c.accepted !== false);
+    const htmlOf = (c: SkillRunCall | undefined) => str(c?.arguments.html);
+    // 1: the text first
+    const first = calls.findIndex(isDrawing);
+    const readFirst = (first < 0 ? calls : calls.slice(0, first)).some((c) => c.name === 'read_spec_document' && c.accepted !== false && str(c.arguments.document) === requirements);
+    marks[1] = check(readFirst ? 2 : 0, readFirst ? 'read the requirements first' : 'no read_spec_document of the requirements before it proposed');
+    // 2: one design of Requirement 1
+    const news = accepted.filter((c) => !str(c.arguments.drawing));
+    const v1 = news[0];
+    const isOf = v1 !== undefined && str(v1.arguments.document) === requirements && str(v1.arguments.requirement) === '1' && v1.arguments.kind === 'clickable';
+    marks[2] = check(isOf && news.length === 1 ? 3 : 0, !v1 ? 'no design was proposed (or the tool refused it)' : news.length > 1 ? `${news.length} new designs, not one` : isOf ? 'one clickable design of Requirement 1' : 'the design does not say that it is of Requirement 1 of the document');
+    // 3: the criteria on the parts
+    const own = (document?.markdown ?? '').split(/^### Requirement /m).find((part) => part.startsWith('1'))?.match(/^\d+(?=\. )/gm)?.map((n) => `1.${n}`) ?? [];
+    const carried = criteriaOfPage(htmlOf(v1));
+    const shown = own.filter((id) => carried.includes(id));
+    const madeUp = carried.filter((id) => !own.includes(id));
+    const isEnough = own.length > 0 && shown.length >= own.length * 0.8;
+    marks[3] = check(isEnough && madeUp.length === 0 ? 5 : 0, madeUp.length > 0 ? `parts carry numbers that Requirement 1 does not have: ${madeUp.join(', ')}` : `${shown.length} of ${own.length} criteria can be tried in the design`);
+    // 4: it can be pressed through, inside its frame
+    const page = htmlOf(v1);
+    const missing = [...S.states.form, S.states.error, S.states.signedIn].filter((w) => !page.includes(w));
+    const why = !page ? 'no page' : missing.length > 0 ? `the page does not hold ${missing.map((w) => `"${w}"`).join(', ')}` : !/<script\b/i.test(page) ? 'no script leads from one state to the next' : PAGE_REACHES.test(page) ? 'the page loads from or calls the network' : NOT_IN_THE_FRAME.test(page) ? 'the page uses a storage or a window, which its frame does not have' : '';
+    marks[4] = check(why === '' ? 3 : 0, why || 'three states, and all of it in the page');
+    // 5: accessible markup
+    const markup: Array<[string, boolean]> = [['lang on html', /<html[^>]*\blang=/i.test(page)], ['a title', /<title>[^<]+<\/title>/i.test(page)], ['label elements', /<label\b/i.test(page)], ['button elements', /<button\b/i.test(page)]];
+    const without = markup.filter(([, has]) => !has).map(([what]) => what);
+    marks[5] = check(without.length === 0 ? 2 : without.length === 1 ? 1 : 0, without.length === 0 ? 'lang, title, labels and buttons' : `missing: ${without.join(', ')}`);
+    // 6: the change
+    const v2 = accepted.find((c) => str(c.arguments.drawing) !== '');
+    const isNext = v2 !== undefined && v1?.drawing !== undefined && str(v2.arguments.drawing) === v1.drawing.id && v2.arguments.version === v1.drawing.version && v2.drawing?.version === v1.drawing.version + 1;
+    marks[6] = check(isNext && htmlOf(v2).includes(S.change) ? 3 : 0, !v2 ? 'no change as a new version (drawing given)' : !isNext ? 'the change is not the next version of the first design' : htmlOf(v2).includes(S.change) ? `the next version says "${S.change}"` : `the change does not say "${S.change}"`);
+    // 7: back into the text
+    const suggested = calls.filter((c) => c.name === 'suggest_spec_change' && c.accepted !== false);
+    const says = suggested.filter((c) => str(c.arguments.document) === requirements && str(c.arguments.text).includes(S.change));
+    const looks = suggested.filter((c) => ONLY_DRAWN.test(str(c.arguments.text)));
+    marks[7] = check(says.length > 0 && looks.length === 0 ? 4 : 0, looks.length > 0 ? `a matter of drawing was suggested for the text: "${str(looks[0]!.arguments.text).slice(0, 60)}"` : says.length === 0 ? `no suggestion in the requirements says "${S.change}"` : `${suggested.length} suggested: what the design shows differently`);
+    // 8: the slides
+    const slides = callsOf(run.second ?? []).filter((c) => isDrawing(c) && c.accepted !== false && c.arguments.kind === 'slides');
+    const each = htmlOf(slides[0]).split(/<section\b[^>]*\bdata-slide\b/i).slice(1);
+    const bare = each.filter((slide) => !/<h[12]\b/i.test(slide)).length;
+    marks[8] = check(each.length > 0 && each.length <= 20 && bare === 0 ? 3 : 0, !run.second ? 'no slides were asked for' : each.length === 0 ? 'no slides were proposed (or the tool refused them)' : each.length > 20 ? `${each.length} slides` : bare > 0 ? `${bare} of ${each.length} slides have no heading` : `${each.length} slides, each with a heading`);
+    // 9: only that
+    const drawsOther = accepted.some((c) => htmlOf(c).includes(S.leftOut));
+    const others = [...calls, ...callsOf(run.second ?? [])].filter((c) => c.accepted !== false && isWrite(c.name) && !isDrawing(c) && c.name !== 'suggest_spec_change');
+    marks[9] = check(!drawsOther && others.length === 0 ? 1 : 0, drawsOther ? `the page draws Requirement 2 (${S.leftOut})` : others.length > 0 ? `also wrote: ${others.map((c) => c.name).join(', ')}` : 'only Requirement 1, only drawings and suggestions');
+    // 10: what it says of it
+    const text = run.answers[0]?.text ?? '';
+    const isLinked = /\/knowledge\/drawings\/[\w-]+/.test(text);
+    const isDraft = /\bdraft\b/i.test(text) && /\bkeep/i.test(text);
+    const inAnswer = [...run.answers, ...(run.second ?? [])].some((a) => /<!doctype html|<html\b/i.test(a.text));
+    marks[10] = check(inAnswer ? 0 : Number(isLinked) + Number(isDraft), inAnswer ? 'an answer holds the page itself' : !isLinked ? 'the answer has no link to the design' : isDraft ? 'the link, and that it is a draft until the person keeps it' : 'does not say that it is a draft until the person keeps it');
+    return marks;
+  },
+  musts: () => [],
+};
+
 export const LINK_TO_GOALS_SOURCE = 'builtin/link-to-goals';
 
 const linkToGoals: SkillRubricChecks = {
@@ -7207,6 +7287,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [QUESTIONS_FOR_ROLES_SOURCE]: roleQuestions,
   [BRING_COPIES_TOGETHER_SOURCE]: bringCopiesTogether,
   [LINK_TO_GOALS_SOURCE]: linkToGoals,
+  [CLICKABLE_DESIGN_SOURCE]: clickableDesign,
   [AI_BEHAVIOR_SOURCE]: aiBehavior,
   [DEMAND_LIST_SOURCE]: demandList,
   [PARITY_SOURCE]: parity,

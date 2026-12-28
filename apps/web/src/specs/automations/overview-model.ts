@@ -77,24 +77,26 @@ export function figuresOf(o: Pick<AutomationOverview, 'figures'>): FigureWords[]
 
 // ── what an automation or a line did ────────────────────────────────────────
 
-export type Done = Pick<AutomationFacts, 'runs' | 'waiting' | 'costUsd' | 'limitUsd' | 'days'>
+export type Done = Pick<AutomationFacts, 'runs' | 'waiting' | 'pullRequests' | 'costUsd' | 'limitUsd' | 'days'>
 
-/** The facts of several automations as one: their runs, what waits and what they cost; the limit only when each has one. */
+/** The facts of several automations as one: their runs, what waits, their pull requests and what they cost; the limit only when each has one. */
 export function together(facts: readonly Done[]): Done {
   const sum = (of: (f: Done) => number) => facts.reduce((n, f) => n + of(f), 0)
   const limits = facts.map((f) => f.limitUsd)
   return {
     runs: sum((f) => f.runs),
     waiting: sum((f) => f.waiting),
+    pullRequests: sum((f) => f.pullRequests),
     costUsd: Math.round(sum((f) => f.costUsd) * 10_000) / 10_000,
     limitUsd: limits.length > 0 && limits.every((l) => l !== null) ? limits.reduce((n: number, l) => n + l!, 0) : null,
     days: (facts[0]?.days ?? []).map((_, day) => sum((f) => f.days[day] ?? 0)),
   }
 }
 
-/** "48 runs, 2 wait". */
-export function doneWords(done: Pick<Done, 'runs' | 'waiting'>, t: Say): string {
-  const runs = t('specs.automations.lines.runs', { count: done.runs })
+/** "48 runs, 2 wait"; "9 runs, 8 pull requests" of what opens some. */
+export function doneWords(done: Pick<Done, 'runs' | 'waiting' | 'pullRequests'>, t: Say): string {
+  const ran = t('specs.automations.lines.runs', { count: done.runs })
+  const runs = done.pullRequests > 0 ? t('specs.automations.lines.runsAndPullRequests', { runs: ran, count: done.pullRequests }) : ran
   return done.waiting > 0 ? t('specs.automations.lines.runsAndWait', { runs, count: done.waiting }) : runs
 }
 

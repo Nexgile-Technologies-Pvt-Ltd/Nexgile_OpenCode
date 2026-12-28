@@ -1290,6 +1290,61 @@
       },
       "private": null,
       "digest": "27ac019ba1c4db4498778e55b2bb7ad3ff4fefd864fb20b82448c0cac61b1e3f"
+    },
+    {
+      "number": 51,
+      "key": "example-51",
+      "at": "2026-12-04T10:00:51.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "action.done",
+      "v": 4,
+      "previousDigest": "27ac019ba1c4db4498778e55b2bb7ad3ff4fefd864fb20b82448c0cac61b1e3f",
+      "details": {
+        "type": "action.done",
+        "v": 4,
+        "requestKey": "pay/1",
+        "receipt": "refund-88",
+        "allowedBy": [
+          "small-refund",
+          "approval-1"
+        ],
+        "notes": [
+          "A rule of the system changed the field \"to\"."
+        ],
+        "used": {
+          "statedBytes": 1200000,
+          "readBytes": 900000,
+          "ms": 1400
+        }
+      },
+      "private": "AAFU/CZsu419RMlkrzqRhMzfaOZhnCan7BZaRHCVNCFycoEV3iMscbHN6u0V+APrE7HVHtqf1M9r/9BMUj+q3+0jbOz/hu/fJLqpV26Ocs8PObr4QCf6S445CE632ZYGqvM3kr+J8heLOVRIl+Zgf6Jg6xP/SK+2uNe0TbyJKjn8HQzF8qwaYqHW/9cj6eTwaaJTMpR5uFiOxpNclCudUFWK358oSuDubjFx26uTjvlD4rP0k236D2TE3e1psXIWzdLEAeNF5FUCGNC7emhnfMiX5Q5J28gpsiJxfp2RXIJt5L9yoSH0zLpjVYbXNOaraBgYtkhU/RUPiYsG8XYEOpyRxlKKsl6egy6/ip+HmM/FPwx6981LLkC7vupEvaVlAg/+gpllr9pdKDPml90I0ZRuqx/nM2HcYqUxF/EaE1KqL327zTHkhwKy5MvRoNIz1o3g6n2x99HG1QYlBWo6vkF4GMfvVWpAZeOpD2VQ2PNrimiRhhn23BKqhsjwRioXzLwUBwf/hw==",
+      "digest": "bd493286821f660468e5ed6c0082f2fc0b99beb7dbccc4427d01ed68b9bbea05"
+    },
+    {
+      "number": 52,
+      "key": "example-52",
+      "at": "2026-12-04T10:00:52.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.rows",
+      "v": 1,
+      "previousDigest": "bd493286821f660468e5ed6c0082f2fc0b99beb7dbccc4427d01ed68b9bbea05",
+      "details": {
+        "type": "file.rows",
+        "v": 1,
+        "step": "lines",
+        "file": "file-1",
+        "result": "ordered",
+        "sheet": "Order",
+        "rows": 212
+      },
+      "private": null,
+      "digest": "ee7628a13bab1186cbd2c41a7ce444ba2c5990a0c84a82d61abecf4593f6033c"
     }
   ]
 }

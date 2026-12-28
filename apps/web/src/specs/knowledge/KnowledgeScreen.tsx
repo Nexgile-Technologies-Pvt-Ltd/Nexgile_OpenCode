@@ -4,6 +4,7 @@
  * open:
  *
  * - `…/knowledge/<fileId>`: a file or note (`KnowledgeFileView.tsx`), at a passage with `?version=` and `?passage=` (TRC-6);
+ * - `…/knowledge/drawings`, `…/knowledge/drawings/<id>`: the clickable designs and slides, and one of them (KNW-5, `../drawings/`);
  * - `?folder=<id>`, `?source=<id>`, `?q=<words>`: a folder, a connected source, what a search found (`KnowledgeMiddle.tsx`);
  * - nothing: what needs somebody, and what is connected. `?source=new` connects a source.
  *
@@ -12,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Cloud, FilePlus2, FileUp, FolderPlus, Pencil, RotateCw, Trash2, FolderInput } from 'lucide-react'
+import { Cloud, FilePlus2, FileUp, FolderPlus, MousePointerClick, Pencil, RotateCw, Trash2, FolderInput } from 'lucide-react'
 import { KNOWLEDGE_FOLDER_MAX_DEPTH, type KnowledgeFile, type KnowledgeFileNeed, type KnowledgeSourceList, type KnowledgeTreeItem, type SpecProjectDetail } from '@nexgile/platform-client'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -21,11 +22,15 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import type { RowAction } from '../components/ListRow'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
 import { useConnectionsAction } from '../connections/useConnectionsAction'
+import { DrawingPage } from '../drawings/DrawingPage'
+import { DrawingsList } from '../drawings/DrawingsList'
+import { drawingViewOf, searchOfView } from '../drawings/model'
+import { useDrawings } from '../drawings/use-drawing'
 import { DocumentFrame, InFrame } from '../editor/DocumentFrame'
 import { uncoverText } from '../editor/document-frame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, type KnowledgeAddress } from '../paths'
+import { drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, type KnowledgeAddress } from '../paths'
 import { seesLess } from '../permissions'
 import type { SpecsProblem } from '../specs-errors'
 import { useAnnouncement } from './announcements'
@@ -61,15 +66,21 @@ import '../editor/DocumentLoading'
 
 type Client = SpecsClient & KnowledgePreviewClient
 
-/** `fileId`: the file that the address names. */
-export default function KnowledgeScreen({ projectKey, fileId = null, client = platform }: { projectKey: string; fileId?: string | null; client?: Client }) {
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ProjectFiles key={`${org.orgId}:${project.id}`} org={org} project={project} fileId={fileId} client={client} />} />
+interface KnowledgeScreenProps {
+  /** The file that the address names. */
+  fileId?: string | null
+  /** The drawing that it names; null: the list of them. */
+  drawingId?: string | null | undefined
+}
+
+export default function KnowledgeScreen({ projectKey, fileId = null, drawingId, client = platform }: KnowledgeScreenProps & { projectKey: string; client?: Client }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ProjectFiles key={`${org.orgId}:${project.id}`} org={org} project={project} fileId={fileId} drawingId={drawingId} client={client} />} />
 }
 
 const START: KnowledgeAddress = { is: 'start' }
 const NO_FILES: readonly KnowledgeFile[] = []
 
-function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; project: SpecProjectDetail; fileId: string | null; client: Client }) {
+function ProjectFiles({ org, project, fileId, drawingId, client }: { org: CurrentOrg; project: SpecProjectDetail; fileId: string | null; drawingId: string | null | undefined; client: Client }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { orgId, slug: orgSlug } = org
@@ -94,9 +105,10 @@ function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; proje
 
   // ── what the address names ──────────────────────────────────────────────────
   const search = useShellSearch()
-  const address = useMemo(() => (fileId === null ? knowledgeAddressOf(search) : START), [fileId, search])
+  const isDrawings = drawingId !== undefined
+  const address = useMemo(() => (fileId === null && !isDrawings ? knowledgeAddressOf(search) : START), [fileId, isDrawings, search])
   const place = useMemo(() => (fileId === null ? {} : knowledgePlaceOf(search)), [fileId, search])
-  const isStart = fileId === null && address.is === 'start'
+  const isStart = fileId === null && !isDrawings && address.is === 'start'
   const start = knowledgePath(orgSlug, projectKey)
   const hrefOf = useCallback<TextHref>((id, at) => knowledgeFilePath(orgSlug, projectKey, id, at), [orgSlug, projectKey])
   // DOC-4: an address of a file from before it had a page
@@ -104,7 +116,7 @@ function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; proje
   useEffect(() => {
     if (movedTo !== null) navigateShell(movedTo, { replace: true })
   }, [movedTo])
-  const opened = fileId ?? `${address.is}:${'id' in address ? address.id : 'text' in address ? address.text : ''}`
+  const opened = isDrawings ? `drawings:${drawingId ?? ''}` : fileId ?? `${address.is}:${'id' in address ? address.id : 'text' in address ? address.text : ''}`
 
   // ── the files ───────────────────────────────────────────────────────────────
   const scope = useMemo(() => ({ orgId, projectId }), [orgId, projectId])
@@ -119,13 +131,19 @@ function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; proje
   const names = usePeopleNames(client, scope, isGuest)
   const copies = useCopies(client, orgId, projectId, !isPart)
   const added = useAddedFiles(client, orgId)
+  const drawings = useDrawings(client, orgId, scope)
+  const { state: drawn, reload: reloadDrawings } = drawings
+  const drawnHere = drawn.status === 'ready' && (drawn.value.items.length > 0 || (drawn.value.enabled && drawn.value.mayEdit)) ? drawn.value : null
 
   const folderId = address.is === 'folder' ? address.id : null
   useEffect(() => {
     store.need('page', folderId === null ? [] : [levelKey('', folderId)])
     return () => store.need('page', [])
   }, [store, folderId])
-  const openRow = useMemo(() => openAt(data, fileId === null ? address : { is: 'file', id: fileId }, detail?.file ?? null, projectId), [data, address, fileId, detail, projectId])
+  const openRow = useMemo(
+    () => openAt(data, isDrawings ? { is: drawingId === null ? 'drawings' : 'drawing', id: drawingId ?? '' } : fileId === null ? address : { is: 'file', id: fileId }, detail?.file ?? null, projectId),
+    [data, address, fileId, isDrawings, drawingId, detail, projectId],
+  )
   const itself = useMemo(() => (fileId === null ? null : placeInTree(data.levels, { fileId })), [data.levels, fileId])
   /** Where something new goes: the open folder, or that of the open file. */
   const here = folderHere(data, folderId, detail?.file ?? null, projectId)
@@ -323,9 +341,29 @@ function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; proje
     // nobody has to know more of files that were read
     if (isDone.current) setAdded(NO_FILES)
   }, [opened, setAdded])
-  const name = detail?.file.name ?? itself?.item.name ?? (folderId === null ? null : (data.folders.find((f) => f.id === folderId)?.name ?? null))
+  const drawingName = isDrawings ? ((drawingId !== null && drawnHere?.items.find((one) => one.id === drawingId)?.title) || t('specs.drawings.title')) : null
+  const name = drawingName ?? detail?.file.name ?? itself?.item.name ?? (folderId === null ? null : (data.folders.find((f) => f.id === folderId)?.name ?? null))
   const connections = useConnectionsAction(detail && !isPart ? `knowledge:${detail.file.id}` : null)
   function middle() {
+    if (isDrawings) {
+      const own = { id: projectId, key: projectKey }
+      if (drawingId === null) return <DrawingsList client={client} orgId={orgId} orgSlug={orgSlug} project={own} read={drawn} reload={reloadDrawings} headingRef={where.headingRef} />
+      return (
+        <DrawingPage
+          key={drawingId}
+          client={client}
+          orgId={orgId}
+          orgSlug={orgSlug}
+          project={own}
+          drawingId={drawingId}
+          view={drawingViewOf(search)}
+          onView={(view) => navigateShell(`${drawingPath(orgSlug, projectKey, drawingId)}${searchOfView(view, window.location.search)}`, { replace: true })}
+          headingRef={where.headingRef}
+          back={{ label: t('specs.drawings.gone.back'), href: drawingsPath(orgSlug, projectKey) }}
+          onChanged={() => void reloadDrawings(true)}
+        />
+      )
+    }
     if (file.open) {
       if (file.open.state !== 'ready') return <NoFile open={file.open} name={itself?.item.name ?? null} orgSlug={orgSlug} projectKey={projectKey} headingRef={where.headingRef} onRetry={() => void file.reread()} />
       const { file: shown } = file.open.detail
@@ -416,6 +454,8 @@ function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; proje
       found={list.found}
       onMoreFound={list.more}
       onAgain={() => (isPart || isFiltering(treeSearch.filter) ? list.again() : void store.refresh())}
+      // while there is none, "+" leads to the first one: no line for nothing
+      drawings={drawnHere && (drawnHere.items.length > 0 || isDrawings) ? drawnHere.items : null}
       withOwners={withOwners}
       adds={
         canManage
@@ -423,6 +463,7 @@ function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; proje
               { id: 'files', icon: FileUp, label: t('specs.knowledge.tree.add.files'), run: adds.onAddFiles },
               { id: 'note', icon: FilePlus2, label: t('specs.knowledge.tree.add.note'), run: adds.onNewNote },
               { id: 'folder', icon: FolderPlus, label: t('specs.knowledge.tree.add.folder'), run: adds.onNewFolder },
+              ...(drawnHere?.enabled && drawnHere.mayEdit ? [{ id: 'drawing', icon: MousePointerClick, label: t('specs.drawings.title'), run: () => navigateShell(drawingsPath(orgSlug, projectKey)) }] : []),
               ...(canConnect ? [{ id: 'connect', icon: Cloud, label: t('specs.knowledge.tree.add.connect'), run: () => navigateShell(knowledgeConnectPath(orgSlug, projectKey)) }] : []),
             ]
           : []
@@ -439,7 +480,7 @@ function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; proje
           <DocumentFrame label={name ?? t('specs.project.tabs.knowledge')} tree={tree} treeOf="files" isTreeFirst={isStart}>
             {isDropping && <p className="knowledge-drop" data-knowledge-drop="">{t(here === null ? 'specs.knowledge.drop.top' : 'specs.knowledge.drop.folder', { folder: data.folders.find((f) => f.id === here)?.name })}</p>}
             <p role="status" className="sr-only" data-knowledge-said="">{announcement}</p>
-            {fileId === null && (
+            {fileId === null && drawingId === null && (
               <>
                 <InFrame part="about">
                   <ProjectNotes orgSlug={orgSlug} project={project} />

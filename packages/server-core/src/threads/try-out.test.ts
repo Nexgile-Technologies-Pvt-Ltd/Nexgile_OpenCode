@@ -59,6 +59,8 @@ class Browser {
   /** What each result was about, as the film was asked to mark it. */
   marks: Array<readonly BrowserFilmMark[]> = []
   readonly typed = new Map<string, string>()
+  /** More of the page's buttons that were pressed. */
+  readonly buttons: string[] = []
   readonly api: TryOutBrowser = {
     createForSessionAsync: async (sessionId: string) => {
       this.calls.push('open')
@@ -84,7 +86,8 @@ class Browser {
       return {
         width: 1280, height: 720, ...video,
         marks: marks.map((_, i) => ({ ...(video.video ? { second: i * 10 } : {}), picture: `${name}-${i + 1}.jpg` })),
-        steps: [{ second: 1, command: 'click', label: 'Click “Basket”' }, { second: 2, command: 'snapshot', label: 'Read the page' }],
+        steps: [{ second: 1, command: 'click', label: 'Click “Basket”' }, { second: 2, command: 'snapshot', label: 'Read the page' },
+          ...this.buttons.map(name => ({ second: 3, command: 'click', label: `Click “${name}”` }))],
       }
     },
     destroyForSession: () => { this.calls.push('close') },
@@ -547,6 +550,7 @@ describe('how it starts', () => {
       await hands.all()
       hands.use()
       await hands.say(1, 'holds', `Signed in with ${password}.`)
+      browser.buttons.push(`Copy ${password}`)
       hands.use()
       await hands.input.tools.result({ also: `Typed ${password} twice`, result: 'holds', sentence: `It said "${password}" is right.` })
       return `Signed in as Lea with ${password}.`
@@ -558,6 +562,7 @@ describe('how it starts', () => {
     expect(messages[0]).not.toContain('LOCAL_ROOT_PASSWORD')
     const kept = JSON.stringify(readThreadsIndex(root, slug())) + messages.join() + chats.sent.map(sent => sent.text).join()
     expect(kept).not.toContain(password)
+    expect(thread().runSteps!.tryOut!.film!.steps).toEqual([{ second: 1, did: 'click', what: 'Basket' }, { second: 3, did: 'click', what: 'Copy [LOCAL_LEA_PASSWORD]' }])
     expect(step('try').summary).toBe('Signed in as Lea with [LOCAL_LEA_PASSWORD].')
     expect(thread().runSteps!.tryOut!.lines[0]!.sentence).toBe('Signed in with [LOCAL_LEA_PASSWORD].')
   })

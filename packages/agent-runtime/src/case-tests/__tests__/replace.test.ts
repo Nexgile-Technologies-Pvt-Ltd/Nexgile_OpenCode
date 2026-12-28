@@ -187,3 +187,69 @@ test('a text that nobody could look through is not given out', async () => {
   for (let n = 0; n < 205; n++) deep = [deep]
   await expect(replacer().replace(deep)).rejects.toBeInstanceOf(NotLookedAt)
 })
+
+describe('numbers', () => {
+  test('stay in their order, because a workflow takes the letters after the last one', async () => {
+    const out = await replaced({ lastLetterNo: 107, letters: [{ letterNo: 109 }, { letterNo: 108 }, { letterNo: 107 }, { letterNo: 110 }], note: 'letter 108 came twice' })
+    const [a, b, c, d] = out.letters.map(({ letterNo }) => letterNo) as [number, number, number, number]
+    expect([out.lastLetterNo === c, c < b, b < a, a < d]).toEqual([true, true, true, true])
+    expect(out.note).toBe(`letter ${b} came twice`)
+    expect([a, b, c, d].filter((one) => one >= 107 && one <= 110)).toEqual([])
+  })
+
+  test('short ones with letters are the same everywhere, and no two become one', async () => {
+    const ids = Array.from({ length: 24 }, (_, index) => `inv-${index + 1}`)
+    const out = await replaced({ items: ids.map((id) => ({ id })), letter: ids.map((id) => `Look at ${id}.`).join(' ') })
+    const made = out.items.map(({ id }) => id)
+    expect(new Set(made).size).toBe(24)
+    expect(made.filter((one, index) => one === ids[index] || !/^inv-\d+$/.test(one))).toEqual([])
+    expect(out.letter).toBe(made.map((id) => `Look at ${id}.`).join(' '))
+  })
+
+  test('the letters of a number stay when they say what it is, and go when they say whose', async () => {
+    const out = await replaced({ letterId: 'letter-88231', customerId: 'haferkamp-88231', caseRef: 'klein-77', name: 'Petra Klein' })
+    expect(out.letterId).toMatch(/^letter-\d{5}$/)
+    expect(JSON.stringify(out)).not.toMatch(/haferkamp|klein|88231/i)
+  })
+
+  test('a customer with a short number is found where the word says so, and `47 pieces` stay', async () => {
+    const out = await replaced({ customerNo: '47', text: 'Customer 47 wants 47 pieces. Kunden-Nr. 47!' })
+    expect(out.customerNo).not.toBe('47')
+    expect(out.text).toBe(`Customer ${out.customerNo} wants 47 pieces. Kunden-Nr. ${out.customerNo}!`)
+  })
+})
+
+describe('what a person types who looks at the made-up case', () => {
+  const real = { name: 'Petra Haferkamp', order: { orderNo: '7712034' }, letter: 'I wrote on 3 November 2026. Petra Haferkamp', phone: '+49 221 9930417' }
+  const typed = async (text: string) => {
+    const one = replacer()
+    const seen = madeUp(await one.replace(real), one.pieces) as typeof real
+    // a program that begins anew with what was kept
+    const later = replacer(JSON.parse(JSON.stringify(one.state)) as typeof one.state)
+    return { seen, out: madeUp(await later.typed(text.replace('{order}', seen.order.orderNo).replace('{phone}', seen.phone)), later.pieces) as string, order: seen.order.orderNo, phone: seen.phone }
+  }
+
+  test('names, numbers and dates of the made-up case stay as they are', async () => {
+    const { out, order, phone } = await typed('Ada Muster should hear on 5 November 2025 that order {order} comes later. Call {phone}, Frau Muster is there.')
+    expect(out).toBe(`Ada Muster should hear on 5 November 2025 that order ${order} comes later. Call ${phone}, Frau Muster is there.`)
+  })
+
+  test('and what they still know of the real one is replaced by the same', async () => {
+    const { out, order } = await typed('Frau Haferkamp should hear on 3 November 2026 that order 7712034 comes later.')
+    expect(out).toBe(`Frau Muster should hear on 4 November 2025 that order ${order} comes later.`)
+  })
+
+  test('also somebody whom the case does not name', async () => {
+    const { out } = await typed('Uwe Rautenberg should have decided this. Mail him: uwe.rautenberg@mailhaus.test')
+    expect(out).not.toMatch(/uwe|rautenberg|mailhaus/i)
+  })
+})
+
+describe('a thing is no person', () => {
+  test('`Lamp` as the whole description stays, and somebody in a longer one goes', async () => {
+    expect(await replaced({ items: [{ description: 'Lamp' }, { description: 'Sofa for Petra Haferkamp' }] })).toEqual({ items: [{ description: 'Lamp' }, { description: 'Sofa for Ada Muster' }] })
+  })
+  test('the verb in front of a name is no part of it', async () => {
+    expect(await replaced({ text: 'A laptop may cost up to 1500 euros. Ask Petra Haferkamp.' })).toEqual({ text: 'A laptop may cost up to 1500 euros. Ask Ada Muster.' })
+  })
+})

@@ -46,6 +46,7 @@ const PLACE_KINDS: Readonly<Record<string, string>> = {
   document: 'specs.knowledge.removal.places.document',
   suggestion: 'specs.knowledge.removal.places.suggestion',
   comment: 'specs.knowledge.removal.places.comment',
+  drawing: 'specs.knowledge.removal.places.drawing',
   spec: 'specs.knowledge.removal.places.spec',
   chat: 'specs.knowledge.removal.places.chat',
   agent_job: 'specs.knowledge.removal.places.agentJob',

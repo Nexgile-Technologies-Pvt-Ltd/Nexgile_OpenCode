@@ -59,7 +59,7 @@ describe('every field', () => {
   test('is set and taken away, and nothing else in the file is different', () => {
     const missing = new Set((Object.keys(PACKAGE_PARTS) as PartName[]).filter((part) => part !== 'policies').flatMap((part) => [...fieldsOfFormat(part)]))
     let count = 0
-    for (const files of [everything, refund, good('credit'), good('complaints'), good('helpdesk'), good('judges'), good('letters'), good('offer'), good('orders'), good('region'), good('sales'), good('knowledge'), good('servers'), good('tasks'), good('notes'), good('freight')]) {
+    for (const files of [everything, refund, good('credit'), good('complaints'), good('helpdesk'), good('judges'), good('letters'), good('offer'), good('orders'), good('region'), good('sales'), good('knowledge'), good('servers'), good('tasks'), good('notes'), good('freight'), good('bulk-order')]) {
       for (const file of YAML(files)) {
         const { part } = partOfPath(file)!
         const value = valueIn(files, file)
@@ -111,6 +111,21 @@ describe('every field', () => {
     expect(valueIn(after(refund, { do: 'setField', file: REFUND, path: ['case', 'keep'] }, { do: 'setField', file: REFUND, path: ['case', 'key'] }), REFUND).case).toEqual({})
     expect(valueIn(after(refund, { do: 'setField', file: 'agents/letter-reader.yaml', path: ['tools', 0] }), 'agents/letter-reader.yaml').tools).toEqual([])
     expect(valueIn(after(refund, { do: 'setField', file: 'agents/letter-reader.yaml', path: ['skills', 0] }), 'agents/letter-reader.yaml')).not.toHaveProperty('skills')
+  })
+  test('a new group has the word that it cannot be without and that nobody can choose, and goes when that word is all it has', () => {
+    const [file, step] = ['workflows/late-delivery.yaml', 'days-late']
+    const input = (files: ReturnType<typeof good>) => (valueIn(files, file) as { steps: Array<{ id: string; input?: unknown }> }).steps.find(({ id }) => id === step)!.input
+    const without = after(good('deliveries'), { do: 'setField', file, step, path: ['input'] })
+    expect(input(without)).toBeUndefined()
+    const field = after(without, { do: 'setField', file, step, path: ['input', 'properties', 'paid'], value: { type: 'string' } })
+    expect(input(field)).toEqual({ type: 'object', properties: { paid: { type: 'string' } } })
+    expect(input(after(field, { do: 'setField', file, step, path: ['input', 'properties'] }))).toBeUndefined()
+    const titled = after(without, { do: 'setField', file, step, path: ['input', 'title'], value: 'What it needs' })
+    expect(input(titled)).toEqual({ type: 'object', title: 'What it needs' })
+    expect(textIn(after(titled, { do: 'setField', file, step, path: ['input', 'title'] }), file)).toBe(textIn(without, file))
+    // where a person has a choice, nothing is chosen for them
+    expect(input(after(without, { do: 'setField', file, step, path: ['with', 'paid'], value: 'x' }))).toBeUndefined()
+    expect(valueIn(after(without, { do: 'setField', file, step, path: ['on_failure', 'steps', 0, 'title'], value: 'x' }), file)).toMatchObject({ steps: expect.arrayContaining([expect.objectContaining({ id: step, on_failure: { steps: [{ title: 'x' }] } })]) })
   })
   test('taking away what is not there changes nothing', () => {
     for (const path of [['nothing'], ['nothing', 'here'], ['title', 'inside'], ['triggers', 7], ['triggers', 7, 'id'], ['steps', 0, 'retry', 'x']]) expect([path, [...done(edit(refund, { do: 'setField', file: REFUND, path })).change]]).toEqual([path, []])

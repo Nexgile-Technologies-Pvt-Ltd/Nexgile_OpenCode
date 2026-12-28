@@ -83,7 +83,7 @@ function Said({ asked, times }: Pick<CardProps<'approval' | 'question'>, 'asked'
 
 function ToInbox({ place, asked }: Pick<CardProps<'approval' | 'question'>, 'place' | 'asked'>) {
   const { t } = useTexts()
-  if (!place.hasInbox || asked.you?.sees !== 'shown') return null
+  if (asked.you?.sees !== 'shown') return null
   return (
     <p className="text-label">
       <Link to={areaPath(place.area.id, 'inbox', asked.id)} className="underline underline-offset-2">

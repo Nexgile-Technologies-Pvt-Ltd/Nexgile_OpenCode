@@ -91,3 +91,15 @@ export async function expectSound(page: Page, { fits = true } = {}): Promise<voi
   await view(page, 'map').click()
   await expect(map(page)).toBeVisible()
 }
+
+// ── what the boxes say (MAP-3) ──────────────────────────────────────────────
+
+/** The switch under the picture and over the list. */
+export const shows = (page: Page, what: 'state' | 'work' | 'tests' | 'changes') => page.locator(`[data-map-show="${what}"]`)
+/** Each word of the legend, with what it means. */
+export const legend = (page: Page) => page.locator('[data-map-legend] .map-meanings > div').evaluateAll((all) => Object.fromEntries(all.map((one) => [one.querySelector('dt')!.textContent!, one.querySelector('dd')!.textContent!])))
+/** What stands in the boxes, by their names; those without a word are left out. */
+export const states = async (page: Page) => Object.fromEntries((await ((await map(page).count()) > 0 ? drawn : listed)(page)).boxes.flatMap((b) => (b.state === '' ? [] : [[b.name, b.state]])))
+/** The line at the lower end. */
+export const first = (page: Page) => page.locator('[data-map-first]')
+export const sign = (page: Page, id: string) => page.locator(`[data-map-sign="${id}"]`)

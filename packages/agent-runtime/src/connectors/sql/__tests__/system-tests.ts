@@ -1,6 +1,7 @@
 /**
- * What the connector for databases does on a real MySQL, MariaDB or Oracle. The same questions as in `read.integration.ts` and in
- * `sqlserver.container.ts`, written once for every system of the common frame: `mysql.container.ts` and `oracle.container.ts` run them.
+ * What the connector for databases does on a real MySQL, MariaDB or Oracle, and on a made-up warehouse. The same questions as in
+ * `read.integration.ts` and in `sqlserver.container.ts`, written once for every system of the common frame: `mysql.container.ts`,
+ * `oracle.container.ts` and `snowflake.integration.ts` run them.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { databaseEvidence, type DatabaseNeed } from '@nexgile/agent-ontology/evidence'
@@ -8,7 +9,8 @@ import type { JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index
 import { startDatabase, type TestDatabase, type TestSystem } from '../../../testing/databases.ts'
 import { connectorTests } from '../../../testing/index.ts'
 import { startProxy } from '../../../testing/proxy.ts'
-import { createSqlConnector, SqlSettingsSchema, type DatabaseLook } from '../index.ts'
+import { createSqlConnector, SqlSettingsSchema, type DatabaseLook, type SqlSettings, type SystemName } from '../index.ts'
+import { secretOf } from '../secret.ts'
 import { systemOf } from '../systems.ts'
 import { ATTACKS } from './attacks.ts'
 import { encryptionTests } from './encrypted.ts'
@@ -17,7 +19,7 @@ import { expectFoundAgain, type TableOfAType } from './found-again.ts'
 import { expectReadsLikeAList, madeRows } from './random-reads.ts'
 import { openSystemShop, type SystemShop } from './systems-world.ts'
 import { expectSameTables, expectToldBefore } from './told-before.ts'
-import { BY_ID, callOf, rows } from './world.ts'
+import { AROUND, BY_ID, callOf, rows } from './world.ts'
 
 const text = { type: 'string' }
 const RECORD: JsonObject = { type: 'object', properties: { id: text, name: text }, required: ['id', 'name'] }
@@ -30,12 +32,16 @@ const mia = 'mia@acme.test'
 const ben = 'ben@acme.test'
 
 export interface SystemUnderTest {
-  system: TestSystem
+  system: SystemName
+  /** Starts the server, and gives what opens a shop on it. */
+  start(): Promise<Started>
   version: RegExp
   /** The digits of the longest number. */
   longest: number
   /** Bytes that only the statement of a read has. */
   marks: string
+  /** The texts of the reads in what was sent, for a system that gets them between other things. */
+  textsIn?(sent: string): string[]
   /** A query that works for minutes, with the column `id`. */
   slow(name: string): string
   /** How many reads the server works on for this account. */
@@ -54,25 +60,52 @@ export interface SystemUnderTest {
   alsoFound(shop: SystemShop, value: string): string[]
   /** Queries with a word that changes something, or an own way around the look at the words. */
   changing(shop: SystemShop): string[]
-  /** Rights, one after the other, and what the refusal has to name. */
+  /** Rights, one after the other, and what the refusal has to name. `$user`: the account. */
   rights(shop: SystemShop): Array<[name: string, says: string, ...rights: string[]]>
+  /** What the refusal of an account that may write tells the administrator to run. */
+  howToRead: RegExp
+  /** What an account without a right for a table reads in the test of its connection. */
+  readsNothing: 'no_access' | null
+  /** What a table that is not there is called, and a database. */
+  missingIs: 'no_table' | 'no_access'
+  noDatabaseIs: 'no_login' | 'no_table'
+  /** The code with which the transaction for reading refuses a write. Null: the system has no such transaction. */
+  refusesWrite: string | null
 }
 
-export function systemTests({ system, version, longest, marks, slow, working, kill, again, told, unclear, literal, alsoFound, changing, rights }: SystemUnderTest, more: (shop: () => SystemShop, read: (...call: Parameters<typeof callOf>) => Promise<ToolOutcome>) => void): void {
-  let server: TestDatabase
+const plainTexts = (sent: string): string[] => [...sent.matchAll(/select [^;\0-\x1f]*?order_no[^;\0-\x1f]*/g)].map(([all]) => all.replace(/[^\x20-\x7e][\s\S]*$/, ''))
+/** Of the warehouses that are asked in JSON. */
+export const textsInJson = (sent: string): string[] => [...sent.matchAll(/"(?:statement|query)":("(?:[^"\\]|\\.)*")/g)].map(([, text]) => JSON.parse(text!) as string)
+
+export interface Started {
+  /** Where it is, for a door before it that has certificates. */
+  server: Pick<TestDatabase, 'host' | 'port' | 'certificates'>
+  openShop(): Promise<SystemShop>
+  stop(): Promise<void>
+}
+/** A server of its own for the tests of a system that runs on a machine. */
+export const startSystem = (system: TestSystem) => async (): Promise<Started> => {
+  const server = await startDatabase(system)
+  return { server, openShop: () => openSystemShop(system, server), stop: () => server.stop() }
+}
+
+export function systemTests({ system, start, howToRead, readsNothing, missingIs, noDatabaseIs, refusesWrite, version, longest, marks, textsIn = plainTexts, slow, working, kill, again, told, unclear, literal, alsoFound, changing, rights }: SystemUnderTest, more: (shop: () => SystemShop, read: (...call: Parameters<typeof callOf>) => Promise<ToolOutcome>) => void): void {
+  let started: Started
   beforeAll(async () => {
-    server = await startDatabase(system)
+    started = await start()
   }, 240_000)
-  afterAll(() => server?.stop(), 30_000)
+  afterAll(() => started?.stop(), 30_000)
+
+  const isWarehouse = systemOf({ system } as SqlSettings).inCloud !== undefined
 
   describe(`the tests of every connector, with a proxy before ${system}`, () => {
     connectorTests(async () => {
-      const shop = await openSystemShop(system, server)
+      const shop = await started.openShop()
       const { q, t, types } = shop
-      await shop.run(`create table ${t('shop.people')} (${q('id')} ${types.text} primary key, ${q('name')} ${types.text}, ${q('internal')} ${types.text})`)
+      await shop.run(`create table ${t('shop.people')} (${q('id')} ${types.text}${shop.key}, ${q('name')} ${types.text}, ${q('internal')} ${types.text})`)
       await shop.run(shop.insertMany('shop.people', ['id', 'name', 'internal'], ["'r-1', 'Ada ✓ 你好', 'secret'"]))
       await shop.grant('shop.people')
-      const proxy = await startProxy({ host: shop.settings.host, port: shop.settings.port! }, Buffer.from(marks))
+      const proxy = await startProxy({ host: shop.settings.host, port: shop.settings.port! }, Buffer.from(marks), isWarehouse)
       shop.connections.people = { settings: { ...shop.settings, host: '127.0.0.1', port: proxy.port }, password: shop.secret }
       // a new connection can take longer than a test about a slow read waits
       expect((await shop.connector.look('sales', 'people', { needs: [], queries: [] })).ok).toBe(true)
@@ -97,10 +130,9 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
   describe(system, () => {
     let shop: SystemShop
     beforeAll(async () => {
-      shop = await openSystemShop(system, server)
+      shop = await started.openShop()
     }, 60_000)
     afterAll(() => shop?.close(), 30_000)
-    const isOracle = system === 'oracle'
     const read = (...call: Parameters<typeof callOf>): Promise<ToolOutcome> => shop.connector.read(callOf(...call))
     const table = (more: JsonObject): JsonObject => ({ table: 'shop.orders', columns: { id: 'order_no' }, order: [{ column: 'order_no', direction: 'up' }], limit: 10, ...more })
     const where = async (column: string, is: string, value?: unknown, input: JsonObject = {}, connection = 'warehouse') => idsOf(await read(table({ where: [{ column, is, ...(value !== undefined && { value: value as string }) }] }), input, { connection }))
@@ -108,21 +140,21 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
     const c = (name: string) => shop.q(name)
     /** A table with the columns `id`, from 0 on, and `v`. */
     const makeTable = async (name: string, { type, values }: TableOfAType): Promise<void> => {
-      await shop.run(`create table ${shop.t(name)} (${c('id')} int primary key, ${c('v')} ${type})`)
+      await shop.run(`create table ${shop.t(name)} (${c('id')} ${shop.types.int}${shop.key}, ${c('v')} ${type})`)
       await shop.grant(name)
-      for (const [id, value] of values.entries()) await shop.run(`insert into ${shop.t(name)} (${c('id')}, ${c('v')}) ${isOracle ? `select ${id}, ${literal(type, value)} from dual` : `values (${id}, ${literal(type, value)})`}`)
+      for (const [id, value] of values.entries()) await shop.run(`insert into ${shop.t(name)} (${c('id')}, ${c('v')}) select ${id}, ${literal(type, value)}${shop.dual}`)
     }
 
     test('any conditions, orders, limits and names of fields give what a plain list gives', async () => {
       const { rows: made } = madeRows(1)
       const { types } = shop
-      const COLUMNS = { id: types.int, n: types.int, net: isOracle ? 'number(10, 2)' : 'decimal(10, 2)', c0: isOracle ? 'varchar2(10)' : 'varchar(10)', c1: isOracle ? 'nvarchar2(10)' : 'varchar(10)', yes: types.yes, day: types.day, at: types.moment }
+      const COLUMNS = { id: types.int, n: types.int, net: types.net, c0: types.word, c1: types.wide, yes: types.yes, day: types.day, at: types.moment }
       await shop.run(`create table ${shop.t('shop.made')} (${Object.entries(COLUMNS).map(([name, type]) => `${c(name)} ${type}`).join(', ')})`)
       const written = (name: string, value: unknown): string => (value === null ? 'null' : typeof value === 'boolean' ? shop.yes(value) : typeof value === 'number' ? String(value) : shop.value(name === 'day' ? 'day' : name === 'at' ? 'moment' : 'text', String(value)))
       await shop.run(shop.insertMany('shop.made', Object.keys(COLUMNS), made.map((row) => Object.keys(COLUMNS).map((name) => written(name, row[name])).join(', '))))
       await shop.grant('shop.made')
       // for Oracle a text without a letter is no value at all
-      const kept = isOracle ? made.map((row) => ({ ...row, c0: row.c0 === '' ? null : row.c0! })) : made
+      const kept = shop.is.emptyNothing ? made.map((row) => ({ ...row, c0: row.c0 === '' ? null : row.c0! })) : made
       await expectReadsLikeAList(shop.connector, 'shop.made', kept, Array.from({ length: 300 }, (_, seed) => seed))
     }, 60_000)
 
@@ -151,20 +183,20 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
       })
 
       test('a column that is gone, one of another sort, and a table that the account may not read', async () => {
-        await shop.run(`create table ${shop.t('shop.bills')} (${c('id')} int primary key, ${c('total')} decimal(12, 2), ${c('day')} date)`)
+        await shop.run(`create table ${shop.t('shop.bills')} (${c('id')} ${shop.types.int}${shop.key}, ${c('total')} ${shop.types.net}, ${c('day')} ${shop.types.day})`)
         const BILLS = need({ table: 'shop.bills', columns: [{ name: 'id' }, { name: 'total' }, { name: 'day' }], key: ['id'] })
         const seen = async () => databaseEvidence(BILLS, (await look([BILLS])).now, 'object/bill')
         const hidden = await seen()
         await shop.grant('shop.bills')
         const before = await seen()
         await shop.run(`alter table ${shop.t('shop.bills')} rename column ${c('total')} to ${c('sum')}`)
-        await shop.run(`alter table ${shop.t('shop.bills')} modify ${c('day')} varchar(20)`)
+        await shop.run(shop.retype('shop.bills', 'day', shop.types.text))
         const after = await seen()
         await shop.run(`drop table ${shop.t('shop.bills')}`)
         const whole = { ok: true, evidence: { missing: [{ place: 'shop.bills', isWhole: true }], facts: {} } }
         expect({ hidden, before, after, gone: await seen() }).toMatchObject({
           hidden: whole,
-          before: { ok: true, evidence: { missing: [], wrong: [], facts: { 'shop.bills.total': { sort: 'decimal' }, 'shop.bills.day': { sort: isOracle ? 'date-time' : 'date' } } } },
+          before: { ok: true, evidence: { missing: [], wrong: [], facts: { 'shop.bills.total': { sort: 'decimal' }, 'shop.bills.day': { sort: shop.is.dayWithTime ? 'date-time' : 'date' } } } },
           after: { ok: true, evidence: { missing: [{ place: 'shop.bills.total', isWhole: false }], wrong: [], facts: { 'shop.bills': { names: { sum: 'decimal' } }, 'shop.bills.day': { sort: 'text' } } } },
           gone: whole,
         })
@@ -176,19 +208,19 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
           person: query(`select ${c('order_no')} as no from ${orders()} where ${c('buyer_mail')} = :for_person`, { person: 'in_query' }),
           column: query(`select ${c('totals')} from ${shop.t('shop.tickets')}`), table: query(`select ${c('x')} from ${shop.t('shop.nothing')}`), right: query(`select 'a' as one${shop.dual}`),
         })
-        const named = (name: string) => (isOracle ? name.toUpperCase() : name)
+        const named = shop.bare
         expect(queries.get('sums')).toEqual({ kind: 'columns', columns: [{ name: named('country'), kind: 'text', type: 'text' }, { name: named('total'), kind: 'decimal', type: 'decimal' }, { name: named('last'), kind: 'moment', type: 'date-time without a zone' }] })
         expect(queries.get('person')).toEqual({ kind: 'columns', columns: [{ name: named('no'), kind: 'text', type: 'text' }] })
         expect(queries.get('column')).toEqual({ kind: 'gone', message: expect.stringContaining('totals'), isTable: false })
-        expect(queries.get('table')).toMatchObject({ kind: isOracle ? 'gone' : 'not_read' })
+        expect(queries.get('table')).toMatchObject({ kind: missingIs === 'no_table' ? 'gone' : 'not_read' })
         expect(queries.get('right')).toEqual({ kind: 'columns', columns: [{ name: named('one'), kind: 'text', type: 'text' }] })
       })
 
       test('a look that fails says why, without a secret', async () => {
-        shop.connections.nobody = { settings: { ...shop.settings, user: 'nobody_here' }, password: 'not-the-password' }
+        shop.connections.nobody = { settings: { ...shop.settings, user: 'nobody_here' }, password: shop.wrongSecret }
         const seen = [await shop.connector.look('sales', 'nobody', { needs: [ORDERS], queries: [] }), await shop.connector.look('sales', 'warehouse', { needs: [ORDERS], queries: [] }, AbortSignal.abort())]
         expect(seen).toMatchObject([{ ok: false, code: 'no_login' }, { ok: false, code: 'canceled' }])
-        expect(JSON.stringify(seen)).not.toContain('not-the-password')
+        expect(JSON.stringify(seen)).not.toContain(shop.wrongSecret)
         expect((await look([ORDERS])).now.described.size).toBe(1)
       })
     })
@@ -245,15 +277,15 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
           expect(await where('code', 'equals', 'é')).toEqual(['x-é'])
           expect(await where('order_no', 'begins_with', 'x-é')).toEqual(['x-é'])
           // whether capital letters matter is left to the database: they do for Oracle, and not for a usual MySQL
-          expect(await where('order_no', 'equals', 'R-1')).toEqual(isOracle ? [] : ['r-1'])
-          expect(await where('order_no', 'equals', 'X-É')).toEqual(isOracle ? [] : ['x-é'])
+          expect(await where('order_no', 'equals', 'R-1')).toEqual(shop.is.strictAboutCapitals ? [] : ['r-1'])
+          expect(await where('order_no', 'equals', 'X-É')).toEqual(shop.is.strictAboutCapitals ? [] : ['x-é'])
         } finally {
           await shop.run(`delete from ${orders()} where ${c('buyer_mail')} = 'signs'`)
         }
       })
 
       test('a value that does not fit its column is refused, and never cut or guessed', async () => {
-        for (const [column, value] of [['lines', 'r-1'], ['amount', '1,5'], ['amount', '1e3'], ['due', '31.03.2027'], ['due', '2027-02-30'], ...(isOracle ? [] : [['due', '2027-03-31T10:00:00Z']]), ['shipped_at', 'yesterday'], ['open', 'yes'], ['photo', 'a']]) {
+        for (const [column, value] of [['lines', 'r-1'], ['amount', '1,5'], ['amount', '1e3'], ['due', '31.03.2027'], ['due', '2027-02-30'], ...(shop.is.dayWithTime ? [] : [['due', '2027-03-31T10:00:00Z']]), ['shipped_at', 'yesterday'], ['open', 'yes'], ['photo', 'a']]) {
           expect({ column, value, said: await where(column!, 'equals', value) }).toEqual({ column, value, said: expect.stringMatching(/^refused bad_input: /) })
         }
         // more digits than any number of the column has
@@ -285,7 +317,7 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
       })
 
       test('names in capitals, with a space, an umlaut, a word of SQL, points and quotes are only names', async () => {
-        const odd = isOracle ? "Odd ]name'.x" : 'Odd `name".x'
+        const { odd } = shop
         await shop.run(`update ${orders()} set ${c(odd)} = 'here' where ${c('order_no')} = 'r-1'`)
         expect(await read(table({ columns: { id: odd }, where: [{ column: odd, is: 'equals', value: 'here' }] }))).toMatchObject({ kind: 'done', output: [{ id: 'here' }] })
         const names = ['CUSTOMER NO', 'kleine Größe', 'select', 'Straße', 'c0', 'CamelCase', '1st', 'a-b']
@@ -303,7 +335,7 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
       test('takes its parameters by name, with their types', async () => {
         const ids = (outcome: ToolOutcome) => (outcome.kind === 'done' ? (outcome.output as JsonObject[]).map((row) => row.id ?? row.ID) : idsOf(outcome))
         expect(await read(query(`select ${c('order_no')} as id, ':id' as said from ${orders()} where (${c('order_no')} = :id or ${c('buyer_mail')} = :mail) and :id <> 'x' -- :nothing\n order by 1 desc;`), { id: 'r-3', mail: mia }, { outputSchema: rows({ id: text, said: text }) })).toMatchObject({ kind: 'done', output: [{ id: 'r-3', said: ':id' }, { id: 'r-2', said: ':id' }, { id: 'r-1', said: ':id' }] })
-        const many = `select ${c('order_no')} as id from ${orders()} where ${c('order_no')} in (select v from json_table(:ids, '$[*]' columns (v varchar(100) path '$')) j) order by 1`
+        const many = `select ${c('order_no')} as id from ${orders()} where ${c('order_no')} in (${shop.itemsOf(':ids')}) order by 1`
         expect(ids(await read(query(many), { ids: ['r-1', 'r-2'] }))).toEqual(['r-1', 'r-2'])
         // a list of 200,000 letters
         expect(ids(await read(query(many), { ids: ['r-3', ...Array.from({ length: 400 }, (_, index) => `${index}`.repeat(200))] }))).toEqual(['r-3'])
@@ -369,13 +401,13 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
 
       test('files, signs of every language, a text of 100,000 letters and one without a letter', async () => {
         const [long, sought] = ['ä你🧾x'.repeat(25_000), 'ä你🧾x'.repeat(2_000)]
-        await shop.run(`create table ${shop.t('shop.texts')} (${c('id')} int primary key, ${c('v')} ${shop.types.long}, ${c('photo')} ${shop.types.photo})`)
+        await shop.run(`create table ${shop.t('shop.texts')} (${c('id')} ${shop.types.int}${shop.key}, ${c('v')} ${shop.types.long}, ${c('photo')} ${shop.types.photo})`)
         await shop.grant('shop.texts')
         const values = ['退款 استرداد 🧾 é "\\/\n', '', long, null, sought]
-        for (const [id, value] of values.entries()) await shop.run(`insert into ${shop.t('shop.texts')} (${c('id')}, ${c('v')}, ${c('photo')}) values (${id}, ${isOracle ? ':1' : '?'}, ${isOracle ? "hextoraw('00ff')" : "x'00ff'"})`, [value])
+        for (const [id, value] of values.entries()) await shop.insert('shop.texts', { id, v: value }, 'photo')
         const all = await read({ table: 'shop.texts', columns: { id: 'id', v: 'v', photo: 'photo' }, order: [{ column: 'id', direction: 'up' }], limit: 10 }, {}, NATURAL)
         expect(all).toMatchObject({ kind: 'done', notes: [expect.stringContaining('"photo" holds files')] })
-        expect(all.kind === 'done' && (all.output as { v: unknown; photo: unknown }[]).map(({ v, photo }) => [v, photo])).toEqual(values.map((value) => [isOracle && value === '' ? null : value, null]))
+        expect(all.kind === 'done' && (all.output as { v: unknown; photo: unknown }[]).map(({ v, photo }) => [v, photo])).toEqual(values.map((value) => [shop.is.emptyNothing && value === '' ? null : value, null]))
         const found = async (is: string, value?: string) => idsOf(await read({ table: 'shop.texts', columns: { id: 'id' }, where: [{ column: 'v', is, ...(value !== undefined && { value: '${input.v}' }) }], order: [{ column: 'id', direction: 'up' }], limit: 10 }, { v: value ?? null }, NATURAL))
         expect({ whole: await found('equals', sought), almost: await found('equals', sought.slice(0, -1)), begins: await found('begins_with', sought.slice(0, 50)), empty: await found('is_empty'), not: await found('is_not_empty') }).toEqual({ whole: [4], almost: [], begins: [2, 4], empty: [1, 3], not: [0, 2, 4] })
         // a value of 100,000 letters stays one, and is refused before the database hears of it, as for every database
@@ -387,9 +419,9 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
       })
 
       test('an answer that is too large is refused, and the next read works', async () => {
-        await shop.run(`create table ${shop.t('shop.large')} (${c('id')} int primary key, ${c('v')} ${shop.types.long})`)
+        await shop.run(`create table ${shop.t('shop.large')} (${c('id')} ${shop.types.int}${shop.key}, ${c('v')} ${shop.types.long})`)
         await shop.grant('shop.large')
-        await shop.run(`insert into ${shop.t('shop.large')} (${c('id')}, ${c('v')}) values (1, ${isOracle ? ':1' : '?'})`, ['x'.repeat(3_000_000)])
+        await shop.insert('shop.large', { id: 1, v: 'x'.repeat(3_000_000) })
         await shop.run(`insert into ${shop.t('shop.large')} (${c('id')}, ${c('v')}) select 2, concat(${c('v')}, ${c('v')}) from ${shop.t('shop.large')}`)
         const one = (id: number) => read({ table: 'shop.large', columns: { id: 'id', v: 'v' }, where: [{ column: 'id', is: 'equals', value: id }], limit: 5 }, {}, NATURAL)
         expect(codeOf(await one(1))).toBe('done')
@@ -401,7 +433,7 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
 
     describe('nothing can change the query or the data', () => {
       test('more than 30 attacks through a value: the server gets the same text each time, and finds exactly this value', async () => {
-        const proxy = await startProxy({ host: shop.settings.host, port: shop.settings.port! }, Buffer.from(marks))
+        const proxy = await startProxy({ host: shop.settings.host, port: shop.settings.port! }, Buffer.from(marks), isWarehouse)
         shop.connections.watched = { settings: { ...shop.settings, host: '127.0.0.1', port: proxy.port, at_once: 1 }, password: shop.secret }
         try {
           const inQuery = query(`select ${c('order_no')} as id from ${orders()} where ${c('order_no')} = :id`)
@@ -413,13 +445,13 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
             for (const id of ATTACKS) expect({ id, found: idsOf(await read(operation, { id }, { connection: 'watched' })) }).toEqual({ id, found: operation === inQuery ? alsoFound(shop, id) : [] })
           }
           // no value stands in the text of a statement: each text that names the table is one of two
-          const statements = new Set([...proxy.taken().toString('latin1').matchAll(/select [^;\0-\x1f]*?order_no[^;\0-\x1f]*/g)].map(([all]) => all.replace(/[^\x20-\x7e][\s\S]*$/, '')).filter((all) => all.includes('where')))
+          const statements = new Set(textsIn(proxy.taken().toString('latin1')).filter((all) => all.includes('order_no') && all.includes('where')))
           expect([...statements].filter((statement) => /union|sleep|drop|1=1|salary/i.test(statement))).toEqual([])
           expect(statements.size).toBeGreaterThan(0)
           expect(await count()).toEqual(before)
           // a record that is really called like this is found, and nothing beside it
           for (const id of ATTACKS.filter((id) => id.length <= 100 && id !== '\u202er-1')) {
-            await shop.run(`insert into ${orders()} (${c('order_no')}, ${c('buyer_mail')}) values (${isOracle ? ':1, :2' : '?, ?'})`, [id, 'attack'])
+            await shop.insert('shop.orders', { order_no: id, buyer_mail: 'attack' })
             expect(idsOf(await read(BY_ID, { id }))).toEqual([id])
             await shop.run(`delete from ${orders()} where ${c('buyer_mail')} = 'attack'`)
           }
@@ -442,22 +474,21 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
 
       test('an account that can change something is refused, with the right it has and how to make a better one', async () => {
         for (const [name, says, ...given] of rights(shop)) {
-          const { user } = await shop.login(name)
-          await shop.run(`grant select on ${shop.t('shop.countries')} to ${isOracle ? user : `'${user}'@'%'`}`)
-          for (const right of given) await shop.run(right.replaceAll('$user', isOracle ? user : `'${user}'@'%'`))
-          shop.connections[name] = { settings: { ...shop.settings, user }, password: shop.secret }
+          const { who, connect } = await shop.login(name)
+          await shop.grant('shop.countries', 'select', who)
+          for (const right of given) await shop.run(right.replaceAll('$user', who))
+          shop.connections[name] = connect
           const outcome = await read(query(`select 1 as id${shop.dual}`), {}, { ...NATURAL, connection: name })
           if (says === 'done') expect({ name, code: codeOf(outcome) }).toEqual({ name, code: 'done' })
           else {
             expect({ name, code: codeOf(outcome) }).toEqual({ name, code: 'refused too_many_rights' })
             expect({ name, message: outcome.kind === 'refused' && outcome.message }).toEqual({ name, message: expect.stringContaining(says) as unknown as string })
-            expect({ name, message: outcome.kind === 'refused' && outcome.message }).toEqual({ name, message: expect.stringMatching(/Make an account that can only read: create user .*grant select/) as unknown as string })
+            expect({ name, message: outcome.kind === 'refused' && outcome.message }).toEqual({ name, message: expect.stringMatching(howToRead) as unknown as string })
             const tested = await shop.connector.test('sales', name)
             expect({ name, ok: tested.ok, last: tested.steps.at(-1) }).toMatchObject({ name, ok: false, last: { question: 'no_write', state: 'no', code: 'too_many_rights' } })
           }
         }
-        const { user, password } = server
-        shop.connections.root = { settings: { ...shop.settings, user }, password }
+        shop.connections.root = shop.administrator
         expect(codeOf(await read(BY_ID, { id: 'r-1' }, { connection: 'root' }))).toBe('refused too_many_rights')
         expect(await shop.connector.inspect('sales', 'warehouse')).toMatchObject({ ok: true, report: { version: expect.stringMatching(version), refusal: null, canChange: null, warnings: [expect.stringContaining('not encrypted')] } })
       }, 60_000)
@@ -474,23 +505,23 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
           return { ok, steps: steps.map(({ state }) => state).join(' '), code: steps.find(({ state }) => state === 'no')?.code }
         }
         expect(await of({ port: 1 })).toEqual({ ok: false, steps: 'no not_tested not_tested not_tested not_tested', code: 'not_reachable' })
-        expect(await of({}, 'another-secret')).toEqual({ ok: false, steps: 'yes not_tested no not_tested not_tested', code: 'no_login' })
-        const { user } = await shop.login('reads_nothing')
-        if (isOracle) expect(await of({ user })).toEqual({ ok: false, steps: 'yes not_tested yes no not_tested', code: 'no_access' })
-        const left = await shop.run(isOracle ? `select count(*) as n from all_tables where table_name like 'NEXGILE\\_WRITE%' escape '\\'` : `select count(*) as n from information_schema.tables where table_name like 'nexgile\\_write%'`)
-        expect(Number(Object.values(left[0]!)[0])).toBe(0)
+        expect(await of({}, shop.wrongSecret)).toEqual({ ok: false, steps: 'yes not_tested no not_tested not_tested', code: 'no_login' })
+        const { connect } = await shop.login('reads_nothing')
+        if (readsNothing !== null) expect(await of(connect.settings, connect.password)).toEqual({ ok: false, steps: 'yes not_tested yes no not_tested', code: readsNothing })
+        expect(await shop.tablesLike('nexgile_write')).toBe(0)
       }, 30_000)
 
       test('without the look at the words and at the rights, the transaction refuses a write, and the test of a connection finds that one is possible', async () => {
-        await shop.run(`create table ${shop.t('shop.kept')} (${c('id')} int primary key)`)
-        const { user, password } = server
-        const settings = SqlSettingsSchema.parse({ ...shop.settings, user })
+        await shop.run(`create table ${shop.t('shop.kept')} (${c('id')} ${shop.types.int}${shop.key})`)
+        const settings = SqlSettingsSchema.parse(shop.administrator.settings)
         const signal = AbortSignal.timeout(20_000)
-        const session = await systemOf(settings).open(settings, { password }, signal)
+        const session = await systemOf(settings).open(settings, secretOf(settings, shop.administrator.password), signal, { ...AROUND, kept: new Map() })
         try {
-          const refused = await session.catalog(`insert into ${shop.t('shop.kept')} values (1)`, [], signal).then(() => null, (error: unknown) => (error as { code: unknown }).code)
-          expect(String(refused)).toBe(isOracle ? 'ORA-01456' : '1792')
-          expect(await shop.run(`select ${c('id')} from ${shop.t('shop.kept')}`)).toEqual([])
+          if (refusesWrite !== null) {
+            const refused = await session.catalog(`insert into ${shop.t('shop.kept')} values (1)`, [], signal).then(() => null, (error: unknown) => (error as { code: unknown }).code)
+            expect(String(refused)).toBe(refusesWrite)
+            expect(await shop.run(`select ${c('id')} from ${shop.t('shop.kept')}`)).toEqual([])
+          }
           const name = 'nexgile_write_test_0001'
           expect(await session.tryToWrite(name, signal)).toBe(true)
           // it is gone again: else a second one of this name could not be made
@@ -579,11 +610,11 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
 
     describe('a database that is not as it was', () => {
       test('a table that was renamed, and one that the account may not read', async () => {
-        await shop.run(`create table ${shop.t('shop.old_name')} (${c('id')} int)`)
+        await shop.run(`create table ${shop.t('shop.old_name')} (${c('id')} ${shop.types.int})`)
         await shop.grant('shop.old_name')
         const old: JsonObject = { table: 'shop.old_name', columns: { id: 'id' }, limit: 1 }
         expect(codeOf(await read(old, {}, NATURAL))).toBe('done')
-        await shop.run(`alter table ${shop.t('shop.old_name')} rename to ${isOracle ? c('new_name') : shop.t('shop.new_name')}`)
+        await shop.run(shop.rename('shop.old_name', 'new_name'))
         // MySQL does not say to an account without a right for the table whether it is there
         expect(await read(old)).toMatchObject({ kind: 'refused', code: expect.stringMatching(/^no_(table|access)$/) })
         expect(codeOf(await read({ ...old, table: 'shop.hidden' }))).toMatch(/^refused no_(access|table)$/)
@@ -597,9 +628,9 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
           expect(JSON.stringify(outcome)).not.toContain(password)
           return codeOf(outcome)
         }
-        expect(await attempt({ database: 'nothing_here' })).toBe('refused no_login')
+        expect(await attempt({ database: 'nothing_here' })).toBe(`refused ${noDatabaseIs}`)
         expect(await attempt({ user: 'nobody_here' })).toBe('refused no_login')
-        expect(await attempt({}, 'another-secret')).toBe('refused no_login')
+        expect(await attempt({}, shop.wrongSecret)).toBe('refused no_login')
         expect(await attempt({ port: 1 })).toBe('not_sent not_reachable')
         expect(await attempt({ host: 'nothing.invalid' })).toBe('not_sent not_reachable')
         expect(await attempt({ system: system === 'mysql' ? 'mariadb' : 'mysql' })).toMatch(/^(refused|not_sent) /)
@@ -607,17 +638,16 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
       }, 30_000)
 
       test('a password that was changed while connections were open: the next read of the new one works, and the old one signs in no more', async () => {
-        const { user } = await shop.login('changing')
-        await shop.run(`grant select on ${shop.t('shop.countries')} to ${isOracle ? user : `'${user}'@'%'`}`)
-        let password = shop.secret
-        const connector = createSqlConnector({ connectionOf: () => Promise.resolve({ settings: { ...shop.settings, user }, password }) })
+        const { who, connect, change } = await shop.login('changing')
+        await shop.grant('shop.countries', 'select', who)
+        let { password } = connect
+        const connector = createSqlConnector({ connectionOf: () => Promise.resolve({ ...connect, password }) })
         const now = async () => codeOf(await connector.read(callOf({ table: 'shop.countries', columns: { id: 'code' }, limit: 5 })))
         try {
           expect(await now()).toBe('done')
-          await shop.run(isOracle ? `alter user ${user} identified by "Another1"` : `alter user '${user}'@'%' identified by 'Another1'`)
-          password = 'Another1'
+          password = await change()
           expect(await now()).toBe('done')
-          password = shop.secret
+          password = connect.password
           expect(await now()).toBe('refused no_login')
         } finally {
           connector.close()
@@ -632,7 +662,7 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
     })
 
     describe('an encrypted connection', () => {
-      encryptionTests(() => server, () => shop, async (settings, password = shop.secret) => {
+      encryptionTests(system, () => started.server, () => shop, async (settings, password = shop.secret) => {
         shop.connections.encrypted = { settings: JSON.parse(JSON.stringify({ ...shop.settings, ...settings })) as JsonObject, password }
         return await read(BY_ID, { id: 'r-1' }, { connection: 'encrypted' })
       })

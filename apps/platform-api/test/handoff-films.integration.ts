@@ -9,6 +9,9 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createHash } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createJobQueue } from '@nexgile/db'
 import { CloudRunFilm, RUN_FILM_LIMITS, type CloudRunFilmNote } from '@nexgile/platform-client'
 import { RunFilmWanted, TRANSFER_PART_BYTES } from '@nexgile/platform-client/internal'
@@ -20,6 +23,7 @@ import type { RunRow } from '../src/handoff/store.ts'
 import type { RunnerControl } from '../src/modules/runners/control.ts'
 import { createObjectsService } from '../src/modules/storage/objects-service.ts'
 import { createMemoryStore } from '../src/modules/storage/local-stores.ts'
+import { createRunFilms } from '../../cloud-runner/src/run-films.ts'
 import { handoffWorld, type HandoffWorld } from './helpers/handoff-world.ts'
 import { BASE, type Person, type WorldApp } from './helpers/two-orgs.ts'
 
@@ -291,6 +295,38 @@ describe('a film comes', () => {
     expect(film.steps[0]!.what).toStartWith('Copy ')
     expect(film.steps[0]!.what).not.toContain(key)
     expect(film.steps[1]).toEqual({ second: 2, did: 'click' })
+  })
+})
+
+describe('the sender of a workspace', () => {
+  test('sends a film whole, also when the platform is away for a moment, and a second time without sending anything', async () => {
+    const { run, at } = await triedRun({ film: null })
+    const folder = mkdtempSync(join(tmpdir(), 'films-'))
+    const video = webm(TRANSFER_PART_BYTES + 5000, 11)
+    writeFileSync(join(folder, 'v.webm'), video)
+    writeFileSync(join(folder, 'a.jpg'), jpeg(4))
+    writeFileSync(join(folder, 'b.jpg'), jpeg(5))
+    let calls = 0
+    const films = createRunFilms({
+      baseUrl: BASE, token: () => `runner-session:${h.A}:${run.workspaceId}`, backoffMs: 1,
+      fetch: async (url, init) => (++calls === 4 ? new Response('', { status: 503 }) : app.request(new URL(url).pathname, { ...init, listener: 'internal' } as Parameters<WorldApp['request']>[1])),
+    })
+    const tried = { runId: run.id, threadId: run.threadId!, round: 1, time: 1, at, film: { folder, width: 1280, height: 720, video: { file: 'v.webm', seconds: 71.7, bytes: video.length }, pictures: [{ line: 2, file: 'a.jpg' }, { extra: 0, file: 'b.jpg' }], steps: [{ second: 0, did: 'open' as const, what: '/' }] } }
+    try {
+      films.send(tried)
+      await films.idle()
+      const note = await noteOf(run)
+      expect(note).toMatchObject({ video: 'there', pictures: 2 })
+      expect(await filmOf(run, note!.id!)).toMatchObject({ seconds: 72, pictures: [{ place: 0, line: 2, extra: null }, { place: 1, line: null, extra: 0 }], steps: [{ did: 'open', what: '/' }] })
+      expect(await fileOf(h.P.dana, `${run.id}/films/${note!.id}/video`)).toEqual(video)
+      expect(await fileOf(h.P.dana, `${run.id}/films/${note!.id}/pictures/1`)).toEqual(jpeg(5))
+      calls = 100
+      films.send(tried)
+      await films.idle()
+      expect(calls).toBe(101)
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
   })
 })
 

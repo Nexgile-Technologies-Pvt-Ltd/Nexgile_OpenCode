@@ -69,6 +69,23 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"file.rows: “Read the letter” took 212 rows of a file as data.
+    (plain)
+    Result: ordered
+    Sheet: Order"
+,
+  
+"file.rows: “Read the letter” took one row of a file as data.
+    (plain)
+    Result: ordered"
+,
+  
+"file.rows: “Read the letter” took 0 rows of a file as data.
+    (plain)
+    Result: ordered
+    Sheet: 2"
+,
+  
 "file.corrected: Mia Member checked a word on page 2 of a file.
     (plain)
     What was read: l2
@@ -517,6 +534,20 @@ exports[`every event has a sentence in every language en 1`] = `
     Result: Ada Example may return it
     Documents: Letter to Ada Example Nobody has approved it for decisions · version 1.0
     About the result: There is more than this answer shows."
+,
+  
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: Ada Example
+    What it used: Said before 1.3 MB · Read 900 B · Time 1.4 s"
+,
+  
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: Ada Example
+    What it used: Said before unknown · Read unknown · Time 0.1 s"
 ,
   
 "action.done: “Invoice” was read.
@@ -1143,6 +1174,23 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)"
 ,
   
+"file.rows: „Read the letter“ hat 212 Zeilen einer Datei als Daten übernommen.
+    (plain)
+    Ergebnis: ordered
+    Blatt: Order"
+,
+  
+"file.rows: „Read the letter“ hat eine Zeile einer Datei als Daten übernommen.
+    (plain)
+    Ergebnis: ordered"
+,
+  
+"file.rows: „Read the letter“ hat 0 Zeilen einer Datei als Daten übernommen.
+    (plain)
+    Ergebnis: ordered
+    Blatt: 2"
+,
+  
 "file.corrected: Mia Member hat ein Wort auf Seite 2 einer Datei geprüft.
     (plain)
     Was gelesen wurde: l2
@@ -1591,6 +1639,20 @@ exports[`every event has a sentence in every language de 1`] = `
     Ergebnis: Ada Example may return it
     Dokumente: Letter to Ada Example Niemand hat es für Entscheidungen freigegeben · Version 1.0
     Zum Ergebnis: There is more than this answer shows."
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: Ada Example
+    Was es verbraucht hat: Vorher angegeben 1,3 MB · Gelesen 900 B · Zeit 1,4 s"
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: Ada Example
+    Was es verbraucht hat: Vorher angegeben unbekannt · Gelesen unbekannt · Zeit 0,1 s"
 ,
   
 "action.done: „Invoice“ wurde gelesen.

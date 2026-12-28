@@ -36,6 +36,7 @@
     "@nexgile/agent-ontology": "workspace:*",
     "@nexgile/agent-spec": "workspace:*",
     "@nexgile/db": "workspace:*",
+    "@nexgile/feedback-button": "workspace:*",
     "@nexgile/file-readers": "workspace:*",
     "@nexgile/platform-client": "workspace:*",
     "@nexgile/server-core": "workspace:*",

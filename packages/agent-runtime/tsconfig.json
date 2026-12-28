@@ -20,7 +20,8 @@
   },
   "include": [
     "src/**/*",
-    "security/**/*"
+    "security/**/*",
+    "bench/**/*"
   ],
   "exclude": [
     "node_modules",

@@ -2,14 +2,14 @@
  * The results of a step `data` while somebody writes them on a page (FLW-3): what the check says about each one, and what comes out of it with
  * the values of a try. It is the calculation of the Runtime (`../data-step`), so the page never shows something else than a run would give.
  */
-import { calculateResults, partsOfResult, resultsAtOnce, type ResultPath } from '../data-step/index.ts'
+import { calculateResults, partsOfResult, resultsAtOnce, type ResultPath, type RowsRead, type RowsWanted } from '../data-step/index.ts'
 import { evaluate, hashKeysIn, type CheckedExpression, type ExprType, type ExprValues, type Json } from '../expr/index.ts'
 import type { PackageFiles } from '../files/read.ts'
 import { workflowOf } from '../hints/half-written.ts'
 import { Here } from '../hints/here.ts'
 import { isFields } from '../hints/json-schema.ts'
 import { checkPlace, placesOfWorkflow, type PlaceCheck } from '../places/index.ts'
-import type { DataResult, DataStep, StepPath } from '../schema/workflows.ts'
+import type { ColumnType, DataResult, DataStep, StepPath } from '../schema/workflows.ts'
 import { hereIn } from './form.ts'
 
 export interface ResultNow {
@@ -26,7 +26,19 @@ export interface ResultsOptions {
   values?: ExprValues | null
   /** One that is not written into the file yet, or stands there otherwise. */
   draft?: { name: string; result: DataResult }
+  /** The rows of a file that the page has. Without them, those stand there that the step gave with these values, while its columns are the same. */
+  rowsOf?: (wanted: RowsWanted) => RowsRead | undefined
 }
+
+/** The rows that a run took out of the file. Its columns may be others by now, and then these are not the rows of this result. */
+function rowsBefore(before: unknown, { result, table }: RowsWanted): RowsRead | undefined {
+  const output = isFields(before) ? before.output : undefined
+  const rows = isFields(output) && Object.hasOwn(output, result) ? output[result] : undefined
+  const columns = Object.entries(table.columns)
+  const fits = (row: unknown) => isFields(row) && Object.keys(row).every((name) => Object.hasOwn(table.columns, name)) && columns.every(([name, { optional, type = 'text' }]) => (Object.hasOwn(row, name) ? typeof row[name] === (HELD_AS[type] ?? 'string') : optional === true))
+  return Array.isArray(rows) && rows.every(fits) ? { ok: true, rows: rows as Json[] } : undefined
+}
+const HELD_AS: Partial<Record<ColumnType, string>> = { whole: 'number', boolean: 'boolean' }
 
 const setAt = (file: unknown, path: StepPath, value: unknown): unknown => {
   const [name, ...rest] = path
@@ -36,7 +48,7 @@ const setAt = (file: unknown, path: StepPath, value: unknown): unknown => {
 }
 
 /** By their names. Nothing when no step `data` stands at this place, or nobody can read the file. */
-export function resultsNow(files: PackageFiles, file: string, path: StepPath, { values = null, draft }: ResultsOptions = {}): ReadonlyMap<string, ResultNow> {
+export function resultsNow(files: PackageFiles, file: string, path: StepPath, { values = null, draft, rowsOf }: ResultsOptions = {}): ReadonlyMap<string, ResultNow> {
   const found = new Map<string, ResultNow>()
   const now = hereIn(files, file)
   if (now?.part !== 'workflows') return found
@@ -93,7 +105,7 @@ export function resultsNow(files: PackageFiles, file: string, path: StepPath, { 
     if (item === undefined) return found
     known = { ...known, item, index: 0 }
   }
-  const outcome = resultsAtOnce(calculateResults({ id: step.id, results: right }, (at) => expressionAt([...path, ...at])!, known, (name, { message }) => tell(name, { ok: false, message })))
+  const outcome = resultsAtOnce(calculateResults({ id: step.id, results: right }, (at) => expressionAt([...path, ...at])!, known, (name, { message }) => tell(name, { ok: false, message })), (wanted) => rowsOf?.(wanted) ?? rowsBefore(values.steps?.[step.id], wanted))
   if (outcome.ok) for (const name of Object.keys(right)) if (found.get(name)!.outcome === null) tell(name, { ok: true, value: outcome.value[name] })
   return found
 }

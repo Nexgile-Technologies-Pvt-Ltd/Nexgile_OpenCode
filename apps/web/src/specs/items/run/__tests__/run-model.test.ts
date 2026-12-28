@@ -213,5 +213,7 @@ describe('what the run is for the reader', () => {
     expect(startedWords(cloudRun(), t)).toBe('started by Olivia Owner')
     expect(startedWords(cloudRun({ requestedBy: null, requestedByName: null }), t)).toBe('started by Deleted user')
     expect(startedWords(cloudRun({ source: 'automation' }), t)).toBe('started by an automation')
+    // CWK-6: the words of the picture
+    expect(startedWords(cloudRun({ source: 'automation', startedByLabel: { label: 'build it', byName: 'Olivia Owner' } }), t)).toBe('started when the label “build it” was added')
   })
 })

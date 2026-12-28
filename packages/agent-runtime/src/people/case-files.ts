@@ -5,13 +5,14 @@
  * In a try and in a test it can be a made-up one, of which only the text is there (#1691). A package holds only texts, and nobody makes a PDF for it:
  * the text is what the reader would have found in it. What the reader makes of a real PDF is no matter of a package.
  */
+import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import { type Part, type ReadFile, pagesOf } from '@nexgile/agent-spec/documents'
 import { kindOfBytes, plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { pagesOfPicture, PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import type { CaseFiles, FileOfCase, PicturesOfFile } from '../agent-step/index.ts'
 import type { RunScope } from '../contracts/index.ts'
-import { type AboutFile, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, nameOfPage, type Paper, paperOf, readerTypeOf, WHY_UNREADABLE } from '../documents/index.ts'
+import { type AboutFile, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isTable, LOST, nameOfPage, NO_FILES_HERE, NO_TABLE, noSheet, type Paper, paperOf, readerTypeOf, type RowsOrder, sheetOfText, WHY_UNREADABLE } from '../documents/index.ts'
 import { FileParts } from '../files/index.ts'
 import { type OwnerOfFile, type PageOfFile, type ReadPages, textOfPages } from '../recognition/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
@@ -70,6 +71,24 @@ export class StoredCaseFiles implements CaseFiles {
     const read = await this.reader.read(told && form ? AS_TOLD[form] : (form ?? 'text'), bytes, signal)
     const parts = read.kind !== 'text' ? [] : told ? read.parts.map((part) => ({ ...part, place: form ? placeIn(form, part.place) : '' })) : read.parts
     return { name, ...asOfCase(read.kind === 'text' ? { ...read, parts } : read) }
+  }
+
+  async rows({ areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, id: string, order: RowsOrder, signal?: AbortSignal): Promise<RowsRead | null> {
+    const { store, pictures } = this.deps
+    const found = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
+    if (found === null) return null
+    // somebody has written the text of it for a try or a test, and there it is the same in every area
+    const { name, type: said, told } = (found.ofRun ?? found.ofAnswer)!
+    if (told === null && pictures?.isOn(areaId) !== true) return NO_FILES_HERE
+    if (told === 'nothing') return NO_TABLE
+    const bytes = await bytesOf(this.parts, store, areaId, found)
+    if (bytes === null) return LOST
+    const type = readerTypeOf({ type: told !== null || found.ofRun ? said : (await kindOfBytes(bytes, name)).type, name })
+    if (!isTable(type)) return NO_TABLE
+    if (told === null) return this.reader.rows(type, bytes, order, signal)
+    const { sheet, ...table } = order.table
+    const text = sheetOfText(new TextDecoder().decode(bytes), sheet)
+    return text === null ? noSheet(sheet!, 0) : this.reader.rows(TYPES.csv, new TextEncoder().encode(text), { ...order, table }, signal)
   }
 
   /** A real file of any kind, where the area reads files (FIL-3): its text, and what of it is missing. */
