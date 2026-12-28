@@ -576,6 +576,7 @@ export function themeJson(t: ThemeRow, counts: ThemeCounts, quoteCount = 0, extr
     answered: null,
     // FDB-3: since when it is live (lives.ts)
     liveSince: null,
+    cameBack: false,
     counts,
     quoteCount,
     createdAt: iso(t.createdAt),

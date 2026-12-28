@@ -147,7 +147,7 @@ describe('quotes on an item and on a theme', () => {
     const props: ThemeViewProps = {
       orgSlug: 'acme',
       projectKey: 'NEX',
-      theme: { ...theme(1, { quoteCount: 2 }), brief: null, links: [], case: null, casesOn: true, look: NO_LOOK, next: NO_ANSWER, live: NOT_LIVE },
+      theme: { ...theme(1, { quoteCount: 2 }), brief: null, links: [], case: null, casesOn: true, look: NO_LOOK, live: NOT_LIVE, next: NO_ANSWER },
       items: [],
       moreItems: false,
       canTriage: false,

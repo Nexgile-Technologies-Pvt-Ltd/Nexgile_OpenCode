@@ -41,14 +41,17 @@ export function takeUnsubscribeToken(location: UnsubscribeLocation): string | nu
   return token
 }
 
+/** `isFeedback`: the link of a message to somebody outside who wrote feedback (FDB-3), who has no account and no settings to open. */
 export type UnsubscribeState =
   | { step: 'loading' }
   | { step: 'confirm'; description: Description }
   | { step: 'sending'; description: Description }
-  | { step: 'done' }
-  | { step: 'expired' }
-  | { step: 'failed' }
-  | { step: 'cancelled' }
+  | { step: 'done'; isFeedback?: boolean }
+  | { step: 'expired'; isFeedback?: boolean }
+  | { step: 'failed'; isFeedback?: boolean }
+  | { step: 'cancelled'; isFeedback?: boolean }
+
+export const aboutOf = (description: Description): { isFeedback?: boolean } => (description.scope === 'feedback' ? { isFeedback: true } : {})
 
 function statusOf(error: unknown): number {
   const status = (error as { status?: unknown } | null)?.status
@@ -60,7 +63,7 @@ export async function describeToken(client: Pick<PlatformClient, 'call'>, token:
   if (!token) return { step: 'expired' }
   try {
     const description = await client.call('notifications.unsubscribe.describe', { body: { t: token } })
-    return description.expired ? { step: 'expired' } : { step: 'confirm', description }
+    return description.expired ? { step: 'expired', ...aboutOf(description) } : { step: 'confirm', description }
   } catch (error) {
     const status = statusOf(error)
     return status === 400 || status === 404 || status === 410 ? { step: 'expired' } : { step: 'failed' }
@@ -68,12 +71,12 @@ export async function describeToken(client: Pick<PlatformClient, 'call'>, token:
 }
 
 /** "Unsubscribe": one POST with `{ t }` as JSON. */
-export async function unsubscribeWithToken(client: Pick<PlatformClient, 'call'>, token: string): Promise<UnsubscribeState> {
+export async function unsubscribeWithToken(client: Pick<PlatformClient, 'call'>, token: string, about: { isFeedback?: boolean } = {}): Promise<UnsubscribeState> {
   try {
     await client.call('notifications.unsubscribe', {}, { rawBody: { contentType: 'application/json', text: JSON.stringify({ t: token }) } })
-    return { step: 'done' }
+    return { step: 'done', ...about }
   } catch (error) {
-    return statusOf(error) === 400 ? { step: 'expired' } : { step: 'failed' }
+    return { step: statusOf(error) === 400 ? 'expired' : 'failed', ...about }
   }
 }
 
@@ -88,6 +91,7 @@ export function questionOf(description: Description, typeTitle: (key: string) =>
   if (description.scope === 'type' && description.typeTitleKey && description.typeTitleKey.startsWith('web.notifications.types.')) {
     return { key: `web.notifications.unsubscribe.question.type${suffix}`, values: { type: typeTitle(description.typeTitleKey), ...space } }
   }
+  if (description.scope === 'feedback') return { key: `web.notifications.unsubscribe.question.feedback${suffix}`, values: space }
   if (description.scope === 'digest') return { key: `web.notifications.unsubscribe.question.digest${suffix}`, values: space }
   return { key: `web.notifications.unsubscribe.question.all${suffix}`, values: space }
 }

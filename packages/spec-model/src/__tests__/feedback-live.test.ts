@@ -6,7 +6,7 @@ import { hasWebAddress, LIVE_MESSAGE_LIMITS, liveDay, liveDraft, plainLiveDraft,
 
 const at = (iso: string) => Date.parse(iso);
 const NOW = at('2027-01-12T10:00:00Z');
-const about = (more: Partial<Parameters<typeof liveDraft>[0]> = {}) => ({ title: 'The basket is empty after a reload', isBug: true, since: at('2027-01-12T08:00:00Z'), version: '4.12', now: NOW, ...more });
+const about = (more: Partial<Parameters<typeof liveDraft>[0]> = {}) => ({ title: 'The basket is empty after a reload', kind: 'bug' as const, since: at('2027-01-12T08:00:00Z'), version: '4.12', now: NOW, ...more });
 
 describe('the message', () => {
   test('something was broken: what they told us, that it is fixed, since when and in which version', () => {
@@ -17,19 +17,28 @@ describe('the message', () => {
   });
 
   test('something was missing: it is there', () => {
-    expect(liveDraft(about({ isBug: false, title: 'Pay with a voucher.', version: null }))).toEqual({
+    expect(liveDraft(about({ kind: 'wish', title: 'Pay with a voucher.', version: null }))).toEqual({
       subject: 'It is there: Pay with a voucher',
       words: 'You asked us for this: Pay with a voucher.\n\nIt is there since 12 January. Thank you for telling us.',
     });
   });
 
+  test('not known which of the two: words that are right for both', () => {
+    expect(liveDraft(about({ kind: null, title: 'Prices change on the last page' }))).toEqual({
+      subject: 'Done: Prices change on the last page',
+      words: 'You wrote to us about this: Prices change on the last page.\n\nIt is done since 12 January, with version 4.12. Thank you for telling us.',
+    });
+  });
+
   test('that goes out by itself names neither the theme nor the release', () => {
-    for (const isBug of [true, false]) {
-      const draft = plainLiveDraft({ isBug, since: at('2026-12-30T08:00:00Z'), version: 'Falcon, with thanks to Olivia (4.12)', now: NOW });
+    const all = (['bug', 'wish', null] as const).map((kind) => {
+      const draft = plainLiveDraft({ kind, since: at('2026-12-30T08:00:00Z'), version: 'Falcon, with thanks to Olivia (4.12)', now: NOW });
       expect(`${draft.subject} ${draft.words}`).not.toMatch(/Falcon|Olivia|4\.12|basket/);
-      expect(draft.words).toContain('since 30 December 2026.');
-    }
-    expect(plainLiveDraft({ isBug: true, since: NOW, version: 'Release 4.12', now: NOW }).words).toContain('since 12 January, with version 4.12.');
+      expect(draft.words).toContain('since 30 December 2026. Thank you');
+      return draft.subject;
+    });
+    expect(all).toEqual(['What you told us about is fixed', 'What you asked us for is there', 'What you wrote to us about is done']);
+    expect(plainLiveDraft({ kind: 'bug', since: NOW, version: 'Release 4.12', now: NOW }).words).toContain('since 12 January, with version 4.12.');
   });
 
   test.each([

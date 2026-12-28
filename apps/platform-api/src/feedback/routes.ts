@@ -96,7 +96,7 @@ import {
   type ThemeRow,
 } from './store.ts'
 import { holdMessage, liveState, markLive, takeBackLive, tellFromPage, toldBefore, TOLD_FLAG, type LiveEnv } from './live.ts'
-import { liveSinceOf } from './lives.ts'
+import { livesOfList } from './lives.ts'
 import { auditForgotten, forgetSender } from './told.ts'
 import { agentProblemOf, verdictEnvOf } from './verdict-work.ts'
 import { verdictState, verdictWords } from './verdicts.ts'
@@ -161,6 +161,7 @@ async function themeDetail(deps: AppDeps, ctx: RequestContext, tx: OrgTx, theme:
     brief: theme.brief,
     links: await linksOf(tx, 'theme', theme.id),
     liveSince: live.now?.since ?? null,
+    cameBack: live.back !== null,
     live,
     case: businessCase,
     casesOn: casesOn(deps, ctx, tx.orgId),
@@ -408,7 +409,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const alarms = await alarmsOfThemes(tx, ids)
         const covers = await coverageOf(tx, params.projectId, ids)
         const answered = await answeredOf(tx, ids, deps.now())
-        const live = await liveSinceOf(tx, ids)
+        const lives = await livesOfList(tx, ids)
         return {
           items: items.map((t) => ({
             ...t,
@@ -419,7 +420,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
             alarms: alarms.get(t.id) ?? null,
             cover: coverWord(covers.get(t.id)),
             answered: answered.get(t.id) ?? null,
-            liveSince: live.get(t.id) ?? null,
+            ...lives.get(t.id),
           })),
           labels,
         }

@@ -23,7 +23,7 @@ function feature(n: number, o: Partial<FeatureTreeNode> = {}): FeatureTreeNode {
 }
 
 function detail(o: Partial<ThemeDetail> = {}): ThemeDetail {
-  return { ...theme(1), brief: null, links: [], case: null, casesOn: true, look: NO_LOOK, next: NO_ANSWER, live: NOT_LIVE, ...o }
+  return { ...theme(1), brief: null, links: [], case: null, casesOn: true, look: NO_LOOK, live: NOT_LIVE, next: NO_ANSWER, ...o }
 }
 
 describe('the themes list filters in the address', () => {

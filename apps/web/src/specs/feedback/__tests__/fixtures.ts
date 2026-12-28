@@ -86,6 +86,8 @@ export function theme(n: number, o: Partial<Theme> = {}): Theme {
     alarms: null,
     cover: null,
     answered: null,
+    liveSince: null,
+    cameBack: false,
     createdAt: T0,
     updatedAt: T0,
     ...o,

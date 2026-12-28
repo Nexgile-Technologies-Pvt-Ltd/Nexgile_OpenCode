@@ -13,7 +13,7 @@ import { PageColumn, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { spaceWording } from '../shell/space-wording'
-import { describeToken, questionOf, takeUnsubscribeToken, unsubscribeWithToken, type UnsubscribeState } from './unsubscribe'
+import { aboutOf, describeToken, questionOf, takeUnsubscribeToken, unsubscribeWithToken, type UnsubscribeState } from './unsubscribe'
 
 const SETTINGS_PATH = '/account/notifications'
 
@@ -64,7 +64,7 @@ export default function UnsubscribePage() {
     if (sending.current || state.step !== 'confirm' || !token.current) return
     sending.current = true
     setState({ step: 'sending', description: state.description })
-    setState(await unsubscribeWithToken(platform, token.current))
+    setState(await unsubscribeWithToken(platform, token.current, aboutOf(state.description)))
   }
 
   const settingsLink = (
@@ -84,9 +84,9 @@ export default function UnsubscribePage() {
         <p className="text-label text-foreground" data-unsubscribe-question="">{t(question.key, question.values)}</p>
         <div className="flex gap-2">
           <PrimaryButton onClick={() => void confirm()} disabled={state.step === 'sending'} aria-busy={state.step === 'sending'} data-unsubscribe-confirm="">
-            {t('web.notifications.unsubscribe.confirm')}
+            {t(state.description.scope === 'feedback' ? 'web.notifications.unsubscribe.confirmFeedback' : 'web.notifications.unsubscribe.confirm')}
           </PrimaryButton>
-          <SecondaryButton onClick={() => setState({ step: 'cancelled' })} disabled={state.step === 'sending'} data-unsubscribe-cancel="">
+          <SecondaryButton onClick={() => setState({ step: 'cancelled', ...aboutOf(state.description) })} disabled={state.step === 'sending'} data-unsubscribe-cancel="">
             {t('web.notifications.unsubscribe.cancel')}
           </SecondaryButton>
         </div>
@@ -95,29 +95,29 @@ export default function UnsubscribePage() {
   } else if (state.step === 'done') {
     body = (
       <div role="status" className="flex flex-col gap-2" data-unsubscribe-done="">
-        <p className="text-label text-foreground">{t('web.notifications.unsubscribe.done')}</p>
-        {settingsLink}
+        <p className="text-label text-foreground">{t(state.isFeedback ? 'web.notifications.unsubscribe.doneFeedback' : 'web.notifications.unsubscribe.done')}</p>
+        {!state.isFeedback && settingsLink}
       </div>
     )
   } else if (state.step === 'cancelled') {
     body = (
       <div role="status" className="flex flex-col gap-2" data-unsubscribe-cancelled="">
         <p className="text-label text-foreground">{t('web.notifications.unsubscribe.cancelled')}</p>
-        {settingsLink}
+        {!state.isFeedback && settingsLink}
       </div>
     )
   } else if (state.step === 'expired') {
     body = (
       <div role="alert" className="flex flex-col gap-2" data-unsubscribe-expired="">
-        <p className="text-label text-foreground">{t('web.notifications.unsubscribe.expired')}</p>
-        {settingsLink}
+        <p className="text-label text-foreground">{t(state.isFeedback ? 'web.notifications.unsubscribe.expiredFeedback' : 'web.notifications.unsubscribe.expired')}</p>
+        {!state.isFeedback && settingsLink}
       </div>
     )
   } else {
     body = (
       <div role="alert" className="flex flex-col gap-2" data-unsubscribe-failed="">
-        <p className="text-label text-foreground">{t('web.notifications.unsubscribe.failed')}</p>
-        {settingsLink}
+        <p className="text-label text-foreground">{t(state.isFeedback ? 'web.notifications.unsubscribe.failedFeedback' : 'web.notifications.unsubscribe.failed')}</p>
+        {!state.isFeedback && settingsLink}
       </div>
     )
   }

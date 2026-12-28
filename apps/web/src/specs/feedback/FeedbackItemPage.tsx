@@ -7,7 +7,8 @@
  * and add or remove links. They and, for an hour, the item's sender add files (`FeedbackFiles`). Every change sends the version they saw (`updatedAt`): when someone changed the item
  * meanwhile the page shows it as it is now and says so, and nothing of theirs was changed.
  *
- * An outsider's name and email reach only people who may triage (the server leaves them out for the others).
+ * An outsider's name and email reach only people who may triage (the server leaves them out for the others). When the sender asks
+ * for it, those people delete them (FDB-3): from this message and from every other one of the same address in the project.
  *
  * A message from the customer's own application (BTN-1) also says what it is (problem, wish, praise), how often the same words
  * came, what the application says about the page and the device, and which files did not arrive (`FromApplication`).
@@ -38,6 +39,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
 import { MentionedIn } from '../design-docs/MentionedIn'
 import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink, withLink } from './FeedbackLinks'
+import { ForgetSender } from './ForgetSender'
 import { findItemByKey } from './lookups'
 import { detailsOf, feedbackProblem, isFeedbackKey, mayTriage, quoteProblem, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, submitterWords, type FeedbackProblem } from './model'
 import { ALARMS_REFRESH_MS } from './alarm-model'
@@ -72,6 +74,8 @@ export interface FeedbackItemViewProps {
   quoteForm?: ReactNode
   /** The documents that mention it. */
   mentionedIn?: ReactNode
+  /** **Delete name and address**, for people who may triage (FDB-3). */
+  forget?: ReactNode
   /** FDB-2: it stands beside the list, which leads to the other pages. */
   isBeside?: boolean
   /** The quote just made (its theme's key), or the quote being removed. */
@@ -141,6 +145,7 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
           {item.updatedAt !== item.createdAt && ` ${t('specs.feedback.item.changed', { when: relativeTime(item.updatedAt, now, i18n.language) ?? item.updatedAt })}`}
           {item.times > 1 && !item.alarm && ` ${t('specs.feedback.item.cameAgain', { count: item.times, when: relativeTime(item.lastAt, now, i18n.language) ?? item.lastAt })}`}
         </p>
+        {props.forget}
       </div>
       <div aria-live="polite" className="empty:sr-only">
         {props.conflict && <Notice tone="info">{t('specs.feedback.errors.versionConflict')}</Notice>}
@@ -406,6 +411,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
         addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
         files={<FeedbackFiles client={client} orgId={org.orgId} itemId={item.id} files={item.attachments} missing={item.application?.missingFiles ?? []} canAdd={mayAddFiles(item, me, canTriage, now)} onFiles={withFiles} />}
         mentionedIn={<MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="feedback" itemRef={item.key} client={client} />}
+        forget={canTriage ? <ForgetSender client={client} orgId={org.orgId} item={item} onItem={(next) => setLoad({ status: 'ready', item: next })} /> : null}
         bodyRef={bodyRef}
         quoteForm={canTriage ? <QuoteForm key={quoteForms} body={item.body} themes={themes} picked={picked} busy={quoteBusy === 'new'} problem={quoteFailure} onQuote={(input) => void quote(input)} /> : null}
         quoted={quoted}

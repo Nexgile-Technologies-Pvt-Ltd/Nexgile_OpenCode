@@ -50,33 +50,37 @@ function sayable(title: string): string | null {
   return text === '' || hasWebAddress(text) || withoutContactData(text) !== text ? null : cut(text, 200);
 }
 
+/** Something that was broken, something that people would like to have, or neither for sure. */
+export type LiveKind = 'bug' | 'wish' | null;
+
 export interface LiveMessageAbout {
   /** The theme's title. */
   title: string;
-  /** Something that was broken, and not something that was missing. */
-  isBug: boolean;
+  kind: LiveKind;
   since: number;
   /** The name of the release, or the version somebody named. */
   version: string | null;
   now: number;
 }
 
+const thanks = (is: string, m: Pick<LiveMessageAbout, 'since' | 'version' | 'now'>): string => {
+  const version = publicVersion(m.version);
+  return `${is} since ${liveDay(m.since, m.now)}${version ? `, with version ${version}` : ''}. Thank you for telling us.`;
+};
+
 /** What the page puts into the message. */
 export function liveDraft(m: LiveMessageAbout): LiveDraft {
   const title = sayable(m.title);
   if (title === null) return plainLiveDraft(m);
-  const version = publicVersion(m.version);
-  const since = `since ${liveDay(m.since, m.now)}${version ? `, with version ${version}` : ''}`;
-  return m.isBug
-    ? { subject: cut(`Fixed: ${title}`, LIVE_MESSAGE_LIMITS.subjectChars), words: `You told us about this: ${title}.\n\nIt is fixed ${since}. Thank you for telling us.` }
-    : { subject: cut(`It is there: ${title}`, LIVE_MESSAGE_LIMITS.subjectChars), words: `You asked us for this: ${title}.\n\nIt is there ${since}. Thank you for telling us.` };
+  const draft = (begins: string, words: string): LiveDraft => ({ subject: cut(`${begins}: ${title}`, LIVE_MESSAGE_LIMITS.subjectChars), words });
+  if (m.kind === 'bug') return draft('Fixed', `You told us about this: ${title}.\n\n${thanks('It is fixed', m)}`);
+  if (m.kind === 'wish') return draft('It is there', `You asked us for this: ${title}.\n\n${thanks('It is there', m)}`);
+  return draft('Done', `You wrote to us about this: ${title}.\n\n${thanks('It is done', m)}`);
 }
 
 /** What goes out by itself: nothing in it was read by a person first. */
-export function plainLiveDraft(m: Pick<LiveMessageAbout, 'isBug' | 'since' | 'version' | 'now'>): LiveDraft {
-  const version = publicVersion(m.version);
-  const since = `since ${liveDay(m.since, m.now)}${version ? `, with version ${version}` : ''}`;
-  return m.isBug
-    ? { subject: 'What you told us about is fixed', words: `You wrote to us that something did not work. It is fixed ${since}. Thank you for telling us.` }
-    : { subject: 'What you asked us for is there', words: `You wrote to us what you would like to have. It is there ${since}. Thank you for telling us.` };
+export function plainLiveDraft(m: Omit<LiveMessageAbout, 'title'>): LiveDraft {
+  if (m.kind === 'bug') return { subject: 'What you told us about is fixed', words: `You wrote to us that something did not work. ${thanks('It is fixed', m)}` };
+  if (m.kind === 'wish') return { subject: 'What you asked us for is there', words: `You wrote to us what you would like to have. ${thanks('It is there', m)}` };
+  return { subject: 'What you wrote to us about is done', words: `You wrote to us. ${thanks('What you wrote about is done', m)}` };
 }

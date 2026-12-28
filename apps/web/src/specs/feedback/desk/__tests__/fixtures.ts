@@ -37,8 +37,8 @@ export const given = (o: Partial<ThemeAnswerGiven> = {}): ThemeAnswerGiven => ({
 })
 
 /** A theme as it is opened, with what the agent said and what can be answered. */
-export const detail = (o: { theme?: Partial<ThemeDetail>; next?: Partial<ThemeDetail['next']>; look?: Partial<ThemeDetail['look']> } = {}): ThemeDetail =>
-  ({ ...theme(1), brief: null, case: null, links: [], live: NOT_LIVE, ...o.theme, next: { ...NO_ANSWER, ...o.next }, look: { ...NO_LOOK, ...o.look } }) as ThemeDetail
+export const detail = (o: { theme?: Partial<ThemeDetail>; next?: Partial<ThemeDetail['next']>; look?: Partial<ThemeDetail['look']>; live?: Partial<ThemeDetail['live']> } = {}): ThemeDetail =>
+  ({ ...theme(1), brief: null, case: null, links: [], ...o.theme, next: { ...NO_ANSWER, ...o.next }, look: { ...NO_LOOK, ...o.look }, live: { ...NOT_LIVE, ...o.live } }) as ThemeDetail
 
 export const report = (n: number, o: Partial<ThemeReport> = {}): ThemeReport => ({
   id: uuid('fb00', n),
@@ -52,10 +52,10 @@ export const report = (n: number, o: Partial<ThemeReport> = {}): ThemeReport => 
   quoted: false,
   cut: false,
   from: { sender: null, page: null, device: null, version: null },
+  fixedIn: null,
   times: 1,
   lastAt: T0,
   inTheme: true,
-  fixedIn: null,
   createdAt: T0,
   updatedAt: T0,
   ...o,

@@ -588,7 +588,7 @@ test('FDB-2: a project without a message says how feedback arrives; the list of 
   await editor.locator('[data-desk-more-toggle]').click()
   // … the menu of the theme …
   await editor.locator('[data-desk-theme-menu="THM-1"]').click()
-  expect(await editor.locator('[data-desk-action]').evaluateAll((all) => all.map((one) => one.getAttribute('data-desk-action')))).toEqual(['edit', 'fields', 'history', 'look', 'work-item', 'spec'])
+  expect(await editor.locator('[data-desk-action]').evaluateAll((all) => all.map((one) => one.getAttribute('data-desk-action')))).toEqual(['edit', 'fields', 'history', 'look', 'mark-live', 'work-item', 'spec'])
   await action(editor, 'fields').click()
   // … and More: the state, the fields, the brief, the business case and the links
   const parts = editor.locator('[data-desk-more="open"]')

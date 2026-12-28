@@ -54,12 +54,12 @@ function LastHour({ lastHour }: { lastHour: readonly number[] }) {
         {at !== null && <span className="text-secondary" data-alarm-part={at}>{t('specs.feedback.alarm.inPart', { part: partWords(at), n: formatNumber(lastHour[at]!) })}</span>}
       </figcaption>
       <div aria-hidden="true">
-        <svg viewBox={`0 0 ${CHART.width} ${CHART.height}`} className="block h-auto w-full text-accent rtl:-scale-x-100" onPointerLeave={() => setAt(null)}>
+        <svg viewBox={`0 0 ${CHART.width} ${CHART.height}`} className="block h-auto w-full text-accent rtl:-scale-x-100" onPointerLeave={(event) => event.pointerType !== 'touch' && setAt(null)}>
           <line x1={CHART.room} x2={CHART.width - CHART.room} y1={base} y2={base} className="stroke-border" strokeWidth="1" />
           <polygon points={`${points[0]!.x},${base} ${line} ${points.at(-1)!.x},${base}`} fill="currentColor" opacity="0.1" />
           <polyline points={line} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
           <circle cx={points[shown]!.x} cy={points[shown]!.y} r="4" fill="currentColor" className="stroke-raised" strokeWidth="2" />
-          {/* a finger or a pointer needs more than the line */}
+          {/* a finger or a pointer needs more than the line; what a finger chose stays when it is lifted */}
           {points.map((p, i) => <rect key={i} x={p.x - CHART.width / lastHour.length / 2} y="0" width={CHART.width / lastHour.length} height={CHART.height} fill="transparent" onPointerEnter={() => setAt(i)} onPointerDown={() => setAt(i)} data-alarm-hour-part={i} />)}
         </svg>
         <div className="flex justify-between gap-2 text-caption text-secondary">

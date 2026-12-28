@@ -586,6 +586,8 @@ export const Theme = z.strictObject({
   answered: ThemeAnswered.nullable(),
   /** FDB-3: since when it is live; null when it is not (any more). */
   liveSince: Timestamp.nullable(),
+  /** FDB-3: it was live and is reported again, and is not live since. */
+  cameBack: z.boolean(),
   /** The theme's items by status. */
   counts: ThemeCounts,
   /** How many quotes back the theme (FB-1). */

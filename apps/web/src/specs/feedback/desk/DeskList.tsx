@@ -57,7 +57,7 @@ const ROW = 'group/row relative flex min-w-0 rounded-lg'
 const OPEN = 'bg-accent-tint'
 const HEADING = 'px-3 text-caption font-medium text-secondary'
 
-function ThemeRow({ theme, place, isOpen, canTriage }: { theme: Theme; place: DeskPlace; isOpen: boolean; canTriage: boolean }) {
+function ThemeRow({ theme, place, isOpen, canTriage, now }: { theme: Theme; place: DeskPlace; isOpen: boolean; canTriage: boolean; now: number }) {
   const { t } = useTranslation()
   const drop = useDroppable({ id: `theme:${theme.id}`, data: { theme }, disabled: !canTriage })
   return (
@@ -66,7 +66,7 @@ function ThemeRow({ theme, place, isOpen, canTriage }: { theme: Theme; place: De
         <span className="line-clamp-2 text-label font-medium wrap-anywhere" dir="auto">{theme.title}</span>
         <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-label-sm text-secondary">
           <span className="shrink-0" data-desk-people="">{peopleWords(theme, t)}</span>
-          <DeskChip chip={themeChip(theme)} data-desk-cover="" />
+          <DeskChip chip={themeChip(theme, now)} data-desk-cover="" />
         </span>
       </ShellLink>
     </li>
@@ -148,7 +148,7 @@ export function DeskList(props: DeskListProps) {
           <p className="px-3 text-label-sm text-secondary">{t('specs.feedback.desk.themes.none')}</p>
         ) : (
           <ul className="flex min-w-0 flex-col gap-0.5">
-            {shown.map((theme) => <ThemeRow key={theme.id} theme={theme} place={place} isOpen={theme.key === openKey} canTriage={canTriage} />)}
+            {shown.map((theme) => <ThemeRow key={theme.id} theme={theme} place={place} isOpen={theme.key === openKey} canTriage={canTriage} now={props.now} />)}
           </ul>
         )}
         {themes && shown && themes.length > shown.length && <button type="button" className={`${SPECS_LINK_ACTION} mx-3 self-start text-label-sm`} onClick={() => setShowsAll(true)} data-desk-themes-all="">{t('specs.feedback.desk.themes.all', { count: themes.length, n: formatNumber(themes.length) })}</button>}

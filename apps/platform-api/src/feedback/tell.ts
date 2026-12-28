@@ -17,9 +17,9 @@
  * is what a fraud looks like.
  */
 import type { OrgTx } from '@nexgile/db'
-import { feedbackKey, THEME_LIVE_LIMITS, themeKey, type ThemeTell, type ThemeTold } from '@nexgile/platform-client'
+import { feedbackKey, THEME_LIVE_LIMITS, themeKey, type ThemeTell, type ThemeTold, type ThemeType } from '@nexgile/platform-client'
 import { isBefore, reportVersion } from '@nexgile/spec-model/feedback-verdict'
-import { hasWebAddress, liveDraft, plainLiveDraft, type LiveDraft } from '@nexgile/spec-model/feedback-live'
+import { hasWebAddress, liveDraft, plainLiveDraft, type LiveDraft, type LiveKind } from '@nexgile/spec-model/feedback-live'
 import { ApiError } from '../http/errors.ts'
 import { isEmailAddress, type Notifier } from '../notifications/notify.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
@@ -164,23 +164,26 @@ export async function audienceOf(tx: OrgTx, theme: Pick<ThemeRow, 'id' | 'projec
 
 const countOf = (a: Audience): number => a.emails.length + a.members.length
 
-/** Whether something was broken, and not missing, for the words of the draft. */
-export async function isBugTheme(tx: OrgTx, theme: Pick<ThemeRow, 'id' | 'type'>): Promise<boolean> {
-  if (theme.type !== null) return theme.type === 'bug'
-  const [row] = await tx.named('feedback.tell_verdict')<{ bug: boolean }>`
-    select v.verdict in ('bug', 'back_again') as bug from feedback_theme_verdicts v
-    where v.org_id = ${tx.orgId} and v.theme_id = ${theme.id} and v.verdict <> 'known_gap' order by v.made_at desc, v.id desc limit 1`
-  if (row) return row.bug
-  const [item] = await tx.named('feedback.tell_items')<{ bug: boolean }>`
-    select w.type = 'bug' as bug from feedback_links l join work_items w on w.org_id = l.org_id and w.id = l.to_id
+const KIND_OF_TYPE = { bug: 'bug', feature_request: 'wish', enhancement: 'wish', other: null } as const satisfies Record<ThemeType, LiveKind>
+
+/** What the words of the draft call it: by the theme's type, else by what the agent said last, else by the work that was done. */
+export async function kindOfTheme(tx: OrgTx, theme: Pick<ThemeRow, 'id' | 'type'>): Promise<LiveKind> {
+  if (theme.type !== null) return KIND_OF_TYPE[theme.type]
+  const [said] = await tx.named('feedback.tell_verdict')<{ kind: LiveKind }>`
+    select case when v.verdict = 'new_wish' then 'wish' else 'bug' end as kind from feedback_theme_verdicts v
+    where v.org_id = ${tx.orgId} and v.theme_id = ${theme.id} and v.verdict in ('bug', 'back_again', 'new_wish') order by v.made_at desc, v.id desc limit 1`
+  if (said) return said.kind
+  // an item is a feature unless somebody says otherwise, so that says nothing
+  const [item] = await tx.named('feedback.tell_items')<{ kind: LiveKind }>`
+    select case when w.type = 'bug' then 'bug' end as kind from feedback_links l join work_items w on w.org_id = l.org_id and w.id = l.to_id
     where l.org_id = ${tx.orgId} and l.from_kind = 'theme' and l.from_id = ${theme.id} and l.to_kind = 'work_item' order by l.created_at desc, l.id desc limit 1`
-  return item?.bug ?? false
+  return item?.kind ?? null
 }
 
 /** What the message starts with: what was sent before, else the rule's words; those that go out by themselves name nothing of the team's. */
 export async function draftOf(tx: OrgTx, theme: Pick<ThemeRow, 'id' | 'type' | 'title'>, life: LifeRow, now: number, plain: boolean): Promise<LiveDraft> {
   if (life.subject !== null && life.words !== null) return { subject: life.subject, words: life.words }
-  const about = { title: theme.title, isBug: await isBugTheme(tx, theme), since: new Date(life.liveAt).getTime(), version: life.version, now }
+  const about = { title: theme.title, kind: await kindOfTheme(tx, theme), since: new Date(life.liveAt).getTime(), version: life.version, now }
   return plain ? plainLiveDraft(about) : liveDraft(about)
 }
 

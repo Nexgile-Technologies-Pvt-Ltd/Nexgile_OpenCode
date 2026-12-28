@@ -4,7 +4,7 @@
  * makes and ends them is live.ts; whom they tell is tell.ts.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { ThemeLiveSource } from '@nexgile/platform-client'
+import type { Theme, ThemeLiveSource } from '@nexgile/platform-client'
 import type { VerdictLiveMark } from '@nexgile/spec-model/feedback-verdict'
 import { uuidArray } from './store.ts'
 
@@ -62,11 +62,12 @@ export async function liveMark(tx: OrgTx, themeId: string): Promise<VerdictLiveM
   return { at: new Date(newest.liveAt).getTime(), version: newest.version, saidAt: new Date(newest.madeAt).getTime() }
 }
 
-/** Since when each theme of a list is live. */
-export async function liveSinceOf(tx: OrgTx, themeIds: readonly string[]): Promise<Map<string, string>> {
+/** Of the themes of a list, since when each one is live, or that it came back; without an entry it is neither. */
+export async function livesOfList(tx: OrgTx, themeIds: readonly string[]): Promise<Map<string, Pick<Theme, 'liveSince' | 'cameBack'>>> {
   if (themeIds.length === 0) return new Map()
-  const rows = await tx.named('feedback.lives_current')<{ themeId: string; liveAt: Date }>`
-    select theme_id as "themeId", live_at as "liveAt" from feedback_theme_lives
-    where org_id = ${tx.orgId} and theme_id = any(${uuidArray(themeIds)}::uuid[]) and ended_at is null`
-  return new Map(rows.map((r) => [r.themeId, new Date(r.liveAt).toISOString()]))
+  const rows = await tx.named('feedback.lives_newest')<{ themeId: string; liveAt: Date; ended: LifeEnd | null }>`
+    select distinct on (theme_id) theme_id as "themeId", live_at as "liveAt", ended from feedback_theme_lives
+    where org_id = ${tx.orgId} and theme_id = any(${uuidArray(themeIds)}::uuid[])
+    order by theme_id, made_at desc, id desc`
+  return new Map(rows.map((r) => [r.themeId, { liveSince: r.ended === null ? new Date(r.liveAt).toISOString() : null, cameBack: r.ended === 'came_back' }]))
 }
