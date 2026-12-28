@@ -1,5 +1,5 @@
 /** `areas/<area>/connections`: all connections of the area. Beside the list stands the one that is open, where the window has room for both. */
-import { type ReactNode, useDeferredValue, useEffect, useState } from 'react'
+import { type ReactNode, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { mayConnect } from '../../http-services/address.ts'
 import { Waiting } from '../../mcp/pages/ServerList.tsx'
 import { type ConsolePageProps, maySee } from '../../pages/index.ts'
@@ -15,6 +15,7 @@ import { useIsWide } from '../../ui/use-is-wide.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { addPath, connectionsPath, onePath } from '../address.ts'
 import type { Listed } from '../kinds.ts'
+import { KeepsTyped, type TypedNow } from '../typed.ts'
 import { BackToAll } from './AddConnection.tsx'
 import { ConnectionList, useLines } from './ConnectionList.tsx'
 import { InPanel } from './Frame.tsx'
@@ -60,7 +61,12 @@ export function AllConnections({ area, me, name, lists }: AllConnectionsProps) {
   useHeard(() => (known.data && wanted.trim() !== '' ? (lines.length === 0 ? t('connect.list.nothing') : t('connect.list.count', { count: lines.length })) : ''), { when: wanted.trim() })
 
   const back = <BackToAll area={area.id} find={find.trim()} />
-  const one = open !== null && <OpenPage key={open} page={ONE} area={area} me={me} name={open} all={known} above={isWide ? null : back} list={connectionsPath(area.id, find.trim())} />
+  const typed = useMemo((): TypedNow => new Map(), [area.id, open])
+  const one = open !== null && (
+    <KeepsTyped value={typed}>
+      <OpenPage key={open} page={ONE} area={area} me={me} name={open} all={known} above={isWide ? null : back} list={connectionsPath(area.id, find.trim())} />
+    </KeepsTyped>
+  )
   if (one && !isWide) return one
   const mayAdd = mayConnect(area)
   const list = lines.length === 0 ? <Notice>{t('connect.list.nothing')}</Notice> : <ConnectionList area={area.id} lines={lines} open={open} find={find.trim()} mayOpen={mayOpen} />

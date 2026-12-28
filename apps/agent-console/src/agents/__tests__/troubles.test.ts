@@ -20,6 +20,10 @@ test('the page on which it is repaired is one of the Console', () => {
   expect(page('record.wrong', { run: 'run-1' })).toEqual(['runs', 'run-1'])
   expect(page('model.not_allowed')).toEqual(['models'])
   expect([page('record.wrong'), page('mail.not_sent'), page('secret.unreadable')]).toEqual([null, null, null])
+  // whatever is wrong with a connection, its own page is the place, also when only its new secret does not work
+  for (const code of ['connection.refused', 'connection.secret_ends', 'connection.certificate_ends', 'connection.account', 'connection.day_used_up', 'worker.missing']) expect(page(code, { connection: 'crm' })).toEqual(['connections', 'all', 'crm'])
+  expect(page('secret.new_refused', { secret: 'crm' })).toEqual(['connections', 'all', 'crm'])
+  expect([pageOf({ code: 'connection.refused', about: { connection: 'crm' } })?.feature, pageOf({ code: 'tools.changed', about: { connection: 'crm' } })?.feature]).toEqual(['connections', undefined])
   expect([page('budget.near'), page('budget.used_up')]).toEqual([['cost', 'budgets'], ['cost', 'budgets']])
   expect([page('map.stopped'), page('tools.changed'), page('start.refused'), page('pages.nobody'), page('key.ends_soon'), page('release.key_ends_soon')]).toEqual([['sources'], ['tools'], ['starts'], ['pages'], ['access'], ['releases']])
 })

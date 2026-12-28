@@ -9,7 +9,7 @@ import { LastGood, TEST_TAKES, type Tested, TestFrame, TestLines, TRY_TAKES } fr
 import { fieldsOfWay, type Form, type FormField, inOrder, leadsElsewhere } from '../../http-services/form.ts'
 import { Fields, type FieldsProps, FormGrid, OneField, Tick } from '../../http-services/pages/Fields.tsx'
 import { type EditProps, type ToTry, useEdit, WhyNot } from '../../http-services/pages/use-edit.tsx'
-import { freeName, namesIn } from '../../connections/names.ts'
+import { freeName } from '../../connections/names.ts'
 import { fieldWords, type FormWords, partWords, wayWords } from '../../http-services/words.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
@@ -45,7 +45,7 @@ export function DatabaseForm({ systems = [], chooseSystem, heard, children, ...p
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
-  const { form, area, held, settings: known, start } = props
+  const { form, area, held, taken = [], start } = props
   const { id: system, title, port } = form.system
   const [words] = useState(() => wordsOf(system))
   const [found, setFound] = useState<{ of: string; is: Found } | 'asks' | null>(null)
@@ -64,7 +64,7 @@ export function DatabaseForm({ systems = [], chooseSystem, heard, children, ...p
     kind: `sql ${system}`,
     save: (params, body) => client('connections.save', { params, body: { kind: 'sql', ...body } }, TRY_TAKES),
     create: 'database.keep',
-    proposed: start?.name ?? freeName(system, namesIn(known)),
+    proposed: start?.name ?? freeName(system, taken),
     words,
     heldBack: (now) => (needsTest(now) && !isRight(now) ? `${id}-test` : null),
   })
@@ -163,7 +163,7 @@ export function DatabaseForm({ systems = [], chooseSystem, heard, children, ...p
         <p id={`${id}-test`} className="max-w-prose text-label text-secondary">
           {t(edit.isChanged || held === null ? 'database.test.about' : 'database.test.about.saved')}
         </p>
-        {shown && 'test' in shown ? <TestLines kind="sql" tested={shown.test} timeZone={held?.timeZone} /> : isSaved && held.lastTest && <TestLines kind="sql" tested={held.lastTest} timeZone={held.timeZone} />}
+        {shown && 'test' in shown ? <TestLines kind="sql" tested={shown.test} timeZone={held?.timeZone} oldUntil={held?.oldUntil} /> : isSaved && held.lastTest && <TestLines kind="sql" tested={held.lastTest} timeZone={held.timeZone} oldUntil={held.oldUntil} />}
         {held && <LastGood {...held} />}
         <Said when={found} className="text-label font-medium empty:hidden">
           {found === 'asks' ? t('database.test.asks', { system: visible(title) }) : isTested ? t(edit.isChanged ? 'database.test.right' : 'database.test.holds') : null}

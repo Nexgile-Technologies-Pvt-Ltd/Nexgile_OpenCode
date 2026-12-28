@@ -87,6 +87,9 @@ const PAYS = {
 export interface BookingOptions {
   name?: string
   title?: string
+  /** The title of `refund-booker`, and the name of the connection in place of `ledgerly`, wherever it stands. */
+  booker?: string
+  connection?: string
   /** So many agents beside it that only read, `reader-1` and so on. */
   readers?: number
   /** In place of 5000.00 euros a day for each agent. */
@@ -108,7 +111,7 @@ export interface BookingOptions {
 }
 
 /** The example "refund", from today on, with `refund-booker` and its three workflows. */
-export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 0, limit, looks = false, looksOnce = false, looksTwice = false, pays = false, action, late, until }: BookingOptions = {}): Map<string, Uint8Array> {
+export function bookingFiles({ name = 'bookings', title = 'Bookings', booker = 'Books refunds', connection, readers = 0, limit, looks = false, looksOnce = false, looksTwice = false, pays = false, action, late, until }: BookingOptions = {}): Map<string, Uint8Array> {
   const files = new Map([...refundFiles()].map(([path, bytes]) => [path, encoder.encode(decoder.decode(bytes).replaceAll('from: 2027-01-01', 'from: 2026-01-01'))]))
   const change = (path: string, how: (text: string) => string) => files.set(path, encoder.encode(how(decoder.decode(files.get(path)))))
   change('agent-package.yaml', (text) => text.replace(/^name: .*$/m, `name: ${name}`).replace(/^title: .*$/m, `title: ${title}`))
@@ -116,7 +119,7 @@ export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 
   if (late !== undefined) change('ontology/actions/book-refund.yaml', (text) => text.replace(/^(check: .*) }$/m, `$1, late: ${late} }`))
   if (until !== undefined) for (const path of files.keys()) if (path.startsWith('ontology/')) change(path, (text) => text.replace(/^valid: .*$/m, `valid: { from: 2026-01-01, until: ${until} }`))
   const agents = ['refund-booker', ...Array.from({ length: readers }, (_, index) => `reader-${index + 1}`)]
-  for (const id of agents) files.set(`agents/${id}.yaml`, encoder.encode(agentText(id, id === 'refund-booker' ? 'Books refunds' : `Reader number ${id.slice('reader-'.length)}`, id === 'refund-booker')))
+  for (const id of agents) files.set(`agents/${id}.yaml`, encoder.encode(agentText(id, id === 'refund-booker' ? booker : `Reader number ${id.slice('reader-'.length)}`, id === 'refund-booker')))
   for (const [id, called] of Object.entries(BOOKING_WORKFLOWS)) files.set(`workflows/${id}.yaml`, encoder.encode(workflowText(id, called)))
   const looking = { ...(looks && { look: LOOK }), ...(looksOnce && LOOKS_ONCE), ...(looksTwice && { twice: LOOKS_TWICE }) }
   const paying = pays ? PAYS : {}
@@ -127,8 +130,8 @@ permit (principal == Agent::"refund-booker", action == Action::"book-refund", re
 ${Object.keys(looking).map((id) => `permit (principal == Workflow::"${id}", action == Action::"get-invoice", resource);`).join('\n')}
 ${Object.keys(paying).map((id) => `permit (principal == Workflow::"${id}", action, resource);`).join('\n')}
 `)
-  if (action === undefined) return files
-  const renamed = (text: string) => text.replaceAll('book-refund', action)
+  if (action === undefined && connection === undefined) return files
+  const renamed = (text: string) => text.replaceAll('book-refund', action ?? 'book-refund').replaceAll('ledgerly', connection ?? 'ledgerly')
   return new Map([...files].map(([path, bytes]) => [renamed(path), encoder.encode(renamed(decoder.decode(bytes)))]))
 }
 

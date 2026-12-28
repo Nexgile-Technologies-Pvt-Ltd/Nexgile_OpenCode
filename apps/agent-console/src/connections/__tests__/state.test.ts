@@ -42,6 +42,7 @@ describe('one word for how it stands', () => {
     ['the consent has ended', account('over'), ['bad', 'over']],
     ['somebody took the consent back over there', account('taken_back'), ['bad', 'takenBack']],
     ['the area has an account', account('ready'), ['good', 'answers']],
+    ['a ready system does not take the key', ready({ look: { at: at(-1), account: null, problem: { code: 'sign_in_needed', message: 'x' } } }), ['bad', 'refused']],
     ['a right is missing', ready({ look: { at: at(-1), account: null, problem: null }, lacks: { rights: [], page: 'https://x.test' } }), ['bad', 'lacks']],
   ])('%s', (_, over, expected) => expect(said(over) as unknown[]).toEqual(expected))
 })
