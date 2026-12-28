@@ -28,7 +28,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileCode2, Gauge, Waypoints } from 'lucide-react'
+import { FileCode2, Gauge, Hammer, Waypoints } from 'lucide-react'
 import type { Spec, SpecContract, SpecContractList, SpecDocument, SpecProjectDetail } from '@nexgile/platform-client'
 import { flowPhases } from '@nexgile/spec-model/flows'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
@@ -305,6 +305,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   const steps = ready ? flowPhases(workflowState(ready).flow).filter(item => kinds.includes(item)) : []
   const others = kinds.filter(item => !steps.includes(item))
   const hrefOf = (item: SpecDocKind) => specPath(org.slug, project.key, specSlug, item)
+  const contractPageHref = (id: string) => specContractPath(org.slug, project.key, specSlug, id)
   const planPlace = kinds.includes('tasks') ? { href: specPlanPath(org.slug, project.key, specSlug), current: plan } : null
   const onScreen = aside ? null : kind
   const details = ready && (
@@ -339,6 +340,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
           userId={session.user.id}
           hrefOf={hrefOf}
           impactHref={specImpactPath(org.slug, project.key, ready.slug)}
+          contractPageHref={contractPageHref}
           contractHref={documentId => specContractPath(org.slug, project.key, ready.slug, documentId, { view: 'changes' })}
           buildHref={specWorkItemsPath(org.slug, project.key, ready.id)}
           sourcesHref={documentId => sourcesToCheckPath(org.slug, project.key, documentId)}
@@ -361,14 +363,13 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   const state = documentStateWords(part
     ? ready && statedKind && steps.includes(statedKind) ? { state: ready.workflow.approvals[statedKind] ? 'approved' : 'waiting', count: 0, outdatedNames: [], changedSources: 0 } : undefined
     : approvals?.status === 'ready' && approvals.value.gated ? approvalSteps.find((step) => step.phase === statedKind) : undefined)
-  const contractLinks = ready ? listed.map(({ id, name }) => ({ id, name, href: specContractPath(org.slug, project.key, ready.slug, id), isCurrent: id === contractId })) : []
   const bar: DocumentBar = {
     title: ready?.title ?? '',
     state: state && { label: t(state.key), tone: state.tone },
     fact: contract ? contract.name : impact ? t('specs.impact.title') : plan ? t('specs.approvals.build.name') : summary && doc.status === 'ready' ? t('specs.frame.fact', { document: doc.value.title, when: formatRelative(summary.updatedAt, undefined, { locale: i18n.language || 'en' }) }) : null,
   }
   const phases: Phase[] = ready ? [
-    ...[...steps, ...others].map((item): Phase => ({
+    ...[...steps, ...others].filter((item) => contract === null || item === 'design').map((item): Phase => ({
       id: item,
       name: t(DOCUMENT_NAME_KEYS[item]),
       href: hrefOf(item),
@@ -376,14 +377,16 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
       isDone: Boolean(ready.workflow.approvals[item]),
       title: SPEC_DOC_FILE_NAMES[item],
       data: { 'data-document-tab': item },
-      ...(item === 'design' ? { contracts: contractLinks } : {}),
     })),
-    ...(planPlace ? [{ id: 'build', name: t('specs.approvals.build.name'), href: planPlace.href, isCurrent: plan, data: { 'data-plan-tab-link': '' } }] : []),
+    ...(contract ? [{ id: 'contract', name: contract.name, href: contractPageHref(contract.id), isCurrent: true, isPart: true, title: contract.name, data: { 'data-contract-tab': contract.name } as const }] : []),
+    ...(planPlace && plan ? [{ id: 'build', name: t('specs.approvals.build.name'), href: planPlace.href, isCurrent: true, data: { 'data-plan-tab-link': '' } as const }] : []),
   ] : []
   const mayAddContract = kinds.length > 0 && contracts.status === 'ready' && (contracts.value.mayEdit || addLocked)
   /** What the new screens have behind the three dots, and those of before in a line over the text. */
   const pageEntries: Array<DocumentMenuEntry | false> = ready ? [
     mayAddContract && { id: 'add-contract', group: 'insert', order: 200, icon: FileCode2, label: t('specs.frame.menu.addContract'), notNow: addLocked ? t('specs.contracts.errors.locked') : undefined, data: { 'data-add-contract': '' }, onSelect: () => setAdding(true) },
+    ...listed.filter(({ id }) => id !== contractId).map(({ id, name }): DocumentMenuEntry => ({ id: `contract-${id}`, group: 'see', order: 44, icon: FileCode2, label: t('specs.frame.menu.contract', { name }), data: { 'data-contract-tab': name }, href: contractPageHref(id) })),
+    planPlace !== null && !plan && { id: 'build', group: 'see', order: 46, icon: Hammer, label: t('specs.approvals.build.name'), data: { 'data-plan-tab-link': '' }, href: planPlace.href },
     impactOn && kinds.length > 0 && !impact && { id: 'impact', group: 'see', order: 50, icon: Waypoints, label: t('specs.impact.title'), data: { 'data-impact-tab-link': '' }, href: specImpactPath(org.slug, project.key, ready.slug) },
     scopeOn && kinds.includes('requirements') && { id: 'scope', group: 'see', order: 60, icon: Gauge, label: t('specs.scope.title'), data: { 'data-scope-tab-link': '' }, href: scopePath(org.slug, project.key, { type: 'spec', id: ready.id }) },
   ] : []
@@ -415,7 +418,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
             ))}
             {listed.map(item => (
               <li key={item.id}>
-                <ShellLink href={specContractPath(org.slug, project.key, ready.slug, item.id)} aria-current={item.id === contractId ? 'page' : undefined} data-contract-tab={item.name} title={item.name}>
+                <ShellLink href={contractPageHref(item.id)} aria-current={item.id === contractId ? 'page' : undefined} data-contract-tab={item.name} title={item.name}>
                   {/* a flex box cuts its own text off without the dots */}
                   <span className="max-w-64 min-w-0 truncate font-mono">{item.name}</span>
                 </ShellLink>

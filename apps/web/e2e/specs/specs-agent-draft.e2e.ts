@@ -54,7 +54,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { holds } from '../support/waits.ts'
 import { en } from '../support/session-checks.ts'
-import { expectDocumentAction, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
+import { chooseMode, expectDocumentAction, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, createSpec, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -1146,7 +1146,7 @@ test('a Viewer, a Commenter and anyone in Viewing mode see no agent button; the 
   const owner = team.owner.page
   await openDocument(owner, team, target, 'requirements')
   await expectDocumentAction(owner, 'agent.draft')
-  await owner.locator('[data-mode="viewing"]').click()
+  await chooseMode(owner, 'viewing')
   await expect(owner.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'viewing')
   await expectNoAgentAction(owner)
 

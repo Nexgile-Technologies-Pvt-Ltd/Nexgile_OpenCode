@@ -39,6 +39,8 @@ export interface WorkflowBarProps {
   approvals: SpecApprovals
   /** The document tab of a phase. */
   hrefOf(phase: StepView['phase']): string
+  /** DSI-1: the page of an API contract. */
+  contractHref?(documentId: string): string
   /** The phase whose action is running (its buttons are disabled). */
   busy?: string | null
   onAction(action: StepAction, step: StepView): void
@@ -125,7 +127,7 @@ const STATE_KEYS: Record<StepView['state'], string> = {
   approved: 'specs.approvals.state.approved',
 }
 
-export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManagePolicy, buildHref, plan = null, details, without = null, sourcesHref, items = null, shown, formatDate, userId, isInMenu = false }: WorkflowBarProps) {
+export function WorkflowBar({ approvals, hrefOf, contractHref, busy = null, onAction, onManagePolicy, buildHref, plan = null, details, without = null, sourcesHref, items = null, shown, formatDate, userId, isInMenu = false }: WorkflowBarProps) {
   const { t } = useTranslation()
   const steps = stepsOf(approvals, nameWords(t), userId)
   const short = approvals.shortSteps ?? []
@@ -158,18 +160,18 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
       {steps.length === 0 ? without : (
         <StepList>
           {steps.map((step) => (
-            <PhaseStep key={step.phase} step={step} hrefOf={hrefOf} busy={busy} onAction={onAction} sourcesHref={sourcesHref} shown={shown} formatDate={formatDate} isInMenu={isInMenu} />
+            <PhaseStep key={step.phase} step={step} hrefOf={hrefOf} contractHref={contractHref} busy={busy} onAction={onAction} sourcesHref={sourcesHref} shown={shown} formatDate={formatDate} isInMenu={isInMenu} />
           ))}
           {allApproved && buildHref
-            ? <BuildStep number={steps.length + 1} href={buildHref} plan={plan} items={items} isInMenu={isInMenu} />
-            : plan && !isInMenu && <PlanStep number={steps.length + 1} plan={plan} />}
+            ? <BuildStep number={steps.length + 1} href={buildHref} plan={plan} items={items} />
+            : plan && <PlanStep number={steps.length + 1} plan={plan} />}
         </StepList>
       )}
     </section>
   )
 }
 
-function PhaseStep({ step, hrefOf, busy, onAction, sourcesHref, shown, formatDate, isInMenu }: Pick<WorkflowBarProps, 'hrefOf' | 'onAction' | 'sourcesHref' | 'shown' | 'formatDate' | 'isInMenu'> & { step: StepView; busy: string | null }) {
+function PhaseStep({ step, hrefOf, contractHref, busy, onAction, sourcesHref, shown, formatDate, isInMenu }: Pick<WorkflowBarProps, 'hrefOf' | 'contractHref' | 'onAction' | 'sourcesHref' | 'shown' | 'formatDate' | 'isInMenu'> & { step: StepView; busy: string | null }) {
   const { t, i18n } = useTranslation()
   const words = stepWords(step, formatDate)
   const showOpen = !isInMenu && shown !== undefined && step.phase !== shown && step.state === 'current' && unwritten(step)
@@ -190,6 +192,10 @@ function PhaseStep({ step, hrefOf, busy, onAction, sourcesHref, shown, formatDat
       {(step.steps.length === 0 || words.key !== 'specs.approvals.step.current') && <p data-step-words="">{t(words.key, words.values)}</p>}
       {/* DSI-1: they are approved with the Design phase */}
       {step.contracts.length > 0 && <p data-step-contracts={step.contracts.length}>{t('specs.contracts.approval.with', { count: step.contracts.length })}</p>}
+      {/* the screens of before have a tab for each of them */}
+      {isInMenu && contractHref && step.contracts.map(({ documentId, name }) => (
+        <ShellLink key={documentId} href={contractHref(documentId)} className="block w-fit max-w-full break-all font-mono underline underline-offset-2" data-contract-tab={name}>{name}</ShellLink>
+      ))}
       {/* TRC-2: before an approval, and of an approved document too: nobody opens that one by the way */}
       {step.changedSources > 0 && (
         <p data-step-changed-sources={step.changedSources}>
@@ -241,7 +247,7 @@ function PhaseStep({ step, hrefOf, busy, onAction, sourcesHref, shown, formatDat
 }
 
 /** Every document is approved: how far building the spec is, and its work items. */
-function BuildStep({ number, href, plan, items, isInMenu }: { number: number; href: string; plan: PlanPlace | null; items: SpecItems | null; isInMenu: boolean }) {
+function BuildStep({ number, href, plan, items }: { number: number; href: string; plan: PlanPlace | null; items: SpecItems | null }) {
   const { t } = useTranslation()
   const words = buildWords(items)
   const built = items !== null && items.total > 0 && items.done === items.total
@@ -249,7 +255,7 @@ function BuildStep({ number, href, plan, items, isInMenu }: { number: number; hr
     <Step
       number={number}
       name={t('specs.approvals.build.name')}
-      href={isInMenu ? undefined : plan?.href ?? href}
+      href={plan?.href ?? href}
       current={plan?.current ?? false}
       done={built}
       link={plan ? { 'data-plan-tab-link': '' } : undefined}

@@ -96,6 +96,12 @@
 
 .frame-tree > .frame-head { border-block-end-color: transparent; }
 
+/* What folds a part away comes when the person points at the part or works in it: it is no part of what they read. A finger
+   points at nothing, and what lies over the text always shows how it goes away. */
+@media (hover: hover) and (pointer: fine) {
+  :is(.frame-tree, .frame-panel)[data-place=beside]:not(:hover, :focus-within) > .frame-head > .frame-button { opacity: 0; }
+}
+
 .frame-button {
   display: inline-grid;
   width: var(--press);
@@ -331,8 +337,7 @@
   & > nav { min-width: 0; flex: 1; }
   & ol { display: flex; min-width: 0; align-items: center; gap: .125rem; padding-inline: .5625rem; }
   & li { display: flex; min-width: 0; align-items: center; }
-  & li > :is(a, span),
-  & .phase-contracts {
+  & li > :is(a, span) {
     position: relative;
     display: flex;
     min-width: 0;
@@ -352,14 +357,15 @@
     &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
     & > svg { width: .75rem; height: .75rem; flex: none; }
   }
-  & li > [aria-current=page],
-  & .phase-contracts[data-open-contract] { color: var(--foreground); font-weight: 650; }
+  & li > [aria-current=page] { color: var(--foreground); font-weight: 650; }
   & li[data-done] > :is(a, span) > svg { color: var(--success-text); }
-  & .phase-contracts > span { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
+  /* An API contract is a part of the design */
+  & li[data-part] { flex: 0 1 auto; }
+  & li[data-part]::before { flex: none; color: var(--text-secondary); font-size: var(--fs-caption); content: "/"; content: "/" / ""; }
 
   /* A finger needs 44 pixels, and has no pointer that would show how much of them is the word */
   @media (pointer: coarse) {
-    & li > :is(a, span), & .phase-contracts { height: 2.75rem; }
+    & li > :is(a, span) { height: 2.75rem; }
   }
 }
 

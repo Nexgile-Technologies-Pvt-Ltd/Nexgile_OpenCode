@@ -22,6 +22,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { approvedNotice } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, openSpec, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
@@ -276,7 +277,7 @@ test('two breaking changes: listed since the approval, named by the Approve dial
   await expect(approve.locator(`[data-approve-contract="${NAME}"]`)).toContainText(en('specs.contracts.approval.first'))
   await approve.locator('[data-approve-confirm]').click()
   await expect(approve).toBeHidden()
-  await expect(page.locator('[data-approved-banner]')).toBeVisible()
+  await expect(approvedNotice(page)).toBeVisible()
   // approved with Design: what anyone types from here is a suggestion, and nothing can replace the file
   await expect(page.locator('[data-contract-action="replace"]')).toHaveCount(0)
   // #1121: the button to add one more stays, and says what keeps it from adding
@@ -326,7 +327,7 @@ test('two breaking changes: listed since the approval, named by the Approve dial
   await expect(approve.locator('[data-approve-reason]').nth(1)).toHaveValue('No client reads it.')
   await approve.locator('[data-approve-confirm]').click()
   await expect(approve).toBeHidden()
-  await expect(page.locator('[data-approved-banner]')).toBeVisible()
+  await expect(approvedNotice(page)).toBeVisible()
   await page.locator('[data-side-panel-tab="approvals"]').click()
   await expect(page.locator(`[data-history-contract="${NAME}"][data-breaking="2"]`)).toContainText('No client reads it.')
   // the approved version is the one it is compared with now

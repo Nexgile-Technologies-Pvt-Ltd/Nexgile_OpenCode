@@ -234,11 +234,11 @@ describe('the line of the phases', () => {
     expect(textOf(html)).toContain(`requirements ${en('specs.approvals.state.approved')}`)
   })
 
-  test('a document without phases has no line; the contracts stand behind the design in one menu', () => {
+  test('a document without phases has no line, and an API contract is named as a part of the design', () => {
     expect(render(<PhaseLine phases={[]} />)).toBe('')
-    const contracts = [{ id: 'c1', name: 'orders.yaml', href: '/c/1', isCurrent: false }, { id: 'c2', name: 'stock.yaml', href: '/c/2', isCurrent: false }]
-    expect(textOf(render(<PhaseLine phases={[phase('design', { contracts })]} />))).toContain(en('specs.frame.contracts', { count: 2 }))
-    expect(textOf(render(<PhaseLine phases={[phase('design', { contracts: [contracts[0]!, { ...contracts[1]!, isCurrent: true }] })]} />))).toContain('stock.yaml')
+    const html = render(<PhaseLine phases={[phase('design'), phase('orders.yaml', { isCurrent: true, isPart: true })]} />)
+    expect(html).toMatch(/<li data-phase="orders\.yaml" data-part="">/)
+    expect(html).toMatch(/aria-current="page"[^>]*>orders\.yaml/)
   })
 })
 
