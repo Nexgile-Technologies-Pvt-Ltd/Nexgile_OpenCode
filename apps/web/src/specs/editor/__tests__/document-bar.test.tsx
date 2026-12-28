@@ -75,7 +75,7 @@ describe('the actions of the app', () => {
 
   test('at selected text four at most are in sight, the rest is behind More', () => {
     expect(app.actions.filter((action) => action.place === 'selection').map((action) => action.id).sort()).toEqual([
-      'agent.add-to-chat', 'agent.ask', 'comments.new', 'design-docs.link-code-selection', 'design-docs.link-design-selection', 'insert-ears-selection', 'items.from-text', 'sources.add-selection',
+      'agent.add-to-chat', 'agent.ask', 'comments.new', 'design-docs.link-code-selection', 'design-docs.link-design-selection', 'do-not-touch.mark', 'insert-ears-selection', 'items.from-text', 'sources.add-selection',
     ])
   })
 

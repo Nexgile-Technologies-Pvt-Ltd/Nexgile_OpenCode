@@ -6,6 +6,8 @@
 export type Vendor = 'snowflake' | 'databricks' | 'bigquery'
 
 export type Token =
+  /** Bytes of BigQuery, `b'\\x00'`, in hexadecimal digits. */
+  | { kind: 'bytes'; text: string; at: number }
   /** A name or a word of the language. */
   | { kind: 'word'; text: string; at: number }
   /** A name in quotes, without them. BigQuery takes several parts in one pair of quotes: `` `project.dataset.table` ``. */
@@ -106,6 +108,10 @@ export function tokensOf(statement: string, vendor: Vendor): Token[] {
     if (mark === "'" || (mark === '"' && vendor !== 'snowflake')) {
       const triple = vendor === 'bigquery' && text.startsWith(mark.repeat(3), prefix.length)
       const { inside, length } = quoted(triple ? mark.repeat(3) : mark, /r/i.test(prefix), at + prefix.length, vendor === 'snowflake')
+      if (vendor === 'bigquery' && /b/i.test(prefix)) {
+        push('bytes', Buffer.from(inside, 'latin1').toString('hex'), prefix.length + length)
+        continue
+      }
       const before = tokens.at(-1)
       push('text', inside, prefix.length + length)
       if (before?.kind === 'text') {

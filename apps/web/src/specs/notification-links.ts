@@ -75,9 +75,10 @@
  * Imported by `routes.tsx` (the Specs area) and by `notifications/runtime.ts` (every alert and inbox row goes through
  * its `itemLink`), never by `shell/routes.tsx` or `notifications/links.ts`, which would make an import cycle.
  */
+import { PAGE_ALERT_KINDS } from '@nexgile/platform-client'
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, differencePath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
+import { alertHref, automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, differencePath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
@@ -243,10 +244,13 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   const kind = payloadString(item, 'documentKind')
   const thread = item.type.startsWith('specs.comment.') ? payloadString(item, 'threadId') : null
   const threadId = thread && THREAD_ID.test(thread) ? thread : null
+  // PGE-6: the page, with the alert that somebody means
+  const told = item.type === 'specs.alert.told' ? PAGE_ALERT_KINDS.find((k) => k === payloadString(item, 'kind')) : undefined
+  const withAlert = (href: string) => (told ? alertHref(href, told) : href)
   if (!specSlug || !isSpecSlug(specSlug)) {
     // a document of the project itself: a feature, a design, a product or steering document, a skill
     const name = payloadString(item, 'docName')
-    return kind && name && isProjectDocName(name) ? ownDocPath(org.slug, key, { kind, name }, threadId) : home
+    return kind && name && isProjectDocName(name) ? withAlert(ownDocPath(org.slug, key, { kind, name }, threadId)) : home
   }
   // DSI-1: a spec has up to ten contracts, so one is opened by its document's id
   if (kind === 'contract') {
@@ -254,7 +258,7 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     return documentId && isDocumentId(documentId) ? specContractPath(org.slug, key, specSlug, documentId, { threadId }) : specPath(org.slug, key, specSlug)
   }
   if (!kind || !isDocumentKind(kind)) return specPath(org.slug, key, specSlug)
-  return specPath(org.slug, key, specSlug, kind, threadId)
+  return withAlert(specPath(org.slug, key, specSlug, kind, threadId))
 }
 
 export function automationsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>, org: { slug: string }): string {

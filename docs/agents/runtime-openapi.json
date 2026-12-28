@@ -4239,7 +4239,8 @@
                               "servicenow",
                               "sharepoint",
                               "sql",
-                              "worker"
+                              "worker",
+                              "a2a"
                             ]
                           },
                           "system": {
@@ -5045,18 +5046,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "app",
-                      "http",
-                      "mcp",
-                      "servicenow",
-                      "sharepoint",
-                      "sql",
-                      "worker"
-                    ]
-                  },
                   "settings": {
                     "type": "object",
                     "propertyNames": {
@@ -5113,15 +5102,27 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 2000
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "app",
+                      "http",
+                      "mcp",
+                      "servicenow",
+                      "sharepoint",
+                      "sql",
+                      "worker"
+                    ]
                   }
                 },
                 "required": [
-                  "kind",
                   "settings",
                   "secret",
                   "test",
                   "replaces",
-                  "reason"
+                  "reason",
+                  "kind"
                 ],
                 "additionalProperties": false
               }
@@ -5806,7 +5807,7 @@
       "get": {
         "operationId": "connections.uses",
         "summary": "What works with a connection: the agents and workflows of every package in use, the reads and actions with which they do it, whether a person is asked before, and what begins when something happens there.",
-        "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has \"connections\" under its features; else there is nothing at this address (404).",
+        "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has \"connections\" or \"a2a\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -6079,14 +6080,17 @@
           "auditor",
           "administrator"
         ],
-        "x-feature": "connections"
+        "x-feature": [
+          "connections",
+          "a2a"
+        ]
       }
     },
     "/api/v1/areas/{area}/connections/{connection}/changes": {
       "get": {
         "operationId": "connections.changes",
         "summary": "Who connected or took back the account of a connection, and who gave it another secret or took it away, the newest first. It is what the record of the area says.",
-        "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has \"connections\" under its features; else there is nothing at this address (404).",
+        "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has \"connections\" or \"a2a\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -6274,7 +6278,10 @@
           "auditor",
           "administrator"
         ],
-        "x-feature": "connections"
+        "x-feature": [
+          "connections",
+          "a2a"
+        ]
       }
     },
     "/api/v1/areas/{area}/connections/{connection}/secret": {
@@ -8900,6 +8907,2188 @@
           "administrator"
         ],
         "x-feature": "mcp"
+      }
+    },
+    "/api/v1/areas/{area}/other-agents": {
+      "get": {
+        "operationId": "other_agents.list",
+        "summary": "The connections of the area to agents of other platforms, and what a page asks for a further one.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has \"a2a\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "agents": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "address": {
+                            "type": "string"
+                          },
+                          "way": {
+                            "type": "string"
+                          },
+                          "from": {
+                            "type": "string",
+                            "enum": [
+                              "file",
+                              "page"
+                            ]
+                          },
+                          "needsSecret": {
+                            "type": "boolean"
+                          },
+                          "pausedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reads": {
+                            "type": "number"
+                          },
+                          "changes": {
+                            "type": "number"
+                          },
+                          "test": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "address",
+                          "way",
+                          "from",
+                          "needsSecret",
+                          "pausedAt",
+                          "reads",
+                          "changes",
+                          "test"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "canSave": {
+                      "type": "boolean"
+                    },
+                    "hosts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "form": {
+                      "type": "object",
+                      "properties": {
+                        "forms": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "app",
+                                  "http",
+                                  "mcp",
+                                  "servicenow",
+                                  "sharepoint",
+                                  "sql",
+                                  "worker",
+                                  "a2a"
+                                ]
+                              },
+                              "system": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "port": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "title",
+                                      "port"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "fields": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "text",
+                                        "number",
+                                        "choice",
+                                        "long_text",
+                                        "yes",
+                                        "list",
+                                        "words",
+                                        "group",
+                                        "entries"
+                                      ]
+                                    },
+                                    "isRequired": {
+                                      "type": "boolean"
+                                    },
+                                    "choices": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "least": {
+                                      "type": "number"
+                                    },
+                                    "most": {
+                                      "type": "number"
+                                    },
+                                    "longest": {
+                                      "type": "number"
+                                    },
+                                    "usual": {
+                                      "type": [
+                                        "string",
+                                        "number"
+                                      ]
+                                    },
+                                    "fields": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "text",
+                                              "number",
+                                              "choice",
+                                              "long_text",
+                                              "yes",
+                                              "list",
+                                              "words",
+                                              "group",
+                                              "entries"
+                                            ]
+                                          },
+                                          "isRequired": {
+                                            "type": "boolean"
+                                          },
+                                          "choices": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "least": {
+                                            "type": "number"
+                                          },
+                                          "most": {
+                                            "type": "number"
+                                          },
+                                          "longest": {
+                                            "type": "number"
+                                          },
+                                          "usual": {
+                                            "type": [
+                                              "string",
+                                              "number"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "type",
+                                          "isRequired"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "type",
+                                    "isRequired"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "account": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "text",
+                                        "number",
+                                        "choice",
+                                        "long_text",
+                                        "yes",
+                                        "list",
+                                        "words",
+                                        "group",
+                                        "entries"
+                                      ]
+                                    },
+                                    "isRequired": {
+                                      "type": "boolean"
+                                    },
+                                    "choices": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "least": {
+                                      "type": "number"
+                                    },
+                                    "most": {
+                                      "type": "number"
+                                    },
+                                    "longest": {
+                                      "type": "number"
+                                    },
+                                    "usual": {
+                                      "type": [
+                                        "string",
+                                        "number"
+                                      ]
+                                    },
+                                    "fields": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "text",
+                                              "number",
+                                              "choice",
+                                              "long_text",
+                                              "yes",
+                                              "list",
+                                              "words",
+                                              "group",
+                                              "entries"
+                                            ]
+                                          },
+                                          "isRequired": {
+                                            "type": "boolean"
+                                          },
+                                          "choices": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "least": {
+                                            "type": "number"
+                                          },
+                                          "most": {
+                                            "type": "number"
+                                          },
+                                          "longest": {
+                                            "type": "number"
+                                          },
+                                          "usual": {
+                                            "type": [
+                                              "string",
+                                              "number"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "type",
+                                          "isRequired"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "type",
+                                    "isRequired"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "signIn": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "way": {
+                                      "type": "string"
+                                    },
+                                    "isOne": {
+                                      "type": "boolean"
+                                    },
+                                    "isUsual": {
+                                      "type": "boolean"
+                                    },
+                                    "fields": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "text",
+                                              "number",
+                                              "choice",
+                                              "long_text",
+                                              "yes",
+                                              "list",
+                                              "words",
+                                              "group",
+                                              "entries"
+                                            ]
+                                          },
+                                          "isRequired": {
+                                            "type": "boolean"
+                                          },
+                                          "choices": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "least": {
+                                            "type": "number"
+                                          },
+                                          "most": {
+                                            "type": "number"
+                                          },
+                                          "longest": {
+                                            "type": "number"
+                                          },
+                                          "usual": {
+                                            "type": [
+                                              "string",
+                                              "number"
+                                            ]
+                                          },
+                                          "fields": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "type": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "text",
+                                                    "number",
+                                                    "choice",
+                                                    "long_text",
+                                                    "yes",
+                                                    "list",
+                                                    "words",
+                                                    "group",
+                                                    "entries"
+                                                  ]
+                                                },
+                                                "isRequired": {
+                                                  "type": "boolean"
+                                                },
+                                                "choices": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "least": {
+                                                  "type": "number"
+                                                },
+                                                "most": {
+                                                  "type": "number"
+                                                },
+                                                "longest": {
+                                                  "type": "number"
+                                                },
+                                                "usual": {
+                                                  "type": [
+                                                    "string",
+                                                    "number"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "name",
+                                                "type",
+                                                "isRequired"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "type",
+                                          "isRequired"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "way",
+                                    "isOne",
+                                    "isUsual",
+                                    "fields"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "system",
+                              "fields",
+                              "account",
+                              "signIn"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "entra": {
+                          "type": "object",
+                          "properties": {
+                            "token_url": {
+                              "type": "string"
+                            },
+                            "signed": {
+                              "type": "object",
+                              "properties": {
+                                "as": {
+                                  "type": "string"
+                                },
+                                "algorithm": {
+                                  "type": "string"
+                                },
+                                "certificate_as": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "as",
+                                "algorithm",
+                                "certificate_as"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "token_url",
+                            "signed"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "forms",
+                        "entra"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "agents",
+                    "canSave",
+                    "hosts",
+                    "form"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ],
+        "x-feature": "a2a"
+      }
+    },
+    "/api/v1/areas/{area}/other-agents/look": {
+      "post": {
+        "operationId": "other_agents.look",
+        "summary": "Reads the card of an agent that nobody has saved. A host alone is enough: the protocol says where the card lies. A secret is used for this question alone. Nothing is saved, and the agent gets no task.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"a2a\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "signIn": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "settings": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
+                          },
+                          "secret": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "maxLength": 100
+                            },
+                            "additionalProperties": {
+                              "type": "string",
+                              "maxLength": 200000
+                            }
+                          }
+                        },
+                        "required": [
+                          "settings",
+                          "secret"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "address",
+                  "signIn"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "type": "string"
+                    },
+                    "card": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "provider": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "url"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "documentation": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "signature": {
+                              "type": "string",
+                              "enum": [
+                                "right",
+                                "none",
+                                "unknown"
+                              ]
+                            },
+                            "worksAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "speaks": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "needs": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "canCallBack": {
+                              "type": "boolean"
+                            },
+                            "hasMore": {
+                              "type": "boolean"
+                            },
+                            "signIns": {
+                              "type": "array",
+                              "items": {
+                                "oneOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "way": {
+                                        "type": "string",
+                                        "enum": [
+                                          "none",
+                                          "bearer",
+                                          "basic",
+                                          "certificate"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "way"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "way": {
+                                        "type": "string",
+                                        "const": "header"
+                                      },
+                                      "header": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "way",
+                                      "header"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "way": {
+                                        "type": "string",
+                                        "const": "program"
+                                      },
+                                      "tokenUrl": {
+                                        "type": "string"
+                                      },
+                                      "scopes": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "way",
+                                      "tokenUrl",
+                                      "scopes"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "way": {
+                                        "type": "string",
+                                        "const": "other"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "way",
+                                      "name"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            },
+                            "skills": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "tags": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "examples": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "takes": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "gives": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "hasOrders": {
+                                    "type": "boolean"
+                                  },
+                                  "problem": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "description",
+                                  "tags",
+                                  "examples",
+                                  "takes",
+                                  "gives",
+                                  "hasOrders",
+                                  "problem"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "version",
+                            "description",
+                            "provider",
+                            "documentation",
+                            "signature",
+                            "worksAt",
+                            "speaks",
+                            "needs",
+                            "canCallBack",
+                            "hasMore",
+                            "signIns",
+                            "skills"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "problem": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "card",
+                    "problem"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "a2a"
+      }
+    },
+    "/api/v1/areas/{area}/other-agents/{connection}": {
+      "get": {
+        "operationId": "other_agents.get",
+        "summary": "What the settings say about the connection to an agent of another platform. No secret is in the answer.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has \"a2a\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string",
+                      "enum": [
+                        "file",
+                        "page"
+                      ]
+                    },
+                    "change": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "settings": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "test": {
+                      "type": "boolean"
+                    },
+                    "parts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "isRequired": {
+                            "type": "boolean"
+                          },
+                          "isLong": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "isRequired",
+                          "isLong"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "secret": {
+                      "type": "string",
+                      "enum": [
+                        "kept",
+                        "missing",
+                        "none",
+                        "elsewhere"
+                      ]
+                    },
+                    "missing": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "certificate": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "issuer": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "from": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "until": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "issuer",
+                            "from",
+                            "until"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "certificateProblem": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "endsAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "oldUntil": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "mayGoOn": {
+                      "type": "boolean"
+                    },
+                    "timeZone": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "from",
+                    "change",
+                    "settings",
+                    "test",
+                    "parts",
+                    "secret",
+                    "missing",
+                    "certificate",
+                    "certificateProblem",
+                    "endsAt",
+                    "oldUntil",
+                    "mayGoOn",
+                    "timeZone"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ],
+        "x-feature": "a2a"
+      },
+      "put": {
+        "operationId": "other_agents.save",
+        "summary": "Saves the connection to an agent of another platform, a new one or another version of one that a page has saved, and its secret. It is a change of the setting `connections.<name>` with its rules: another address, another way to sign in, or something that the settings hid or wanted until now needs a second administrator.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"a2a\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,62}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "settings": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "secret": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "maxLength": 200000
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "secretEndsAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "test": {
+                    "type": "boolean"
+                  },
+                  "replaces": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "settings",
+                  "secret",
+                  "test",
+                  "replaces",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "changed",
+                        "waits"
+                      ]
+                    },
+                    "number": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "proposal": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "secret": {
+                      "type": "string",
+                      "enum": [
+                        "kept",
+                        "missing",
+                        "none"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "number",
+                    "proposal",
+                    "secret"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "a2a"
+      }
+    },
+    "/api/v1/areas/{area}/other-agents/{connection}/look": {
+      "post": {
+        "operationId": "other_agents.look_again",
+        "summary": "Reads the card of an agent of a connection as it is now.",
+        "description": "Needs the role builder or administrator in the area. Not with an access key. Only where the area has \"a2a\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "type": "string"
+                    },
+                    "card": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "provider": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "url"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "documentation": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "signature": {
+                              "type": "string",
+                              "enum": [
+                                "right",
+                                "none",
+                                "unknown"
+                              ]
+                            },
+                            "worksAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "speaks": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "needs": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "canCallBack": {
+                              "type": "boolean"
+                            },
+                            "hasMore": {
+                              "type": "boolean"
+                            },
+                            "signIns": {
+                              "type": "array",
+                              "items": {
+                                "oneOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "way": {
+                                        "type": "string",
+                                        "enum": [
+                                          "none",
+                                          "bearer",
+                                          "basic",
+                                          "certificate"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "way"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "way": {
+                                        "type": "string",
+                                        "const": "header"
+                                      },
+                                      "header": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "way",
+                                      "header"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "way": {
+                                        "type": "string",
+                                        "const": "program"
+                                      },
+                                      "tokenUrl": {
+                                        "type": "string"
+                                      },
+                                      "scopes": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "way",
+                                      "tokenUrl",
+                                      "scopes"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "way": {
+                                        "type": "string",
+                                        "const": "other"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "way",
+                                      "name"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            },
+                            "skills": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "tags": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "examples": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "takes": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "gives": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "hasOrders": {
+                                    "type": "boolean"
+                                  },
+                                  "problem": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "description",
+                                  "tags",
+                                  "examples",
+                                  "takes",
+                                  "gives",
+                                  "hasOrders",
+                                  "problem"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "version",
+                            "description",
+                            "provider",
+                            "documentation",
+                            "signature",
+                            "worksAt",
+                            "speaks",
+                            "needs",
+                            "canCallBack",
+                            "hasMore",
+                            "signIns",
+                            "skills"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "problem": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "card",
+                    "problem"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "administrator"
+        ],
+        "x-feature": "a2a"
+      }
+    },
+    "/api/v1/areas/{area}/other-agents/{connection}/for-package": {
+      "post": {
+        "operationId": "other_agents.for_package",
+        "summary": "One skill of the agent as a file of a package, a draft with its place in the first line and the digest of what the card says now.",
+        "description": "Needs the role builder or administrator in the area. Not with an access key. Only where the area has \"a2a\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "skill"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "problem": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "problem"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "administrator"
+        ],
+        "x-feature": "a2a"
       }
     },
     "/api/v1/agent-calls/{address}": {
@@ -18959,7 +21148,7 @@
     "/api/v1/areas/{area}/case-tests": {
       "get": {
         "operationId": "case_tests.list",
-        "summary": "The tests that were made out of cases of this area, the newest first, 50 at a time: who made each one, who agreed to it, and whether Studio has it.",
+        "summary": "The tests that were made out of cases of this area, the newest first, 50 at a time, all or those of a state or a case: who made each one, who agreed to it, and whether Studio has it.",
         "description": "Needs the role operator or auditor in the area. Only where the area has \"quality\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -18985,6 +21174,17 @@
             }
           },
           {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
             "name": "before",
             "in": "query",
             "required": false,
@@ -19002,6 +21202,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "timeZone": {
+                      "type": "string"
+                    },
                     "caseTests": {
                       "type": "string",
                       "enum": [
@@ -19292,6 +21495,7 @@
                     }
                   },
                   "required": [
+                    "timeZone",
                     "caseTests",
                     "tests",
                     "next",
@@ -19627,6 +21831,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "timeZone": {
+                      "type": "string"
                     },
                     "revision": {
                       "type": "integer",
@@ -20981,6 +23188,7 @@
                     "agreed",
                     "waits",
                     "sentAt",
+                    "timeZone",
                     "revision",
                     "may",
                     "words",
@@ -26288,6 +28496,7 @@
                               "one_by_one",
                               "result_unknown",
                               "no_such_run",
+                              "repeated",
                               "not_tried"
                             ]
                           },
@@ -26438,6 +28647,980 @@
         "x-roles": [
           "operator"
         ]
+      }
+    },
+    "/api/v1/areas/{area}/runs/{run}/repeat": {
+      "get": {
+        "operationId": "runs.repeat_look",
+        "summary": "What would happen when this run is repeated from one of its steps: which results the new run takes over, what it does again one by one with what the run before has done there, and with which release. Nothing is changed.",
+        "description": "Needs the role operator in the area. Not with an access key. Only where the area has \"flows\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "step",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "run": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                        },
+                        "caseKey": {
+                          "type": "string"
+                        },
+                        "subject": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "package": {
+                          "type": "string"
+                        },
+                        "workflow": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "caseKey",
+                        "subject",
+                        "package",
+                        "workflow"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "from": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      }
+                    },
+                    "begins": {
+                      "type": "object",
+                      "properties": {
+                        "step": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "step",
+                        "title",
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "isEarlier": {
+                      "type": "boolean"
+                    },
+                    "whyNot": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "run_open",
+                                "repeat_open",
+                                "not_repeatable",
+                                "done_anew",
+                                "begins_unknown",
+                                "data_deleted",
+                                "release_retired",
+                                "release_revoked",
+                                "release_unusable",
+                                "steps_differ",
+                                "input_differs",
+                                "in_their_name",
+                                "release_changed",
+                                "no_values",
+                                "input_wrong",
+                                "content_refused",
+                                "other_input",
+                                "budget_over",
+                                "no_such_run",
+                                "no_such_step"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "runId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "reason",
+                            "message"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "releases": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "digest": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "string"
+                          },
+                          "isSame": {
+                            "type": "boolean"
+                          },
+                          "whyNot": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "enum": [
+                                      "run_open",
+                                      "repeat_open",
+                                      "not_repeatable",
+                                      "done_anew",
+                                      "begins_unknown",
+                                      "data_deleted",
+                                      "release_retired",
+                                      "release_revoked",
+                                      "release_unusable",
+                                      "steps_differ",
+                                      "input_differs",
+                                      "in_their_name",
+                                      "release_changed",
+                                      "no_values",
+                                      "input_wrong",
+                                      "content_refused",
+                                      "other_input",
+                                      "budget_over",
+                                      "no_such_run",
+                                      "no_such_step"
+                                    ]
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  },
+                                  "runId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                  },
+                                  "step": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "message"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "digest",
+                          "version",
+                          "isSame",
+                          "whyNot"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "taken": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "inside": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 2000
+                            }
+                          },
+                          "step": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2000
+                          },
+                          "result": {
+                            "type": "string",
+                            "enum": [
+                              "done",
+                              "failed",
+                              "skipped"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "inside",
+                          "step",
+                          "title",
+                          "kind",
+                          "key",
+                          "result"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "takenCount": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "again": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "inside": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 2000
+                            }
+                          },
+                          "step": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "waiting",
+                                  "running",
+                                  "done",
+                                  "failed",
+                                  "skipped",
+                                  "canceled"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "places": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "asks": {
+                            "type": "boolean"
+                          },
+                          "actions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                },
+                                "action": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "claimed",
+                                    "sent",
+                                    "done",
+                                    "failed",
+                                    "unknown",
+                                    "taken_back"
+                                  ]
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "canLook": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "action",
+                                "title",
+                                "state",
+                                "at",
+                                "canLook"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "hasMore": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "inside",
+                          "step",
+                          "title",
+                          "kind",
+                          "before",
+                          "places",
+                          "asks",
+                          "actions",
+                          "hasMore"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "values": {
+                      "type": "object",
+                      "properties": {
+                        "form": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {}
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "input": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {}
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "whyNot": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "in_their_name",
+                                "no_values"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "form",
+                        "input",
+                        "whyNot"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "run",
+                    "from",
+                    "begins",
+                    "isEarlier",
+                    "whyNot",
+                    "releases",
+                    "taken",
+                    "takenCount",
+                    "again",
+                    "values"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ],
+        "x-feature": "flows"
+      },
+      "post": {
+        "operationId": "runs.repeat",
+        "summary": "Repeats a run from one of its steps, as a new run in the same case. It takes over the results of the steps before. An action whose key was used is not done a second time, and people are asked again. The name, the reason and changed values stand in the record of both runs. With the header Idempotency-Key, the same request can be sent again.",
+        "description": "Needs the role operator in the area. Not with an access key. Only where the area has \"flows\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "release": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "input": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "step",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "runId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                    },
+                    "isNew": {
+                      "type": "boolean"
+                    },
+                    "waitsFor": {
+                      "type": "object",
+                      "properties": {
+                        "for": {
+                          "type": "string",
+                          "enum": [
+                            "unit",
+                            "area",
+                            "package",
+                            "other_packages",
+                            "agent",
+                            "person",
+                            "access_key"
+                          ]
+                        },
+                        "package": {
+                          "type": "string"
+                        },
+                        "agent": {
+                          "type": "string"
+                        },
+                        "unit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "per": {
+                          "type": "string",
+                          "enum": [
+                            "day",
+                            "week",
+                            "month"
+                          ]
+                        },
+                        "until": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "isHeld": {
+                          "type": "boolean"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "for",
+                        "per",
+                        "until",
+                        "isHeld",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "runId",
+                    "isNew"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ],
+        "x-feature": "flows"
+      }
+    },
+    "/api/v1/areas/{area}/actions/{action}/look": {
+      "post": {
+        "operationId": "actions.look",
+        "summary": "Asks the business system how it stands with an action now: whether it shows there. What the look finds goes into the ledger, as after the looks that the Runtime does by itself.",
+        "description": "Needs the role operator in the area. Not with an access key. Only where the area has \"flows\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "saw": {
+                      "type": "string",
+                      "enum": [
+                        "happened",
+                        "not_happened",
+                        "unclear"
+                      ]
+                    },
+                    "times": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "system": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "saw",
+                    "times",
+                    "system",
+                    "at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ],
+        "x-feature": "flows"
       }
     },
     "/api/v1/areas/{area}/troubles": {
@@ -65375,6 +68558,87 @@
                         }
                       ]
                     },
+                    "repeats": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "run": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                            },
+                            "from": {
+                              "anyOf": [
+                                {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "run",
+                            "from"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "repeatedBy": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "queued",
+                              "running",
+                              "waiting",
+                              "paused",
+                              "done",
+                              "failed",
+                              "canceled",
+                              "overdue"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "by": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "state",
+                          "createdAt",
+                          "by"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "isSettled": {
                       "type": "boolean"
                     },
@@ -65687,6 +68951,8 @@
                     "children",
                     "error",
                     "goesOnFrom",
+                    "repeats",
+                    "repeatedBy",
                     "isSettled",
                     "events",
                     "lastEventAt",
@@ -68990,7 +72256,7 @@
     "/api/v1/areas/{area}/runs/{run}/step-input": {
       "get": {
         "operationId": "runs.step_input",
-        "summary": "What a step of a run was given, the last time that it began. `step` is its key in the run, such as `book/2` for the second item.",
+        "summary": "What a step of a run was given, the last time that it began. `step` is its key in the run, such as `book/2` for the second item. Of a step that a repeat has taken over: what the run before gave it, and what came out.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has \"runs\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -69041,11 +72307,36 @@
                         "conversation",
                         "deleted"
                       ]
+                    },
+                    "taken": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "run": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                            },
+                            "output": {}
+                          },
+                          "required": [
+                            "run",
+                            "output"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "input",
-                    "values"
+                    "values",
+                    "taken"
                   ],
                   "additionalProperties": false
                 }

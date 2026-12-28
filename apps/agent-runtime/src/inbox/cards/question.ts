@@ -14,8 +14,12 @@ import { type CardWriter, fitted, sawOn } from './values.ts'
 import { type CardWord, refusedOnCard, roleOnCard } from './words.ts'
 
 const MOST_FIELDS = 10
-/** Slack takes no more in one list, and no longer text in a field. */
+/** Slack takes no more in one list, and shows no more of a choice. Nobody shall choose what they cannot read. */
 const MOST_OPTIONS = 100
+const LONGEST_OPTION = 75
+/** Of all fields together: Teams takes no message of more than 100 KB. */
+const LONGEST_FORM = 20_000
+/** Slack takes no longer text in a field. */
 const LONGEST_TEXT = 3000
 /** A moment has two fields, and these stand behind the name of the one in the form. */
 const [DAY, TIME] = ['@day', '@time']
@@ -34,7 +38,9 @@ export async function lookAtQuestion(runtime: Runtime, { areaId, personId, id }:
   if (!view.you.may || !there.questions) return { kind: 'none' }
 
   const fields = fieldsOf(view.form, view.details)
-  const needsConsole: CardWord | null = fields.some(({ kind }) => kind === 'file') ? 'needs_files' : view.connects !== null || fields.length > MOST_FIELDS || fields.some(({ options }) => options.length > MOST_OPTIONS) ? 'needs_console' : null
+  const inputs = fields.flatMap((field) => fieldsOnCard(field, writer))
+  const isTooLong = fields.length > MOST_FIELDS || inputs.some((one) => 'options' in one && (one.options.length > MOST_OPTIONS || one.options.some(({ label }) => label.length > LONGEST_OPTION))) || JSON.stringify(inputs).length > LONGEST_FORM
+  const needsConsole: CardWord | null = fields.some(({ kind }) => kind === 'file') ? 'needs_files' : view.connects !== null || isTooLong ? 'needs_console' : null
   const { card, fits } = fitted({
     title: written(view.title), asked: view.role === null ? null : say('asked', { role: roleOnCard(writer.language, (view.you.asStandIn && view.standIn) || view.role) }), text: writer.text(view.text),
     rows: [...rows, { name: say('until'), value: writer.moment(view.until) }], fields: [],
@@ -42,7 +48,7 @@ export async function lookAtQuestion(runtime: Runtime, { areaId, personId, id }:
   })
   const hidden = hiddenSign(runtime, areaId, [view.title, view.text, view.about?.title, view.run.caseKey, view.run.subject, view.form, view.details])
   const why = needsConsole ? say(needsConsole) : hidden !== null ? say('hidden', { sign: hidden }) : fits ? null : say('too_much')
-  const whole: AskCard = { ...card, notes: [...card.notes, why ?? say('for_good')], fields: why === null ? fields.flatMap((field) => fieldsOnCard(field, writer)) : [] }
+  const whole: AskCard = { ...card, notes: [...card.notes, why ?? say('for_good')], fields: why === null ? inputs : [] }
   return {
     kind: 'open', card: whole, link, answers: why === null ? [{ answer: 'answer', label: say('send'), isMain: true }] : [],
     about: JSON.stringify([view.title, view.text, view.form, view.details, view.about, view.run.caseKey, view.run.subject, view.system, needsConsole]),

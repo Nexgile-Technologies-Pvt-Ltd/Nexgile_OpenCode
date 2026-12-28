@@ -1,0 +1,114 @@
+/** The words of the alerts beside a page (PGE-6), without React: the server says the facts, and each reader has them in their own language. */
+import { PAGE_ALERT_LIMITS, type HiddenPageAlert, type PageAlert, type PageAlertKind, type PageAlertReason } from '@nexgile/platform-client'
+import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { activeLanguage, formatDate, formatRelative, listFormat } from '../../format'
+import type { AlertKind } from '../components/AlertCard'
+
+export type Translate = (key: string, values?: Record<string, unknown>) => string
+
+/** The order of the server among the other cards of a page, all of which ask the person something. */
+export const WEIGHTS: Readonly<Record<PageAlertKind, number>> = { difference: 64, contradiction: 63, flags: 62, untested: 61, source_changed: 59, design_behind: 58, ready: 45 }
+/** The one that a link leads to comes before all that do not stop the person. */
+export const ASKED_WEIGHT = 79
+
+export const LOOKS: Readonly<Record<PageAlertKind, AlertKind>> = {
+  difference: 'warning',
+  contradiction: 'warning',
+  flags: 'question',
+  untested: 'warning',
+  source_changed: 'info',
+  design_behind: 'warning',
+  ready: 'question',
+}
+
+export const REASON_KEYS: Readonly<Record<PageAlertReason, string>> = {
+  later: 'specs.alerts.reason.later',
+  not_a_problem: 'specs.alerts.reason.notAProblem',
+  not_my_part: 'specs.alerts.reason.notMyPart',
+}
+
+/** Each kind in one line of the history, however many things it was about then. */
+export const KIND_KEYS: Readonly<Record<PageAlertKind, string>> = {
+  difference: 'specs.alerts.kind.difference',
+  contradiction: 'specs.alerts.kind.contradiction',
+  flags: 'specs.alerts.kind.flags',
+  untested: 'specs.alerts.kind.untested',
+  source_changed: 'specs.alerts.kind.sourceChanged',
+  design_behind: 'specs.alerts.kind.designBehind',
+  ready: 'specs.alerts.kind.ready',
+}
+
+const DIFFERENCE_KEYS = { requirement: 'specs.alerts.difference.requirement', design: 'specs.alerts.difference.design', page: 'specs.alerts.difference.page' } as const
+const pageWord = (kind: SpecDocumentKind): keyof typeof DIFFERENCE_KEYS => (kind === 'requirements' ? 'requirement' : kind === 'design' || kind === 'system_design' ? 'design' : 'page')
+
+const FLAG_KEYS = {
+  contradicts: 'specs.pieces.kindCount.contradicts',
+  differs: 'specs.pieces.kindCount.differs',
+  missing: 'specs.pieces.kindCount.missing',
+  unclear: 'specs.pieces.kindCount.unclear',
+  twice: 'specs.pieces.kindCount.twice',
+} as const
+
+export interface AlertWords {
+  title: string
+  text: string
+}
+
+export function alertWords(alert: PageAlert, on: SpecDocumentKind, t: Translate): AlertWords {
+  const { count } = alert
+  const list = (parts: string[]) => listFormat(activeLanguage()).format(parts)
+  switch (alert.kind) {
+    case 'difference':
+      return { title: t(DIFFERENCE_KEYS[pageWord(on)], { count }), text: alert.question ?? t('specs.alerts.whichIsRight') }
+    case 'contradiction':
+      return { title: t('specs.alerts.contradiction.title', { count }), text: alert.question ?? t('specs.alerts.whichIsRight') }
+    case 'flags':
+      return { title: t('specs.alerts.flags.title', { count }), text: t('specs.alerts.flags.text', { kinds: list(alert.kinds.map((k) => t(FLAG_KEYS[k.kind], { count: k.count }))) }) }
+    case 'untested': {
+      const more = count - alert.criteria.length
+      return {
+        title: t('specs.alerts.untested.title', { count }),
+        text: more > 0 ? t('specs.alerts.untested.more', { criteria: alert.criteria.join(', '), count: more }) : t('specs.alerts.untested.text', { criteria: list(alert.criteria) }),
+      }
+    }
+    case 'source_changed':
+      return { title: t('specs.alerts.sourceChanged.title', { count }), text: t('specs.alerts.sourceChanged.text') }
+    case 'design_behind': {
+      const date = formatDate(alert.since)
+      const title = t('specs.featureDesigns.behindTitle')
+      if (alert.because === 'requirements') return { title, text: t(alert.source?.kind === 'bugfix' ? 'specs.alerts.designBehind.bugfix' : 'specs.alerts.designBehind.requirements', { date }) }
+      const spec = alert.spec?.title ?? ''
+      return { title, text: count > 1 ? t('specs.alerts.designBehind.specs', { spec, count: count - 1 }) : t('specs.alerts.designBehind.spec', { spec }) }
+    }
+    case 'ready':
+      return { title: t('specs.alerts.ready.title'), text: t('specs.alerts.ready.text') }
+  }
+}
+
+/** Whom the person told, and when. */
+export function toldWords(told: NonNullable<PageAlert['told']>, t: Translate): string {
+  const when = formatRelative(told.at)
+  return told.name ? t('specs.alerts.told', { name: told.name, when }) : t('specs.alerts.toldSomebody', { when })
+}
+
+/** What choosing this reason does. */
+export const reasonHint = (reason: PageAlertReason, mayEdit: boolean, t: Translate): string =>
+  reason === 'not_a_problem' && mayEdit ? t('specs.alerts.reason.forAll') : t('specs.alerts.reason.forMe', { count: PAGE_ALERT_LIMITS.hiddenDays })
+
+/** A line of the history: who hid it, why, for whom, and whether it is there again. */
+export function hiddenWords(row: HiddenPageAlert, t: Translate): { what: string; who: string; until: string } {
+  const date = formatDate(row.at)
+  const reason = t(REASON_KEYS[row.reason])
+  const shown = row.shownAgain
+  return {
+    what: t(KIND_KEYS[row.kind]),
+    who: row.by.isMe ? t('specs.alerts.history.byYou', { reason, date }) : t('specs.alerts.history.by', { name: row.by.name ?? t('specs.approvals.someone'), reason, date }),
+    until: shown
+      ? shown.by
+        ? t('specs.alerts.history.shownBy', { name: shown.by, date: formatDate(shown.at) })
+        : t('specs.alerts.history.shown', { date: formatDate(shown.at) })
+      : row.until === null
+        ? t('specs.alerts.history.forAll')
+        : t('specs.alerts.history.until', { date: formatDate(row.until) }),
+  }
+}

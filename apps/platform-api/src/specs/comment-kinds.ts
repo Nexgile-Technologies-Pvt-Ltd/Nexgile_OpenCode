@@ -18,7 +18,7 @@
  *   whose kind a person set or took away, and can stop anywhere and run again.
  */
 import { createHash } from 'node:crypto'
-import type { Db, OrgTx } from '@nexgile/db'
+import { wholeProject, type Db, type OrgTx } from '@nexgile/db'
 import {
   FINDING_KINDS,
   type CommentAnchor,
@@ -228,26 +228,35 @@ function placeFor(
 
 /**
  * RVW-4: of each open thread the suggestion that waits for it, of each resolved one the suggestion that settled it. Which one it is and in
- * which document is left out where the reader may not open that document.
+ * which document is left out where the reader may not open that document, and with a role on a part of the project also whose it is.
  */
-export async function changesOf(tx: OrgTx, userId: string, rows: ReadonlyArray<{ id: string; documentId: string; status: 'open' | 'resolved'; settledBy: string | null }>): Promise<Map<string, CommentSuggestion>> {
+export async function changesOf(tx: OrgTx, userId: string, rows: ReadonlyArray<{ id: string; documentId: string; status: 'open' | 'resolved'; settledBy: string | null; other: StoredPlace | null }>): Promise<Map<string, CommentSuggestion>> {
   const out = new Map<string, CommentSuggestion>()
   const threads = new Map(rows.filter((r) => r.status === 'open' || r.settledBy !== null).map((r) => [r.id, r]))
   if (threads.size === 0) return out
   type Row = Omit<CommentSuggestion, 'id' | 'documentId'> & { id: string; documentId: string; threadId: string }
-  const found = await tx.named('specs.comments.changes')<Row>`
-    select s.id, s.document_id as "documentId", s.answers_thread_id as "threadId", s.status, s.source_ref->>'offer' as side, s.author_user_id as "authorUserId",
-      left(u.display_name, 200) as "authorName", s.undo is not null as "canUndo"
-    from spec_suggestions s left join users u on u.id = s.author_user_id
-    where s.org_id = ${tx.orgId} and s.answers_thread_id = any(${`{${[...threads.keys()].join(',')}}`}::uuid[]) and s.status in ('pending', 'accepted')
-    order by s.created_at, s.id`
+  const read = async (ids: Iterable<string>) => {
+    const found = await tx.named('specs.comments.changes')<Row>`
+      select s.id, s.document_id as "documentId", s.answers_thread_id as "threadId", s.status, s.source_ref->>'offer' as side, s.author_user_id as "authorUserId",
+        left(u.display_name, 200) as "authorName", s.undo is not null as "canUndo"
+      from spec_suggestions s left join users u on u.id = s.author_user_id
+      where s.org_id = ${tx.orgId} and s.answers_thread_id = any(${`{${[...ids].join(',')}}`}::uuid[]) and s.status in ('pending', 'accepted')
+      order by s.created_at, s.id`
+    return found.filter(({ threadId, status, id }) => {
+      const thread = threads.get(threadId)!
+      return thread.status === 'open' ? status === 'pending' : id === thread.settledBy
+    })
+  }
   const readable = new Map<string, boolean>()
-  for (const { threadId, ...suggestion } of found) {
-    const thread = threads.get(threadId)!
-    if (thread.status === 'open' ? suggestion.status !== 'pending' : suggestion.id !== thread.settledBy) continue
+  for (const { threadId, ...suggestion } of await read(threads.keys())) {
     const { documentId } = suggestion
-    if (!readable.has(documentId)) readable.set(documentId, documentId === thread.documentId || (await mayOpenDocument(tx, userId, documentId)))
+    if (!readable.has(documentId)) readable.set(documentId, documentId === threads.get(threadId)!.documentId || (await mayOpenDocument(tx, userId, documentId)))
     out.set(threadId, readable.get(documentId) ? suggestion : { ...suggestion, id: null, documentId: null })
+  }
+  // the rows of a document outside somebody's part are not theirs to read: that a change waits or was accepted there is known here all the same
+  const elsewhere = [...threads.values()].filter((r) => !out.has(r.id) && r.other?.type === 'document' && r.other.documentId !== r.documentId).map((r) => r.id)
+  if (elsewhere.length > 0) {
+    for (const { threadId, status, side } of await wholeProject(tx, () => read(elsewhere))) out.set(threadId, { id: null, documentId: null, status, side, authorUserId: null, authorName: null, canUndo: false })
   }
   return out
 }

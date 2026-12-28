@@ -18,6 +18,8 @@ export interface FieldsProps {
   wrong: ReadonlyMap<string, ReactNode>
   /** Behind the needed ones, in the same rows. */
   beside?: ReactNode
+  /** What stands behind "More", in other words than for a service. */
+  more?: string
 }
 const placeIn = (place: string, name: string): string => (place === '' ? name : `${place}.${name}`)
 
@@ -26,7 +28,7 @@ export const FormGrid = ({ children }: { children: ReactNode }) => <div classNam
 /** One that needs the whole row. */
 export const WHOLE_ROW = 'min-w-0 sm:col-span-2'
 
-export function Fields({ fields, place, draft, change, wrong, beside }: FieldsProps) {
+export function Fields({ fields, place, draft, change, wrong, beside, more: words }: FieldsProps) {
   const { t } = useTexts()
   const [needed, more] = [fields.filter(({ isRequired }) => isRequired), fields.filter(({ isRequired }) => !isRequired)]
   const isFilled = more.some(({ name }) => [draft.values, draft.pairs].some((all) => Object.hasOwn(all, placeIn(place, name))))
@@ -45,7 +47,7 @@ export function Fields({ fields, place, draft, change, wrong, beside }: FieldsPr
       )}
       {more.length > 0 && (
         <details open={isOpen || isWrong} onToggle={(event) => setOpen(event.currentTarget.open)}>
-          <summary className="flex min-h-9 items-center gap-1 text-label font-medium underline underline-offset-2 pointer-coarse:min-h-11">{t(place === '' ? 'connect.more.place' : 'connect.more')}</summary>
+          <summary className="flex min-h-9 items-center gap-1 text-label font-medium underline underline-offset-2 pointer-coarse:min-h-11">{words ?? t(place === '' ? 'connect.more.place' : 'connect.more')}</summary>
           <div className="pt-3">
             <FormGrid>{list(more)}</FormGrid>
           </div>
@@ -58,14 +60,15 @@ export function Fields({ fields, place, draft, change, wrong, beside }: FieldsPr
 /** An address is longer than half a row. */
 const isWide = ({ type, name }: FormField): boolean => type === 'group' || type === 'words' || type === 'long_text' || name === 'url'
 
-function OneField({ field, place, draft, change, wrong }: Omit<FieldsProps, 'fields' | 'beside'> & { field: FormField }) {
+/** `isShort`: its hint stands elsewhere, because the row has no room for it. */
+export function OneField({ field, place, draft, change, wrong, isShort = false }: Omit<FieldsProps, 'fields' | 'beside' | 'more'> & { field: FormField; isShort?: boolean }) {
   const { t } = useTexts()
   const here = placeIn(place, field.name)
   const { label, hint } = fieldWords(here)
   // a field that is newer than these words has the name that the settings file has for it
   const name = label ? t(label) : visible(field.name)
   const set = (value: string): void => change(here, { values: { ...draft.values, [here]: value } })
-  const shared = { field: here, label: name, hint: hint ? t(hint) : undefined, error: wrong.get(here) ?? null }
+  const shared = { field: here, label: name, hint: hint && !isShort ? t(hint) : undefined, error: wrong.get(here) ?? null }
   const value = draft.values[here] ?? ''
   const choiceName = (one: string): string => {
     const words = choiceWords(here, one)

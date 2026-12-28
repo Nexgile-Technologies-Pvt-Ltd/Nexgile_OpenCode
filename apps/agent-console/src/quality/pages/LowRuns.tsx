@@ -1,6 +1,7 @@
 /** The runs that were judged, the newest first, with what each judge said and why. Usually only those that a judge did not find good. */
-import type { ReactNode } from 'react'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { type ReactNode, useEffect } from 'react'
+import { type MakeTest, MakeTestButton, useMakeTest } from '../../case-tests/use-make-test.tsx'
+import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { nameOfRun } from '../../runs/name.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
@@ -10,9 +11,10 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { shortDayIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { type AgentScore, hiddenText, isLowResult, type JudgedRun, problemText, resultText } from '../words.ts'
+import { type AgentScore, type CaseTestsAre, hiddenText, isLowResult, type JudgedRun, problemText, resultText } from '../words.ts'
 
 const RUNS_ON_A_PAGE = 20
+export const RUNS_HEADING = 'quality-runs'
 
 export interface LowRunsProps {
   area: AreaOfMe
@@ -21,21 +23,45 @@ export interface LowRunsProps {
   asked: URLSearchParams
   /** The address of this agent with these things in it. */
   pathOf(more: Record<string, string>): string
+  /** Whether a test can be made out of a run here. */
+  caseTests: CaseTestsAre
+  /** The test that stands beside the list. */
+  open: string | null
+  /** How often something became of a test. */
+  changes: number
+  /** The address of this list with a test beside it. */
+  testAt(test: string): string
+  /** Somebody has pressed something that brings a test. */
+  onOpen(): void
 }
 
-export function LowRuns({ area, agent: { package: name, agent, setting }, asked, pathOf }: LowRunsProps) {
+export function LowRuns({ area, agent: { package: name, agent, setting }, asked, pathOf, caseTests, open, changes, testAt, onOpen }: LowRunsProps) {
   const { t } = useTexts()
   const { address } = useConsole()
   const isAll = asked.get('runs') === 'all'
   const before = asked.get('before') ?? undefined
   const known = useAnswer('quality.runs', { params: { area: area.id }, query: { package: name, agent, low: isAll ? 'false' : 'true', before, limit: RUNS_ON_A_PAGE } })
-  const { data } = known
+  const { data, refresh, at } = known
+  useEffect(() => {
+    if (changes > 0) void refresh()
+  }, [changes])
+  const making = useMakeTest({
+    area: area.id, at, refresh, testOf: (run) => data?.runs.find((one) => one.run === run)?.caseTest?.id ?? null,
+    onMade(test) {
+      void refresh()
+      onOpen()
+      address.go(testAt(test))
+    },
+  })
+  const mayMake = maySee({ needs: 'case_tests.make' }, area.roles)
+  // a column that is empty in every line is none
+  const hasTests = data?.runs.some(({ caseTest, mayMakeTest }) => caseTest !== null || mayMakeTest) ?? false
   const shown: Record<string, string> = isAll ? { runs: 'all' } : {}
   useHeard(() => (data ? t(isAll ? 'quality.runs.shown.all' : 'quality.runs.shown.low', { count: data.runs.length }) : null), { when: `${isAll} ${before ?? ''}` })
   return (
-    <section aria-labelledby="quality-runs" className="min-w-0">
+    <section aria-labelledby={RUNS_HEADING} className="min-w-0">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="quality-runs" className="text-label-lg font-semibold">
+        <h2 id={RUNS_HEADING} tabIndex={-1} className="text-label-lg font-semibold">
           {t(isAll ? 'quality.runs.all' : 'quality.runs.low')}
         </h2>
         <Link to={pathOf(isAll ? {} : { runs: 'all' })} className="inline-flex min-h-8 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">
@@ -49,18 +75,20 @@ export function LowRuns({ area, agent: { package: name, agent, setting }, asked,
           ) : (
             <>
               <Words runs={data.runs} />
+              {mayMake && caseTests !== 'on' && <p className="mb-2 text-label text-secondary">{t(`caseTests.is.${caseTests}`)}</p>}
               {/* a phone is too narrow for three columns: they stand below each other there, and the roles say that it is a table all the same */}
               <div className="overflow-hidden rounded-lg border bg-paper">
-                <table role="table" aria-labelledby="quality-runs" className="w-full table-fixed border-collapse text-start text-label max-sm:block">
+                <table role="table" aria-labelledby={RUNS_HEADING} className="w-full table-fixed border-collapse text-start text-label max-sm:block">
                   <thead role="rowgroup" className="max-sm:sr-only">
                     <tr role="row" className="text-secondary">
-                      <Head className="sm:w-3/10">{t('quality.runs.run')}</Head>
-                      <Head className="sm:w-3/10">{t('quality.runs.judge')}</Head>
+                      <Head className={hasTests ? 'sm:w-1/4' : 'sm:w-3/10'}>{t('quality.runs.run')}</Head>
+                      <Head className={hasTests ? 'sm:w-1/4' : 'sm:w-3/10'}>{t('quality.runs.judge')}</Head>
                       <Head>{t('quality.runs.why')}</Head>
+                      {hasTests && <Head className="sm:w-34">{t('caseTests.column')}</Head>}
                     </tr>
                   </thead>
                   {data.runs.map((run) => (
-                    <OneRun key={run.run} area={area.id} run={run} isAll={isAll} />
+                    <OneRun key={run.run} area={area.id} run={run} isAll={isAll} tests={hasTests ? { making, open, testAt, onOpen } : null} />
                   ))}
                 </table>
               </div>
@@ -90,7 +118,7 @@ function Words({ runs }: { runs: readonly JudgedRun[] }) {
 }
 
 /** Each judge has a line. In the list of low scores only those that did not find it good. */
-function OneRun({ area, run, isAll }: { area: string; run: JudgedRun; isAll: boolean }) {
+function OneRun({ area, run, isAll, tests }: { area: string; run: JudgedRun; isAll: boolean; tests: (Pick<LowRunsProps, 'open' | 'testAt' | 'onOpen'> & { making: MakeTest }) | null }) {
   const texts = useTexts()
   const { t, language } = texts
   const low = run.judges.filter(isLowResult)
@@ -125,9 +153,21 @@ function OneRun({ area, run, isAll }: { area: string; run: JudgedRun; isAll: boo
             <td role="cell" className={`${CELL} wrap-anywhere`}>
               {judge ? <Reason judge={judge} words={run.words} /> : run.problem !== null && problemText(texts, run.problem)}
             </td>
+            {index === 0 && tests && (
+              <td role="cell" rowSpan={count} className={CELL}>
+                <MakeTestButton name={visible(nameOfRun(run))} run={run.run} caseTest={run.caseTest} may={run.mayMakeTest} making={tests.making} pathOf={tests.testAt} open={tests.open} onOpen={tests.onOpen} />
+              </td>
+            )}
           </tr>
         )
       })}
+      {tests?.making.run === run.run && tests.making.failure !== null && (
+        <tr role="row" className="max-sm:block">
+          <td role="cell" colSpan={4} className={`${CELL} pt-0!`}>
+            <div role="alert">{tests.making.failure}</div>
+          </td>
+        </tr>
+      )}
     </tbody>
   )
 }

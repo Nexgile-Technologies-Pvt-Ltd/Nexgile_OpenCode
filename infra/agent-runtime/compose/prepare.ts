@@ -6,6 +6,7 @@
  * - `/keys/runtime`: what the settings of the Runtime (runtime.yaml) name.
  * - `/keys/company`: the key with which the company signs its releases. The Runtime has the public half only.
  * - `/keys/boxes`, with ../compose.boxes.yaml only: the settings of the service that makes sealed boxes, and the key that the Runtime sends it.
+ * - `/keys/office`, with ../compose.office.yaml only: the same for the service that opens files of old Office programs.
  */
 import { randomBytes } from 'node:crypto'
 import { chownSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -44,6 +45,10 @@ if (existsSync(DONE)) {
   console.log('Made the keys and passwords of this trial.')
 }
 
+/** What the files beside compose.yaml add to the settings of the trial: parts of its one area, and the services that they need. */
+const features: string[] = []
+const services: string[] = []
+
 // "container" or "gvisor": the kind of walls. Without it, this trial has no sealed boxes
 const walls = process.env.NEXGILE_TRY_BOXES
 if (walls !== undefined) {
@@ -54,10 +59,24 @@ if (walls !== undefined) {
   if (!existsSync(KEY)) put(KEY, word(), ROOT)
   put('/keys/runtime/boxes-key', readFileSync(KEY, 'utf8'))
   put('/keys/boxes/boxes.yaml', `listen: 0.0.0.0:4160\nkey: { file: ${KEY} }\nimage: ${process.env.NEXGILE_BOX_IMAGE}\ndocker: { gvisor: ${walls === 'gvisor' ? 'runsc' : 'false'} }\nname: nexgile-agents-try\nunreachable: [{ name: the database, host: database, port: 5432 }]\n`, ROOT)
-  // the settings of the trial, the service, and the part that is on in its one area
+  features.push('sealed_box')
+  services.push('boxes: { address: "http://boxes:4160", requireTls: false, key: { file: /keys/boxes-key } }')
+  console.log('Made the settings of the sealed boxes.')
+}
+
+if (process.env.NEXGILE_TRY_OFFICE !== undefined) {
+  const KEY = '/keys/office/key'
+  if (!existsSync(KEY)) put(KEY, word())
+  put('/keys/runtime/office-key', readFileSync(KEY, 'utf8'))
+  put('/keys/office/office.yaml', `listen: 0.0.0.0:4170\nkey: { file: ${KEY} }\n`)
+  features.push('files')
+  services.push('office: { address: "http://office:4170", requireTls: false, key: { file: /keys/office-key } }')
+  console.log('Made the settings of the service for files of old Office programs.')
+}
+
+if (features.length > 0) {
   const settings = readFileSync('/app/infra/agent-runtime/compose/runtime.yaml', 'utf8')
   const area = '    name: Finance\n'
   if (settings.split(area).length !== 2) throw new Error('runtime.yaml has another area.')
-  put('/keys/runtime/runtime.yaml', `${settings.replace(area, `${area}    features: [sealed_box]\n`)}boxes: { address: "http://boxes:4160", requireTls: false, key: { file: /keys/boxes-key } }\n`)
-  console.log('Made the settings of the sealed boxes.')
+  put('/keys/runtime/runtime.yaml', `${settings.replace(area, `${area}    features: [${features.join(', ')}]\n`)}${services.join('\n')}\n`)
 }

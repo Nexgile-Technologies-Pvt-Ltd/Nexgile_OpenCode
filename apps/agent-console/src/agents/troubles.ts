@@ -23,6 +23,7 @@ export const TROUBLES = [
   'connection.secret_ends',
   'content.harm',
   'event.refused',
+  'files.office_away',
   'files.scanner_away',
   'files.virus',
   'identity.ends_soon',

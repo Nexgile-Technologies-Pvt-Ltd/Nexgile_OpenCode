@@ -45,6 +45,17 @@ Studio is away: it waits, and goes once when Studio is there. An answer that got
 
 Until Studio has it, everybody who may make a test can take it back. After that it is Studio's: there it can be declined or deleted.
 
+## In the Console
+
+- **Where it begins.** The page [Quality](quality.md#the-page-quality) has the button **Make a test** at each run with a low score, and so has the page of any run that is over, under **How good was it?** Where a test is there already, the button is a link that says how far it is.
+- **The draft** opens beside the list, or on a page of its own. It shows the case in the order in which it happened, what was replaced has a colour and the words "made up" for a screen reader, and below stands how many values of which kind it was.
+- **Replace something by hand.** Mark it in the text, or write it into the field below. **Replace it everywhere** does so in the whole case, in other spellings too.
+- **What would have been right** is a sentence or two, and below it stand the results and actions that this workflow can have. What you have written stays in this window until you send it, also when you look at the run in between or sign in again. It is not stored in the browser, so it is gone when the window is closed.
+- **Send for a second look.** The Runtime writes to nobody about it. The page has the address of the test for whoever shall look through it, and the page Quality tells every operator how many tests wait for one.
+- **Tests from real cases** (`areas/<area>/quality/tests`) lists all of them: who made each one, who agreed, whether Studio has it, and for what it waits. Look for one by its case, or by how far it is.
+
+When two people work on the same test, the second one is told, and what they had written is still there when the test comes back.
+
 ## Who may do it
 
 | | Operator | Auditor | Builder, approver, administrator |
@@ -77,7 +88,7 @@ All of them stand below `/api/v1/areas/<area>` and are in the [description of th
 | Request | |
 | --- | --- |
 | `POST …/runs/<run>/case-test` | Makes a draft, or finds the one that is there |
-| `GET …/case-tests?state=asked` | The list, 50 at a time, and how many there are |
+| `GET …/case-tests?state=asked&search=88` | The list, 50 at a time, all or by state and a part of the case, and how many there are |
 | `GET …/case-tests/<test>` | One, with its marks, and with what the caller may do |
 | `POST …/case-tests/<test>/replace` | Replaces something by hand, everywhere |
 | `POST …/case-tests/<test>/ask` | Says what would have been right, and asks for the second look. `left` names what still has the form of personal data |
@@ -89,4 +100,4 @@ Each change names the `revision` that the person has seen. When somebody else wa
 
 ## For developers
 
-`packages/agent-runtime/src/case-tests`: `seen.ts` reads the run with everything that belongs to its case, `build.ts` makes the test of it, `replace.ts` replaces, `desk.ts` is the way from the draft to Studio. `apps/agent-runtime/src/routes/case-tests.ts` has the routes. The message to Studio is `StudioLinkCase` in `packages/agent-spec/src/studio-link`.
+`packages/agent-runtime/src/case-tests`: `seen.ts` reads the run with everything that belongs to its case, `build.ts` makes the test of it, `replace.ts` replaces, `desk.ts` is the way from the draft to Studio. `apps/agent-runtime/src/routes/case-tests.ts` has the routes, and `apps/agent-console/src/case-tests` the pages. The message to Studio is `StudioLinkCase` in `packages/agent-spec/src/studio-link`.

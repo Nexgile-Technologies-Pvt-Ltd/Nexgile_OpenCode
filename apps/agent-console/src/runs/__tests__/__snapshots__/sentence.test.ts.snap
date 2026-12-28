@@ -245,6 +245,35 @@ exports[`every event has a sentence in every language en 1`] = `
     May change during this call: invoice, refund"
 ,
   
+"run.repeated: Olivia Owner repeated this run from “Read the letter”. The new run does its work now.
+    (plain)
+    Reason: Ada Example has called."
+,
+  
+"run.repeated: Olivia Owner repeats an earlier run of this case from “Read the letter”.
+    (plain)
+    Reason: Ada Example has called."
+,
+  
+"run.repeated: Olivia Owner repeated this run from “Read the letter”. The new run does its work now.
+    (plain)
+    Reason: Ada Example has called.
+    Changed: “invoiceId” and “amount”
+    With: invoiceId INV-7 of Ada Example · amount 300.00"
+,
+  
+"steps.taken: The result of one step is taken over from the run before: “Read the letter”.
+    (plain)"
+,
+  
+"steps.taken: The results of 2 steps are taken over from the run before: “Read the letter” and “Book the refund”.
+    (plain)"
+,
+  
+"steps.taken: The results of 12 steps are taken over from the run before: “Read the letter”, “step-1”, “step-2”, “step-3”, “step-4”, “step-5”, “step-6”, “step-7”, and 4 more.
+    (plain)"
+,
+  
 "step.retried: Olivia Owner let “Read the letter” try again.
     (plain)
     Reason: Ada Example has called."
@@ -1459,6 +1488,35 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example
     Darf in diesem Aufruf ändern: invoice, refund"
+,
+  
+"run.repeated: Olivia Owner hat diesen Lauf ab „Read the letter“ wiederholt. Die Arbeit macht jetzt der neue Lauf.
+    (plain)
+    Begründung: Ada Example has called."
+,
+  
+"run.repeated: Olivia Owner wiederholt einen früheren Lauf dieses Falls ab „Read the letter“.
+    (plain)
+    Begründung: Ada Example has called."
+,
+  
+"run.repeated: Olivia Owner hat diesen Lauf ab „Read the letter“ wiederholt. Die Arbeit macht jetzt der neue Lauf.
+    (plain)
+    Begründung: Ada Example has called.
+    Geändert: „invoiceId“ und „amount“
+    Mit: invoiceId INV-7 of Ada Example · amount 300.00"
+,
+  
+"steps.taken: Das Ergebnis eines Schritts ist aus dem Lauf davor übernommen: „Read the letter“.
+    (plain)"
+,
+  
+"steps.taken: Die Ergebnisse von 2 Schritten sind aus dem Lauf davor übernommen: „Read the letter“ und „Book the refund“.
+    (plain)"
+,
+  
+"steps.taken: Die Ergebnisse von 12 Schritten sind aus dem Lauf davor übernommen: „Read the letter“, „step-1“, „step-2“, „step-3“, „step-4“, „step-5“, „step-6“, „step-7“ und 4 weitere.
+    (plain)"
 ,
   
 "step.retried: Olivia Owner hat „Read the letter“ noch einmal versuchen lassen.

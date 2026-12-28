@@ -42,6 +42,8 @@ export interface DifferenceReader {
 export interface DifferencePage {
   planOf(row: DifferenceRow): Promise<z.input<typeof DifferencePlan>>
   mayTakeTests(): Promise<boolean>
+  /** The organisation has what "it must stay" (must-stay.ts) becomes. */
+  hasOddities: boolean
   /** For who is asked too next (asked-too.ts). */
   deputies: DifferencesEnv['deputies']
   now: number
@@ -226,6 +228,7 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
         codeWrong: isOpen && can(RIGHT_FOR.code_wrong),
         textWrong: isOpen && can(RIGHT_FOR.text_wrong),
         notADifference: isOpen && can(RIGHT_FOR.not_a_difference),
+        mustStay: isOpen && page?.hasOddities === true && !reader.isForParts && !reader.isGuest && can(RIGHT_FOR.not_a_difference) && can(['document.edit']) && sides.some((s) => s.kind === 'code' && s.readable && !s.gone),
         ask: isOpen && can(EITHER),
         handOver: r.state !== 'gone' && r.state !== 'not_a_difference' && can(EITHER),
         reopen: r.state !== 'open' && !(r.state === 'gone' && r.endedWhy !== 'agree') && can(EITHER),

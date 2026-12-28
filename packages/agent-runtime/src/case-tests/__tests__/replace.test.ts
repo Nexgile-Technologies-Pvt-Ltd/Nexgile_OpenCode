@@ -212,6 +212,12 @@ describe('numbers', () => {
     expect(JSON.stringify(out)).not.toMatch(/haferkamp|klein|88231/i)
   })
 
+  test('also in front of a number that has letters in itself: a system can ask for them', async () => {
+    const out = await replaced({ invoiceId: 'INV-68fdf922', orderId: 'ORD/ab12cd34ef', customerId: 'klein-68fdf922', name: 'Petra Klein' }) as Record<string, string>
+    expect(out.invoiceId).toMatch(/^INV-[0-9a-z]{8}$/)
+    expect(out.orderId).toMatch(/^ORD\/[0-9a-z]{10}$/)
+    expect(JSON.stringify(out)).not.toMatch(/fdf|klein/i)
+  })
   test('a customer with a short number is found where the word says so, and `47 pieces` stay', async () => {
     const out = await replaced({ customerNo: '47', text: 'Customer 47 wants 47 pieces. Kunden-Nr. 47!' })
     expect(out.customerNo).not.toBe('47')

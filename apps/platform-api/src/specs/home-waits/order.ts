@@ -3,9 +3,10 @@
  * says how heavy a kind is, and docs/specs/getting-started.md says the same for people.
  *
  * The heaviest first: what is urgent or overdue, then what somebody else cannot go on without, then what says two different things,
- * then what was only proposed. Of the same weight, the one that waits longest.
+ * then what is not finished on a page, then what was only proposed. Of the same weight, the one that waits longest; but what a page says
+ * itself (PGE-6) has the same order here as beside the page (`rankOf`).
  */
-import { PROJECT_WAIT_WEIGHTS, type ProjectWait, type ProjectWaitAction, type ProjectWaitKind, type ProjectWaitWeight } from '@nexgile/platform-client'
+import { HOME_PAGE_ALERTS, PROJECT_WAIT_WEIGHTS, type HomePageAlert, type ProjectWait, type ProjectWaitAction, type ProjectWaitKind, type ProjectWaitWeight } from '@nexgile/platform-client'
 
 interface Said {
   weight: ProjectWaitWeight
@@ -25,6 +26,7 @@ export const WAIT_TABLE: Readonly<Record<ProjectWaitKind, Said>> = {
   contract_clause: { weight: 'stops_others', action: 'read' },
   difference: { weight: 'differs', action: 'decide' },
   meeting: { weight: 'proposed', action: 'review' },
+  page_alert: { weight: 'unfinished', action: 'read' },
   suggestion: { weight: 'proposed', action: 'review' },
   status_proposal: { weight: 'proposed', action: 'review' },
   skill_proposal: { weight: 'proposed', action: 'read' },
@@ -52,14 +54,28 @@ export function weighed(kind: ProjectWaitKind, is: Special = {}): Said {
   }
 }
 
+const ALERT_ACTIONS: Readonly<Record<HomePageAlert, ProjectWaitAction>> = { untested: 'draft_tests', source_changed: 'read', design_behind: 'read', ready: 'ask_approval' }
+export const weighedAlert = (alert: HomePageAlert): Said => ({ ...weighed('page_alert'), action: ALERT_ACTIONS[alert] })
+
+/** What the order needs of an entry. */
+export type Placed = Pick<ProjectWait, 'weight' | 'since' | 'id'> & Partial<Pick<Extract<ProjectWait, { kind: 'difference' }>, 'sides'> & Pick<Extract<ProjectWait, { kind: 'page_alert' }>, 'alert'>>
+
+/** Its place among those of the same weight: a difference with the code, one between two pages, a flag; and the alerts of a page in their order. */
+function rankOf(wait: Placed): number {
+  if (wait.alert !== undefined) return HOME_PAGE_ALERTS.indexOf(wait.alert)
+  if (wait.weight !== 'differs') return 0
+  return wait.sides === undefined ? 2 : wait.sides.some((s) => s.kind === 'code') ? 0 : 1
+}
+
 /** The place of an entry in the list; equal for no two of them. */
-export type WaitPlace = readonly [weight: number, since: string, id: string]
-export const placeOf = (wait: Pick<ProjectWait, 'weight' | 'since' | 'id'>): WaitPlace => [PROJECT_WAIT_WEIGHTS.indexOf(wait.weight), wait.since, wait.id]
+export type WaitPlace = readonly [weight: number, rank: number, since: string, id: string]
+export const placeOf = (wait: Placed): WaitPlace => [PROJECT_WAIT_WEIGHTS.indexOf(wait.weight), rankOf(wait), wait.since, wait.id]
 
 export function comparePlaces(a: WaitPlace, b: WaitPlace): number {
   if (a[0] !== b[0]) return a[0] - b[0]
-  if (a[1] !== b[1]) return a[1] < b[1] ? -1 : 1
-  return a[2] === b[2] ? 0 : a[2] < b[2] ? -1 : 1
+  if (a[1] !== b[1]) return a[1] - b[1]
+  if (a[2] !== b[2]) return a[2] < b[2] ? -1 : 1
+  return a[3] === b[3] ? 0 : a[3] < b[3] ? -1 : 1
 }
 
-export const inOrder = <T extends Pick<ProjectWait, 'weight' | 'since' | 'id'>>(waits: readonly T[]): T[] => [...waits].sort((a, b) => comparePlaces(placeOf(a), placeOf(b)))
+export const inOrder = <T extends Placed>(waits: readonly T[]): T[] => [...waits].sort((a, b) => comparePlaces(placeOf(a), placeOf(b)))

@@ -917,6 +917,10 @@ const MATRIX: Record<string, RouteCase> = {
   // RUL-6: a second look at the code of a feature (no repository is connected here, which who may start one is told; the rest: second-look/__tests__/second-look.integration.ts)
   // RVW-6: is this comment right? Nothing is asked about a comment that is not there (the rest: src/specs/comment-checks/__tests__)
   'specs.commentChecks.ask': { action: 'document.comment', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/comment-threads/ask-agent`, { threadIds: [crypto.randomUUID()] }) },
+  // PGE-6: "Not now" is each reader's own answer; of an alert that is not there nobody can be told (the rest: src/specs/page-alerts/__tests__)
+  'specs.alerts.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/alerts`) },
+  'specs.alerts.answer': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'PUT', `${org()}/documents/${s.designId}/alerts/flags`, { answer: 'later' }) },
+  'specs.alerts.tell': { action: 'document.read', ok: 409, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/alerts/untested/tell`) },
   // RVW-5: without a walk there is nothing to answer, skip or ask about (src/specs/review-walk/__tests__)
   'specs.reviewWalk.get': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/review-walk`) },
   'specs.reviewWalk.start': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk`, { write: 'none' }) },

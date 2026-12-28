@@ -3,6 +3,7 @@ import { useId } from 'react'
 import { CircleCheck, Info, MessageCircleQuestionMark, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { PieceButton, usePiecePresses, type PieceAction } from './piece-actions'
+import { PieceChoice, type PieceChoices } from './PieceChoice'
 import { PieceText, SENTENCE_LIMIT, TITLE_LIMIT } from './piece-text'
 
 export type AlertKind = 'warning' | 'question' | 'info' | 'done'
@@ -21,13 +22,15 @@ export interface AlertCardProps {
   text: string
   /** The one thing to do about it. */
   main: PieceAction
-  /** The way past it, such as "Not now". */
-  quiet?: PieceAction
+  /** The way past it, such as "Not now", or a short list of ways. */
+  quiet?: PieceAction | PieceChoices
+  /** Why the last press did nothing. */
+  problem?: string
   /** The card came by itself while the page was open: it is read out, once and politely. */
   appeared?: boolean
 }
 
-export function AlertCard({ kind, title, text, main, quiet, appeared = false }: AlertCardProps) {
+export function AlertCard({ kind, title, text, main, quiet, problem, appeared = false }: AlertCardProps) {
   const { t } = useTranslation()
   const titleId = useId()
   const presses = usePiecePresses()
@@ -46,8 +49,9 @@ export function AlertCard({ kind, title, text, main, quiet, appeared = false }: 
       </div>
       <div className="flex min-w-0 flex-wrap gap-2">
         <PieceButton action={main} presses={presses} main />
-        {quiet && <PieceButton action={quiet} presses={presses} />}
+        {quiet && ('choices' in quiet ? <PieceChoice {...quiet} presses={presses} /> : <PieceButton action={quiet} presses={presses} />)}
       </div>
+      {problem && <p role="alert" className="text-label-sm text-destructive wrap-anywhere" data-alert-problem="">{problem}</p>}
     </div>
   )
 }

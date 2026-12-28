@@ -1435,7 +1435,7 @@ function wordsOf(changes: readonly Change[], searches: ReadonlyMap<string, strin
 const connectionsOf = (tool: PreparedTool, access?: 'person'): string[] =>
   [...new Set([tool.connection, ...(tool.kind === 'action' ? [tool.check.read.connection] : [])].filter((one) => access === undefined || one.access === access).map(({ name }) => name))]
 
-const runOf = ({ scope }: Pick<ActionRequest, 'scope'>, run: RunFacts, timeZone: string): NonNullable<ExprValues['run']> => ({ id: scope.runId, caseId: scope.caseId, startedAt: run.startedAt, timeZone })
+const runOf = ({ scope }: Pick<ActionRequest, 'scope'>, run: RunFacts, timeZone: string): NonNullable<ExprValues['run']> => ({ id: run.origin?.runId ?? scope.runId, caseId: scope.caseId, startedAt: run.origin?.startedAt ?? run.startedAt, timeZone })
 
 const notNow = (why: string): Refused => new RefusedForNow(`${why} Nothing was done now. Try it again later.`)
 const cannotUndo = (reason: NoUndo, message: string): Refused => new Refused('cannot_undo', message, { reason })

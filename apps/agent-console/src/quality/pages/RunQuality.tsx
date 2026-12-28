@@ -1,6 +1,8 @@
 /** On the page of a run: what the judges say about the work in it, what people think of it, and the thumb of whoever reads it, with one line why. */
 import { type FormEvent, useEffect, useId, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
+import { MakeTestButton, useMakeTest } from '../../case-tests/use-make-test.tsx'
+import { testPath } from '../../case-tests/words.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import type { Times } from '../../runs/times.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
@@ -19,6 +21,8 @@ const LONGEST_WHY = 2_000
 export interface RunQualityProps {
   area: AreaOfMe
   run: string
+  /** What the run is called. */
+  name: string
   /** It has ended. Before, nobody can say how it was. */
   isOver: boolean
   /** The personal data of its case is deleted, so nobody writes anything about it any more. */
@@ -26,15 +30,18 @@ export interface RunQualityProps {
   times: Times
 }
 
-export function RunQuality({ area, run, isOver, isDeleted, times }: RunQualityProps) {
+export function RunQuality({ area, run, name, isOver, isDeleted, times }: RunQualityProps) {
   const { t } = useTexts()
+  const { address } = useConsole()
   const known = useAnswer('quality.run', { params: { area: area.id, run } })
   const { data, refresh } = known
+  const making = useMakeTest({ area: area.id, at: known.at, refresh, testOf: () => data?.caseTest?.id ?? null, onMade: (test) => address.go(testPath(area.id, test)) })
   const id = useId()
   useEffect(() => {
     if (isOver && data?.mayMark === false) void refresh()
   }, [isOver])
-  if (data && data.judged.length === 0 && data.marks.length === 0 && !data.mayMark) return null
+  const hasTest = data !== undefined && (data.caseTest !== null || data.mayMakeTest)
+  if (data && data.judged.length === 0 && data.marks.length === 0 && !data.mayMark && !hasTest) return null
   const others = data?.marks.filter(({ isMine }) => !isMine) ?? []
   return (
     <section aria-labelledby={id} className="mt-8 max-w-3xl print:hidden">
@@ -61,6 +68,13 @@ export function RunQuality({ area, run, isOver, isDeleted, times }: RunQualityPr
               </ul>
             )}
             {data.mayMark && <OwnMark area={area.id} run={run} mine={data.marks.find(({ isMine }) => isMine) ?? null} at={known.at} hasLine={!isDeleted} refresh={refresh} />}
+            {hasTest && (
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border bg-paper px-4 py-3 text-label">
+                <p className="min-w-0 flex-1 basis-64 text-secondary">{t(data.caseTest === null ? 'caseTests.make.what' : 'caseTests.make.there')}</p>
+                <MakeTestButton name={name} run={run} caseTest={data.caseTest} may={data.mayMakeTest} making={making} pathOf={(test) => testPath(area.id, test)} />
+                <div role="alert" className="basis-full empty:hidden">{making.failure}</div>
+              </div>
+            )}
           </div>
         )}
       </KnownPart>

@@ -478,6 +478,8 @@ export const RequirementSource = z.strictObject({
   refId: Id.nullable(),
   url: z.string().max(L.urlChars).nullable(),
   headingPath: z.array(z.string().max(L.headingChars)).max(L.headings).nullable(),
+  /** KNW-4: of words that were said in a meeting: the second of its recording, and who said them, null when nobody is named or the project keeps no names. Absent for everything else. */
+  spoken: z.object({ second: z.number().int().min(0), speaker: z.string().max(200).nullable() }).optional(),
   /** The words it rests on; what a person said; the comment as it is now (its start); why a rule was concluded. */
   quote: z.string().max(L.quoteChars).nullable(),
   origin: z.enum(REQUIREMENT_SOURCE_ORIGINS).nullable(),

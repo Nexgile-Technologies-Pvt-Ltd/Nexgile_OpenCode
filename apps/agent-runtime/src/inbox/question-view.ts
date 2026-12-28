@@ -35,6 +35,8 @@ export const QuestionView = z.object({
   details: FormDetails,
   answer: z.unknown(),
   answeredBy: z.string().nullable(),
+  /** The chat program in which they did, `teams`. Null: in the Console, or nobody has. */
+  answeredIn: z.string().nullable(),
   /** The files that this person has given for an answer. Afterwards: those of the answer. */
   files: z.array(File),
   role: z.string().nullable(),
@@ -102,7 +104,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
   const given = new Set<unknown>(answer === null ? [] : Object.values(answer))
   const view: Omit<QuestionView, 'trueValues'> = {
     id, state: row.state, values, title: shows || values === 'other_person' ? row.title : '', text: request?.text ?? '', form: request?.form ?? {}, details: request?.details ?? {},
-    answer, answeredBy,
+    answer, answeredBy, answeredIn: row.answeredIn,
     files: shows ? found.files.filter((file) => (isOpen ? file.personId === personId : given.has(file.id))).map(({ id, field, name, type, size, addedAt }) => ({ id, field, name, type, size, addedAt })) : [],
     role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, to: (row.toPeople ?? []).map((one) => names[one] ?? one),
     outside,

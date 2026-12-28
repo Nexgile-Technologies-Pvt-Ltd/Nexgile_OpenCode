@@ -91,10 +91,14 @@ export async function countKeptKeys(tx: AreaTx, { package: name, workflow, name:
     ) few`)!.count
 }
 
-/** What this step of this run has done already. */
-export async function findKeptChangeOf(tx: AreaTx, runId: string, requestKey: string): Promise<(Pick<KeptChange, 'does' | 'before' | 'after' | 'wasThere'> & { valueId: string }) | null> {
-  return one(await sqlOf(tx)<Pick<KeptChange, 'does' | 'before' | 'after' | 'wasThere'> & { valueId: string }>`
-    select value_id as "valueId", does, before, after, was_there as "wasThere" from kept_changes where area_id = ${tx.area} and run_id = ${runId} and request_key = ${requestKey}`)
+export type KeptChangeOfStep = Pick<KeptChange, 'does' | 'before' | 'after' | 'wasThere'> & { valueId: string; runId: string }
+
+/** What this step has done already, in the first of these runs, or else what one of the others has done last. */
+export async function findKeptChangeOf(tx: AreaTx, runIds: readonly string[], requestKey: string): Promise<KeptChangeOfStep | null> {
+  return one(await sqlOf(tx)<KeptChangeOfStep>`
+    select c.value_id as "valueId", c.run_id as "runId", c.does, c.before, c.after, c.was_there as "wasThere"
+    from jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb) with ordinality as named (id, place) join kept_changes c on c.area_id = ${tx.area} and c.run_id = named.id and c.request_key = ${requestKey}
+    order by named.place = 1 desc, c.at desc, named.place limit 1`)
 }
 
 /** What the steps of a run have changed. `version`: of the value, so that the changes of several runs stand in one order. */

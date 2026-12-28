@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
@@ -106,6 +106,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const type of ['specs.test_case.assigned', 'specs.test_case.mentioned'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   // TST-3: a test run's notice without the actor's name
   one('specs.test_run.assigned', { ...SAMPLE_PAYLOADS['specs.test_run.assigned'], actorName: null }, ctx)
+  // PGE-6: each kind of alert, about one thing and about several, by somebody whose account is gone, on a page of the project itself
+  for (const kind of PAGE_ALERT_KINDS) for (const count of [1, 3]) one('specs.alert.told', { ...SAMPLE_PAYLOADS['specs.alert.told'], kind, count, ...(count === 1 ? { actorName: null } : { specSlug: null, documentKind: 'feature', docName: 'checkout' }) }, ctx)
   // RPL-1: asked by someone whose account is gone, about a rule
   one('specs.parity.asked', { ...SAMPLE_PAYLOADS['specs.parity.asked'], level: 'rule', actorName: null }, ctx)
   // RPO-7.3: one area by its name (not with minimal email detail), one thing each, every reason of a pause, and a run that was stopped

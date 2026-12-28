@@ -1,6 +1,8 @@
 /** Tests out of real cases, as far as somebody has brought them (QUA-3). */
 import type { CaseTestDone, CaseTestProblem, Right } from '@nexgile/agent-runtime/case-tests'
 import type { Program } from '../program.ts'
+import { noteCaseTestLeaves, noteCaseTestSent, noteCaseTestWaits } from '@nexgile/agent-runtime/store'
+import type { SQL } from 'bun'
 import { addPerson } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
 import { recordedRun, type RecordedOptions } from './recorded-run.ts'
@@ -27,13 +29,41 @@ export interface CaseOut {
   by: string
 }
 /** One of a case of its own. `state`: how far it is. */
-export async function caseOut(program: Program, state: 'draft' | 'asked' | 'agreed' = 'draft', run?: string): Promise<CaseOut> {
+export async function caseOut(program: Program, state: 'draft' | 'asked' | 'agreed' = 'draft', run?: string, area = 'finance'): Promise<CaseOut> {
   const { caseTests } = program.runtime
-  const [maker, other] = [await addPerson(program, 'Olga', { finance: ['operator'] }), await addPerson(program, 'Omar', { finance: ['operator'] })]
+  const [maker, other] = [await addPerson(program, 'Olga', { [area]: ['operator'] }), await addPerson(program, 'Omar', { [area]: ['operator'] })]
   const runId = run ?? (await refundThatWas(program))
   const signal = new AbortController().signal
-  let one = doneOr(await caseTests.make('finance', { runId, by: maker.id }, signal))
-  if (state !== 'draft') one = doneOr(await caseTests.ask('finance', one, { right: AS_IT_WAS, by: maker.id }, signal))
-  if (state === 'agreed') one = doneOr(await caseTests.agree('finance', one, { by: other.id }, signal))
-  return { ...one, run: runId, path: `/api/v1/areas/finance/case-tests/${one.id}`, by: maker.id }
+  let one = doneOr(await caseTests.make(area, { runId, by: maker.id }, signal))
+  if (state !== 'draft') one = doneOr(await caseTests.ask(area, one, { right: AS_IT_WAS, by: maker.id }, signal))
+  if (state === 'agreed') one = doneOr(await caseTests.agree(area, one, { by: other.id }, signal))
+  return { ...one, run: runId, path: `/api/v1/areas/${area}/case-tests/${one.id}`, by: maker.id }
+}
+
+/** What came of it on the way to Studio, without a Studio: it has it, or it waits because of `problem`. */
+export async function wayOfCase(program: Program, area: string, id: string, problem: string | null = null): Promise<void> {
+  const { store, clock } = program.runtime
+  await store.inArea(area, async (tx) => {
+    const at = clock.now()
+    if (problem === null) {
+      await noteCaseTestLeaves(tx, id, at)
+      await noteCaseTestSent(tx, id, at)
+    } else await noteCaseTestWaits(tx, id, { problem, nextAt: new Date(at.getTime() + 3_600_000), isAway: problem === 'away' })
+  })
+}
+
+/** So many tests out of runs of the package `service`, a quarter of them in each state, made an hour apart. Nobody can open them: only their rows are there. */
+export async function manyCaseTests(sql: SQL, area: string, { by, other, count }: { by: string; other: string; count: number }): Promise<void> {
+  const [{ id: release, digest, version }] = await sql`select id, digest, version from releases where area_id = ${area} and package = 'service' limit 1`
+  await sql.begin(async (tx: SQL) => {
+    // the rows are written as they stand at last
+    await tx`set local session_replication_role = replica`
+    await tx`create temporary table made on commit drop as select i, 'given-' || ${area}::text || '-' || lpad((${count}::int - i)::text, 5, '0') as id, now() - i * interval '1 hour' as at, (array['draft', 'asked', 'agreed', 'sent'])[i % 4 + 1] as state from generate_series(1, ${count}::int) i`
+    await tx`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) select ${area}, id, 'service', 'help-desk', 'case-' || i, id, at, at from made`
+    await tx`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, input, created_at, started_at, ended_at) select ${area}, id, id, ${release}, 'service', 'help-desk', 'done', 'event', 'trigger-1', '{}', at, at, at from made`
+    await tx`insert into case_tests (area_id, id, run_id, package, version, release_digest, state, body, made_by, made_at, changed_at, asked_by, asked_at, agreed_by, agreed_at, tried_at, sent_at)
+      select ${area}, gen_random_uuid(), id, 'service', ${version}, ${digest}, state, 'x', ${by}, at, at,
+        case when state <> 'draft' then ${by} end, case when state <> 'draft' then at end, case when state in ('agreed', 'sent') then ${other} end, case when state in ('agreed', 'sent') then at end, case when state = 'sent' then at end, case when state = 'sent' then at end from made`
+  })
+  await sql`analyze case_tests`
 }

@@ -26,6 +26,7 @@ import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { configTablesPath, knowledgeFileHref, lostProgramPath, openPointPath, projectOfPath, workItemPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
+import { clockOf } from '../clock'
 import { CodeLines } from './CodeLines'
 import { ConfigCellView } from './ConfigCellView'
 import { FrameView } from './FrameView'
@@ -184,7 +185,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
       {source.fileState === 'not_in_project' && source.name !== null && <p className="text-foreground/70" data-source-file="not_in_project">{t('specs.sources.fileNotHere')}</p>}
       {source.headingPath && source.headingPath.length > 0 && (
         <p className="min-w-0 break-words text-foreground/70" dir="auto" data-source-headings="">
-          {source.headingPath.join(' › ')}
+          {saidWords(source, t) ?? source.headingPath.join(' › ')}
         </p>
       )}
       {source.ticket && <TicketFacts ticket={source.ticket} />}
@@ -290,6 +291,10 @@ function TicketFacts({ ticket }: { ticket: RequirementSourceTicket }) {
     </>
   )
 }
+
+/** KNW-4: who said it in a meeting, and when; null for words that nobody said there. */
+export const saidWords = (source: RequirementSource, t: Translate): string | null =>
+  source.spoken ? t('specs.knowledge.meeting.saidBy', { name: source.spoken.speaker ?? t('specs.knowledge.meeting.participant'), time: clockOf(source.spoken.second) }) : null
 
 /** What a source is called: a name, a page's address, the start of what a person said. */
 export function nameOf(source: RequirementSource, t: Translate): string {

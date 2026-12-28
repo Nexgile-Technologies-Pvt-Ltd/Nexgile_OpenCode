@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import type { RequirementSourceCode } from '@nexgile/platform-client'
 import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
 import { formatDate } from '../../format'
+import { MarkButton } from '../do-not-touch/MarkButton'
 import { changedLines, CODE_STATE_KEYS, codeHost, codePlace } from './model'
 import { StillRight } from './PassageChange'
 
@@ -64,9 +65,11 @@ export interface CodeLinesProps {
   /** The rule still holds with the lines as they are now; null when this person may not say so. */
   onStillRight: (() => void) | null
   busy: boolean
+  /** MAP-5: these lines can be marked as "do not touch" here. */
+  isMarkable?: boolean
 }
 
-export function CodeLines({ code, onStillRight, busy }: CodeLinesProps) {
+export function CodeLines({ code, onStillRight, busy, isMarkable = true }: CodeLinesProps) {
   const { t } = useTranslation()
   const { now } = code
   const state = CODE_STATE_KEYS[code.state]
@@ -99,6 +102,8 @@ export function CodeLines({ code, onStillRight, busy }: CodeLinesProps) {
       ) : (
         <CodeBlock name="named" place={code} exported={exported} about={[code.repository, code.routine]} />
       )}
+      {/* MAP-5: the lines of an exported object are nobody's to name, and code that is gone cannot stay */}
+      {isMarkable && !exported && code.state !== 'gone' && <MarkButton place={{ repository: code.repository, path: (now ?? code).path, lineFrom: (now ?? code).lineFrom, lineTo: (now ?? code).lineTo }} named />}
       {code.commitGone && code.commit && (
         <p className="text-foreground/70" data-source-commit-gone="">
           {t('specs.sources.code.commitGone', { commit: code.commit.slice(0, 7) })}

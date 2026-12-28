@@ -399,6 +399,9 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.comment.audience_changed': 'specs.project.activity.commentAudienceChanged',
   'specs.comment.kind_changed': 'specs.project.activity.commentKindChanged',
   'specs.comment.orphaned': 'specs.project.activity.commentOrphaned',
+  // PGE-6: an alert beside a page, for everybody
+  'specs.alert.hidden': 'specs.project.activity.alertHidden',
+  'specs.alert.shown': 'specs.project.activity.alertShown',
   // an API contract replaced by a file
   'specs.contract.replaced': 'specs.project.activity.contractReplaced',
   // the controls of a regulation (SCP-7)

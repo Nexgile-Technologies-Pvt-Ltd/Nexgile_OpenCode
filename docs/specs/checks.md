@@ -244,6 +244,43 @@ yet, it says so and comments nothing. At most 20 comments a run.
   that thread (`existing`). Once a person resolves the thread, the next run may raise the disagreement again, in a new
   thread. A comment of another kind or number on the same passage is written.
 
+## Alerts beside a page
+
+On the new screens the panel beside a document says at its top what somebody has to look at on this page (PGE-6). Each alert is a card
+with one sentence and one button that does it, or leads to the exact place. The heaviest two are shown, **N more** opens the others. While
+the agent works in the chat they fold to one line; a card that stops the person, such as a comment that is not sent, stays.
+
+| Alert, the heaviest first | It is there when | Its button |
+|---|---|---|
+| **Code and requirement differ** (or design, or this page) | a [difference](drift-checks.md#differences) between the code and a passage of this page waits for a decision | **Decide** opens the question beside the text |
+| **This page and another one differ** | the same between two documents | **Decide** |
+| **N open flags on this page** | open [comments that say what is wrong](comments.md#the-kind-of-a-comment) and can be gone through | **Go through them with me** begins with the first question ([one at a time](comments.md#go-through-them-one-question-at-a-time)) |
+| **N criteria have no test** | the requirements are agreed, are being built, or have an active test case already, and no active test case checks these criteria. A requirement that is "not now" is left out | **Draft the tests** opens the agent with the request filled in; nothing is sent |
+| **A source of this page has changed** | what a requirement rests on changed, and nobody looked at it ([sources](sources.md)) | **Read what changed** opens the sources to check of this page |
+| **The design is out of date** | the requirements of the spec say something else than when the design was last written or approved; or finished specs changed the feature or the part since that its design is about | **Read what changed** shows the requirements then and now beside each other; **Bring it up to date** lets the agent suggest the changes |
+| **Ready for approval** | the page of the spec's step of now is written, nobody changed it for 10 minutes, nothing above is open on it, no suggestion waits in it, and nobody was asked | **Ask for approval** |
+
+**Nothing is worked out for an alert**, and no model is asked: each is read from what is stored, so it is gone when its cause is. When one
+kind cannot be read, the others are there, and a line says that some of it could not be read, with **Try again**. Nobody is told that a page
+is fine because the reading failed.
+
+**Not now** asks why:
+
+- **I will do it later** and **It is not my part** hide it for you, for 14 days.
+- **It is not a problem** hides it for everybody and without an end when you may edit the page, and for you, for 14 days, when you may not.
+
+Something new brings it back at once: another difference, another flag, another criterion without a test. The **History** tab keeps what was
+put aside: who, why and when, and **Show again**. What is hidden for everybody stands in the [audit log](../cloud/audit-log.md) too.
+
+**Who sees what.** Everybody with a role on the project sees the alerts of a page; a guest, or somebody who only got a link to the page, does
+not. Whoever may do nothing about one, such as a Viewer, has **Tell the person who looks after it**: that person gets a notification, once
+until something new comes to the alert, and where nobody looks after the page the Owners and Admins of the project get it. Somebody with
+[a part of the project](areas.md) does not read the question of a difference on the card, because it may quote another page, and is told
+no name.
+
+The same alerts stand in **[Waits for you](getting-started.md#waits-for-you)** of whoever looks after the page, in the same order. The API is
+`GET /api/v1/orgs/:orgId/documents/:documentId/alerts`, with `PUT …/:kind` for **Not now** and **Show again**, and `POST …/:kind/tell`.
+
 ## The API
 
 `GET /api/v1/orgs/:orgId/specs/:specId/checks` (`specs.checks.get`) checks a spec's documents;

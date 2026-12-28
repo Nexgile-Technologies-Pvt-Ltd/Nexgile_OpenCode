@@ -31,7 +31,7 @@ interface Page {
   madeAt: Date | null
 }
 
-async function pageOf(tx: OrgTx, documentId: string): Promise<Page & { of: 'spec' | 'feature' | 'design' }> {
+async function readPage(tx: OrgTx, documentId: string): Promise<Page | null> {
   const [page] = await tx.named('drift.differences.page')<Page>`
     select d.id::text as id, d.project_id::text as "projectId", d.spec_id::text as "specId", left(coalesce(s.title, d.title), 4000) as title,
       case when d.spec_id is not null then 'spec' when d.kind = 'feature' then 'feature' when d.kind = 'system_design' then 'design' end as of,
@@ -39,11 +39,36 @@ async function pageOf(tx: OrgTx, documentId: string): Promise<Page & { of: 'spec
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
       left join lateral (select w.created_by, w.created_at from spec_document_versions w where w.org_id = d.org_id and w.document_id = d.id and w.created_by is not null order by w.created_at, w.id limit 1) v on true
     where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`
+  return page ?? null
+}
+
+async function pageOf(tx: OrgTx, documentId: string): Promise<Page & { of: 'spec' | 'feature' | 'design' }> {
+  const page = await readPage(tx, documentId)
   if (!page?.of) throw new ApiError('not_found')
   return { ...page, of: page.of }
 }
 
 type Answer = z.input<typeof LookedAfter>
+
+type Candidate = { userId: string | null; why: NonNullable<Answer['why']>; at: Date | null; by?: string | null }
+
+/** Whoever of these people looks after the page: chosen for it, else the last who agreed to it, else who made it, else whom the drift settings name. */
+async function keeperAmong(tx: OrgTx, page: Page, people: ReadonlyMap<string, unknown>): Promise<Candidate | undefined> {
+  const settings = await readDriftSettings(tx, page.projectId)
+  const candidates: Candidate[] = [
+    ...((await keepersOf(tx, [page.id])).get(page.id) ?? []).map((k) => ({ ...k, why: 'chosen' as const })),
+    ...((await approversOf(tx, [page.id])).get(page.id) ?? []).map((a) => ({ ...a, why: 'agreed' as const })),
+    { userId: page.madeBy, why: 'made', at: page.madeAt },
+    { userId: settings && responsibleOf(settings), why: 'drift_settings', at: null },
+  ]
+  return candidates.find((c) => c.userId !== null && people.has(c.userId))
+}
+
+/** The account of who looks after a page, of any kind, among these people (PGE-6); null: nobody does. */
+export async function keeperOf(tx: OrgTx, documentId: string, people: ReadonlyMap<string, unknown>): Promise<string | null> {
+  const page = await readPage(tx, documentId)
+  return page ? ((await keeperAmong(tx, page, people))?.userId ?? null) : null
+}
 
 /** Who looks after a page, for somebody who may read it. Those of a part of the project, and its guests, are not told of the others. */
 export async function lookedAfter(tx: OrgTx, actor: SpecsActor, documentId: string): Promise<Answer> {
@@ -52,14 +77,7 @@ export async function lookedAfter(tx: OrgTx, actor: SpecsActor, documentId: stri
   const nobody: Answer = { of: page.of, person: null, why: null, at: null, by: null, mayChange: false }
   if (isForParts || isGuest) return nobody
   const deciders = await decidersOf(tx, page.projectId)
-  const settings = await readDriftSettings(tx, page.projectId)
-  const candidates: Array<{ userId: string | null; why: NonNullable<Answer['why']>; at: Date | null; by?: string | null }> = [
-    ...((await keepersOf(tx, [page.id])).get(page.id) ?? []).map((k) => ({ ...k, why: 'chosen' as const })),
-    ...((await approversOf(tx, [page.id])).get(page.id) ?? []).map((a) => ({ ...a, why: 'agreed' as const })),
-    { userId: page.madeBy, why: 'made', at: page.madeAt },
-    { userId: settings && responsibleOf(settings), why: 'drift_settings', at: null },
-  ]
-  const found = candidates.find((c) => c.userId !== null && deciders.has(c.userId))
+  const found = await keeperAmong(tx, page, deciders)
   const mayChange = actions.has('document.edit')
   if (!found) return { ...nobody, mayChange }
   const person = (userId: string) => ({ userId, name: deciders.get(userId)?.name ?? null })

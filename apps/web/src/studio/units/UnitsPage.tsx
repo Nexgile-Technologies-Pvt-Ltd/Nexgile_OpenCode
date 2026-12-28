@@ -72,7 +72,7 @@ function Pane({ client, orgId, orgName, orgSlug, list, unitId, roleMay, onChange
   const dialogProps = unit && { client, orgId, orgName, list, unit, onClose: () => setDialog(null), onRefused: changed }
   const done = (words: string) => { setDialog(null); onSaid(words); changed() }
   return (
-    <div className={PAGE_STACK} data-unit-pane={unitId ?? 'company'} data-ready={value ? '' : undefined}>
+    <div className={`${PAGE_STACK} wrap-anywhere`} data-unit-pane={unitId ?? 'company'} data-ready={value ? '' : undefined}>
       {error !== null && <Problem error={error} reading={reading} onRetry={() => void store.read()} />}
       {!value && error === null && <LoadingRows label={t('studio.unit.reading')} />}
       {value && (

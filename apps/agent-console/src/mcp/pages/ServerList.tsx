@@ -114,7 +114,7 @@ export function Marks({ needsSecret, pausedAt, from, test }: Pick<Connection, 'n
 }
 
 /** Connections that another administrator has to agree to. They stand with all other changes. */
-function Waiting({ area }: { area: string }) {
+export function Waiting({ area }: { area: string }) {
   const { t } = useTexts()
   const { data } = useAnswer('settings.list', { params: { area } })
   const names = (data?.proposals ?? []).filter(({ name }) => name.startsWith('connections.')).map(({ name }) => visible(name.slice('connections.'.length)))

@@ -142,11 +142,8 @@ const isOpen = (tx: OrgTx) =>
     or (${configChangesShown(tx.orgId)} and v.state <> 'same') or (${measurementChangesShown(tx.orgId)} and m.state <> 'same')
     or (${sharedChangesShown(tx.orgId)} and ${asksOfShared(tx)}))`
 
-/** Of each document, how many of its sources changed since somebody looked (those without any are left out). */
-export async function changedSourcesOf(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, number>> {
-  if (documentIds.length === 0) return new Map()
-  const rows = await tx.readFilesAs('platform', () => tx.named('specs.source_changes.of_documents')<{ documentId: string; n: number }>`
-    select r.document_id::text as "documentId", count(*)::int as n from requirement_sources r
+/** The tables that `isOpen` reads, beside the source `r`. */
+const OF_SOURCES = (tx: OrgTx) => tx.fragment`
       left join requirement_source_files s on s.source_id = r.id and s.org_id = r.org_id
       left join requirement_source_code c on c.source_id = r.id and c.org_id = r.org_id
       left join knowledge_files f on f.id = r.file_id and f.org_id = r.org_id
@@ -154,11 +151,30 @@ export async function changedSourcesOf(tx: OrgTx, documentIds: readonly string[]
       left join requirement_source_config_rows v on v.source_id = r.id and v.org_id = r.org_id
       left join requirement_source_measurements m on m.source_id = r.id and m.org_id = r.org_id
       left join requirement_source_shared w on w.source_id = r.id and w.org_id = r.org_id
-      left join shared_requirements q on q.id = w.shared_id and q.org_id = w.org_id
-    where r.org_id = ${tx.orgId} and r.document_id = any(${uuidArray(documentIds)}::uuid[]) and r.kind in ('knowledge', 'code', 'frame', 'config_row', 'measurement', 'shared')
-      and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null and ${isOpen(tx)}
+      left join shared_requirements q on q.id = w.shared_id and q.org_id = w.org_id`
+const isToCheck = (tx: OrgTx, documentIds: readonly string[]) => tx.fragment`
+    r.org_id = ${tx.orgId} and r.document_id = any(${uuidArray(documentIds)}::uuid[]) and r.kind in ('knowledge', 'code', 'frame', 'config_row', 'measurement', 'shared')
+      and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null and ${isOpen(tx)}`
+
+/** Of each document, how many of its sources changed since somebody looked (those without any are left out). */
+export async function changedSourcesOf(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, number>> {
+  if (documentIds.length === 0) return new Map()
+  const rows = await tx.readFilesAs('platform', () => tx.named('specs.source_changes.of_documents')<{ documentId: string; n: number }>`
+    select r.document_id::text as "documentId", count(*)::int as n from requirement_sources r ${OF_SOURCES(tx)}
+    where ${isToCheck(tx, documentIds)}
     group by 1`)
   return new Map(rows.map((r) => [r.documentId, r.n]))
+}
+
+/** The same sources one by one: which, and since when they wait to be looked at. */
+export async function changedSources(tx: OrgTx, documentIds: readonly string[]): Promise<Array<{ documentId: string; id: string; since: Date }>> {
+  if (documentIds.length === 0) return []
+  return tx.readFilesAs('platform', () => tx.named('specs.source_changes.each_of_documents')<{ documentId: string; id: string; since: Date }>`
+    select r.document_id::text as "documentId", r.id, coalesce(s.changed_at, case when ${asksOfWithdrawn(tx)} then f.withdrawn_at end, case when ${asksOfValidity(tx)} then ${asksSince(tx)} end,
+      c.changed_at, c.checked_at, g.changed_at, v.changed_at, m.changed_at, q.changed_at, r.created_at) as since
+    from requirement_sources r ${OF_SOURCES(tx)}
+    where ${isToCheck(tx, documentIds)}
+    order by 1, 3, 2`)
 }
 
 /** The sources of a document that quote a file whose words changed, that was withdrawn, or whose last day is near or over, the newest change first. */

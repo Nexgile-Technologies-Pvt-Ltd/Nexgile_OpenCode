@@ -4,13 +4,13 @@
  */
 import { type CaseTestDone, type CaseTestProblem, LONGEST_RIGHT, LONGEST_WHY_BACK, NO_TEST_OF, NOT_IN_TEST, REPLACED_KINDS, type Right } from '@nexgile/agent-runtime/case-tests'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { CASE_TEST_STATES, type CaseTestRow, countCaseTests, getCaseTest, listCaseTests, listRuns } from '@nexgile/agent-runtime/store'
+import { CASE_TEST_STATES, type CaseTestRow, countCaseTests, getArea, getCaseTest, listCaseTests, listRuns } from '@nexgile/agent-runtime/store'
 import { RECORDED_KINDS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { caseTestsAre } from '../case-tests-part.ts'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
-import { Cursor, cursorOf, Id, RunNames, runNames, Time } from '../http/fields.ts'
+import { Cursor, cursorOf, Id, RunNames, runNames, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { mayGiveOut } from '../runs/case-tests-of.ts'
@@ -136,7 +136,7 @@ function done(result: CaseTestDone | CaseTestProblem, field = (name: string) => 
     case 'not_usable':
       throw new HttpError('bad_request', 'What was said does not fit to this case.', { fields: [{ field: result.field === 'why' ? 'why' : field(result.field), message: result.message }] })
     case 'refused':
-      throw new HttpError('conflict', `A rule of this area does not let it leave${result.by === null ? '' : `: “${result.by}”`}${result.reason === null ? '.' : ` says: ${result.reason}`}`, { reason: 'refused' })
+      throw new HttpError('conflict', `A rule of this area does not let it leave${result.by === null ? '' : `: “${result.by}”`}${result.reason === null ? '.' : ` says: ${result.reason}`}`, { reason: 'refused', ...saidBy(result) })
     case 'no_test':
       throw new HttpError('conflict', `This makes no test that a package can hold: ${result.message}`, { reason: 'no_test' })
     case 'still_there':
@@ -144,6 +144,12 @@ function done(result: CaseTestDone | CaseTestProblem, field = (name: string) => 
     default:
       throw new HttpError('conflict', WHY_NOT[result.problem], { reason: result.problem })
   }
+}
+
+/** For a page, which has its own words for the rest: which check it was, and what it said. A topic of harmful content has no name that a person knows. */
+function saidBy({ by, reason }: { by: string | null; reason: string | null }): { say?: string } {
+  const said = [by?.startsWith('harm:') ? null : by, reason].filter((one) => one !== null)
+  return said.length > 0 ? { say: said.join(': ') } : {}
 }
 
 const Step = z.object({ revision: z.int() })
@@ -172,21 +178,23 @@ export const caseTestRoutes = [
     path: '/api/v1/areas/:area/case-tests',
     feature: FEATURE,
     who: READERS,
-    summary: 'The tests that were made out of cases of this area, the newest first, 50 at a time: who made each one, who agreed to it, and whether Studio has it.',
-    query: z.object({ state: z.enum(CASE_TEST_STATES).optional(), before: Cursor.optional() }),
+    summary: 'The tests that were made out of cases of this area, the newest first, 50 at a time, all or those of a state or a case: who made each one, who agreed to it, and whether Studio has it.',
+    query: z.object({ state: z.enum(CASE_TEST_STATES).optional(), /** Part of the key of the case, or of what the run is about. */ search: Search.optional(), before: Cursor.optional() }),
     answer: z.object({
+      timeZone: z.string(),
       caseTests: z.enum(['on', 'off', 'no_studio']),
       tests: z.array(z.object(Listed)),
       next: z.string().nullable(),
       counts: z.object({ draft: z.int(), asked: z.int(), agreed: z.int(), sent: z.int() }),
     }),
-    async handle({ runtime, area, query: { state, before } }) {
-      const { rows, counts } = await runtime.store.inArea(area, async (tx) => ({
-        rows: await listCaseTests(tx, { ...(state && { states: [state] }), ...(before && { before: { madeAt: before.at, id: before.id } }), limit: ON_A_PAGE + 1 }), counts: await countCaseTests(tx),
+    async handle({ runtime, area, query: { state, search, before } }) {
+      const { rows, counts, timeZone } = await runtime.store.inArea(area, async (tx) => ({
+        timeZone: (await getArea(tx))!.timeZone,
+        rows: await listCaseTests(tx, { ...(state && { states: [state] }), ...(search && { search }), ...(before && { before: { madeAt: before.at, id: before.id } }), limit: ON_A_PAGE + 1 }), counts: await countCaseTests(tx),
       }), 'case_tests.list')
       const page = rows.slice(0, ON_A_PAGE)
       const last = page.at(-1)
-      return { caseTests: caseTestsAre(runtime, area), tests: await listed(runtime, area, page), next: last && rows.length > ON_A_PAGE ? cursorOf(last.madeAt, last.id) : null, counts }
+      return { timeZone, caseTests: caseTestsAre(runtime, area), tests: await listed(runtime, area, page), next: last && rows.length > ON_A_PAGE ? cursorOf(last.madeAt, last.id) : null, counts }
     },
   }),
   route({
@@ -199,6 +207,7 @@ export const caseTestRoutes = [
     params,
     answer: z.object({
       ...Listed,
+      timeZone: z.string(),
       revision: z.int(),
       may: z.array(May),
       /** `open` is null when this is not `shown`, and when the data of the case is deleted. */
@@ -219,7 +228,7 @@ export const caseTestRoutes = [
       }).nullable(),
     }),
     async handle({ runtime, area, caller, params: { test: id } }) {
-      const row = await runtime.store.inArea(area, (tx) => getCaseTest(tx, id), 'case_tests.get')
+      const { row, timeZone } = await runtime.store.inArea(area, async (tx) => ({ row: await getCaseTest(tx, id), timeZone: (await getArea(tx))!.timeZone }), 'case_tests.get')
       if (!row) throw noSuchTest()
       const words = await wordsFor(runtime, area, row.runId, caller)
       const found = await runtime.caseTests.open(area, id)
@@ -227,7 +236,7 @@ export const caseTestRoutes = [
       const { open } = found
       const right = open?.right
       return {
-        ...(await listed(runtime, area, [found.row]))[0]!, revision: found.row.revision, words, may: words === 'shown' ? mayWith(runtime, area, found.row, caller) : [],
+        ...(await listed(runtime, area, [found.row]))[0]!, timeZone, revision: found.row.revision, words, may: words === 'shown' ? mayWith(runtime, area, found.row, caller) : [],
         open: words === 'shown' && open ? {
           ...open,
           right: right ? { asItWas: right.isAsItWas, text: right.text, result: right.result ?? null, actions: right.actions.map(({ action, times, at, with: given }) => ({ action, times, at: at ?? null, with: given ?? {} })), unasked: right.unasked ?? [], judge: right.judge ?? null } : null,

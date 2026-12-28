@@ -94,6 +94,12 @@ const agree = (one: Draft, caller = omar, status = 200) => ask(caller, 'POST', `
 const see = (id: string, caller = omar) => ask(caller, 'GET', `/case-tests/${id}`)
 const stateOf = async (id: string): Promise<string> => (await see(id)).state
 const eventsOf = async (run: string): Promise<Array<Record<string, any>>> => (await ask(people.audra, 'GET', `/runs/${run}/events?limit=500`)).events.map(({ event }: { event: object }) => event)
+/** The names that a page gets with the last event of this type, so that its sentence is not about an id. */
+async function namesWith(run: string, type: string): Promise<string[]> {
+  const { events } = await ask(people.audra, 'GET', `/runs/${run}/events?limit=500`)
+  const { number } = events.findLast(({ event }: { event: { type: string } }) => event.type === type)
+  return Object.values<string>((await ask(people.audra, 'GET', `/runs/${run}/events?after=${number - 1}&limit=1`)).people).sort()
+}
 const inStudio = (id: string) => studio.cases.filter((one) => one.id === id)
 /** Now, and not at the next look of the program: after Studio was away, that is a minute later. */
 const give = () => program.runtime.studio!.giveCases().catch(() => {})
@@ -155,6 +161,7 @@ describe('the whole way', () => {
     expect(more).toEqual([])
     expect(out).toMatchObject({ type: 'case.given_out', test: id, askedBy: people.olga.id, agreedBy: omar.id, file: waits.open.file, replaced: expect.arrayContaining([{ kind: 'by_hand', count: 1 }]) })
     expect(await ask(people.audra, 'GET', `/runs/${run}/check`)).toMatchObject({ problem: null })
+    expect(await namesWith(run!, 'case.given_out')).toEqual(['Olga', 'Omar'])
     // and somebody can make another one of the same run
     expect(await ask(people.olga, 'GET', `/runs/${run}/quality`)).toMatchObject({ caseTest: { id, state: 'sent' }, mayMakeTest: true })
   })
@@ -315,6 +322,8 @@ describe('the rules of the area hold here too', () => {
     says = () => ({ decision: 'stop', reason: 'This goes to nobody.' })
     const no = await call(program, people.olga, 'POST', `${AREA}/case-tests/${one.id}/ask`, { revision: 1, right: RIGHT })
     expect([no.status, no.body.error.reason, no.body.error.message]).toEqual([409, 'refused', expect.stringContaining('This goes to nobody.')])
+    // a page has its own words, and shows beside them who said no and why
+    expect(no.body.error.say).toBe('Export control: This goes to nobody.')
     const [question] = company.asked
     expect(JSON.stringify(question)).toContain('Made from a real case')
     for (const real of REAL) expect(JSON.stringify(question)).not.toContain(real)
@@ -359,6 +368,7 @@ describe('Studio', () => {
     const { revision } = await see(one.id)
     await ask(omar, 'DELETE', `/case-tests/${one.id}?revision=${revision}`, undefined, 204)
     expect((await eventsOf(one.run)).filter(({ type }) => type.startsWith('case.')).map(({ type, mayHaveLeft }) => [type, mayHaveLeft])).toEqual([['case.given_out', undefined], ['case.kept_back', true]])
+    expect(await namesWith(one.run, 'case.kept_back')).toEqual(['Omar'])
     // the same request once more is no mistake
     await ask(omar, 'DELETE', `/case-tests/${one.id}?revision=${revision}`, undefined, 204)
   })
@@ -416,5 +426,15 @@ describe('the list', () => {
     expect([new Set(seen).size, seen.length, pages]).toEqual([before.counts.draft + 121, before.counts.draft + 121, 3])
     expect(seen.slice(-3)).toEqual(['INV-list-2', 'INV-list-1', 'INV-list-0'])
     expect((await ask(people.audra, 'GET', '/case-tests?state=sent')).tests.every(({ state }: { state: string }) => state === 'sent')).toBe(true)
+    // by a part of the case, whatever its letters are, and the counts stay those of all
+    const found = async (search: string) => {
+      const page = await ask(people.audra, 'GET', `/case-tests?${new URLSearchParams({ search })}`)
+      expect([page.timeZone, page.counts.draft]).toEqual(['Europe/Berlin', before.counts.draft + 121])
+      return page.tests.map(({ caseKey }: { caseKey: string }) => caseKey)
+    }
+    expect(await found('inv-LIST-119')).toEqual(['INV-list-119'])
+    expect(await found('list-11')).toEqual(['INV-list-119', 'INV-list-118', 'INV-list-117', 'INV-list-116', 'INV-list-115', 'INV-list-114', 'INV-list-113', 'INV-list-112', 'INV-list-111', 'INV-list-110', 'INV-list-11'])
+    for (const nobody of ['%', 'INV_list', "' or 1=1 --"]) expect([nobody, await found(nobody)]).toEqual([nobody, []])
+    expect((await refused(people.audra, 'GET', `/case-tests?search=${'x'.repeat(501)}`))[0]).toBe(400)
   })
 })

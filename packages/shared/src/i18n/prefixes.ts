@@ -252,6 +252,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   featureDesigns: 'specs',
   // MAP-5: what must not be touched, on the map, beside a design and where it is marked
   doNotTouch: 'specs',
+  // PGE-6: what is open on a page, said beside it
+  alerts: 'specs',
   editor: 'specs',
   members: 'specs',
   productDocs: 'specs',

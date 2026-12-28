@@ -136,7 +136,7 @@
  *
  * The public feedback form is outside the area, at `/f/<orgId>/<token>` (WEB-01's `feedbackForm`): `publicFormPath`.
  */
-import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTERN, PROJECT_STAGE_LISTS, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN, type KnowledgeConnectionKind, type ProjectStageList, type ProjectStageShow, type ProjectWaitKind } from '@nexgile/platform-client'
+import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PAGE_ALERT_KINDS, PROJECT_DOC_NAME_PATTERN, PROJECT_STAGE_LISTS, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN, type KnowledgeConnectionKind, type PageAlertKind, type ProjectStageList, type ProjectStageShow, type ProjectWaitKind } from '@nexgile/platform-client'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
@@ -1067,6 +1067,7 @@ export function knowledgeFilePath(orgSlug: string, key: string | null, fileId: s
 /** KNW-4: the file with what the meeting decided beside it. */
 export const MEETING_PANEL = 'meeting'
 export const meetingPath = (orgSlug: string, key: string, fileId: string): string => `${knowledgeFilePath(orgSlug, key, fileId)}?panel=${MEETING_PANEL}`
+export const asksForMeeting = (search: string): boolean => new URLSearchParams(search).get('panel') === MEETING_PANEL
 
 /** The place that an address names; what makes no sense in it is left out. */
 export function knowledgePlaceOf(search: string): KnowledgePlace {
@@ -1218,6 +1219,17 @@ export const docVersionHref = (documentHref: string, versionId: string): string 
 export function docVersionOf(search: string): string | null {
   const id = new URLSearchParams(search).get('docVersion')
   return id && /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null
+}
+
+/** What changed in a document since one of its versions, beside each other (PGE-6). */
+export const docChangesHref = (documentHref: string, versionId: string): string => `${docVersionHref(documentHref, versionId)}&since=1`
+export const asksForChanges = (search: string): boolean => new URLSearchParams(search).get('since') === '1'
+
+/** A document with the card of one of its alerts first (PGE-6), for the home and the notifications. */
+export const alertHref = (documentHref: string, kind: PageAlertKind): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}alert=${kind}`
+export function alertOf(search: string): PageAlertKind | null {
+  const kind = new URLSearchParams(search).get('alert')
+  return PAGE_ALERT_KINDS.find((one) => one === kind) ?? null
 }
 
 /** The absolute address of the document of `kind` that the person has open: a spec's page may be open without naming the document. */

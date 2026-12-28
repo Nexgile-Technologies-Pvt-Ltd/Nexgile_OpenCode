@@ -113,12 +113,14 @@ describe('the places of a project', () => {
   test('that are new are for people with the whole project, behind the switch of their page', () => {
     const editor = (flags: readonly FlagKey[], parts: Partial<Project> = {}) =>
       placesFor({ project: { key: 'NEX', kind: 'project', myRole: 'editor', allowed: ALLOWED.editor, ...parts } as Project, isOn: flag => flags.includes(flag), agentOff: false }).map(p => p.id)
-    const news: PlaceId[] = ['home', 'tools', 'differences', 'recovery', 'parity']
+    const news: PlaceId[] = ['home', 'tools', 'differences', 'recovery', 'results', 'parity']
     expect(news.filter(id => PLACES.find(p => p.id === id)!.tab)).toEqual([])
-    expect(editor([]).filter(id => news.includes(id))).toEqual(['home', 'tools'])
+    expect(editor([]).filter(id => news.includes(id))).toEqual(['home', 'tools', 'results'])
     expect(editor(['specs.drift_checks', 'specs.recovery_runs', 'specs.parity']).filter(id => news.includes(id))).toEqual(news)
     // the page of the old system has the sorting of its code and the runs that write its rules: one of the two is enough
-    expect(editor(['specs.code_sorts']).filter(id => news.includes(id))).toEqual(['home', 'tools', 'recovery'])
+    expect(editor(['specs.code_sorts']).filter(id => news.includes(id))).toEqual(['home', 'tools', 'recovery', 'results'])
+    // the results are those of its projects
+    expect(editor([], { kind: 'programme' }).filter(id => news.includes(id))).toEqual(['home', 'tools'])
     for (const access of ['part', 'guest']) expect(editor([...FLAG_KEYS], ACCESS[access]).filter(id => news.includes(id))).toEqual(['home'])
   })
 

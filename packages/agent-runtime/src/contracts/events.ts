@@ -26,6 +26,8 @@ export type RunEvent =
   | StepStarted
   | StepFinished
   | StepRetried
+  | RunRepeated
+  | StepsTaken
   | HelperAsked
   | RuleDecided
   | MemoryUsed
@@ -236,6 +238,34 @@ interface StepRetried {
   step: string
   person: string
   reason: string
+}
+
+/**
+ * A person repeats a run from one of its steps, as a run of its own in the same case (FLW-10). It stands in the record of both: in that of the run
+ * before it comes after the end, and in that of the new run it is the first event.
+ */
+interface RunRepeated {
+  type: 'run.repeated'
+  v: 1
+  /** The run before, and the new one. */
+  run: string
+  as: string
+  /** The key of the step from which the new run begins, and that of the step in the run which this one has started, and so on. */
+  from: string[]
+  person: string
+  reason: string
+  /** The fields that this step gets with another value than before. The values stand in the record of the new run. */
+  changed: string[]
+  /** What this step gets in place of what the package says. Null: what the package says, and in the record of the run before. */
+  input: JsonObject | null
+}
+
+/** A run that repeats another one has the results of these steps from it, and has not done them itself. */
+interface StepsTaken {
+  type: 'steps.taken'
+  v: 1
+  run: string
+  steps: Array<{ step: string; kind: string; result: 'done' | 'failed' | 'skipped'; observationIds: string[] }>
 }
 
 /**
@@ -863,6 +893,8 @@ export const RUN_EVENTS = {
   'step.started': [1],
   'step.finished': [1, 2],
   'step.retried': [1],
+  'run.repeated': [1],
+  'steps.taken': [1],
   'helper.asked': [1],
   'rule.decided': [1],
   'memory.used': [1],

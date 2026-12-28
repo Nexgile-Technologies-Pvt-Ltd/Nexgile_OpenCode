@@ -152,6 +152,16 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'step.retried': {
     1: z.strictObject({ type: z.literal('step.retried'), v: v1, step: name, person: name, reason: personal(words) }),
   },
+  'run.repeated': {
+    1: z.strictObject({
+      type: z.literal('run.repeated'), v: v1, run: name, as: name, from: z.array(name).min(1).max(10), person: name, reason: personal(words), changed: z.array(name).max(1_000), input: personal(jsonObject.nullable()),
+    }),
+  },
+  'steps.taken': {
+    1: z.strictObject({
+      type: z.literal('steps.taken'), v: v1, run: name, steps: z.array(z.strictObject({ step: name, kind: name, result: z.enum(['done', 'failed', 'skipped']), observationIds: z.array(name).max(MOST_OBSERVATIONS) })).max(1_000_000),
+    }),
+  },
   'rule.decided': {
     1: z.strictObject({
       type: z.literal('rule.decided'),

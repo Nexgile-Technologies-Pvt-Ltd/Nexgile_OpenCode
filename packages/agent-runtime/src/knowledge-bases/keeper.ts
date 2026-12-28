@@ -11,7 +11,7 @@
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { Ones, pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
-import { cannotRead, createDocumentReader, type Cutting, type DocumentReader, FORM_BY_TYPE, formOf, isInPart, readAny, readerTypeOf, WHY_UNREADABLE } from '../documents/index.ts'
+import { type AnyFile, cannotRead, createDocumentReader, type Cutting, type DocumentReader, FORM_BY_TYPE, formOf, isInPart, OfficeAway, readAny, readerTypeOf, WHY_UNREADABLE } from '../documents/index.ts'
 import { type Files, whyRefused } from '../files/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { putDocument } from '../search/index.ts'
@@ -243,7 +243,14 @@ export class BaseKeeper {
     const bytes = await files.whole(areaId, file)
     if (bytes === null) return { kind: 'unreadable', why: 'lost' }
     const { title, fields, body } = (FORM_BY_TYPE[file.type] ?? formOf(file.name)) === 'markdown' ? splitHead(bytes) : { title: null, fields: {}, body: bytes }
-    const read = await readAny(this.reader, { name: file.name, type: file.type, bytes: body }, everyKind, signal, cutting)
+    let read: AnyFile
+    try {
+      read = await readAny(this.reader, { name: file.name, type: file.type, bytes: body }, everyKind, signal, cutting)
+    } catch (err) {
+      // the operators have heard of it. The other documents are read meanwhile, and this one counts no attempt
+      if (err instanceof OfficeAway) return { kind: 'later' }
+      throw err
+    }
     if (read.kind === 'unreadable') return { kind: 'unreadable', why: read.why }
     if (read.parts.length === 0) return { kind: 'unreadable', why: 'empty' }
     const { parts, notes, noticed = null } = read

@@ -140,6 +140,28 @@ boxes:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { memory: 1Gi }
 
+# Files of old Office programs (.doc, .xls, .ppt, OpenDocument, RTF) are opened by LibreOffice, in a service of its own that reaches nothing
+# (docs/agents/files.md). Without it, an agent hears that such a file cannot be opened here. The settings of the Runtime name the service:
+# office: { address: "http://<release>-office:4170", requireTls: false, key: … }
+office:
+  enabled: false
+  image:
+    # The image "agent-office" of the release, or your copy of it
+    repository: ""
+    digest: ""
+    # Only used without a digest
+    tag: ""
+  # The Secret with the key that the Runtime sends: "openssl rand -hex 32". It is the same as office.key in the settings of the Runtime
+  keySecret:
+    name: ""
+    key: office-key
+  replicas: 1
+  # So many files one pod opens at the same time. Each takes a second or two, a processor, and up to 1 GB of memory
+  atOnce: 2
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 2560Mi }
+
 podAnnotations: {}
 # Such as azure.workload.identity/use: "true"
 podLabels: {}

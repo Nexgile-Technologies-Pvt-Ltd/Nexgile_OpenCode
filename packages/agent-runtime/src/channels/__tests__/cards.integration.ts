@@ -18,7 +18,7 @@ let clockwork: InboxClockwork
 const mails: Mail[] = []
 beforeAll(async () => {
   w = await channelWorld()
-  clockwork = new InboxClockwork({ ...w.deps, clock: { now: w.clock.now, waitUntil: () => Bun.sleep(5) } }, { mail: { address: 'https://agents.acme.test', mailer: { send: (mail) => Promise.resolve(void mails.push(mail)), check: () => Promise.resolve() } as never } })
+  clockwork = new InboxClockwork({ ...w.deps, clock: { now: w.clock.now, waitUntil: () => Bun.sleep(5) } }, { mail: { address: 'https://agents.acme.test', mailer: { send: (mail) => Promise.resolve(void mails.push(mail)), check: () => Promise.resolve(), close: () => Promise.resolve() } } })
 })
 afterAll(() => w?.drop())
 beforeEach(async () => {
@@ -31,7 +31,16 @@ beforeEach(async () => {
   w.clock.forward(HOUR)
 })
 
-const setAsking = (kinds: string[]): Promise<void> => w.t.store.inArea('finance', (tx) => setAskingChannels(tx, kinds, w.clock.now()))
+/** Everything that is due, also the changes of messages: each message takes one a second. */
+async function rounds(by: ChannelDesk = desk): Promise<void> {
+  await by.round()
+  w.clock.forward(1500)
+  await by.round()
+}
+function setAsking(kinds: string[]): Promise<void> {
+  asks.allows = ({ channel }) => kinds.includes(channel)
+  return w.t.store.inArea('finance', (tx) => setAskingChannels(tx, kinds, w.clock.now()))
+}
 /** This person has shown who they are, a while ago. */
 async function linked(person: string, on: MadeUpChannel = w.chat, language: 'en' | 'de' | null = null): Promise<void> {
   await w.sql`insert into channel_people (area_id, id, kind, outside_id, name, private_place, person_id, linked_at, first_at, last_at, language)
@@ -63,13 +72,15 @@ describe('who gets a card', () => {
     for (const person of ['ada', 'sam', 'nils', 'cora']) await linked(person)
     await linked('ada', w.other, 'de')
     const id = await asked()
-    await desk.round()
+    await rounds()
     expect((await cards(id)).map(({ who }) => who)).toEqual(['chat-ada', 'other-ada'])
     const { message, place } = at('ada')[0]!
     expect(place).toBe('dm:T1/ada')
-    expect(message).toMatchObject({ card: { title: 'Book a refund of 800.00 EUR for invoice INV-4711', asked: 'finance-lead is asked', rows: [{ name: 'Amount', value: 'EUR 800' }], notes: [] }, buttons: [{ label: 'Yes, once', isMain: true }, { label: 'No' }, { label: 'Open in the Console', link: expect.stringContaining(id) }] })
+    expect(message.card).toEqual({ title: 'Book a refund of 800.00 EUR for invoice INV-4711', asked: 'finance-lead is asked', rows: [{ name: 'Amount', value: 'EUR 800.00' }], notes: [], fields: [{ name: 'why', kind: 'text', label: 'Why?', longest: 2000 }] })
+    const signed = expect.stringMatching(/^card:[\w-]{36}:1:(?:yes|no):[0-9a-f]{64}$/)
+    expect(message.buttons).toEqual([{ label: 'Yes, once', choice: signed, isMain: true }, { label: 'No', choice: signed }, { label: 'Open in the Console', link: `https://agents.acme.test/areas/finance/inbox/${id}` }])
     // for the notice of the chat program, and for one that shows no card
-    expect(message.text).toContain('Amount: EUR 800')
+    expect(message.text).toContain('Amount: EUR 800\\.00')
     expect(cardOf(last('ada', w.other)).notes).toEqual(['Auf Deutsch.'])
     // sam has started the run, nils has no role, and cora is only the stand-in
     for (const person of ['sam', 'nils', 'cora']) expect(at(person)).toEqual([])
@@ -81,12 +92,12 @@ describe('who gets a card', () => {
     await linked('ada')
     await setAsking(['other'])
     const id = await asked()
-    await desk.round()
+    await rounds()
     expect(await cards(id)).toEqual([])
     await setAsking(['chat'])
     // it waits already, so it comes now
     w.chat.takesCards = false
-    await desk.round()
+    await rounds()
     expect(await cards(id)).toEqual([{ who: 'chat-ada', state: 'closed', result: 'not_asked' }])
     expect(at('ada')).toEqual([])
     await w.newDesk().round()
@@ -98,15 +109,15 @@ describe('who gets a card', () => {
     await w.approvals.decide({ areaId: 'finance', approvalId: over, person: 'ben', answer: 'no', reason: 'no' })
     w.desk = desk
     await w.link('ada', { person: { id: 'T1/ada', name: 'Ada' } })
-    await desk.round()
+    await rounds()
     expect(at('ada').filter(({ message }) => message.card).map(({ message }) => message.buttons!.at(-1))).toEqual([{ label: 'Open in the Console', link: expect.stringContaining(open) }])
     await setAsking([])
-    await desk.round()
+    await rounds()
     expect(last('ada')).toMatchObject({ text: 'This does not wait for you any more.' })
     await setAsking(['chat'])
-    await desk.round()
+    await rounds()
     await setAsking(['chat'])
-    await desk.round()
+    await rounds()
     const now = at('ada').filter(({ message }) => message.card)
     expect(now).toHaveLength(1)
     expect(choices(now[0]!.message)).toHaveLength(2)
@@ -118,7 +129,7 @@ describe('who gets a card', () => {
     // a card is on its way: the email waits for it
     await clockwork.round()
     expect(mails.map(({ to }) => to)).toEqual(['ben@acme.test'])
-    await desk.round()
+    await rounds()
     w.clock.forward(3 * MINUTE)
     await clockwork.round()
     expect(mails).toHaveLength(1)
@@ -126,9 +137,9 @@ describe('who gets a card', () => {
     // the reminder is a card of its own, and the first one says where it stands
     w.clock.forward(25 * HOUR)
     await clockwork.round()
-    await desk.round()
+    await rounds()
     expect(at('ada').map(({ message }) => choices(message).length)).toEqual([0, 2])
-    expect(at('ada')[0]!.message.text).toBe('This stands further down in this chat once more.')
+    expect(at('ada')[0]!.message.text).toBe('This stands further down now.')
   })
 
   test('a card that does not come is an email after two minutes: the chat program is away, or lets the bot begin no chat', async () => {
@@ -137,28 +148,32 @@ describe('who gets a card', () => {
     w.chat.without.add('dm:T1/ben')
     const id = await asked()
     w.chat.faults.push('away', 'away', 'away', 'away', 'away', 'away')
-    await desk.round()
+    await rounds()
     await clockwork.round()
-    expect(mails).toEqual([])
+    // nothing can come to ben, and that of ada may still come
+    expect(mails.map(({ to }) => to)).toEqual(['ben@acme.test'])
     w.clock.forward(2 * MINUTE + 1)
     await clockwork.round()
-    expect(mails.map(({ to }) => to).sort()).toEqual(['ada@acme.test', 'ben@acme.test'])
-    expect(mails[0]!.text).toContain(id)
+    expect(mails.map(({ to }) => to)).toEqual(['ben@acme.test', 'ada@acme.test'])
+    expect(mails.every(({ text }) => text.includes(id))).toBe(true)
   })
 
   test(`${MOST_CARDS} in ten minutes, and then one sentence that leads to the Console; the others are emails`, async () => {
     await linked('ada')
     for (let n = 0; n < MOST_CARDS + 5; n++) await asked()
-    await desk.round()
+    await rounds()
     const all = at('ada')
-    expect(all.filter(({ message }) => message.card)).toHaveLength(MOST_CARDS)
+    // eight are made at the same moment
+    const { length } = all.filter(({ message }) => message.card)
+    expect(length).toBeGreaterThanOrEqual(MOST_CARDS)
+    expect(length).toBeLessThan(MOST_CARDS + 8)
     expect(all.filter(({ message }) => !message.card)).toHaveLength(1)
     await clockwork.round()
     expect(mails.filter(({ to }) => to === 'ada@acme.test')).toHaveLength(1)
     w.clock.forward(CARDS_MS + 1)
     await asked()
-    await desk.round()
-    expect(at('ada').filter(({ message }) => message.card)).toHaveLength(MOST_CARDS + 1)
+    await rounds()
+    expect(at('ada').filter(({ message }) => message.card)).toHaveLength(length + 1)
   })
 })
 
@@ -166,16 +181,16 @@ describe('an answer', () => {
   test('a yes with a reason: it is given, the run is told, and the record says who, where, when and what they saw', async () => {
     for (const person of ['ada', 'ben']) await linked(person)
     const id = await asked()
-    await desk.round()
-    const saw = JSON.stringify(cardOf(last('ada')))
+    await rounds()
+    const [saw, now] = [JSON.stringify(cardOf(last('ada'))), w.clock.now().toISOString()]
     await press('ada', button(last('ada')), { fields: { why: ' It is right. ' } })
-    await desk.round()
+    await rounds()
     expect(await state(id)).toBe('given')
     expect(w.engine.told.filter(({ name }) => name === `approval:${id}`)).toHaveLength(1)
     const [{ run_id: runId }] = await w.sql`select run_id from approvals where id = ${id}`
     const events = await w.events(runId)
     expect(events.find(({ type }) => type === 'approval.said')).toMatchObject({ actor: { kind: 'person', id: 'ada' }, details: { answer: 'yes', reason: 'It is right.', channel: 'chat', saw } })
-    expect(events.find(({ type }) => type === 'approval.decided')!.details).toMatchObject({ result: 'given', people: ['ada'], saw, decisions: [{ person: 'ada', at: w.clock.now().toISOString() }] })
+    expect(events.find(({ type }) => type === 'approval.decided')!.details).toMatchObject({ result: 'given', people: ['ada'], saw, decisions: [{ person: 'ada', at: now }] })
     expect([...(await w.sql`select channel, saw, reason from decisions where approval_id = ${id}`)]).toEqual([{ channel: 'chat', saw, reason: 'It is right.' }])
     // both cards say it, and nobody can press there any more
     for (const person of ['ada', 'ben']) {
@@ -188,19 +203,22 @@ describe('an answer', () => {
   test('in the Console: the cards change too, also for one that takes the approval back, and a deadline', async () => {
     await linked('ada')
     const [given, back, late] = [await asked(), await asked(), await asked()]
-    await desk.round()
+    await rounds()
     const old = at('ada').map(({ message }) => button(message))
     await w.approvals.decide({ areaId: 'finance', approvalId: given, person: 'ben', answer: 'no', reason: 'It was paid before.' })
-    await w.approvals.withdraw({ areaId: 'finance', approvalId: back, reason: 'The case is closed.' } as never)
-    await desk.round()
-    expect(at('ada').map(({ message }) => cardOf(message).text)).toEqual(['Ben said no', 'It is withdrawn', undefined])
-    // its end comes while the card is there
-    w.clock.forward(97 * HOUR)
-    await press('ada', old[2]!)
-    await desk.round()
+    await w.approvals.withdraw('finance', (await w.approvals.get('finance', back))!.request.scope.runId, 'The case is closed.')
+    await rounds()
+    const now = at('ada').map(({ message }) => cardOf(message).text)
+    expect(now.toSorted()).toEqual(['Ben said no', 'It is withdrawn', undefined])
+    // its end comes while the card is there, and no round has been there yet
+    w.clock.forward(49 * HOUR)
+    await clockwork.round()
+    w.clock.forward(48 * HOUR)
+    await press('ada', old[now.indexOf(undefined)]!)
+    await rounds()
     expect(await state(late)).not.toBe('given')
     await clockwork.round()
-    await desk.round()
+    await rounds()
     expect(await state(late)).toBe('over')
     expect(at('ada').every(({ message }) => choices(message).length === 0)).toBe(true)
   })
@@ -208,42 +226,42 @@ describe('an answer', () => {
   test('whoever is second is told who was first, with an old button too', async () => {
     for (const person of ['ada', 'ben']) await linked(person)
     const id = await asked()
-    await desk.round()
+    await rounds()
     const [adas, bens] = [button(last('ada')), button(last('ben'), 'No')]
     // the card cannot be changed: the chat program takes the event and nothing else
     w.chat.faults.push(...Array.from({ length: 30 }, () => 'away' as const))
     await press('ada', adas)
-    await desk.round()
+    await rounds()
     expect(await state(id)).toBe('given')
     expect(choices(last('ben'))).toHaveLength(2)
     w.chat.faults.splice(0)
     await press('ben', bens)
     w.clock.forward(HOUR)
-    await desk.round()
+    await rounds()
     expect(at('ben').map(({ message }) => message.text)).toContainEqual(expect.stringContaining('Ada said yes'))
     expect(at('ben').at(-1)!.message.text).toMatch(/Ada said yes/)
     expect(await w.sql`select 1 from decisions where approval_id = ${id}`).toHaveLength(1)
     // pressed again by the one who was first: it is done, and nobody needs a sentence about it
     const before = at('ada').length
     await press('ada', adas)
-    await desk.round()
+    await rounds()
     expect(at('ada')).toHaveLength(before)
   })
 
   test('two people are needed: the first one sees that they have said yes, and the second one makes it hold', async () => {
     for (const person of ['ada', 'ben']) await linked(person)
     const id = await asked({ twoPeople: true })
-    await desk.round()
+    await rounds()
     const adas = button(last('ada'))
     await press('ada', adas)
     await press('ada', adas)
-    await desk.round()
+    await rounds()
     expect(await state(id)).toBe('open')
     expect(cardOf(last('ada'))).toMatchObject({ notes: ['You have said yes.'], fields: [] })
     expect(choices(last('ada'))).toEqual([])
     expect(await w.sql`select 1 from decisions where approval_id = ${id}`).toHaveLength(1)
     await press('ben', button(last('ben')))
-    await desk.round()
+    await rounds()
     expect(await state(id)).toBe('given')
     expect(cardOf(last('ada')).text).toBe('Ben said yes')
   })
@@ -251,32 +269,36 @@ describe('an answer', () => {
   test('the data behind it is another one: nothing is decided, the card says what is different, and the next yes is about that', async () => {
     await linked('ada')
     const id = await asked()
-    await desk.round()
+    await rounds()
     const old = button(last('ada'))
     asks.dataNow.set(id, 'The invoice is 700.00 now')
     await press('ada', old, { fields: { why: 'What I have typed' } })
-    await desk.round()
+    await rounds()
     expect(await state(id)).toBe('open')
     const card = cardOf(last('ada'))
     expect(card.rows.at(-1)).toEqual({ name: 'Different now', value: 'The invoice is 700.00 now' })
-    expect(card.problem).toBe('Something is different since this card was made. Look at it once more, and then answer.')
+    expect(card.problem).toBe('Something about this has changed since you saw it, so nothing was done. Look at it, and answer once more.')
     expect(card.fields[0]).toMatchObject({ value: 'What I have typed' })
     expect(at('ada')).toHaveLength(1)
     // the button of before does nothing any more
     await press('ada', old)
-    await desk.round()
+    await rounds()
     expect(await state(id)).toBe('open')
     await press('ada', button(last('ada')))
-    await desk.round()
+    await rounds()
     expect(await state(id)).toBe('given')
     const [{ saw }] = await w.sql`select saw from decisions where approval_id = ${id}`
     expect(saw).toContain('700.00')
     // a no needs no look at the business system
     const no = await asked()
-    await desk.round()
+    await rounds()
     asks.looks.splice(0)
     await press('ada', button(last('ada'), 'No'))
-    await desk.round()
+    await rounds()
+    // without a reason, the others cannot go on
+    expect(cardOf(last('ada')).problem).toBe('Not taken: reason_missing')
+    await press('ada', button(last('ada'), 'No'), { fields: { why: 'It was paid before.' } })
+    await rounds()
     expect(asks.looks.filter((one) => one.id === no && one.looksAgain)).toEqual([])
     expect(await state(no)).toBe('refused')
   })
@@ -284,13 +306,13 @@ describe('an answer', () => {
   test('a question with a field: what is not taken says why with the words still there, and the answer goes to the run', async () => {
     for (const person of ['sam', 'ada']) await linked(person)
     const id = await asksWhy()
-    await desk.round()
+    await rounds()
     expect(at('ada')).toEqual([])
     await press('sam', button(last('sam'), 'Send'), { fields: { reason: 'x' } })
-    await desk.round()
+    await rounds()
     expect(cardOf(last('sam'))).toMatchObject({ problem: 'Not taken: answer_refused', fields: [{ name: 'reason', value: 'x' }] })
     await press('sam', button(last('sam'), 'Send'), { fields: { reason: 'It was broken' } })
-    await desk.round()
+    await rounds()
     expect(cardOf(last('sam')).text).toBe('Sam has answered')
     const [row] = await w.sql`select q.state, d.channel, d.saw from questions q join decisions d on d.question_id = q.id where q.id = ${id}`
     expect(row).toMatchObject({ state: 'answered', channel: 'chat', saw: expect.stringContaining('What do you know?') })
@@ -304,21 +326,21 @@ describe('who may', () => {
     for (const person of ['ada', 'ben', 'cora']) await linked(person)
     const id = await asked()
     await clockwork.round()
-    await desk.round()
+    await rounds()
     const adas = button(last('ada'))
     await w.take('ada', 'finance-lead')
     await w.give('ada', 'support')
     try {
       await clockwork.round()
-      await desk.round()
+      await rounds()
       expect(last('ada').text).toBe('This does not wait for you any more.')
       await press('ada', adas)
-      await desk.round()
+      await rounds()
       expect(await state(id)).toBe('open')
       await w.give('ada', 'finance-lead')
       w.clock.forward(MINUTE)
       await clockwork.round()
-      await desk.round()
+      await rounds()
       expect(choices(at('ada').find(({ message }) => message.card)!.message)).toHaveLength(2)
     } finally {
       await w.give('ada', 'finance-lead')
@@ -327,9 +349,9 @@ describe('who may', () => {
     expect(at('cora')).toEqual([])
     w.clock.forward(49 * HOUR)
     await clockwork.round()
-    await desk.round()
+    await rounds()
     await press('cora', button(last('cora')))
-    await desk.round()
+    await rounds()
     expect(await state(id)).toBe('given')
     for (const person of ['ada', 'ben']) expect(at(person).filter(({ message }) => choices(message).length > 0)).toEqual([])
   })
@@ -337,32 +359,32 @@ describe('who may', () => {
   test('somebody without any role left, and somebody who has ended the link: their old button does nothing', async () => {
     await linked('ada')
     const id = await asked()
-    await desk.round()
+    await rounds()
     const adas = button(last('ada'))
     await w.take('ada', 'finance-lead')
     try {
       await press('ada', adas)
-      await desk.round()
+      await rounds()
       expect(await state(id)).toBe('open')
     } finally {
       await w.give('ada', 'finance-lead')
     }
-    await desk.links.end('finance', 'chat-ada', 'ada')
-    await desk.round()
-    expect(choices(at('ada').find(({ key }) => key.includes('card:'))!.message)).toEqual([])
+    await desk.links.undo('finance', 'chat-ada', 'ada')
+    await rounds()
+    expect(choices(at('ada')[0]!.message)).toEqual([])
     await press('ada', adas)
-    await desk.round()
+    await rounds()
     expect(await state(id)).toBe('open')
   })
 
   test('another person has the same account later: the card of before is not theirs', async () => {
     await linked('ada')
     const id = await asked()
-    await desk.round()
+    await rounds()
     const adas = button(last('ada'))
     await w.sql`update channel_people set person_id = 'ben' where id = 'chat-ada'`
     await press('ada', adas)
-    await desk.round()
+    await rounds()
     expect(await state(id)).toBe('open')
     expect(await troubles()).toEqual([{ code: 'channel.button_changed', about: { channel: 'chat', reason: 'person', link: 'chat-ada' } }])
   })
@@ -370,11 +392,11 @@ describe('who may', () => {
   test('the settings let nobody answer there any more: the card goes, and its button does nothing', async () => {
     await linked('ada')
     const id = await asked()
-    await desk.round()
+    await rounds()
     const adas = button(last('ada'))
     asks.allows = () => false
     await press('ada', adas)
-    await desk.round()
+    await rounds()
     expect(await state(id)).toBe('open')
     expect(last('ada').text).toBe('This does not wait for you any more.')
   })
@@ -384,7 +406,7 @@ describe('a button that somebody has changed by hand', () => {
   test('another case, another answer, another version, another person, another field: nothing happens, and the operators hear of it', async () => {
     for (const person of ['ada', 'ben']) await linked(person)
     const [one, two] = [await asked(), await asked()]
-    await desk.round()
+    await rounds()
     const [first, second] = at('ada').map(({ message }) => button(message)) as [string, string]
     const [card, id, version, , sign] = first.split(':') as [string, string, string, string, string]
     const changed = [
@@ -394,34 +416,34 @@ describe('a button that somebody has changed by hand', () => {
     // the right button, in the hands of somebody else
     await press('ben', first)
     await press('ada', first, { fields: { amount: '5000.00' } })
-    await desk.round()
+    await rounds()
     expect([await state(one), await state(two)]).toEqual(['open', 'open'])
     const told = await troubles()
     expect(new Set(told.map(({ code }) => code))).toEqual(new Set(['channel.button_changed']))
     expect(told.map(({ about }) => (about as { reason: string }).reason).sort()).toEqual(['fields', 'person', 'sign'])
     // nothing of what they have sent stands in the problem
     expect(JSON.stringify([...(await w.sql`select * from troubles`)])).not.toContain('5000')
-    expect(at('ada').at(-1)!.message.text).toBe('This button does not come from the card that you got, so nothing was done.')
+    expect(at('ada').at(-1)!.message.text).toBe('I cannot take this answer. Nothing was done.')
     // and the card that is there still works
     await press('ada', first)
-    await desk.round()
+    await rounds()
     expect(await state(one)).toBe('given')
   })
 
   test('a signature of a key that is not there any more is wrong, and one of the key before holds', async () => {
     await linked('ada')
     const id = await asked()
-    await desk.round()
+    await rounds()
     const old = button(last('ada'))
     const [before, now] = [new Uint8Array(32).fill(7), new Uint8Array(32).fill(9)]
     const other = w.newDesk({ asks, keys: { current: 'new', keys: new Map([['new', now]]) } })
     const both = w.newDesk({ asks, keys: { current: 'new', keys: new Map([['new', now], ['test', before]]) } })
     const event = { on: w.chat }
     await press('ada', old, { ...event, by: other })
-    await other.round()
+    await rounds(other)
     expect(await state(id)).toBe('open')
     await press('ada', old, { ...event, by: both })
-    await both.round()
+    await rounds(both)
     expect(await state(id)).toBe('given')
   })
 })
@@ -436,16 +458,17 @@ describe('at the same moment', () => {
       for (let round = 0; round < 100; round++) {
         w.clock.forward(CARDS_MS)
         const id = await asked()
-        await desk.round()
+        await rounds()
         const [here, there] = [last('ada'), last('ben', w.other)]
-        await Promise.all([press('ada', button(here)), press('ben', button(there, 'No'), { on: w.other })])
+        await Promise.all([press('ada', button(here)), press('ben', button(there, 'No'), { on: w.other, fields: { why: 'It was paid before.' } })])
         const second = w.newDesk({ asks })
-        const wait = [0, 0, 0].map(() => Math.random() * 12)
+        // a press goes a longer way than the page of the Console
+        const wait = [12, 12, 60].map((most) => Math.random() * most)
         const [, , inConsole] = await Promise.all([
           Bun.sleep(wait[0]!).then(() => desk.round()), Bun.sleep(wait[1]!).then(() => second.round()),
           Bun.sleep(wait[2]!).then(() => w.approvals.decide({ areaId: 'finance', approvalId: id, person: 'cora', answer: 'yes', reason: null })),
         ])
-        await desk.round()
+        await rounds()
         const [row, ...more] = await w.sql`select person_id, channel, answer from decisions where approval_id = ${id}`
         expect(more).toEqual([])
         const name = { ada: 'Ada said yes', ben: 'Ben said no', cora: 'Cora said yes' }[row.person_id as 'ada' | 'ben' | 'cora']
@@ -462,6 +485,7 @@ describe('at the same moment', () => {
         else consoles += 1
       }
       // each of them was first at some time, so this has tested something
+      console.log(`[CHN-5] first of 100: ${chats}, ${others}, and the Console ${consoles}`)
       expect(Math.min(chats, others, consoles)).toBeGreaterThan(0)
       expect(await w.sql`select 1 from decisions`).toHaveLength(100)
     } finally {
@@ -487,6 +511,7 @@ describe('at the same moment', () => {
         await w.approvals.decide({ areaId: 'finance', approvalId: id, person: people[n % 10]!, answer: n % 3 === 0 ? 'no' : 'yes', reason: 'ok' })
       })
       await Promise.all([desk.round(), second.round(), ...answers])
+      w.clock.forward(1500)
       await Promise.all([desk.round(), second.round()])
       const sent = w.chat.sent.filter(({ message }) => message.card)
       const { n } = (await w.sql`select count(*)::int as n from channel_cards`)[0]!
@@ -501,7 +526,7 @@ describe('at the same moment', () => {
   test('two answers of one person to one card: one decision', async () => {
     await linked('ada')
     const id = await asked()
-    await desk.round()
+    await rounds()
     const [yes, no] = [button(last('ada')), button(last('ada'), 'No')]
     await Promise.all([press('ada', yes), press('ada', no), press('ada', yes)])
     await Promise.all([desk.round(), w.newDesk({ asks }).round()])
@@ -511,17 +536,17 @@ describe('at the same moment', () => {
   test('the card is made anew while somebody presses: what they pressed is looked at once more', async () => {
     await linked('ada')
     const id = await asked()
-    await desk.round()
+    await rounds()
     const old = button(last('ada'))
     asks.dataNow.set(id, 'another amount')
     await w.sql`update channel_cards set has_looked = true, touches = touches + 1, look_at = '-infinity'`
     await press('ada', old)
     await Promise.all([desk.round(), w.newDesk({ asks }).round()])
-    await desk.round()
+    await rounds()
     expect(await state(id)).toBe('open')
     expect(cardOf(last('ada')).rows.at(-1)!.value).toBe('another amount')
     await press('ada', button(last('ada')))
-    await desk.round()
+    await rounds()
     expect(await state(id)).toBe('given')
   })
 })
@@ -530,10 +555,10 @@ describe('order', () => {
   test('somebody has deleted the message of a card: the answer that comes later makes no new one', async () => {
     await linked('ada')
     const id = await asked()
-    await desk.round()
+    await rounds()
     w.chat.sent.splice(0)
     await w.approvals.decide({ areaId: 'finance', approvalId: id, person: 'ben', answer: 'yes', reason: null })
-    await desk.round()
+    await rounds()
     expect(w.chat.sent).toEqual([])
     expect((await cards(id))[0]).toMatchObject({ state: 'closed' })
   })
@@ -541,39 +566,39 @@ describe('order', () => {
   test('old cards go, with what was sent for them; one that waits stays', async () => {
     await linked('ada')
     const [open, done] = [await asked({ people: { role: 'role:finance-lead', standInRole: null, deadline: new Date(w.clock.at + 2000 * HOUR).toISOString(), end: new Date(w.clock.at + 2000 * HOUR).toISOString() } }), await asked()]
-    await desk.round()
-    await press('ada', at('ada').map(({ message }) => button(message))[1]!)
-    await desk.round()
+    await rounds()
+    await press('ada', button(at('ada').find(({ message }) => JSON.stringify(message.buttons).includes(done))!.message))
+    await rounds()
     w.clock.forward(31 * 24 * HOUR)
     const before = new Date(w.clock.at - 30 * 24 * HOUR)
-    await w.t.store.inArea('finance', (tx) => deleteOldChannelRows(tx, before, 100))
+    await w.t.store.inArea('finance', (tx) => deleteOldChannelRows(tx, before))
     expect([await cards(open), await cards(done)].map((all) => all.length)).toEqual([1, 0])
     expect([...(await w.sql`select key from channel_messages`)]).toHaveLength(1)
     await w.approvals.decide({ areaId: 'finance', approvalId: open, person: 'ben', answer: 'yes', reason: null })
-    await desk.round()
-    expect(cardOf(at('ada')[0]!.message).text).toBe('Ben said yes')
+    await rounds()
+    expect(at('ada').map(({ message }) => cardOf(message).text).toSorted()).toEqual(['Ada said yes', 'Ben said yes'])
   })
 
   test('the chat program is taken away and set up again', async () => {
     await linked('ada')
     await asked()
-    await desk.round()
+    await rounds()
     const at_ = w.clock.now()
     await w.t.store.inArea('finance', async (tx) => {
       await setChannels(tx, ['other'], at_)
       await setAskingChannels(tx, ['other'], at_)
     })
     const without = w.newDesk({ asks, channels: new Map([['finance', [{ channel: w.other, agents: ['help.desk'] }]]]) })
-    await without.round()
+    await rounds(without)
     await w.t.store.inArea('finance', async (tx) => {
       await setChannels(tx, ['chat', 'other'], at_)
       await setAskingChannels(tx, ['chat', 'other'], at_)
     })
-    await desk.round()
+    await rounds()
     const open = at('ada').filter(({ message }) => choices(message).length > 0)
     expect(open).toHaveLength(1)
     await press('ada', button(open[0]!.message))
-    await desk.round()
+    await rounds()
     expect(at('ada').filter(({ message }) => choices(message).length > 0)).toEqual([])
   })
 })

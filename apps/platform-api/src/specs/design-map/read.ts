@@ -126,13 +126,17 @@ const questionOf = (p: { verdict: string | null; dueOn: string | null }, places:
 /** What is not to be touched: every oddity that somebody accepted, but for what is to be fixed. */
 export const pointsOf = async (tx: OrgTx, projectId: string, options: MarkOptions): Promise<MapPoint[]> => {
   const places = Map.groupBy(await placesAround(tx, projectId), (p) => p.pointId)
-  if (places.size === 0) return []
+  const documents = Map.groupBy(await tx.named('specs.design_map.marked_documents')<{ pointId: string; documentId: string }>`
+    select l.point_id as "pointId", l.document_id as "documentId"
+    from open_points p join open_point_links l on l.org_id = p.org_id and l.point_id = p.id join spec_documents d on d.org_id = l.org_id and d.id = l.document_id
+    where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.kind = 'oddity' and p.state in ('open', 'decided') and d.kind in ('system_design', 'design')`, (l) => l.pointId)
+  if (places.size === 0 && documents.size === 0) return []
   // an oddity of another project in the same repository is its own project's to show
-  const warned = (await warnedOf(tx, { ids: [...places.keys()], ruleIds: [] })).filter((p) => p.projectId === projectId && p.verdict !== 'fix')
+  const warned = (await warnedOf(tx, { ids: [...places.keys(), ...documents.keys()], ruleIds: [] })).filter((p) => p.projectId === projectId && p.verdict !== 'fix')
   const repositoryName = await repositoryNames(tx, projectId)
   const points = warned.map((p) => ({
     ...p,
-    places: places.get(p.id)!.slice(0, DESIGN_MAP_LIMITS.markPlaces).map(({ pointId: _, gitRepositoryId: repositoryId, repository, ...at }): PointPlace => ({ repositoryId, repository: repositoryName(repositoryId) ?? repository, ...at })),
+    places: (places.get(p.id) ?? []).slice(0, DESIGN_MAP_LIMITS.markPlaces).map(({ pointId: _, gitRepositoryId: repositoryId, repository, ...at }): PointPlace => ({ repositoryId, repository: repositoryName(repositoryId) ?? repository, ...at })),
   }))
   const differences = options.differences ? await differencesAt(tx, projectId, points) : new Map<string, number>()
   return points.map((p) => ({
@@ -147,6 +151,7 @@ export const pointsOf = async (tx: OrgTx, projectId: string, options: MarkOption
     question: questionOf(p, p.places, options.now),
     difference: differences.get(p.id) ?? null,
     places: p.places,
+    documents: (documents.get(p.id) ?? []).map((l) => l.documentId),
   }))
 }
 

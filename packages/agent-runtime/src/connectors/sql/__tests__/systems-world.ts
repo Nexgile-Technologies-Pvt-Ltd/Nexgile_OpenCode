@@ -85,7 +85,7 @@ export interface SystemShop extends Manner {
   tablesLike(begin: string): Promise<number>
   reader: string
   secret: string
-  settings: SqlSettings & { database?: string; user?: string }
+  settings: SqlSettings & { host: string; database?: string; user?: string }
   connections: Record<string, { settings: JsonObject; password: string }>
   connector: SqlConnector
   /** Lets the account of the connection read a table, or the one that is named. */
@@ -99,6 +99,8 @@ export interface SystemShop extends Manner {
   administrator: SqlConnection
   /** A secret that opens nothing. */
   wrongSecret: string
+  /** The secret for another address of the same server, when it holds an address itself. */
+  secretAt?(address: string): string
   /** Another schema, which is dropped at the end. */
   makeSchema(name: string): Promise<void>
   close(): Promise<void>
@@ -146,7 +148,7 @@ export async function openSystemShop(system: TestSystem, server: TestDatabase): 
       },
     }
   }
-  const settings = { system, host: server.host, port: server.port, database: isOracle ? server.service : 'shop', tls: 'off' } as unknown as SqlSettings
+  const settings = { system, host: server.host, port: server.port, database: isOracle ? server.service : 'shop', tls: 'off' } as unknown as SystemShop['settings']
   const { user: reader, who: to } = await login('reader')
   Object.assign(settings, { user: reader })
   const grant = (table: string, right = 'select', account = to) => admin.run(`grant ${right} on ${t(table)} to ${account}`)

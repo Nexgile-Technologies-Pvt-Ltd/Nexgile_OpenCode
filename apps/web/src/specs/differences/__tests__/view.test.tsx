@@ -232,6 +232,10 @@ describe('after an answer', () => {
 
   test('no difference, with the words of the person', () => {
     expect(said(difference({ state: 'not_a_difference', waits: false, decision: decision(null, 'The test shop keeps them for 60 days.') }))).toEqual(['It is not a difference', expect.any(String), 'The test shop keeps them for 60 days.'])
+    // MAP-5: what the answer kept has its own page
+    const kept = difference({ state: 'not_a_difference', waits: false, decision: decision(null, 'Their letters count on it.'), mustStay: { number: 12, title: 'Baskets are kept for 60 days' } })
+    expect(said(kept).at(-1)).toBe('The code stays as it is: Baskets are kept for 60 days')
+    expect(view(kept)).toContain('href="/o/acme/specs/SHOP/open-points/OP-12"')
   })
 
   test('the bug and the test that came of it, and what there is while nothing came of it', () => {

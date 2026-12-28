@@ -14,6 +14,7 @@ import { ServiceNowSettingsSchema } from '@nexgile/agent-runtime/connectors/serv
 import { SharePointSettingsSchema } from '@nexgile/agent-runtime/connectors/sharepoint'
 import { SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
 import type { Clock, JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
+import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
 import type { Network } from '@nexgile/agent-runtime/http'
 import { connectionsIn, partsToGive } from '@nexgile/agent-runtime/models'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
@@ -71,7 +72,7 @@ export const connectionsSchema = z
       .superRefine((connection, ctx) => {
         if (connection.kind === 'worker') return checkWorker(connection, ctx)
         const { settings, secret: place } = connection
-        const signsIn = !('sign_in' in settings && needsNoSecret(settings))
+        const signsIn = !(('sign_in' in settings || 'system' in settings) && needsNoSecret(settings))
         if (signsIn && place === undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is missing: ${SECRET_PLACES}` })
         if (!signsIn && place !== undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is never sent, because "sign_in" ${'sign_in' in settings && settings.sign_in === 'none' ? 'is none' : 'needs none'}` })
         if (connection.kind === 'app' && connection.settings.made_up !== undefined && connection.test === undefined) ctx.addIssue({ code: 'custom', path: ['settings', 'made_up'], message: 'leads to a made-up copy of the system. Write "test: true" beside "settings", so that nobody takes it for the real one' })
@@ -397,10 +398,10 @@ export function createPersonAccess({ questions, ...base }: Parameters<typeof con
   return new PersonAccess({ ...consentIn(base), questions, linkTo: (area, connection) => `${origin}${path}${CONNECT_PATH}?${new URLSearchParams({ area, connection })}` })
 }
 
-type ConnectorsBase = { now: ConnectionsNow } & Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch'> & { clock: Pick<Clock, 'now'> }
+type ConnectorsBase = { now: ConnectionsNow; office: OpensOldFiles | null } & Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch'> & { clock: Pick<Clock, 'now'> }
 
 /** One for the whole program: the limits of a system and its access tokens hold for all runs together. */
-export async function createConnectors({ now, settings, store, network, secrets, worker, people, accounts, basesOf, log, toolChanged, documentsFetch, clock }: ConnectorsBase): Promise<Connectors> {
+export async function createConnectors({ now, settings, store, network, secrets, worker, people, accounts, basesOf, log, toolChanged, documentsFetch, clock, office }: ConnectorsBase): Promise<Connectors> {
   // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
   for (const { id } of settings.areas) {
     const all = now.of(id).all.flatMap(({ name, secret: place, functionSecrets = [] }) => [{ row: name, place, field: `${name}.secret` }, ...functionSecrets.map((one) => ({ row: one.name, place: one.place, field: `${name}.secrets.${one.field}` }))])
@@ -414,7 +415,7 @@ export async function createConnectors({ now, settings, store, network, secrets,
       }
     }
   }
-  return connectorsOf({ store, people, accounts, toolChanged, basesOf, ...byFeatures({ settings, clock }), ...ofAgents(settings), fetch: network.fetch, documentsFetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), others: { worker } })
+  return connectorsOf({ store, people, accounts, toolChanged, basesOf, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), others: { worker } })
 }
 
 /** What depends on the features of an area in every place that calls a system: the new parts of MCP (CNX-11, #2019), and which files are read (FIL-3, #2024). */
@@ -427,6 +428,6 @@ const ofAgents = (settings: Pick<Settings, 'areas' | 'address'>): Pick<Connector
  * The ways to systems that were made for one try: they have their own limits and access tokens. A person's own account is not used there, the
  * account of the area is one that this place gives (`accounts`), and a worker is none that anybody could make once more.
  */
-export const connectorsInWorld = ({ settings, store, network, secrets, toolChanged, clock }: Pick<ConnectorsBase, 'settings' | 'store' | 'network' | 'secrets' | 'toolChanged' | 'clock'>, { urlOf, accounts }: WaysIntoWorld): Connectors =>
-  connectorsOf({ store, toolChanged, ...byFeatures({ settings, clock }), ...ofAgents(settings), fetch: network.fetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), urlOf, accounts })
+export const connectorsInWorld = ({ settings, store, network, secrets, toolChanged, clock, office }: Pick<ConnectorsBase, 'settings' | 'store' | 'network' | 'secrets' | 'toolChanged' | 'clock' | 'office'>, { urlOf, accounts }: WaysIntoWorld): Connectors =>
+  connectorsOf({ store, toolChanged, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), urlOf, accounts })
 export type WaysIntoWorld = { urlOf: NonNullable<ConnectorsParts['urlOf']>; accounts: NonNullable<ConnectorsParts['accounts']> }

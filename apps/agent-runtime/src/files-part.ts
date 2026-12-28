@@ -1,6 +1,6 @@
 /** The files with which runs begin (FIL-1): the service that takes them in, the one that reads the pictures among them (FIL-2), and the part that deletes those that no run has begun with. */
 import { pause } from '@nexgile/agent-runtime/clock'
-import { createDocumentReader } from '@nexgile/agent-runtime/documents'
+import { createDocumentReader, RemoteOffice } from '@nexgile/agent-runtime/documents'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import { type ContentPolicy, keepsFromModels } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentPlace } from '@nexgile/agent-runtime/contracts'
@@ -12,6 +12,7 @@ import { type FileGiver, listAreas, type Store } from '@nexgile/agent-runtime/st
 import { hasFeature } from './features.ts'
 import { rulesOf, USUAL_FILES } from './files-settings.ts'
 import { errorWords, type Log } from './log.ts'
+import { watchOffice } from './office-part.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
@@ -28,17 +29,20 @@ export type FileDesk = Files & {
   pages: ReadPages
   corrections: WordCorrections
   shower: PageShower
+  /** The service that opens files of old Office programs, for whoever makes a reader of files. Null: there is none. */
+  office: RemoteOffice | null
   /** The photos, scans and PDFs in a file, also in an archive and on an email. */
   papers: PapersOfFiles
   shownToModels(areaId: string): ShownToModels
 }
 
-/** `fetchFile`: that of the connectors. */
-export function createFiles({ settings, store, record, clock, log, policyOf, companyLooks, fetchFile }: { settings: Pick<Settings, 'areas' | 'encryptionKeys'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf(areaId: string): ContentPolicy; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; fetchFile: Connectors['fetchFile'] }): { part: Part; files: FileDesk } {
+/** `fetchFile`: that of the connectors. `fetch`: that of the network. */
+export function createFiles({ settings, store, record, clock, log, policyOf, companyLooks, fetchFile, fetch }: { settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf(areaId: string): ContentPolicy; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response> }): { part: Part; files: FileDesk } {
   const rules = new Map<string, FileRules>(settings.areas.map(({ id, files }) => [id, rulesOf(files)]))
   const from = new Map(settings.areas.map(({ id, files }) => [id, files.from]))
   const picturesIn = (areaId: string) => (settings.areas.find(({ id }) => id === areaId)?.files ?? USUAL_FILES).pictures
   const rulesIn = (areaId: string): FileRules => rules.get(areaId) ?? USUAL_FILE_RULES
+  const office = settings.office && new RemoteOffice({ ...settings.office, fetch })
   const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
     lookedBy: (areaId: string) => rulesIn(areaId).scanner?.name ?? null,
@@ -46,7 +50,8 @@ export function createFiles({ settings, store, record, clock, log, policyOf, com
     pages: new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf: (areaId) => picturesIn(areaId).languages }),
     corrections: new WordCorrections({ store, record, clock, keys: settings.encryptionKeys }),
     shower: createPageShower(),
-    papers: new PapersOfFiles(createDocumentReader()),
+    office,
+    papers: new PapersOfFiles(createDocumentReader({ office })),
     shownToModels: (areaId: string): ShownToModels => {
       const { toModels } = picturesIn(areaId)
       // what the company hides in what comes from outside is not black in a picture, unless its server is asked about the words for the model too
@@ -92,7 +97,8 @@ export function createFiles({ settings, store, record, clock, log, policyOf, com
     part: {
       name: 'files',
       start: async () => {
-        work = Promise.all([lookAtScanners(), clean()]).then(() => {})
+        const areas = settings.areas.map(({ id }) => id)
+        work = Promise.all([lookAtScanners(), clean(), watchOffice({ office, store, clock, log, areas, isOn: (area) => files.isOn(area) }, stopped.signal)]).then(() => {})
       },
       stop: async () => {
         stopped.abort()

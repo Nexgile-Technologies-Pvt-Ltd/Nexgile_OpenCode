@@ -212,6 +212,12 @@ export async function listApprovalsAlike(tx: AreaTx, approvalId: string, limit =
   return (await listApprovalsById(tx, [...place.keys()])).sort((a, b) => place.get(a.id)! - place.get(b.id)!)
 }
 
+/** The requests of these runs about which people were asked, however it ended. */
+export async function listAskedRequests(tx: AreaTx, runIds: readonly string[]): Promise<Array<{ runId: string; requestKey: string }>> {
+  return all(await sqlOf(tx)<{ runId: string; requestKey: string }>`
+    select distinct run_id as "runId", request_key as "requestKey" from approvals where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`)
+}
+
 /** `hold`: `no` only reads; `wait` holds the row until the transaction ends; `skip` gives null when somebody else holds it. */
 export async function getApproval(tx: AreaTx, id: string, hold: 'no' | 'wait' | 'skip' = 'no'): Promise<ApprovalRow | null> {
   const sql = sqlOf(tx)
@@ -304,6 +310,8 @@ export interface QuestionRow extends NewQuestion, OfRun {
   state: QuestionRowState
   answer: Kept | undefined
   answeredBy: { id: string; name: string } | null
+  /** The chat program in which they did, `teams`. Null: in the Console, or nobody has. */
+  answeredIn: string | null
   /** The answer was looked at before it was kept. */
   isLookedAt: boolean
   askedByName: string | null
@@ -383,7 +391,7 @@ async function listQuestionsWhere(tx: AreaTx, by: { id?: string; approvalId?: st
     select q.id, q.run_id as "runId", r.case_id as "caseId", rel.digest as "releaseDigest", q.request_key as "requestKey", q.title,
       q.request::text as "requestJson", q.request_digest as "requestDigest", q.request_size as "requestSize", q.role, q.to_people as "toPeople", q.stand_in_role as "standIn",
       q.about_approval as "aboutApproval", q.asked_by as "askedBy", asker.name as "askedByName", q.state, q.answer::text as "answerJson", q.answer_digest as "answerDigest", q.is_looked_at as "isLookedAt",
-      q.answer_size as "answerSize", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", answerer.name as "answeredByName", q.created_at as "askedAt", q.remind_at as "remindAt",
+      q.answer_size as "answerSize", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", answerer.name as "answeredByName", d.channel as "answeredIn", q.created_at as "askedAt", q.remind_at as "remindAt",
       q.due_at as "deadlineAt", q.remind_stand_in_at as "remindStandInAt", q.ends_at as "endsAt", q.last_step as "lastStep", q.stand_in_asked_at as "standInAskedAt",
       q.ended_at as "endedAt", q.ended_reason as "endedReason", q.signal_due as "signalDue"
     from questions q
@@ -526,11 +534,12 @@ export interface DecisionRow {
   ownReason: string | null
   saw: string
   /** The chat program in which they said it. Null: in the Console, or on the page for somebody outside. */
-  channel?: string | null
+  channel: string | null
   at: Date
 }
 
-export interface NewDecision extends Omit<DecisionRow, 'personName'> {
+export interface NewDecision extends Omit<DecisionRow, 'personName' | 'channel'> {
+  channel?: string | null
   approvalId?: string
   questionId?: string
   seenDigest: string

@@ -33,6 +33,9 @@ let sctx: SpecsContext
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'mia' | 'stranger' | 'outsider', Person>
 const tokens: string[] = []
 
+/** One of each kind waits. */
+const ALL = IN_ORDER.length
+
 const flag = async (key: string, on: boolean) => {
   await changeFlag(w.t.db, key, () => (on ? { enabled: true, percent: 100 } : { enabled: false }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `SHL-3 test: ${key}` })
   await w.deps.flags.refresh()
@@ -123,6 +126,7 @@ const SAYS: Record<ProjectWaitKind, { title: string | null; asked: string; fact:
   comment: { title: 'How long does the basket stay?', asked: 'answer', fact: /About the words "the basket"/, link: /\/s\/[^/]+\/requirements\?thread=[0-9a-f-]{36}$/ },
   approval: { title: 'Pay by card', asked: 'review it and say yes or no', fact: /Comments on it: 0 open, 0 settled/, link: /\/s\/[^/]+\/requirements\?panel=approvals$/ },
   difference: { title: 'How long is a basket kept?', asked: 'decide', fact: /The code says "90 days"/, link: /\/differences\/\d+$/ },
+  page_alert: { title: null, asked: 'have test cases drafted, or write them', fact: /- The page: "Count the stock: [^"]+"\n- What is open: 2 criteria have no test$/m, link: /\/s\/[^/]+\/requirements\?alert=untested$/ },
   status_proposal: { title: 'Keep the basket', asked: 'review it and say yes or no', fact: /the check says that the code does it/i, link: /\/items\?check=[0-9a-f-]{36}&proposal=[0-9a-f-]{36}$/ },
   suggestion: { title: 'The basket', asked: 'review it and say yes or no', fact: /- 1 suggestion$/m, link: /\/s\/[^/]+\/design\?suggestion=[0-9a-f-]{36}$/ },
   meeting: { title: 'Weekly', asked: 'review it and say yes or no', fact: /- 1 decision$/m, link: /\/knowledge\/[0-9a-f-]{36}\?panel=meeting$/ },
@@ -141,7 +145,7 @@ describe('read_what_waits', () => {
         const res = await read({ project: p.key, ...(skip.length ? { skip } : {}) })
         expect([kind, codeOf(res)]).toEqual([kind, null])
         const said = SPECS_MCP_TOOLS.read_what_waits.output.parse(res.structuredContent)
-        expect([said.total, said.left, said.missing, said.keptByLabel, said.project]).toEqual([15, 15 - n, [], undefined, { id: p.id, key: p.key, name: `Walk ${p.key}` }])
+        expect([said.total, said.left, said.missing, said.keptByLabel, said.project]).toEqual([ALL, ALL - n, [], undefined, { id: p.id, key: p.key, name: `Walk ${p.key}` }])
         const { url, ...next } = said.next!
         const line = list.items[n]!
         expect(next).toEqual({ id: `${kind}:${made[kind]}`, kind, weight: line.weight, action: line.action, title: line.title, person: line.person, byAgent: line.byAgent, since: line.since, dueOn: line.dueOn })
@@ -149,7 +153,7 @@ describe('read_what_waits', () => {
         const says = SAYS[kind]
         expect(url).toMatch(says.link)
         expect(url).toContain(kind === 'question_set' ? `/answer/${c.orgA.slug}/` : `/o/${c.orgA.slug}/specs/${p.key}/`)
-        expect(text).toContain(`${15 - n} ${n === 14 ? 'thing waits' : 'things wait'} for the person in ${p.key}`)
+        expect(text).toContain(`${ALL - n} ${n === ALL - 1 ? 'thing waits' : 'things wait'} for the person in ${p.key}`)
         if (says.title) expect(text).toContain(`"${says.title}`)
         expect(text).toContain(`- What is asked of them: ${says.asked}\n`)
         expect(text).toMatch(says.fact)
@@ -161,7 +165,7 @@ describe('read_what_waits', () => {
         skip.push(next.id)
       }
       const end = await read({ project: p.key, skip })
-      expect(end.structuredContent).toMatchObject({ total: 15, left: 0, next: null })
+      expect(end.structuredContent).toMatchObject({ total: ALL, left: 0, next: null })
       expect(textOf(end)).toStartWith(`Nothing else waits for the person in ${p.key}. Their home: `)
       expect(textOf(end)).not.toContain('ask_questions')
     })
@@ -184,7 +188,7 @@ describe('read_what_waits', () => {
     await inTurn(P.mia, p.id, async ({ read }) => {
       const again = await read({ project: p.key, skip: [`urgent_fix:${made.urgent_fix}`, `comment:${made.comment}`] })
       // the comment that is gone is not taken off twice
-      expect(again.structuredContent).toMatchObject({ total: 13, left: 12, next: { id: `restricted_text:${made.restricted_text}` } })
+      expect(again.structuredContent).toMatchObject({ total: ALL - 2, left: ALL - 3, next: { id: `restricted_text:${made.restricted_text}` } })
       const comments = await read({ project: p.key, kind: 'comment' })
       expect([comments.structuredContent.next, comments.structuredContent.left, textOf(comments).split('\n')[0]]).toEqual([null, 0, expect.stringMatching(/^Nothing else waits for the person in WK\w+ of the kind comment\./)])
     })
@@ -218,7 +222,7 @@ describe('read_what_waits', () => {
     try {
       await inTurn(P.mia, p.id, async ({ read }) => {
         const said = await read({ project: p.key, skip: [`urgent_fix:${made.urgent_fix}`] })
-        expect(said.structuredContent).toMatchObject({ total: 14, left: 13, keptByLabel: 1, next: { id: `restricted_text:${made.restricted_text}` } })
+        expect(said.structuredContent).toMatchObject({ total: ALL - 1, left: ALL - 2, keptByLabel: 1, next: { id: `restricted_text:${made.restricted_text}` } })
         expect(textOf(said)).toContain(`1 more thing waits that a label keeps from you: say so, the person sees them at http`)
         expect(JSON.stringify(said)).not.toContain('hands over')
       })
@@ -247,7 +251,7 @@ describe('whose it is', () => {
     const made = await oneOfEach(w.t.admin, forMia(p.id))
     const forViewer = await aComment(w.t.admin, { ...forMia(p.id), person: P.viewer.userId }, (await w.t.admin`select document_id as id from spec_comment_threads where id = ${made.comment}`)[0].id, { body: 'Is this what you see?' })
     const first = (r: ToolResult) => [r.structuredContent.total, r.structuredContent.next?.id ?? null]
-    expect(await inTurn(P.mia, p.id, async ({ read }) => first(await read({ project: p.key })), { scopes: ['specs:read'] })).toEqual([15, `urgent_fix:${made.urgent_fix}`])
+    expect(await inTurn(P.mia, p.id, async ({ read }) => first(await read({ project: p.key })), { scopes: ['specs:read'] })).toEqual([ALL, `urgent_fix:${made.urgent_fix}`])
     expect(await inTurn(P.viewer, p.id, async ({ read }) => first(await read({ project: p.key })))).toEqual([1, `comment:${forViewer}`])
     const quiet = await newProject()
     expect(await inTurn(P.editor, quiet.id, async ({ read }) => textOf(await read({ project: quiet.key })))).toBe(`Nothing waits for the person in ${quiet.key}. Their home: http://localhost:8080/o/${c.orgA.slug}/specs/${quiet.key}`)

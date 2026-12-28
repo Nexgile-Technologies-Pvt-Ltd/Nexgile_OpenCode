@@ -1,6 +1,7 @@
 /**
  * The form of a connection over HTTP: how what a person types becomes settings, and settings become a form again. Its fields come from the Runtime,
  * which makes them from the schema that checks the settings, so a further field or a further way to sign in needs only its words (`words.ts`).
+ * The page for agents of other platforms (`../other-agents`) has a form of the same kind.
  */
 import { partsFor } from '@nexgile/agent-connectors/secrets'
 import type { Answer } from '../api/client.ts'
@@ -31,6 +32,8 @@ export interface Draft {
   pairs: Readonly<Record<string, readonly Pair[]>>
   /** Tests of packages and drafts may reach it. */
   test: boolean
+  /** Settings that are none of the fields: they have a place of their own on the page, such as the skills of an agent. */
+  more?: Settings
 }
 
 /** Every way that has a name of its own in the settings, except these two: Entra is OAuth where only the tenant is asked, and a certificate can say alone who asks. */
@@ -91,8 +94,9 @@ const objectOf = (fields: readonly FormField[], place: string, draft: Draft): Se
 
 /** As the settings file writes them. */
 export function settingsOf(form: Form, draft: Draft): Settings {
-  const { way } = draft
+  const { way, more } = draft
   return {
+    ...more,
     ...objectOf(fieldsOfPlace(form), '', draft),
     sign_in: signInOf(form, draft),
     ...((way === CERTIFICATE || isShown(draft, SHOWS_CERTIFICATE)) && { [SHOWS_CERTIFICATE]: true }),
@@ -134,17 +138,20 @@ export function draftOf(form: Form, settings: Settings, test: boolean): Draft {
     }
   }
   put(form.fields, settings, '')
-  const { sign_in: signIn } = settings
+  const { sign_in: signIn, ...others } = settings
+  const known = form.fields.map(({ name }) => name)
+  const more = Object.fromEntries(Object.entries(others).filter(([name]) => !known.includes(name)))
+  const rest = { pairs, test, ...(Object.keys(more).length > 0 && { more }) }
   const [way, given] = isObject(signIn) ? Object.entries(signIn)[0]! : [String(signIn ?? 'none'), {}]
   const own = form.signIn.find((one) => one.way === way)
   put(own?.fields ?? [], own?.isOne ? { [own.fields[0]!.name]: given } : isObject(given) ? given : {}, way)
   if (way === 'none' && settings[SHOWS_CERTIFICATE] === true) {
     delete values[SHOWS_CERTIFICATE]
-    return { way: CERTIFICATE, values, pairs, test }
+    return { way: CERTIFICATE, values, ...rest }
   }
   const entra = way === 'oauth' ? entraIn(form, given as Record<string, unknown>) : null
-  if (entra) return { way: ENTRA, values: { ...values, ...Object.fromEntries(Object.entries(entra).map(([name, value]) => [`${ENTRA}.${name}`, value])) }, pairs, test }
-  return { way, values, pairs, test }
+  if (entra) return { way: ENTRA, values: { ...values, ...Object.fromEntries(Object.entries(entra).map(([name, value]) => [`${ENTRA}.${name}`, value])) }, ...rest }
+  return { way, values, ...rest }
 }
 
 /** The fields of Entra, when that is all that these settings of OAuth say. */
@@ -160,7 +167,7 @@ function entraIn({ entra }: Form, { token_url: url, client_id, scope, signed, ..
 export const partsIn = (form: Form, draft: Draft): SecretPart[] => partsFor(settingsOf(form, draft) as Parameters<typeof partsFor>[0])
 
 /** Where a secret goes, and how that is protected. When one of these is another one, the Runtime forgets the secret that was given for the one before. */
-const WAY_OUT = ['url', 'sign_in', 'tls', 'ca', SHOWS_CERTIFICATE] as const
+const WAY_OUT = ['url', 'agent_at', 'sign_in', 'tls', 'ca', SHOWS_CERTIFICATE] as const
 export const leadsElsewhere = (before: Settings, after: Settings): boolean => WAY_OUT.some((name) => inOrder(before[name] ?? null) !== inOrder(after[name] ?? null))
 
 export type Problem = { kind: 'missing' | 'noNumber' | 'twice' | 'noName' | 'noTenant' } | { kind: 'outside'; least: number; most: number }

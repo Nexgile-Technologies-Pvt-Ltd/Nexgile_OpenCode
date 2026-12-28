@@ -94,6 +94,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'rule.decided':
     case 'memory.used':
     case 'kept.found':
+    case 'run.repeated':
     case 'sources.compared':
     case 'run.started':
     case 'run.finished':
@@ -106,6 +107,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'file.shown':
     case 'step.started':
     case 'step.retried':
+    case 'steps.taken':
     case 'model.called':
     case 'action.looked_for':
     case 'approval.asked':

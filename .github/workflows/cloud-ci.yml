@@ -303,6 +303,12 @@ jobs:
           - image: agent-box
             dockerfile: infra/agent-runtime/box/Dockerfile
             tag: nexgile/agent-box:ci
+          # The image of that Runtime with LibreOffice, for the service that opens files of old Office programs (FIL-3)
+          - image: agent-office
+            dockerfile: infra/Dockerfile.agent-runtime
+            tag: nexgile/agent-office:ci
+            build_args: |
+              OFFICE=libreoffice
     env:
       IMAGE: ${{ matrix.tag }}
 
@@ -374,6 +380,22 @@ jobs:
           cache-from: type=gha,scope=cloud-ci-agent-box
           provenance: false
 
+      # FIL-3: the Runtime reads files of old Office programs with it, in that cluster and in Docker Compose
+      - name: The service for old Office files, for the Runtime
+        if: ${{ matrix.image == 'agent-runtime' }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: infra/Dockerfile.agent-runtime
+          build-args: |
+            OFFICE=libreoffice
+          platforms: linux/amd64
+          tags: nexgile/agent-office:ci
+          load: true
+          push: false
+          cache-from: type=gha,scope=cloud-ci-agent-office
+          provenance: false
+
       # Not root, a HEALTHCHECK, the OCI source, revision and licenses labels, the size budget (infra/images.json).
       - name: Release rules
         env:
@@ -386,6 +408,7 @@ jobs:
           NEXGILE_IMAGE_BACKUP: nexgile/backup:ci
           NEXGILE_IMAGE_AGENT_RUNTIME: nexgile/agent-runtime:ci
           NEXGILE_IMAGE_AGENT_BOX: nexgile/agent-box:ci
+          NEXGILE_IMAGE_AGENT_OFFICE: nexgile/agent-office:ci
           # without it, the job would leave the attacks on gVisor out
           NEXGILE_BOX_GVISOR: ${{ matrix.image == 'agent-box' && '1' || '' }}
           NEXGILE_BOX_CLUSTER: ${{ matrix.image == 'agent-box' && 'agents' || '' }}
@@ -399,6 +422,7 @@ jobs:
           NEXGILE_KIND_TESTS: agents
           NEXGILE_IMAGE_AGENT_RUNTIME: ${{ matrix.tag }}
           NEXGILE_IMAGE_AGENT_BOX: nexgile/agent-box:ci
+          NEXGILE_IMAGE_AGENT_OFFICE: nexgile/agent-office:ci
         run: |
           kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml --wait 180s
           sh infra/agent-runtime/kind/gvisor.sh agents

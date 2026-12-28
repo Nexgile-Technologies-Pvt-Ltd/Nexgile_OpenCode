@@ -80,6 +80,8 @@ export interface PhaseInfo {
   name: string
   startDate?: string | null
   targetDate?: string | null
+  /** What was said about its time. */
+  note?: string | undefined
 }
 
 export interface ScheduleChange {
@@ -430,6 +432,7 @@ export function RoadmapView(props: RoadmapViewProps) {
     ),
     [t, lanes, layout.width, ticks],
   )
+  const notes = useMemo(() => new Map(phases.flatMap((p) => (p.note ? [[p.id, p.note.replaceAll('\n', '; ')] as const] : []))), [phases])
   const laneColumn = useMemo(
     () => (
       <div className="sticky left-0 z-10 shrink-0 border-r border-border bg-background" style={{ width: LABEL_PX, height: layout.height }}>
@@ -444,11 +447,12 @@ export function RoadmapView(props: RoadmapViewProps) {
                 })}
               </p>
             )}
+            {lanes === 'phase' && notes.has(lane.id) && <p className="truncate text-caption text-foreground/70" data-phase-said="">{notes.get(lane.id)}</p>}
           </div>
         ))}
       </div>
     ),
-    [t, lanes, layout.lanes, layout.height, label, props.today],
+    [t, lanes, layout.lanes, layout.height, label, props.today, props.people, notes],
   )
   const backdrop = useMemo(
     () => (

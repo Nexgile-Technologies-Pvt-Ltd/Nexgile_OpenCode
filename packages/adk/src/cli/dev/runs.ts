@@ -343,6 +343,14 @@ export class Runs {
       }
       case 'step.retried':
         return `${people[event.person as string] ?? event.person} lets it run again`
+      case 'run.repeated': {
+        const [who, step, isNew] = [people[event.person as string] ?? event.person, (event.from as string[]).join(' › '), event.as === run.id]
+        return isNew ? `repeats the run ${event.run} from the step ${step}, as ${who} wants it` : `${who} repeats this run from the step ${step}, as the run ${event.as}`
+      }
+      case 'steps.taken': {
+        const { length } = event.steps as unknown[]
+        return `has ${length === 1 ? 'the result of a step' : `the results of ${length} steps`} from the run ${event.run}`
+      }
       case 'run.stopped':
         return `${people[event.person as string] ?? event.person} ${event.form === 'end' ? 'ended' : 'stopped'} the run: ${event.reason}`
       case 'run.continued':

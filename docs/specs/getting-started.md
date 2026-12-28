@@ -6,16 +6,16 @@ editing a document together is in [editing](editing.md).
 
 ## Open Specs
 
-Sign in, choose the organisation in the switcher at the top, and press **Specs** in the header, beside **Agents**
-(`https://<your Nexgile address>/o/<organisation>/specs`). The header marks the product you are in; **Agents** takes
-you back to the organisation's workspaces. If your organisation has Specs turned off, the header shows only **Agents**.
+Sign in, choose the organisation in the switcher at the top, and press **Specs** in the header, beside **Cowork**
+(`https://<your Nexgile address>/o/<organisation>/specs`). The header marks the product you are in; **Cowork** takes
+you back to the organisation's workspaces. If your organisation has Specs turned off, the header shows no **Specs**.
 
 The list shows every project you can see, with its key, how many specs it has, your role in it and when something
 last changed there, most recent first. A project you were just added to appears without reloading: when you come back
 to the tab, or within 30 seconds.
 
 Switching organisation while you are in Specs takes you to the other organisation's Specs. The start page (`/`)
-opens the product you last used in your organisation: Specs if you were last in Specs, otherwise Agents. This is
+opens the product you last used in your organisation: Specs if you were last in Specs, otherwise Cowork. This is
 remembered per browser.
 
 ## Create a project
@@ -330,11 +330,14 @@ The order is always the same, for everybody and for the agent:
    due within 14 days, decisions of a meeting that somebody asked you to put into pages.
 3. **Two things say something different**: a [difference](drift-checks.md#differences) that waits for you, and a comment in which the
    agent says what is wrong with a text.
-4. **Only a proposal**: suggestions of other people and of the agent, what **Check against code** proposes, and what
-   [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it, and
-   [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page.
+4. **A page that you look after is not finished** ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria without a test, a
+   source that changed, a design that is out of date, a page that is ready for approval; in this order.
+5. **Only a proposal**: suggestions of other people and of the agent, what **Check against code** proposes, and what
+   [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it,
+   and [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page.
 
-Of the same weight, the one that waits longest is first.
+Of the same weight, the one that waits longest is first. Among those that say something different, the code against a document comes before
+two documents, and those before a flag. What somebody hid on a page with **Not now** does not wait here either.
 
 | The button says | It leads to |
 | --- | --- |
@@ -342,8 +345,10 @@ Of the same weight, the one that waits longest is first.
 | **Answer** | the comment in its document, your questions, or the rules that you were asked about |
 | **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
-| **Read** | a clause of a contract, what was made of your answers, or a proposal of what the agents learned |
+| **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, or a page whose source or requirements changed |
 | **Unblock** | your blocked work item |
+| **Draft the tests** | the page whose criteria have no test, with that alert first; there the button opens the agent |
+| **Ask for approval** | the page that is ready, with that alert first; there the button asks whom |
 
 - **Not today** puts a line off until your next day begins, where you are: at 23:59 that is a minute, at 00:01 the whole day. It is
   gone on all of your devices and for nobody else, and what it is about does not change. **Put off** on the page of the whole

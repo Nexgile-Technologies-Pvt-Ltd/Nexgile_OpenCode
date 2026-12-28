@@ -1,5 +1,5 @@
 /**
- * The connections that administrators save on a page (CNX-1, #2009, CNX-11, #2019, and CNX-13, #2021), as settings `connections.<name>` beside those of the
+ * The connections that administrators save on a page (CNX-1, #2009, CNX-11, #2019, CNX-13, #2021, and OPN-3, #2059), as settings `connections.<name>` beside those of the
  * settings file. What a page saves is what the file would say, without a secret: that one is stored encrypted (docs/agents/secrets.md). The rules for
  * it are stricter than for the file, because whoever writes the file runs the machine, and an administrator of an area does not. What each kind
  * means for them stands in connection-kinds.ts:
@@ -50,7 +50,7 @@ export interface ServerRules {
   look(areaId: string, address: string, kind?: string): Promise<string | null>
 }
 
-const addressesOf = ({ kind, settings }: Pick<ConnectionSettings, 'kind' | 'settings'>): NamedAddress[] => kindOfPages(kind).addresses(settings)
+export const addressesOf = ({ kind, settings }: Pick<ConnectionSettings, 'kind' | 'settings'>): NamedAddress[] => kindOfPages(kind).addresses(settings)
 const isProblem = (one: { path: string[]; message: string | null }): one is { path: string[]; message: string } => one.message !== null
 
 /** Which addresses a page of an area may name. */

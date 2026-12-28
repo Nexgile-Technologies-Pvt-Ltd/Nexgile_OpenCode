@@ -8,6 +8,7 @@
 import {
   WORK_ITEM_STATUSES,
   type Automation,
+  type AutomationFacts,
   type AutomationsPause,
   type Connections,
   type FeedbackSource,
@@ -237,12 +238,19 @@ export const weekWords = (index: number, weeks: number): Words => (index === wee
 
 // ── the agent that sorts ───────────────────────────────────────────────────
 
+/** The automations that work on each message as it comes in. */
+export const sorters = <T extends Pick<Automation, 'enabled' | 'triggers'>>(automations: readonly T[]): T[] => automations.filter((a) => a.enabled && a.triggers.some((trigger) => trigger.type === 'feedback_created'))
+
 /** Whether an automation works on each message as it comes in; `paused`: there is one, and everything is held for now. */
 export function sortsNewItems(automations: readonly Pick<Automation, 'state' | 'enabled' | 'triggers'>[], orgPause: AutomationsPause): 'on' | 'paused' | 'off' {
-  const ours = automations.filter((a) => a.enabled && a.triggers.some((trigger) => trigger.type === 'feedback_created'))
+  const ours = sorters(automations)
   if (ours.length === 0) return 'off'
   return orgPause || ours.every((a) => a.state !== 'active') ? 'paused' : 'on'
 }
+
+/** How many of its runs wait for a person's yes: the agent has a proposal, and nothing changes until somebody says so. */
+export const sortsWaiting = (facts: readonly Pick<AutomationFacts, 'automationId' | 'waiting'>[], ids: readonly string[]): number =>
+  facts.reduce((sum, one) => (ids.includes(one.automationId) ? sum + one.waiting : sum), 0)
 
 /** Something stands in the parts that are folded away, so they are open from the start. */
 export function holdsMore(theme: ThemeDetail): boolean {

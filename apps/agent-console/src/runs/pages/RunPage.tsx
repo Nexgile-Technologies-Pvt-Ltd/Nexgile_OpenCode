@@ -46,7 +46,7 @@ const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['files
 /** Loaded when somebody opens it: most areas have no files yet, and it draws pages. */
 const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./FilesView.tsx'), 'paper')).FilesView }
 /** Only in an area where work is judged. */
-const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'quality')).RunQuality }
+const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality')).RunQuality }
 /** Drawn only for whoever asks for it. */
 const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'picture', 'problems.together')).RunPicture }
 const EVERY_MS = 3000
@@ -132,7 +132,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
           {!isPrint && !isPicture && <RunTags area={area} known={known} />}
           {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : !isPicture && <Depths area={area} run={id} depth={depth} />}
           {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} run={run} followed={followed} times={times} depth={depth === 'picture' && !isPicture ? '' : depth} rest={rest} starts={starts} />}
-          {!isPrint && !isPicture && !run.recordDeleted && isHere({ feature: 'quality' }, area) && <OpenPage page={QUALITY} area={area} run={run.id} isOver={run.endedAt !== null} isDeleted={run.values === 'deleted'} times={times} />}
+          {!isPrint && !isPicture && !run.recordDeleted && isHere({ feature: 'quality' }, area) && <OpenPage page={QUALITY} area={area} run={run.id} name={visible(nameOfRun(run))} isOver={run.endedAt !== null} isDeleted={run.values === 'deleted'} times={times} />}
           {!isPicture && <Proof area={area.id} run={id} isPrint={isPrint} />}
         </>
       )}

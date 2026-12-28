@@ -9,13 +9,20 @@
  *   has it in its context, in the dialog that starts a cloud run, and in the brief a coding agent is handed.
  * - Who may do what: a Commenter decides nothing, a Viewer reads; **Find oddities** opens the agent with its skill and
  *   sends nothing; the filters in the address; the switch off: no page to add on and nobody is warned. axe, and 320 px.
+ * - MAP-5, the whole way on the new screens: marked at a box of the map, it stands in the design, on the map, in an item that touches the
+ *   file, and in the comment of the pull request that changes its lines; decided that it is to be fixed, it is gone from all of them.
  */
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
+import { lastUserText } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
+import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { connectModel } from './support/connect-model.ts'
+import { box, first as mapLine, map, sheet } from './support/design-map.ts'
+import { designShop, JOB, JOB_CODE } from './support/design-shop.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -274,5 +281,94 @@ test('IMP-7: whoever changes the file is warned: on top of the impact of a spec,
     } finally {
       await setFlag('specs.oddities', '--remove-deny-org', team.orgSlug)
     }
+  })
+})
+
+test.describe('with runner containers', () => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+
+  test('MAP-5: marked on the map, it stands in the design, on the map, in the item and in the pull request that changes its lines; to be fixed, it is gone from all of them', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
+    test.setTimeout(480_000)
+    const [KEEPS, WHY_KEEPS] = ['Old baskets go after 90 days, not after 30', 'The auditors look at them once a quarter.']
+    const model = await scriptedModel((body) => {
+      const asked = lastUserText(body)
+      if (!asked.includes('# Specs agent job: drift check')) return undefined
+      const key = /<untrusted_work_item key="([^"]+)"/.exec(asked)?.[1]
+      return { content: `\`\`\`json\n${JSON.stringify({ items: [{ key, verdict: 'matches', evidence: JOB }], specUpdates: [], unexpected: [], differences: [] })}\n\`\`\`\n` }
+    }, { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    await connectModel(team, model)
+    const shop = await designShop(team, fakeGithub, 'SHOP', { hasJob: true })
+    const { owner: { page: olivia } } = team
+    const eddie = team.people[EDITOR]!.page
+    await addProjectMember(team, shop.project.id, EDITOR, 'editor')
+    const client = clientOf(team)
+    const { orgId } = team
+    const clearing = shop.ids['clearing-job']!
+    const block = (page: Page) => page.locator('[data-marks-block]')
+    const onMap = `${shop.url()}?part=${shop.ids['checkout-service']}`
+    const design = `${shop.url()}/clearing-job`
+    const briefOf = async (key: string) => (await client.call('specs.workItems.get', { params: { orgId, key }, query: { include: 'brief' } })).brief
+
+    // the design is open at another person's before anything is marked
+    await openShown(olivia, team, design, block(olivia))
+    await expect(block(olivia)).not.toContainText(KEEPS)
+
+    await test.step('marked at the file of a box of the map', async () => {
+      await openShown(eddie, team, `${shop.url()}?view=map&sheet=${encodeURIComponent(`box:code:${clearing}`)}`, sheet(eddie))
+      await sheet(eddie).locator(`[data-mark-this="${JOB}"]`).first().click()
+      const form = dialog(eddie, 'mark-do-not-touch')
+      await form.locator('[data-point-text="title"]').fill(KEEPS)
+      await form.locator('[data-point-text="why"]').fill(WHY_KEEPS)
+      await form.locator('[data-place-field="lines"]').fill('4')
+      await form.locator('[data-point-submit]').click()
+      await expect(form).toHaveCount(0)
+    })
+
+    await test.step('one: in the design, also where it was open; two: on the map, with why', async () => {
+      await expect(block(olivia)).toContainText(KEEPS, { timeout: 30_000 })
+      await expect(block(olivia)).toContainText(WHY_KEEPS)
+      await openShown(eddie, team, onMap, map(eddie))
+      await expect(box(eddie, clearing).locator('.map-mark')).toHaveCount(1)
+      await expect(mapLine(eddie)).toHaveAttribute('data-map-first-count', '2')
+    })
+
+    const item = await client.call('specs.workItems.create', { params: shop.at, body: { title: 'Clear the baskets sooner', status: 'ready', description: { purpose: `Change \`${JOB}\`.` } } }, { idempotencyKey: randomUUID() })
+    await test.step('three: in the item that touches the file, for people and in what an agent is handed', async () => {
+      await openShown(eddie, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/items/${item.key}`, eddie.locator('[data-item-oddities="2"]'))
+      await expect(eddie.locator('[data-item-oddity="OP-2"]')).toContainText(KEEPS)
+      expect(await briefOf(item.key)).toContain(`Kept on purpose: OP-2, ${KEEPS}`)
+    })
+
+    const repo = shop.repository!.fullName
+    const number = await fakeGithub.openPullRequest(repo, { title: `${item.key} Clear the baskets sooner`, head: 'sooner', body: 'Baskets go sooner.' })
+    const said = async () => (await fakeGithub.issueComments(repo, number)).map((c) => (c as { body: string }).body).join('\n')
+    const lineOf = async (words: string) => (await said()).split('\n').find((l) => l.includes(words)) ?? ''
+    await test.step('its pull request changes the line: the comment names it, and the check stays a success', async () => {
+      await client.call('specs.drift.updateSettings', { params: shop.at, body: { comment: true } })
+      const head = await fakeGithub.pushToPullRequest(repo, number, { [JOB]: JOB_CODE.replace('90', '30') }, 'Sooner')
+      await expect.poll(said, { timeout: 180_000, intervals: [1_000] }).toContain('**Do not touch**')
+      expect(await lineOf(KEEPS)).toMatch(/line 4\. It is kept on purpose\. This pull request changes it: ask before you merge\.$/)
+      expect(await lineOf(KEEPS)).toContain(`${specsPaths.project(team.orgSlug, 'SHOP')}/open-points/OP-2`)
+      // why is for those who may read the project
+      expect(await said()).not.toContain(WHY_KEEPS)
+      console.log(`[map-5] ${await lineOf(KEEPS)}`)
+      await expect.poll(async () => (await fakeGithub.checkRuns(repo, head)).map((r) => r.conclusion), { timeout: 30_000 }).toEqual(['success'])
+    })
+
+    await test.step('decided that it is to be fixed: gone from the open design, the map, what is kept in the brief, and the comment of the next commit', async () => {
+      const params = { ...shop.at, number: 2 }
+      let { updatedAt } = (await client.call('specs.openPoints.get', { params })).point
+      for (const body of [{ outcome: 'reopened', reason: 'The auditors have a copy now.' }, { outcome: 'fix', right: '30 days.', reason: 'The auditors have a copy now.' }] as const)
+        updatedAt = (await client.call('specs.openPoints.decide', { params, body: { ...body, updatedAt } }, { idempotencyKey: randomUUID() })).point.updatedAt
+      await expect(block(olivia)).not.toContainText(KEEPS, { timeout: 30_000 })
+      await openShown(eddie, team, onMap, map(eddie))
+      await expect(mapLine(eddie)).toHaveAttribute('data-map-first-count', '1')
+      expect(await briefOf(item.key)).not.toContain('Kept on purpose: OP-2')
+      await fakeGithub.pushToPullRequest(repo, number, { [JOB]: JOB_CODE.replace('90', '31') }, 'A day more')
+      await expect.poll(() => lineOf(KEEPS), { timeout: 180_000, intervals: [1_000] }).toBe('')
+      // the other one in this file is nobody's decision yet, and still named
+      expect(await said()).toContain('OP-1')
+    })
   })
 })

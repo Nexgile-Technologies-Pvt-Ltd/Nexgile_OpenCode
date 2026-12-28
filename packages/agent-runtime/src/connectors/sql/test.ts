@@ -8,6 +8,7 @@ import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import { type ConnectionTest, type OldOne, type Said, saidNo, type TestQuestion, TestSheet, WAKE_WITHIN_MS, withOldOne } from '../../contracts/index.ts'
 import { networkFailure } from '../failure.ts'
 import type { Around, Session } from './driver.ts'
+import { askingWith } from './asking.ts'
 import { SqlFailure } from './failure.ts'
 import type { DatabaseSecret } from './secret.ts'
 import type { SqlSettings } from './settings.ts'
@@ -30,7 +31,7 @@ export async function testConnection(settings: SqlSettings, secret: DatabaseSecr
 
   const testMs = TEST_MS + (system.inCloud ? WAKE_WITHIN_MS : 0)
   const signal = AbortSignal.timeout(testMs)
-  const reached = await (system.inCloud ? reachOverHttp(system.inCloud.addressOf(settings), around.fetch) : reach(settings.host, system.portOf(settings)))
+  const reached = await (system.inCloud ? reachOverHttp(system.inCloud.addressOf(settings), around.fetch) : reach(settings.host!, system.portOf(settings)))
   if (typeof reached === 'string') {
     set('reached', 'no', `The server does not answer (${reached}).`, 'not_reachable')
     return result()
@@ -55,14 +56,14 @@ export async function testConnection(settings: SqlSettings, secret: DatabaseSecr
   certificateIsRight()
   set('sign_in', 'yes', 'The server takes the account.')
   try {
-    const report = await session.inspect(signal)
+    const report = await session.inspect(signal, true)
     version = report.version
     warnings = report.warnings
     if (report.refusal !== null) {
       set('no_write', 'no', report.refusal, 'too_many_rights')
       return result()
     }
-    const count = await tablesIn(session, system, signal)
+    const count = await tablesIn(session, system, settings, signal)
     set('can_read', 'yes', `It can read ${count === 1 ? 'one table' : `${count.toLocaleString('en-US')} tables and views`}.`, undefined, { count })
     // the name says whose table it is, should the connection break before it is taken away again
     const table = `nexgile_write_test_${randomBytes(4).toString('hex')}`
@@ -80,10 +81,10 @@ export async function testConnection(settings: SqlSettings, secret: DatabaseSecr
 }
 
 /** How many the account can read. None at all is a mistake in its rights. */
-async function tablesIn(session: Session, system: DatabaseSystem, signal: AbortSignal): Promise<number> {
-  const tables = await system.reader({ query: (text, values) => session.catalog(text, values, signal) }, 'test').list()
+async function tablesIn(session: Session, system: DatabaseSystem, settings: SqlSettings, signal: AbortSignal): Promise<number> {
+  const tables = await system.reader(askingWith(session, system.title, signal), 'test').list()
   const count = tables.filter(({ readable }) => readable).length
-  if (count === 0) throw new SqlFailure('refused', 'no_access', 'The account can read no table yet. Give it the right to read those that agents may see ("grant select").')
+  if (count === 0) throw new SqlFailure('refused', 'no_access', system.inCloud ? `The account finds no table that it can read. ${howToRead(settings)}` : 'The account can read no table yet. Give it the right to read those that agents may see ("grant select").')
   return count
 }
 

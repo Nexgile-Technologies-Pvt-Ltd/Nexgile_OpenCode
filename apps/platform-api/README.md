@@ -1817,6 +1817,24 @@ ask it too. `lock = 'approved'` keeps the text. A feature has at most one plan t
 that is approved on it or later is carried out in the same transaction. Audit entries and activity hold ids and codes, a notification the title and the day too;
 none has the reason or who is touched. Kill switch `specs.feature_retirement`.
 
+### What is open on a page (PGE-6)
+
+`src/specs/page-alerts/`, migration `0502_page_alerts.sql` (`spec_alert_answers`, and `spec_documents.text_changed_at`), guide
+[docs/specs/checks.md](../../docs/specs/checks.md#alerts-beside-a-page). Whoever may read the document with a role on its project:
+
+| Method and path | Route id |
+|---|---|
+| `GET /documents/:documentId/alerts` | `specs.alerts.get` |
+| `PUT /documents/:documentId/alerts/:kind` `{ answer: later \| not_a_problem \| not_my_part \| show }` | `specs.alerts.answer` |
+| `POST /documents/:documentId/alerts/:kind/tell` | `specs.alerts.tell` |
+
+- `read.ts` has one query for each of the seven kinds, each in a savepoint of its own: one that fails is named in `missing`. No model, no
+  job and no cache: the same functions feed `page_alert` of "Waits for you" (`home-waits/read.ts`) for many pages at once.
+- An alert has its **causes** by their ids. `answers.ts` keeps the causes that "Not now" was said to; an alert with another cause is there
+  again. An answer of one person is read by that person only (row-level security); one for everybody has no `user_id`, and is audited.
+- `service.ts` says who may act (`RIGHTS`), and whom `tell` tells: the person who looks after the page (`drift/differences/looked-after.ts`), or
+  the project's Owners and Admins.
+
 ### What a spec touches (IMP-1)
 
 `src/specs/impact/`, migrations `0246_spec_impact.sql` and `0267_spec_impact_marks.sql`, guide [docs/specs/impact.md](../../docs/specs/impact.md), kill switch

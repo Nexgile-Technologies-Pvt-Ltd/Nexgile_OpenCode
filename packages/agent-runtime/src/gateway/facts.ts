@@ -2,11 +2,8 @@
 import type { ActionRequest, RunScope } from '../contracts/index.ts'
 import { baseOfAccount } from '../connectors/knowledge/account.ts'
 import { Eyes } from '../observations/index.ts'
-import { type AreaTx, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getPersonInArea, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
+import { type AreaTx, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getPersonInArea, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, listStarters, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
 import type { Accounts, DocumentReads, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
-
-/** A workflow starts another one, which starts another one, five levels deep (RTM-3). */
-const MOST_LEVELS = 10
 
 export class StoredFacts implements GatewayFacts {
   constructor(
@@ -18,11 +15,12 @@ export class StoredFacts implements GatewayFacts {
     return this.store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
       if (!run) return null
-      const [area, release, startedBy, isMarked, afterRestore] = await Promise.all([getArea(tx), getRelease(tx, run.releaseId), startersOf(tx, run), isRunMarked(tx, runId), getRecovery(tx)])
+      const [area, release, startedBy, isMarked, afterRestore, first] = await Promise.all([getArea(tx), getRelease(tx, run.releaseId), startersOf(tx, runId), isRunMarked(tx, runId), getRecovery(tx), run.repeats && getRun(tx, run.repeats.origin.runId)])
       if (!area || !release) return null
       return {
         workflowId: run.workflow,
-        startedAt: (run.startedAt ?? run.createdAt).toISOString(),
+        startedAt: beganAt(run),
+        ...(run.repeats && { origin: { runId: run.repeats.origin.runId, startedAt: first ? beganAt(first) : run.repeats.origin.at.toISOString() } }),
         timeZone: area.timeZone,
         startedBy,
         release: { digest: release.digest },
@@ -94,21 +92,23 @@ export class StoredFacts implements GatewayFacts {
   }
 }
 
+const beganAt = ({ startedAt, createdAt }: RunRow): string => (startedAt ?? createdAt).toISOString()
+
 const idOf = (entry: string): string => entry.slice(entry.indexOf('/') + 1)
 
-/** The people at the beginning: a run that another run started was started by whoever started that one, and what an access key started by whoever made the key. */
-async function startersOf(tx: AreaTx, run: RunRow): Promise<string[]> {
+/**
+ * The people at the beginning: a run that another run started was started by whoever started that one, a run that repeats another one also by
+ * whoever started that, and what an access key started by whoever made the key.
+ */
+async function startersOf(tx: AreaTx, runId: string): Promise<string[]> {
   const people = new Set<string>()
-  let at: RunRow | null = run
-  for (let level = 0; at && level < MOST_LEVELS; level++) {
-    if (at.startedBy.kind === 'person') people.add(at.startedBy.id)
-    if (at.startedBy.kind === 'api' || at.startedBy.kind === 'event') {
-      const maker = await makerOfStart(tx, at.id)
-      if (maker !== null) people.add(maker)
-      // an outside agent has no start: its keys were made by somebody, and it may have asked with more than one
-      else for (const person of await makersOfDoorRun(tx, at.id)) people.add(person)
-    }
-    at = at.parentRunId === null ? null : await getRun(tx, at.parentRunId)
+  for (const { runId: at, kind, id } of await listStarters(tx, runId)) {
+    if (kind === 'person') people.add(id)
+    if (kind !== 'api' && kind !== 'event') continue
+    const maker = await makerOfStart(tx, at)
+    if (maker !== null) people.add(maker)
+    // an outside agent has no start: its keys were made by somebody, and it may have asked with more than one
+    else for (const person of await makersOfDoorRun(tx, at)) people.add(person)
   }
   return [...people]
 }

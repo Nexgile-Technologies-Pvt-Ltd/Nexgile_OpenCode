@@ -1,5 +1,6 @@
 /** A run on the picture of its workflow (#2048): the picture, and what a step was given. How each step went say the events of the run. */
-import { getRunFacts, inputOfStep, listRuns, listStartsOfRuns } from '@nexgile/agent-runtime/store'
+import type { Json } from '@nexgile/agent-runtime/contracts'
+import { getRunFacts, inputOfStep, type Kept, listRuns, listStartsOfRuns } from '@nexgile/agent-runtime/store'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
@@ -45,7 +46,7 @@ export const runPictureRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/runs/:run/step-input',
     who: { kind: 'any_role' },
-    summary: 'What a step of a run was given, the last time that it began. `step` is its key in the run, such as `book/2` for the second item.',
+    summary: 'What a step of a run was given, the last time that it began. `step` is its key in the run, such as `book/2` for the second item. Of a step that a repeat has taken over: what the run before gave it, and what came out.',
     params: RunPath,
     query: z.object({ step: z.string().min(1).max(2_000) }),
     answer: z.object({
@@ -56,19 +57,22 @@ export const runPictureRoutes = [
        * what of it is in its input. `conversation`: the run belongs to the conversation of another person. `deleted`: the personal data of the case was deleted.
        */
       values: z.enum(['shown', 'hidden', 'other_person', 'conversation', 'deleted']),
+      /** The run has not done this step: it repeats another one and has the result from this run. `output` stands here because no event of the run has it. */
+      taken: z.object({ run: Id, output: z.unknown() }).nullable(),
     }),
     handle: async ({ runtime, area, caller, params: { run: runId }, query: { step } }) => {
       const { store } = runtime
       const facts = await store.inArea(area, async (tx) => ((await isThere(tx, runId, caller, area)) ? getRunFacts(tx, runId) : null), 'runs.step_input')
       if (!facts) throw noSuchRun()
-      const without = (values: 'hidden' | 'other_person' | 'conversation' | 'deleted') => ({ input: null, values })
+      const without = (values: 'hidden' | 'other_person' | 'conversation' | 'deleted') => ({ input: null, values, taken: null })
       if (facts.valuesDeleted || facts.recordDeleted) return without('deleted')
       if (!maySeeValues(caller, area)) return without('hidden')
       const others = await othersDataOf(runtime, area, runId, readerOf(caller, area))
       if (others.isThere) return without(others.isTalk ? 'conversation' : 'other_person')
-      const kept = await store.inArea(area, (tx) => inputOfStep(tx, runId, step), 'runs.step_input')
+      const { input, taken } = await store.inArea(area, (tx) => inputOfStep(tx, runId, step), 'runs.step_input')
+      const load = async (kept: Kept | undefined): Promise<Json> => (kept === undefined ? null : await store.load(area, kept))
       try {
-        return { input: kept === undefined ? null : await store.load(area, kept), values: 'shown' as const }
+        return { input: await load(input), values: 'shown' as const, taken: taken && { run: taken.runId, output: await load(taken.output) } }
       } catch {
         // It is in the object store, which is away, or it was deleted a moment ago
         throw new HttpError('unavailable', 'The values of this step cannot be read now. Try again in a moment.')

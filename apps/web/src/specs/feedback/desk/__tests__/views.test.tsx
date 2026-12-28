@@ -257,6 +257,16 @@ describe('the list at the left', () => {
     expect(list()).not.toContain('data-desk-sorts')
   })
 
+  test('proposals of the agent that wait for a yes stand in the place of On, and lead to them', () => {
+    const waiting = list({ sorts: 'on', sortsWaiting: 3 })
+    expect(textOf(waiting).replace(/\s+/g, ' ')).toContain('The agent sorts new items at once 3 proposals wait')
+    expect(waiting).toContain('href="/o/acme/specs/SHOP/automations/runs?of=waited"')
+    expect(textOf(list({ sorts: 'paused', sortsWaiting: 1 })).replace(/\s+/g, ' ')).toContain('1 proposal waits')
+    const none = list({ sorts: 'on', sortsWaiting: 0 })
+    expect(none).toContain('href="/o/acme/specs/SHOP/automations"')
+    expect(none).not.toContain('data-desk-sorts-waiting')
+  })
+
   test('who only reads has no boxes and no menus', () => {
     const markup = list({ canTriage: false, news: { status: 'ready', items: [summary(1)], error: null, hasMore: false, loadingMore: false } })
     expect(markup).not.toContain('type="checkbox"')

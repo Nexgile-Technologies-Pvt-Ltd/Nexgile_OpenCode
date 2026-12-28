@@ -74,6 +74,8 @@ export interface MapPoint {
   question: DesignMarkQuestion | null
   difference: number | null
   places: readonly PointPlace[]
+  /** The design documents that somebody named with it: where a passage of one was marked. */
+  documents: readonly string[]
 }
 
 export interface PointPlace {
@@ -498,7 +500,7 @@ export function levelOf(map: SystemMap, level: string, known: KnownOfMap = known
     boxes: onIt.map(boxJson),
     arrows: all.slice(0, DESIGN_MAP_LIMITS.arrows),
     decisions: some(input.documents.filter((d) => d.scope === 'decision').map((d) => ({ document: documentJson(d), status: d.status, date: d.date, boxes: here(boxesOf(d.id)) }))),
-    marks: some(input.points.map((p) => ({ ...markJson(p), boxes: here(markedBoxes(map.boxes, p.places)) }))),
+    marks: some(input.points.map((p) => ({ ...markJson(p), boxes: here(boxesOfPoint(map.boxes, p)) }))),
     features: some([...input.documents.filter((d) => d.scope === 'feature'), ...input.documents.filter((d) => d.scope === null)].map((d) => ({ document: documentJson(d), feature: (d.feature ?? d.title).slice(0, 200), boxes: here(boxesOf(d.id)) }))),
     // of a part: its own and those of its pieces, not those of its neighbours
     differences: known.differences.filter((d) => !part || d.boxes.some((id) => topOf(byId.get(id)!) === part.id)).map((d) => ({ ...d, boxes: here(d.boxes) })).slice(0, DESIGN_MAP_LIMITS.differences),
@@ -510,15 +512,15 @@ export function levelOf(map: SystemMap, level: string, known: KnownOfMap = known
   }
 }
 
-const markJson = ({ places: _, at, ...p }: MapPoint) => ({ ...p, at: at.toISOString() })
+const markJson = ({ places: _, documents: __, at, ...p }: MapPoint) => ({ ...p, at: at.toISOString() })
 
 /** What is not to be touched, as a design document or the page of a component says it. */
 export type MarkBeside = Omit<DesignMark, 'places' | 'hasHiddenPlaces'> & { places: readonly PointPlace[] }
 
 /**
  * The marks beside a document (`documentId`): those of the part or the piece that it is about, with the pieces that no document
- * and no block describes, and those of each other component that its blocks describe. An overview also has what is in no box's code. With
- * `component`: the marks of the piece of that name.
+ * and no block describes, those of a passage in it, and those of each other component that its blocks describe. An overview also has what is in
+ * no box. With `component`: the marks of the piece of that name.
  */
 export function marksBeside(map: SystemMap, at: { documentId?: string | undefined; component?: string | undefined }): MarkBeside[] {
   const document = at.documentId === undefined ? undefined : map.input.documents.find((d) => d.id === at.documentId)
@@ -532,9 +534,9 @@ export function marksBeside(map: SystemMap, at: { documentId?: string | undefine
   }
   const names = new Map(document ? map.input.blocks.filter((b) => b.documentId === document.id).map((b) => [nameKey(b.name), b.name]) : [])
   return map.input.points.flatMap((p) => {
-    const boxes = markedBoxes(map.boxes, p.places).map((id) => byId.get(id)!)
+    const boxes = boxesOfPoint(map.boxes, p).map((id) => byId.get(id)!)
     const components = [...new Set(boxes.flatMap((b) => (b.component !== null && names.has(nameKey(b.component)) && !isAbout(b) ? [names.get(nameKey(b.component))!] : [])))]
-    const isOfDocument = boxes.length === 0 ? document?.scope === 'overview' : boxes.some(isAbout)
+    const isOfDocument = (document !== undefined && p.documents.includes(document.id)) || (boxes.length === 0 ? document?.scope === 'overview' : boxes.some(isAbout))
     return isOfDocument || components.length > 0 ? [{ ...markJson(p), isOfDocument, components, places: p.places }] : []
   })
 }
@@ -557,6 +559,11 @@ export function boxesOfDocuments(map: SystemMap): (documentId: string) => string
   for (const b of map.boxes) for (const d of b.documents) if (d !== b.own) add(d.id, b.id)
   return (id) => [...(found.get(id) ?? [])]
 }
+
+/** Where a mark stands: at the boxes whose code it is in, and at the box of a design document whose passage was marked. */
+const boxesOfPoint = (boxes: readonly MapBox[], { places, documents }: Pick<MapPoint, 'places' | 'documents'>): string[] => [
+  ...new Set([...markedBoxes(boxes, places), ...boxes.flatMap((b) => (b.own !== null && documents.includes(b.own.id) ? [b.id] : []))]),
+]
 
 /** The boxes whose code holds one of these places: of several, the one that names it most closely. */
 export function markedBoxes(boxes: readonly MapBox[], places: ReadonlyArray<Place>): string[] {

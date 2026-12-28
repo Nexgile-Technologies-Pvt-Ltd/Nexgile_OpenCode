@@ -47,15 +47,22 @@ export function newProjectBody(values: ProjectValues): CreateSpecProjectRequest 
   return { name: values.name.trim(), key: values.key, description: description || null, visibility: values.visibility }
 }
 
-export type ProjectChanges = Partial<{ name: string; key: string; description: string | null; visibility: Visibility }>
+/** The General tab of a project: what its first form had, and whether the project says who said something in a meeting (KNW-4). */
+export interface GeneralValues extends ProjectValues {
+  speakerNames: boolean
+}
+
+type GeneralProject = Pick<SpecProject, 'name' | 'key' | 'description' | 'visibility' | 'speakerNames'>
+
+export type ProjectChanges = Partial<{ name: string; key: string; description: string | null; visibility: Visibility; speakerNames: boolean }>
 
 /** The form values of an existing project, for the General tab. */
-export function projectValues(project: Pick<SpecProject, 'name' | 'key' | 'description' | 'visibility'>): ProjectValues {
-  return { name: project.name, key: project.key, description: project.description ?? '', visibility: project.visibility }
+export function projectValues(project: GeneralProject): GeneralValues {
+  return { name: project.name, key: project.key, description: project.description ?? '', visibility: project.visibility, speakerNames: project.speakerNames !== false }
 }
 
 /** The `PATCH …/spec-projects/:projectId` body: only the fields that differ from the project (`{}`: nothing to save). */
-export function projectChanges(project: Pick<SpecProject, 'name' | 'key' | 'description' | 'visibility'>, values: ProjectValues): ProjectChanges {
+export function projectChanges(project: GeneralProject, values: GeneralValues): ProjectChanges {
   const changes: ProjectChanges = {}
   const name = values.name.trim()
   if (name !== project.name) changes.name = name
@@ -63,5 +70,6 @@ export function projectChanges(project: Pick<SpecProject, 'name' | 'key' | 'desc
   const description = values.description.trim() || null
   if (description !== ((project.description ?? '').trim() || null)) changes.description = description
   if (values.visibility !== project.visibility) changes.visibility = values.visibility
+  if (values.speakerNames !== (project.speakerNames !== false)) changes.speakerNames = values.speakerNames
   return changes
 }

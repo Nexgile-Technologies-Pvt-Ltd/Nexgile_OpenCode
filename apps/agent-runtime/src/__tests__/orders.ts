@@ -2,6 +2,7 @@
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import type { Program } from '../program.ts'
 import { installedRelease } from './installed-release.ts'
+import { until } from './test-runs.ts'
 
 const active = new WeakMap<Program, Promise<string>>()
 
@@ -18,4 +19,16 @@ export async function activate(program: Program, files: Record<string, string>, 
   const result = await program.runtime.releases.activate({ areaId, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
   if (result.kind === 'refused') throw new Error(result.message)
   return releaseId
+}
+
+/** The one step of `returns`, for a test that repeats a run from it. */
+export const FIRST_STEP = 'done'
+
+/** The id of a run of `returns` that a person has started and that is over. */
+export async function orderThatIsDone(program: Program): Promise<string> {
+  await ordersIn(program)
+  const result = await program.runtime.starts.start({ areaId: 'finance', workflow: 'returns', input: { order: crypto.randomUUID() }, by: { kind: 'person', id: 'test' } })
+  if (result.kind !== 'started') throw new Error(result.kind)
+  await until('the order is taken', async () => (await program.runtime.engine.status(result.runId)) === 'done')
+  return result.runId
 }

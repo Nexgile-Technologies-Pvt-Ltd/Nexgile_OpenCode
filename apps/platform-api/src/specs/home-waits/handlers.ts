@@ -27,7 +27,7 @@ const MOST = 1000
 export const waitsOn = (deps: Pick<AppDeps, 'flags'>, orgId: string, userId: string): boolean => deps.flags.isEnabled(NEW_SCREENS_FLAG, { orgId, userId })
 
 /** The project as the person has it, with what is offered to them; 404 for anybody else. */
-export async function waitsAccess(tx: OrgTx, deps: Pick<AppDeps, 'flags' | 'now'>, actor: SpecsActor, projectId: string): Promise<{ project: SpecsProjectRef; reader: WaitReader }> {
+export async function waitsAccess(tx: OrgTx, deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, actor: SpecsActor, projectId: string): Promise<{ project: SpecsProjectRef; reader: WaitReader }> {
   const project = await findLiveProject(tx, projectId)
   if (!project) throw new ApiError('not_found')
   const { role, allowed, areas, guest } = await allowedSpecsActions(tx, actor, project)
@@ -57,8 +57,8 @@ const encode = (place: WaitPlace): string => Buffer.from(JSON.stringify(place), 
 function decode(cursor: string | undefined): WaitPlace | null {
   if (cursor === undefined) return null
   try {
-    const [weight, since, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[]
-    if (typeof weight === 'number' && weight in PROJECT_WAIT_WEIGHTS && typeof since === 'string' && typeof id === 'string') return [weight, since, id]
+    const [weight, rank, since, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[]
+    if (typeof weight === 'number' && weight in PROJECT_WAIT_WEIGHTS && Number.isInteger(rank) && typeof since === 'string' && typeof id === 'string') return [weight, rank as number, since, id]
   } catch {
     // answered below
   }

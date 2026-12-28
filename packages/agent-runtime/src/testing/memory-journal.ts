@@ -1,5 +1,5 @@
 import { type Json, recordedProblem, type RunScope } from '../contracts/index.ts'
-import type { Journal, RunEnding, RunResult, RunStart, StepEnding, StepName } from '../interpreter/index.ts'
+import type { Journal, RunEnding, RunResult, RunStart, StepEnding, StepName, TakenStep } from '../interpreter/index.ts'
 import { sum } from '../models/decimal.ts'
 import type { MemoryRecord } from './memory-record.ts'
 
@@ -82,6 +82,12 @@ export class MemoryJournal implements Journal {
     const row = before ?? { runId: scope.runId, key, id, kind, retries, input: null, state: 'running' as const, output: null }
     if (row.state === 'running' || row.state === 'waiting') this.steps.set(name, { ...row, state: kept.result, output: kept.output })
     return { output: kept.output, observationIds: kept.observationIds }
+  }
+
+  async takesOver(scope: RunScope, from: string, steps: readonly TakenStep[]): Promise<void> {
+    if (steps.length === 0) return
+    for (const { key, id, kind, result, output } of steps) this.steps.set(rowOf(scope, { key, retries: 0 }), { runId: scope.runId, key, id, kind, retries: 0, input: null, state: result, output: structuredClone(output) })
+    await this.record.append({ scope, eventKey: 'steps.taken', actor: this.workflow(this.runs.get(scope.runId)!), event: { type: 'steps.taken', v: 1, run: from, steps: steps.map(({ key, kind, result, observationIds }) => ({ step: key, kind, result, observationIds })) } })
   }
 
   /** The steps of a run by their key, as the last of them stands. */

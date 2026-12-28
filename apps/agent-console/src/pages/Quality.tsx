@@ -1,8 +1,11 @@
 /**
  * `areas/<area>/quality`: scores of real work, for each agent, day by day, and the runs with a low score (docs/agents/quality.md).
- * `areas/<area>/quality/<package>/<agent>` shows one agent below the cards, and `areas/<area>/quality/judged` what is judged.
+ * `areas/<area>/quality/<package>/<agent>` shows one agent below the cards, `areas/<area>/quality/judged` what is judged, and `areas/<area>/quality/tests` the tests that
+ * were made out of real cases (docs/agents/case-tests.md).
  */
 import { useMemo, useRef, useState } from 'react'
+import { CaseTests } from '../case-tests/pages/CaseTests.tsx'
+import { testPath } from '../case-tests/words.ts'
 import { AgentCards } from '../quality/pages/AgentCards.tsx'
 import { AgentPart } from '../quality/pages/AgentPart.tsx'
 import { WhatIsJudged } from '../quality/pages/WhatIsJudged.tsx'
@@ -20,12 +23,17 @@ import { type ConsolePageProps, maySee } from './index.ts'
 /** Before somebody asks for the others. */
 const FIRST_CARDS = 12
 
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
 export function Quality(props: ConsolePageProps) {
-  // two parts name an agent, so this address is that of no package
-  return props.rest.length === 1 && props.rest[0] === 'judged' ? <WhatIsJudged {...props} /> : <Scores {...props} />
+  const [first, second] = props.rest
+  // two parts name an agent, so these addresses are those of no package. A package can be called `tests`, but the id of an agent is no number like that of a test
+  if (first === 'judged' && second === undefined) return <WhatIsJudged {...props} />
+  if (first === 'tests' && (second === undefined || UUID.test(second))) return <CaseTests {...props} />
+  return <Scores {...props} />
 }
 
-function Scores({ area, rest: [name, agent] }: ConsolePageProps) {
+function Scores({ area, me, rest: [name, agent] }: ConsolePageProps) {
   const texts = useTexts()
   const { t, language } = texts
   const { address } = useConsole()
@@ -58,6 +66,7 @@ function Scores({ area, rest: [name, agent] }: ConsolePageProps) {
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('quality.what')}</p>
       {data && (
         <div className="space-y-6">
+          {maySee({ needs: 'case_tests.list' }, area.roles) && <TestsOfCases area={area.id} />}
           {all.length === 0 && (
             <div className="max-w-3xl">
               <Notice title={t('quality.none')}>
@@ -98,10 +107,26 @@ function Scores({ area, rest: [name, agent] }: ConsolePageProps) {
               )}
             </div>
           )}
-          {shown && <AgentPart area={area} agent={shown} name={agentName(texts, shown, all)} asked={asked} pathOf={(more) => pathOf([shown.package, shown.agent], more)} isPressed={isPressed} />}
+          {shown && <AgentPart area={area} me={me} caseTests={data.caseTests} agent={shown} name={agentName(texts, shown, all)} asked={asked} pathOf={(more) => pathOf([shown.package, shown.agent], more)} isPressed={isPressed} />}
           {all.length > 0 && <p className="text-label text-secondary">{t('quality.zone', { zone: data.timeZone })}</p>}
         </div>
       )}
     </Page>
+  )
+}
+
+/** Only when there are some: whoever has nothing to do with them reads nothing of them. */
+function TestsOfCases({ area }: { area: string }) {
+  const { t } = useTexts()
+  const { data } = useAnswer('case_tests.list', { params: { area }, query: { state: 'asked' } }, { every: EVERY_MS })
+  if (!data || Object.values(data.counts).every((count) => count === 0)) return null
+  const { asked } = data.counts
+  return (
+    <p className="-mt-3 text-label">
+      {asked > 0 && <span className="font-medium">{t('caseTests.waiting', { count: asked })} </span>}
+      <Link to={`${testPath(area)}${asked > 0 ? '?state=asked' : ''}`} className="inline-flex min-h-8 items-center underline underline-offset-2 pointer-coarse:min-h-11">
+        {t(asked > 0 ? 'caseTests.waiting.go' : 'caseTests.all')}
+      </Link>
+    </p>
   )
 }

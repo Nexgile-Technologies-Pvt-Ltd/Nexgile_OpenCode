@@ -13,8 +13,8 @@ export interface StepLine {
   place: string
   /** How often it had been done before. */
   again: number
-  /** `back`: the run went back from here, to read again. */
-  state: 'open' | 'done' | 'failed' | 'skipped' | 'canceled' | 'back'
+  /** `back`: the run went back from here, to read again. `taken`: the run before has done it, and this one has its result. */
+  state: 'open' | 'done' | 'failed' | 'skipped' | 'canceled' | 'back' | 'taken'
   startedAt: string
   endedAt: string | null
   retries: number
@@ -44,9 +44,9 @@ export function stepLines(events: readonly RunEventView[], words: Words): StepLi
         place: placeOf(step.key).places.join('.'),
         again: placeOf(step.key).again,
         // what was going on when the run ended did not end by itself
-        state: step.result === 'canceled' && step.isPast ? 'back' : (step.result ?? (index.finished ? 'canceled' : 'open')),
+        state: step.isTaken && step.result === 'done' ? 'taken' : step.result === 'canceled' && step.isPast ? 'back' : (step.result ?? (index.finished ? 'canceled' : 'open')),
         startedAt: step.startedAt,
-        endedAt: step.endedAt,
+        endedAt: step.isTaken ? null : step.endedAt,
         retries: step.retries,
         modelCalls: step.modelCalls,
         costUsd: decimalOf(step.costUnits),

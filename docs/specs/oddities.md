@@ -65,7 +65,27 @@ Oddities never keep a document from being approved.
 
 ## Do not touch
 
-What is accepted and not to be fixed is a **"do not touch"** (MAP-5) at the piece of the system whose code it is in.
+What is accepted and not to be fixed is a **"do not touch"** (MAP-5) at the piece of the system whose code it is in. It is seen in three
+places, and each one reads the entry itself, so all of them say the same:
+
+1. **In the design.** A block "Do not touch" stands at the top of the design document of its piece, in the card of a component, and on the
+   component's page: the name, why it stays, who relies on it, the file and lines, and **Read why**.
+2. **On the map.** The box has a sign, the list at the left has the group **Do not touch** with its number, and
+   [the line at the lower end](design-documents.md#in-the-web-app) says the name, why, and who found it and when. The page of a box has it too.
+3. **In what the builder is handed.** The brief of every work item that touches the file has it, and the agent that checks the work reads it there
+   too. The comment on the pull request names it when the file is changed ([Who is warned](#who-is-warned)).
+
+**Mark as do not touch.** On the new screens, whoever may add an entry marks it where they read it:
+
+| Where | How | What the form knows already |
+| --- | --- | --- |
+| A passage of a design | Select the text, then **More**, **Mark as do not touch** | The passage is the name. The files that its links name are the places |
+| A file or lines of code | **Mark as do not touch** beside the file: on the page of a box of the map, in the Sources of a rule, at the place of a difference | The file and its lines. A folder waits for the name of its file |
+| A [difference](drift-checks.md#a-difference) | **It is not a difference**, then **The code must stay as it is: do not touch** | The reason of the answer, and the lines of the difference |
+
+Only the name and why it stays are asked for. Who relies on it, until when, and who looks after it can be added. When something is
+known of the same lines the form names it, and you add yours all the same or not. Whoever may only comment adds it as "not
+decided yet", and somebody who may edit decides.
 
 **Where it belongs.** On the [map](design-documents.md#the-map-of-the-system) and in a design document it stands at the smallest piece
 that has the file: the piece that names the file, or the folder nearest above it, in its `code`. One with files in two pieces stands

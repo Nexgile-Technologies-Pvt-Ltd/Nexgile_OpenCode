@@ -127,6 +127,26 @@ describe('what else differs', () => {
   })
 })
 
+describe('a run that repeats another one', () => {
+  const taken = [read(), invoice(), rule()].map(({ key, kind }) => ({ key, kind }))
+  const failed: ToldRun = { steps: [read(), invoice({ failed: ['timeout'] }), rule(), choice([book({ result: 'failed', output: null, problem: { code: 'timeout', message: '' } })], { result: 'failed', output: null })], end: 'failed' }
+
+  test('is the same up to the step from which it goes on, although it says nothing of values, tries and models there', () => {
+    const { steps, first, time } = compareRuns(toCompare(REFUND, { taken, steps: [choice([book({ ms: 900 }), booked])] }), toCompare(REFUND, failed))
+    expect(steps.filter(({ differences }) => differences.length > 0).map(({ id }) => id)).toEqual(['allowed', 'book', 'booked'])
+    expect([first?.id, first?.differences]).toEqual(['book', ['state', 'values']])
+    // what it took over took it no time, and that is not faster
+    expect(time?.step.id).toBe('book')
+  })
+
+  test('says of a loop that it took over how it ended, and nothing about its rounds', () => {
+    const whole: ToldRun = { taken: [...taken, { key: 'allowed', kind: 'choose' }, { key: 'book', kind: 'action' }, { key: 'booked', kind: 'end' }, { key: 'lines', kind: 'each' }], steps: [] }
+    expect(compareRuns(toCompare(REFUND, whole), toCompare(REFUND, USUAL)).first).toBeNull()
+    const other = compareRuns(toCompare(REFUND, whole), toCompare(REFUND, withSteps(read(), invoice(), rule(), choice([book(), booked]), lines([[check(1, { result: 'failed', output: null })]], { result: 'failed', output: null }))))
+    expect([other.first?.id, other.first?.differences]).toEqual(['lines', ['state']])
+  })
+})
+
 describe('steps of two releases', () => {
   test('a step is the same by its id, also with another title and at another place, and those of the other release stand where they are there', () => {
     const older = picture([INVOICE, { ...READ, title: 'Read what they wrote' }, { id: 'ask', title: 'Ask', kind: 'ask' }, RULE])

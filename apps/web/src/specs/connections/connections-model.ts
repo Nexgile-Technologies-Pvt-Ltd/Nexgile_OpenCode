@@ -8,6 +8,7 @@ import { formatDate, formatNumber, lowerCase } from '../../format'
 import { STATUS_KEYS as FEEDBACK_STATUS_KEYS, THEME_STATUS_KEYS } from '../feedback/model'
 import { statusLabel } from '../items/statuses'
 import { feedbackItemPath, knowledgeFilePath, ownDocPath, placeHref, specPartPath, specPath, testCasePath, themePath, workItemPath } from '../paths'
+import { clockOf } from '../clock'
 import { SOURCE_KIND_KEYS } from '../sources/model'
 import { KIND_ORDER, type MapThing, type MapTie } from './map-layout'
 
@@ -128,13 +129,6 @@ export function dayWords(at: string, { t, locale, now }: WordsAt): string {
   if (dayOf(time) === dayOf(now)) return t('specs.connections.day.today')
   if (dayOf(time) === dayOf(now - DAY_MS)) return t('specs.connections.day.yesterday')
   return t('specs.connections.day.on', { date: formatDate(time, { locale }) })
-}
-
-/** A time of a recording: `12:36`, and `1:02:03` after the first hour. */
-export function clockOf(second: number): string {
-  const [hours, minutes, seconds] = [Math.floor(second / 3600), Math.floor((second % 3600) / 60), second % 60]
-  const two = (n: number) => String(n).padStart(2, '0')
-  return hours > 0 ? `${hours}:${two(minutes)}:${two(seconds)}` : `${minutes}:${two(seconds)}`
 }
 
 export const RESULT_KEYS = { pass: 'specs.connections.fact.passed', fail: 'specs.connections.fact.failed', blocked: 'specs.connections.fact.blocked' } as const

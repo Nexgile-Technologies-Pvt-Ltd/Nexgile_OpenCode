@@ -38,6 +38,7 @@ export class CheckedWorkflow {
   private readonly orders = new Map<readonly Step[], Order>()
   private readonly rules = new Map<string, CheckedRule>()
   private readonly answered = new Set<Step>()
+  private byId: Map<string, Step> | null = null
   /** The names of the kept values that the run has to know from its beginning. */
   readonly keptNames: ReadonlySet<string>
 
@@ -100,6 +101,12 @@ export class CheckedWorkflow {
 
   orderIn(list: readonly Step[]): Order {
     return this.orders.get(list)!
+  }
+
+  /** The step with this id, wherever it stands. */
+  stepOf(id: string): Step | null {
+    this.byId ??= new Map([...this.paths.keys()].map(step => [step.id, step]))
+    return this.byId.get(id) ?? null
   }
 
   /** The steps of the workflow itself that do not have to wait for this one, and are not it. Null: it is none of them. */
@@ -180,12 +187,18 @@ export class CheckedWorkflow {
     return this.answered.has(step)
   }
 
+  /** Whether this step by itself changes something outside, or what the next run finds. An agent that may act counts. */
+  acts(step: Step): boolean {
+    return step.kind === 'action' || (step.kind === 'remember' && step.look === undefined) || (step.kind === 'agent' && this.pkg.agents[step.agent]!.mode === 'act') || (step.kind === 'workflow' && this.canAct(step.workflow))
+  }
+
   /** Whether a run of this workflow can change something outside, or what the next run finds. */
   canAct(id: string): boolean {
     let can = false
     for (const workflow of workflowsOf(this.pkg.workflows, id).values()) {
+      // the workflows that it starts are among these
       walkSteps(workflow, step => {
-        can ||= step.kind === 'action' || (step.kind === 'remember' && step.look === undefined) || (step.kind === 'agent' && this.pkg.agents[step.agent]!.mode === 'act')
+        can ||= step.kind !== 'workflow' && this.acts(step)
       })
     }
     return can

@@ -1,7 +1,7 @@
 /** Transcripts of meetings, `.vtt` and `.srt` (DRD-14). */
 import { describe, expect, test } from 'bun:test'
 import { convertTranscript } from '../transcript.ts'
-import { BLOCK_CHARS, clock, headingWithoutName, saidIn, speakerName, speakersIn, transcriptMarkdown, withSpeakerNames, type SpokenLine } from '../transcript-text.ts'
+import { BLOCK_CHARS, clock, headingWithoutName, saidIn, shownLines, speakerName, speakersIn, transcriptMarkdown, withSpeakerNames, type SpokenLine } from '../transcript-text.ts'
 
 const vtt = (...lines: string[]) => convertTranscript(['WEBVTT', '', ...lines, ''].join('\n'), 'text/vtt')
 const srt = (...lines: string[]) => convertTranscript([...lines, ''].join('\n'), 'application/x-subrip')
@@ -196,6 +196,23 @@ describe('who said a sentence, and when', () => {
     expect(saidIn(talk!.heading, talk!.text, 'We never said this.')).toMatchObject({ speaker: null, second: 750 })
     expect(saidIn(talk!.heading, null, 'How long may it stay?')).toMatchObject({ speaker: null, second: 750 })
     expect(saidIn('00:16:40 Anna', null, 'A long time later.')).toMatchObject({ speaker: 'Anna', second: 1000 })
+  })
+
+  test('the lines of a block as a page shows them: time, name and words, and what goes on without them', () => {
+    const words = (heading: string, text: string) => shownLines(heading, text)?.map((l) => [l.second, l.speaker, l.isGoingOn, text.slice(l.from, l.to)])
+    expect(words(talk!.heading, talk!.text)).toEqual([
+      [750, 'Anna Schmidt', false, 'How long may it stay?'],
+      [756, 'Ben', false, '14 days, & **30** for members. No longer.'],
+      [760, null, false, 'Hm.'],
+    ])
+    // one voice, whose turn has two paragraphs; nobody who is named; a voice that is not known among others
+    expect(words('00:20:10 Anna', 'First this.\n\nThen that.')).toEqual([[1210, 'Anna', false, 'First this.'], [1210, 'Anna', true, 'Then that.']])
+    expect(words('00:20:10', 'Somebody said it.')).toEqual([[1210, null, false, 'Somebody said it.']])
+    expect(words('00:00:01 Anna, Unknown speaker', '**Anna** (00:00:01): Yes.\n\n**Unknown speaker** (00:00:04): No.')).toEqual([[1, 'Anna', false, 'Yes.'], [4, null, false, 'No.']])
+    // a part of a block that begins in the middle of a turn: nobody is made up
+    expect(words('00:00:01 Anna, Ben', 'and so on.\n\n**Ben** (00:00:09): Good.')).toEqual([[1, null, false, 'and so on.'], [9, 'Ben', false, 'Good.']])
+    expect(words('Rules', 'Fourteen days.')).toBeUndefined()
+    expect(shownLines('00:00:01', '')).toEqual([])
   })
 
   test('the heading of a block without the names: the time stays, and every other heading is as it was', () => {

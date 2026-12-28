@@ -249,7 +249,8 @@ minute or two. It has no sound. A window of a phone stands beside the wide one, 
 - **How long it is kept**: 90 days, then only its pictures stay. Whoever may change the project's settings chooses between 1 and 365 days
   under **Settings**, **Pull requests**, **Videos of runs**. A video also goes when its item or its project is deleted for good.
 - **A password stays dots** in the video and in the pictures, also where your application shows what was typed: behind a button "Show password", in a
-  sentence, or on the next page. A drawing on a canvas is not covered. The application is filmed as it is otherwise: use made-up data only.
+  sentence, or on the next page. A drawing on a canvas and a part of the page that comes from another site are not covered. The application is
+  filmed as it is otherwise: use made-up data only.
 
 **The pull request** has a table: each "Done when" line, whether it holds, the [test cases](tests.md) that check it and its time in the
 video. Above it stand a picture of what the agent saw first and a link to the video. The link asks for a sign-in; somebody who may not see

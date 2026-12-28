@@ -198,6 +198,8 @@ describe('the places of a form', () => {
     expect(faults('', '3')).toEqual({ path: 'Enter the file, for example src/export/orders.ts.' })
     expect(faults('/')).toEqual({ path: 'Enter the file, for example src/export/orders.ts.' })
     expect(faults('../secrets')).toEqual({ path: 'Enter a file of the repository, for example src/export/orders.ts.' })
+    // a folder is no file, whatever the lines say
+    expect(faults('src/export/')).toEqual({ path: 'Enter a file of the repository, for example src/export/orders.ts.' })
     expect(faults('a.ts', 'top')).toEqual({ lines: 'Enter one line or a range, for example 12 or 12-20.' })
     expect(faults('a.ts', '1-20')).toEqual({})
     expect(faults('a.ts', '1-21')).toEqual({ lines: 'Choose at most 20 lines, or none for the whole file.' })

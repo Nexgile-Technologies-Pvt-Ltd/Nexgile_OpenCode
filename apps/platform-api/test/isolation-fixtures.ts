@@ -5650,6 +5650,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.comments.counts': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.offers.take': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadIds: [c.threadId], accept: true } })),
   'specs.offers.takeBack': suggestionFixture((s, ctx, documentId) => ({ params: { orgId: A(ctx), documentId }, body: { suggestionIds: [s] } })),
+  // PGE-6: a difference on a page of A: B's owner reads no alert of it, hides none and tells nobody of A
+  'specs.alerts.get': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.documentId } })),
+  'specs.alerts.answer': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.documentId, kind: 'difference' }, body: { answer: 'not_a_problem' } })),
+  'specs.alerts.tell': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.documentId, kind: 'difference' } })),
   // RVW-5: a finding of A's document; B's owner sees no walk, starts none and writes nothing under the finding
   'specs.commentChecks.ask': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadIds: [c.threadId] } })),
   'specs.reviewWalk.get': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId } })),

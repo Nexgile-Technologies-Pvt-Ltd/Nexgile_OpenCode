@@ -3,7 +3,7 @@
  *
  * - On the map and in its list: the sign at the piece whose code it is in, at its part while that is closed, and the line under the map with why,
  *   who found it and the way to its page; several one after the other; a part shows its own; the page of a box. What is in no box is under the system.
- * - Light and dark, 1280 and 1440 px, twice as large, on a phone; with the keys; axe.
+ * - Light and dark, 1280 and 1440 px, twice as large, on a phone; with the keys; axe. Long names, and names written from the right.
  * - In the design document of the part or the piece at its top, in the card of a component, on the page of the component; with its places in the code.
  *   It comes and goes while the page is open, and with the switch off there is none.
  */
@@ -136,6 +136,13 @@ test.describe('"do not touch" on the map', () => {
     const team = await specsTeam(browser, TEAM)
     const shop = await shopWithCode(team, fakeGithub)
     await shop.add({ title: `${'The clearing job keeps the baskets of business customers for ninety days although the rule says thirty '.repeat(2)}`.trim(), note: `${'Donaudampfschifffahrtsgesellschaft'.repeat(8)} ${'and more words about it '.repeat(30)}`.trim(), code: [{ path: CLEARING }] })
+    // names that are written from the right
+    await seedDocuments(team, [{ document: shop.ids['payment-gateway']!, markdown: '---\ninclusion: manual\n---\n\n# بوابة الدفع\n\nتأخذ المال.\n\n[Its code](/services/payments/)\n' }], { links: true })
+    await shop.add({ title: 'يبقى الترتيب كما هو', note: 'المحاسبة تعتمد عليه.', code: [{ path: 'services/payments/index.ts', lineFrom: 1, lineTo: 1 }] })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, shop.url('?view=map'), map(page))
+    await expect(box(page, shop.ids['payment-gateway']!).locator('.map-mark')).toHaveCount(1)
+    await expectSound(page)
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       for (const [width, height] of [[1440, 900], [1280, 720], [720, 450], [640, 360]] as const) {
@@ -167,7 +174,7 @@ test.describe('"do not touch" on the map', () => {
     const victor = team.people[VICTOR]!.page
     await victor.setViewportSize({ width: 1440, height: 900 })
     await openShown(victor, team, shop.url(), map(victor))
-    await expect(line(victor)).toHaveAttribute('data-map-first-count', '3')
+    await expect(line(victor)).toHaveAttribute('data-map-first-count', '4')
     await expect(named(victor, 'Checkout service').locator('[data-map-mark]')).toHaveCount(1)
     await reloadShown(victor, team, line(victor))
   })

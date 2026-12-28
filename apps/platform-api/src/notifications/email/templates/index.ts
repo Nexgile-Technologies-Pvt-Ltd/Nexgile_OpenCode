@@ -616,6 +616,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.phase.step_reminder': (data, ctx) => phaseEmail('phase.step_reminder', data, ctx),
   'specs.phase.sent_back': (data, ctx) => phaseEmail('phase.sent_back', data, ctx),
   'specs.phase.approval_outdated': (data, ctx) => phaseEmail('phase.approval_outdated', data, ctx),
+  'specs.alert.told': alertToldEmail,
   'specs.source.changed': sourceChangedEmail,
   'specs.parity.asked': parityAskedEmail,
   'specs.recovery_run.areas_ready': recoveryReadyEmail,
@@ -819,6 +820,19 @@ function parityAskedEmail(data: NotificationPayload<'specs.parity.asked'>, ctx: 
     heading: subject,
     paragraphs: [{ key: `${P}.specs.parity.asked.body`, params }],
     action: { label: { key: `${P}.specs.parity.asked.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/parity?plan=${enc(data.planId)}${data.level === 'rule' ? '&level=rule' : ''}&show=waiting` },
+    reason: reason(ctx),
+  }
+}
+
+/** PGE-6: who asks for a look at a page, and what stands beside it: the kind and the number, never what the page says. The link opens it there. */
+function alertToldEmail(data: NotificationPayload<'specs.alert.told'>, ctx: RenderContext): EmailBody {
+  const subject: Msg = { key: `${P}.specs.alert.told.subject`, params: { actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) } }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.alert.told.${data.kind}`, params: { count: data.count } }, ...whichDocument(data, ctx), { key: `${P}.specs.alert.told.why` }],
+    about: documentPlace(data, ctx),
+    action: { label: { key: `${P}.specs.alert.told.action` }, href: `${specsDocumentPath(ctx, data)}?alert=${data.kind}` },
     reason: reason(ctx),
   }
 }

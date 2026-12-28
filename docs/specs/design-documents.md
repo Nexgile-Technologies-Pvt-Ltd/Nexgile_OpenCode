@@ -660,7 +660,7 @@ several parts use, the designs of the features, the decisions, and what must not
   all of them. In the list the items stand under their row.
 - **The line at the lower end** has what is most important on the level, with its button: a difference that waits (**Decide the
   difference**, for those who may; with **Read why** when something that must not be touched stands at the same box), else a place that is not
-  in the code, else what must not be touched.
+  in the code, else [what must not be touched](oddities.md#do-not-touch).
 - **A press** on a part opens it in place with its pieces; on anything else it opens its page beside the map: its text, its code (each
   place with whether it is there), the work and the tests connected to it, and its arrows. The open part has the same on a card over
   the picture. The path in the bar ("Whole system / Checkout service") and Back lead out of it.

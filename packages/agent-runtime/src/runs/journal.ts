@@ -7,10 +7,10 @@
  */
 import { type Actor, type Clock, type Json, type JsonObject, type Problem, recordedProblem, type RunEvent, type RunScope } from '../contracts/index.ts'
 import { eventOfFile, fileIdsIn } from '../files/index.ts'
-import type { InnerRuns, Journal, RunEnding, RunResult, RunStart, StepEnding, StepName } from '../interpreter/index.ts'
+import type { InnerRuns, Journal, RunEnding, RunResult, RunStart, StepEnding, StepName, TakenStep } from '../interpreter/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import {
-  type AreaTx, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, getStep, type HeldRun, holdRun, holdTurnOfRun, type Kept, listFilesOfRuns, listOpenSteps, madeSaveable, moveRun, moveStep, restsOfRun, type RunError, type RunState, settleRunState, startStep, turnIsOver,
+  addTakenSteps, type AreaTx, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, getStep, type HeldRun, holdRun, holdTurnOfRun, type Kept, listFilesOfRuns, listOpenSteps, madeSaveable, moveRun, moveStep, restsOfRun, type RunError, type RunState, settleRunState, startStep, turnIsOver,
   type Store,
 } from '../store/index.ts'
 
@@ -147,6 +147,15 @@ export class StoredJournal implements Journal {
     const { store } = this.options
     const details = there.details && ((await store.load(areaId, there.details)) as JsonObject)
     return { output: there.output === undefined ? null : await store.load(areaId, there.output), observationIds: (details?.observationIds ?? []) as string[] }
+  }
+
+  async takesOver(scope: RunScope, from: string, steps: readonly TakenStep[]): Promise<void> {
+    if (steps.length === 0) return
+    const kept = await Promise.all(steps.map(async ({ key, id, kind, result, output, problem }) => ({ key, step: id, kind, state: result, output: await this.keep(scope, output), ...(problem && { error: errorOf(problem) }) })))
+    await this.write(scope, 'takes-over', async (tx, run) => {
+      await addTakenSteps(tx, { runId: scope.runId, from, steps: kept, at: this.now() })
+      await this.tell(tx, scope, 'steps.taken', workflowOf(run), { type: 'steps.taken', v: 1, run: from, steps: steps.map(({ key, kind, result, observationIds }) => ({ step: key, kind, result, observationIds: [...observationIds] })) })
+    })
   }
 
   // --- Small parts --------------------------------------------------------------------------------------------------------------------------

@@ -161,6 +161,7 @@ class Translation {
     const { frame } = this
     switch (token.kind) {
       case 'text': return void this.out.push(this.sql.vendor === 'bigquery' ? `${textLiteral(token.text)}::text` : textLiteral(token.text))
+      case 'bytes': return void this.out.push(`cast('\\x${token.text}' as bytea)`)
       case 'number': return void this.out.push(token.text)
       case 'place': return void this.out.push(this.valueAt(token))
       case 'name':
@@ -179,7 +180,7 @@ class Translation {
         frame.isTableNext = false
         return void this.out.push('(')
       case ')': {
-        if (this.frames.length === 1) throw this.wrong(token)
+        if (this.frames.length === 1 || frame.call === '[') throw this.wrong(token)
         this.out.push(this.frames.pop()!.end)
         return
       }
@@ -194,7 +195,15 @@ class Translation {
       }
       case '=>': return void this.out.push('=>')
       case '<=>': return void this.out.push('is not distinct from')
-      case '{': case '}': case '[': case ']': throw this.wrong(token)
+      case '[':
+        // a list: `[1, 2]`. After a name it would be one item of it.
+        if (this.sql.vendor !== 'bigquery' || /[\w")]$/.test(this.lastOut())) throw this.wrong(token)
+        this.frames.push({ call: '[', isTableNext: false, isInFrom: false, isWith: false, end: ')' })
+        return void this.out.push('jsonb_build_array(')
+      case ']':
+        if (frame.call !== '[') throw this.wrong(token)
+        return void this.out.push(this.frames.pop()!.end)
+      case '{': case '}': throw this.wrong(token)
       default: return void this.out.push(token.text)
     }
   }
@@ -252,6 +261,9 @@ class Translation {
         if (this.sql.vendor !== 'databricks') break
         return void this.out.push('~')
       case 'interval': return this.interval()
+      case 'struct':
+        if (this.sql.vendor !== 'bigquery' || !isCall) break
+        return this.struct()
       case 'x':
         // bytes: `X'00ff'`
         if (this.peek()?.kind !== 'text' || this.sql.vendor === 'bigquery') break
@@ -259,6 +271,11 @@ class Translation {
       case 'date': case 'time': case 'timestamp': case 'datetime': case 'timestamp_ntz': case 'timestamp_ltz': case 'numeric': case 'bignumeric':
         if (this.peek()?.kind !== 'text') break
         return void this.out.push(`${this.typeNamed(token, [], '').pg} ${textLiteral(this.take().text)}`)
+      case 'unnest':
+        // as a table alone: `from unnest(@list) as item`
+        if (!frame.isInFrom || !isCall) throw this.wrong(token)
+        frame.isTableNext = false
+        return void this.out.push(`unnest(${this.inBrackets()})`)
       case 'in':
         // `x in unnest(@list)`
         if (this.word() === 'unnest' && this.isSign('(', 1)) {
@@ -289,6 +306,22 @@ class Translation {
     const inside = this.out.join(' ')
     this.out = before
     return inside
+  }
+
+  /** `struct('x' as name, 1 as n)`: each value stands before its name, and PostgreSQL wants it behind. */
+  private struct(): void {
+    this.takeSign('(')
+    const [before, depth, parts] = [this.out, this.frames.length + 1, [] as string[]]
+    this.frames.push({ call: 'struct', isTableNext: false, isInFrom: false, isWith: false, end: ')' })
+    do {
+      this.out = []
+      while (this.frames.length > depth || !(this.word() === 'as' || this.isSign(',') || this.isSign(')'))) this.step()
+      if (this.word() !== 'as') throw this.wrong(this.peek())
+      this.take()
+      parts.push(textLiteral(this.take().text), this.out.join(' '))
+    } while (this.isSign(',') && this.take())
+    this.out = before
+    this.out.push(`jsonb_build_object(${parts.join(', ')}`)
   }
 
   /** `interval 2 day`, `interval '1' minute`. */
@@ -548,8 +581,10 @@ class Translation {
     }
     if (word === 'rename' && this.word(1) === 'to') {
       this.at += 2
-      const place = this.sql.placeOf(this.path())
-      this.out.push(`rename to ${quotedName(place!.name)}`)
+      const path = this.path()
+      // BigQuery wants the new name alone
+      if (this.sql.vendor === 'bigquery' && path.length > 1) throw this.wrong(this.peek())
+      this.out.push(`rename to ${quotedName(this.sql.vendor === 'bigquery' ? path[0]!.name : this.sql.placeOf(path)!.name)}`)
       return
     }
     if (word === 'drop' && this.word(1) === 'column') {

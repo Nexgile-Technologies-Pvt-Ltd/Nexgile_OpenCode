@@ -40,6 +40,8 @@ const Decision = z.object({
   /** The role with which they decided. */
   role: z.string().nullable(),
   at: Time,
+  /** The chat program in which they said it, `teams`. Null: in the Console. */
+  channel: z.string().nullable(),
   /** What the person had before them, word for word. */
   saw: z.string(),
 })
@@ -188,9 +190,9 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   const { changes, hasMore: hasMoreChanges } = request && before ? changesOf(before, (await dataBehind(runtime, area, row.runId, before.observationIds, person)).seen, request, seen) : { changes: [], hasMore: false }
 
   const decisionsOf = (rows: readonly DecisionRow[]): z.input<typeof Decision>[] =>
-    rows.flatMap(({ person: by, personName, answer, reason, wanted, role, at, saw }) =>
+    rows.flatMap(({ person: by, personName, answer, reason, wanted, role, at, channel, saw }) =>
       answer === 'yes' || answer === 'no'
-        ? [{ person: nameOfOutside(outside, by) ?? personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, saw: shows ? saw : '' }]
+        ? [{ person: nameOfOutside(outside, by) ?? personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, channel, saw: shows ? saw : '' }]
         : [])
 
   const view: Omit<ApprovalView, 'trueValues'> = {

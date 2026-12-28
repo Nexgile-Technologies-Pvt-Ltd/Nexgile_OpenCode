@@ -2,7 +2,9 @@
  * What a page needs to ask a person for a connection of each kind (CNX-1, #2009). It is made from the schemas that check the settings, so a further
  * kind, a further way to sign in or a further field needs its words on the page, and no new page (docs/agents/connections.md).
  */
+import type { z } from 'zod'
 import { WorkerSettingsSchema } from '../workers/settings.ts'
+import { A2aSettingsSchema } from './a2a/settings.ts'
 import { appSettingsSchema } from './app/settings.ts'
 import { type Described, describe, formField, type FormField, formFields } from './form-fields.ts'
 import { HttpSettingsSchema } from './http/settings.ts'
@@ -24,7 +26,7 @@ export interface WayToSignIn {
 }
 
 export interface ConnectionForm {
-  kind: 'app' | 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'sql' | 'worker'
+  kind: 'a2a' | 'app' | 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'sql' | 'worker'
   /** Of a database: which one it is, with the port when nobody writes one. */
   system: { id: string; title: string; port: number } | null
   /** Where it is and how it is asked. */
@@ -47,18 +49,26 @@ const ENTRA: ConnectionForms['entra'] = { token_url: 'https://login.microsoftonl
 const ONLY_IN_FILE = ['access']
 /** Of a ready connection: these come from the description of its system, which the page reads itself. */
 const OF_DESCRIPTION = ['app', 'fields', 'only']
+/** Of an agent of another platform: its skills and what it is not told have places of their own on its page. */
+const OF_CARD = ['skills', 'hide']
 
 let made: ConnectionForms | null = null
 /** The schemas are the same as long as the program runs. */
 export const connectionForms = (): ConnectionForms => (made ??= { forms: [...services(), ...databases(), worker()], entra: ENTRA })
 
+/** An agent of another platform is added on a page of its own, which shows its card (docs/agents/other-agents.md). */
+let ofAgents: ConnectionForms | null = null
+export const agentForms = (): ConnectionForms => (ofAgents ??= { forms: [service('a2a', A2aSettingsSchema, OF_CARD)], entra: ENTRA })
+
 function services(): ConnectionForm[] {
   const all = { http: HttpSettingsSchema, servicenow: ServiceNowSettingsSchema, sharepoint: SharePointSettingsSchema, mcp: McpSettingsSchema, app: appSettingsSchema() } as const
-  return Object.entries(all).map(([kind, schema]) => {
-    const described = describe(schema)
-    const { sign_in: signIn } = described.properties!
-    return { kind: kind as keyof typeof all, system: null, fields: formFields(described, ['sign_in', ...(kind === 'app' ? OF_DESCRIPTION : [])]), account: [], signIn: (signIn!.anyOf ?? [signIn!]).flatMap(waysIn) }
-  })
+  return Object.entries(all).map(([kind, schema]) => service(kind as keyof typeof all, schema, kind === 'app' ? OF_DESCRIPTION : []))
+}
+
+function service(kind: ConnectionForm['kind'], schema: z.ZodType, elsewhere: readonly string[]): ConnectionForm {
+  const described = describe(schema)
+  const { sign_in: signIn } = described.properties!
+  return { kind, system: null, fields: formFields(described, ['sign_in', ...elsewhere]), account: [], signIn: (signIn!.anyOf ?? [signIn!]).flatMap(waysIn) }
 }
 
 function waysIn({ enum: several, const: only, properties = {} }: Described): WayToSignIn[] {

@@ -93,18 +93,20 @@ export async function threadsOf(tx: OrgTx, documentId: string, ids: readonly str
 }
 
 /**
- * The open findings that can be gone through: not the mark of a difference between code and documents (DFT-2), whose question is answered
- * where it stands, and not one whose change waits already or that a waiting answer settles.
+ * Whether the thread `t` is an open finding that can be gone through: not the mark of a difference between code and documents (DFT-2),
+ * whose question is answered where it stands, and not one whose change waits already or that a waiting answer settles.
  */
-export async function openFindings(tx: OrgTx, documentId: string, limit: number): Promise<WalkedThread[]> {
-  return tx.named('specs.review_walk.open')<WalkedThread>`
-    select ${THREAD(tx)} from spec_comment_threads t left join users u on u.id = t.resolved_by
-    where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.status = 'open' and t.kind is not null
+export const canBeWalked = (tx: OrgTx) => tx.fragment`(t.status = 'open' and t.kind is not null
       and not exists (select 1 from drift_difference_places p where p.org_id = t.org_id and p.thread_id = t.id)
       and not exists (select 1 from spec_suggestions s where s.org_id = t.org_id and s.answers_thread_id = t.id and s.status = 'pending')
       and not exists (
         select 1 from spec_suggestions s join spec_comment_threads a on a.org_id = s.org_id and a.id = s.answers_thread_id
-        where s.org_id = t.org_id and a.document_id = t.document_id and s.status = 'pending' and t.id = any(s.settles_thread_ids))
+        where s.org_id = t.org_id and a.document_id = t.document_id and s.status = 'pending' and t.id = any(s.settles_thread_ids)))`
+
+export async function openFindings(tx: OrgTx, documentId: string, limit: number): Promise<WalkedThread[]> {
+  return tx.named('specs.review_walk.open')<WalkedThread>`
+    select ${THREAD(tx)} from spec_comment_threads t left join users u on u.id = t.resolved_by
+    where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and ${canBeWalked(tx)}
     order by t.created_at, t.id limit ${limit}`
 }
 

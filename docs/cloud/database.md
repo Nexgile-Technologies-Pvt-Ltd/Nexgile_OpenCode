@@ -1958,6 +1958,10 @@ The base tables:
 - `0501_release_criteria.sql` (SHL-5, [measurements.md](../specs/measurements.md#results)) adds `criteria_count` and `criteria_passed` to
   `spec_releases`: how many acceptance criteria a frozen release had and how many of them had a passed test at that moment. The first person
   who asks for the results writes them, or the job `specs.release_criteria.catch_up`; until then both are null. Expand only.
+- `0502_page_alerts.sql` (PGE-6, [../specs/checks.md](../specs/checks.md#alerts-beside-a-page)) adds `spec_alert_answers` on the tenant convention, with
+  `area_limit`, `private_area` and `own_only`: what people said to an alert beside a page ("Not now" with its reason, for themselves or for everybody, or
+  whom they told), with the ids of what it was about. The alerts themselves are stored nowhere. `spec_documents.text_changed_at` is when a text was last
+  written, null for one of before. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

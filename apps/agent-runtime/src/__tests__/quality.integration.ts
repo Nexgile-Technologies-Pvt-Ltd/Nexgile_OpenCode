@@ -3,6 +3,7 @@
  * cost, when somebody is warned, and who reads what. The lot and the sums are tested in packages/agent-runtime/src/quality.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { NotNow } from '@nexgile/agent-runtime/contracts'
 import type { QualityDeskOptions } from '@nexgile/agent-runtime/quality'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
@@ -282,6 +283,25 @@ describe('when something is away', () => {
     await answered(program, people.olga, letters(1, 'a chair'))
     await nextMorning()
     expect([tried, (await days()).days.at(-1).judged]).toEqual([5, 1])
+  })
+
+  test('while something is away that comes back, such as the service for old files, a run waits, and no attempt is counted', async () => {
+    await begin({ letters: { ...POLITE, atMost: 5 } })
+    const desk = program.runtime.quality as unknown as { options: QualityDeskOptions }
+    const { releases } = desk.options
+    let tried = 0
+    desk.options = { ...desk.options, releases: { load: async () => (tried++, Promise.reject(new NotNow('It is away'))) }, onError: () => {} }
+    await answered(program, people.olga, letters(1))
+    await nextMorning(async () => tried === 1)
+    for (let more = 2; more <= 7; more++) {
+      clock.goTo(new Date(clock.now().getTime() + 3_600_000))
+      await until(`it is tried ${more} times`, async () => tried === more)
+    }
+    expect(await waiting()).toBe(1)
+    desk.options = { ...desk.options, releases }
+    clock.goTo(new Date(clock.now().getTime() + 3_600_000))
+    await until('it is judged', async () => (await waiting()) === 0)
+    expect((await agent()).newest).toMatchObject({ judged: 1, waits: 0, leftOut: 0, problem: null })
   })
 
   test('nobody asks a model while an administrator has stopped the area, and what is asked at this moment ends', async () => {

@@ -56,6 +56,8 @@ export interface RunTime {
   /** `today()` is the day of this moment. */
   startedAt: Time
   timeZone: string
+  /** `run.id`, when the run repeats another one and is the same work as that. */
+  id?: string
 }
 
 export type RuleStanding = Pick<Rule, 'id' | 'state' | 'valid' | 'approved'>

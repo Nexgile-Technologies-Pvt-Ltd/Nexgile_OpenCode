@@ -1,12 +1,12 @@
 /** The card of a step in a run: how it stands, how long it took, and one line about it. The state stands there as a sign and a word, and the outline repeats it. */
-import { Ban, Check, CirclePause, CornerDownLeft, LoaderCircle, type LucideIcon, SkipForward, X } from 'lucide-react'
+import { Ban, Check, CirclePause, CornerDownLeft, Forward, LoaderCircle, type LucideIcon, SkipForward, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { TimeState } from '../run.ts'
 import { StepBox, type StepBoxProps } from './StepBox.tsx'
 
 export type StepState = TimeState | 'not_reached'
 
-export const STATE_ICONS: Readonly<Record<StepState, LucideIcon | null>> = { done: Check, failed: X, open: LoaderCircle, waiting: CirclePause, skipped: SkipForward, canceled: Ban, back: CornerDownLeft, not_reached: null }
+export const STATE_ICONS: Readonly<Record<StepState, LucideIcon | null>> = { done: Check, failed: X, open: LoaderCircle, waiting: CirclePause, skipped: SkipForward, canceled: Ban, back: CornerDownLeft, taken: Forward, not_reached: null }
 
 const LOOKS: Readonly<Record<StepState, { stroke: string; width: number; text: string; dashes?: string }>> = {
   done: { stroke: 'stroke-[var(--success-solid)]', width: 1.5, text: 'text-[var(--success-text)]' },
@@ -16,6 +16,7 @@ const LOOKS: Readonly<Record<StepState, { stroke: string; width: number; text: s
   skipped: { stroke: 'stroke-[var(--border-control)]', width: 1.25, text: 'text-secondary', dashes: '2 4' },
   canceled: { stroke: 'stroke-[var(--border-control)]', width: 1.75, text: 'text-secondary' },
   back: { stroke: 'stroke-[var(--border-control)]', width: 1.75, text: 'text-secondary' },
+  taken: { stroke: 'stroke-[var(--success-solid)]', width: 1.25, text: 'text-secondary', dashes: '7 4' },
   not_reached: { stroke: 'stroke-[var(--border-control)]', width: 1.25, text: 'text-secondary', dashes: '5 5' },
 }
 

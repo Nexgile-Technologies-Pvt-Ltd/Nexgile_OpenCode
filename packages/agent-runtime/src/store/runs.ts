@@ -122,16 +122,27 @@ export interface NewRun {
   passOn?: Readonly<Record<string, string>>
   at: Date
   deadlineAt?: Date
+  repeats?: RepeatOf
+}
+
+/** Which run another one repeats, and from where (`../repeats`). */
+export interface RepeatOf {
+  runId: string
+  /** The keys of the step with which it begins, and of that in the run which this step has started. Null: from the beginning. */
+  from: string[] | null
+  /** The first run of them all, and when that one began. */
+  origin: { runId: string; at: Date }
 }
 
 export async function addRun(tx: AreaTx, run: NewRun): Promise<void> {
   const input = toColumns(run.input, `runs/${run.id}`)
   await sqlOf(tx)`
     insert into runs (area_id, id, case_id, release_id, package, workflow, parent_run_id, state, started_by_kind, started_by, is_test,
-      input, input_digest, input_size, created_at, started_at, deadline_at, subject, search_subject, settings_number, passed_on)
+      input, input_digest, input_size, created_at, started_at, deadline_at, subject, search_subject, repeats_run_id, repeats_from, origin_run_id, origin_at, settings_number, passed_on)
     values (${tx.area}, ${run.id}, ${run.caseId}, ${run.releaseId}, ${run.package}, ${run.workflow}, ${run.parentRunId ?? null}, ${run.state}, ${run.startedBy.kind}, ${run.startedBy.id}, ${run.isTest ?? false},
       ${input.json}::text::jsonb, ${input.digest}, ${input.size}, ${run.at}, ${run.state === 'running' ? run.at : null}, ${run.deadlineAt ?? null},
       ${run.subject ?? null}, lower(${run.subject ?? null}::text),
+      ${run.repeats?.runId ?? null}, ${run.repeats?.from ? JSON.stringify(run.repeats.from) : null}::text::jsonb, ${run.repeats?.origin.runId ?? null}, ${run.repeats?.origin.at ?? null},
       -- a run that another one has started works with the settings of that one
       coalesce((select settings_number from runs where area_id = ${tx.area} and id = ${run.parentRunId ?? null}), (select settings_number from areas where id = ${tx.area})),
       coalesce(${run.passOn ? JSON.stringify(run.passOn) : null}::text::jsonb, (select passed_on from runs where area_id = ${tx.area} and id = ${run.parentRunId ?? null})))`
@@ -147,6 +158,8 @@ export interface RunSummary {
   package: string
   workflow: string
   parentRunId: string | null
+  /** Null: it repeats none. */
+  repeats: RepeatOf | null
   state: RunState
   startedBy: { kind: StarterKind; id: string }
   isTest: boolean
@@ -177,6 +190,10 @@ interface RawRun {
   package: string
   workflow: string
   parent_run_id: string | null
+  repeats_run_id: string | null
+  repeats_from: string | null
+  origin_run_id: string | null
+  origin_at: Date | null
   state: RunState
   started_by_kind: StarterKind
   started_by: string
@@ -190,6 +207,15 @@ interface RawRun {
   ended_at: Date | null
 }
 
+/** The case has another run now, when the one before was the one that it named: whoever comes with the same key gets the new one. */
+export async function giveCaseTo(tx: AreaTx, caseId: string, runs: { from: readonly string[]; to: string }): Promise<void> {
+  await sqlOf(tx)`update cases set run_id = ${runs.to} where area_id = ${tx.area} and id = ${caseId} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runs.from)}::text::jsonb))`
+}
+
+/** Of a row with the columns of `RepeatOf`. */
+export const toRepeat = (row: Pick<RawRun, 'repeats_run_id' | 'repeats_from' | 'origin_run_id' | 'origin_at'>): RepeatOf | null =>
+  row.repeats_run_id === null ? null : { runId: row.repeats_run_id, from: row.repeats_from === null ? null : (JSON.parse(row.repeats_from) as string[]), origin: { runId: row.origin_run_id!, at: row.origin_at! } }
+
 function toSummary(row: RawRun): RunSummary {
   return {
     id: row.id,
@@ -200,6 +226,7 @@ function toSummary(row: RawRun): RunSummary {
     package: row.package,
     workflow: row.workflow,
     parentRunId: row.parent_run_id,
+    repeats: toRepeat(row),
     state: row.state,
     startedBy: { kind: row.started_by_kind, id: row.started_by },
     isTest: row.is_test,
@@ -225,7 +252,7 @@ export async function getRun(tx: AreaTx, runId: string): Promise<RunRow | null> 
   }
   const row = one(
     await sqlOf(tx)<Raw>`
-      select r.id, r.case_id, c.key as case_key, r.subject, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, c.is_try, r.error::text as error,
+      select r.id, r.case_id, c.key as case_key, r.subject, r.release_id, r.package, r.workflow, r.parent_run_id, r.repeats_run_id, r.repeats_from::text as repeats_from, r.origin_run_id, r.origin_at, r.state, r.started_by_kind, r.started_by, r.is_test, c.is_try, r.error::text as error,
         trim_scale(r.cost_usd + r.cost_rest)::text as cost_usd, r.created_at, r.started_at, r.deadline_at, r.ended_at,
         r.input::text as input, r.input_digest, r.input_size, r.output::text as output, r.output_digest, r.output_size, r.passed_on::text as passed_on
       from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
@@ -256,7 +283,7 @@ export interface RunFilter {
 export async function listRuns(tx: AreaTx, filter: RunFilter = {}): Promise<RunSummary[]> {
   const [sql, part] = [sqlOf(tx), partOf(tx)]
   const rows = await sql<RawRun>`
-    select r.id, r.case_id, c.key as case_key, r.subject, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, c.is_try, r.error::text as error,
+    select r.id, r.case_id, c.key as case_key, r.subject, r.release_id, r.package, r.workflow, r.parent_run_id, r.repeats_run_id, r.repeats_from::text as repeats_from, r.origin_run_id, r.origin_at, r.state, r.started_by_kind, r.started_by, r.is_test, c.is_try, r.error::text as error,
       trim_scale(r.cost_usd + r.cost_rest)::text as cost_usd, r.created_at, r.started_at, r.deadline_at, r.ended_at
     from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
     where r.area_id = ${tx.area}
@@ -403,6 +430,28 @@ export async function startStep(tx: AreaTx, step: NewStep): Promise<boolean> {
   return rows.length > 0
 }
 
+export interface TakenStepRow {
+  key: string
+  step: string
+  kind: string
+  state: 'done' | 'failed' | 'skipped'
+  output: Kept
+  error?: RunError
+}
+
+/** Steps that this run has from another one. Their rows stand in this order, also when all have the same moment. Those that are there already stay. */
+export async function addTakenSteps(tx: AreaTx, { runId, from, steps, at }: { runId: string; from: string; steps: readonly TakenStepRow[]; at: Date }): Promise<void> {
+  const rows = steps.map(({ key, step, kind, state, output, error }, index) => {
+    const { json, digest, size } = toColumns(output, `runs/${runId}`)
+    return { key, step, kind, state, output: json, digest, size, error: error ?? null, n: index }
+  })
+  await sqlOf(tx)`
+    insert into run_steps (area_id, run_id, key, attempt, step, kind, state, output, output_digest, output_size, error, started_at, ended_at, taken_from)
+    select ${tx.area}, ${runId}, key, 1, step, kind, state, output::jsonb, digest, size, error, ${at}::timestamptz + n * interval '1 microsecond', ${at}::timestamptz + n * interval '1 microsecond', ${from}
+    from jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) as taken (key text, step text, kind text, state text, output text, digest text, size bigint, error jsonb, n integer)
+    on conflict (area_id, run_id, key, attempt) do nothing`
+}
+
 /** Marks an open step as waiting (for a person, an event, a time) or as running again. `until`: the time for which it waits, when it waits for one. */
 export async function moveStep(tx: AreaTx, step: { runId: string; key: string; attempt?: number; to: 'running' | 'waiting'; until?: Date }): Promise<boolean> {
   const rows = await sqlOf(tx)`
@@ -485,6 +534,8 @@ export interface StepRow {
   costUsd: Decimal
   startedAt: Date
   endedAt: Date | null
+  /** The run that has done it, when this one has only taken over the result. */
+  takenFrom: string | null
 }
 
 interface RawStep {
@@ -503,6 +554,7 @@ interface RawStep {
   cost_usd: string
   started_at: Date
   ended_at: Date | null
+  taken_from: string | null
 }
 
 const toStep = (runId: string, row: RawStep): StepRow => ({
@@ -517,12 +569,13 @@ const toStep = (runId: string, row: RawStep): StepRow => ({
   costUsd: row.cost_usd,
   startedAt: row.started_at,
   endedAt: row.ended_at,
+  takenFrom: row.taken_from,
 })
 
 /** The steps of a run in the order of their start. */
 export async function listSteps(tx: AreaTx, runId: string): Promise<StepRow[]> {
   const rows = await sqlOf(tx)<RawStep>`
-    select key, attempt, step, kind, state, input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, error::text as error, trim_scale(cost_usd + cost_rest)::text as cost_usd, started_at, ended_at
+    select key, attempt, step, kind, state, input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, error::text as error, trim_scale(cost_usd + cost_rest)::text as cost_usd, started_at, ended_at, taken_from
     from run_steps where area_id = ${tx.area} and run_id = ${runId} order by started_at, key, attempt`
   return rows.map((row) => toStep(runId, row))
 }
@@ -533,17 +586,27 @@ export async function listStartsOfRuns(tx: AreaTx, runId: string): Promise<strin
   return rows.map(({ key }) => key)
 }
 
-/** What a step was given, the last time that it began. Undefined: it has not begun, or it was given nothing. */
-export async function inputOfStep(tx: AreaTx, runId: string, key: string): Promise<Kept | undefined> {
-  const row = one(await sqlOf(tx)<Pick<RawStep, 'input' | 'input_digest' | 'input_size'>>`
-    select input::text as input, input_digest, input_size from run_steps where area_id = ${tx.area} and run_id = ${runId} and key = ${key} order by attempt desc limit 1`)
-  return row ? fromColumns(`runs/${runId}`, row.input, row.input_digest, row.input_size) : undefined
+/**
+ * What a step was given, the last time that it began. Without `input`: it has not begun, or it was given nothing. `taken`: this run has the
+ * result from that one, which has done the step and was given this, and what came out.
+ */
+export async function inputOfStep(tx: AreaTx, runId: string, key: string): Promise<{ input: Kept | undefined; taken: { runId: string; output: Kept | undefined } | null }> {
+  const read = async (id: string) => one(await sqlOf(tx)<Pick<RawStep, 'input' | 'input_digest' | 'input_size' | 'output' | 'output_digest' | 'output_size' | 'taken_from'>>`
+    select input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, taken_from
+    from run_steps where area_id = ${tx.area} and run_id = ${id} and key = ${key} order by attempt desc limit 1`)
+  const row = await read(runId)
+  const from = row?.taken_from ?? null
+  const done = from === null ? row : await read(from)
+  return {
+    input: done ? fromColumns(`runs/${from ?? runId}`, done.input, done.input_digest, done.input_size) : undefined,
+    taken: from === null ? null : { runId: from, output: fromColumns(`runs/${runId}`, row!.output, row!.output_digest, row!.output_size) },
+  }
 }
 
 /** One attempt of a step. Asked for by its whole key: a run can have 100,000 steps, and asks this at the end of each. */
 export async function getStep(tx: AreaTx, runId: string, { key, attempt }: Pick<StepRow, 'key' | 'attempt'>): Promise<StepRow | null> {
   const row = one(await sqlOf(tx)<RawStep>`
-    select key, attempt, step, kind, state, input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, error::text as error, trim_scale(cost_usd + cost_rest)::text as cost_usd, started_at, ended_at
+    select key, attempt, step, kind, state, input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, error::text as error, trim_scale(cost_usd + cost_rest)::text as cost_usd, started_at, ended_at, taken_from
     from run_steps where area_id = ${tx.area} and run_id = ${runId} and key = ${key} and attempt = ${attempt}`)
   return row ? toStep(runId, row) : null
 }

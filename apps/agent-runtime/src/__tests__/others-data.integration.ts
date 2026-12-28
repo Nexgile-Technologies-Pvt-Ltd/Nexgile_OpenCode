@@ -119,8 +119,8 @@ describe('a run that has read something with the own access of a person', () => 
   test('what a step was given is in the picture of the run (#2048) for this person and for an auditor alone', async () => {
     await program.runtime.store.inArea('finance', (tx) => startStep(tx, { runId: run, key: 'both', step: 'both', kind: 'rule', input: { inline: { mail: MAIL } }, at: new Date() }))
     const given = async (caller: TestCaller) => (await get(`/runs/${run}/step-input?step=both`, caller)).body
-    for (const name of ['operator', 'key of an operator'] as const) expect(await given(who[name])).toEqual({ input: null, values: 'other_person' })
-    for (const name of ['ivan', 'auditor', 'key of an auditor'] as const) expect(await given(who[name])).toEqual({ input: { mail: MAIL }, values: 'shown' })
+    for (const name of ['operator', 'key of an operator'] as const) expect(await given(who[name])).toEqual({ input: null, values: 'other_person', taken: null })
+    for (const name of ['ivan', 'auditor', 'key of an auditor'] as const) expect(await given(who[name])).toEqual({ input: { mail: MAIL }, values: 'shown', taken: null })
   })
   test('who sees no values at all reads that it is their role', async () => {
     expect(new Set((await told(run, who.builder)).map((line) => line.split(' ').at(-1)))).toEqual(new Set(['hidden']))
@@ -428,11 +428,12 @@ describe('an approval of such a run', () => {
 
   test('shows whose access it was in place of the values, also to an operator who decides', async () => {
     const id = await approvalIn(await runForIvan())
+    // the invoice was read with the account of the application, so it is nobody's
     for (const caller of [who['finance-lead'], who.operator, await addPerson(program, 'Lea', { finance: ['operator', 'finance-lead'] })]) {
-      expect(await seenBy(id, caller)).toEqual(['Ivan other_person', 'Ivan shown'])
+      expect(await seenBy(id, caller)).toEqual(['Ivan other_person', 'null shown'])
       expect(await wholeOf([`/approvals/${id}`, `/approvals/${id}/steps`], caller)).not.toContain(MAIL)
     }
-    for (const caller of [who.auditor, who.ivan]) expect(await seenBy(id, caller)).toEqual(['Ivan shown', 'Ivan shown'])
+    for (const caller of [who.auditor, who.ivan]) expect(await seenBy(id, caller)).toEqual(['Ivan shown', 'null shown'])
   })
 
   test('shows what the application has read, and not what it was asked with when this can come from such data', async () => {

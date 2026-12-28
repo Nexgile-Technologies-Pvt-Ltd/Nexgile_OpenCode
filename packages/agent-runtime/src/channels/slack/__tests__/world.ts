@@ -27,7 +27,7 @@ export interface Shown {
   only: string | null
 }
 
-export interface SlackWorld extends Pick<ChannelWorld, 'sql' | 't' | 'clock' | 'talks' | 'logged' | 'give'> {
+export interface SlackWorld extends Pick<ChannelWorld, 'sql' | 't' | 'clock' | 'talks' | 'logged' | 'give' | 'approvals' | 'questions' | 'newRun'> {
   slack: World
   channel: SlackChannel
   desk: ChannelDesk

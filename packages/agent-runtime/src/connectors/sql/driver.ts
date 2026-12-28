@@ -1,4 +1,5 @@
 /** What all databases have in common for a read. Each system has a file with its `Session`, and stands in `systems.ts`. */
+import type { Asked } from '@nexgile/agent-ontology/from-sql'
 import type { ReadUse } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 import type { ColumnKind } from './values.ts'
@@ -71,13 +72,15 @@ export interface Around {
 export interface Session {
   /** Rejects with a `SqlFailure`. When `signal` ends it, the database ends the read too. */
   read(request: ReadRequest, signal: AbortSignal): Promise<RawAnswer>
-  /** What the account may do, and what the database is. */
-  inspect(signal: AbortSignal): Promise<AccountReport>
+  /** What the account may do, and what the database is. `isThorough`: for the test of a connection, which may take its time. */
+  inspect(signal: AbortSignal, isThorough?: boolean): Promise<AccountReport>
   /**
    * One query of the catalogue, for the readers of `@nexgile/agent-ontology/from-sql`, whose errors it throws: the watch asks with it what
    * the tables are like now. It reads no row of a table.
    */
   catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal, timeoutMs?: number): Promise<Array<Record<string, unknown>>>
+  /** For the same readers, of a system that says at addresses of its own what is in it. */
+  service?: { place(): { database: string; schema: string | null }; ask(asked: Asked, signal: AbortSignal): Promise<unknown> }
   /** The columns that a question gives, as the database says it, without reading a row. Rejects with a `SqlFailure`. */
   describe(question: Question, signal: AbortSignal): Promise<Column[]>
   /**

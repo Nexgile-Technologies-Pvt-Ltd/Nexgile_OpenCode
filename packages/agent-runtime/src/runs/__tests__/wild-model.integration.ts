@@ -97,7 +97,7 @@ async function people(): Promise<void> {
   for (const { id } of (await w.sql`select id from approvals where state = 'open'`) as Array<{ id: string }>) await w.approvals.decide({ areaId: 'finance', approvalId: id, person: 'lea', answer: 'yes', reason: null })
 }
 
-const ENDS = ['budget_reached', 'too_many_tokens', 'too_many_calls', 'answer_cut', 'too_slow', 'price_unknown', 'answer_invalid', 'model_unavailable', 'step_too_large', 'content_refused', 'action_unknown', 'overdue', 'bad_request', 'filtered', 'in_circles']
+const ENDS = ['budget_reached', 'too_many_tokens', 'too_many_calls', 'answer_cut', 'too_slow', 'price_unknown', 'answer_invalid', 'model_unavailable', 'step_too_large', 'content_refused', 'action_unknown', 'overdue', 'bad_request', 'filtered', 'in_circles', 'not_set_up']
 const codes = new Map<string, number>()
 
 async function look(story: number, runId: string): Promise<string[]> {

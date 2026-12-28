@@ -33,6 +33,7 @@ import { PROJECT_TITLE } from '../../pages/page-headings'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { ConnectionsSheet } from '../connections/ConnectionsSheet'
+import { MarkHost } from '../do-not-touch/MarkHost'
 import { useSession } from '../../shell/session'
 import { projectPath, specsHomePath } from '../paths'
 import { lastDay } from '../../guest/model'
@@ -123,7 +124,12 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   useBeforePaint(() => {
     if (!isAgentAway) return () => setAgentProject(null, null)
   }, [isAgentAway])
-  const sheet = withConnections && !(loading && !whole) && <ConnectionsSheet org={org} project={project} client={platform} mayAsk={withDrawer} />
+  const sheet = withConnections && !(loading && !whole) && (
+    <>
+      <ConnectionsSheet org={org} project={project} client={platform} mayAsk={withDrawer} />
+      <MarkHost org={org} project={project} client={platform} />
+    </>
+  )
   if (whole) return (
     <PlaceWordContext.Provider value={about}>
       <div className="project-page-whole" data-project-page={project.key}>

@@ -56,6 +56,8 @@ export function GroupAbout({ group, today }: { group: ListGroup; today: string }
     const all = phase.doneCount + phase.openCount
     parts.push(all > 0 ? t('specs.views.phases.doneOf', { done: phase.doneCount, count: all }) : t('specs.views.list.noItems'))
   }
+  // "not before February", as somebody said it: what is finished no longer waits for it
+  if (phase?.note && !isFinished) parts.push(<span data-phase-said="">{phase.note.replaceAll('\n', '; ')}</span>)
   if (hidden > 0) parts.push(<span data-hidden-by-filter={hidden}>{t('specs.views.list.hidden', { count: hidden })}</span>)
   return <span className="work-about" data-group-about="">{parts.map((part, n) => <span key={n}>{n > 0 && ', '}{part}</span>)}</span>
 }

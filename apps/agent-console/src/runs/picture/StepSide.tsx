@@ -47,9 +47,11 @@ export function StepSide({ area, run, step, on, soFar, events, chosen, onRounds,
   const { state, times: all, earlier } = standing
   const one = all.length === 1 ? all[0]! : null
   const loops = [...on.loopsOf(step), ...(isLoop(step) ? [step] : [])]
+  // nobody has the rounds of a loop here that was taken over: they stand in the run that did it
+  const taken = state === 'taken' && !one ? on.loopsOf(step).find((loop) => on.standing(loop, chosen).times.some(({ isTaken }) => isTaken)) : undefined
   const about = [
     kindWord(t, step), stateWord(t, state), standing.tookMs === null ? null : t(all.length > 1 ? 'picture.tookAll' : one?.endedAt === null ? 'picture.tookSoFar' : 'picture.took', { time: lengthIn(language, standing.tookMs) }),
-    one && t('picture.began', { at: times.time(new Date(one.startedAt).toISOString()) }),
+    one && !one.isTaken && t('picture.began', { at: times.time(new Date(one.startedAt).toISOString()) }),
   ].filter((text) => text !== null)
   return (
     <section aria-labelledby={heading} className="min-w-0 rounded-lg border bg-paper p-4" data-step-side={step.id}>
@@ -64,6 +66,8 @@ export function StepSide({ area, run, step, on, soFar, events, chosen, onRounds,
         <OneTime area={area} run={run} one={one} holdsOthers={step.lanes.length > 0} innerRun={inner.get(one.key)} events={events} index={soFar.index} words={words} times={times} />
       ) : all.length > 1 ? (
         <ManyTimes step={step} on={on} times={all} onRounds={onRounds} words={words} />
+      ) : taken ? (
+        <TakenOver area={area} run={run} stepKey={on.standing(taken, chosen).times[0]!.key} step={step.id} loop={nameOf(t, taken)} index={soFar.index} />
       ) : (
         <p className="mt-3 text-label">{t(soFar.overAt === null ? 'picture.notYet' : 'picture.never')}</p>
       )}
@@ -158,7 +162,8 @@ function OneTime({ area, run, one, holdsOthers, innerRun, events, index, words, 
           </Link>
         </p>
       )}
-      {!holdsOthers && one.state !== 'skipped' && <WentIn area={area} run={run} stepKey={one.key} words={words} />}
+      {one.isTaken && <TakenOver area={area} run={run} stepKey={one.key} step={one.step} index={index} />}
+      {!holdsOthers && one.state !== 'skipped' && <WentIn area={area} run={run} stepKey={one.key} isTaken={one.isTaken} words={words} />}
       {!holdsOthers && outputValues !== null && one.state !== 'skipped' && (problem === null || output !== null) && (
         <Part title={t('picture.out')}>
           <Values value={output} state={outputValues} bytes={outputBytes} words={words} />
@@ -210,23 +215,48 @@ function storyOfStep(events: readonly RunEventView[], index: RunIndex, key: stri
     const step = index.stepOf(event)
     return step !== null && stepInWorkflow(step) === key
   })
-  const end = events.at(-1)
+  const end = events.findLast(({ event }) => event.type === 'run.finished')
   // with the end of the run, a step that never ended is not told as if it went on
-  return storyOf(end?.event.type === 'run.finished' ? [...own, end] : own, words).filter((item) => item.kind === 'group' || item.number !== end?.number || end.event.type !== 'run.finished')
+  return storyOf(end && index.finished ? [...own, end] : own, words).filter((item) => item.kind === 'group' || item.number !== end?.number)
 }
 
-function WentIn({ area, run, stepKey, words }: { area: string; run: string; stepKey: string; words: Words }) {
+/** This run repeats another one and has a result from it: who has done the step, and the way there. `loop`: the loop around the step that was taken over as a whole. */
+function TakenOver({ area, run, stepKey, step, loop, index }: { area: string; run: string; stepKey: string; step: string; loop?: string; index: RunIndex }) {
+  const { t } = useTexts()
+  // the run before may have taken it over too: the Runtime knows who did it. Whoever may not see the values of cases gets to the run before.
+  const { data } = useAnswer('runs.step_input', { params: { area, run }, query: { step: stepKey } }, { every: 60_000 })
+  const from = data?.taken?.run ?? index.repeats?.run
+  return (
+    <p className="mt-3 text-label break-words" data-taken={from}>
+      {loop === undefined ? t('picture.taken.step') : t('picture.taken.loop', { step: visible(loop) })}{' '}
+      {from !== undefined && (
+        <Link to={`${areaPath(area, 'runs', from, 'picture')}?step=${encodeURIComponent(step)}`} className="font-medium underline underline-offset-2">
+          {t('picture.taken.open')}
+        </Link>
+      )}
+    </p>
+  )
+}
+
+function WentIn({ area, run, stepKey, isTaken, words }: { area: string; run: string; stepKey: string; /** No event of this run has what came out. */ isTaken: boolean; words: Words }) {
   const { t } = useTexts()
   // what a step was given never changes, unless a person lets it go again
   const known = useAnswer('runs.step_input', { params: { area, run }, query: { step: stepKey } }, { every: 60_000 })
   const { data } = known
   return (
-    <Part title={t('picture.in')}>
-      <KnownPart known={known} isSecond>
-        {data && <Values value={data.input as Json} state={data.values} words={words} />}
-      </KnownPart>
-      <ComesLater known={known} />
-    </Part>
+    <>
+      <Part title={t('picture.in')}>
+        <KnownPart known={known} isSecond>
+          {data && <Values value={data.input as Json} state={data.values} words={words} />}
+        </KnownPart>
+        <ComesLater known={known} />
+      </Part>
+      {isTaken && data && (
+        <Part title={t('picture.out')}>
+          <Values value={(data.taken?.output ?? null) as Json} state={data.values} words={words} />
+        </Part>
+      )}
+    </>
   )
 }
 

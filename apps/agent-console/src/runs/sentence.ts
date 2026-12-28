@@ -6,6 +6,7 @@ import type { ContentFinding, HarmFinding, Json, LeftOut, RunEvent } from '@nexg
 import { holdsText, kindName, noticedTexts, whyText } from '../files/words.ts'
 import { keyNamed, type TextKey } from '../i18n/index.ts'
 import { sizeOf } from '../ui/FormField.tsx'
+import { replacedText } from './replaced.ts'
 import { goesBack } from './run-index.ts'
 import type { RunEventView } from './types.ts'
 import { nameIn } from './types.ts'
@@ -28,9 +29,14 @@ export interface Asked {
   wasUnknown(requestKey: string): boolean
   /** Whether another model answers from this call on, or the first one again. */
   isOtherModel(event: RunEvent): boolean
+  /** The first event of a run that repeats another one. */
+  repeats?: RunEvent | null
 }
 
 type Said = ReadonlyArray<Fact | null | Fact[]>
+
+/** So many steps that a run has taken over have their names in its story. The picture and the steps have all of them. */
+const MOST_TAKEN = 8
 
 /** The name of the row that holds when none of the others fits. */
 const OTHERWISE = 'otherwise'
@@ -137,6 +143,17 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       return say('plain', sentence('runs.story.helperAsked', { agent: words.agent('id' in actor ? actor.id : ''), helper: words.agent(event.helper) }), fact('runs.fact.input', event.input), event.handsOver.length > 0 ? fact('runs.fact.handsOver', event.handsOver) : null)
     case 'step.retried':
       return say('plain', sentence('runs.story.stepRetried', { who: words.person(event.person), step: words.step(event.step) }), fact('runs.fact.reason', event.reason))
+    case 'run.repeated': {
+      const values = { who: words.person(event.person), step: words.step(event.from[0] ?? '') }
+      const changed = event.changed.length > 0 ? words.list(event.changed.map((name) => words.quoted(name))) : null
+      return say('plain', sentence(asked.repeats === event ? 'runs.story.repeats' : 'runs.story.repeated', values), fact('runs.fact.reason', event.reason), fact('runs.fact.changed', changed), fact('runs.fact.input', event.input))
+    }
+    case 'steps.taken': {
+      const names = [...new Set(event.steps.map(({ step }) => words.step(step)))]
+      const more = names.length - MOST_TAKEN
+      const steps = more > 1 ? words.list([...names.slice(0, MOST_TAKEN), words.t('runs.story.taken.more', { count: more })]) : words.list(names)
+      return say('plain', sentence('runs.story.taken', { count: names.length, steps }))
+    }
     case 'rule.decided': {
       const rule = words.rule(event.rule)
       const values = [fact('runs.fact.input', event.input), fact('runs.fact.output', event.output), words.version()]
@@ -424,10 +441,6 @@ function heardSentence({ from, summary, leftOut, noSummary }: EventOf<'conversat
 }
 
 /** What the check of the content found: by kind and number, never a value. One event can say several things. */
-/** `2 names and 1 postal address`: what made-up data took the place of. */
-export const replacedText = (replaced: ReadonlyArray<{ kind: string; count: number }>, words: Pick<Words, 't' | 'list'>): string =>
-  words.list(replaced.map(({ kind, count }) => words.t(kind === 'own' ? 'runs.content.kind.ownWord' : (`runs.content.kind.${kind}` as 'runs.content.kind.name'), { count })))
-
 function contentSentence(event: EventOf<'content.checked'>, words: Words): Sentence {
   const { sentence } = bound(words)
   const counted = (found: readonly ContentFinding[]): string => words.list(found.map(({ kind, by, count }) => (kind === 'own' ? words.t('runs.content.kind.own', { count, name: by ?? '' }) : words.t(`runs.content.kind.${kind}`, { count }))))

@@ -29,6 +29,7 @@ import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtim
 import type { QualityDesk } from '@nexgile/agent-runtime/quality'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
+import type { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
@@ -44,6 +45,7 @@ import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { McpServers } from './mcp-servers.ts'
 import type { ModelConnections } from './model-connections.ts'
+import type { OtherAgentPages } from './other-agents-page.ts'
 import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
 import type { Part } from './parts.ts'
@@ -78,6 +80,7 @@ export interface Runtime {
   /** Where an administrator looks at an MCP server and saves a connection to it. */
   readonly mcpServers: McpServers
   /** Connections that an administrator sets up on a page, with their secrets. */
+  readonly otherAgents: OtherAgentPages
   readonly savedConnections: SavedConnections
   /** Where the owners of documents say which of them agents may decide with. */
   readonly pages: PageDesk
@@ -128,8 +131,10 @@ export interface Runtime {
   readonly companyChecks: Pick<CompanyChecks, 'msOf' | 'test'>
   /** What people and programs hand in to begin a run with. */
   readonly files: FileDesk
-  /** The only way in which a run begins, unless a step of another run starts it. */
+  /** The only way in which a run begins, unless a step of another run starts it or somebody repeats one. */
   readonly starts: Starts
+  /** Where an operator repeats a run from one of its steps. */
+  readonly repeats: Repeats
   /** Where events of other systems show who sent them, and start runs. */
   readonly eventDoor: EventDoor
   /** What happens in the ready connections and starts runs: who asks, where events come in, and whether they could be proven. */

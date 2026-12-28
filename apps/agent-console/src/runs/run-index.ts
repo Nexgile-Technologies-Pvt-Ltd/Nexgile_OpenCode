@@ -17,6 +17,8 @@ export interface StepState {
   result: Result | null
   /** The run went back from here to read again, or it did this step once more at the same place. So its end says nothing any more. */
   isPast: boolean
+  /** The run before has done it, and this one, which repeats that one, has only its result. */
+  isTaken: boolean
   /** How often a person let it go again. */
   retries: number
   /** The number of its own end, for the link to it. */
@@ -40,6 +42,8 @@ export interface RunIndex {
   isAnswered(id: string): boolean
   /** Whether another model of the list answers from this call on, or the first one again. A run of many calls says that once. */
   isOtherModel(event: RunEvent): boolean
+  /** This run repeats another one: who wanted it, and from where. It is the first event of its record. */
+  repeats: EventOf<'run.repeated'> | null
   /** Null also after a person let a failed run go on. */
   finished: EventOf<'run.finished'> | null
   /** A person paused it and nobody has let it go on. */
@@ -85,6 +89,8 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   const otherModel = new Set<RunEvent>()
   let finished: RunIndex['finished'] = null
   let isPaused = false
+  const [first] = events
+  const repeats = first?.number === 1 && first.event.type === 'run.repeated' ? first.event : null
 
   function holderOf(key: string): string | null {
     const { id, places, callerKey } = placeOf(key)
@@ -104,7 +110,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   function begin(key: string, kind: string, at: RunEventView): StepState {
     const there = steps.get(key)
     if (there) return there
-    const step: StepState = { key, kind, first: at.number, startedAt: at.at, endedAt: null, result: null, isPast: false, retries: 0, last: null, holder: holderOf(key), modelCalls: 0, costUnits: 0n }
+    const step: StepState = { key, kind, first: at.number, startedAt: at.at, endedAt: null, result: null, isPast: false, isTaken: false, retries: 0, last: null, holder: holderOf(key), modelCalls: 0, costUnits: 0n }
     steps.set(key, step)
     const before = newest.get(everyTime(key))
     if (before?.holder === step.holder) before!.isPast = true
@@ -128,6 +134,10 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
         }
         break
       }
+      case 'steps.taken':
+        for (const { step: key, kind, result } of event.steps) Object.assign(begin(key, kind, view), { result, endedAt: view.at, last: view.number, isTaken: true })
+        openLoops.length = 0
+        break
       case 'step.finished': {
         const step = begin(event.step, nameIn(names.steps, placeOf(event.step).id)?.kind ?? '', view)
         Object.assign(step, { result: event.result, endedAt: view.at, last: view.number })
@@ -203,6 +213,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     wasUnknown: (requestKey) => unknown.has(requestKey),
     isAnswered: (id) => answered.has(id),
     isOtherModel: (event) => otherModel.has(event),
+    repeats,
     finished,
     isPaused,
     isKnown: events.every(({ event }) => event.type !== 'newer'),

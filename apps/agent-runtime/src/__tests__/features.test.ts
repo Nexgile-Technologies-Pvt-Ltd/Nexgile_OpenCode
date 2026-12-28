@@ -61,7 +61,7 @@ test('a name that nobody knows is a mistake, with its line and the names that ex
 })
 
 test('a database that is new needs the switch, and the two that were there before need none', () => {
-  const warehouses: Record<string, string> = { snowflake: 'host: acme-eu1.example.test, database: SHOP, warehouse: AGENTS, sign_in: key_pair, user: READER', databricks: 'host: acme-eu1.example.test, warehouse_id: 4b9b953939869799, catalog: shop, client_id: agents' }
+  const warehouses: Record<string, string> = { snowflake: 'host: acme-eu1.example.test, database: SHOP, warehouse: AGENTS, sign_in: key_pair, user: READER', databricks: 'host: acme-eu1.example.test, warehouse_id: 4b9b953939869799, catalog: shop, client_id: agents', bigquery: 'project: acme-sales, location: EU, sign_in: key' }
   const connection = (system: string, more = '') => `connections: { shop: { kind: sql, settings: { system: ${system}, ${warehouses[system] ?? 'host: db.acme.test, database: SHOP, user: reader'} }, secret: { env: NEXGILE_SHOP_PASSWORD } } }${more}`
   const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.shop.settings.system`
   for (const system of ['postgresql', 'sqlserver']) expect(read(connection(system)).areas[0]!.connections).toHaveLength(1)
@@ -69,6 +69,17 @@ test('a database that is new needs the switch, and the two that were there befor
     for (const features of ['', '\n    features: [files]']) expect(problemOf(connection(system, features))).toBe(`${field} (${LINE}): is one of the new databases, which are off in this area. Write "features: [connections]" beside "connections" to switch them on`)
     expect(read(connection(system, '\n    features: [connections]')).areas[0]!.connections).toMatchObject([{ name: 'shop', kind: 'sql', settings: { system } }])
   }
+})
+
+test('BigQuery needs no secret where the machine signs in, and one for a key file', () => {
+  const connection = (more: string, secret = '') => `connections: { shop: { kind: sql, settings: { system: bigquery, project: acme-sales, location: EU${more} }${secret} } }\n    features: [connections]`
+  const secret = ', secret: { env: NEXGILE_SHOP_PASSWORD }'
+  for (const machine of ['', ', sign_in: machine']) {
+    expect(read(connection(machine)).areas[0]!.connections).toMatchObject([{ name: 'shop', kind: 'sql' }])
+    expect(problemOf(connection(machine, secret))).toContain('connections.shop.secret')
+  }
+  expect(read(connection(', sign_in: key', secret)).areas[0]!.connections).toHaveLength(1)
+  expect(problemOf(connection(', sign_in: key'))).toContain('connections.shop.secret')
 })
 
 test('a new way to sign in over HTTP needs the switch too, and the ways that were there before need none', () => {
@@ -96,7 +107,7 @@ test('a new way to sign in over HTTP needs the switch too, and the ways that wer
 
 describe('what the API says of them', () => {
   const person = (roles: string[], area = 'finance'): Caller => ({ kind: 'person', id: 'p', name: 'P', email: null, signInId: 's', signedInAt: new Date(0), areas: new Map([[area, new Set(roles)]]) })
-  const things = (feature?: AreaFeature, more: Partial<Route> = {}): Route => ({ ...route({ id: 'things.list', method: 'GET', path: '/api/v1/areas/:area/things', who: { kind: 'roles', roles: ['operator'] }, summary: 'Things', answer: z.object({ things: z.number() }), handle: async () => ({ things: 1 }) }), ...(feature ? { feature } : {}), ...more })
+  const things = (feature?: Route['feature'], more: Partial<Route> = {}): Route => ({ ...route({ id: 'things.list', method: 'GET', path: '/api/v1/areas/:area/things', who: { kind: 'roles', roles: ['operator'] }, summary: 'Things', answer: z.object({ things: z.number() }), handle: async () => ({ things: 1 }) }), ...(feature ? { feature } : {}), ...more })
 
   function ask(features: string, table: readonly Route[], caller: Caller) {
     const settings = features === '' ? parseSettings(SOUND, { folder: '/tmp', env: ENV }) : read(`features: ${features}`)
@@ -150,6 +161,12 @@ describe('what the API says of them', () => {
     expect(await ask('', [things('chat')], person(['auditor']))('/api/v1/areas/finance/things')).toEqual(NOTHING)
   })
 
+  test('a route of two parts is there as soon as one of them is on', async () => {
+    const both = things(['chat', 'a2a'])
+    const statusWith = async (features: string): Promise<number> => (await ask(features, [both], person(['operator']))('/api/v1/areas/finance/things')).status
+    expect([await statusWith(''), await statusWith('[mcp]'), await statusWith('[chat]'), await statusWith('[a2a]')]).toEqual([404, 404, 200, 200])
+  })
+
   test('nothing is read or done for a route that is off: neither its body nor its handler', async () => {
     let calls = 0
     const change = things('chat', { method: 'POST', body: z.object({ needed: z.string() }), handle: async () => ({ things: (calls += 1) }) })
@@ -163,6 +180,7 @@ describe('what the API says of them', () => {
     expect(operation(things('chat'))).toMatchObject({ 'x-feature': 'chat', description: expect.stringContaining('Only where the area has "chat" under its features') })
     expect(Object.keys(operation(things('chat')).responses)).toContain('404')
     expect(operation(things())).not.toHaveProperty('x-feature')
+    expect(operation(things(['chat', 'a2a']))).toMatchObject({ 'x-feature': ['chat', 'a2a'], description: expect.stringContaining('Only where the area has "chat" or "a2a" under its features') })
     expect(routeProblems([things('telepathy' as AreaFeature)]).join()).toContain('belongs to "telepathy", which is no switch of an area')
     expect(routeProblems([things('chat', { path: '/api/v1/things', who: { kind: 'signed_in' } })]).join()).toContain('belongs to a switch of an area, but has no area in its path')
   })

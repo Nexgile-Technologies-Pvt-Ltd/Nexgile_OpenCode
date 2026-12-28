@@ -242,3 +242,35 @@ export function saidIn(heading: string, text: string | null, quote: string): Sai
   const found = turns.find((t) => t.words.includes(words)) ?? turns.find((t) => t.words.includes(words.slice(0, BEGINNING_CHARS))) ?? turns.find((t) => words.startsWith(t.words))
   return found ? by(found) : { speaker: null, second, words: quote }
 }
+
+/** One paragraph of a block as a page shows it: its words are the characters from `from` to before `to` of the block's text. */
+export interface ShownLine {
+  second: number
+  speaker: string | null
+  /** Its words go on from the line before: the time and the name stand there. */
+  isGoingOn: boolean
+  from: number
+  to: number
+}
+
+/** The lines of a block of a transcript, with the time and the name of each; null for the text under any other heading. */
+export function shownLines(heading: string, text: string): ShownLine[] | null {
+  const block = HEADING.exec(`## ${heading}`)
+  if (!block) return null
+  const second = secondsOf(block[1]!)
+  const lines: ShownLine[] = []
+  let at = 0
+  // one voice alone stands in the heading, and so does whoever begins a text that was cut in the middle of a turn
+  const hasTurns = text.split('\n').some((line) => TURN.test(line))
+  let voice = { second, speaker: hasTurns ? null : known(block[2]) }
+  for (const line of text.split('\n')) {
+    const end = at + line.length
+    const turn = TURN.exec(line)
+    if (turn) {
+      voice = { second: secondsOf(turn[2]!), speaker: known(turn[1]) }
+      lines.push({ ...voice, isGoingOn: false, from: end - turn[3]!.length, to: end })
+    } else if (line.trim() !== '') lines.push({ ...voice, isGoingOn: lines.length > 0, from: at, to: end })
+    at = end + 1
+  }
+  return lines
+}

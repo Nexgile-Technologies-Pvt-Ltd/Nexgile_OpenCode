@@ -4,7 +4,7 @@
  * docs/agents/quality.md is the page.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { Clock, ContentChecks, ModelClient, Stops } from '../contracts/index.ts'
+import { type Clock, type ContentChecks, type ModelClient, NotNow, type Stops } from '../contracts/index.ts'
 import { dayAfter, dayOf, endOfDay } from '../ledger/window.ts'
 import { addAreaEvent, readCaseKey } from '../record/index.ts'
 import {
@@ -183,7 +183,7 @@ export class QualityDesk {
           throw error
         }
         this.options.onError?.(error, { areaId, runId: run.runId, agent })
-        return 'broken'
+        return NotNow.is(error) ? 'not_now' : 'broken'
       })
       if (problem === null) {
         this.rests.delete(key)
@@ -191,6 +191,11 @@ export class QualityDesk {
         return 'judged'
       }
       const at = clock.now()
+      if (problem === 'not_now') {
+        // something that comes back is away, such as the service for old files. That is no attempt
+        await this.wait(areaId, run, 'broken', new Date(at.getTime() + PAUSES_MS[1]), false)
+        return 'waits'
+      }
       if (problem === 'broken') {
         if (run.tries + 1 >= MOST_TRIES) await this.end(areaId, run, null, [], 'broken')
         else await this.wait(areaId, run, 'broken', new Date(at.getTime() + PAUSES_MS[Math.min(run.tries, PAUSES_MS.length - 1)]!))
@@ -211,8 +216,8 @@ export class QualityDesk {
     return 'nothing'
   }
 
-  private async wait(areaId: string, run: RunToJudgeRow, problem: string | null, nextAt: Date): Promise<void> {
-    await this.options.store.inArea(areaId, (tx) => letJudgingWait(tx, run, { program: this.options.program, problem, nextAt, isBroken: problem === 'broken' }), 'quality.wait')
+  private async wait(areaId: string, run: RunToJudgeRow, problem: string | null, nextAt: Date, isAttempt = problem === 'broken'): Promise<void> {
+    await this.options.store.inArea(areaId, (tx) => letJudgingWait(tx, run, { program: this.options.program, problem, nextAt, isBroken: isAttempt }), 'quality.wait')
   }
   private async end(areaId: string, run: RunToJudgeRow, score: number | null, scores: JudgeScore[], problem: string | null): Promise<void> {
     const { store, clock, program } = this.options

@@ -102,7 +102,7 @@ import { setHomeNotice } from '../home-notice'
 import { KEY_MAX, normaliseKeyInput } from '../key-suggest'
 import { feedbackConnectPath, projectHistoryPath, projectPath, projectSettingsPath, specsHomePath, type SettingsTab } from '../paths'
 import { projectAllows, visibleSettingsTabs } from '../permissions'
-import { checkProject, projectChanges, projectValues, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type ProjectFault, type ProjectValues } from '../project-form'
+import { checkProject, projectChanges, projectValues, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type GeneralValues, type ProjectFault } from '../project-form'
 import { useProjectPeople } from '../project-people'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { ProjectLoading, WithProject, type ProjectControls } from './ProjectHomePage'
@@ -319,7 +319,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
 function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; controls: ProjectControls }) {
   const { t } = useTranslation()
   const id = useId()
-  const [values, setValues] = useState<ProjectValues>(() => projectValues(project))
+  const [values, setValues] = useState<GeneralValues>(() => projectValues(project))
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -343,7 +343,7 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
   const descriptionError = fieldError('description')
   const formProblem = problem && !problem.field ? problem : null
 
-  function change(next: Partial<ProjectValues>) {
+  function change(next: Partial<GeneralValues>) {
     setValues(current => ({ ...current, ...next }))
     setSaved(false)
     if (problem?.field && Object.hasOwn(next, problem.field)) setProblem(null)
@@ -437,6 +437,23 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
           {descriptionError && <p id={`${id}-description-error`} className="text-label-sm text-destructive">{descriptionError}</p>}
         </div>
         <VisibilityField className="col-span-full @xl:grid @xl:grid-cols-2" value={values.visibility} onChange={visibility => change({ visibility })} disabled={busy} />
+        <fieldset className="col-span-full flex min-w-0 flex-col gap-2" disabled={busy}>
+          <legend className="mb-2 text-label-sm font-medium">{t('specs.project.settings.meetings')}</legend>
+          <label className="flex min-h-11 cursor-pointer items-start gap-2.5">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 shrink-0 accent-accent-solid"
+              checked={values.speakerNames}
+              onChange={event => change({ speakerNames: event.target.checked })}
+              aria-describedby={`${id}-speakers-hint`}
+              data-speaker-names=""
+            />
+            <span className="flex flex-col">
+              <span className="text-label font-medium">{t('specs.project.settings.speakerNames')}</span>
+              <span id={`${id}-speakers-hint`} className="text-label-sm text-foreground/70">{t('specs.project.settings.speakerNamesHint')}</span>
+            </span>
+          </label>
+        </fieldset>
         {formProblem && <div className="col-span-full"><SpecsProblemNotice problem={formProblem} onRetry={formProblem.retryable ? () => void save() : undefined} retrying={busy} /></div>}
         <div className="col-span-full empty:-mt-5" aria-live="polite">{saved && !dirty && <Notice tone="info">{t('specs.project.settings.saved')}</Notice>}</div>
         <div className="col-span-full flex flex-wrap gap-2 border-t border-border pt-4">

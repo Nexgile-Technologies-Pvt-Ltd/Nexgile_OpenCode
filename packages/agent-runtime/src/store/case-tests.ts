@@ -68,18 +68,21 @@ export async function getCaseTest(tx: AreaTx, id: string): Promise<CaseTestWithB
 export interface CaseTestsAsked {
   states?: readonly CaseTestState[]
   runIds?: readonly string[]
+  /** Part of the key of the case, or of what the run is about. */
+  search?: string
   /** The last one of the page before. */
   before?: { madeAt: Date; id: string } | undefined
   limit?: number
 }
 /** The newest first, without what stands in them. */
-export async function listCaseTests(tx: AreaTx, { states, runIds, before, limit }: CaseTestsAsked = {}): Promise<CaseTestRow[]> {
+export async function listCaseTests(tx: AreaTx, { states, runIds, search, before, limit }: CaseTestsAsked = {}): Promise<CaseTestRow[]> {
   const part = partOf(tx)
   return all(
     await sqlOf(tx)<CaseTestRow>`
       select ${columns(tx)} from case_tests t where t.area_id = ${tx.area}
         ${states ? part`and t.state = any(array(select jsonb_array_elements_text(${JSON.stringify(states)}::text::jsonb)))` : part``}
         ${runIds ? part`and t.run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))` : part``}
+        ${search ? part`and (select strpos(c.search_key, lower(${search})) > 0 or strpos(r.search_subject, lower(${search})) > 0 from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = t.run_id)` : part``}
         ${before ? part`and (t.made_at, t.id) < (${before.madeAt}::timestamptz, ${before.id}::uuid)` : part``}
       order by t.made_at desc, t.id desc limit ${pageSize(limit)}`,
   )

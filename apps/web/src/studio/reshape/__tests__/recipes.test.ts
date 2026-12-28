@@ -51,7 +51,7 @@ describe('a recipe', () => {
     const rows = (more: Partial<Rows>): Rows => ({ ...NEW.rows, file: '${input.file}', columns: [{ field: 'part', by: 'heading', from: 'Part', type: 'text', optional: false }], ...more })
     const open = (more: Partial<Rows>) => [...openIn(rows(more))]
     expect(open({})).toEqual([])
-    expect([open({ sheetBy: 'name', sheet: ' ' }), open({ sheetBy: 'number', sheet: '0' }), open({ sheetBy: 'number', sheet: '1001' }), open({ sheetBy: 'number', sheet: '1000' })]).toEqual([['sheet'], ['sheet'], ['sheet'], []])
+    expect([open({ sheetBy: 'name', sheet: ' ' }), open({ sheetBy: 'number', sheet: '0' }), open({ sheetBy: 'number', sheet: '1001' }), open({ sheetBy: 'number', sheet: '1000' }), open({ sheetBy: 'number', sheet: '1' })]).toEqual([['sheet'], ['sheet'], ['sheet'], [], []])
     expect(['0', '-1', '1.5', 'x', '1048577', '1048576', ' 7 '].map((header) => open({ header }))).toEqual([['header'], ['header'], ['header'], ['header'], ['header'], [], []])
     const [column] = rows({}).columns
     const what = (more: Partial<Column>, before: Column[] = []) => whatIsOpen([...before, { ...column!, ...more }], before.length)

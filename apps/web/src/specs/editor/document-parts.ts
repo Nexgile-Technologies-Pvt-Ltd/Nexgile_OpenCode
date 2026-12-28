@@ -45,6 +45,8 @@ import '../repo'
 import '../shares'
 // SPC-09: the Links, Linked from and Design level tabs, and Link to code
 import '../design-docs'
+// MAP-5: Mark as do not touch
+import '../do-not-touch'
 // IMP-3: the Rule changes tab of requirements and bugfix documents, the Rules tab of a feature document
 import '../feature-rules'
 // the Front matter tab of a steering document

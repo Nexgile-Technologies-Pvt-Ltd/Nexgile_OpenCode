@@ -57,7 +57,7 @@
  * Activity and audit: `specs.comment.thread_created|replied|edited|deleted|resolved|reopened|audience_changed|kind_changed|orphaned`,
  * with ids, source, kind and counts (a resolve: its rating), never the text. The project event stream carries them as `comment.changed`.
  */
-import type { Db, OrgTx } from '@nexgile/db'
+import { wholeProject, type Db, type OrgTx } from '@nexgile/db'
 import {
   COMMENT_LIMITS,
   commentMentions,
@@ -761,7 +761,8 @@ async function writeOfferAgain(
     orgId,
     async (tx) => {
       const thread = await lockThread(tx, finding.id)
-      const waits = await tx.named('specs.comments.change_waits')<{ n: number }>`select 1 as n from spec_suggestions where org_id = ${tx.orgId} and answers_thread_id = ${thread.id} and status = 'pending' limit 1`
+      // also one in a document that the person of the agent may not open
+      const waits = await wholeProject(tx, () => tx.named('specs.comments.change_waits')<{ n: number }>`select 1 as n from spec_suggestions where org_id = ${tx.orgId} and answers_thread_id = ${thread.id} and status = 'pending' limit 1`)
       if (thread.status !== 'open' || waits.length > 0) return null
       const old = new Set<OfferSide>()
       for (const side of sides) {

@@ -44,6 +44,17 @@ describe('the headings', () => {
     expect(proposeTable(each, { isText: false })).toMatchObject({ head: null, saysHead: false, columns: [{ column: 'A' }, { column: 'B' }, { column: 'C' }] })
   })
 
+  test('are the first of two rows that name as many, and names of any length that a field can have', () => {
+    const each = sheet(['Part', 'Pieces'], ['P-one', 'three'], ['x'.repeat(255), 'y'.repeat(256)])
+    expect(proposeTable(each, { isText: false })).toMatchObject({ head: 1, rows: 2 })
+    expect(proposeTable(each, { isText: false, header: 3 }).columns.map(({ heading }) => heading?.length ?? null)).toEqual([255])
+  })
+
+  test('are written with the sheet that somebody chose', () => {
+    const proposed = proposeTable(sheet(['Part'], ['P-1']), { isText: false })
+    expect([tableAsWritten(proposed, 'Prices'), tableAsWritten(proposed)]).toEqual([{ sheet: 'Prices', columns: { part: { heading: 'Part' } } }, { columns: { part: { heading: 'Part' } } }])
+  })
+
   test('stand where the person says', () => {
     const each = sheet(['Part', 'Pieces', 'Colour'], ['a', 'b', ''], ['P-1', number('3'), 'red'])
     expect(proposeTable(each, { isText: false, header: 2 })).toMatchObject({ head: 2, rows: 1, columns: [{ heading: 'a' }, { heading: 'b' }, { heading: null, column: 'C' }] })
@@ -75,6 +86,14 @@ describe('the kind of a column', () => {
     const plain = csv('Part;Pieces;Price\nP-1;12;0.05\nP-2;3;12.50')
     expect(proposeTable(plain, { isText: true })).toEqual(expect.not.objectContaining({ language: expect.anything() }))
     expect(kinds(proposeTable(plain, { isText: true }))).toEqual({ part: 'text', pieces: 'whole', price: 'decimal' })
+  })
+
+  test('is a text when a day has other words behind it, or when there is no such day', () => {
+    expect(kinds(proposeTable(csv('A;B;C\n2027-01-04 about noon;2027-02-30 10:00;2027-01-04 10:00'), { isText: true }))).toEqual({ a: 'text', b: 'text', c: 'time' })
+  })
+
+  test('is a decimal number for one with more digits than a whole number can keep', () => {
+    expect(kinds(proposeTable(sheet(['A', 'B'], [number('9007199254740993'), number('9007199254740991')]), { isText: false }))).toEqual({ a: 'decimal', b: 'whole' })
   })
 
   test('is a text for a column that the language of the others cannot read', () => {

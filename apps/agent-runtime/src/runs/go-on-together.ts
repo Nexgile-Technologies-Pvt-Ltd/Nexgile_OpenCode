@@ -2,7 +2,7 @@
  * The runs that failed for the same reason, put together, so that an operator lets them go on at once: a business system was away, and now it
  * answers again (#1706). Each one goes on as it does from its own page (`go-on.ts`).
  */
-import { getRelease, listFailedRuns, listRuns, type RunSummary, type RunThatFailed } from '@nexgile/agent-runtime/store'
+import { getRelease, listFailedRuns, listRuns, repeatsOfRuns, type RunSummary, type RunThatFailed } from '@nexgile/agent-runtime/store'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 import { type FailedAt, failedAt, letGoOn, type Going } from './go-on.ts'
@@ -37,7 +37,7 @@ export interface FailedGroup {
 export interface FailedTogether {
   /** The largest first. */
   groups: FailedGroup[]
-  /** Those that never go on: the time of the run is over, its data was deleted, or it did not fail at a step. */
+  /** Those that never go on: the time of the run is over, its data was deleted, somebody has repeated it, or it did not fail at a step. */
   cannot: number
   /** More have failed than were looked at, or for more reasons. They come when these are gone. */
   hasMore: boolean
@@ -52,14 +52,17 @@ interface AtStep extends RunThatFailed {
 export async function failedTogether(runtime: Runtime, area: string, withinMs: number): Promise<FailedTogether> {
   const { store, engine, clock } = runtime
   const now = clock.now()
-  const failed = await store.inArea(area, (tx) => listFailedRuns(tx, { endedAfter: new Date(now.getTime() - withinMs), at: now, limit: MOST_FAILED + 1 }), 'runs.failed')
+  const { failed, repeated } = await store.inArea(area, async (tx) => {
+    const runs = await listFailedRuns(tx, { endedAfter: new Date(now.getTime() - withinMs), at: now, limit: MOST_FAILED + 1 })
+    return { failed: runs, repeated: await repeatsOfRuns(tx, runs.map(({ id }) => id)) }
+  }, 'runs.failed')
   const looked = failed.slice(0, MOST_FAILED)
   const stand = await engine.standOf(looked.map(({ id }) => id))
   const canGoOn: Array<Omit<AtStep, 'at'>> = []
   let cannot = 0
   for (const run of looked) {
     const { state, step } = stand.get(run.id) ?? { state: 'done', step: null }
-    if (state === 'failed' && step !== null && !run.isOver) canGoOn.push({ ...run, engineStep: step })
+    if (state === 'failed' && step !== null && !run.isOver && !repeated.has(run.id)) canGoOn.push({ ...run, engineStep: step })
     // one that is open for the engine goes on already, and its row says so as soon as a worker has it
     else if (state !== 'open') cannot++
   }

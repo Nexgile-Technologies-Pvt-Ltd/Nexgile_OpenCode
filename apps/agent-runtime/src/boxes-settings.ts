@@ -6,7 +6,7 @@
 import { dirname, resolve } from 'node:path'
 import { type BoxLimits, SITE } from '@nexgile/agent-runtime/box'
 import { z } from 'zod'
-import { LISTEN, readGroups, secretsFrom, SettingsError, type SettingsSource, settingsText } from './settings.ts'
+import { listenAt, readGroups, secretsFrom, serviceKey, SettingsError, type SettingsSource, settingsText } from './settings.ts'
 
 export const BOXES_SETTINGS = '/etc/nexgile-agents/boxes.yaml'
 export const BOXES_PORT = 4160
@@ -48,15 +48,8 @@ function schemas(source: SettingsSource) {
   const count = (least: number, most: number, usual: number) => z.int().min(least).max(most).default(usual)
   const words = z.string().min(1).max(253)
   return {
-    listen: z
-      .string()
-      .refine((v) => LISTEN.test(v) && Number(LISTEN.exec(v)![2]) <= 65_535, `is not an address with a port, such as 0.0.0.0:${BOXES_PORT}`)
-      .default(`127.0.0.1:${BOXES_PORT}`)
-      .transform((v) => {
-        const [, host, port] = LISTEN.exec(v)!
-        return { host: host!.replace(/^\[|\]$/g, ''), port: Number(port) }
-      }),
-    key: secret((key) => (/^[\x21-\x7e]{32,500}$/.test(key) ? null : 'is not at least 32 random characters: make it with "openssl rand -hex 32"')),
+    listen: listenAt(BOXES_PORT),
+    key: serviceKey(secret),
     image: z.string().max(500).regex(IMAGE, 'is not the name of an image, such as registry.example.com/nexgile/agent-box@sha256:…'),
     docker: z
       .strictObject({

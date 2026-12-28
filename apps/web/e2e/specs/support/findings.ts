@@ -139,9 +139,13 @@ export async function findingsPage(team: SpecsTeam, roles: Parameters<typeof edi
     ...extra,
   ] satisfies NewFinding[])
     findings.push(await comment(team, documentId, hasOffers ? withOffer(finding) : finding))
-  // "Accept at once" is the person's, and the people of the tests are the same in each of them
-  if (hasOffers) for (const person of Object.values(team.people)) await clientOf(team, person).call('me.update', { body: { acceptsAtOnce: false } })
+  if (hasOffers) await nobodyAcceptsAtOnce(team)
   return { target, documentId, savedId, findings }
+}
+
+/** "Accept at once" is the person's, and the people of the tests are the same in each of them: a test before this one may have left it on. */
+export async function nobodyAcceptsAtOnce(team: SpecsTeam): Promise<void> {
+  for (const person of Object.values(team.people)) await clientOf(team, person).call('me.update', { body: { acceptsAtOnce: false } })
 }
 
 /** The chips in the text, as a screen reader says them, in the order of the text. */

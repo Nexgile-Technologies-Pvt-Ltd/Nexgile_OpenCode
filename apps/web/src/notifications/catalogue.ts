@@ -265,6 +265,16 @@ const themeBackDetail = (payload: Record<string, unknown>): NotificationDetail |
 }
 
 /** Items whose payload has a number or a person and neither a name nor a key: their title alone does not say what happened. */
+const ALERT_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['difference', 'web.notifications.email.specs.alert.told.difference'],
+  ['contradiction', 'web.notifications.email.specs.alert.told.contradiction'],
+  ['flags', 'web.notifications.email.specs.alert.told.flags'],
+  ['untested', 'web.notifications.email.specs.alert.told.untested'],
+  ['source_changed', 'web.notifications.email.specs.alert.told.source_changed'],
+  ['design_behind', 'web.notifications.email.specs.alert.told.design_behind'],
+  ['ready', 'web.notifications.email.specs.alert.told.ready'],
+])
+
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
   'quota.warning': ({ limitKey, percent, stopsAt }, { locale }) => {
@@ -330,6 +340,10 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'specs.expert_interview.sent': counting('web.notifications.email.specs.expert_interview.sent.subject'),
   'specs.expert_interview.done': counting('web.notifications.email.specs.expert_interview.done.subject'),
   'specs.source_questions.reminder': counting('web.notifications.email.specs.source_questions.reminder.subject'),
+  'specs.alert.told': (payload) => {
+    const key = ALERT_KEYS.get(payload.kind)
+    return key && typeof payload.count === 'number' ? { key, values: { count: payload.count } } : null
+  },
   'specs.source.changed': counting('web.notifications.email.specs.source.changed.subject'),
   'specs.controls.went_back': counting('web.notifications.email.specs.controls.went_back.subject'),
   'specs.drift.differences_waiting': counting('web.notifications.email.specs.drift.differences_waiting.subject', 'differences'),

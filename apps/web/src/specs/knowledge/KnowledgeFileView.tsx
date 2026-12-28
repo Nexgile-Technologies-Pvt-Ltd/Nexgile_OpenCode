@@ -2,20 +2,23 @@
  * KNW-1: a knowledge file in the middle of its project's page: its name with one line of facts, what stands in its way and what to do
  * about it, and then what it says: its text, its pages, or the recording with what was said. A note is written here. What else is known
  * of the file stands under **About this file** in the tab Connections, with everything that people say of it, and its versions in History.
+ *
+ * KNW-4: what a meeting decided stands in the tab Agent, beside the recording and the lines of what was said.
  */
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleHelp, Download, ExternalLink, FolderInput, ImageIcon, Pencil, RotateCw, Scale, TextCursorInput, Trash2 } from 'lucide-react'
+import { CircleHelp, Download, ExternalLink, FolderInput, ImageIcon, ListChecks, Pencil, RotateCw, Scale, TextCursorInput, Trash2 } from 'lucide-react'
 import type { KnowledgeFileDetail, KnowledgeFolder } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useFlag } from '../../shell/flags'
+import { useSession } from '../../shell/session'
 import { SecondaryButton } from '../../pages/page-parts'
 import { EmptyWays } from '../components/EmptyWays'
 import { PageBar, type PageBarAction, type PageBarGroup, type PageBarProps } from '../components/PageBar'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { InDocumentMenu, type DocumentMenuEntry } from '../editor/document-menu'
-import { InFrame, useDocumentFrame } from '../editor/DocumentFrame'
+import { InFrame, useDocumentFrame, useFrameTabs } from '../editor/DocumentFrame'
 import { useOpenAtText } from '../editor/open-at-text'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { FileDecisions } from '../old-specs/FileDecisions'
@@ -31,6 +34,11 @@ import { FileSource } from './FileSource'
 import { folderPath } from './folders-model'
 import { FileContent, type FileTextProps } from './KnowledgeFilePage'
 import { KnowledgePreview, previewOffered, type KnowledgePreviewClient } from './KnowledgePreview'
+import { MeetingHint, MeetingPanel } from './meeting/MeetingPanel'
+import { MeetingPlayer } from './meeting/MeetingPlayer'
+import { decisionsIn, isTranscript, mayBeMeeting, todosIn } from './meeting/model'
+import type { TextOfMeeting } from './meeting/SpokenLines'
+import { useMeeting, type OpenMeeting } from './meeting/useMeeting'
 import { canRetry, isImageFile, knowledgeDownloadPath, knowledgeProblem, originalHref, stillWorking } from './model'
 import { canRename } from './name-model'
 import { OpenAtSource } from './OpenAtSource'
@@ -61,6 +69,8 @@ export interface KnowledgeFileViewProps extends FileAsks {
   actions: FileActionProps
   /** The version and the passage that the address names. */
   place: KnowledgePlace
+  /** A link asked for what the meeting decided (KNW-4). */
+  isMeetingAsked: boolean
   folders: readonly KnowledgeFolder[]
   connections: PageBarAction | null
   /** The heading of what is open gets the focus (`use-middle-heading.ts`). */
@@ -84,7 +94,7 @@ interface FileBar extends Pick<PageBarProps, 'title' | 'state' | 'fact' | 'actio
 }
 
 /** The way to the file itself, and the menu of everything that can be done with it. */
-function useFileBar({ detail, actions, connections, onRename, onMove, onDelete }: KnowledgeFileViewProps): FileBar {
+function useFileBar({ detail, actions, connections, onRename, onMove, onDelete }: KnowledgeFileViewProps, meeting: OpenMeeting | null): FileBar {
   const { t } = useTranslation()
   const frame = useDocumentFrame()
   const { file, versions } = detail
@@ -102,6 +112,17 @@ function useFileBar({ detail, actions, connections, onRename, onMove, onDelete }
       id: 'see',
       entries: [
         file.pictures > 0 && actions.onPictures && { id: 'pictures', label: t('specs.knowledge.pictures.open', { count: file.pictures }), icon: ImageIcon, onSelect: () => actions.onPictures?.() },
+        // beside what may come from a meeting it is offered in the panel already
+        meeting && {
+          id: 'meeting',
+          label: t(meeting.state.meeting?.reading ? 'specs.knowledge.meeting.show' : 'specs.knowledge.meeting.find'),
+          icon: ListChecks,
+          onSelect: () => {
+            meeting.ask()
+            frame?.reveal('agent')
+          },
+          data: { 'data-meeting-open': '' },
+        },
         { id: 'about', label: t('specs.knowledge.page.about'), icon: CircleHelp, onSelect: () => frame?.reveal('connections') },
       ],
     },
@@ -139,6 +160,51 @@ function useFileBar({ detail, actions, connections, onRename, onMove, onDelete }
 
 const NOTHING = () => undefined
 
+/** What was decided in this file. A guest has no agent, and nothing of this. */
+function useMeetingOf({ client, actions, projectId, detail: { file }, isMeetingAsked }: KnowledgeFileViewProps): OpenMeeting | null {
+  const frame = useDocumentFrame()
+  const { orgId } = actions
+  const isMember = useSession().session?.memberships.some((m) => m.orgId === orgId) === true
+  const meeting = useMeeting(client, orgId, projectId, file, isMeetingAsked, isMember && frame !== null)
+  const reveal = frame?.reveal
+  const isOpen = meeting !== null && isMeetingAsked
+  useEffect(() => {
+    if (isOpen) reveal?.('agent', 'address')
+  }, [isOpen, reveal, file.id])
+  return meeting
+}
+
+/** The panel in the tab Agent, and the way there while something else is open. */
+function MeetingOf(p: KnowledgeFileViewProps & { meeting: OpenMeeting | null }) {
+  const frame = useDocumentFrame()
+  const { shown } = useFrameTabs()
+  const { meeting, actions, detail: { file } } = p
+  if (!meeting) return null
+  const describe = () => {
+    frame?.reveal('connections')
+    actions.onDescribe?.()
+  }
+  return (
+    <>
+      <InFrame part="agent">
+        <MeetingPanel
+          key={file.id}
+          open={meeting}
+          at={{ orgId: actions.orgId, projectId: p.projectId, fileId: file.id }}
+          address={{ orgSlug: p.orgSlug, projectKey: p.projectKey }}
+          client={p.client}
+          isTranscript={isTranscript(file)}
+          hasRecording={canListen(file)}
+          onDescribe={isImageFile(file) && actions.canManage ? describe : null}
+        />
+      </InFrame>
+      {shown !== 'agent' && mayBeMeeting(file) && <MeetingHint open={meeting} isTranscript={isTranscript(file)} onShow={() => frame?.reveal('agent')} />}
+    </>
+  )
+}
+
+const canListen = (file: KnowledgeFileDetail['file']): boolean => file.recording?.isKept === true && hasSpeakers(file)
+
 export function KnowledgeFileView(p: KnowledgeFileViewProps) {
   const { file } = p.detail
   return file.kind === 'note' && file.documentId !== null ? <NoteView {...p} documentId={file.documentId} /> : <FileView {...p} />
@@ -148,7 +214,8 @@ function FileView(p: KnowledgeFileViewProps) {
   const { t } = useTranslation()
   const { detail, actions, client, place } = p
   const { file } = detail
-  const bar = useFileBar(p)
+  const meeting = useMeetingOf(p)
+  const bar = useFileBar(p, meeting)
   const row: FileRowProps = { ...actions, file, expanded: true, versions: detail.versions, onToggleVersions: NOTHING }
   const { onOpen } = actions
   // KB-3: a note from before the editor gets its document when somebody opens it, and is written here from then on
@@ -162,7 +229,6 @@ function FileView(p: KnowledgeFileViewProps) {
   /** Whether the file is shown as it looks, too. The next file begins without: `useOpenFile` never shows one under the address of another. */
   const [isOpen, setOpen] = useState(false)
   const looking = { isOpen, toggle: () => setOpen((now) => !now) }
-  const canListen = file.recording?.isKept === true && hasSpeakers(file)
   return (
     <>
       <InFrame part="bar"><PageBar {...bar} headingRef={p.headingRef} /></InFrame>
@@ -172,28 +238,45 @@ function FileView(p: KnowledgeFileViewProps) {
         <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-knowledge-trouble=""><FileTrouble {...row} /></div>
         <FileDecisions key={`decided:${file.id}`} orgId={actions.orgId} orgSlug={p.orgSlug} projectId={p.projectId} projectKey={p.projectKey} fileId={file.id} client={client} />
         {stillWorking([file]) && <LoadingStatus data-knowledge-file-reading="">{t(file.status === 'uploading' ? 'specs.knowledge.page.arriving' : 'specs.knowledge.page.reading')}</LoadingStatus>}
-        {canListen && <audio controls preload="metadata" src={recordingPath(actions.orgId, file.id)} aria-label={t('specs.knowledge.page.listen', { name: file.name })} className="w-full" data-knowledge-player="" />}
+        {canListen(file) && <MeetingPlayer key={file.id} ref={meeting?.player ?? null} src={recordingPath(actions.orgId, file.id)} name={file.name} seconds={file.recording!.seconds} />}
+        <MeetingOf {...p} meeting={meeting} />
         {(file.status === 'ready' || place.version !== null) && (
-          <FileBody key={`${file.id}:${file.currentVersion}:${file.language ?? ''}:${place.version ?? ''}:${place.passage ?? ''}`} detail={detail} place={place} projectKey={p.projectKey} client={client} actions={actions} looking={looking} />
+          <FileBody key={`${file.id}:${file.currentVersion}:${file.language ?? ''}:${place.version ?? ''}:${place.passage ?? ''}`} detail={detail} place={place} projectKey={p.projectKey} client={client} actions={actions} looking={looking} meeting={meeting} />
         )}
       </div>
     </>
   )
 }
 
-function FileBody({ detail, place, projectKey, client, actions, looking }: Pick<KnowledgeFileViewProps, 'detail' | 'place' | 'projectKey' | 'client' | 'actions'> & Required<Pick<FileTextProps, 'looking'>>) {
+function FileBody({ detail, place, projectKey, client, actions, looking, meeting }: Pick<KnowledgeFileViewProps, 'detail' | 'place' | 'projectKey' | 'client' | 'actions'> & Required<Pick<FileTextProps, 'looking'>> & { meeting: OpenMeeting | null }) {
   const { t } = useTranslation()
+  const frame = useDocumentFrame()
   const { file } = detail
   const isOn = useFlag(KNOWLEDGE_PASSAGES_FLAG, actions.orgId)
   const read = useKnowledgeText(client, actions.orgId, file.id, place, detail)
   const { state } = read
   const { person, onCorrected, canManage } = actions
   const look = useMemo(() => ({ canManage, ...(person ? { person } : {}), ...(onCorrected ? { onCorrected } : {}) }), [canManage, person, onCorrected])
+  const said = useMemo((): TextOfMeeting | undefined => {
+    if (!meeting) return undefined
+    const { state: found, shown, showCard, show, player } = meeting
+    const points = found.meeting?.points ?? []
+    return {
+      points: [...decisionsIn(points), ...todosIn(points)],
+      onCard: (id) => {
+        frame?.reveal('agent')
+        showCard(id)
+      },
+      onPlay: canListen(file) ? show : null,
+      shown,
+      onOpenedAt: (second) => player.current?.goTo(second),
+    }
+  }, [meeting, file, frame])
   // while the text cannot be read here, the file is shown as it looks
   if (!isOn) return previewOffered(file) ? <KnowledgePreview orgId={actions.orgId} client={client} file={file} downloadHref={knowledgeDownloadPath(actions.orgId, file.id, file.currentVersion)} locale={actions.locale} {...look} /> : <p className="text-label-sm text-foreground/70">{t('specs.knowledge.page.noText')}</p>
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.knowledge.file.opening')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void read.reload()} />
-  return <FileContent detail={detail} text={state.text} read={read} projectKey={projectKey} passageId={place.passage ?? null} asked={place.version ?? null} client={client} look={look} looking={looking} />
+  return <FileContent detail={detail} text={state.text} read={read} projectKey={projectKey} passageId={place.passage ?? null} asked={place.version ?? null} client={client} look={look} looking={looking} meeting={said} />
 }
 
 /** What can be done with a file, in the menu that the editor of a note has: before what the editor has there itself. */
@@ -206,7 +289,8 @@ function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
   const { detail, actions, client, documentId } = p
   const { file } = detail
   const { note, load } = useKnowledgeNote(client, actions.orgId, documentId)
-  const { menu, ...its } = useFileBar(p)
+  const meeting = useMeetingOf(p)
+  const { menu, ...its } = useFileBar(p, meeting)
   const menuOpen = useRef(false)
   const bar = { ...its, menuOpen }
   const row: FileRowProps = { ...actions, file, expanded: true, versions: detail.versions, onToggleVersions: NOTHING }
@@ -224,6 +308,7 @@ function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
         <h1 ref={p.headingRef} tabIndex={-1} className="sr-only">{file.name}</h1>
         <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-knowledge-trouble=""><FileTrouble {...row} /></div>
         <FileDecisions key={`decided:${file.id}`} orgId={actions.orgId} orgSlug={p.orgSlug} projectId={p.projectId} projectKey={p.projectKey} fileId={file.id} client={client} />
+        <MeetingOf {...p} meeting={meeting} />
         {note.status === 'loading' && waits}
         {note.status === 'error' && <SpecsProblemNotice problem={knowledgeProblem(note.error)} onRetry={() => void load(false)} />}
         {(note.status === 'notFound' || note.status === 'ended') && <p className="text-label-sm">{t('specs.knowledge.notePage.ended')}</p>}

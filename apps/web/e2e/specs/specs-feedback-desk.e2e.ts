@@ -11,6 +11,8 @@
  *   that is archived meanwhile.
  * - A message is dragged onto a theme, moved with its menu, several at once into a new theme, declined, taken out, each with Undo;
  *   one that somebody changed meanwhile stays where it is and is counted.
+ * - While the agent sorts by itself, the foot of the list says how many of its proposals wait and leads to them; one yes there puts
+ *   the message into its theme.
  * - A Viewer reads and has no control; for whom has only a part of the project and for another organisation there is no Feedback.
  * - A project without a message says how feedback arrives. The list of before, its filters and every link of before still open;
  *   everything that the page of before could do is in the two menus and in More. Without the new screens the pages of before are there.
@@ -23,7 +25,7 @@
  */
 import type { Locator, Page } from '@playwright/test'
 import { isPlatformApiError, type FeedbackItem, type GiveThemeAnswerInput, type PlatformClient, type Theme, type ThemeAnswerGiven, type ThemeDetail, type WorkItemDetail } from '@nexgile/platform-client'
-import { autoModeVerdict } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { allMessagesText, autoModeVerdict, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signedInRequestContext } from '../support/people.ts'
@@ -34,6 +36,7 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
 import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
+import { shareConnection } from './support/chat-turns.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -490,6 +493,48 @@ test('FDB-2: messages are dragged onto a theme, moved with the menu, several at 
   await expect(newLine(page, third!.key).locator('[aria-current="page"]')).toHaveCount(1)
   await expect(page.locator('[data-feedback-history]')).toBeVisible()
   await expectNoSeriousViolations(page)
+})
+
+test('FDB-2: the agent sorts by itself: a message has a proposal soon, the list says that it waits and leads to it, and one yes puts the message into its theme', async ({ browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(240_000)
+  const model = await scriptedModel((body) => {
+    const item = /feedback: (FB-\d+)/.exec(allMessagesText(body))?.[1]
+    if (!item) return undefined
+    if (toolResultTexts(body).length > 0) return { content: 'I proposed a theme.' }
+    return { toolCalls: [{ name: offeredToolName(body, /triage_feedback$/)!, arguments: { project: 'DSS', item, theme: 'THM-1', quote: 'basket was empty' } }] }
+  }, { reply: 'Nothing to do.' })
+  const team = await specsTeam(browser, [])
+  await shareConnection(team, model)
+  const d = await deskOf(team, 'DSS', {})
+  const theme = await d.theme('Baskets are lost')
+  const sorts = team.owner.page.locator('[data-desk-sorts]')
+  await openTheme(team.owner.page, d, theme.key, '')
+  await expect(sorts).toHaveAttribute('href', `${specsPaths.project(team.orgSlug, d.key)}/automations`)
+  await expect(sorts).toContainText(en('specs.feedback.desk.sorts.off'))
+
+  await clientOf(team).call('specs.automations.switchLine', { params: { orgId: team.orgId, projectId: d.projectId, lineId: 'sort' }, body: { on: true } })
+  const page = team.owner.page
+  await reloadShown(page, team, sorts)
+  await expect(sorts).toContainText(en('specs.feedback.desk.sorts.on'))
+  // the page stays open while the message arrives and the agent works on it
+  const from = Date.now()
+  const said = await d.say('My basket was empty.')
+  await expect(newLine(page, said.key)).toBeVisible({ timeout: 30_000 })
+  await expect(sorts.locator('[data-desk-sorts-waiting="1"]')).toHaveText(en('specs.feedback.desk.sorts.waiting_one', { count: 1 }), { timeout: 120_000 })
+  expect(Date.now() - from).toBeLessThan(120_000)
+  await expectNoSeriousViolations(page)
+
+  // nothing changed yet; from there to the run that waits, and one yes
+  await expect(themeLine(page, theme.key)).toContainText(en('specs.feedback.desk.people.none'))
+  await sorts.click()
+  await expect(page).toHaveURL(/\/automations\/runs\?of=waited$/)
+  await page.locator('[data-automation-runs-page] [data-row] a').first().click()
+  await page.locator('[data-run-call-approve]').click()
+  await expect.poll(async () => (await d.client.call('specs.feedback.get', { params: { orgId: team.orgId, itemId: said.id } })).item.theme?.key, { timeout: 30_000 }).toBe(theme.key)
+  await openTheme(page, d, theme.key, '')
+  await expect(report(page, said.key)).toBeVisible()
+  await expect(newLine(page, said.key)).toHaveCount(0)
+  await expect(sorts).toContainText(en('specs.feedback.desk.sorts.on'), { timeout: 30_000 })
 })
 
 test('FDB-2: a Viewer reads and decides nothing; for a guest of a part of the project and for another organisation there is no Feedback', async ({ browser, specsTeam }) => {
