@@ -10,7 +10,7 @@ bun run agents:dev stop         # stops what the start left running, and nothing
 bun run agents:dev reset --yes  # stops it, and deletes its database, its key and its logs
 ```
 
-With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafana on this machine ([telemetry.md](telemetry.md#charts-and-alerts)). With `--features=files,sealed_box` these [new parts](runtime.md#new-parts-of-an-area) are on in the area `finance`. With `--boxes` programs of steps and agents run in [sealed boxes](sealed-box.md) there: this alone needs Docker, and its image, which you build once with `docker build -f infra/agent-runtime/box/Dockerfile -t nexgile/agent-box:dev .`. Without `--detach` the command stays in the foreground until Ctrl+C. A second start says that it runs already and starts nothing.
+With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafana on this machine ([telemetry.md](telemetry.md#charts-and-alerts)). With `--features=files,sealed_box` these [new parts](runtime.md#new-parts-of-an-area) are on in the area `finance`. With `--features=knowledge` its agents [search by meaning](search.md) with the small model that `bun run models:fetch` brings once (about 350 MB). With `--boxes` programs of steps and agents run in [sealed boxes](sealed-box.md) there: this alone needs Docker, and its image, which you build once with `docker build -f infra/agent-runtime/box/Dockerfile -t nexgile/agent-box:dev .`. Without `--detach` the command stays in the foreground until Ctrl+C. A second start says that it runs already and starts nothing.
 
 | Part | Address | What it is |
 | --- | --- | --- |

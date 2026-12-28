@@ -377,7 +377,7 @@ describe('what a part gets from the shell', () => {
     for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts', 'infra/dev/fake-business/stockly.ts', 'infra/dev/fake-business/ledgerly.ts']) {
       const imports = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^import .* from '([^']+)'$/gm)].map(m => m[1] as string)
       expect(imports.length).toBeGreaterThan(0)
-      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly)\.ts)$/)
+      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly)\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
       expect(imports).not.toContain('./local-dev.ts')
     }
     // The file with staging's settings is named in a comment only: nothing reads it
@@ -799,6 +799,14 @@ describe('the settings that the Runtime gets', () => {
     expect(() => featuresIn(['made_up'])).toThrow('areas.finance.features.0')
   })
 
+  test('with --features=knowledge the area finance has the model for the search by meaning, when its files are here', () => {
+    const { models } = read(runtimeSettings(ports, 'a-client', null, ['knowledge'], false, '/somewhere/with "signs": and spaces'))
+    expect(models.areas.finance!.embedding).toMatchObject({ connection: 'here', model: 'granite-embedding-311m-multilingual-r2' })
+    expect(models.connections.here).toEqual({ kind: 'on-this-machine', folder: '/somewhere/with "signs": and spaces' })
+    expect(Object.keys(models.areas.support!)).toEqual(['main', 'reserve'])
+    expect(Object.keys(read(runtimeSettings(ports, 'a-client', null, ['knowledge'])).models.connections)).toEqual(['scripted'])
+  })
+
   test('with --boxes the Runtime asks the service of the sealed boxes, which has settings of its own, and without it there is none', () => {
     writeFileSync(join(folder, BOXES_KEY_FILE), `${'k'.repeat(64)}\n`)
     expect(read(runtimeSettings(ports, 'a-client'))).toMatchObject({ boxes: null })
@@ -1088,7 +1096,7 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         // A test person signs in through the real sign-in page and is the person of the settings, with the roles of their area
         expect((await fetch(`http://127.0.0.1:${ports.runtime}/api/v1/me`)).status).toBe(401)
         const owner = await signIn(ports, 'owner@acme.test')
-        expect(await owner('/api/v1/me')).toMatchObject({ status: 200, body: { kind: 'person', name: 'Olivia Owner', email: 'owner@acme.test', areas: [{ id: 'finance', name: 'Finance', roles: ['administrator', 'approver', 'finance-lead'] }] } })
+        expect(await owner('/api/v1/me')).toMatchObject({ status: 200, body: { kind: 'person', name: 'Olivia Owner', email: 'owner@acme.test', areas: [{ id: 'finance', name: 'Finance', roles: ['administrator', 'approver', 'employee', 'finance-lead'] }] } })
         expect((await owner('/api/v1/areas/finance')).status).toBe(200)
         // Somebody of the other area: their own area and nothing of this one
         const other = await signIn(ports, 'viewer@globex.test')

@@ -27,7 +27,7 @@ In Studio, the page **Documents** of a project has the choice as "How a question
 - What an agent gets for each part is the same as with words: title, place, version and text, through the same rules, limits, [checks of the content](content-checks.md) and the same record.
 - An older Runtime does not know `by`, and refuses the package.
 
-**When the meaning cannot be compared, the words are,** and the agent gets a note with its result that says so and why: no model is set up, the documents are still being read, or the model does not answer. A search never fails because of this. The note stands in the record of the run.
+**When the meaning cannot be compared, the words are,** and the agent gets a note with its result that says so and why: no model is set up, the documents are still being read, the model does not answer, or the rules of the area keep the question from it. A search never fails because of this. The note stands in the record of the run.
 
 A [test of the package](tests.md) has no index and no model: it compares words and gives the same note. Try a search by meaning in a Runtime for tests.
 
@@ -105,7 +105,7 @@ An operator reads it in the Console under [Problems](console.md#problems). Each 
 | Entry | What it means | What to do |
 | --- | --- | --- |
 | `search.no_model` | Agents search by meaning, and no model has the role `embedding` | Write one to the settings |
-| `search.model_away` | The model gives no vectors. The entry says why: a key, an address, a folder without the files, a process that ended | Repair that. The Runtime asks again by itself, first after 5 seconds, then more seldom, at the latest every 10 minutes |
+| `search.model_away` | The model gives no vectors. The entry says why: a key, an address, a folder without the files, a process that ended | Repair that. Until then questions are answered by their words. The Runtime asks again by itself, first after 5 seconds, then more seldom, at the latest every 10 minutes |
 | `search.left_out` | The model did not take some parts, or the rules for contents do not let them out | Look at the document that the log names (`search_document_read`, `refused`) |
 | `search.no_pgvector` | The database has no pgvector that is new enough | [Install it](#pgvector), if there are many documents or searches take long |
 

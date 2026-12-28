@@ -199,6 +199,37 @@ describe('a model', () => {
     expect(await counts()).toMatchObject({ vectors: 6, work: 0 })
   })
 
+  test('that goes away while everything is read shows in the Console from the first question on, until it answers again', async () => {
+    releases.set('one', documents(1))
+    let isAway = false
+    let now = Date.parse('2026-12-28T10:00:00Z')
+    const one = model({ before: () => { if (isAway) throw new VectorProblem('away', 'There is no connection to the model "m" of the connection "c".') } })
+    const clock = { ...systemClock, now: () => new Date(now) }
+    const indexer = programOf(madeUpModels(one), { clock })
+    await once(indexer)
+    const calls = one.calls.length
+    isAway = true
+    const search = new DocumentSearch({ store: t.store, clock: systemClock, models: madeUpModels(one), forVendor: async (_a, text) => text, onWithout: (area, why, details) => why === 'away' && indexer.notAnswering(area, details) })
+    const ask = async () => (await search.ask({ areaId: 'finance', shelf: { kind: 'release', owner: 'one' }, question: `refund ${now}`, by: 'both', limit: 1 }))!.without
+    expect(await ask()).toBe('away')
+    await once(indexer)
+    expect(await troubles()).toEqual([{ code: 'search.model_away', message: expect.stringContaining('There is no connection to the model "m"') }])
+    // it is not there yet when the first pause is over
+    now += 5_000
+    await once(indexer)
+    expect(lines.findLast(([event]) => event === 'search_model_away')![1]).toMatchObject({ again_in_ms: 10_000 })
+    isAway = false
+    now += 9_999
+    await once(indexer)
+    expect(await troubles()).toHaveLength(1)
+    now += 1
+    await once(indexer)
+    expect(await troubles()).toEqual([])
+    expect(await ask()).toBeNull()
+    // to see whether it is there, no text of a document was sent once more
+    expect(one.calls.length).toBe(calls)
+    expect(one.questions).toContainEqual(expect.stringMatching(/^Is anybody there at /))
+  })
   test('that says when to come again is asked then', async () => {
     releases.set('one', documents(1))
     const one = model({ before: () => { throw new VectorProblem('too_many', 'It takes no more.', 42_000) } })
@@ -290,6 +321,27 @@ test('an area that somebody has stopped gets its shelf and no vectors until it g
   isStopped = false
   await once(indexer)
   expect(await counts()).toMatchObject({ vectors: 18, work: 0 })
+})
+
+test('Stop in the middle of a long document holds it there, and afterwards it goes on where it was', async () => {
+  releases.set('one', documents(1, 80))
+  let isStopped = false
+  // 4 texts in a call, 2 calls side by side
+  const one = model({ before: (kind) => { if (kind === 'passage' && one.calls.length >= 3) isStopped = true } })
+  const indexer = programOf(madeUpModels(one), { isStopped: async () => isStopped })
+  await once(indexer)
+  // what was on its way is kept
+  expect(one.calls.length).toBe(4)
+  expect(await counts()).toMatchObject({ parts: 80, vectors: 16, work: 1 })
+  await once(indexer)
+  expect(one.calls.length).toBe(4)
+  one.calls.length = 0
+  isStopped = false
+  const rest = model()
+  // another program can take it at once
+  await once(programOf(madeUpModels(rest)))
+  expect(read(rest)).toHaveLength(64)
+  expect(await counts()).toMatchObject({ vectors: 80, work: 0 })
 })
 
 test('without pgvector the Console says so, once', async () => {

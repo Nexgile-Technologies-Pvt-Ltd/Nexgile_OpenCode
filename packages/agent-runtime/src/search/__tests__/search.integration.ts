@@ -273,6 +273,14 @@ describe('without the meaning, the words answer', () => {
     const away = madeUpVectorModel({ before: () => { throw new VectorProblem('away', 'There is no connection.') } })
     expect(await asked(searchWith({ models: madeUpModels(away), onWithout: (area, why, details) => heard.push(`${area} ${why} ${details}`) }))).toEqual({ first: 'Absence#1', without: 'away', by: 'words', model: null })
     expect(heard).toEqual(['finance away There is no connection.'])
+    // what it says about this one question is no word about the model, and what is no answer of a model is not repeated
+    const refuses = madeUpVectorModel({ before: () => { throw new VectorProblem('bad_request', 'It refused.') } })
+    expect(await asked(searchWith({ models: madeUpModels(refuses) }))).toMatchObject({ first: 'Absence#1', without: 'no_vector' })
+    expect(await asked(searchWith({ models: madeUpModels({ ...madeUpVectorModel(), question: async () => null }) }))).toMatchObject({ first: 'Absence#1', without: 'no_vector' })
+    const breaks = madeUpVectorModel({ before: () => { throw new Error('annual leave of Mia') } })
+    heard.length = 0
+    expect(await asked(searchWith({ models: madeUpModels(breaks), onWithout: (area, why, details) => heard.push(`${area} ${why} ${details}`) }))).toMatchObject({ without: 'away' })
+    expect(heard).toEqual(['finance away The model did not answer.'])
   })
   test('when the vector of the question comes too late, and the next time it is there', async () => {
     let let_go = () => {}
@@ -286,10 +294,22 @@ describe('without the meaning, the words answer', () => {
     expect(await asked(search)).toMatchObject({ first: 'Absence#1', without: null, by: 'both' })
     expect(slow.questions).toHaveLength(1)
   }, 15_000)
+  test('a model that is late three times in a row is not there', async () => {
+    let isSlow = true
+    const slow = madeUpVectorModel({ before: (kind) => (kind === 'question' && isSlow ? new Promise(() => {}) : undefined) })
+    const search = searchWith({ models: madeUpModels(slow), questionWithinMs: 300 })
+    const ways: unknown[] = []
+    for (const question of ['annual leave a', 'annual leave b']) ways.push((await search.ask({ areaId: 'finance', shelf, question, by: 'both', limit: 1 }))!.without)
+    isSlow = false
+    ways.push((await search.ask({ areaId: 'finance', shelf, question: 'annual leave c', by: 'both', limit: 1 }))!.without)
+    isSlow = true
+    for (const question of ['annual leave d', 'annual leave e', 'annual leave f', 'annual leave g']) ways.push((await search.ask({ areaId: 'finance', shelf, question, by: 'both', limit: 1 }))!.without)
+    expect(ways).toEqual(['late', 'late', null, 'late', 'late', 'away', 'away'])
+  })
   test('a question that the area keeps from vendors is not sent, and one with a hidden value goes without it', async () => {
     const vendor = madeUpVectorModel({ isHere: false })
     const models = madeUpModels(vendor)
-    expect(await asked(searchWith({ models, forVendor: async () => null }))).toMatchObject({ first: 'Absence#1', without: 'away' })
+    expect(await asked(searchWith({ models, forVendor: async () => null }))).toMatchObject({ first: 'Absence#1', without: 'kept' })
     expect(vendor.questions).toEqual([])
     expect(await asked(searchWith({ models, forVendor: async (_area, text) => text.replace('annual', '[own]') }))).toMatchObject({ without: null })
     expect(vendor.questions).toEqual(['[own] leave'])

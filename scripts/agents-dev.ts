@@ -34,6 +34,7 @@ import { DEV_LEDGERLY } from '../infra/dev/fake-business/ledgerly.ts'
 import { installStockly, isStockly, STOCKLY_DATABASE, STOCKLY_LOGINS, STOCKLY_PERSON_SETTING, stocklyUrl } from '../infra/dev/fake-business/stockly.ts'
 import { loopbackNoProxy } from './cloud-dev/loopback.ts'
 import { REPO_ROOT } from './cloud-dev/paths.ts'
+import { devModelDir, EMBEDDING_MODEL, hasModelFiles } from '../packages/text-vectors/src/model.ts'
 import { STACK_PORTS } from './cloud-dev/ports.ts'
 
 export const AGENTS_DEV_USAGE = `Usage:
@@ -241,9 +242,9 @@ export const SCRIPTED_MODEL = 'scripted'
  * people of globex.test, so that the wall between areas can be tried.
  *
  * With `otlpPort` the Runtime sends traces, numbers and its log to the collector there. With `boxes` it asks the service that
- * makes sealed boxes, and the part is on in the area `finance`.
+ * makes sealed boxes, and the part is on in the area `finance`. `vectorModel` is the folder of the model that `finance` searches by meaning with.
  */
-export function runtimeSettings(ports: AgentsPorts, signInClientId: string, otlpPort: number | null = null, given: readonly string[] = [], boxes = false): string {
+export function runtimeSettings(ports: AgentsPorts, signInClientId: string, otlpPort: number | null = null, given: readonly string[] = [], boxes = false, vectorModel: string | null = null): string {
   const features = [...new Set([...given, ...(boxes ? ['sealed_box'] : [])])]
   return `# Written by \`bun run agents:dev\` at each start: change scripts/agents-dev.ts, not this file.
 # The settings of the Runtime on this machine. docs/agents/runtime.md explains each field.
@@ -281,11 +282,14 @@ ${otlpPort === null ? '' : `telemetry:
   # and "refund", and answers every other question with one fixed sentence
   connections:
     scripted: { kind: openai-compatible, address: http://127.0.0.1:${ports.model}/v1, key: none }
-  areas:
+${vectorModel === null ? '' : `    # The small model for the search by meaning (docs/agents/search.md), in the program itself. \`bun run models:fetch\` brought its files
+    here: { kind: on-this-machine, folder: ${JSON.stringify(vectorModel)} }
+`}  areas:
     finance:
       main: { connection: scripted, model: ${SCRIPTED_MODEL}, prices: { input: "0", output: "0" } }
       reserve: { connection: scripted, model: ${SCRIPTED_MODEL}-reserve, prices: { input: "0", output: "0" } }
-    support:
+${vectorModel === null ? '' : `      embedding: { connection: here, model: ${EMBEDDING_MODEL.name} }
+`}    support:
       main: { connection: scripted, model: ${SCRIPTED_MODEL}, prices: { input: "0", output: "0" } }
       reserve: { connection: scripted, model: ${SCRIPTED_MODEL}-reserve, prices: { input: "0", output: "0" } }
 releases:
@@ -803,6 +807,9 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   for (const area of DEV_AREAS) mkdirSync(join(dataDir, RELEASES_FOLDER, area), { recursive: true })
 
   // The parts, one after the other
+  const isSearching = args.features?.includes('knowledge') ?? false
+  const vectorModel = isSearching && hasModelFiles(devModelDir()) ? devModelDir() : null
+  if (isSearching && vectorModel === null) io.out('The model for the search by meaning is not on this machine: `bun run models:fetch` brings it (about 350 MB). Until then agents find words.')
   const childEnv = { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }) }
   const lines: string[] = []
   for (const part of parts(repoRoot, dataDir, ports, database, docker !== null)) {
@@ -813,7 +820,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
       let client = signInClient(readFileSync(logOf('signin'), 'utf8'))
       for (const until = Date.now() + 10_000; client === null && Date.now() < until; client = signInClient(readFileSync(logOf('signin'), 'utf8'))) await Bun.sleep(50)
       if (client === null) return giveUp(`the development sign-in did not say which client it takes (see ${logOf('signin')})`)
-      writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, client.id, telemetry?.otlp, args.features, docker !== null))
+      writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, client.id, telemetry?.otlp, args.features, docker !== null, vectorModel))
       more[SIGN_IN_SECRET_VARIABLE] = client.secret
     }
     const logFile = logOf(part.name)
