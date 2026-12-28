@@ -3,6 +3,16 @@ import { useEffect, type RefObject } from 'react'
 /** What a person does to go on: from then on the page stays where they put it. */
 const GOES_ON = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
 
+/** Ends what `observer` watches as soon as the person goes on. Returns what ends it earlier. */
+function untilGoneOn(observer: { disconnect(): void }): () => void {
+  const stop = () => {
+    observer.disconnect()
+    for (const event of GOES_ON) window.removeEventListener(event, stop, true)
+  }
+  for (const event of GOES_ON) window.addEventListener(event, stop, { capture: true, passive: true })
+  return stop
+}
+
 /**
  * Keeps what the page just said on the screen while `page` around it grows, until the person goes on. Other browsers hold
  * the place of what is on the screen when something comes in above it (scroll anchoring); Safari does not, and pushes it
@@ -12,12 +22,23 @@ export function useStaysInSight(element: RefObject<HTMLElement | null>, page: Re
   useEffect(() => {
     if (said === null || !page.current || typeof ResizeObserver === 'undefined') return
     const grows = new ResizeObserver(() => element.current?.scrollIntoView({ block: 'nearest' }))
-    const stop = () => {
-      grows.disconnect()
-      for (const event of GOES_ON) window.removeEventListener(event, stop, true)
-    }
     grows.observe(page.current)
-    for (const event of GOES_ON) window.addEventListener(event, stop, { capture: true, passive: true })
-    return stop
+    return untilGoneOn(grows)
   }, [element, page, said])
+}
+
+/**
+ * Brings what a link named into view, and once more each time that a page which still draws itself pushes it out, until the person goes
+ * on. `find` is constant for each `named`; null for nothing.
+ */
+export function useLinkedInView(find: (named: string) => Element | null, named: string | null): void {
+  useEffect(() => {
+    const linked = named === null ? null : find(named)
+    if (!linked || typeof IntersectionObserver === 'undefined') return
+    const leaves = new IntersectionObserver((seen) => {
+      if (seen.at(-1)!.intersectionRatio < 1) linked.scrollIntoView({ block: 'nearest' })
+    }, { threshold: [0, 1] })
+    leaves.observe(linked)
+    return untilGoneOn(leaves)
+  }, [find, named])
 }

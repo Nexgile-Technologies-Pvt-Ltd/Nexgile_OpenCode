@@ -1,7 +1,7 @@
 /** RVW-4: a change that was offered for some words is only right where these words still stand: `unchangedPassages`. */
 import { describe, expect, test } from 'bun:test'
 import type { Transaction } from '@tiptap/pm/state'
-import type * as Y from 'yjs'
+import * as Y from 'yjs'
 import { yjsAdapter as A, type SpecAnchor } from '../collab/adapter.ts'
 import type { SpecDocumentKind } from '../kinds.ts'
 import { decideSuggestion, proposeSuggestion } from '../suggestions.ts'
@@ -168,3 +168,28 @@ test('300 passages after 30 random edits each: found where they went, or not at 
   }
   expect(found).toBeGreaterThan(60)
 }, 60_000)
+
+test('hasArrived: a page that reads the text in parts has a passage once its text came, also when that is deleted since', () => {
+  const doc = open()
+  const anchor = JSON.parse(JSON.stringify(anchorOf(doc, 'check the prices fast enough'))) as SpecAnchor
+  const page = A.createDoc()
+  expect(A.hasArrived(page, [anchor])).toEqual([false])
+  // the text of somebody else came first
+  Y.applyUpdate(page, Y.encodeStateAsUpdate(A.fromMarkdown('# Another', KIND)))
+  expect(A.hasArrived(page, [anchor])).toEqual([false])
+  Y.applyUpdate(page, Y.encodeStateAsUpdate(doc))
+  expect(A.hasArrived(page, [anchor])).toEqual([true])
+  change(doc, anchor, (tr, at) => tr.delete(at.from, at.to))
+  expect(A.hasArrived(doc, [anchor])).toEqual([true])
+  // a page that was opened when the words were not written yet
+  const written = open()
+  const old = Y.encodeStateAsUpdate(written)
+  change(written, anchorOf(written, 'say so', 'price has changed THE SYSTEM SHALL '), (tr, at) => tr.insertText('really ', at.from))
+  const late = anchorOf(written, 'really')
+  const before = A.createDoc()
+  Y.applyUpdate(before, old)
+  expect(A.hasArrived(before, [late])).toEqual([false])
+  // a place that names no text is as good as the text there is
+  const nowhere = { ...anchor, start: { item: null, assoc: 0 }, end: { item: null, assoc: -1 } } as unknown as SpecAnchor
+  expect([A.hasArrived(A.createDoc(), [nowhere]), A.hasArrived(doc, [nowhere])]).toEqual([[false], [true]])
+})

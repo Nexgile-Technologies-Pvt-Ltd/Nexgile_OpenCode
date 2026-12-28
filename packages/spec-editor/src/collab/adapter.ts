@@ -99,6 +99,11 @@ export interface CollabDocAdapter {
    * too, and a repeated text that is only like it, which is right for a comment and wrong for a change.
    */
   unchangedPassages(doc: CollabDoc, kind: SpecDocumentKind, anchors: readonly SpecAnchor[]): Array<{ from: number; to: number } | null>
+  /**
+   * RVW-4: whether the document has got the text yet that each anchor was made on, also where that is deleted since. A page that opens reads
+   * its text in parts: until then nothing can be said of a passage, neither that it changed nor that it went.
+   */
+  hasArrived(doc: CollabDoc, anchors: readonly SpecAnchor[]): boolean[]
   findQuote(doc: CollabDoc, kind: SpecDocumentKind, quote: SpecQuote): { count: number; from?: number; to?: number }
   /**
    * Server-side check of an incoming update before it is applied (SPC-02 step 4). Its cost grows with
@@ -722,6 +727,19 @@ function unchangedOf(doc: CollabDoc, kind: SpecDocumentKind, anchors: readonly S
   })
 }
 
+/** `hasArrived`: Yjs numbers what each client wrote, and has all of it up to a number. A place that names no text is there with the first text. */
+function arrivedOf(doc: CollabDoc, anchors: readonly SpecAnchor[]): boolean[] {
+  const isThere = (json: unknown): boolean => {
+    try {
+      const { item } = Y.createRelativePositionFromJSON(json)
+      return item === null ? doc.store.clients.size > 0 : Y.getState(doc.store, item.client) > item.clock
+    } catch {
+      return doc.store.clients.size > 0
+    }
+  }
+  return anchors.map(({ start, end }) => isThere(start) && isThere(end))
+}
+
 /** `anchorAt` of each range, reading the document and its text once. */
 function anchorAll(doc: CollabDoc, kind: SpecDocumentKind, ranges: ReadonlyArray<{ from: number; to: number }>): SpecAnchor[] {
   const fragment = fragmentOf(doc)
@@ -826,6 +844,10 @@ export const yjsAdapter: CollabDocAdapter = {
 
   unchangedPassages(doc, kind, anchors) {
     return unchangedOf(doc, kind, anchors)
+  },
+
+  hasArrived(doc, anchors) {
+    return arrivedOf(doc, anchors)
   },
 
   findQuote(doc, kind, quote) {

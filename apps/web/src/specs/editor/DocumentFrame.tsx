@@ -27,7 +27,7 @@ import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { useAgentWorks, WorkingAgentIcon } from '../agent/chat/AgentWorks'
-import { agentShortcutLabel, closeAgentDrawer, openAgentDrawer, setAgentSeat, showAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
+import { agentShortcutLabel, closeAgentDrawer, drawerAskedFrom, openAgentDrawer, setAgentSeat, showAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { GoesOn } from '../agent/chat/TodoCard'
 import { RingAround } from '../components/RingAround'
 import { SpecsSearchBar } from '../search/SearchBox'
@@ -144,9 +144,11 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
     setOver('panel')
   }, [])
   const showPage = useCallback((by: RevealedBy = 'person') => {
-    setPageAsked(by !== 'person')
-    if (by !== 'person') {
-      if (by === 'link' && !canStand(now.current.fit.panel.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'panel')) setOver('panel')
+    const stands = canStand(now.current.fit.panel.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'panel')
+    const isChoice = by === 'person' || (by === 'mark' && stands)
+    setPageAsked(!isChoice)
+    if (!isChoice) {
+      if (by === 'link' && !stands) setOver('panel')
       return
     }
     if (now.current.isAgentOpen) {
@@ -220,7 +222,10 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
     if ((next === 'panelToggle' || next === 'treeToggle') && !isFocusLost() && !isInHidden(at) && (isAgentOpen || !at?.closest('[data-agent-drawer]'))) return
     const last = foldedTab.current ?? tab
     foldedTab.current = null
-    if (next === 'panelToggle') focusFirst(frame.current, isPanelShown ? [OPEN_TAB] : [`[data-frame-open="${last}"]`, '[data-frame-open]'])
+    // asked from a button of the page's tab, such as Write it again on a finding: back to it
+    const from = next === 'panelToggle' && isPanelShown ? drawerAskedFrom() : null
+    if (from?.closest('[data-frame-part="panel"]') && !isInHidden(from)) from.focus({ preventScroll: true })
+    else if (next === 'panelToggle') focusFirst(frame.current, isPanelShown ? [OPEN_TAB] : [`[data-frame-open="${last}"]`, '[data-frame-open]'])
     else if (next === 'treeToggle') focusFirst(frame.current, ['[data-frame-open-tree]'])
     else focusPart(frame.current, next)
   })

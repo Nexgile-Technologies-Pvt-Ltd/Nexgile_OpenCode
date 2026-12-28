@@ -37,6 +37,7 @@ import type { DecideSuggestionsResult, PlatformClient, RequirementSource, Sugges
 import { mayAddSuggestions, suggestionsIn } from '@nexgile/spec-editor'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
 import { ShellLink } from '../components/parts'
@@ -44,6 +45,8 @@ import { uncoverText } from '../editor/document-frame'
 import type { SpecDocumentContext } from '../editor/registries'
 import { shownText } from '../editor/shown-text'
 import { asksForRequest, WriteRequestLink } from '../change-requests/WriteRequestLink'
+import { useLinkedInView } from '../hooks/useStaysInSight'
+import { askForSuggestion, useAskedSuggestion } from './asked'
 import { lockedFileOf, useDecideRight } from './decide'
 import { decisionErrorKey, RETRYABLE_ERRORS, suggestionErrorKey } from './errors'
 import { suggestionColour } from './marks-view'
@@ -97,6 +100,8 @@ export interface SuggestionsPanelViewProps {
   pending: readonly Suggestion[]
   /** Decided and outdated ones, newest first. */
   decided: readonly Suggestion[]
+  /** RVW-4: the decided one that a link led to. */
+  asked?: string | null
   /** Ids whose marks are in the document now (the others cannot be shown there). */
   inDocument: ReadonlySet<string>
   filter: PanelFilter
@@ -277,10 +282,16 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
   )
 }
 
-function DecidedItem({ record, now, chatHref }: { record: Suggestion; now: number; chatHref?: string | null }) {
+function DecidedItem({ record, now, chatHref, isAsked = false }: { record: Suggestion; now: number; chatHref?: string | null; isAsked?: boolean }) {
   const { t } = useTranslation()
   return (
-    <li className="flex flex-col gap-1 px-2 py-2" data-suggestion-id={record.id} data-suggestion-status={record.status}>
+    <li
+      aria-current={isAsked || undefined}
+      tabIndex={-1}
+      className={`flex flex-col gap-1 px-2 py-2 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${isAsked ? 'bg-accent-tint' : ''}`}
+      data-suggestion-id={record.id}
+      data-suggestion-status={record.status}
+    >
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
         <span className="min-w-0 break-words font-medium">{authorOf(record, t)}</span>
         <Badge record={record} chatHref={chatHref ?? null} />
@@ -453,7 +464,7 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
           </h3>
           <ol className="flex flex-col divide-y divide-border rounded-md border border-border" aria-labelledby="spec-suggestions-decided" data-suggestions-decided="">
             {props.decided.map((r) => (
-              <DecidedItem key={r.id} record={r} now={props.now} chatHref={props.chatHref?.(r) ?? null} />
+              <DecidedItem key={r.id} record={r} now={props.now} chatHref={props.chatHref?.(r) ?? null} isAsked={r.id === props.asked} />
             ))}
           </ol>
         </>
@@ -535,6 +546,8 @@ export interface SuggestionsPanelDeps {
   review?: ReviewStore
 }
 
+const decidedItem = (id: string) => document.querySelector<HTMLElement>(`[data-suggestions-decided] [data-suggestion-id="${CSS.escape(id)}"]`)
+
 export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: SuggestionsPanelDeps }) {
   const { t } = useTranslation()
   const { client } = deps
@@ -604,6 +617,30 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   useEffect(() => {
     void reload()
   }, [reload])
+
+  // RVW-4: a link names one that is decided, which can be older than those of the list
+  const linked = useAskedSuggestion()
+  const [found, setFound] = useState<Suggestion | null>(null)
+  useEffect(() => {
+    if (!loaded || !linked) return
+    if (records.list().some((r) => r.id === linked)) return askForSuggestion(null)
+    let isWanted = true
+    const show = (record: Suggestion) => {
+      if (!isWanted || record.documentId !== ctx.documentId || record.status === 'pending') return
+      setFound(record)
+      askForSuggestion(null)
+      focusSoon(() => decidedItem(record.id))
+    }
+    const listed = decided.find((r) => r.id === linked)
+    if (listed) show(listed)
+    else void client.call('specs.suggestions.get', { params: { orgId: ctx.orgId, suggestionId: linked } }).then(show, () => undefined)
+    return () => {
+      isWanted = false
+    }
+  }, [linked, client, ctx.documentId, ctx.orgId, decided, loaded, records])
+  // in view also while a page that was opened with the link still draws what stands above it, and where its heading has the focus
+  const foundId = found?.id ?? null
+  useLinkedInView(decidedItem, foundId)
 
   // marks that leave the document: someone decided them, or their text went (the server will call them outdated)
   // (the rereads outlive later changes of the document; they stop when the panel closes)
@@ -693,7 +730,8 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       status={loaded ? 'ready' : 'loading'}
       now={now}
       pending={pending}
-      decided={decided}
+      decided={found && !decided.some((r) => r.id === found.id) ? [found, ...decided] : decided}
+      asked={foundId}
       inDocument={inDocument}
       filter={shownFilter}
       options={options}

@@ -158,6 +158,10 @@ let state: AgentDrawerState = { project: null, frame: null, target: null, remove
 const listeners = new Set<() => void>()
 /** Where the focus was when the drawer opened (given back when it closes). */
 let returnFocus: HTMLElement | null = null
+/** What the drawer that was closed last was opened from. */
+let askedFrom: HTMLElement | null = null
+/** RVW-4: the frame of a document asks for it: a button of its panel lies behind the drawer until that is closed, and takes the focus once it is drawn. */
+export const drawerAskedFrom = (): HTMLElement | null => askedFrom
 
 function set(patch: Partial<AgentDrawerState>): void {
   state = { ...state, ...patch }
@@ -292,6 +296,7 @@ export function closeAgentDrawer(opts: { restoreFocus?: boolean } = {}): void {
   set({ open: false, folded: false })
   const back = returnFocus
   returnFocus = null
+  askedFrom = opts.restoreFocus === false ? null : back
   if (opts.restoreFocus === false || typeof document === 'undefined') return
   const place = back?.isConnected ? back : document.querySelector<HTMLElement>('[data-agent-drawer-toggle]')
   place?.focus()
