@@ -260,7 +260,8 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   await dialog.getByRole('radio', { name: new RegExp(`^${escape(en('specs.flow.requirementsFirst'))}`) }).click()
   await dialog.getByRole('button', { name: en('specs.project.newSpec.create') }).click()
   await expect(editor.page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'TS', 'dark-mode-toggle')}`)
-  await expect(editor.page.getByRole('heading', { level: 1, name: 'Dark mode toggle' })).toBeVisible()
+  // exact: the document's own first line holds the name too, once it is there
+  await expect(editor.page.getByRole('heading', { level: 1, name: 'Dark mode toggle', exact: true })).toBeVisible()
   const waiting = en('specs.project.phaseWaiting', { file: 'requirements.md' })
   expect(waiting).toBe('Waiting for requirements.md approval')
   // the page tells a document nobody wrote yet from one that waits for approval; the list below does not

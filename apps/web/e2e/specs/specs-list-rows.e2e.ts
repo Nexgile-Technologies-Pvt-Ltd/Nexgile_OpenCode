@@ -16,7 +16,7 @@ import { closeMenu } from '../support/menu.ts'
 import { NEEDS_LOCAL_STACK, localStack } from '../support/notifications.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { clientOf, createProject, expect, openShown, reloadShown, specsPaths, switchNewScreensOn, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const MIA = 'member@acme.test'
 const LONG = `${'Until when may an order be changed by somebody of the warehouse? '.repeat(5)}`.slice(0, 200)
@@ -77,7 +77,7 @@ test('each action of a set is in the menu of its row, by pointer and by keyboard
     await expect(page.locator('[data-set-row]')).toHaveCount(8)
     await expect(page.locator('[data-row-list], [data-row-menu]')).toHaveCount(0)
   })
-  await switchNewScreensOn(team)
+  await setNewScreens(team, true)
   await open(page, at)
 
   await test.step('one quiet line for each, and the menu shows when somebody is at the row', async () => {
@@ -189,7 +189,7 @@ test('choosing with Shift, sending together, a slow answer, a refusal, and a col
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: MIA, orgRole: 'editor' }])
   const at = await shop(team, 'LS')
-  await switchNewScreensOn(team)
+  await setNewScreens(team, true)
   await open(page, at)
 
   await test.step('three with Shift, said to a screen reader, and let go with Escape', async () => {
@@ -286,7 +286,7 @@ test('500 rows open at once, stay under 6,000 nodes and scroll without white gap
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Long lists', key: 'LL' })
   const at = { team, path: `${specsPaths.project(team.orgSlug, project.key)}/question-sets` }
-  await switchNewScreensOn(team)
+  await setNewScreens(team, true)
   await page.setViewportSize({ width: 1440, height: 900 })
 
   await openMany(page, at, 40)
@@ -354,7 +354,7 @@ test('with a finger the menu is always there and large enough, at 390 and at 320
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: MIA, orgRole: 'editor' }])
   const at = await shop(team, 'LP')
-  await switchNewScreensOn(team)
+  await setNewScreens(team, true)
   const size = (target: Locator) => target.evaluate((element) => { const { width, height } = element.getBoundingClientRect(); return { width, height } })
   for (const width of [390, 320]) {
     const phone = await phoneOf(page, browser, width)

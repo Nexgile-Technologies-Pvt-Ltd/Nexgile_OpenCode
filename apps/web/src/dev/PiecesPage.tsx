@@ -4,17 +4,19 @@
  * docs/specs/screen-pieces.md. The words here are made up and are not translated.
  */
 import { useLayoutEffect, useState, type ReactNode } from 'react'
-import { FileText } from 'lucide-react'
+import { Bot, FileText, History, Link } from 'lucide-react'
 import { AlertCard } from '../specs/components/AlertCard'
 import { CountChip } from '../specs/components/CountChip'
 import { EmptyWays } from '../specs/components/EmptyWays'
 import { FINDING_KINDS, KindChip } from '../specs/components/KindChip'
+import { PageBar } from '../specs/components/PageBar'
 import type { PieceAction } from '../specs/components/piece-actions'
 import { WordTip, WordTipButton } from '../specs/components/WordTip'
 import { useWordTip } from '../specs/components/word-tips'
 
 const LONG_TITLE = 'The basket of a customer who signs in on a second device is not the basket that the page promises, because the older of the two is thrown away before its items are read, and nobody is told that this has happened to them'
 const LONG_PATH = 'services/checkout/src/main/java/com/example/shop/checkout/basket/merge/strategies/HigherQuantityWinsBasketMergeStrategyFactoryBean.java says 60 days. This page says 90.'
+const PEOPLE = ['Adam Admin', 'Eddie Editor', 'Mia Member', 'Olivia Owner', 'Victor Viewer']
 const TIP = {
   question: 'What is a requirement page?',
   answer: 'What one part of the product does, in words everybody understands.',
@@ -45,9 +47,29 @@ function Pieces({ theme }: { theme: 'light' | 'dark' }) {
       done()
     }, 3000)),
   })
+  const press = (label: string) => ({ id: label, label, onSelect: () => setSaid(before => [...before, label]) })
+  const bar = (title: string, people: number) => (
+    <PageBar
+      isHeading={false}
+      title={title}
+      state={{ label: 'Waiting for approval', tone: 'wait' }}
+      fact="Version 3, changed two days ago"
+      people={PEOPLE.slice(0, people).map(name => ({ id: name, name }))}
+      actions={[{ ...press('Approve'), primary: true }, { ...press('Ask the agent'), icon: Bot, shortcut: 'Alt+J' }]}
+      menu={[
+        { id: 'go', label: 'Go to', entries: [{ ...press('Open the history'), icon: History }, { ...press('Copy link'), icon: Link }] },
+        { id: 'page', label: 'This page', entries: [{ ...press('Watch it'), checked: true }, { ...press('Delete it'), danger: true, notNow: 'Two pages need it' }] },
+      ]}
+    />
+  )
   return (
     <div data-pieces={theme} className={`flex min-w-0 flex-col gap-8 bg-background p-4 font-sans text-foreground sm:p-6 ${theme === 'dark' ? 'dark' : ''}`}>
       <h2 className="text-title">{theme === 'dark' ? 'Dark' : 'Light'}</h2>
+      <Part name="PageBar">
+        {bar('Saved baskets', 5)}
+        {bar(LONG_TITLE, 2)}
+        <div className="w-80 max-w-full">{bar('Saved baskets', 1)}</div>
+      </Part>
       <Part name="AlertCard">
         <div className="flex max-w-sm min-w-0 flex-col gap-3">
           <AlertCard kind="warning" title="Code and requirement differ" text="Pull request 214 keeps a basket for 60 days. This page says 90." main={says('Decide')} quiet={says('Not now')} />

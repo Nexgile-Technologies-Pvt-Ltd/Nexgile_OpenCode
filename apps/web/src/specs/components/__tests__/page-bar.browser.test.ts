@@ -1,0 +1,232 @@
+/**
+ * The page bar in Chromium (UIK-1): one line of 38 pixels whatever stands in it and however wide it is, what left the line
+ * is in the menu with the same words, and the menu answers to the keys of a menu.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
+import type { Page } from '@playwright/test'
+import { browserPage } from '../../../shell/__tests__/fixtures/browser-page'
+import type { PageBarPage } from './fixtures/page-bar-entry'
+
+const fixture = await browserPage(join(import.meta.dir, 'fixtures/page-bar-entry.tsx'))
+/** What the app's base styles do to these elements, and the few tokens that have a size. */
+const BASE = `*, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid }
+  ul { list-style: none } button { font: inherit; color: inherit }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  :root { --fs-label: .875rem; --fs-label-sm: .8125rem; --fs-caption: .75rem; --font-sans: sans-serif; --z-dropdown: 50; --z-modal: 100; --background: #fff; --border: #ccc }`
+
+type Next = Parameters<PageBarPage['set']>[0]
+
+describe.skipIf(fixture.isMissing)('the page bar', () => {
+  beforeAll(fixture.start, 120_000)
+  afterAll(fixture.stop, 30_000)
+
+  const open = (work: (page: Page) => Promise<void>, viewport = { width: 1920, height: 900 }) => fixture.open(async page => {
+    await page.setViewportSize(viewport)
+    await page.addStyleTag({ content: BASE })
+    await page.addStyleTag({ path: join(import.meta.dir, '../page-bar.css') })
+    await page.locator('[data-page-bar]').waitFor()
+    await work(page)
+  })
+  const settle = (page: Page) => page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 0)))))
+  const show = async (page: Page, next: Next) => {
+    await page.evaluate(value => (window as unknown as PageBarPage).set(value), next)
+    await settle(page)
+  }
+  /** The menu moves the focus in a step of its own. */
+  const press = async (page: Page, key: string) => {
+    await page.keyboard.press(key)
+    await settle(page)
+  }
+  const ran = (page: Page) => page.evaluate(() => (window as unknown as PageBarPage).ran)
+
+  /** The parts that are seen, from left to right, and everything that is wrong with their boxes. */
+  const line = (page: Page) => page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>('[data-page-bar]')!
+    const box = bar.getBoundingClientRect()
+    const wrong: string[] = []
+    if (box.height !== 38) wrong.push(`the bar is ${box.height} high`)
+    if (bar.scrollWidth > bar.clientWidth) wrong.push(`its contents are ${bar.scrollWidth} wide in ${bar.clientWidth}`)
+    const parts = [...bar.querySelectorAll<HTMLElement>('[data-bar-part]')].map(part => ({ part, rect: part.getBoundingClientRect() })).filter(({ rect }) => rect.width > 0)
+    parts.forEach(({ part, rect }, index) => {
+      const name = part.dataset.barPart
+      if (rect.top < box.top || rect.bottom > box.bottom) wrong.push(`${name} stands outside the line`)
+      if (rect.left < box.left || rect.right > box.right + 0.5) wrong.push(`${name} stands outside the bar`)
+      const before = parts[index - 1]
+      if (before && rect.left < before.rect.right - 0.5) wrong.push(`${name} lies over ${before.part.dataset.barPart}`)
+    })
+    return { parts: parts.map(({ part }) => part.dataset.barPart!), wrong }
+  })
+  /** The menu is there and listens (it does so two late drawings after it is seen). */
+  const isOpen = async (page: Page) => {
+    const menu = page.locator('[data-page-bar-entries]')
+    await menu.waitFor()
+    await page.waitForTimeout(300)
+    return menu
+  }
+  const openMenu = async (page: Page) => {
+    await page.locator('[data-page-bar-menu]').click()
+    return isOpen(page)
+  }
+  /** What the menu says, and closed again. */
+  const menuText = async (page: Page) => {
+    const menu = await openMenu(page)
+    const words = { text: await menu.innerText(), about: await menu.locator('[data-about]').evaluateAll(lines => lines.map(node => (node as HTMLElement).dataset.about)), entries: await menu.locator('[data-bar-entry]').evaluateAll(entries => entries.map(node => (node as HTMLElement).dataset.barEntry)) }
+    await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'detached' })
+    return words
+  }
+  /** Each part that is not there whole stands in the menu, word for word. */
+  const isReadable = async (page: Page, whole: Record<string, string>) => {
+    const missing = await page.evaluate(() => {
+      const seen = (name: string) => document.querySelector<HTMLElement>(`[data-page-bar] [data-bar-part="${name}"]`)
+      const isWhole = (part: HTMLElement | null) => {
+        if (!part || part.getBoundingClientRect().width === 0) return false
+        if (part.dataset.barAction) return true
+        const words = part.querySelector<HTMLElement>('span:last-child') ?? part
+        // `scrollWidth` is a whole number, and half a pixel is enough for "…"
+        const range = document.createRange()
+        range.selectNodeContents(words)
+        return range.getBoundingClientRect().width <= words.getBoundingClientRect().width + 0.02
+      }
+      return ['title', 'state', 'fact', 'approve', 'agent'].filter(name => seen(name) && !isWhole(seen(name)))
+    })
+    if (missing.length === 0) return missing
+    const { text } = await menuText(page)
+    for (const name of missing) expect(text).toContain(whole[name]!)
+    return missing
+  }
+
+  const LONG = 'Zahlungsmittelverwaltung'.repeat(9).slice(0, 200)
+  const READ_AT = [320, 390, 640, 900, 1280]
+  const TITLES = { short: 'Cart', usual: 'Checkout with saved cards', '200 letters without a space': LONG, Arabic: 'الدفع بالبطاقات المحفوظة في المتجر الإلكتروني', emoji: '👩‍👩‍👧‍👦 Family cart 🛒' }
+
+  test.each(Object.entries(TITLES))('38 pixels, nothing over another and nothing lost at any width: a name that is %s', async (_, title) => {
+    await open(async page => {
+      for (const [people, buttons] of [[0, 2], [1, 2], [3, 2], [4, 2], [40, 2], [4, 1], [4, 0]] as const) {
+        for (const width of [320, 390, 520, 640, 768, 900, 1024, 1280, 1440, 1920]) {
+          const words = { title, state: 'Waiting for approval', fact: 'Version 3, changed two days ago', approve: 'Ask for approval', agent: 'Ask the agent' }
+          await show(page, { width, title, state: words.state, fact: words.fact, people, buttons })
+          const { parts, wrong } = await line(page)
+          const at = `${width} pixels, ${people} people, ${buttons} buttons`
+          expect({ at, wrong }).toEqual({ at, wrong: [] })
+          expect(parts.slice(0, 2)).toEqual(['title', 'state'])
+          if (people === 40 && READ_AT.includes(width)) await isReadable(page, words)
+        }
+      }
+    })
+  }, 120_000)
+
+  test('the agent panel takes 300 pixels: the fact goes, the people stay; it closes and all is back', async () => {
+    await open(async page => {
+      await show(page, { width: 960, people: 4 })
+      expect((await line(page)).parts).toEqual(['title', 'state', 'fact', 'people', 'approve', 'agent', 'menu'])
+      await show(page, { width: 660 })
+      expect((await line(page)).parts).toEqual(['title', 'state', 'people', 'approve', 'agent', 'menu'])
+      await show(page, { width: 560 })
+      expect((await line(page)).parts).toEqual(['title', 'state', 'approve', 'agent', 'menu'])
+      const { about } = await menuText(page)
+      expect(about).toEqual(['fact', 'people'])
+      await show(page, { width: 960 })
+      expect((await line(page)).parts).toEqual(['title', 'state', 'fact', 'people', 'approve', 'agent', 'menu'])
+      expect((await menuText(page)).about).toEqual(['people'])
+    })
+  }, 60_000)
+
+  test('what left the line is in the menu once, with the same words, and does the same', async () => {
+    await open(async page => {
+      await show(page, { width: 390 })
+      const { parts } = await line(page)
+      expect(parts).not.toContain('agent')
+      const { text, entries } = await menuText(page)
+      expect(text).toContain('Ask the agent')
+      expect(entries.filter(entry => entry === 'agent')).toHaveLength(1)
+      await openMenu(page)
+      await page.getByRole('menuitem', { name: 'Ask the agent' }).click()
+      await page.locator('[data-page-bar-entries]').waitFor({ state: 'detached' })
+      expect(await ran(page)).toEqual(['agent'])
+    })
+  }, 60_000)
+
+  test('without a menu of its own there are no dots, until something leaves the line', async () => {
+    await open(async page => {
+      await show(page, { hasMenu: false, buttons: 0, people: 0 })
+      expect(await page.locator('[data-page-bar-menu]').count()).toBe(0)
+      await show(page, { width: 390, buttons: 2 })
+      expect(await page.locator('[data-page-bar-menu]').count()).toBe(1)
+      expect((await menuText(page)).text).toContain('Version 3, changed two days ago')
+      await show(page, { width: 1200 })
+      expect(await page.locator('[data-page-bar-menu]').count()).toBe(0)
+    })
+  }, 60_000)
+
+  test('the keys of a menu: arrows go round, Home, End, a letter, Enter once, Escape gives the focus back', async () => {
+    await open(async page => {
+      const dots = page.locator('[data-page-bar-menu]')
+      const at = () => page.evaluate(() => (document.activeElement as HTMLElement).dataset.barEntry ?? null)
+      await dots.focus()
+      await press(page, 'Enter')
+      await isOpen(page)
+      expect(await at()).toBe('history')
+      await press(page, 'ArrowDown')
+      expect(await at()).toBe('search')
+      await press(page, 'End')
+      expect(await at()).toBe('archive')
+      await press(page, 'ArrowDown')
+      expect(await at()).toBe('history')
+      await press(page, 'ArrowUp')
+      expect(await at()).toBe('archive')
+      await press(page, 'Home')
+      expect(await at()).toBe('history')
+      await press(page, 'w')
+      expect(await at()).toBe('watch')
+      await press(page, 'Escape')
+      await page.locator('[data-page-bar-entries]').waitFor({ state: 'detached' })
+      expect(await dots.evaluate(node => node === document.activeElement)).toBe(true)
+      expect(await ran(page)).toEqual([])
+
+      await press(page, 'ArrowDown')
+      await isOpen(page)
+      await press(page, 'c')
+      await press(page, 'Enter')
+      await page.locator('[data-page-bar-entries]').waitFor({ state: 'detached' })
+      expect(await ran(page)).toEqual(['link'])
+      expect(await dots.evaluate(node => node === document.activeElement)).toBe(true)
+    })
+  }, 60_000)
+
+  test('what cannot be done now says why, does nothing and leaves the menu open', async () => {
+    await open(async page => {
+      await openMenu(page)
+      const entry = page.getByRole('menuitem', { name: 'Archive' })
+      expect(await entry.innerText()).toContain('Only an admin can do this')
+      await entry.click({ force: true })
+      await settle(page)
+      expect(await page.locator('[data-page-bar-entries]').count()).toBe(1)
+      expect(await ran(page)).toEqual([])
+    })
+  }, 60_000)
+
+  test('the button that has the focus leaves the line: the keyboard goes on at the three dots', async () => {
+    await open(async page => {
+      await page.locator('[data-bar-action="agent"]').focus()
+      await show(page, { width: 390 })
+      expect(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.barPart)).toBe('menu')
+    })
+  }, 60_000)
+
+  test('on a phone the menu is a sheet from below, as wide as the page, with room for a finger', async () => {
+    await open(async page => {
+      await show(page, { width: 390 })
+      const menu = await openMenu(page)
+      await menu.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)))
+      const box = (await menu.boundingBox())!
+      expect([box.x, box.width, Math.round(box.y + box.height)]).toEqual([0, 390, 844])
+      const heights = await menu.locator('[data-bar-entry]').evaluateAll(entries => entries.map(entry => entry.getBoundingClientRect().height))
+      expect(Math.min(...heights)).toBeGreaterThanOrEqual(44)
+      await page.mouse.click(200, 60)
+      await menu.waitFor({ state: 'detached' })
+      expect(await ran(page)).toEqual([])
+    }, { width: 390, height: 844 })
+  }, 60_000)
+})

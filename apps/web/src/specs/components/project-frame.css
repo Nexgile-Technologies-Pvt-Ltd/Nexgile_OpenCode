@@ -24,12 +24,21 @@
   padding-block-end: 0;
 }
 
+/* the page's bar goes from edge to edge, on the lower edge */
+.specs-project-header:has(> .page-bar) {
+  padding-block-end: 0;
+
+  & > .page-bar { margin-inline: -1rem; padding-inline: 1rem; }
+}
+
 @media (min-width: 40rem) {
   .specs-project-header {
     margin: -1.5rem -2rem 0;
     padding-inline: 2rem;
     padding-block-start: .75rem;
   }
+
+  .specs-project-header:has(> .page-bar) > .page-bar { margin-inline: -2rem; padding-inline: 2rem; }
 }
 
 .specs-project-places {

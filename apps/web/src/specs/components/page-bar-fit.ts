@@ -1,0 +1,80 @@
+/**
+ * What of the page bar (`PageBar.tsx`) stands in its line, and what goes into its menu (UIK-1). Pure: the bar measures how
+ * wide its parts are and asks here, so that nothing depends on the width of the window (the agent panel takes some of it).
+ *
+ * What does not fit leaves in this order: the fact, the people, the second button, the first button. The name and the state
+ * never leave; they are cut, and then the menu says them whole.
+ */
+
+/** In CSS pixels, each part as wide as it would like to be; 0 for a part that the page does not have. */
+export interface BarWidths {
+  /** Inside the bar's padding. */
+  room: number
+  gap: number
+  title: number
+  state: number
+  fact: number
+  people: number
+  actions: readonly number[]
+  /** The three dots. */
+  menu: number
+}
+
+export interface BarFit {
+  title: 'whole' | 'cut'
+  state: 'whole' | 'cut'
+  fact: 'whole' | 'cut' | 'hidden'
+  people: boolean
+  /** How many of the buttons stand in the line. */
+  actions: number
+  menu: boolean
+}
+
+/** The name is cut below this only when nothing else is left to go. */
+export const TITLE_MIN = 120
+/** A name longer than this share of the bar does not push the other parts out. */
+const TITLE_SHARE = 0.4
+/** A fact shorter than this says nothing: it goes into the menu. */
+export const FACT_MIN = 96
+/** The longest state (`Waiting for approval`) stands whole where there is room. */
+export const STATE_MAX = 176
+
+/** Everything in the line: what the page draws before it could measure. */
+export const wholeBar = (actions: number, hasMenu: boolean): BarFit => ({ title: 'whole', state: 'whole', fact: 'whole', people: true, actions, menu: hasMenu })
+
+export function fitBar(widths: BarWidths, hasMenu: boolean): BarFit {
+  const fit = fitWith(widths, hasMenu)
+  // What was cut or left the line is read in the menu, so there is one now, and it takes room too
+  return hasMenu || isWhole(fit, widths) ? fit : fitWith(widths, true)
+}
+
+const isWhole = (fit: BarFit, { actions }: BarWidths) => fit.title === 'whole' && fit.state === 'whole' && fit.fact === 'whole' && fit.people && fit.actions === actions.length
+
+function fitWith({ room, gap, title, state, fact, people, actions, menu }: BarWidths, hasMenu: boolean): BarFit {
+  const beside = (width: number) => (width > 0 ? width + gap : 0)
+  const stateRoom = Math.min(state, STATE_MAX)
+  /** What stands beside the name when these parts are in the line. */
+  const others = (withPeople: boolean, buttons: number) =>
+    beside(stateRoom) + (withPeople ? beside(people) : 0) + actions.slice(0, buttons).reduce((sum, width) => sum + beside(width), 0) + (hasMenu ? beside(menu) : 0)
+  const titleRoom = Math.min(title, Math.max(TITLE_MIN, room * TITLE_SHARE))
+  const factRoom = beside(Math.min(fact, FACT_MIN))
+
+  let withFact = fact > 0
+  let withPeople = people > 0
+  let buttons = actions.length
+  const isTooMuch = () => titleRoom + (withFact ? factRoom : 0) + others(withPeople, buttons) > room
+  if (isTooMuch()) withFact = false
+  if (isTooMuch()) withPeople = false
+  while (isTooMuch() && buttons > 0) buttons -= 1
+
+  const left = room - others(withPeople, buttons)
+  const isTitleWhole = title + (withFact ? factRoom : 0) <= left
+  return {
+    title: isTitleWhole ? 'whole' : 'cut',
+    state: state <= STATE_MAX && left >= Math.min(title, TITLE_MIN) ? 'whole' : 'cut',
+    fact: fact === 0 ? 'whole' : !withFact ? 'hidden' : fact <= FACT_MIN || title + beside(fact) <= left ? 'whole' : 'cut',
+    people: withPeople || people === 0,
+    actions: buttons,
+    menu: hasMenu,
+  }
+}

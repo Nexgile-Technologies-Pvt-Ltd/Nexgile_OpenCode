@@ -19,12 +19,13 @@
  *   `viewer@acme.test` play the Editor, Commenter and Viewer parts, `admin@acme.test` an organisation admin.
  * - `createProject`, `addProjectMember`, `createSpec`: SPC-01's routes through `@nexgile/platform-client`'s `client.call`
  *   as the organisation's owner (the owner's `page.request`), or as `as` (a member's page) when given.
- * - `switchNewScreensOn(team)`: the new screens of Specs for this organisation. Off is what every other test sees.
  * - `openSpec(page, team, projectKey, specSlug, doc?)`: the spec's page, once it shows the spec.
  * - `openShown(page, team, url, ready)` and `reloadShown(page, team, ready)`: a load of a page until `ready` shows,
  *   loaded again when a runner's network change on the machine cut a module short (`../../support/load.ts`), with the
  *   page's own console guard (`guardOf`) told so. Every load of a Specs page goes through one of them or `openSpec`.
  *   A plain `page.goto` of the test's page or a member's is rescued too (`rescueCutLoads`), `settleMs` later.
+ * - `setNewScreens(team, on)`: the new screens of plan #1848 (`useNewScreens()`) for the team's organisation alone. Off is
+ *   said too (`--deny-org`), so that a test of the screens of before holds on a stack where they are on for everyone.
  * - `specsPaths`: the Specs area's addresses (`apps/web/src/specs/paths.ts`, which the suite does not import: it is
  *   the app's code).
  * - `specsPrs` (SPC-12 step 9): pull requests on the fake GitHub, each change sending its signed webhook as GitHub
@@ -149,9 +150,6 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
   },
 })
 
-/** The new screens of Specs (UIK-1) for this organisation only. A page that is open already changes over within a minute: load it again. */
-export const switchNewScreensOn = (team: Pick<SpecsTeam, 'orgSlug'>): Promise<string> => setFlag('specs.new_screens', '--allow-org', team.orgSlug)
-
 /** The platform client as the team's owner, or as the person on `as`. */
 export function clientOf(team: SpecsTeam, as?: Page | SpecsPerson): PlatformClient {
   const page = as === undefined ? team.owner.page : 'page' in as ? as.page : as
@@ -218,6 +216,12 @@ export async function apiTokenOf(team: Pick<SpecsTeam, 'orgId'>, email: string, 
   } finally {
     await request.dispose()
   }
+}
+
+/** Switches the new screens on or off for the team's organisation, and waits until its people are told so. An open page follows within a minute, a loaded one at once. */
+export async function setNewScreens(team: SpecsTeam, isOn: boolean): Promise<void> {
+  await setFlag('specs.new_screens', ...(isOn ? ['--enabled', 'true', '--allow-org', team.orgSlug] : ['--deny-org', team.orgSlug]))
+  await expect.poll(async () => (await clientOf(team).call('me.get', {})).productFlags?.[team.orgId]?.['specs.new_screens'] === true, { timeout: 60_000 }).toBe(isOn)
 }
 
 /** The people of a team whose pages have a console guard: the owner and the members. */

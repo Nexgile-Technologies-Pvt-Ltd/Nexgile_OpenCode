@@ -1,0 +1,227 @@
+/* The one line at the top of a page of Specs (UIK-1): 38 px, whatever stands in it. In rem, so that it grows with the text
+   size of the browser. What stands in the line is decided in page-bar-fit.ts, from the widths measured here. */
+.page-bar {
+  display: flex;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 2.375rem;
+  align-items: center;
+  gap: .5rem;
+  padding-inline: 1rem;
+  border-block-end: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: var(--fs-label-sm);
+  white-space: nowrap;
+
+  /* Not `hidden`: the base styles hold that one with `!important`, and what left the line has to be measured */
+  & [data-out] { display: none; }
+}
+
+/* Only what page-bar-fit.ts has cut may give way: a part that is a hair too narrow would lose whole letters to its "…" */
+.page-bar-title {
+  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  outline: none;
+
+  &[data-cut] { flex-shrink: 1; }
+}
+
+.page-bar-state {
+  display: inline-flex;
+  flex: none;
+  max-width: 11rem;
+  min-width: 0;
+  align-items: center;
+  gap: .25rem;
+  padding: .0625rem .5rem;
+  border-radius: .4375rem;
+  background: var(--fill-pressed);
+  color: var(--text-secondary);
+  font-weight: 500;
+
+  & > span { overflow: hidden; text-overflow: ellipsis; }
+  &[data-cut] { flex-shrink: .5; }
+  &[data-tone=accent] { background: var(--accent-tint); color: var(--accent-text); }
+  &[data-tone=good] { background: var(--success-tint); color: var(--success-text); }
+  &[data-tone=wait] { background: var(--info-tint); color: var(--info-text); }
+  &[data-tone=bad] { background: var(--destructive-tint); color: var(--destructive-text); }
+  @media (forced-colors: active) { border: 1px solid; }
+}
+
+.page-bar-fact {
+  flex: none;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+
+  &[data-cut] { flex: 0 1000 auto; min-width: 6rem; }
+}
+
+.page-bar-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .5rem;
+  margin-inline-start: auto;
+}
+
+.page-bar-people {
+  display: flex;
+  flex: none;
+  align-items: center;
+
+  & > li {
+    display: inline-grid;
+    width: 1.5rem;
+    height: 1.5rem;
+    place-items: center;
+    border: 2px solid var(--background);
+    border-radius: 50%;
+    background: var(--accent-tint-strong);
+    color: var(--foreground);
+    font-size: .625rem;
+    font-weight: 600;
+    letter-spacing: -.02em;
+  }
+  & > li + li { margin-inline-start: -.1875rem; }
+  & > li[data-people-more] { width: auto; min-width: 1.5rem; padding-inline: .1875rem; border-radius: .75rem; background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--border); }
+}
+
+.page-bar-button {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  height: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  padding-inline: .625rem;
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  background: var(--surface-raised);
+  color: var(--foreground);
+  font-weight: 500;
+  text-decoration: none;
+
+  /* A finger meets the whole height of the bar */
+  &::before { content: ""; position: absolute; inset: -.3125rem -.25rem; }
+  & > svg { width: 1rem; height: 1rem; flex: none; }
+  &:hover, &[data-state=open], &[aria-expanded=true] { background: var(--product-specs-tint); color: var(--product-specs); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  &[aria-disabled=true] { cursor: default; opacity: .6; }
+  &[data-primary] { border-color: transparent; background: var(--accent-solid); color: var(--on-accent); }
+  &[data-primary]:hover:not([aria-disabled=true]) { background: color-mix(in srgb, var(--accent-solid) 90%, var(--foreground)); }
+}
+
+.page-bar-dots {
+  width: 1.75rem;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+/* While it is measured every part is there and as wide as it wants (one step, nothing of it is painted) */
+.page-bar[data-measuring] {
+  & > *, & .page-bar-end > * { flex: none !important; max-width: none !important; }
+  & [data-out] { display: inline-flex; }
+}
+
+/* ── The menu ─────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+.page-bar-menu {
+  z-index: var(--z-dropdown);
+  width: max-content;
+  min-width: 13rem;
+  max-width: min(22rem, calc(100vw - 1.5rem));
+  max-height: min(32rem, var(--radix-dropdown-menu-content-available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .375rem;
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: var(--elev-2);
+  font-family: var(--font-sans);
+  font-size: var(--fs-label-sm);
+  outline: none;
+
+  & [role=group] + [role=group], & .page-bar-about + [role=group] { margin-block-start: .375rem; padding-block-start: .375rem; border-block-start: 1px solid var(--border); }
+}
+
+.page-bar-about {
+  display: flex;
+  flex-direction: column;
+  gap: .125rem;
+  padding: .375rem .625rem .5rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+
+  & > [data-about=title] { color: var(--foreground); font-weight: 600; }
+}
+
+.page-bar-group { padding: .25rem .625rem; color: var(--text-secondary); font-size: var(--fs-caption); font-weight: 600; }
+
+.page-bar-entry {
+  display: flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: .625rem;
+  padding: .3125rem .625rem;
+  border-radius: .4375rem;
+  color: inherit;
+  outline: none;
+  text-decoration: none;
+  user-select: none;
+
+  & > svg { width: 1rem; height: 1rem; flex: none; color: var(--text-secondary); }
+  & > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  & > kbd { flex: none; color: var(--text-secondary); font: 500 .75rem/1.25 var(--font-sans); }
+  & small { display: block; color: var(--text-secondary); font-size: var(--fs-caption); }
+  &[data-highlighted] { background: var(--accent-tint); color: var(--accent-text); }
+  &[data-highlighted] > svg { color: inherit; }
+  &[data-danger], &[data-danger] > svg { color: var(--destructive-text); }
+  &[data-danger][data-highlighted] { background: var(--destructive-tint); }
+  &[aria-disabled=true] { cursor: default; color: var(--text-secondary); }
+  &[aria-disabled=true][data-highlighted] { background: var(--fill-hover); }
+  @media (forced-colors: active) { &[data-highlighted] { outline: 2px solid Highlight; } }
+}
+
+/* On a phone the menu is a sheet from below, over a page that is dimmed. Radix places the box around it with a style of
+   its own, which only `!important` changes. */
+@media (max-width: 39.99rem) {
+  [data-radix-popper-content-wrapper]:has(> .page-bar-menu) {
+    position: fixed !important;
+    inset: auto 0 0 !important;
+    z-index: var(--z-modal) !important;
+    min-width: 0 !important;
+    transform: none !important;
+  }
+
+  .page-bar-menu {
+    width: 100%;
+    max-width: none;
+    max-height: min(80dvh, 40rem);
+    padding: .5rem .5rem calc(.75rem + env(safe-area-inset-bottom, 0px));
+    border-width: 1px 0 0;
+    border-radius: 1rem 1rem 0 0;
+    box-shadow: 0 0 0 200vmax var(--scrim);
+  }
+
+  .page-bar-entry { min-height: 2.75rem; font-size: var(--fs-label); }
+  @media (pointer: coarse) { .page-bar-entry > kbd { display: none; } }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .page-bar-menu[data-state=open] { animation: page-bar-sheet .18s ease-out; }
+  }
+}
+
+@keyframes page-bar-sheet {
+  from { translate: 0 1.5rem; opacity: 0; }
+}

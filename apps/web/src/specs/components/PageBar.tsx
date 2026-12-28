@@ -1,0 +1,348 @@
+/**
+ * The one line at the top of a page of the new screens (UIK-1, docs/specs/screen-pieces.md): the name, the state, one short
+ * fact, the people here, at most two buttons, and a menu with three dots that holds everything else. It is 38 pixels high
+ * at every width.
+ *
+ * What does not fit goes into the menu, with the same words (`page-bar-fit.ts` says in which order). The bar measures itself,
+ * not the window: the agent panel beside it takes 300 pixels without the window changing. What was cut stands whole at the
+ * top of the menu, because a finger has no tooltip.
+ *
+ * On a phone the menu is a sheet from below, and still the same menu: arrow keys, Home, End, a letter, Escape.
+ */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from 'react'
+import { flushSync } from 'react-dom'
+import { useTranslation } from 'react-i18next'
+import * as Menu from '@radix-ui/react-dropdown-menu'
+import { Check, Ellipsis, type LucideIcon } from 'lucide-react'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { formatList } from '../../format'
+import { initialsOf } from '../../initials'
+import { navigateShell } from '../../shell/router'
+import { fitBar, wholeBar, type BarFit } from './page-bar-fit'
+import './page-bar.css'
+
+export interface PageBarState {
+  label: string
+  /** `neutral` when it is only a fact, `good` for done and agreed, `wait` when somebody has to do something, `bad` when something is wrong. */
+  tone?: 'neutral' | 'accent' | 'good' | 'wait' | 'bad'
+  icon?: LucideIcon
+}
+
+export interface PageBarPerson {
+  id: string
+  name: string
+}
+
+interface PressBase {
+  id: string
+  /** A verb and what it does it to; the menu shows the same words. */
+  label: string
+  icon?: LucideIcon
+  /** The keys as a person reads them (`Alt+J`). The page listens for them itself. */
+  shortcut?: string
+  /** Why it cannot be done now. It stays, is grey, and says this. */
+  notNow?: string
+  /** It is under way: a second press does nothing. */
+  busy?: boolean
+  /** Names that other code finds it by, in the line and in the menu. */
+  data?: Readonly<Record<`data-${string}`, string>>
+}
+
+/** What a press does: an address of the shell, or something on this page. */
+type Press = { href: string; onSelect?: undefined } | { href?: undefined; onSelect(from: HTMLElement | null): void }
+
+export type PageBarAction = PressBase & Press & {
+  primary?: boolean
+  /** What it opens is open, and that element's id. */
+  expanded?: boolean
+  controls?: string
+}
+
+export type PageBarEntry = PressBase & Press & {
+  /** Something that is on or off: a tick before the words. */
+  checked?: boolean
+  danger?: boolean
+}
+
+export interface PageBarGroup {
+  id: string
+  label?: string
+  /** What is not there for this person is left out with `false`. */
+  entries: ReadonlyArray<PageBarEntry | false | null | undefined>
+}
+
+/** Two buttons and no more: the third belongs into the menu. */
+export type PageBarActions = readonly [first?: PageBarAction | false | null, second?: PageBarAction | false | null]
+
+export interface PageBarProps {
+  title: string
+  /** The name is the heading of the page (`h1`). False where the text below begins with it, as in a document. */
+  isHeading?: boolean
+  headingRef?: Ref<HTMLHeadingElement>
+  state?: PageBarState | null
+  /** One short sentence without a full stop: what it is, which version, when it changed. */
+  fact?: string | null
+  people?: readonly PageBarPerson[]
+  /** What the people are here, for a screen reader and the menu; without it "People here". */
+  peopleLabel?: string
+  actions?: PageBarActions
+  menu?: readonly PageBarGroup[]
+}
+
+/** More faces than this are a number. */
+export const PAGE_BAR_FACES = 3
+/** The menu names this many people. */
+const NAMED_PEOPLE = 20
+const PHONE = '(max-width: 39.99rem)'
+
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
+const watchPhone = (tell: () => void) => {
+  const query = window.matchMedia(PHONE)
+  query.addEventListener('change', tell)
+  return () => query.removeEventListener('change', tell)
+}
+const useIsPhone = () => useSyncExternalStore(watchPhone, () => window.matchMedia(PHONE).matches, () => false)
+
+const isThere = <T,>(value: T | false | '' | null | undefined): value is T => Boolean(value)
+
+export function PageBar({ title, isHeading = true, headingRef, state, fact, people = [], peopleLabel, actions = [], menu = [] }: PageBarProps) {
+  const { t, i18n } = useTranslation()
+  const bar = useRef<HTMLElement>(null)
+  const dots = useRef<HTMLButtonElement>(null)
+  /** The part that had the focus when it left the line. */
+  const left = useRef<string | null>(null)
+  const buttons = actions.filter(isThere)
+  const groups = menu.map(group => ({ ...group, entries: group.entries.filter(isThere) })).filter(group => group.entries.length > 0)
+  const hasMenu = groups.length > 0
+  const [fit, setFit] = useState<BarFit>(() => wholeBar(buttons.length, hasMenu))
+  const isPhone = useIsPhone()
+
+  const measure = useCallback(() => {
+    if (!bar.current) return
+    const next = fitBar(widthsOf(bar.current), hasMenu)
+    left.current = (document.activeElement?.closest('[data-bar-part]') as HTMLElement | null)?.dataset.barPart ?? null
+    setFit(before => (JSON.stringify(before) === JSON.stringify(next) ? before : next))
+  }, [hasMenu])
+
+  const faces = people.slice(0, people.length > PAGE_BAR_FACES ? PAGE_BAR_FACES : undefined)
+  const more = people.length - faces.length
+  // Everything that has a width: what stands in the bar changed, so it is measured again before the page is painted
+  const drawn = JSON.stringify([title, state?.label, !!state?.icon, fact, faces.map(p => p.name), more, buttons.map(b => [b.id, b.label, !!b.icon])])
+  useBeforePaint(measure, [measure, drawn])
+  useEffect(() => {
+    if (!bar.current || typeof ResizeObserver === 'undefined') return
+    // At once: drawn a moment later, the parts would lie over each other until then
+    const observer = new ResizeObserver(() => flushSync(measure))
+    observer.observe(bar.current)
+    // Another font has other widths
+    let isGone = false
+    void document.fonts?.ready.then(() => !isGone && measure())
+    return () => {
+      isGone = true
+      observer.disconnect()
+    }
+  }, [measure])
+  useBeforePaint(() => {
+    // What had the focus went into the menu: the keyboard goes on at its button
+    const part = left.current
+    left.current = null
+    if (part && bar.current?.querySelector<HTMLElement>(`[data-bar-part="${CSS.escape(part)}"]`)?.dataset.out === '') dots.current?.focus({ preventScroll: true })
+  }, [fit])
+
+  const inMenu = buttons.slice(fit.actions)
+  const Name = isHeading ? 'h1' : 'span'
+  const label = peopleLabel ?? t('specs.pageBar.people')
+  const about = [
+    fit.title === 'cut' && { id: 'title', words: title },
+    state && fit.state === 'cut' && { id: 'state', words: state.label },
+    fact && fit.fact !== 'whole' && { id: 'fact', words: fact },
+    people.length > 0 && (!fit.people || more > 0) && { id: 'people', words: `${label}: ${namesOf(people, i18n.language || 'en', count => t('specs.pageBar.morePeople', { count }))}` },
+  ].filter(isThere)
+
+  return (
+    <header ref={bar} className="page-bar" data-page-bar="">
+      <Name ref={isHeading ? headingRef : undefined} tabIndex={isHeading ? -1 : undefined} dir="auto" className="page-bar-title" title={title} data-cut={fit.title === 'cut' ? '' : undefined} data-bar-part="title">{title}</Name>
+      {state && (
+        <span className="page-bar-state" data-tone={state.tone ?? 'neutral'} title={state.label} data-cut={fit.state === 'cut' ? '' : undefined} data-bar-part="state">
+          {state.icon && <state.icon aria-hidden="true" className="size-3.5 shrink-0" />}
+          <span>{state.label}</span>
+        </span>
+      )}
+      {fact && <span className="page-bar-fact" title={fact} data-out={fit.fact === 'hidden' ? '' : undefined} data-cut={fit.fact === 'cut' ? '' : undefined} data-bar-part="fact">{fact}</span>}
+      <div className="page-bar-end" data-print-hide="">
+        {people.length > 0 && (
+          <ul className="page-bar-people" aria-label={label} data-out={fit.people ? undefined : ''} data-bar-part="people" data-people={people.length}>
+            {faces.map(person => (
+              <li key={person.id} title={person.name}>
+                <span aria-hidden="true">{initialsOf(person.name)}</span>
+                <span className="sr-only">{person.name}</span>
+              </li>
+            ))}
+            {more > 0 && (
+              <li data-people-more={more} title={formatList(people.slice(PAGE_BAR_FACES, PAGE_BAR_FACES + NAMED_PEOPLE).map(p => p.name), { locale: i18n.language || 'en' })}>
+                <span aria-hidden="true">+{more > 99 ? 99 : more}</span>
+                <span className="sr-only">{t('specs.pageBar.morePeople', { count: more })}</span>
+              </li>
+            )}
+          </ul>
+        )}
+        {buttons.map((action, index) => <BarButton key={action.id} action={action} isOut={index >= fit.actions} />)}
+        {fit.menu && (
+          <Menu.Root modal={isPhone}>
+            <Menu.Trigger ref={dots} className="page-bar-button page-bar-dots" aria-label={t('specs.pageBar.more')} title={t('specs.pageBar.more')} data-bar-part="menu" data-page-bar-menu="">
+              <Ellipsis aria-hidden="true" />
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Content
+                align="end"
+                sideOffset={6}
+                collisionPadding={12}
+                loop
+                className="page-bar-menu"
+                data-page-bar-entries=""
+                onCloseAutoFocus={event => {
+                  // What was chosen has put the focus where the person goes on (a window, the agent's box)
+                  if (!isFocusLost() && event.currentTarget instanceof HTMLElement && !event.currentTarget.contains(document.activeElement)) event.preventDefault()
+                }}
+              >
+                {about.length > 0 && (
+                  <div className="page-bar-about">
+                    {about.map(line => <span key={line.id} dir="auto" data-about={line.id}>{line.words}</span>)}
+                  </div>
+                )}
+                {inMenu.length > 0 && (
+                  <Menu.Group data-bar-group="bar">
+                    {inMenu.map(action => <BarEntry key={action.id} entry={action} from={dots.current} />)}
+                  </Menu.Group>
+                )}
+                {groups.map(group => (
+                  <Menu.Group key={group.id} aria-label={group.label} data-bar-group={group.id}>
+                    {group.label && <div aria-hidden="true" className="page-bar-group">{group.label}</div>}
+                    {group.entries.map(entry => <BarEntry key={entry.id} entry={entry} from={dots.current} />)}
+                  </Menu.Group>
+                ))}
+              </Menu.Content>
+            </Menu.Portal>
+          </Menu.Root>
+        )}
+      </div>
+    </header>
+  )
+}
+
+function widthsOf(bar: HTMLElement) {
+  const part = (name: string) => bar.querySelector<HTMLElement>(`[data-bar-part="${name}"]`)?.getBoundingClientRect().width ?? 0
+  const style = getComputedStyle(bar)
+  const room = bar.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd)
+  bar.dataset.measuring = ''
+  try {
+    return {
+      room,
+      gap: parseFloat(style.columnGap) || 0,
+      title: Math.ceil(part('title')),
+      state: Math.ceil(part('state')),
+      fact: Math.ceil(part('fact')),
+      people: Math.ceil(part('people')),
+      actions: [...bar.querySelectorAll<HTMLElement>('[data-bar-action]')].map(button => Math.ceil(button.getBoundingClientRect().width)),
+      // as wide as the buttons are high, also while it is not there
+      menu: Math.ceil(part('menu')) || parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.75,
+    }
+  } finally {
+    delete bar.dataset.measuring
+  }
+}
+
+function namesOf(people: readonly PageBarPerson[], locale: string, more: (count: number) => string): string {
+  const names = people.slice(0, NAMED_PEOPLE).map(person => person.name)
+  return formatList(people.length > NAMED_PEOPLE ? [...names, more(people.length - NAMED_PEOPLE)] : names, { locale })
+}
+
+/** The keys as `aria-keyshortcuts` names them, for the few that differ from what a person reads. */
+const ariaKeys = (shortcut: string) => shortcut.replace(/⌘/g, 'Meta+').replace(/⌥/g, 'Alt+').replace(/⇧/g, 'Shift+').replace(/\bCtrl\b/g, 'Control')
+
+function BarButton({ action, isOut }: { action: PageBarAction; isOut: boolean }) {
+  const Icon = action.icon
+  const isLocked = Boolean(action.notNow) || action.busy === true
+  const hint = action.notNow ?? (action.shortcut ? `${action.label} (${action.shortcut})` : undefined)
+  const shared = {
+    ...action.data,
+    className: 'page-bar-button',
+    title: hint,
+    'data-out': isOut ? '' : undefined,
+    'data-primary': action.primary ? '' : undefined,
+    'data-bar-part': action.id,
+    'data-bar-action': action.id,
+    'aria-keyshortcuts': action.shortcut ? ariaKeys(action.shortcut) : undefined,
+    'aria-disabled': isLocked || undefined,
+    children: <>{Icon && <Icon aria-hidden="true" />}{action.label}</>,
+  }
+  if (action.href !== undefined) {
+    const { href } = action
+    return (
+      <a {...shared} href={isLocked ? undefined : href} onClick={event => {
+        if (isLocked) return event.preventDefault()
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+        event.preventDefault()
+        navigateShell(href)
+      }} />
+    )
+  }
+  return (
+    <button
+      type="button"
+      {...shared}
+      aria-busy={action.busy || undefined}
+      aria-expanded={action.expanded}
+      aria-controls={action.expanded ? action.controls : undefined}
+      onClick={event => !isLocked && action.onSelect(event.currentTarget)}
+    />
+  )
+}
+
+function BarEntry({ entry, from }: { entry: PageBarEntry | PageBarAction; from: HTMLElement | null }) {
+  const Icon = entry.icon
+  const isLocked = Boolean(entry.notNow) || entry.busy === true
+  const checked = 'checked' in entry ? entry.checked : undefined
+  const select = (event: Event) => {
+    if (isLocked) return event.preventDefault()
+    if (entry.href !== undefined) return
+    // What it opens gives the focus back to where it was, and this entry is gone by then
+    from?.focus({ preventScroll: true })
+    entry.onSelect(from)
+  }
+  const shared = {
+    ...entry.data,
+    className: 'page-bar-entry',
+    textValue: entry.label,
+    onSelect: select,
+    'aria-disabled': isLocked || undefined,
+    'aria-busy': entry.busy || undefined,
+    'aria-keyshortcuts': entry.shortcut ? ariaKeys(entry.shortcut) : undefined,
+    'data-danger': 'danger' in entry && entry.danger ? '' : undefined,
+    'data-bar-entry': entry.id,
+  }
+  const words = (
+    <>
+      {checked !== undefined ? <Check aria-hidden="true" style={{ visibility: checked ? undefined : 'hidden' }} /> : Icon && <Icon aria-hidden="true" />}
+      <span>
+        {entry.label}
+        {entry.notNow && <small>{entry.notNow}</small>}
+      </span>
+      {entry.shortcut && <kbd aria-hidden="true">{entry.shortcut}</kbd>}
+    </>
+  )
+  if (checked !== undefined) return <Menu.CheckboxItem {...shared} checked={checked}>{words}</Menu.CheckboxItem>
+  if (entry.href === undefined || isLocked) return <Menu.Item {...shared}>{words}</Menu.Item>
+  const { href } = entry
+  return (
+    <Menu.Item {...shared} asChild>
+      <a href={href} onClick={event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+        event.preventDefault()
+        navigateShell(href)
+      }}>
+        {words}
+      </a>
+    </Menu.Item>
+  )
+}

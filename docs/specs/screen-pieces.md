@@ -8,6 +8,38 @@ A page asks `useNewScreens()` (`apps/web/src/specs/hooks/useNewScreens.ts`) whet
 `/dev/pieces` shows the small ones in all their states, in the light and the dark theme beside each other. The page is only in a
 development build (`bun run local:dev --detach --local-db`, then http://localhost:5180/dev/pieces).
 
+## The switch
+
+Everything new stands behind `useNewScreens()` (`apps/web/src/specs/hooks/useNewScreens.ts`) until all of it is there. It is true only
+after a clear "on" for the organisation of the page, and it is known before the page draws, so nothing blinks. Do not read the
+flag `specs.new_screens` in any other way. In a browser test `setNewScreens(team, true)` switches them on for the test's own organisation
+([the runbook](../runbooks/kill-switches.md#specsnew_screens) has the command for a stack of your own).
+
+## The page bar
+
+![The top of a page: Project settings, a chip Organisation, one grey fact, the faces of three people, the buttons Search Specs and Ask the agent, and three dots](../ui/page-bar.webp)
+
+`PageBar` (`apps/web/src/specs/components/PageBar.tsx`) is the one line at the top of every page of the new screens: 38 pixels, at every
+width. `ProjectFrame` takes it as `bar`, in the place of the heading of before. A page has one, and nothing of its own above the text.
+
+| Part | What stands in it | What does not |
+| --- | --- | --- |
+| `title` | the name of the page or of the thing that is open. It is the `h1`; `isHeading={false}` where the text below begins with it | a number of things, or a sentence |
+| `state` | one chip: where it stands (Draft, Waiting for approval) or who sees it. `good`: done or agreed, `wait`: somebody has to do something, `bad`: something is wrong, `neutral` and `accent`: only a fact | a second chip. What else is true of it is the fact, or stands in the page |
+| `fact` | the one thing that people look for up here, in a few words: which version, when it changed, whose it is | anything that has to be read before going on: it is the first part to leave the line |
+| `people` | who is here, or whose it is; `peopleLabel` says which. Three faces, then a number | the people who may see it: that is the project's Members |
+| `actions` | the one or two things that most people come for. The one that is next is `primary`. TypeScript refuses a third | what is needed once a month, and what cannot be undone |
+| `menu` | everything else, in groups with a name, each entry with a verb. What is not for this person is left out (`false`); what cannot be done just now stays, with `notNow` that says why | what is already a button: the bar puts it there itself when there is no room |
+
+**What has no room** goes into the menu, with the same words: first the fact, then the people, the second button, the first button.
+The name and the state stay; when they are cut, the menu says them whole. The bar measures itself and not the window, because the
+agent's drawer takes room from the page. No page has to do anything for that, and none should hide a part by the width of the window.
+
+**Keys.** `shortcut` is only shown and read out. The page listens for the keys itself, also while the button is in the menu.
+
+**For tests:** `[data-page-bar]`, `[data-bar-action="<id>"]` for a button, `[data-page-bar-menu]` for the three dots,
+`[data-bar-entry="<id>"]` for an entry. `data` gives a button or an entry a name of your own, such as one that older tests know.
+
 ## Cards, chips, counters, empty pages and tips
 
 All are in `apps/web/src/specs/components`. A title has at most 60 characters and a sentence 160: a longer one is cut with "…" for

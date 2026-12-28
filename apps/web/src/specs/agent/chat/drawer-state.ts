@@ -18,6 +18,7 @@
  */
 import { useEffect, useSyncExternalStore } from 'react'
 import type { AgentChatCitation, AgentChatContextPage, AgentChatMessageContext, SkillCategoryName } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 
 /** The project whose agent the drawer talks to. */
 export interface AgentProject {
@@ -252,8 +253,20 @@ export function closeAgentDrawer(opts: { restoreFocus?: boolean } = {}): void {
   set({ open: false })
   const back = returnFocus
   returnFocus = null
-  if (opts.restoreFocus !== false && back && back.isConnected) back.focus()
-  else if (opts.restoreFocus !== false && typeof document !== 'undefined') document.querySelector<HTMLElement>('[data-agent-drawer-toggle]')?.focus()
+  if (opts.restoreFocus === false || typeof document === 'undefined') return
+  const place = back?.isConnected ? back : document.querySelector<HTMLElement>('[data-agent-drawer-toggle]')
+  place?.focus()
+  if (place && document.activeElement !== place) focusOnceBack(place)
+}
+
+/**
+ * The drawer had taken the room of the button that opened it, which went into its bar's menu (`PageBar`). It is back in the
+ * line once the page is wide again; where the window became smaller meanwhile, the focus goes to the menu that holds it.
+ */
+function focusOnceBack(button: HTMLElement): void {
+  const isShown = (element: HTMLElement) => element.getClientRects().length > 0
+  const stays = performance.now() + 500
+  focusSoon(() => (isShown(button) ? button : performance.now() > stays ? document.querySelector<HTMLElement>('[data-page-bar-menu]') : null))
 }
 
 /**

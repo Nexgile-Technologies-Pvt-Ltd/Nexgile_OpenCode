@@ -50,7 +50,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FlagKey, SpecProjectDetail } from '@nexgile/platform-client'
-import { BadgeCheck, BookA, BookUp, FileText, FlaskConical, FolderGit2, FolderTree, Forward, Frame, GitPullRequest, ListChecks, MessageSquareText, Network, Palette, Scale, ScanLine, Settings2, Share2, ShieldAlert, Siren, Split, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
+import { Archive, BadgeCheck, BookA, BookUp, Bot, Building2, FileText, FlaskConical, FolderGit2, FolderTree, Forward, Frame, GitPullRequest, History, House, Link, ListChecks, Lock, MessageSquareText, Network, Palette, Scale, ScanLine, Search, Settings2, Share2, ShieldAlert, Siren, Split, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
+import { isMac } from '@/lib/platform'
+import { toast } from '@/lib/host-toast'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -60,8 +62,12 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
+import { usePageHeadingFocus } from '../../shell/page-heading'
+import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
+import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { MembersSettings } from '../components/MembersTable'
-import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { PageBar } from '../components/PageBar'
+import { ROLE_KEYS, ShellLink, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
@@ -91,12 +97,15 @@ import { UrgentFixSettings } from '../urgent/UrgentFixSettings'
 import { VARIANTS_FLAG } from '../variants/flag'
 import { VariantsSettings } from '../variants/VariantsSettings'
 import { useFlag } from '../../shell/flags'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { setHomeNotice } from '../home-notice'
 import { KEY_MAX, normaliseKeyInput } from '../key-suggest'
-import { projectSettingsPath, specsHomePath, type SettingsTab } from '../paths'
+import { projectHistoryPath, projectPath, projectSettingsPath, searchPath, specsHomePath, type SettingsTab } from '../paths'
 import { projectAllows, visibleSettingsTabs } from '../permissions'
 import { checkProject, projectChanges, projectValues, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type ProjectFault, type ProjectValues } from '../project-form'
+import { useProjectPeople } from '../project-people'
+import { isSearchShortcut, searchShortcutLabel } from '../search/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { ProjectLoading, WithProject, type ProjectControls } from './ProjectHomePage'
 import { VisibilityField } from './NewProjectPage'
@@ -169,6 +178,7 @@ export default function ProjectSettingsPage({ projectKey, tab, client = platform
 
 function ProjectSettings({ org, project, tab, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; tab: SettingsTab | null; client: SpecsClient; controls: ProjectControls }) {
   const { t } = useTranslation()
+  const newScreens = useNewScreens()
   const navList = useRef<HTMLDivElement>(null)
   // #793: the test accounts are part of Tests, so their tab goes with the `specs.tests` switch
   const testsOn = useFlag('specs.tests', org.orgId)
@@ -220,7 +230,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
   if (off[tab]) return <FeatureDisabledPage flag={off[tab]} />
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="settings">
+    <ProjectFrame orgSlug={org.slug} project={project} current="settings" bar={newScreens ? <SettingsBar org={org} project={project} client={client} controls={controls} /> : undefined}>
       <div className="flex min-w-0 flex-col gap-4 md:flex-row md:items-start md:gap-6" data-project-settings={tab}>
         <nav aria-label={t('specs.project.settings.label')} className={`${SPECS_PANEL} sticky top-0 z-10 flex min-w-0 flex-col md:top-4 md:max-h-[calc(100dvh-6rem)] md:w-52 md:shrink-0 lg:w-56`}>
           <div className="hidden shrink-0 border-b border-border px-4 py-3 text-label-sm font-semibold md:block">
@@ -447,12 +457,9 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
 
 /** SPJ-2: Archive project, after a confirmation that names the project and the date it will be deleted. */
 function ArchiveProject({ org, project, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; controls: ProjectControls }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const id = useId()
   const [confirming, setConfirming] = useState(false)
-  const locale = i18n.language || 'en'
-  // The date the server will set (archived now, deleted 30 days later); the answer's own date is what the home shows
-  const purgeDate = formatDate(new Date(serverNow() + ARCHIVE_RETENTION_DAYS * 86_400_000).toISOString(), locale) ?? ''
   return (
     <section aria-labelledby={`${id}-archive`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col items-start gap-4 @2xl:flex-row @2xl:items-center @2xl:justify-between`} data-archive-project="">
       <div className="flex min-w-0 flex-col gap-1">
@@ -460,30 +467,94 @@ function ArchiveProject({ org, project, client, controls }: { org: CurrentOrg; p
         <p className="text-label-sm text-muted-foreground">{t('specs.project.archive.description')}</p>
       </div>
       <DangerButton className="shrink-0" onClick={() => setConfirming(true)} data-archive-project-button="">{t('specs.project.archive.button')}</DangerButton>
-      {confirming && (
-        <ConfirmDialog
-          name="archive-project"
-          danger
-          title={t('specs.project.archive.confirmTitle', { name: project.name })}
-          description={<p>{t('specs.project.archive.confirmDescription', { name: project.name, date: purgeDate })}</p>}
-          confirmLabel={t('specs.project.archive.button')}
-          busyLabel={t('specs.project.archive.archiving')}
-          describe={error => {
-            const found = specsProblem(error)
-            // 403: the person may no longer archive it (the page reads the project again); 404: it is gone already
-            if (found.notAllowed || found.gone) void controls.reload()
-            return found
-          }}
-          onClose={() => setConfirming(false)}
-          onConfirm={async () => {
-            const archived = await client.call('specs.projects.delete', { params: { orgId: org.orgId, projectId: project.id } })
-            projectsStore(org.orgId, client).update(items => items.filter(item => item.id !== project.id))
-            void archivedProjectsStore(org.orgId, client).refresh()
-            setHomeNotice(org.orgId, t('specs.project.archive.done', { name: project.name, date: formatDate(archived.purgeAfter, locale) ?? archived.purgeAfter }))
-            navigateShell(specsHomePath(org.slug))
-          }}
-        />
-      )}
+      {confirming && <ArchiveDialog org={org} project={project} client={client} controls={controls} onClose={() => setConfirming(false)} />}
     </section>
+  )
+}
+
+function ArchiveDialog({ org, project, client, controls, onClose }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; controls: ProjectControls; onClose(): void }) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language || 'en'
+  // The date the server will set (archived now, deleted 30 days later); the answer's own date is what the home shows
+  const purgeDate = formatDate(new Date(serverNow() + ARCHIVE_RETENTION_DAYS * 86_400_000).toISOString(), locale) ?? ''
+  return (
+    <ConfirmDialog
+      name="archive-project"
+      danger
+      title={t('specs.project.archive.confirmTitle', { name: project.name })}
+      description={<p>{t('specs.project.archive.confirmDescription', { name: project.name, date: purgeDate })}</p>}
+      confirmLabel={t('specs.project.archive.button')}
+      busyLabel={t('specs.project.archive.archiving')}
+      describe={error => {
+        const found = specsProblem(error)
+        // 403: the person may no longer archive it (the page reads the project again); 404: it is gone already
+        if (found.notAllowed || found.gone) void controls.reload()
+        return found
+      }}
+      onClose={onClose}
+      onConfirm={async () => {
+        const archived = await client.call('specs.projects.delete', { params: { orgId: org.orgId, projectId: project.id } })
+        projectsStore(org.orgId, client).update(items => items.filter(item => item.id !== project.id))
+        void archivedProjectsStore(org.orgId, client).refresh()
+        setHomeNotice(org.orgId, t('specs.project.archive.done', { name: project.name, date: formatDate(archived.purgeAfter, locale) ?? archived.purgeAfter }))
+        navigateShell(specsHomePath(org.slug))
+      }}
+    />
+  )
+}
+
+/** UIK-1: the project's settings in one line, on the new screens. What stood above them before is in it or in its menu. */
+function SettingsBar({ org, project, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; controls: ProjectControls }) {
+  const { t } = useTranslation()
+  const heading = usePageHeadingFocus()
+  const { people } = useProjectPeople(client, org.orgId, project)
+  const drawer = useAgentDrawer()
+  const [archiving, setArchiving] = useState(false)
+  const isPrivate = project.visibility === 'private'
+  const openSearch = () => navigateShell(searchPath(org.slug, `project:${project.key} `))
+  useEffect(() => {
+    // The search box of the screens of before listens for its keys itself; here the button stands for it
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isSearchShortcut(event, isMac)) return
+      event.preventDefault()
+      event.stopPropagation()
+      openSearch()
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  })
+  const copyLink = () => void navigator.clipboard.writeText(window.location.href).then(() => toast.success(t('specs.pageBar.settings.copied')), () => toast.error(t('specs.pageBar.settings.copyFailed')))
+  return (
+    <>
+      <PageBar
+        title={t('specs.project.settings.label')}
+        headingRef={heading}
+        state={{ label: t(isPrivate ? 'specs.project.form.visibilityPrivate' : 'specs.project.form.visibilityOrganisation'), icon: isPrivate ? Lock : Building2, tone: isPrivate ? 'neutral' : 'accent' }}
+        fact={t('specs.pageBar.settings.fact', { name: project.name, projectKey: project.key, role: t(ROLE_KEYS[project.myRole]) })}
+        people={people.map(person => ({ id: person.userId, name: person.displayName ?? t('specs.versions.someone') }))}
+        peopleLabel={t('specs.pageBar.settings.people')}
+        actions={[
+          { id: 'search', label: t('specs.search.box.label'), icon: Search, shortcut: searchShortcutLabel(isMac), onSelect: openSearch },
+          { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: from => toggleAgentDrawer({ from }) },
+        ]}
+        menu={[
+          {
+            id: 'goTo',
+            label: t('specs.pageBar.settings.goTo'),
+            entries: [
+              { id: 'home', label: t('specs.pageBar.settings.openProject'), icon: House, href: projectPath(org.slug, project.key) },
+              { id: 'history', label: t('specs.project.tabs.history'), icon: History, href: projectHistoryPath(org.slug, project.key) },
+              { id: 'copy', label: t('specs.pageBar.settings.copyLink'), icon: Link, onSelect: copyLink },
+            ],
+          },
+          {
+            id: 'project',
+            label: t('specs.pageBar.settings.project'),
+            entries: [projectAllows(project, 'project.delete') && { id: 'archive', label: t('specs.project.archive.button'), icon: Archive, danger: true, onSelect: () => setArchiving(true) }],
+          },
+        ]}
+      />
+      {archiving && <ArchiveDialog org={org} project={project} client={client} controls={controls} onClose={() => setArchiving(false)} />}
+    </>
   )
 }

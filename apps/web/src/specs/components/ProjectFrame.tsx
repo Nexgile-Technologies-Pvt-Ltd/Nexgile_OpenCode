@@ -68,9 +68,11 @@ interface FrameProps {
   band?: ReactNode
   specDetails?: boolean
   loading?: boolean
+  /** UIK-1: the page's `PageBar` on the new screens, in the place of the name, the key, the role, the search and the agent's button. */
+  bar?: ReactNode
 }
 
-export function ProjectFrame({ orgSlug, project, current, title, children, band, specDetails = false, loading = false }: FrameProps) {
+export function ProjectFrame({ orgSlug, project, current, title, children, band, specDetails = false, loading = false, bar }: FrameProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const firstTab = visibleSettingsTabs(project)[0] ?? 'members'
@@ -235,7 +237,14 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
             </ul>
           </nav>
         </div>
-        <div className="specs-project-heading">
+        {!loading && bar && (
+          <>
+            {project.areas && <PartNote areas={project.areas} />}
+            {project.guest && org && <GuestNote orgId={org.orgId} projectId={project.id} />}
+            {bar}
+          </>
+        )}
+        {(loading || !bar) && <div className="specs-project-heading">
           <div className="flex min-w-0 flex-col gap-1.5">
             <div className="project-title-row flex min-w-0 flex-wrap items-center gap-2">
               <h1 ref={loading ? null : heading} tabIndex={-1} className={PROJECT_TITLE} data-project-name={title === undefined ? '' : undefined}>
@@ -270,7 +279,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
               )}
             </div>
           )}
-        </div>
+        </div>}
         {!loading && band}
       </header>
       {/* RPL-9: the project of a system that was switched off can only be read */}

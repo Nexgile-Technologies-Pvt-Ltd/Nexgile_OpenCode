@@ -232,6 +232,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   // Specs product: the binding layout (#367).
   collab: 'specs',
   review: 'specs',
+  // UIK-1: the one line at the top of a page (components/PageBar.tsx)
+  pageBar: 'specs',
   workItems: 'specs',
   // Specs product: SPC epic.
   approvals: 'specs',
