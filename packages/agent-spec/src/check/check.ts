@@ -1,9 +1,11 @@
+import { NO_APPS, type AppCatalogue } from '../apps/index.ts'
 import { placesOfAll, readPackage, type PackageFiles, type PackageMemory, type ReadResult } from '../files/index.ts'
 import { between } from '../files/tidy.ts'
 import { checkExpressions } from '../places/index.ts'
 import type { CedarEngine } from '../policy/index.ts'
 import type { Problem } from '../schema/index.ts'
 import { amountsLikeThousand } from './amounts.ts'
+import { checkApps } from './apps.ts'
 import { checkChats } from './chats.ts'
 import { CODES } from './codes.ts'
 import { Conditions } from './conditions.ts'
@@ -53,8 +55,11 @@ export interface PackageCheck {
  * Without `cedar` it reads only the head of each policy: a wrong field in a condition is then not found, and `ok` does not speak of it.
  * An editor asks for `most`, because the file that is open can be the last one in the list. Whoever only asks whether a package may be used
  * takes `only: 'error'`: warnings are counted, and nobody looks for their lines, which takes memory and time.
+ *
+ * `apps` is what the catalogue of ready connections knows (`factsOf` of `@nexgile/agent-connectors`). Without it, a package with a ready
+ * connection is refused: its reads and actions could not be looked at.
  */
-export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, most = MOST_FINDINGS, only, memory }: { cedar?: CedarEngine | null; most?: number; only?: 'error'; memory?: PackageMemory } = {}): PackageCheck {
+export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, most = MOST_FINDINGS, only, memory, apps = NO_APPS }: { cedar?: CedarEngine | null; most?: number; only?: 'error'; memory?: PackageMemory; apps?: AppCatalogue } = {}): PackageCheck {
   const read = 'problems' in source ? source : readPackage(source, memory)
   const { files } = read.package
   const { findings, pkg, broken } = readingOf(read.package, read.problems)
@@ -81,7 +86,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
     else addUnplaced({ severity, ...found })
   }
 
-  const known = new Known(pkg, broken)
+  const known = new Known(pkg, broken, apps)
   const conditions = new Conditions(known)
   const writes = new Writes(known, add)
   const unsent = new Unsent(known, add)
@@ -99,7 +104,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   const brokenOrders = checkOrder(known, conditions, add)
   conditions.report(add)
   const consequences = new Consequences(known, brokenOrders)
-  for (const problem of [...inExpressions, ...amountsLikeThousand(pkg)]) {
+  for (const problem of [...inExpressions, ...amountsLikeThousand(pkg), ...checkApps(known, add)]) {
     if (consequences.follows(problem)) continue
     const { code, severity, file, path, message } = problem
     if (isLeftOut(severity)) continue

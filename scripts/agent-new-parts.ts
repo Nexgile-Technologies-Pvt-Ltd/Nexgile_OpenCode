@@ -275,15 +275,15 @@ export const CONNECTION_PLACES: readonly Place[] = [
     file: `${SPEC}/check/reading.ts`,
     what: 'What a test may put in its place under `start`, when the format knows the form of it.',
     knows: compared,
-    nothing: { for: ['http', 'mcp', 'sql', 'servicenow', 'worker', 'documents'], because: 'a test writes the state of the made-up system in the form of that system, or nothing' },
+    nothing: { for: ['http', 'mcp', 'sql', 'servicenow', 'worker', 'documents', 'app'], because: 'a test writes the state of the made-up system in the form of that system, or nothing' },
   },
   { file: 'packages/agent-spec/fixtures/v1', what: 'A package with a connection of it, a read and, when it can, an action. In `everything`, or in a new folder: the others stay as they are.', knows: compared },
   // --- Both kits ---
   { file: 'packages/adk/src/kit/agent.ts', what: 'The kind in the type of a connection.', knows: has((name) => `^  kind: (?:'\\w+' \\| )*'${name}'`) },
-  { file: 'packages/adk/src/kit/__tests__/packages/everything.ts', what: 'A connection of it in the package that both kits write alike.', knows: compared },
+  { file: 'packages/adk/src/kit/__tests__/packages', what: 'A connection of it in `everything.ts`, or in the same new package as in the fixtures: both kits write it alike.', knows: compared },
   { file: 'sdks/python/src/nexgile_adk/resources.py', what: 'The kind in the type of a connection.', knows: has((name) => `kind: Literal\\[.*"${name}"`) },
   { file: 'sdks/python/src/nexgile_adk/call.py', what: 'A line in the table, and a function when the call has a form of its own.', knows: has((name) => `^\`\`${name}\`\` `), nothing: { for: ['documents'], because: '`call.search` stands there for `sharepoint` too, and `facts` has a page of its own' } },
-  { file: 'sdks/python/tests/packages/everything.py', what: 'The same connection as in the other kit.', knows: has((name) => `['"]${name}['"]`) },
+  { file: 'sdks/python/tests/packages', what: 'The same connection as in the other kit.', knows: has((name) => `['"]${name}['"]`) },
   {
     file: 'packages/adk/src/cli/dev/replay.ts',
     what: 'What stands in its place when a recording is played again.',

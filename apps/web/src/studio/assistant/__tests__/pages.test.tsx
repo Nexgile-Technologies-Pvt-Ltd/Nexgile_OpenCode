@@ -7,6 +7,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { STUDIO_ANSWER_ERRORS, STUDIO_ASSISTANT_LIMITS, StudioDraft, type AgentChatQuestion, type StudioChatDocument, type StudioChatMessage, type StudioFinding } from '@nexgile/platform-client'
+import { NO_APPS } from '@nexgile/agent-spec/apps'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { raisedLimit, refund, type TextFiles } from '../../changes/__tests__/made-up'
 import { sideOf } from '../../changes/InPicture'
@@ -164,7 +165,7 @@ test('the chats of the person: which one is busy, and in which a draft waits', (
 })
 
 describe('the draft', () => {
-  const EMPTY = sideOf(new Map())
+  const EMPTY = sideOf(new Map(), NO_APPS)
   const filesOf = (texts: TextFiles) => new Map(Object.entries(texts).map(([path, text]) => [path, new TextEncoder().encode(text)]))
   const show = (of: StudioDraft, more: Partial<ComponentProps<typeof Draft>> = {}) => {
     const place = { form: 'words' as const, file: null, line: null, workflow: null, step: null, side: 'after' as const }
@@ -234,7 +235,7 @@ describe('the draft', () => {
     const before = refund()
     const after = raisedLimit(before)
     const path = 'ontology/actions/book-refund.yaml'
-    const page = show(draft({ files: [{ path, change: 'changed', content: after[path]! }] }), { before: sideOf(filesOf(before)), place: { form: 'files', file: path, line: null, workflow: null, step: null, side: 'after' } })
+    const page = show(draft({ files: [{ path, change: 'changed', content: after[path]! }] }), { before: sideOf(filesOf(before), NO_APPS), place: { form: 'files', file: path, line: null, workflow: null, step: null, side: 'after' } })
     expect(page).toMatch(/data-line="removed".*?max: &quot;5000\.00&quot;/)
     expect(page).toMatch(/data-line="added".*?max: &quot;8000\.00&quot;/)
   })

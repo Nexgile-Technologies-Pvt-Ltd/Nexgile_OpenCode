@@ -34,6 +34,7 @@ import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
 import { Says } from '../ontology/EntryView'
 import { studioReadyPath, studioStoreEntryPath, studioStorePath } from '../paths'
+import { appsOf } from '../project/apps'
 import { checkFiles } from '../project/check'
 import { useWhileOn } from '../while-on'
 import { Decide } from './Decide'
@@ -49,7 +50,7 @@ interface Opened {
   read: ReadResult
   findings: readonly Finding[]
 }
-const openFiles = (files: PackageFiles): Opened => ({ files, ...checkFiles(files) })
+const openFiles = async (files: PackageFiles): Promise<Opened> => ({ files, ...checkFiles(files, await appsOf(files)) })
 
 function Part({ name, title, children }: { name: string; title: string; children: ReactNode }) {
   const id = useId()
@@ -271,7 +272,7 @@ export function EntryPage({ entryId, client = platform }: { entryId: string; cli
     if (!entry || !version) return null
     const { files } = await client.call('studio.store.package', { params: { orgId, entryId, number: version.number } }, { signal })
     const encoder = new TextEncoder()
-    return { entry, version, opened: openFiles(new Map(files.map(({ path, content }) => [path, encoder.encode(content)]))) }
+    return { entry, version, opened: await openFiles(new Map(files.map(({ path, content }) => [path, encoder.encode(content)]))) }
   }, [client, orgId, entryId, asked])
   const { value, error, reading, again } = useRead(read)
   const one = useMemo(() => value && versionOnShelf(value.entry, value.version), [value])

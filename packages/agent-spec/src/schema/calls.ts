@@ -10,13 +10,14 @@
  * | `sharepoint` | search | not possible |
  * | `worker` | function | function |
  * | `documents` | search, or the facts about a thing | not possible |
+ * | `app` | an action of the ready connection that changes nothing | one that changes something |
  *
  * No address and no secret stands here: they are in the settings of the area.
  */
 import { z } from 'zod'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { PERSON_PARAMETER, readQuery } from './query.ts'
-import { FieldNameSchema, text } from './text.ts'
+import { FieldNameSchema, IdSchema, text } from './text.ts'
 import { DurationSchema, ExpressionSchema, JsonSchema, Sha256Schema, TemplateSchema } from './values.ts'
 
 const name = text({ max: PACKAGE_LIMITS.value, lines: 'one' })
@@ -170,16 +171,35 @@ export const RecordActionCallSchema = z
     if (value.change === 'create' && value.record !== undefined) ctx.addIssue({ code: 'custom', message: 'A new record has no id yet. Take "record" out.', path: ['record'] })
   })
 
+/** What a ready connection does (`kind: app`). Its catalogue knows the request, the right that it needs, and what comes back. */
+const appCall = {
+  action: IdSchema.describe('What the ready connection does, by its id in the catalogue: "find-tasks".'),
+  version: z.string({ error: 'Write the version in quotes: "1".' }).regex(/^[1-9][0-9]{0,3}$/, { error: 'A version is a whole number in quotes: "1".' }).describe('The version of it with which the package was tested, in quotes. A newer one can ask for something else.'),
+  values: z
+    .record(FieldNameSchema, JsonSchema)
+    .describe('What it gets, where the input has no field of the same name: a fixed value, or "${input.orderId}". A field of the input that has the same name goes in by itself.')
+    .optional(),
+}
+export const AppReadCallSchema = z.strictObject({
+  ...appCall,
+  limit: z.int().min(1).max(PACKAGE_LIMITS.readRows).describe('The most entries, for one that gives a list. Its pages are read until then.').optional(),
+})
+export const AppActionCallSchema = z.strictObject(appCall)
+
 export const ReadCallSchema = z
-  .union([HttpReadCallSchema, ToolCallSchema, TableReadCallSchema, QueryReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, FunctionCallSchema], {
-    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "table" with "columns", "query", "search", "facts", or "function" and "version".',
+  .union([HttpReadCallSchema, ToolCallSchema, TableReadCallSchema, QueryReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, FunctionCallSchema, AppReadCallSchema], {
+    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "table" with "columns", "query", "search", "facts", "function" and "version", or "action" and "version" of a ready connection.',
   })
   .meta({ id: 'ReadCall' })
 export type ReadCall = z.infer<typeof ReadCallSchema>
 
 export const ActionCallSchema = z
-  .union([HttpActionCallSchema, ToolCallSchema, RecordActionCallSchema, FunctionCallSchema], {
-    error: 'Say how the system is called: "method" and "path", "tool" and "digest", "table" with "change" and "values", or "function" and "version".',
+  .union([HttpActionCallSchema, ToolCallSchema, RecordActionCallSchema, FunctionCallSchema, AppActionCallSchema], {
+    error: 'Say how the system is called: "method" and "path", "tool" and "digest", "table" with "change" and "values", "function" and "version", or "action" and "version" of a ready connection.',
   })
   .meta({ id: 'ActionCall' })
 export type ActionCall = z.infer<typeof ActionCallSchema>
+
+export type AppCall = z.infer<typeof AppReadCallSchema>
+/** Whether a call goes to a ready connection. No other form has a field "action". */
+export const isAppCall = <Call extends ReadCall | ActionCall>(call: Call): call is Extract<Call, { action: string }> => 'action' in call

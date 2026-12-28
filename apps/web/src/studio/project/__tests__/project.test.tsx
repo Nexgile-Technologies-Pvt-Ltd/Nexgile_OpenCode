@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
+import { NO_APPS } from '@nexgile/agent-spec/apps'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { createWebPlatformClient } from '../../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer } from '../../../shell/__tests__/fake-fetch'
@@ -205,17 +206,17 @@ test('the findings are those of the check that a release has to pass, with their
   const change = (from: string, to: string) => {
     const text = new TextDecoder().decode(files.get('workflows/refund.yaml'))
     expect(text).toContain(from)
-    return checkFiles(new Map([...files, ['workflows/refund.yaml', new TextEncoder().encode(text.replace(from, to))]]))
+    return checkFiles(new Map([...files, ['workflows/refund.yaml', new TextEncoder().encode(text.replace(from, to))]]), NO_APPS)
   }
-  expect(checkFiles(files).findings).toEqual([])
+  expect(checkFiles(files, NO_APPS).findings).toEqual([])
   const [wrong, ...more] = change('steps.read-letter.', 'steps.read-letters.').findings
   expect(more).toEqual([])
   expect(wrong).toMatchObject({ file: 'workflows/refund.yaml', line: expect.any(Number), severity: 'error', message: expect.stringContaining('read-letter'), fix: expect.stringMatching(/./) })
   // Two files that do not fit together: no file alone is wrong
   const withoutRule = new Map(files)
   withoutRule.delete('ontology/rules/refund-allowed.yaml')
-  expect(checkFiles(withoutRule).read.ok).toBe(true)
-  expect(checkFiles(withoutRule).findings).toContainEqual(expect.objectContaining({ code: 'UNKNOWN_NAME', file: 'workflows/refund.yaml' }))
+  expect(checkFiles(withoutRule, NO_APPS).read.ok).toBe(true)
+  expect(checkFiles(withoutRule, NO_APPS).findings).toContainEqual(expect.objectContaining({ code: 'UNKNOWN_NAME', file: 'workflows/refund.yaml' }))
   // Behind hundreds of mistakes of a file before it (#1716): a step without a finding looks right in the picture
   const before = `id: a\ntitle: A\ntime_zone: Europe/Berlin\ncase: { key: "\${run.id}" }\ntriggers: []\ninput: { type: object, properties: {} }\ndeadline: 1d\nsteps:\n  - { id: end, title: End, kind: end, result: ok }\noutput: { all: [${Array.from({ length: 300 }, () => '"${input.none}"').join(', ')}] }\n`
   files.set('workflows/a.yaml', new TextEncoder().encode(before))

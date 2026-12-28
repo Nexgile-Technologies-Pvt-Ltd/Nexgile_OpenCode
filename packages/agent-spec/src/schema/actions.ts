@@ -93,10 +93,10 @@ export const CheckSchema = z
 export type Check = z.infer<typeof CheckSchema>
 
 export const KeySentAsSchema = z
-  .union([z.literal('none'), z.strictObject({ header: HeaderNameSchema.describe('A header of the request.') }), z.strictObject({ field: z.string().min(1).max(200).describe('A field of what is sent.') })], {
-    error: 'Say how the system gets the key: { header: Idempotency-Key }, { field: correlation_id }, or none. With "none" a lost answer is never repeated by the program.',
+  .union([z.literal('none'), z.literal('connection'), z.strictObject({ header: HeaderNameSchema.describe('A header of the request.') }), z.strictObject({ field: z.string().min(1).max(200).describe('A field of what is sent.') })], {
+    error: 'Say how the system gets the key: { header: Idempotency-Key }, { field: correlation_id }, connection for a ready connection (kind "app"), or none. With "none" a lost answer is never repeated by the program.',
   })
-  .describe('How the system gets the key, so that it can tell a repeat from a new order. With "none" nothing is repeated by the program.')
+  .describe('How the system gets the key, so that it can tell a repeat from a new order. With "none" nothing is repeated by the program. "connection": a ready connection (kind "app") knows how its system gets the key, and whether it takes one.')
 export type KeySentAs = z.infer<typeof KeySentAsSchema>
 
 const DEPENDS_ON_PATTERN = new RegExp(`^(${ID_PATTERN.source.slice(1, -1)}\\.)?${FIELD_NAME_PATTERN.source.slice(1, -1)}$`)

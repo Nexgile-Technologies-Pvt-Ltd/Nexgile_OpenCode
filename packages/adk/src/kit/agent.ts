@@ -7,7 +7,7 @@ import type { CodePlace, NotedPlace } from './place.ts'
 
 export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'model', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'chat', 'team', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'connections', 'models', 'contents'] as const
-export const CONNECTION_FIELDS = ['kind', 'title', 'description', 'access'] as const
+export const CONNECTION_FIELDS = ['kind', 'app', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
 
 export type SkillEntry = Entry<'skills'>
@@ -288,8 +288,13 @@ export function policy(id: string, cedar: string): Entry<'policies'> {
 }
 
 export interface ConnectionSpec {
-  /** How the system is reached. "worker" runs own functions of the company. "documents" are those of this package. */
-  kind: 'http' | 'mcp' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents'
+  /**
+   * How the system is reached. "worker" runs own functions of the company. "documents" are those of this package. "app" is a system of the
+   * catalogue of ready connections.
+   */
+  kind: 'http' | 'mcp' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app'
+  /** Only for "app": which system of the catalogue it is, such as "todoist". */
+  app?: string
   title?: string
   description?: string
   /** "person": with the rights of the person for whom the agent works. "itself": with an account of the agent. */

@@ -3,6 +3,7 @@
  * file. Pure, and in a process of its own (`run.ts`): a package can have 20 MB and a report 10 MB.
  */
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
+import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage, type Finding } from '@nexgile/agent-spec/check'
 import { readPackage, type PackageModel } from '@nexgile/agent-spec/files'
 import { packPackage, prepareRelease, sha256, verifyRelease } from '@nexgile/agent-spec/release'
@@ -89,7 +90,7 @@ const findingJson = ({ code, severity, file, line, path, message, fix }: Finding
 async function look({ files, digest, report: bytes, locked, now }: Extract<ReleaseTask, { task: 'look' }>): Promise<Looked> {
   const all = bytesOf(files)
   const read = readPackage(all)
-  const check = checkPackage(read, { cedar, most: Infinity })
+  const check = checkPackage(read, { cedar, apps: ALL_FACTS, most: Infinity })
   const { findings } = check
   const errors = findings.filter(({ severity }) => severity === 'error')
   const warnings = findings.filter(({ severity }) => severity === 'warning')

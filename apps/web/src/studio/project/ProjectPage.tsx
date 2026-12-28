@@ -31,6 +31,7 @@ import { studioPath, studioProjectPath, type ProjectView } from '../paths'
 import { ALSO_VIEWS, newerWords, progressWords, useProgress } from '../progress/progress'
 import { StepBar } from '../progress/StepBar'
 import { studioProblem } from '../studio-errors'
+import { useApps } from './apps'
 import { checkFiles } from './check'
 import { leadsNowhere } from './link'
 import { ProjectMenu, type ProjectAction } from './ProjectMenu'
@@ -65,7 +66,8 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = fals
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { project, version, files } = open
-  const { read, findings } = useMemo(() => checkFiles(files), [files])
+  const apps = useApps(files)
+  const { read, findings } = useMemo(() => checkFiles(files, apps), [files, apps])
   const { View, label: nameOfView } = VIEWS[view]
   const title = titleOfView(t(nameOfView), project.title)
   useViewTitle(title)

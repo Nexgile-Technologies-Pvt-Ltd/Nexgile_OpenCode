@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
+import { NO_APPS } from '@nexgile/agent-spec/apps'
 import { TEMPLATE_IDS, TEMPLATES } from '@nexgile/agent-spec/templates'
 import { StudioProjectCreate } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
@@ -14,7 +15,7 @@ setupI18n()
 const asMap = (files: readonly { path: string; content: string }[]) => new Map(files.map(({ path, content }) => [path, new TextEncoder().encode(content)]))
 const headOf = async (beginning: Beginning, title: string) => {
   const files = await filesOf(beginning, title)
-  const { read, findings } = checkFiles(asMap(files))
+  const { read, findings } = checkFiles(asMap(files), NO_APPS)
   const head = read.ok ? read.package.model.manifest : undefined
   return { files, findings, name: head?.name, title: head?.title }
 }
