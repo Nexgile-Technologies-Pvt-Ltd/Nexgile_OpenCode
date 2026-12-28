@@ -17,6 +17,7 @@
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { allowClipboard, pasteElsewhere } from '../support/clipboard.ts'
 import { signInNew } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { chooseMode, documentActions, runDocumentAction, runSelectionAction, selectionActions } from './support/document-actions.ts'
@@ -116,12 +117,12 @@ test('the bar says what is open, and the line of the phases leads from one docum
   await expect(fold).toHaveCSS('opacity', '1')
 })
 
-test('from the menu alone: a version, compare, history, outline, Word, the link, another name, another folder, suggesting', async ({ page, browser, context, specsTeam }) => {
+test('from the menu alone: a version, compare, history, outline, Word, the link, another name, another folder, suggesting', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, TEAM)
   const { url, project, spec, requirements } = await shop(team)
   await clientOf(team).call('specs.contents.addFolder', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'Checkout', parentId: null } })
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await allowClipboard(page)
   await openShown(page, team, url(), ready(page))
 
   // more than twelve entries: what is typed goes into its search, and Enter takes the first one that is left
@@ -164,7 +165,7 @@ test('from the menu alone: a version, compare, history, outline, Word, the link,
   // the address, without what only this visit asked for
   await press(page, '[data-copy-link]')
   await expect(bar(page).locator('[data-action-said]')).toHaveText(en('specs.pageBar.settings.copied'))
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(new RegExp(`${url()}$`))
+  expect(await pasteElsewhere(page)).toMatch(new RegExp(`${url()}$`))
   await bar(page).locator('[data-action-said] button').click()
   await expect(bar(page).locator('[data-action-said]')).toHaveCount(0)
 

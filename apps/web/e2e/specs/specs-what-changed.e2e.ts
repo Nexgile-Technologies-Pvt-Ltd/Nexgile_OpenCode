@@ -169,6 +169,8 @@ test('RUL-7: what the agent found, with its suggestions; a confirmed rule and th
   const documentId = await feature(team, project.id, 'refunds', 'Refunds', OLD)
   const { page: expert, userId: expertId } = team.people[EXPERT]!
   const editor = team.people[EDITOR]!.page
+  // the document opens at it, so it is a real one, and on other words than the expert's: two suggestions never change the same ones
+  const { id: suggested } = await clientOf(team).call('specs.suggestions.create', { params: { orgId, documentId }, body: { kind: 'replace', anchor: { quote: { exact: 'second person' } }, text: 'second colleague' } })
 
   const item: FeatureRecheckItem = {
     feature: { id: documentId, name: 'refunds', title: 'Refunds' },
@@ -181,7 +183,7 @@ test('RUL-7: what the agent found, with its suggestions; a confirmed rule and th
     error: null,
     jobId: null,
     findings: [
-      { verdict: 'changed', ref: 'REQ-REF-001', before: OLD, after: NEW, why: 'limitInEuros is 300.', suggestion: { id: randomUUID(), status: 'pending' }, asked: [{ id: expertId, name: 'Mia Member' }] },
+      { verdict: 'changed', ref: 'REQ-REF-001', before: OLD, after: NEW, why: 'limitInEuros is 300.', suggestion: { id: suggested, status: 'pending' }, asked: [{ id: expertId, name: 'Mia Member' }] },
       { verdict: 'new', ref: 'REQ-REF-004', before: null, after: 'A refund has a number.', why: '', suggestion: null, asked: [] },
     ],
     right: 5,
@@ -209,7 +211,7 @@ test('RUL-7: what the agent found, with its suggestions; a confirmed rule and th
   await editor.setViewportSize({ width: 1280, height: 800 })
   // the suggestion is decided in the document
   await changed.getByRole('link', { name: w('suggestion.pending') }).click()
-  await expect(editor).toHaveURL(new RegExp(`${pathOf(team, '/features/refunds')}\\?suggestion=[0-9a-f-]{36}$`))
+  await expect(editor).toHaveURL(new RegExp(`${pathOf(team, '/features/refunds')}\\?suggestion=${suggested}$`))
 
   // the same rule in the queue: the server's own check, with the agent's words beside it
   await clientOf(team).call('specs.ruleChecks.send', { params: { orgId, projectId: project.id }, body: { areas: [{ documentId, personIds: [expertId] }] } })
@@ -238,6 +240,6 @@ test('RUL-7: what the agent found, with its suggestions; a confirmed rule and th
   await expect(expert.locator('[data-rule-checks-last="corrected"]')).toBeVisible()
   // their words are a suggestion, and the document is as it was
   const { items } = await clientOf(team).call('specs.suggestions.list', { params: { orgId, documentId }, query: { status: 'pending' } })
-  expect(items).toHaveLength(1)
+  expect(items.filter(({ id }) => id !== suggested)).toHaveLength(1)
   expect(await storedMarkdown(team, documentId)).toContain(OLD)
 })

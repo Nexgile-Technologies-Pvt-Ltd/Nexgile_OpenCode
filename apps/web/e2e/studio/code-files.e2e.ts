@@ -33,10 +33,11 @@ const newButton = (page: Page) => page.locator('[data-new-file]')
 const find = (page: Page) => page.locator('[data-find-in-files]')
 const found = (page: Page) => page.locator('[data-found]')
 
-async function makeFile(page: Page, kind: string, name?: string): Promise<void> {
+async function makeFile(page: Page, kind: string, name?: string | ((suggested: string) => string)): Promise<void> {
   await newButton(page).click()
   await page.locator('[data-new-kind]').selectOption(kind)
-  if (name !== undefined) await page.locator('[data-new-name]').fill(name)
+  const field = page.locator('[data-new-name]')
+  if (name !== undefined) await field.fill(typeof name === 'string' ? name : name(await field.inputValue()))
   await dialog(page, 'new-file').getByRole('button', { name: en('studio.code.newFile.make') }).click()
   await expect(dialog(page, 'new-file')).toHaveCount(0)
 }
@@ -50,12 +51,13 @@ test('a new file of each kind lands in its folder, names what the package has, a
   await newButton(page).click()
   await expect(page.locator('[data-new-kind]')).toHaveValue('workflows')
   const kinds = await page.locator('[data-new-kind] option').evaluateAll((all) => all.map((one) => (one as HTMLOptionElement).value))
-  expect(kinds.sort()).toEqual(['actions', 'agents', 'documents', 'facts', 'links', 'objects', 'policies', 'reads', 'rules', 'skills', 'tests', 'workflows'])
+  expect(kinds.sort()).toEqual(['actions', 'agents', 'documents', 'facts', 'judges', 'links', 'numbers', 'objects', 'policies', 'reads', 'rules', 'skillFiles', 'skills', 'tests', 'workflows'])
   await page.keyboard.press('Escape')
 
   const places: Record<string, string> = {}
   for (const kind of kinds) {
-    await makeFile(page, kind, `new-${kind}`)
+    // A file of a skill is named by its path in the folder of a skill, which stands there already
+    await makeFile(page, kind, kind === 'skillFiles' ? (folder) => `${folder}prices.csv` : () => `new-${kind}`)
     await expect(newButton(page)).toBeVisible()
     const file = new URL(page.url()).searchParams.get('file')!
     places[kind] = file
@@ -63,8 +65,8 @@ test('a new file of each kind lands in its folder, names what the package has, a
     await expect(listed(page, file)).toHaveAttribute('data-mark', 'new')
   }
   expect(places).toEqual({
-    actions: 'ontology/actions/new-actions.yaml', agents: 'agents/new-agents.yaml', documents: 'documents/new-documents.md', facts: 'facts/new-facts.yaml', links: 'ontology/links/new-links.yaml', objects: 'ontology/objects/new-objects.yaml', policies: 'policies/new-policies.cedar',
-    reads: 'ontology/reads/new-reads.yaml', rules: 'ontology/rules/new-rules.yaml', skills: 'skills/new-skills/SKILL.md', tests: 'tests/new-tests.yaml', workflows: 'workflows/new-workflows.yaml',
+    actions: 'ontology/actions/new-actions.yaml', agents: 'agents/new-agents.yaml', documents: 'documents/new-documents.md', facts: 'facts/new-facts.yaml', judges: 'judges/new-judges.yaml', links: 'ontology/links/new-links.yaml', numbers: 'ontology/numbers/new-numbers.yaml', objects: 'ontology/objects/new-objects.yaml', policies: 'policies/new-policies.cedar',
+    reads: 'ontology/reads/new-reads.yaml', rules: 'ontology/rules/new-rules.yaml', skillFiles: expect.stringMatching(/^skills\/[a-z-]+\/references\/prices\.csv$/), skills: 'skills/new-skills/SKILL.md', tests: 'tests/new-tests.yaml', workflows: 'workflows/new-workflows.yaml',
   })
   await expect(bar(page)).toHaveAttribute('data-save-bar', String(kinds.length))
   await bar(page).locator('[data-save-code]').click()
