@@ -24,7 +24,7 @@ async function open(bench: Bench, context: BrowserContext, { area, ...given }: G
 const addressOf = (bench: Bench, area: string, { run, files }: { run: string; files: string[] }, at = ''): string => `${bench.address}/areas/${area}/runs/${run}/files${at === '' ? '' : `/${files[Number(at.split('/')[0])]}${at.includes('/') ? `/${at.split('/')[1]}` : ''}`}`
 const cameIn = (page: Page, name = 'What came in'): Locator => page.getByRole('region', { name })
 const row = (page: Page, name: string): Locator => cameIn(page).getByRole('listitem').filter({ hasText: name })
-const shown = (page: Page, name: string | RegExp): Locator => page.getByRole('region', { name })
+const shown = (page: Page, name: string | RegExp): Locator => page.getByRole('region', { name, exact: typeof name === 'string' })
 const form = (page: Page): Locator => page.getByRole('region', { name: 'The word that you look at' })
 const paper = (page: Page, name: string | RegExp = /^Page 1 of/): Locator => page.getByRole('img', { name })
 const drawn = (page: Page) => expect(paper(page)).toBeVisible()
