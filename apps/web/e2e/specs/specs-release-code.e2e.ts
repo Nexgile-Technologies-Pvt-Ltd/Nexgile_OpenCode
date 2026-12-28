@@ -204,7 +204,7 @@ test.describe('The code of a release, with runner containers', () => {
     await page.setViewportSize({ width: 1280, height: 800 })
 
     // the Design page says so, and counts release 5's own files
-    await openShown(page, team, `${base}/design`, page.locator('[data-design-doc="sessions"]'))
+    await openShown(page, team, `${base}/design?view=text`, page.locator('[data-design-doc="sessions"]'))
     await expect(page.locator('[data-design-doc="sessions"] [data-design-doc-release]')).toHaveText(en('specs.designDocs.release.about', { release: 'Release 5' }))
     const coverage = page.locator('[data-code-coverage]')
     await expect(coverage.locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', /^0\//, { timeout: 60_000 })

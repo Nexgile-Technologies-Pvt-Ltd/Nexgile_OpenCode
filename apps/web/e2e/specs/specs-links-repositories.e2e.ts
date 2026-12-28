@@ -152,7 +152,7 @@ test('the picker: one repository as before; with two, a path of the second goes 
   // coverage counts each repository with its own links
   const coverage = async () => (await clientOf(team).call('specs.designDocs.coverage', { params })).repositories.map((r) => [r.fullName, r.covered])
   await expect.poll(coverage, { timeout: 30_000 }).toEqual([[billing.fullName, 2], [shop.fullName, 2]])
-  await openShown(page, team, designPage(team, 'LR'), page.locator('[data-code-coverage]'))
+  await openShown(page, team, `${designPage(team, 'LR')}?view=text`, page.locator('[data-code-coverage]'))
   await expect(page.locator(`[data-coverage-repo="${shop.fullName}"] [data-coverage-summary]`)).toHaveAttribute('data-coverage-summary', /^2\/\d+\/1$/)
   // both files exist where their links point, so there is nothing to look for elsewhere
   await expect(note(page)).toHaveCount(0)
@@ -209,7 +209,7 @@ test('links that are missing here: the Design page counts them; a Viewer reads t
   await expect(badge(page, 'notOnMain')).toHaveCount(3, { timeout: 90_000 })
 
   // one repository: nowhere else to look, so no note
-  await openShown(page, team, designPage(team, 'LE'), page.locator('[data-design-doc="shop"]'))
+  await openShown(page, team, `${designPage(team, 'LE')}?view=text`, page.locator('[data-design-doc="shop"]'))
   await expect(page.locator('[data-code-coverage] [data-coverage-summary]')).toBeVisible()
   await expect(note(page)).toHaveCount(0)
 
@@ -222,7 +222,7 @@ test('links that are missing here: the Design page counts them; a Viewer reads t
 
   // a Viewer reads the note and has no button
   const viewer = team.people[VIEWER]!.page
-  await openShown(viewer, team, designPage(team, 'LE'), note(viewer))
+  await openShown(viewer, team, `${designPage(team, 'LE')}?view=text`, note(viewer))
   await expect(note(viewer)).toHaveAttribute('data-missing-here', '3/1')
   await expect(note(viewer).getByRole('button')).toHaveCount(0)
   await note(viewer).screenshot({ path: test.info().outputPath('missing-here-viewer.png') })
@@ -245,7 +245,7 @@ test('links that are missing here: the Design page counts them; a Viewer reads t
   await commenter.setViewportSize({ width: 320, height: 720 })
   await expect
     .poll(async () => {
-      await openShown(commenter, team, designPage(team, 'LE'), commenter.locator('[data-design-doc="shop"]'))
+      await openShown(commenter, team, `${designPage(team, 'LE')}?view=text`, commenter.locator('[data-design-doc="shop"]'))
       return await note(commenter).count()
     }, { timeout: 60_000, intervals: [2_000] })
     .toBe(1)

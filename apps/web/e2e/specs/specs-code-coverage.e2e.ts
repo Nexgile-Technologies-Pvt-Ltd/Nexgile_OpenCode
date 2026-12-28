@@ -79,7 +79,7 @@ test('CIX-2: an older .NET shop: its pages, settings and project files count, th
   await areaDoc(page, team, project.id, 'SHP', 'orders', '#[[file:Shop.Web/Orders/Order.aspx]] and #[[file:Shop.Web/Orders/Order.aspx.designer.vb]]')
   await expect.poll(async () => (await coverage()).covered, { timeout: 30_000 }).toBe(1)
   expect(await coverage()).toMatchObject({ files: 23, covered: 1, leftOut: { files: 1, groups: [{ reason: 'generated', label: null, files: 1 }] }, error: null })
-  await page.goto(designPage(team, 'SHP'))
+  await page.goto(`${designPage(team, 'SHP')}?view=text`)
   await expect(panel(page).locator('[data-left-out-row]')).toContainText('1 generated')
   await page.setViewportSize({ width: 320, height: 800 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
@@ -99,7 +99,7 @@ test('the panel counts what the documents link: area A leaves B and C uncovered 
   const route = await client.call('specs.designDocs.coverage', { params: { orgId: team.orgId, projectId: project.id } })
   expect(route.repositories[0]).toMatchObject({ files: 9, covered: 2, documents: 1, uncovered: ['src/b', 'src/c'], error: null })
 
-  await page.goto(designPage(team, 'CC'))
+  await page.goto(`${designPage(team, 'CC')}?view=text`)
   const card = repoCard(page)
   await expect(card.locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', '2/9/1')
   await expect(card.locator('[data-coverage-summary]')).toHaveText('2 of 9 files covered (22%). Documents that cover them: 1.')
@@ -156,7 +156,7 @@ test('the panel counts what the documents link: area A leaves B and C uncovered 
 
   // a Viewer sees the same panel
   const viewer = team.people[VIEWER]!.page
-  await viewer.goto(designPage(team, 'CC'))
+  await viewer.goto(`${designPage(team, 'CC')}?view=text`)
   await expect(repoCard(viewer).locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', '5/9/2')
 
   // 320 px: nothing scrolls sideways
@@ -187,7 +187,7 @@ test('RPO-11: a submodule nobody connected is named with Connect, by role; conne
   await areaDoc(page, team, project.id, 'SUB', 'hello', '[greet](../../libs/hello/src/greet.ts)')
   const read = async () => (await client.call('specs.designDocs.coverage', { params: { orgId: team.orgId, projectId: project.id } })).repositories
 
-  await page.goto(designPage(team, 'SUB'))
+  await page.goto(`${designPage(team, 'SUB')}?view=text`)
   const list = repoCard(page).locator('[data-submodules]')
   await expect(list).toHaveAttribute('data-submodules', '3/3')
   await expect(list.locator('[data-submodule]')).toHaveText([
@@ -199,7 +199,7 @@ test('RPO-11: a submodule nobody connected is named with Connect, by role; conne
   await panel(page).screenshot({ path: test.info().outputPath('submodules-not-connected.png') })
   // a Viewer reads the same, with who can do it instead of the link
   const viewer = team.people[VIEWER]!.page
-  await viewer.goto(designPage(team, 'SUB'))
+  await viewer.goto(`${designPage(team, 'SUB')}?view=text`)
   const theirs = repoCard(viewer).locator('[data-submodules]')
   await expect(theirs).toContainText(`${hello.fullName} is not connected.`)
   await expect(theirs).toContainText('A project admin can connect a repository.')
@@ -218,7 +218,7 @@ test('RPO-11: a submodule nobody connected is named with Connect, by role; conne
   await connect(hello.id)
   // the link into it is checked again without an edit, and its file counts in its own repository
   await expect.poll(async () => (await read()).map(r => [r.fullName, r.covered]), { timeout: 90_000, intervals: [2_000] }).toEqual([[shop.fullName, 0], [hello.fullName, 1]])
-  await page.goto(designPage(team, 'SUB'))
+  await page.goto(`${designPage(team, 'SUB')}?view=text`)
   await expect(list).toHaveAttribute('data-submodules', '2/3')
   await expect(list).toContainText('1 submodule is read. Its files count in its own repository.')
   await expect(list.getByRole('link')).toHaveCount(0)
@@ -236,7 +236,7 @@ test('a repository of files the search cannot read says so instead of a share; i
   const coverage = async () => (await client.call('specs.designDocs.coverage', { params: { orgId: team.orgId, projectId: project.id } })).repositories[0]!
   await expect.poll(async () => (await coverage()).files, { timeout: 90_000, intervals: [2_000] }).toBe(0)
 
-  await openShown(page, team, designPage(team, 'CX'), panel(page))
+  await openShown(page, team, `${designPage(team, 'CX')}?view=text`, panel(page))
   const card = repoCard(page)
   await expect(card.locator('[data-coverage-summary]')).toHaveText('0 files counted, 40 of unknown type.')
   await expect(card).not.toContainText('%')
@@ -297,7 +297,7 @@ test('a repository of files the search cannot read says so instead of a share; i
   await reloadShown(page, team, card.locator('[data-coverage-summary]'))
   await expect(card.locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', '0/1/0')
   const viewer = team.people[VIEWER]!
-  await openShown(viewer.page, team, designPage(team, 'CX'), repoCard(viewer.page).locator('[data-coverage-summary]'))
+  await openShown(viewer.page, team, `${designPage(team, 'CX')}?view=text`, repoCard(viewer.page).locator('[data-coverage-summary]'))
   await repoCard(viewer.page).locator('[data-left-out-row="unknown_type:=.xyz"]').getByRole('button').click()
   await expect(repoCard(viewer.page).locator('[data-left-out-row="unknown_type:=.xyz"] li')).toHaveCount(2)
   await client.call('specs.projects.update', { params: { orgId: team.orgId, projectId: project.id }, body: { visibility: 'private' } })
@@ -311,7 +311,7 @@ test('a failed read offers to try again; the kill switch off says coverage is pa
   const team = await specsTeam(browser, [])
   const { project } = await setUp(team, fakeGithub, 'CP')
   const bare = await createProject(team, { name: 'No repository', key: 'CN', visibility: 'organisation' })
-  await page.goto(designPage(team, 'CN'))
+  await page.goto(`${designPage(team, 'CN')}?view=text`)
   await expect(panel(page).locator('[data-coverage-repos="0"]')).toContainText('No repository is connected to this project')
   await expect(panel(page).locator('[data-coverage-repos="0"] a')).toHaveAttribute('href', `${specsPaths.settings(team.orgSlug, 'CN', 'repositories')}`)
   expect(bare.id).toBeTruthy()
@@ -319,7 +319,7 @@ test('a failed read offers to try again; the kill switch off says coverage is pa
   // the read fails: the panel says so and Try again reads it again
   consoleGuard.allow(/code-coverage/)
   await page.route('**/code-coverage', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Down for the test', requestId: 'req_e2e_503' } }) }))
-  await page.goto(designPage(team, 'CP'))
+  await page.goto(`${designPage(team, 'CP')}?view=text`)
   const problem = panel(page).locator('[data-specs-problem]')
   await expect(problem).toBeVisible()
   await page.unroute('**/code-coverage')
@@ -330,7 +330,7 @@ test('a failed read offers to try again; the kill switch off says coverage is pa
   await setFlag('specs.repo_sync', '--deny-org', team.orgSlug)
   try {
     await expect.poll(async () => (await client.call('specs.designDocs.coverage', { params: { orgId: team.orgId, projectId: project.id } })).paused, { timeout: 30_000 }).toBe(true)
-    await page.goto(designPage(team, 'CP'))
+    await page.goto(`${designPage(team, 'CP')}?view=text`)
     await expect(panel(page).locator('[data-coverage-paused]')).toHaveText('Code coverage is paused while repository sync is switched off for this organisation.')
     await expectNoSeriousViolations(page)
   } finally {

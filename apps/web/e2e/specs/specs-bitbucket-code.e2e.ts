@@ -363,7 +363,7 @@ test('a repository of a Bitbucket Data Center server: a link to code, the covera
   await expect(links.locator('[data-link-row="missing"]')).toHaveCount(1)
   await expect(links).not.toContainText(OTHER_HOSTS)
   const own = card(page, repository.fullName)
-  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'BBS')}/design`, own.locator('[data-coverage-summary]'))
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'BBS')}/design?view=text`, own.locator('[data-coverage-summary]'))
   await expect(own.locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', '1/3/1') // README.md, src/limit.ts and src/orders.ts
   await expect(own).not.toContainText(OTHER_HOSTS)
 

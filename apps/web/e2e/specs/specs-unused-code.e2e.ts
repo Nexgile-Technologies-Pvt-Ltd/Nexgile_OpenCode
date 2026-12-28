@@ -70,7 +70,7 @@ test('DBR-8: what production called, imported by keyboard: refusals, 30 days wit
   const outsider = team.people[OUTSIDER]!.page
 
   await test.step('from Design by keyboard; nobody looked yet, and the agent is asleep', async () => {
-    await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/design`, page.locator('[data-design-unused-code]'))
+    await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/design?view=text`, page.locator('[data-design-unused-code]'))
     await page.locator('[data-design-unused-code]').getByRole('link', { name: u('link.open') }).press('Enter')
     await expect(page.locator('[data-unused-never]')).toHaveText(u('look.none'))
     await expect(page.locator('[data-usage-none]')).toHaveText(u('lists.none'))
@@ -159,7 +159,7 @@ test('DBR-8: what production called, imported by keyboard: refusals, 30 days wit
         await expect(page.locator('[data-unused-off]')).toBeVisible({ timeout: 3_000 })
       }).toPass({ timeout: 60_000 })
       await expect(page.locator('[data-usage-lists]')).toHaveCount(0)
-      await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/design`, page.locator('[data-design-uses]'))
+      await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/design?view=text`, page.locator('[data-design-uses]'))
       await expect(page.locator('[data-design-unused-code]')).toHaveCount(0)
     } finally {
       await setFlag('specs.unused_code', '--remove-deny-org', team.orgSlug)

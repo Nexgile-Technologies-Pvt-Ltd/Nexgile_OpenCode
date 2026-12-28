@@ -78,7 +78,7 @@ test('a sheet of an outside system: its card and open questions, linked with the
 
   await test.step('a project with a design document and no sheet says how to write one', async () => {
     await designDoc(team, project.id, 'checkout', 'Checkout', 'module', CHECKOUT)
-    await openShown(page, team, designPage(team), list(page))
+    await openShown(page, team, `${designPage(team)}?view=text`, list(page))
     await expect(list(page)).toContainText(en('specs.designDocs.page.noIntegrations'))
   })
 
@@ -155,7 +155,7 @@ test('a sheet of an outside system: its card and open questions, linked with the
   })
 
   await test.step('the Integrations list: who uses it and the open questions in words; keyboard only; 320 px', async () => {
-    await openShown(page, team, designPage(team), list(page))
+    await openShown(page, team, `${designPage(team)}?view=text`, list(page))
     await expect(list(page)).toHaveAttribute('data-design-integrations', '1')
     await expect(row(page, 'Cardway')).toContainText(en('specs.designDocs.page.definedIn', { title: 'Card payments' }))
     await expect(row(page, 'Cardway').locator('[data-design-integration-missing]')).toContainText('5 questions not answered: ')
@@ -176,7 +176,7 @@ test('a sheet of an outside system: its card and open questions, linked with the
 
   await test.step('a viewer reads the sheet, its page and the list, and cannot change it', async () => {
     const viewer = team.people[VIEWER]!.page
-    await openShown(viewer, team, designPage(team), list(viewer))
+    await openShown(viewer, team, `${designPage(team)}?view=text`, list(viewer))
     await expect(row(viewer, 'Cardway')).toBeVisible()
     await openShown(viewer, team, pageOf(team, 'Cardway'), viewer.locator('[data-integration-open]'))
     await openDesignDoc(viewer, team, 'payments')

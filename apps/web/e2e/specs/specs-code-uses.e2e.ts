@@ -136,7 +136,7 @@ test('DBR-4: a Viewer looks up what uses a table, by keyboard: groups, filters, 
   await clientOf(team).call('specs.repositories.connect', { params: { orgId, projectId: project.id }, body: { gitRepositoryId: repositories[0]!.id } })
 
   // from Design by keyboard; the project's agent never ran, so the platform says that it is asleep and starts nothing
-  await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/design`, page.locator('[data-design-uses]'))
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/design?view=text`, page.locator('[data-design-uses]'))
   await page.locator('[data-design-uses]').getByRole('link', { name: en('specs.codeUses.link.open') }).press('Enter')
   await expect(nameField(page)).toBeVisible()
   await expect(result(page)).toHaveCount(0)
@@ -240,7 +240,7 @@ test('DBR-4: a Viewer looks up what uses a table, by keyboard: groups, filters, 
     await openShown(page, team, usesUrl(team, '?name=employees'), page.locator('[data-uses-off]'))
     await expect(page.locator('[data-uses-off]')).toHaveText(en('specs.codeUses.off'))
     await expect(nameField(page)).toHaveCount(0)
-    await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/design`, page.locator('[data-code-coverage]'))
+    await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/design?view=text`, page.locator('[data-code-coverage]'))
     await expect(page.locator('[data-design-uses]')).toHaveCount(0)
   } finally {
     await setFlag('cloud.code_graph', '--remove-deny-org', team.orgSlug)

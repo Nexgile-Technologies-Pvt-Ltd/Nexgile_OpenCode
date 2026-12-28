@@ -58,7 +58,7 @@ test("RPO-13: the Design page's line: what the check costs before it is turned o
   await linkedDesign(team, first.id)
   const [ana, vic, owner] = [team.people[ANA]!.page, team.people[VIC]!.page, team.owner.page]
 
-  await openShown(ana, team, designPage(team, 'DLA'), line(ana))
+  await openShown(ana, team, `${designPage(team, 'DLA')}?view=text`, line(ana))
   await expect(line(ana)).toContainText(en('specs.automations.driftOffer.unchecked_one'))
   await expect(line(ana).locator('[data-drift-offer-terms]')).toHaveCount(0)
   // Turn on by keyboard shows the costs first: the Recommended automation's own figures
@@ -81,11 +81,11 @@ test("RPO-13: the Design page's line: what the check costs before it is turned o
   await expect(line(ana).locator('[data-drift-offer-open]')).toBeFocused()
 
   // a Viewer's page has the document and no line
-  await openShown(vic, team, designPage(team, 'DLA'), vic.locator('[data-design-doc="todo"]'))
+  await openShown(vic, team, `${designPage(team, 'DLA')}?view=text`, vic.locator('[data-design-doc="todo"]'))
   await expect(line(vic)).toHaveCount(0)
 
   // Not now by the Owner: said there, gone from Ana's open page, kept after a reload, in the project's activity
-  await openShown(owner, team, designPage(team, 'DLA'), line(owner))
+  await openShown(owner, team, `${designPage(team, 'DLA')}?view=text`, line(owner))
   await line(owner).locator('[data-drift-offer-not-now]').click()
   await expect(line(owner).locator('[data-drift-offer-hidden]')).toContainText(en('specs.automations.driftOffer.hidden_other', { count: 60 }))
   await expect(line(owner).locator('[data-drift-offer-outcome]')).toBeFocused()
@@ -98,7 +98,7 @@ test("RPO-13: the Design page's line: what the check costs before it is turned o
   // a second project has its own offer; the check's switch hides it
   const second = await projectWith(team, 'DLB', demo.id)
   await linkedDesign(team, second.id)
-  await openShown(ana, team, designPage(team, 'DLB'), line(ana))
+  await openShown(ana, team, `${designPage(team, 'DLB')}?view=text`, line(ana))
   await setFlag('specs.code_drift', '--deny-org', team.orgSlug)
   try {
     await expect(async () => {
@@ -131,7 +131,7 @@ test("RPO-13: the Design page's line: what the check costs before it is turned o
   // its link opens the automation
   await line(ana).locator('[data-drift-offer-automation]').click()
   await expect(ana).toHaveURL(new RegExp(`/automations/${items[0]!.id}$`))
-  await openShown(ana, team, designPage(team, 'DLB'), ana.locator('[data-design-doc="todo"]'))
+  await openShown(ana, team, `${designPage(team, 'DLB')}?view=text`, ana.locator('[data-design-doc="todo"]'))
   await expect(line(ana)).toHaveCount(0)
 
   // LRN-1: on the new screens it is the line Compare code and documents, on since Ana's press; the first project's is off
@@ -231,7 +231,7 @@ test.describe('RPO-13: the end of a recovery run, with runner containers', () =>
 
     // another person's page has the offer on the Design page, not in a chat of theirs
     const owner = team.owner.page
-    await openShown(owner, team, designPage(team, 'DLC'), line(owner))
+    await openShown(owner, team, `${designPage(team, 'DLC')}?view=text`, line(owner))
 
     await card.locator('[data-drift-offer-turn-on]').focus()
     await ana.keyboard.press('Enter')

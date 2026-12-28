@@ -398,7 +398,7 @@ test('a feature design: low-level sections, Add to Affects links billing, which 
   await expect(backlink.locator('[data-backlink-href]')).toHaveText('../../steering/design-billing.md')
 
   // the Design page: billing under Service; New design document
-  await page.goto(designPage(team, 'DF'))
+  await page.goto(`${designPage(team, 'DF')}?view=text`)
   const row = page.locator('[data-design-scope="service"] [data-design-doc="billing"]')
   await expect(row).toBeVisible()
   await expect(row.locator('[data-design-doc-counts]')).toBeVisible()
@@ -413,7 +413,7 @@ test('a feature design: low-level sections, Add to Affects links billing, which 
   await page.locator('[data-create-design-doc]').click()
   await expect(page).toHaveURL(new RegExp(`/design/ledger$`))
   await expect(page.locator('[data-project-doc="ledger"]')).toBeVisible()
-  await page.goto(designPage(team, 'DF'))
+  await page.goto(`${designPage(team, 'DF')}?view=text`)
   await expect(page.locator('[data-design-scope="module"] [data-design-doc="ledger"]')).toBeVisible()
 })
 

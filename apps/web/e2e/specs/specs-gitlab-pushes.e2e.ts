@@ -193,7 +193,7 @@ test('pushes to a GitLab repository: what the page says without and with the web
   const named = main.getByText(FAKE_GITLAB_PROJECT).first()
   const pages = [
     [home, main.getByText(`Pay ${run}`).first()],
-    [`${home}/design`, card(page).locator('[data-coverage-summary]')],
+    [`${home}/design?view=text`, card(page).locator('[data-coverage-summary]')],
     [`${home}/design/orders`, ready(page)],
     [specsPaths.settings(team.orgSlug, KEY, 'repositories'), named],
     [specsPaths.settings(team.orgSlug, KEY, 'pull-requests'), main.getByRole('heading').first()],

@@ -189,7 +189,7 @@ test('an Azure DevOps repository in Specs: the path search, link checks, coverag
 
   // the coverage; a Viewer reads the same
   const own = card(page, repo.fullName)
-  await openShown(page, team, design, own.locator('[data-coverage-summary]'))
+  await openShown(page, team, `${design}?view=text`, own.locator('[data-coverage-summary]'))
   const summary = await own.locator('[data-coverage-summary]').getAttribute('data-coverage-summary')
   expect(summary).toMatch(/^2\/\d+\/1$/)
   await expect(own).not.toContainText(/GitHub|GitLab/)
@@ -200,7 +200,7 @@ test('an Azure DevOps repository in Specs: the path search, link checks, coverag
   await page.locator('[data-code-coverage]').screenshot({ path: test.info().outputPath('azure-coverage-320.png') })
   await page.setViewportSize({ width: 1280, height: 800 })
   const viewer = team.people[VIEWER]!.page
-  await openShown(viewer, team, design, card(viewer, repo.fullName).locator('[data-coverage-summary]'))
+  await openShown(viewer, team, `${design}?view=text`, card(viewer, repo.fullName).locator('[data-coverage-summary]'))
   await expect(card(viewer, repo.fullName).locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', summary!)
 
   // the folders of the repository with their reasons, and a choice
@@ -243,7 +243,7 @@ test('an Azure DevOps repository in Specs: the path search, link checks, coverag
     const state = own.locator('[data-coverage-error]')
     await expect
       .poll(async () => {
-        await openShown(page, team, design, counted)
+        await openShown(page, team, `${design}?view=text`, counted)
         return await state.count()
       }, { timeout: 60_000, intervals: [2_000] })
       .toBe(1)
@@ -261,7 +261,7 @@ test('an Azure DevOps repository in Specs: the path search, link checks, coverag
   }
   await expect
     .poll(async () => {
-      await openShown(page, team, design, counted)
+      await openShown(page, team, `${design}?view=text`, counted)
       return await own.locator('[data-coverage-summary]').count()
     }, { timeout: 60_000, intervals: [2_000] })
     .toBe(1)
