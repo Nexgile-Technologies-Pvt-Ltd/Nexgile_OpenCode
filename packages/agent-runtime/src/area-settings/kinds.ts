@@ -32,6 +32,11 @@ interface Common<Value> {
   readonly forRuns: 'kept' | 'at_once'
   /** Reads a value as the settings file writes it. */
   read(areaId: string, value: Json, key: string | null): SettingReading<Value>
+  /**
+   * What the value names that has to be there: a setting beside it, which another page can change. Asked wherever `read` is, also of what somebody saved long
+   * ago: a value whose place is gone holds no more. `now`: other settings of the area; those of a kind that has this question itself are not held to it.
+   */
+  fits?(areaId: string, value: Value, now: (name: string) => unknown, key: string | null): SettingProblem[]
   /** The value as the settings file writes it, so that `read` gives the same. It never has a secret. */
   write(value: Value): Json
   /**

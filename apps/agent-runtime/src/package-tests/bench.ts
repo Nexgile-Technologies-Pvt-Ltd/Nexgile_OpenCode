@@ -10,7 +10,7 @@ import type { ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AroundCalls } from '@nexgile/agent-runtime/gateway'
 import { settingsAt } from '@nexgile/agent-runtime/connectors'
 import { type Bench, CannotTest, givenKept, type GivenFiles, type Judge, type JudgingPrices, modelJudge, RECORDED_AS, recordedConnections, RecordedSystems, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
-import { pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
+import { connectionsIn, pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
 import type { Functions } from '@nexgile/agent-runtime/interpreter'
 import { InboxClockwork } from '@nexgile/agent-runtime/people'
 import { giveRole, putApprovedPage, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
@@ -206,7 +206,7 @@ export class ProgramBench implements Bench {
   /** What a model that judges costs here. */
   readonly judgingPrices: JudgingPrices = async (role) => {
     const choice = this.settings.models.areas[this.area.id]?.[role]
-    const { prices } = choice ? await pricesFor(this.settings.models.connections[choice.connection]!, choice) : { prices: null }
+    const { prices } = choice ? await pricesFor(connectionsIn(this.settings.models, this.area.id)[choice.connection]!, choice) : { prices: null }
     return prices && { prices, thinks: choice!.thinking !== 'off' }
   }
 
@@ -366,7 +366,7 @@ export class ProgramBench implements Bench {
       studio: null,
       telemetry: { record: null, openTelemetry: null },
       releases: { keys: [(await this.key!).key.trust] },
-      models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])) },
+      models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])), areaConnections: Object.fromEntries(areas.map((id) => [id, settings.models.areaConnections?.[area.id] ?? {}])) },
       areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
     const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, aroundCalls: this.aroundCalls, aroundFunctions: this.aroundFunctions, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, documentsFetch: this.documents.fetch, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })

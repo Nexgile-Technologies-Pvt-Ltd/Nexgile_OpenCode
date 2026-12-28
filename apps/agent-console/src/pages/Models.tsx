@@ -1,44 +1,61 @@
-/** `areas/<area>/models`: which model plays each role, which ones step in for it, and with which values they work (docs/agents/models.md). */
+/** `areas/<area>/models`: which model plays each role, which ones step in for it, with which values they work, and the providers behind them (docs/agents/models.md). */
 import { useMemo, useState } from 'react'
-import { draftOf } from '../models/draft.ts'
+import { type Connection, type ModelsOfArea, savedDraft, type Tested, testOf } from '../models/draft.ts'
+import { AddProvider } from '../models/pages/AddProvider.tsx'
+import { ProviderCard } from '../models/pages/ProviderCard.tsx'
 import { RoleCard } from '../models/pages/RoleCard.tsx'
+import { whereOf } from '../models/words.ts'
 import { areaPath } from '../state/address.ts'
 import { EVERY_MS, useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
 import { FIELD } from '../ui/field.ts'
+import { Link } from '../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../ui/ListForm.tsx'
 import { Notice } from '../ui/Notice.tsx'
+import { visible } from '../ui/outside.ts'
 import { Page } from '../ui/Page.tsx'
 import { type ConsolePageProps, maySee } from './index.ts'
 
 /** While a model is tested, and somebody waits for how it ends. */
 const SOON_MS = 4_000
-/** Of the roles, before somebody asks for the others. */
+/** Before somebody asks for the others. */
 const FIRST_ROLES = 20
+const FIRST_PROVIDERS = 20
 const FEW_ROLES = 6
+const FEW_PROVIDERS = 8
 
 export function Models({ area, me }: ConsolePageProps) {
-  const { t } = useTexts()
+  const texts = useTexts()
+  const { t } = texts
   const { address } = useConsole()
   usePlace()
   const search = address.query().get('search') ?? ''
   const [isTesting, setTesting] = useState(false)
   const known = useAnswer('models.list', { params: { area: area.id } }, { every: isTesting ? SOON_MS : EVERY_MS })
   const [shown, setShown] = useState(FIRST_ROLES)
+  const [shownProviders, setShownProviders] = useState(FIRST_PROVIDERS)
+  /** Somebody has just added it, and wants to know whether this model of it answers. */
+  const [added, setAdded] = useState<{ name: string; model: string } | null>(null)
   const { data } = known
   const isRunning = data?.roles.some(({ models }) => models.some((one) => one.isTesting)) ?? false
   if (isRunning !== isTesting) setTesting(isRunning)
-  const isLong = useIsLong(search !== '' || (data?.roles.length ?? 0) > FEW_ROLES)
-  const found = useMemo(() => {
+  const isLong = useIsLong(search !== '' || (data?.roles.length ?? 0) > FEW_ROLES || (data?.connections.length ?? 0) > FEW_PROVIDERS)
+  const [found, providers] = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter((word) => word !== '')
-    return (data?.roles ?? []).filter(({ role, models, packages }) => {
-      const text = [role, ...packages, ...models.flatMap(({ connection, model }) => [connection, model])].join(' ').toLowerCase()
-      return words.every((word) => text.includes(word))
-    })
-  }, [data, search])
+    const fits = (...parts: readonly string[]): boolean => words.every((word) => parts.join(' ').toLowerCase().includes(word))
+    return [
+      (data?.roles ?? []).filter(({ role, models, packages }) => fits(role, ...packages, ...models.flatMap(({ connection, model }) => [connection, model]))),
+      (data?.connections ?? []).filter((one) => fits(one.name, whereOf(texts, one), ...one.labels, ...one.tested.map(({ model }) => model))),
+    ]
+  }, [data, search, texts])
+  const uses = useMemo(() => usesOf(data), [data])
   const hasMainList = data?.roles.some(({ role, models }) => role === 'main' && models.length > 1) ?? false
+  // first what somebody has just added, then what the roles work with, and last what the settings file has beside that
+  const placeOf = ({ name, from }: Connection): number => (name === added?.name ? 0 : uses.has(name) ? 1 : from === 'page' ? 2 : 3)
+  const inOrder = providers.toSorted((a, b) => placeOf(a) - placeOf(b))
+  const count = found.length + providers.length
   return (
-    <Page title={t('models.title')} known={known}>
+    <Page title={t('models.title')} known={known} actions={data?.canAdd && maySee({ needs: 'models.save_connection' }, area.roles) && <AddProvider area={area.id} me={me.id} known={known} onAdded={(name, model) => setAdded({ name, model })} />}>
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('models.what')}</p>
       {data && data.roles.every(({ setting }) => setting === null) && maySee({ needs: 'settings.set' }, area.roles) && (
         <div className="mb-6 max-w-4xl">
@@ -49,7 +66,7 @@ export function Models({ area, me }: ConsolePageProps) {
         <ListForm
           values={{ search }}
           from=""
-          found={{ count: found.length, hasMore: found.length > shown, nothing: t('models.nothing') }}
+          found={{ count, hasMore: found.length > shown || providers.length > shownProviders, nothing: t('models.nothing') }}
           send={t('models.search.now')}
           onSend={(values) => address.go(`${areaPath(area.id, 'models')}${values.search === '' ? '' : `?${new URLSearchParams({ search: values.search! }).toString()}`}`)}
           className="max-w-3xl"
@@ -60,16 +77,53 @@ export function Models({ area, me }: ConsolePageProps) {
         </ListForm>
       )}
       {data && (
-        <div className="grid max-w-4xl gap-6">
-          {found.length === 0 && <p className="rounded-lg border bg-paper px-4 py-6 text-secondary">{t('models.nothing')}</p>}
-          {found.slice(0, shown).map((role) => (
-            <RoleCard key={role.role} area={area} me={me} role={role} connections={data.connections} timeZone={data.timeZone} hasMainList={hasMainList} known={known} models={modelsOfConnection(data)} />
-          ))}
-          {found.length > shown && (
-            <Button className="justify-self-start" onClick={() => setShown(shown + FIRST_ROLES)}>
-              {t('models.more', { count: found.length - shown })}
-            </Button>
-          )}
+        <div className="grid max-w-4xl grid-cols-[minmax(0,1fr)] items-start gap-6 xl:max-w-7xl xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+            {count === 0 && search !== '' && <p className="rounded-lg border bg-paper px-4 py-6 text-secondary">{t('models.nothing')}</p>}
+            {found.slice(0, shown).map((role) => (
+              <RoleCard key={role.role} area={area} me={me} role={role} connections={data.connections} timeZone={data.timeZone} hasMainList={hasMainList} known={known} models={modelsOfConnection(data)} canAdd={data.canAdd} />
+            ))}
+            {found.length > shown && (
+              <Button className="justify-self-start" onClick={() => setShown(shown + FIRST_ROLES)}>
+                {t('models.more', { count: found.length - shown })}
+              </Button>
+            )}
+          </div>
+          <section aria-label={t('models.provider.list')} hidden={providers.length === 0 && search !== ''} className="grid grid-cols-[minmax(0,1fr)] gap-4">
+            {data.newOnes.map(({ name, by, reason }) => (
+              <Notice key={name} title={t('models.provider.new.waits', { name: visible(name) })}>
+                <p className="wrap-anywhere">
+                  {visible(by.name ?? t('undo.somebody'))}: {visible(reason)}
+                </p>
+                {maySee({ needs: 'settings.proposals' }, area.roles) && (
+                  <Link to={areaPath(area.id, 'changes')} className="font-medium underline underline-offset-2">
+                    {t('models.closed.changes')}
+                  </Link>
+                )}
+              </Notice>
+            ))}
+            {data.connections.length === 0 && <p className="rounded-lg border bg-paper px-4 py-6 text-secondary">{t(data.canAdd ? 'models.provider.none' : 'models.connections.none')}</p>}
+            {inOrder.slice(0, shownProviders).map((one) => (
+              <ProviderCard
+                key={one.name}
+                area={area}
+                me={me}
+                connection={one}
+                tests={uses.get(one.name)?.tests ?? []}
+                roles={uses.get(one.name)?.roles ?? []}
+                canAdd={data.canAdd}
+                timeZone={data.timeZone}
+                known={known}
+                first={added?.name === one.name && added.model !== '' ? added.model : null}
+                begun={() => setAdded({ name: one.name, model: '' })}
+              />
+            ))}
+            {providers.length > shownProviders && (
+              <Button className="justify-self-start" onClick={() => setShownProviders(shownProviders + FIRST_PROVIDERS)}>
+                {t('models.provider.more', { count: providers.length - shownProviders })}
+              </Button>
+            )}
+          </section>
         </div>
       )}
     </Page>
@@ -77,8 +131,28 @@ export function Models({ area, me }: ConsolePageProps) {
 }
 
 /** The names of the models that the area uses already, by their connection: to choose from when somebody adds one. */
-function modelsOfConnection({ roles }: { roles: ReadonlyArray<{ writes: boolean; models: ReadonlyArray<{ connection: string; model: string }>; setting: { value?: unknown } | null }> }): ReadonlyMap<string, readonly string[]> {
+function modelsOfConnection({ roles }: Pick<ModelsOfArea, 'roles'>): ReadonlyMap<string, readonly string[]> {
   const names = new Map<string, Set<string>>()
-  for (const { writes, models, setting } of roles) if (writes) for (const { connection, model } of [...models, ...draftOf(setting?.value ?? null).models]) names.set(connection, (names.get(connection) ?? new Set()).add(model))
+  for (const role of roles) if (role.writes) for (const { connection, model } of [...role.models, ...savedDraft(role).models]) names.set(connection, (names.get(connection) ?? new Set()).add(model))
   return new Map([...names].map(([connection, models]) => [connection, [...models].toSorted()]))
+}
+
+/** What the roles have of each connection, and how each model of them is tested: with the values of its role, and the same test once. */
+function usesOf(data: ModelsOfArea | undefined): ReadonlyMap<Connection['name'], { roles: string[]; tests: Tested[] }> {
+  const uses = new Map<string, { roles: string[]; tests: Tested[] }>()
+  const seen = new Set<string>()
+  for (const role of data?.roles ?? []) {
+    const draft = savedDraft(role)
+    for (const [at, { connection }] of draft.models.entries()) {
+      const use = uses.get(connection) ?? { roles: [], tests: [] }
+      uses.set(connection, use)
+      if (!use.roles.includes(role.role)) use.roles.push(role.role)
+      const test = testOf(draft, at)
+      const key = JSON.stringify(test)
+      if (!role.writes || seen.has(key)) continue
+      seen.add(key)
+      use.tests.push(test)
+    }
+  }
+  return uses
 }

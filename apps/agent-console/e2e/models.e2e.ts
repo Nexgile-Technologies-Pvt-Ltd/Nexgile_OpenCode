@@ -340,7 +340,7 @@ test('a thousand roles: the page is there within a second, and one is found by t
   const p95 = times.toSorted((a, b) => a - b)[18]!
   test.info().annotations.push({ type: 'p95', description: `${Math.round(p95)} ms` })
   expect(p95).toBeLessThan(1000)
-  await expect(main(page).getByRole('region')).toHaveCount(20)
+  await expect(main(page).getByRole('region', { name: /^Role/ })).toHaveCount(20)
   await main(page).getByRole('button', { name: 'Show 980 more roles' }).waitFor()
   await main(page).getByRole('searchbox').fill('MEDIUM-777 role')
   await page.keyboard.press('Enter')
@@ -349,7 +349,7 @@ test('a thousand roles: the page is there within a second, and one is found by t
   await expect(page).toHaveURL(/search=MEDIUM-777\+role$/)
   await main(page).getByRole('searchbox').fill('nobody has this')
   await page.keyboard.press('Enter')
-  await expect(main(page)).toContainText('No role and no model fits this search.')
+  await expect(main(page)).toContainText('No role, no model and no provider fits this search.')
 })
 
 test('light and dark, in both languages, on every width: nothing is wider than the page, and all of it can be read', async ({ context, bench }) => {

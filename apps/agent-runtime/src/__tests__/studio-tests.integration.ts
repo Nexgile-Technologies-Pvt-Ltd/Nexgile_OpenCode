@@ -22,6 +22,7 @@ import { readsLetters, type ScriptedModelServer, startScriptedModel } from '../p
 import type { Program } from '../program.ts'
 import { readSettings } from '../settings.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
+import { addPerson, call } from './callers.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
@@ -93,13 +94,15 @@ beforeAll(async () => {
   // as for real work, with a secret that an administrator gave: nothing here is for tests
   const signIn = `{ authorize_url: "${business.url}/login", token_url: "${business.url}/token", client_id: acme, scope: Sites.Read.All }`
   const handbook = `{ kind: sharepoint, settings: { sites: ["https://acme.sharepoint.com/sites/handbook"], url: "${business.url}/microsoft", sign_in: { person: ${signIn} } }, secret: stored }`
-  t = await createInstallation((text) => `${text.replace('https://studio.example.com', `${server.url}\n  orders: [releases, tests]\n  testDatabase: { url: { env: TESTS_URL }, ownerUrl: { env: TESTS_OWNER_URL } }`)}${area('try-out', `${ledgerly(`{ env: LEDGERLY_KEY }, ${world}`)}, handbook: ${handbook}`)}${area('stored', ledgerly(`stored, ${world}`))}${area('real-system', ledgerly('{ env: LEDGERLY_KEY }'))}
+  t = await createInstallation((text) => `${text.replace('https://studio.example.com', `${server.url}\n  orders: [releases, tests]\n  testDatabase: { url: { env: TESTS_URL }, ownerUrl: { env: TESTS_OWNER_URL } }`)}${area('try-out', `${ledgerly(`{ env: LEDGERLY_KEY }, ${world}`)}, handbook: ${handbook}`)}${area('stored', ledgerly(`stored, ${world}`))}${area('real-system', ledgerly('{ env: LEDGERLY_KEY }'))}${area('saved', ledgerly(`{ env: LEDGERLY_KEY }, ${world}`))}
+    features: [models, settings]
+    connectionHosts: [127.0.0.1]
 network: { noProxy: [127.0.0.1] }
 models:
   exchangeRates: { EUR: "1.10" }
   connections: { made-up: { kind: openai-compatible, address: "${model.url}", key: none } }
   areas:
-${['try-out', 'stored', 'real-system'].map((id) => `    ${id}: { main: { connection: made-up, model: made-up-1, prices: { input: "1.00", output: "2.00" } } }`).join('\n')}
+${['try-out', 'stored', 'real-system', 'saved'].map((id) => `    ${id}: { main: { connection: made-up, model: made-up-1, prices: { input: "1.00", output: "2.00" } } }`).join('\n')}
 releases:
   keys:
     - { name: Test, publicKey: { file: ./release-key.pem } }
@@ -188,7 +191,7 @@ describe('the tests of a draft', () => {
     expect(said('studio_tests_ended')).toMatchObject([{ order: id, area: 'try-out', code: 0, runs: 18 }])
     // nothing of it was in the Runtime with the real work
     const store = program.runtime.store
-    expect((await store.asAdministrator(listAreas)).map(({ id: area }) => area).toSorted()).toEqual(['finance', 'real-system', 'sales', 'stored', 'try-out'])
+    expect((await store.asAdministrator(listAreas)).map(({ id: area }) => area).toSorted()).toEqual(['finance', 'real-system', 'sales', 'saved', 'stored', 'try-out'])
     expect((await t.owner`select count(*)::int as n from runs`)[0].n).toBe(0)
     expect(studio.answers.get(id)).toHaveLength(1)
   }, 90_000)
@@ -250,6 +253,39 @@ valid: { from: 2026-01-01, until: null }
     clearInterval(look)
     expect(most).toBe(1)
     expect(said('studio_tests_ended').map((line) => line.order)).toEqual([first, second])
+  }, 90_000)
+
+  test('work with the models that the area has now: an administrator has saved them on a page, with a key that stands in no file and no variable', async () => {
+    const KEY = 'MARKER-saved-key'
+    const asked: Array<string | null> = []
+    const vendor = Bun.serve({
+      port: 0, hostname: '127.0.0.1',
+      async fetch(request) {
+        asked.push(request.headers.get('authorization'))
+        if (asked.at(-1) !== `Bearer ${KEY}`) return new Response('no', { status: 401 })
+        return fetch(`${model.url}${new URL(request.url).pathname.replace('/own', '')}`, { method: request.method, headers: { 'content-type': 'application/json' }, body: await request.text() })
+      },
+    })
+    try {
+      const ada = await addPerson(program, 'Ada', { saved: ['administrator'] })
+      const put = (path: string, body: object) => call(program, ada, 'PUT', `/api/v1/areas/saved/${path}`, { replaces: null, reason: 'Our own model', ...body })
+      expect(await put('models/connections/own', { value: { kind: 'openai-compatible', address: `http://127.0.0.1:${vendor.port}/own`, key: 'stored' }, keys: { key: KEY } })).toMatchObject({ body: { state: 'changed', key: 'kept' } })
+      expect((await put('settings/models.main', { value: { connection: 'own', model: 'saved-1', prices: { input: '1.00', output: '2.00' } } })).status).toBe(200)
+      const id = order({ area: 'saved', times: 1 })
+      expect(await reportOf(id)).toMatchObject({ result: 'passed', parts: [{ models: { main: { name: 'saved-1' } } }] })
+      expect(asked.length).toBeGreaterThan(1)
+      expect(new Set(asked)).toEqual(new Set([`Bearer ${KEY}`]))
+      expect(JSON.stringify([t.lines, studio.answers.get(id)])).not.toContain(KEY)
+      // somebody has taken the key away: the report says what is missing
+      expect((await put('models/connections/own', { value: { kind: 'openai-compatible', address: `http://127.0.0.1:${vendor.port}/own`, key: 'none' }, keys: null, replaces: 1 })).status).toBe(200)
+      expect((await put('models/connections/own', { value: { kind: 'openai-compatible', address: `http://127.0.0.1:${vendor.port}/own`, key: 'stored' }, keys: null, replaces: 3 })).body).toMatchObject({ key: 'missing' })
+      asked.length = 0
+      const report = await reportOf(order({ area: 'saved', times: 1 }))
+      expect([report.result, asked]).toEqual(['failed', []])
+      expect(JSON.stringify(report)).toContain('Nobody has given the Runtime the key for it yet')
+    } finally {
+      await vendor.stop(true)
+    }
   }, 90_000)
 
   test('run by hand too, as the documentation says, also where the command gets no input', async () => {

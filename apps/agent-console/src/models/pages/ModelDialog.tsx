@@ -147,7 +147,7 @@ export function EditModel({ draft, at, line: { one, known }, connection, hasList
   )
 }
 
-export function AddModel({ draft, connections, models, change }: { draft: Draft; connections: readonly Connection[]; models: ReadonlyMap<string, readonly string[]>; change(draft: Draft): void }) {
+export function AddModel({ draft, connections, models, canAdd, change }: { draft: Draft; connections: readonly Connection[]; models: ReadonlyMap<string, readonly string[]>; canAdd: boolean; change(draft: Draft): void }) {
   const { t } = useTexts()
   const nothing = { when: REASONS, input: '', output: '' }
   const { written, change: write, wrongOf, pricesOf } = useWritten(nothing)
@@ -162,7 +162,7 @@ export function AddModel({ draft, connections, models, change }: { draft: Draft;
     setWrong(found)
     return Object.keys(found).length === 0
   }
-  if (connections.length === 0) return <p className="text-label">{t('models.connections.none')}</p>
+  if (connections.length === 0) return <p className="text-label">{t(canAdd ? 'models.provider.none.role' : 'models.connections.none')}</p>
   return (
     <>
       <ReasonDialog

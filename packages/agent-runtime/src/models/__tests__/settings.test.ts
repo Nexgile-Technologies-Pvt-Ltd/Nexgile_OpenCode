@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { dollarsFor, readModelSettings } from '../settings.ts'
+import { areaConnection, connectionsIn, dollarsFor, keysIn, ofArea, readModelSettings, writtenOf } from '../settings.ts'
 
 const key = { env: 'KEY' }
 const problems = (value: unknown): string[] => {
@@ -116,5 +116,39 @@ describe('settings of the models', () => {
     expect(problems({ connections, areas: { finance: { main: { connection: 'own', model: 'm', dimensions: 256 } } } })).toEqual(['models.areas.finance.main.dimensions: is for the role "embedding" alone'])
     expect(withConnection({ kind: 'on-this-machine' })[0]).toStartWith('models.connections.c.folder')
     expect(withConnection({ kind: 'on-this-machine', folder: '/x', processes: 0 })[0]).toStartWith('models.connections.c.processes')
+  })
+})
+
+describe('the connections of one area alone', () => {
+  const AZURE = { kind: 'azure-openai', address: 'https://contoso-eu.openai.azure.com' }
+  const withOwn = (areaConnections: unknown, areas: unknown = {}, connections: unknown = { house: { kind: 'anthropic', key } }) => ({ connections, areaConnections, areas })
+
+  test('stand beside those of every area, know whose their keys are, and are written as they were read', () => {
+    const own = { eu: { ...AZURE, access: { tenant: 'contoso', clientId: 'one', certificate: 'stored', password: 'stored' } }, us: { kind: 'anthropic', key: { env: 'US_KEY' } } }
+    const reading = readModelSettings(withOwn({ finance: own }, { finance: { main: { connection: 'eu', model: 'm' } } }))
+    if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
+    const { settings } = reading
+    expect(Object.keys(connectionsIn(settings, 'finance'))).toEqual(['house', 'eu', 'us'])
+    expect(Object.keys(connectionsIn(settings, 'sales'))).toEqual(['house'])
+    expect(connectionsIn(settings, 'constructor')).toBe(settings.connections)
+    const { eu, us } = connectionsIn(settings, 'finance')
+    expect(keysIn(eu!)).toEqual([{ path: ['access', 'certificate'], place: { area: 'finance', kept: 'eu', part: 'certificate' } }, { path: ['access', 'password'], place: { area: 'finance', kept: 'eu', part: 'password' } }])
+    expect(keysIn(us!)).toEqual([{ path: ['key'], place: { env: 'US_KEY' } }])
+    expect(writtenOf(eu!)).toMatchObject(own.eu)
+    expect(writtenOf(us!)).toMatchObject(own.us)
+    expect(ofArea(areaConnection.parse(writtenOf(eu!)), 'finance', 'eu')).toEqual(eu!)
+  })
+
+  test('have a name of their own, and are for the roles of their area', () => {
+    expect(problems(withOwn({ finance: { house: { kind: 'anthropic', key: 'stored' } } }))).toEqual(['models.areaConnections.finance.house: has the name of one of "models.connections", which every area has'])
+    expect(problems(withOwn({ finance: { eu: { ...AZURE, access: 'machine' } } }, { sales: { main: { connection: 'eu', model: 'm' } } }))).toEqual(['models.areas.sales.main.connection: there is no connection "eu"'])
+  })
+
+  test('only there a key can be `stored`, and no key ever stands in the settings', () => {
+    expect(withConnection({ kind: 'anthropic', key: 'stored' })).toHaveLength(1)
+    const lines = problems(withOwn({ finance: { eu: { kind: 'anthropic', key: 'sk-MARKER' }, us: { ...AZURE, access: { tenant: 'contoso', clientId: 'one', secret: 'MARKER' } } } }))
+    expect(lines).toHaveLength(2)
+    expect(lines.join('\n')).not.toContain('MARKER')
+    expect(lines[0]).toStartWith('models.areaConnections.finance.eu.key: ')
   })
 })

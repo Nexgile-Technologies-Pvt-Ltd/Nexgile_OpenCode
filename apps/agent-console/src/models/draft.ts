@@ -49,6 +49,17 @@ export function draftOf(value: unknown): Draft {
   return { models: [{ ...one, when: REASONS } as unknown as OneModel, ...next.map((model) => ({ ...model, when: model.when ?? REASONS }))], values: without(first, OF_ONE_MODEL) }
 }
 
+/** What the page shows of a role that nobody can change here, in the form of a change. */
+const asValue = ({ models, thinking, temperature, topP, agentsMaySet, slowAfter }: Role): unknown => {
+  if (models.length === 0) return null
+  const [first, ...next] = models.map(({ connection, model, when, price }) => ({ connection, model, ...(when && { when }), ...(price?.from === 'settings' && { prices: { input: price.input, output: price.output } }) }))
+  const range = { ...(agentsMaySet.temperature && { temperature: agentsMaySet.temperature }), ...(agentsMaySet.topP && { topP: agentsMaySet.topP }) }
+  return { ...first, thinking, slowAfter, ...(temperature !== null && { temperature }), ...(topP !== null && { topP }), ...(Object.keys(range).length > 0 && { agentsMaySet: range }), ...(next.length > 0 && { next }) }
+}
+
+/** What holds for a role now. */
+export const savedDraft = (role: Role): Draft => draftOf(role.setting?.value ?? asValue(role))
+
 export function valueOf({ models, values }: Draft): Fields {
   const [first, ...next] = models
   return { ...without(first!, ['when']), ...without(values, next.length === 0 ? ['slowAfter'] : []), ...(next.length > 0 && { next: next.map((one) => ({ ...without(one, ['when']), when: REASONS.filter((reason) => one.when.includes(reason)) })) }) }

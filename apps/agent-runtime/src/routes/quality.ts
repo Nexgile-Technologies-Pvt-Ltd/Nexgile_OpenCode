@@ -337,14 +337,14 @@ export const qualityRoutes = [
     async handle({ runtime, area }) {
       const { settings, areaSettings, store, clock } = runtime
       await areaSettings.look()
-      const models = areaSettings.of(area, 'models')
+      const [models, connections] = [areaSettings.of(area, 'models'), areaSettings.of(area, 'modelConnections')]
       const [all, counts] = await Promise.all([
         agentsInUse(runtime, area),
         store.inArea(area, async (tx) => countRunsOfAgents(tx, dayAfter(dayOf(clock.now(), (await getArea(tx))!.timeZone), -7)), 'quality.choices'),
       ])
       const prices = async (role: string) => {
         const choice = Object.hasOwn(models, role) ? models[role]! : null
-        const found = choice && (await pricesFor(settings.models.connections[choice.connection]!, choice)).prices
+        const found = choice && (await pricesFor(connections[choice.connection]!, choice)).prices
         return found && { prices: found, thinks: choice!.thinking !== 'off' }
       }
       return {

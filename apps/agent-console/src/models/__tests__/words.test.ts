@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { LOCALES } from '../../i18n/all.ts'
 import { makeTexts } from '../../i18n/index.ts'
 import type { Connection, Role } from '../draft.ts'
-import { numberIn, problemText, roleUse, secondsIn, valueNames, whenText, whereOf } from '../words.ts'
+import { canText, numberIn, problemText, roleUse, secondsIn, valueNames, whenText, whereOf } from '../words.ts'
 
 const en = makeTexts('en', LOCALES.en)
 const de = makeTexts('de', LOCALES.de)
@@ -18,7 +18,7 @@ test('how long an answer took', () => {
   expect([numberIn('en', 0.25), numberIn('de', 0.25), numberIn('en', 1)]).toEqual(['0.25', '0,25', '1'])
 })
 test('where a model works', () => {
-  const at = (kind: string, place: string) => whereOf(en, { name: 'x', kind, labels: [], at: place, mostTemperature: 2 } as Connection)
+  const at = (kind: string, place: string) => whereOf(en, { kind, at: place } as Connection)
   expect([at('azure-openai', 'example.openai.azure.com'), at('amazon-bedrock', 'eu-central-1'), at('openai-compatible', '10.0.0.7:8000'), at('kind-of-later', 'x\u202Ey')]).toEqual(['Azure, example.openai.azure.com', 'Bedrock, eu-central-1', 'at 10.0.0.7:8000', 'x[U+202E]y'])
   expect(whereOf(en, undefined)).toBe('')
 })
@@ -26,6 +26,20 @@ test('what went wrong in a test, and a problem that this page does not know in t
   expect(problemText(en, { code: 'model_gone', message: 'x' })).toBe('The vendor has no such model.')
   for (const code of ['constructor', 'code_of_later']) expect(problemText(en, { code, message: 'It said <b>no</b>.' })).toBe('It said <b>no</b>.')
   expect(valueNames(en, ['temperature', 'top_p'])).toBe('Temperature and Top-p')
+})
+test('a test that fails without a key says nothing about one', () => {
+  const said = (code: string, connection: Pick<Connection, 'signIn' | 'key'>) => problemText(en, { code, message: 'x' }, connection)
+  const [byKey, byIdentity, withoutKey] = [{ signIn: 'key', key: 'kept' }, { signIn: 'machine', key: 'none' }, { signIn: 'client', key: 'missing' }] as const
+  expect([said('not_allowed', byKey), said('not_allowed', byIdentity)]).toEqual(['The vendor refuses the key.', 'It is not allowed in.'])
+  expect([said('not_set_up', withoutKey), said('not_set_up', byIdentity)]).toEqual(['The key of its connection is missing.', 'Its connection is not set up completely.'])
+  expect(said('model_gone', byIdentity)).toBe('The vendor has no such model.')
+})
+test('what somebody may use there', () => {
+  const said = (texts: typeof en, kind: string, signsInAs: string | null, good: number) => canText(texts, { kind, signsInAs, good })
+  expect([said(en, 'azure-openai', 'agents-finance', 3), said(en, 'azure-openai', 'a', 1), said(en, 'google-vertex', 'x\u202Ey', 2), said(en, 'anthropic', null, 1), said(en, 'azure-openai', null, 2)]).toEqual([
+    'The identity “agents-finance” may use 3 deployments.', 'The identity “a” may use 1 deployment.', 'The identity “x[U+202E]y” may use 2 models.', '1 model answers.', '2 deployments answer.',
+  ])
+  expect(said(de, 'azure-openai', 'agents-finance', 1)).toBe('Die Identität „agents-finance“ darf 1 Bereitstellung nutzen.')
 })
 test('what a role is for', () => {
   const use = (more: Partial<Role>, hasMainList = false) => roleUse(en, { role: 'main', agents: 0, writes: true, ...more } as Role, hasMainList)

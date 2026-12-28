@@ -158,6 +158,7 @@ export class LiveSettings<Kinds extends SettingKinds> {
       const row = await this.newestOfOurs(tx, areaId, newest)
       if (row) stored.set(row.name, this.standing(areaId, row))
     }
+    this.lookForGone(areaId, stored)
     return { number: Math.max(0, ...rows.map(({ number }) => number)), stored }
   }
 
@@ -187,6 +188,26 @@ export class LiveSettings<Kinds extends SettingKinds> {
     const reading: SettingReading<unknown> = kind ? kind.kind.read(areaId, row.value, kind.key) : { ok: false, problems: [{ path: [], message: 'this version of the Runtime knows no such setting' }] }
     if (!reading.ok) this.sayNotUsable(areaId, row, reading.problems)
     return { row, kind, not: reading.ok ? null : { why: 'not_usable', problems: reading.problems } }
+  }
+
+  /** What names something that is not there any more does not hold. */
+  private lookForGone(areaId: string, stored: Map<string, StoredSetting>): void {
+    const { kinds } = this.options
+    const values = new Map<string, unknown>()
+    const now = (name: string): unknown => {
+      if (!values.has(name)) values.set(name, valueOf(kinds, name, areaId, stored))
+      return values.get(name)
+    }
+    const gone = [...stored].flatMap(([name, one]): Array<[string, StoredSetting]> => {
+      const { row, kind, not } = one
+      if (!kind?.kind.fits || not !== null || row.value === null) return []
+      const reading = kind.kind.read(areaId, row.value, kind.key)
+      const problems = reading.ok ? kind.kind.fits(areaId, reading.value, now, kind.key) : []
+      if (problems.length === 0) return []
+      this.sayNotUsable(areaId, row, problems)
+      return [[name, { row, kind, not: { why: 'not_usable', problems } }]]
+    })
+    for (const [name, one] of gone) stored.set(name, one)
   }
 
   private sayNotUsable(areaId: string, { name, number }: SettingRow, problems: SettingProblem[]): void {

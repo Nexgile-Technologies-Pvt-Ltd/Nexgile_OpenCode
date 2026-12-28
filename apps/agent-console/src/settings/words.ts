@@ -17,6 +17,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   connections: 'setting.connections',
   content: 'setting.content',
   doorRequestsPerMinute: 'setting.doorRequestsPerMinute',
+  modelConnections: 'setting.modelConnections',
   models: 'setting.models',
   observationDays: 'setting.observationDays',
   pageOwners: 'setting.pageOwners',
@@ -51,6 +52,11 @@ export function shortValue(texts: Texts, name: string, value: unknown): string |
   if (name.startsWith('channels.')) {
     const { name: bot } = value as { name?: unknown }
     if (typeof bot === 'string') return t('changes.value.channel', { bot: visible(bot) })
+  }
+  if (name.startsWith('modelConnections.')) {
+    const { address, region, project, location } = value as Partial<Record<string, unknown>>
+    const place = [address ?? region ?? project, address === undefined ? location : undefined].filter((part) => typeof part === 'string')
+    if (place.length > 0) return place.map((part) => visible(part as string)).join(', ')
   }
   if (name.startsWith('connections.')) {
     const { url } = (value as { settings?: { url?: unknown } }).settings ?? {}

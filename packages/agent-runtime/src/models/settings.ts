@@ -10,7 +10,8 @@ import { EMBEDDING_MODEL } from '@nexgile/text-vectors/model'
 import { z } from 'zod'
 import { isDecimal } from './decimal.ts'
 import type { ModelPrices } from './prices.ts'
-import { azureAccess, keyPlace, secretAddress } from '../secrets/places.ts'
+import type { JsonObject } from '../contracts/index.ts'
+import { azureAccessWith, type KeptPlace, keyPlace, type KeyPlace, type PlaceOf, secretAddress } from '../secrets/places.ts'
 
 export type { KeyPlace } from '../secrets/places.ts'
 
@@ -49,25 +50,25 @@ const common = {
   labels,
 }
 
-const connection = z.discriminatedUnion(
+const connectionWith = (place: PlaceOf, isOfArea: boolean) => z.discriminatedUnion(
   'kind',
   [
     z.strictObject({
       kind: z.literal('openai-compatible'),
       address,
-      key: z.union([keyPlace, z.literal('none')], { error: 'use { env: NAME }, { file: /path }, or none for a server that asks for no key' }),
+      key: z.union([place('key'), z.literal('none')], { error: `use { env: NAME }, { file: /path }${isOfArea ? ', stored' : ''}, or none for a server that asks for no key` }),
       /** `chat` is /chat/completions, which every such server has. `responses` is /responses. */
       api: z.enum(['chat', 'responses']).default('chat'),
       ...common,
     }),
-    z.strictObject({ kind: z.literal('anthropic'), address: address.default('https://api.anthropic.com'), key: keyPlace, ...common }),
+    z.strictObject({ kind: z.literal('anthropic'), address: address.default('https://api.anthropic.com'), key: place('key'), ...common }),
     z
       .strictObject({
         kind: z.literal('azure-openai'),
         address,
         /** One of the two. With `access` no key is stored: the program signs in as who it is in Azure. */
-        key: keyPlace.optional(),
-        access: azureAccess.optional(),
+        key: place('key').optional(),
+        access: azureAccessWith(place).optional(),
         /** Where it signs in and which service the token is for. Without them, the address of the resource says in which cloud of Azure it is. */
         signInAddress: secretAddress('https://login.microsoftonline.com').optional(),
         audience: secretAddress('https://cognitiveservices.azure.com').optional(),
@@ -94,8 +95,8 @@ const connection = z.discriminatedUnion(
       access: z.union(
         [
           z.literal('machine'),
-          z.strictObject({ key: keyPlace }),
-          z.strictObject({ accessKeyId: keyPlace, secretAccessKey: keyPlace, sessionToken: keyPlace.optional() }),
+          z.strictObject({ key: place('key') }),
+          z.strictObject({ accessKeyId: place('accessKeyId'), secretAccessKey: place('secretAccessKey'), sessionToken: place('sessionToken').optional() }),
         ],
         { error: 'use machine, { key: … } for a Bedrock key, or { accessKeyId: …, secretAccessKey: … }' },
       ),
@@ -106,7 +107,7 @@ const connection = z.discriminatedUnion(
       project: z.string().regex(/^[a-z][a-z0-9.:-]{3,99}$/, 'use the id of a Google Cloud project'),
       location: z.string().regex(/^[a-z]+(-[a-z]+\d+)?$/, 'use a Google Cloud location, such as europe-west4 or global'),
       address: address.optional(),
-      access: z.union([z.literal('machine'), z.strictObject({ serviceAccount: keyPlace })], {
+      access: z.union([z.literal('machine'), z.strictObject({ serviceAccount: place('serviceAccount') })], {
         error: 'use machine, or { serviceAccount: … } for the JSON key of a service account',
       }),
       ...common,
@@ -123,7 +124,42 @@ const connection = z.discriminatedUnion(
   ],
   { error: 'use one of the kinds openai-compatible, anthropic, azure-openai, amazon-bedrock, google-vertex and on-this-machine' },
 )
+const connection = connectionWith(() => keyPlace, false)
 export type ConnectionSettings = z.output<typeof connection>
+
+const STORED = 'stored'
+const NOWHERE = { area: '', kept: '' }
+/**
+ * The same for one area alone, whose administrators save it on a page. Where it says `stored`, one of them gives the value to the Runtime. Which area
+ * and which connection it is stands around it (`ofArea`).
+ */
+export const areaConnection = connectionWith(
+  part =>
+    z
+      .union([z.literal(STORED), ...keyPlace.options], { error: 'is a secret, so it does not stand here: write stored when an administrator of the area gives it to the Runtime, { env: NAME } or { file: /path }' })
+      .transform((place): KeyPlace => (place === STORED ? { ...NOWHERE, part } : place)),
+  true,
+)
+
+/** Every secret in it, with its place in the value. */
+export function keysIn(connection: ConnectionSettings): Array<{ path: string[]; place: KeyPlace }> {
+  const look = (value: unknown, path: string[]): Array<{ path: string[]; place: KeyPlace }> => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return []
+    if ('env' in value || 'file' in value || 'kept' in value) return [{ path, place: value as KeyPlace }]
+    return Object.entries(value).flatMap(([name, inner]) => look(inner, [...path, name]))
+  }
+  return look(connection, [])
+}
+
+const replaced = (value: unknown, by: (place: KeptPlace) => unknown): unknown => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value
+  if ('kept' in value) return by(value as KeptPlace)
+  return Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, replaced(inner, by)]))
+}
+/** Says whose secrets those are that are `stored`. */
+export const ofArea = (connection: ConnectionSettings, area: string, name: string): ConnectionSettings => replaced(connection, ({ part }) => ({ area, kept: name, part }) satisfies KeptPlace) as ConnectionSettings
+/** As it is written, without whose they are. */
+export const writtenOf = (connection: ConnectionSettings): JsonObject => replaced(connection, () => STORED) as JsonObject
 export type ConnectionKind = ConnectionSettings['kind']
 /** A connection to models that write texts. */
 export type WritingConnection = Exclude<ConnectionSettings, { kind: 'on-this-machine' }>
@@ -230,18 +266,31 @@ export const modelSettings = z
     /** What one unit of a currency is worth in US dollars. A package may name its budgets in the customer's currency, and prices are in dollars. */
     exchangeRates: z.record(z.string().regex(/^[A-Z]{3}$/, 'use the three letters of a currency, such as EUR').refine(name => name !== 'USD', 'prices are in US dollars already'), rate).default({}),
     connections: z.record(id, connection),
+    /** Area, then name: the connections that one area has alone, beside those above. */
+    areaConnections: z
+      .record(id, z.record(id, areaConnection))
+      .transform(byArea => Object.fromEntries(Object.entries(byArea).map(([area, all]) => [area, Object.fromEntries(Object.entries(all).map(([name, one]) => [name, ofArea(one, area, name)]))])))
+      .optional(),
     /** Area, then role. */
     areas: z.record(id, roles),
   })
   .superRefine((settings, context) => {
+    for (const [area, all] of Object.entries(settings.areaConnections ?? {})) {
+      for (const name of Object.keys(all)) if (Object.hasOwn(settings.connections, name)) context.addIssue({ code: 'custom', path: ['areaConnections', area, name], message: 'has the name of one of "models.connections", which every area has' })
+    }
     for (const [area, byRole] of Object.entries(settings.areas)) {
+      const connections = connectionsIn(settings, area)
       for (const [role, chosen] of Object.entries(byRole)) {
-        for (const { path, message } of choiceProblems(role, settings.connections, chosen)) context.addIssue({ code: 'custom', path: ['areas', area, role, ...path], message })
+        for (const { path, message } of choiceProblems(role, connections, chosen)) context.addIssue({ code: 'custom', path: ['areas', area, role, ...path], message })
       }
       if (isSameReserve(byRole)) context.addIssue({ code: 'custom', path: ['areas', area, 'reserve'], message: SAME_RESERVE })
     }
   })
 export type ModelSettings = z.output<typeof modelSettings>
+
+/** All that the settings file names for an area. What its administrators have saved on a page comes on top. */
+export const connectionsIn = ({ connections, areaConnections }: Pick<ModelSettings, 'connections' | 'areaConnections'>, area: string): ModelSettings['connections'] =>
+  areaConnections && Object.hasOwn(areaConnections, area) ? { ...connections, ...areaConnections[area] } : connections
 
 interface ChoiceProblem {
   path: Array<string | number>

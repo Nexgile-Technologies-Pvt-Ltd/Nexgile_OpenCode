@@ -14,8 +14,9 @@ import { SharePointSettingsSchema } from '@nexgile/agent-runtime/connectors/shar
 import { SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
 import type { Clock, JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
+import { connectionsIn, partsToGive } from '@nexgile/agent-runtime/models'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
-import { AreaSecrets, keyServices, localSecrets, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
+import { AreaSecrets, connectionOfModelKey, keyServices, localSecrets, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { deleteConnection, deleteSecret, getSecretRow, holdSettings, listConnectionRows, listConnections, listSecrets, putConnection, putSecret, type AreaTx, type SetConnection, type SetConnections, type SetPlace, type Store } from '@nexgile/agent-runtime/store'
 import { WORKER_SECRET, workerSecretName, WorkerSettingsSchema } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -206,7 +207,7 @@ export class ConnectionsNow {
   private readonly file: ReadonlyMap<string, Readonly<Record<string, ConnectionSettings>>>
   private readonly forms = new WeakMap<object, OfArea>()
 
-  constructor(private readonly settings: Pick<Settings, 'areas' | 'folder'>) {
+  constructor(private readonly settings: Pick<Settings, 'areas' | 'folder' | 'models'>) {
     this.file = new Map(settings.areas.map(({ id, connections }) => [id, Object.fromEntries(connections.map((one) => [one.name, one]))]))
   }
 
@@ -222,6 +223,12 @@ export class ConnectionsNow {
     const forms = this.inForms(Object.values(all))
     this.forms.set(all, forms)
     return forms
+  }
+
+  /** Whether an administrator of the area gives the key of this connection to models. */
+  givesModelKey(areaId: string, connection: string): boolean {
+    const all = this.saved?.of(areaId, 'modelConnections') ?? connectionsIn(this.settings.models, areaId)
+    return Object.hasOwn(all, connection) && partsToGive(all[connection]!).length > 0
   }
 
   /** The number of the newest change that is known here. */
@@ -261,7 +268,10 @@ export function setConnections(now: ConnectionsNow, log: Log): SetConnections {
   const told = new Set<string>()
   return {
     connection: (area, name) => now.of(area).connections.get(name) ?? null,
-    secret: (area, name) => now.of(area).places.get(name) ?? null,
+    secret: (area, name) => {
+      const connection = connectionOfModelKey(name)
+      return connection === null ? (now.of(area).places.get(name) ?? null) : now.givesModelKey(area, connection) ? { source: 'stored' } : null
+    },
     onOther({ area, what, name, changedAt }) {
       const key = JSON.stringify([area, what, name, changedAt])
       if (told.has(key)) return

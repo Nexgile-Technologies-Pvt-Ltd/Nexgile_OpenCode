@@ -11,6 +11,7 @@ import { HttpError } from '../http/errors.ts'
 import { Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { MOST_NOT_FOR, rolesOfArea } from '../models-of-area.ts'
+import { KEY_STATES, WAYS_IN } from '../model-connections.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
 import { ChangedBy, namesIn } from './people.ts'
@@ -59,6 +60,31 @@ const RoleModel = z.object({
   moreNotFor: z.boolean(),
 })
 
+const Connection = z.object({
+  name: z.string(),
+  kind: z.string(),
+  labels: z.array(z.string()),
+  /** The host, or the region at a cloud. */
+  at: z.string(),
+  mostTemperature: z.number(),
+  /** Whether the settings file names it, or an administrator has saved it on a page. */
+  from: z.enum(['file', 'page']),
+  /** `machine`: the Runtime signs in as who it is in the cloud, and no key is stored. `client`: as a program that the cloud knows. */
+  signIn: z.enum(WAYS_IN),
+  /** The name that the cloud has for the Runtime. Null: it has none, or nobody has signed in since this program began. */
+  signsInAs: z.string().nullable(),
+  /** `missing`: an administrator has to give it, and calls do not leave. `elsewhere`: the settings file names its place. */
+  key: z.enum(KEY_STATES),
+  /** The models that were tested as the connection is now: first those with a problem. */
+  tested: z.array(z.object({ model: z.string(), problem: z.object({ code: z.string(), message: z.string() }).nullable(), at: Time })),
+  /** How many of them were good. */
+  good: z.number(),
+  /** Its newest change on a page. */
+  change: z.object({ number: z.number(), by: ChangedBy, at: Time, reason: z.string() }).nullable(),
+  /** A change that waits for another administrator. */
+  waits: z.object({ by: ChangedBy, at: Time, reason: z.string() }).nullable(),
+})
+
 const Role = z.object({
   role: z.string(),
   /** It writes texts, so it can have a list, and temperature and top-p. The one that makes vectors for the search cannot. */
@@ -99,7 +125,7 @@ const Tested = modelChoice.pick({ connection: true, model: true, knownAs: true, 
 const shownTest = ({ problem, at, ms, version, costUsd, byId }: ModelTestRow, names: ReadonlyMap<string, string>): z.input<typeof Test> => ({ problem, at, ms, version, costUsd, by: byId === null ? null : { id: byId, name: names.get(byId) ?? null } })
 
 function isInSettings(runtime: Runtime, area: string, digest: string): boolean {
-  const { connections } = runtime.settings.models
+  const connections = runtime.areaSettings.of(area, 'modelConnections')
   return Object.values(runtime.areaSettings.of(area, 'models')).some((choice) => modelsInOrder(choice).some((one) => runtime.modelTests.digestOf(one, connections) === digest))
 }
 
@@ -113,8 +139,12 @@ export const modelRoutes = [
     summary: 'The models of the area by their roles, in the order in which they step in: when each one does, how its last test ended, whether it answers now, and for which agents it does not work. Never a key.',
     answer: z.object({
       timeZone: z.string(),
-      /** Those of the settings file to models that write. `labels`: what the company says about them, such as where the data goes. */
-      connections: z.array(z.object({ name: z.string(), kind: z.string(), labels: z.array(z.string()), /** The host, or the region at a cloud. */ at: z.string(), mostTemperature: z.number() })),
+      /** Those to models that write. `labels`: what the company says about them, such as where the data goes. */
+      connections: z.array(Connection),
+      /** An administrator can save another one here. */
+      canAdd: z.boolean(),
+      /** Those that do not hold yet, because another administrator has to agree first. */
+      newOnes: z.array(z.object({ name: z.string(), by: ChangedBy, at: Time, reason: z.string() })),
       /** The labels that each model of this area needs. */
       labels: z.array(z.string()),
       roles: z.array(Role),
@@ -122,11 +152,13 @@ export const modelRoutes = [
     async handle({ runtime, area }) {
       // another copy of the Runtime may have made a change a moment ago
       await runtime.areaSettings.look()
-      const { roles, ...found } = await rolesOfArea(runtime, area)
-      const names = await namesIn(runtime, area, [...new Set(roles.flatMap(({ models, setting }) => [...models.flatMap(({ test }) => test?.byId ?? []), setting?.change?.by ?? [], setting?.waits?.by ?? []].flat()))])
+      const { roles, connections, newOnes, ...found } = await rolesOfArea(runtime, area)
+      const names = await namesIn(runtime, area, [...new Set([...newOnes.map(({ by }) => by), ...connections.flatMap(({ change, waits }) => [change?.by ?? [], waits?.by ?? []].flat()), ...roles.flatMap(({ models, setting }) => [...models.flatMap(({ test }) => test?.byId ?? []), setting?.change?.by ?? [], setting?.waits?.by ?? []].flat())])])
       const said = <T extends { by: string }>(one: T | null | undefined) => (one ? { ...one, by: { id: one.by, name: names.get(one.by) ?? null } } : null)
       return {
         ...found,
+        connections: connections.map(({ change, waits, ...one }) => ({ ...one, change: said(change), waits: said(waits) })),
+        newOnes: newOnes.map((one) => said(one)!),
         roles: roles.map(({ models, setting, ...role }) => ({
           ...role,
           setting: setting && { ...setting, change: said(setting.change), waits: said(setting.waits) },
@@ -149,9 +181,10 @@ export const modelRoutes = [
       test: Test.nullable(),
     }),
     async handle({ runtime, area, caller, body }) {
-      const { connections } = runtime.settings.models
+      await runtime.areaSettings.look()
+      const connections = runtime.areaSettings.of(area, 'modelConnections')
       const connection = Object.hasOwn(connections, body.connection) ? connections[body.connection]! : null
-      const problem = connection === null ? { at: 'connection', message: 'is no connection of "models.connections" in the settings file' } : roleProblem('main', connection, body)
+      const problem = connection === null ? { at: 'connection', message: 'is no connection to models of this area' } : roleProblem('main', connection, body)
       if (problem) throw new HttpError('bad_request', `The model cannot be tested: ${problem.at} ${problem.message}.`, { fields: [{ field: problem.at, message: problem.message }] })
       const { id } = actorOf(caller)
       if (!rolesOf(caller, area).has('administrator') && !isInSettings(runtime, area, runtime.modelTests.digestOf(body, connections)!)) {

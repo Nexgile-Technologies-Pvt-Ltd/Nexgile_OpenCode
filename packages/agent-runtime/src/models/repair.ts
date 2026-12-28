@@ -21,6 +21,12 @@ export type RepairOf = (status: number | null, said: string) => Repair | null
 const begun = (sentence: string): string => `${sentence[0]!.toUpperCase()}${sentence.slice(1)}`
 const placed = (name: string, model: string): string => `the model "${model}" of the connection "${name}"`
 
+/** Where nobody follows a server to another address. Null: it does not lead to one. */
+export const leadsElsewhere = (name: string, model: string, status: number | null): Repair | null =>
+  status !== null && status >= 300 && status < 400
+    ? { code: 'not_set_up', message: `The server of the connection "${name}" leads to another address, and the Runtime does not follow it there, so ${placed(name, model)} does not answer: write that address into the connection.` }
+    : null
+
 const NO_RIGHT = /PermissionDenied|lacks the required data action|principal does not have access|does not have (the )?permission/i
 const OTHER_TENANT = /tenant provided in token does not match|token tenant .{1,200} does not match/i
 const NO_KEYS = /AuthenticationTypeDisabled|key based authentication is disabled/i

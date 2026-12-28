@@ -34,7 +34,7 @@ const start = async (files: Record<string, Files> = {}, more: Parameters<typeof 
 type Program = Awaited<ReturnType<typeof start>>
 const change = (program: Program, name: string, value: Json, replaces: number | null = null, by = 'ada') => program.desk.change('finance', { name, value, replaces, by, reason: 'why not' })
 /** Past the desk, as another version of the program with the same key could do it. */
-const write = ({ keys }: Program, name: string, value: Json, replaces: number | null = null) =>
+const write = ({ keys }: Program, name: string, value: Json | null, replaces: number | null = null) =>
   t.store.inArea('finance', async (tx) => {
     const row = { number: (await holdSettings(tx))!.next, name, value, replaces, backTo: null, by: 'ada', approvedBy: null, at: new Date(), reason: 'another version' }
     await addSetting(tx, { ...row, ...sealSetting(keys, 'finance', row) })
@@ -395,6 +395,30 @@ describe('names that a page adds beside those of the file', () => {
     expect(later.live.stored('finance').get('doors.side')).toMatchObject({ not: { why: 'locked' }, row: { value: 'garden' } })
     expect(later.desk.list('finance').find(({ name }) => name === 'doors.side')).toMatchObject({ value: null, file: null, isLocked: true })
     expect((await start()).live.of('finance', 'doors')).toEqual({ side: 'garden' })
+  })
+
+  test('what names something beside it does not hold any more when that is gone, on every copy, and holds again with it', async () => {
+    const files = { finance: { colours: { wall: 'red' } } }
+    const program = await start(files)
+    const other = await start(files)
+    expect(await change(program, 'colours.wall', 'as side')).toMatchObject({ kind: 'refused', code: 'not_usable', problems: [{ path: ['shade'], message: 'is that of no door' }] })
+    await change(program, 'doors.side', 'garden')
+    expect(codeOf(await change(program, 'colours.wall', 'as side'))).toBe('changed')
+    // a name that comes later in the alphabet, or was saved later, is there for it as well
+    expect(program.live.of('finance', 'colours')).toEqual({ wall: 'as side' })
+    await write(program, 'doors.side', null, 1)
+    for (const one of [program, other]) {
+      for (let look = 0; look < 3; look++) await one.live.look()
+      expect(one.live.of('finance', 'colours')).toEqual({ wall: 'red' })
+      expect(one.live.stored('finance').get('colours.wall')).toMatchObject({ row: { value: 'as side' }, not: { why: 'not_usable', problems: [{ path: ['shade'], message: 'is that of no door' }] } })
+      expect(one.lines.filter(({ event }) => event === 'setting_not_usable')).toEqual([expect.objectContaining({ name: 'colours.wall', number: 2, why: 'shade is that of no door' })])
+    }
+    await write(program, 'doors.side', 'garden', 3)
+    await other.live.look()
+    expect(other.live.of('finance', 'colours')).toEqual({ wall: 'as side' })
+    // what this program begins with after a new start is the same
+    expect((await start({ finance: { hasNoDoors: true } })).live.of('finance', 'colours')).toEqual({})
+    expect((await start(files)).live.of('finance', 'colours')).toEqual({ wall: 'as side' })
   })
 
   test('another way needs a second person, also when the first one took it away before', async () => {

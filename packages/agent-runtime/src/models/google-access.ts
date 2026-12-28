@@ -107,7 +107,7 @@ export function googleAccess(input: { fetch: Fetch; clock: Pick<Clock, 'now'>; e
   }
 }
 
-function parseAccount(text: string): { email: string; key: string; keyId: string; tokenAddress: string } {
+export function parseAccount(text: string): { email: string; key: string; keyId: string; tokenAddress: string } {
   let value: Record<string, unknown>
   try {
     value = JSON.parse(text) as Record<string, unknown>

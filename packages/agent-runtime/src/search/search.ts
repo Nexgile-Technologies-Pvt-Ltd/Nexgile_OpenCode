@@ -188,7 +188,7 @@ export class DocumentSearch {
     const ready = there.filter(({ readyAt }) => readyAt !== null)
     if (ready.some(({ model }) => model === wanted.model.name)) return wanted.model
     for (const { model, uses } of ready.reverse()) {
-      const before = models.again(model, uses)
+      const before = models.again(areaId, model, uses)
       if (before) return before
     }
     return 'not_ready'

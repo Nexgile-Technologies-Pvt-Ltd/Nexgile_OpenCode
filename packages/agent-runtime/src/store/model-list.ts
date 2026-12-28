@@ -103,14 +103,14 @@ export async function leaveModelTest(tx: AreaTx, what: string, nextAt: Date): Pr
   await sqlOf(tx)`update model_tests set running_until = null, next_at = ${nextAt} where area_id = ${tx.area} and what = ${what}`
 }
 
-/** The newest test of the same thing takes the place of the one before. */
+/** The newest test of the same thing takes the place of the one before. The one before can have the name of another connection to the same place. */
 export async function putModelTest(tx: AreaTx, test: ModelTestRow): Promise<void> {
   await sqlOf(tx)`
     insert into model_tests (area_id, what, connection, model, problem_code, problem, ms, version, left_out, cost_usd, by_id, at, next_at)
     values (${tx.area}, ${test.what}, ${test.connection}, ${test.model}, ${test.problem?.code ?? null}, ${test.problem && madeSaveable(test.problem.message.slice(0, 2000))}, ${test.ms}, ${test.version},
       (select coalesce(array_agg(value), '{}') from jsonb_array_elements_text(${JSON.stringify(test.leftOut)}::text::jsonb)), ${test.costUsd}::text::numeric, ${test.byId}, ${test.at}, ${test.nextAt})
     on conflict (area_id, what) do update set
-      problem_code = excluded.problem_code, problem = excluded.problem, ms = excluded.ms, version = excluded.version, left_out = excluded.left_out,
+      connection = excluded.connection, problem_code = excluded.problem_code, problem = excluded.problem, ms = excluded.ms, version = excluded.version, left_out = excluded.left_out,
       cost_usd = excluded.cost_usd, by_id = excluded.by_id, at = excluded.at, next_at = excluded.next_at, running_until = null
       where model_tests.at is null or model_tests.at <= excluded.at`
 }

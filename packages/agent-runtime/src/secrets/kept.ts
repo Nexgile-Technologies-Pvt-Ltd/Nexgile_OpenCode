@@ -9,6 +9,7 @@ import type { RuntimeKeys } from '../record/case-keys.ts'
 import { type AreaActor, type AreaTx, type ConnectionRow, deleteStoredSecret, forgetConnectionLook, getConnection, getSecret, isOfPeople, listConnections, listSecrets, putSecret, type SecretSource, type SecretSummary, type Store } from '../store/index.ts'
 import { workerSecretName } from '../workers/settings.ts'
 import { clean } from './area-secrets.ts'
+import { connectionOfModelKey } from './model-keys.ts'
 import { sealSecret } from './stored.ts'
 import { MOST_BYTES, SecretUnreadable } from './unreadable.ts'
 
@@ -67,7 +68,7 @@ export class KeptSecrets {
         secret: row.secret === null ? null : this.shown(byName.get(row.secret)),
         functionSecrets: secretRows(row).flatMap((one) => (one.part === null ? [] : [{ name: one.part, ...this.shown(byName.get(one.row)) }])),
       })),
-      unused: secrets.filter(({ name, source }) => source === 'stored' && !used.has(name)).map((secret) => ({ name: secret.name, ...this.keptOf(secret) })),
+      unused: secrets.filter(({ name, source }) => source === 'stored' && !used.has(name) && connectionOfModelKey(name) === null).map((secret) => ({ name: secret.name, ...this.keptOf(secret) })),
     }
   }
 

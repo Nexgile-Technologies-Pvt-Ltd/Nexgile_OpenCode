@@ -40,6 +40,7 @@ import type { Outside } from './inbox-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { McpServers } from './mcp-servers.ts'
+import type { ModelConnections } from './model-connections.ts'
 import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
 import type { Part } from './parts.ts'
@@ -116,6 +117,8 @@ export interface Runtime {
   readonly models: ModelClient
   /** Whether each model of a list can do the work, before anybody needs it. */
   readonly modelTests: ModelTests
+  /** The connections to models that an administrator sets up on a page, with their keys. */
+  readonly modelConnections: ModelConnections
   /** The servers that check texts and actions for the company: how long they take, and a try. */
   readonly companyChecks: Pick<CompanyChecks, 'msOf' | 'test'>
   /** What people and programs hand in to begin a run with. */

@@ -13,7 +13,7 @@ import { HARM_ANSWERS, harmLevels, isInOrder, LONGEST_READABLE, parseContentPoli
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
-import { labelProblems, labelsOfModels, modelSettings, type ModelSettings, partOfRole } from '@nexgile/agent-runtime/models'
+import { connectionsIn, labelProblems, labelsOfModels, modelSettings, type ModelSettings, partOfRole } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { QUALITY_ID, type QualityOfArea, qualitySchema, twiceIn } from '@nexgile/agent-runtime/quality'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
@@ -802,7 +802,7 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
   }
   if (!isGroup(areas)) return
   if (Object.keys(areas).length === 0) problem(['areas'], 'needs at least one area')
-  if (isGroup(models) && isGroup(models.areas)) for (const id of Object.keys(models.areas)) if (!Object.hasOwn(areas, id)) problem(['models', 'areas', id], 'is no area of "areas"')
+  for (const field of ['areas', 'areaConnections']) if (isGroup(models) && isGroup(models[field])) for (const id of Object.keys(models[field])) if (!Object.hasOwn(areas, id)) problem(['models', field, id], 'is no area of "areas"')
   for (const [id, area] of Object.entries(areas)) {
     if (!isAreaId(id)) problem(['areas', id], 'is not the id of an area: it begins with a small letter and has small letters, digits and "-", at most 63')
     if (!isGroup(area)) continue
@@ -856,11 +856,14 @@ function checkStudio({ studio, database }: Partial<Settings>, problem: (path: st
 function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
   if (!models) return
   for (const { id, features, modelLabels } of areas) {
+    const connections = connectionsIn(models, id)
+    const [own] = Object.keys(models.areaConnections?.[id] ?? {})
+    if (own !== undefined && !features.includes('models')) problem(['models', 'areaConnections', id, own], `is a new part of the models, which is off in this area. Write "features: [models]" in "areas.${id}" to switch it on`)
     for (const [role, chosen] of Object.entries(models.areas[id] ?? {})) {
       const at = (path: ReadonlyArray<string | number>) => ['models', 'areas', id, role, ...path.map(String)]
-      const part = features.includes('models') ? null : partOfRole(models.connections, chosen, { isFile: true })
+      const part = features.includes('models') ? null : partOfRole(connections, chosen, { isFile: true })
       if (part) problem(at(part.path), `${part.message}, which is off in this area. Write "features: [models]" in "areas.${id}" to switch it on`)
-      for (const { path, message } of labelProblems(models.connections, chosen, modelLabels)) problem(at(path), message)
+      for (const { path, message } of labelProblems(connections, chosen, modelLabels)) problem(at(path), message)
     }
   }
 }

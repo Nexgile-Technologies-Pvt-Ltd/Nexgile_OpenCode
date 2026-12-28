@@ -39,7 +39,8 @@ function keysOf(value: unknown, field: string): Array<{ field: string; place: Ke
  * first call that needs the key makes an entry for the operators.
  */
 async function warnOfMissing(settings: Settings, secrets: SecretSource, log: Log): Promise<void> {
-  for (const { field, place } of keysOf(settings.models.connections, 'models.connections')) {
+  const { connections, areaConnections = {} } = settings.models
+  for (const { field, place } of [...keysOf(connections, 'models.connections'), ...keysOf(areaConnections, 'models.areaConnections')]) {
     try {
       await secrets.read(place)
     } catch (err) {
@@ -52,7 +53,8 @@ async function warnOfMissing(settings: Settings, secrets: SecretSource, log: Log
 interface ModelsBase {
   settings: Settings
   areaSettings: AreaSettingsNow
-  env: Environment
+  /** Of the settings file, and what administrators have given on a page. */
+  secrets: SecretSource
   network: Network
   azure: AzureTokens
   store: Store
@@ -69,12 +71,14 @@ interface ModelsBase {
 const statesOf = ({ store, log }: Pick<ModelsBase, 'store' | 'log'>): ModelStates =>
   statesInStore({ store, say: (error) => log.warn('model_states_failed', { error: (error as Error).message, says: 'What is known of models that are away could not be read or written. This copy of the program remembers for itself until it can.' }) })
 
+/** It is of one area, whose administrator has saved it on a page, now or before somebody has put it into the settings file. */
+const isOfArea = ({ models }: Settings) => (_area: string, connection: string): boolean => !Object.hasOwn(models.connections, connection)
+
 export async function createModels(base: ModelsBase): Promise<ModelClient> {
-  const { settings, areaSettings, env, network, azure, store, stops, releases, rules, clock, machineClock, log } = base
-  const secrets = localSecrets(env, settings.folder)
+  const { settings, areaSettings, secrets, network, azure, store, stops, releases, rules, clock, machineClock, log } = base
   await warnOfMissing(settings, secrets, log)
   return createModelClient({
-    settings: async ({ areaId, runId }) => ({ ...settings.models, areas: { [areaId]: await areaSettings.ofRun(areaId, runId, 'models') } }),
+    settings: async ({ areaId, runId }) => ({ ...settings.models, connections: areaSettings.of(areaId, 'modelConnections'), areas: { [areaId]: await areaSettings.ofRun(areaId, runId, 'models') } }),
     secrets,
     network,
     azure,
@@ -91,18 +95,19 @@ export async function createModels(base: ModelsBase): Promise<ModelClient> {
     tell: tellOperators({ store, clock }),
     clock: machineClock,
     hasNewWays: (area) => hasFeature(settings, area, 'models'),
+    staysAtItsAddress: isOfArea(settings),
   })
 }
 
 /** The tests of the models of a list: by the program itself, and when an administrator asks for one. */
 export function createModelTests(base: Omit<ModelsBase, 'releases' | 'rules'>): ModelTests {
-  const { settings, areaSettings, env, network, azure, store, stops, clock, machineClock } = base
-  const { connections } = settings.models
+  const { settings, areaSettings, secrets, network, azure, store, stops, clock, machineClock } = base
+  const connectionsOf = (area: string) => areaSettings.of(area, 'modelConnections')
   return new ModelTests({
     store,
     clock: machineClock,
     states: statesOf(base),
-    ask: askOne({ connections, secrets: localSecrets(env, settings.folder), network, azure, stops, tell: tellOperators({ store, clock }), clock: machineClock, hasNewWays: (area) => hasFeature(settings, area, 'models') }),
-    settingsOf: (area) => ({ connections, roles: areaSettings.of(area, 'models') }),
+    ask: askOne({ connectionsOf, secrets, network, azure, stops, tell: tellOperators({ store, clock }), clock: machineClock, hasNewWays: (area) => hasFeature(settings, area, 'models'), staysAtItsAddress: isOfArea(settings) }),
+    settingsOf: (area) => ({ connections: connectionsOf(area), roles: areaSettings.of(area, 'models') }),
   })
 }

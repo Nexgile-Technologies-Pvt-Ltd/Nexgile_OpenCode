@@ -23,6 +23,7 @@ import { KeyProblem, vendorCall, type VendorCall } from './kinds.ts'
 import { fromPi, sentPictures, toPi } from './messages.ts'
 import { listedModel, type ListedModel } from './price-list.ts'
 import { costOf, highestCostOf, type ModelPrices } from './prices.ts'
+import { leadsElsewhere } from './repair.ts'
 import { withoutPictures, withoutQuestion } from './repeated.ts'
 import { SecretMissing, type SecretSource } from '../secrets/local.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
@@ -71,6 +72,8 @@ export interface ModelClientParts {
   azure?: AzureTokens
   /** Whether the area has the part `models`, with which some ways to a model came. Without it, every area has it. */
   hasNewWays?(areaId: string): boolean
+  /** An administrator has saved this connection on a page, where its address was looked at. So it leads there alone, and to no other one that a server names. */
+  staysAtItsAddress?(areaId: string, connection: string): boolean
   /** Between 0 and 1. Only a test gives another one. */
   random?(): number
 }
@@ -184,7 +187,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     signal?.throwIfAborted()
     const main = await chosenFor(request, request.role)
     if (!main) {
-      const message = `The settings of the area "${request.areaId}" name no model for the role "${request.role}".`
+      const message = await whyNone(request)
       await tell({ areaId: request.areaId, code: 'not_set_up', about: { role: request.role }, message })
       return { kind: 'failed', code: 'not_set_up', message, retryAfterMs: null, model: null, usage: null, costUsd: '0', tries: [] }
     }
@@ -217,7 +220,9 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const { next = [], thinking, temperature, topP, agentsMaySet } = main.choice
     if (next.length === 0) return []
     const { connections } = await parts.settings(request)
-    return Promise.all(next.map(async ({ when, ...one }) => ({ ...(await whole(connections, { ...one, thinking, temperature, topP, agentsMaySet }, request))!, when })))
+    const all = await Promise.all(next.map(async ({ when, ...one }) => ({ chosen: await whole(connections, { ...one, thinking, temperature, topP, agentsMaySet }, request), when })))
+    // a run goes on with the models that it began with, and an administrator can have taken a connection away since
+    return all.flatMap(({ chosen, when }) => (chosen ? [{ ...chosen, when }] : []))
   }
 
   /** Why `one` cannot step in for `main` now, or null. Nothing here asks a vendor. */
@@ -367,7 +372,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         signal: both,
         fetch: async (input, init) => {
           try {
-            const response = await parts.network.fetch(input, init)
+            const stays = parts.staysAtItsAddress?.(request.areaId, chosen.connectionId) === true
+            const response = await parts.network.fetch(input, stays ? { ...init, redirect: 'manual' } : init)
             seen.status = response.status
             seen.retryAfterMs = retryAfterOf(response.headers, parts.clock.now())
             const most = LEAST_ANSWER_BYTES + mostOf(request, chosen).outputTokens * BYTES_FOR_A_TOKEN
@@ -483,7 +489,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
               stopReason: answer.rawStopReason ?? null,
               begun: pieces > 0 && (answer.content.length > 0 || counted.usage !== 'none'),
             })
-    const repair = pieces === 0 && late === null ? (vendor.repair?.(seen.status, own.words) ?? null) : null
+    const repair = pieces === 0 && late === null ? (leadsElsewhere(chosen.connectionId, chosen.choice.model, seen.status) ?? vendor.repair?.(seen.status, own.words) ?? null) : null
     record(repair?.code ?? code)
     about.isSilent = late === 'first'
     about.isSlow = late === 'first' && slowAfter !== undefined
@@ -556,10 +562,17 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     return said ? whole(settings.connections, request.thinks === false ? { ...said, thinking: 'off' as const } : said, request) : null
   }
 
+  async function whyNone(request: ModelRequest): Promise<string> {
+    const { areas, connections } = await parts.settings(request)
+    const choice = areas[request.areaId]?.[request.role]
+    if (choice && !Object.hasOwn(connections, choice.connection)) return `The model of the role "${request.role}" has the connection "${choice.connection}", which somebody has taken away since this run began. A new run works with the model that the area has now.`
+    return `The settings of the area "${request.areaId}" name no model for the role "${request.role}".`
+  }
+
   async function whole(connections: ModelSettings['connections'], choice: ModelChoice, request: ModelRequest): Promise<Chosen | null> {
-    const connection = connections[choice.connection]!
+    const connection = Object.hasOwn(connections, choice.connection) ? connections[choice.connection]! : null
     // it makes vectors and writes nothing; the settings refuse it for any other role
-    if (connection.kind === 'on-this-machine') return null
+    if (connection === null || connection.kind === 'on-this-machine') return null
     const { listed, prices } = await pricesFor(connection, choice)
     return { connectionId: choice.connection, connection, choice, listed, prices, values: valuesOf(choice, connection, request) }
   }

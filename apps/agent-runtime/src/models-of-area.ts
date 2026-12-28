@@ -5,9 +5,12 @@ import { labelsMissing, modelsOf } from '@nexgile/agent-runtime/releases'
 import type { OpenStop } from '@nexgile/agent-runtime/stops'
 import { getArea, listSettingProposals, modelFacts, type ModelStateRow, type ModelTestRow, type ModelTestState } from '@nexgile/agent-runtime/store'
 import { type AgentPackage, modelLabelsOf } from '@nexgile/agent-spec/schema'
+import { hasName } from './area-settings/names.ts'
 import { hasFeature } from './features.ts'
 import type { Runtime } from './runtime.ts'
 
+/** Of the models of one connection that were tested, the page shows so many. */
+const MOST_TESTED = 20
 /** Of the agents that a model does not work for, the page shows so many. */
 export const MOST_NOT_FOR = 50
 
@@ -40,7 +43,7 @@ const placeInList = (role: string): number => (role === 'main' ? -1 : LAST_ROLES
 
 type Known = ReadonlyMap<string, ModelTestState>
 type Release = { digest: string; pkg: AgentPackage }
-type AreaBase = Pick<Runtime, 'settings' | 'areaSettings' | 'settingsDesk' | 'releases' | 'modelTests' | 'store' | 'switches'>
+type AreaBase = Pick<Runtime, 'settings' | 'areaSettings' | 'settingsDesk' | 'releases' | 'modelConnections' | 'modelTests' | 'store' | 'switches'>
 
 /** Where the data goes, without the rest of the address: a path can say more than others need to know. */
 function placeOf(connection: Exclude<ConnectionSettings, { kind: 'on-this-machine' }>): string {
@@ -51,22 +54,43 @@ function placeOf(connection: Exclude<ConnectionSettings, { kind: 'on-this-machin
 }
 
 export async function rolesOfArea(runtime: AreaBase, area: string) {
-  const { settings, areaSettings, releases, modelTests, store, switches, settingsDesk } = runtime
-  const { connections } = settings.models
+  const { settings, areaSettings, releases, modelConnections, modelTests, store, switches, settingsDesk } = runtime
+  const connections = areaSettings.of(area, 'modelConnections')
   const choices = areaSettings.of(area, 'models')
   const canChange = hasFeature(settings, area, 'settings')
+  const ofFile = settings.areas.find(({ id }) => id === area)
   const [active, known, stops, { timeZone, states, proposals }] = await Promise.all([
     releases.activeReleases(area),
     modelTests.known(area),
     switches.list(area),
     store.inArea(area, async (tx) => ({ timeZone: (await getArea(tx))!.timeZone, states: (await modelFacts(tx)).states, proposals: canChange ? await listSettingProposals(tx) : [] }), 'models.of_area'),
   ])
+  const standing = await modelConnections.states(area, known)
   // each package has the role main, so the page has it too before there is a model or a package
   const names = [...new Set(['main', ...Object.keys(choices), ...active.flatMap(({ pkg }) => modelsOf(pkg).needed)])].toSorted((a, b) => placeInList(a) - placeInList(b) || (a < b ? -1 : 1))
   return {
     timeZone,
-    labels: [...(settings.areas.find(({ id }) => id === area)?.modelLabels ?? [])],
-    connections: Object.entries(connections).flatMap(([name, one]) => (one.kind === 'on-this-machine' ? [] : [{ name, kind: one.kind, labels: [...one.labels], at: placeOf(one), mostTemperature: mostTemperature(one, '') }])),
+    labels: [...(ofFile?.modelLabels ?? [])],
+    connections: Object.entries(connections).flatMap(([name, one]) => {
+      if (one.kind === 'on-this-machine') return []
+      const { tested, ...state } = standing.get(name)!
+      const setting = canChange && state.from === 'page' ? settingsDesk.one(area, `modelConnections.${name}`) : null
+      const newest = setting?.change?.row
+      const waiting = proposals.find((proposal) => proposal.name === `modelConnections.${name}`)
+      return [{
+        name, kind: one.kind, labels: [...one.labels], at: placeOf(one), mostTemperature: mostTemperature(one, ''), ...state,
+        // those that need somebody come first
+        tested: tested.toSorted((a, b) => Number(a.problem === null) - Number(b.problem === null)).slice(0, MOST_TESTED),
+        good: tested.filter(({ problem }) => problem === null).length,
+        change: newest ? { number: newest.number, by: newest.by, at: newest.at, reason: newest.reason } : null,
+        waits: waiting ? { by: waiting.by, at: waiting.at, reason: waiting.reason } : null,
+      }]
+    }),
+    canAdd: canChange && !hasName(ofFile?.locked ?? [], 'modelConnections'),
+    newOnes: proposals.flatMap(({ name, value, by, at, reason }) => {
+      const [kind, connection] = name.split('.')
+      return kind === 'modelConnections' && value !== null && !Object.hasOwn(connections, connection!) ? [{ name: connection!, by, at, reason }] : []
+    }),
     roles: await Promise.all(
       names.map(async (role) => {
         const choice = Object.hasOwn(choices, role) ? choices[role]! : null

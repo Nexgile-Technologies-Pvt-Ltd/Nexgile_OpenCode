@@ -13,7 +13,8 @@ export interface SettingForFile {
 /** Where a setting of an area stands in the file. */
 export function placeInFile({ areaId, name }: Pick<SettingForFile, 'areaId' | 'name'>): string[] {
   const [id, key] = name.split('.') as [string, string?]
-  return id === 'models' ? ['models', 'areas', areaId, key!] : ['areas', areaId, id, ...(key === undefined ? [] : [key])]
+  if (id === 'models' || id === 'modelConnections') return ['models', id === 'models' ? 'areas' : 'areaConnections', areaId, key!]
+  return ['areas', areaId, id, ...(key === undefined ? [] : [key])]
 }
 
 /** `text` has been read before: it is a file of settings without a mistake. */

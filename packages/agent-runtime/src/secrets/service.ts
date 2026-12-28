@@ -82,6 +82,11 @@ export class Access {
     private readonly now: () => Date,
   ) {}
 
+  /** The one that is there and still holds, or null. Nobody is asked for it. */
+  held(): string | null {
+    return this.known !== null && this.now().getTime() < this.known.endsAt ? this.known.token : null
+  }
+
   /** `refused`: this one was not accepted, although it should still hold. */
   token(refused: string | null = null): Promise<string> {
     const at = this.now().getTime()

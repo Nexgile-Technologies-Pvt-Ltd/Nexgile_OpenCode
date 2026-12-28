@@ -40,7 +40,7 @@ const connections = () => {
 function modelsWith(embedding: Record<string, unknown>) {
   const reading = readModelSettings({ connections: connections(), areas: { finance: { embedding } } })
   if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
-  return createVectorModels({ connections: reading.settings.connections, choiceOf: (area) => reading.settings.areas[area]?.embedding, secrets: localSecrets(env()), network: { fetch: fetch as Fetch } as never, clock: systemClock })
+  return createVectorModels({ connectionsOf: () => reading.settings.connections, choiceOf: (area) => reading.settings.areas[area]?.embedding, secrets: localSecrets(env()), network: { fetch: fetch as Fetch } as never, clock: systemClock })
 }
 const modelOf = (embedding: Record<string, unknown>): VectorModel => modelsWith(embedding).of('finance')!.model
 const never = new AbortController().signal
@@ -171,9 +171,9 @@ describe('the model of an area', () => {
   test('can be asked again after the settings name another one, while its connection leads to the same place', () => {
     const models = modelsWith({ connection: 'openai', model: 'new' })
     const { model, uses } = modelsWith({ connection: 'openai', model: 'old' }).of('finance')!
-    expect(models.again(model.name, uses)?.name).toBe(model.name)
-    expect(models.again(model.name, { ...uses, connection: 'nobody' })).toBeNull()
-    expect(models.again(model.name, { ...uses, connection: 'not there' })).toBeNull()
+    expect(models.again('finance', model.name, uses)?.name).toBe(model.name)
+    expect(models.again('finance', model.name, { ...uses, connection: 'nobody' })).toBeNull()
+    expect(models.again('finance', model.name, { ...uses, connection: 'not there' })).toBeNull()
     expect(models.of('sales')).toBeNull()
     expect(models.of('constructor')).toBeNull()
   })

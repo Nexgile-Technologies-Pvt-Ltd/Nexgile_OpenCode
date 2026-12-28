@@ -72,10 +72,11 @@ describe('what the page shows', () => {
     const found = await list()
     expect(found).toMatchObject({ timeZone: 'Europe/Berlin', labels: [] })
     // no key, no path and nothing of a model that makes vectors
+    const ofFile = { from: 'file', signIn: 'key', signsInAs: null, key: 'elsewhere', tested: [], good: 0, change: null, waits: null }
     expect(found.connections).toEqual([
-      { name: 'cloud', kind: 'anthropic', labels: ['eu', 'no-training'], at: new URL(vendors.address).host, mostTemperature: 1 },
-      { name: 'house', kind: 'openai-compatible', labels: ['eu'], at: new URL(vendors.address).host, mostTemperature: 2 },
-      { name: 'far', kind: 'amazon-bedrock', labels: [], at: 'us-east-1', mostTemperature: 1 },
+      { ...ofFile, name: 'cloud', kind: 'anthropic', labels: ['eu', 'no-training'], at: new URL(vendors.address).host, mostTemperature: 1 },
+      { ...ofFile, name: 'house', kind: 'openai-compatible', labels: ['eu'], at: new URL(vendors.address).host, mostTemperature: 2, signIn: 'none', key: 'none' },
+      { ...ofFile, name: 'far', kind: 'amazon-bedrock', labels: [], at: 'us-east-1', mostTemperature: 1, signIn: 'machine', key: 'none' },
     ])
     expect(JSON.stringify(found)).not.toMatch(/secret-path|MARKER|CLOUD_KEY/)
     expect(found.roles.map((one: { role: string }) => one.role)).toEqual(['main', 'judge'])

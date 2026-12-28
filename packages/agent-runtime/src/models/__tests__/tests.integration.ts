@@ -48,7 +48,7 @@ const nobodyStops: Stops = { covering: async () => null }
 /** A copy of the program. */
 const program = (stops = nobodyStops): ModelTests =>
   new ModelTests({
-    store: t.store, clock, states: statesInStore({ store: t.store }), ask: askOne({ ...outside(), stops, connections: settings.connections }),
+    store: t.store, clock, states: statesInStore({ store: t.store }), ask: askOne({ ...outside(), stops, connectionsOf: () => settings.connections }),
     settingsOf: (area) => ({ connections: settings.connections, roles: settings.areas[area] ?? {} }),
   })
 const asked = (): string[] => vendors.seen.map(({ body }) => String(body.model)).sort()

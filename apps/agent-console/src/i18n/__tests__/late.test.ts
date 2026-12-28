@@ -27,7 +27,9 @@ function broughtBy(file: string, found = new Set<string>()): Set<string> {
 /** `budgets.new` or `budgets.for.${…}`: what of the late texts a file names. */
 const NAMED = new RegExp(`['"\`]((?:${LATE.join('|').replaceAll('.', '\\.')})\\.[\\w.]+)`, 'g')
 /** Not the name of a route such as `models.list`. */
-const isLateText = (name: string): boolean => Object.keys(LOCALES.en).some((key) => lateOf(key) !== null && (name.endsWith('.') ? key.startsWith(name) : key === name || key === `${name}_other`))
+const isLateText = (name: string): boolean => (name.endsWith('.') ? LATE_KEYS.some((key) => key.startsWith(name)) : ALL_LATE.has(name) || ALL_LATE.has(`${name}_other`))
+const LATE_KEYS = Object.keys(LOCALES.en).filter((key) => lateOf(key) !== null)
+const ALL_LATE = new Set(LATE_KEYS)
 const lateIn = (files: Iterable<string>): string[] => [...files].flatMap((file) => [...codeOf(file).matchAll(NAMED)].filter(([, key]) => isLateText(key!)).map(([, key]) => `${relative(SRC, file)}: ${key}`))
 
 const start = broughtBy(join(SRC, 'main.tsx'))

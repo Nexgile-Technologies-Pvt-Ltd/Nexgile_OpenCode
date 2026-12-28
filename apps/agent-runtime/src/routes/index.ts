@@ -27,6 +27,7 @@ import { meRoutes } from './me.ts'
 import { knowledgeBaseRoutes } from './knowledge-bases.ts'
 import { keptValueRoutes } from './kept-values.ts'
 import { memoryRoutes } from './memory.ts'
+import { modelConnectionRoutes } from './model-connections.ts'
 import { modelRoutes } from './models.ts'
 import { myConnectionRoutes } from './my-connections.ts'
 import { outsideRoutes } from './outside.ts'
@@ -81,6 +82,7 @@ export const ROUTES: readonly Route[] = [
   ...boxRoutes,
   ...areaSettingRoutes,
   ...modelRoutes,
+  ...modelConnectionRoutes,
   ...checkRoutes,
   ...toolRoutes,
   ...startRoutes,

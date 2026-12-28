@@ -5,14 +5,15 @@ import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { type Budget, BUDGET_ID, budgetSchema } from '@nexgile/agent-runtime/budgets'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, withAtLeast, writeContentPolicy } from '@nexgile/agent-runtime/content-checks'
-import { choiceProblems, isSameReserve, labelProblems, type ModelChoice, modelChoice, partOfRole, SAME_RESERVE } from '@nexgile/agent-runtime/models'
+import { connectionsIn, isSameReserve, type ModelChoice, modelChoice, type ModelSettings, partOfRole, SAME_RESERVE } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/quality'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
 import { channelsKind } from './channels.ts'
-import { connectionsKind, type ServerRules } from './connections.ts'
+import { connectionsKind, serverRules, type ServerRules } from './connections.ts'
+import { modelConnectionsKind, problemsWith } from './model-connections.ts'
 import type { SettingOfPages } from './names.ts'
 
 const JUDGE = 'judge'
@@ -22,7 +23,7 @@ const WITHOUT_AREA: OfArea = {
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, checks, models, development, signIn }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn'>, clock: Pick<Clock, 'now'> = systemClock, rules?: ServerRules, studio?: Pick<StudioRules, 'contentOf'>) {
+export function areaSettingKinds({ areas, checks, models, development, signIn }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>) {
   const kindOfCheck = (id: string): string | null => checks.find((server) => server.id === id)?.kind ?? null
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
@@ -104,24 +105,21 @@ export function areaSettingKinds({ areas, checks, models, development, signIn }:
       needs: (_id, would, now) => (would.topics.length > 0 && !(JUDGE in (now('models') as object)) ? [{ path: ['topics'], message: 'needs a model that says whether a text is about them: "models.judge"' }] : []),
     }),
     doorRequestsPerMinute: most('doorRequestsPerMinute'),
+    modelConnections: modelConnectionsKind({ areas, models, development }, clock, rules),
     models: keyedKind<ModelChoice>({
       key: /^[a-z0-9][a-z0-9-]{0,63}$/,
       console: { how: 'free' },
       second: 'never',
       forRuns: 'kept',
       ofFile: (id) => models.areas[id] ?? {},
-      read(id, value, key) {
+      read(id, value) {
         const reading = readValue(modelChoice, value)
         if (!reading.ok) return reading
-        const { features = [], modelLabels = [] } = byId.get(id) ?? {}
-        const part = features.includes('models') ? null : partOfRole(models.connections, reading.value)
-        const problems = [
-          ...(part ? [{ path: part.path, message: `${part.message}, which is off in this area. The settings file switches it on: "features: [models]"` }] : []),
-          ...choiceProblems(key!, models.connections, reading.value, () => 'is no connection of "models.connections" in the settings file'),
-          ...labelProblems(models.connections, reading.value, modelLabels),
-        ]
-        return problems.length > 0 ? { ok: false, problems } : reading
+        // an area without the part has the connections of the file alone
+        const part = byId.get(id)?.features.includes('models') ? null : partOfRole(connectionsIn(models, id), reading.value)
+        return part ? { ok: false, problems: [{ path: part.path, message: `${part.message}, which is off in this area. The settings file switches it on: "features: [models]"` }] } : reading
       },
+      fits: (id, value, now, key) => problemsWith(now('modelConnections') as ModelSettings['connections'], key!, value, byId.get(id)?.modelLabels ?? []),
       write: (value) => withoutMissing(value),
       needs(_id, would, now, key) {
         if (isSameReserve(would)) return [{ path: [], message: key === 'main' ? 'is the same model on the same connection as the reserve, so both would be down at the same time' : SAME_RESERVE }]
