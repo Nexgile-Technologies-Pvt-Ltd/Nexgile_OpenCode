@@ -88,6 +88,9 @@ const ROUTES = [
   'specs.comments.setKind',
   'specs.comments.counts',
   'specs.comments.markRead',
+  // RVW-4: the change that a finding of one of these documents offers; in another document only where they may suggest too
+  'specs.offers.take',
+  'specs.offers.takeBack',
   // a Word file of one of these documents that came back
   'specs.returnedFiles.read',
   'specs.returnedFiles.add',

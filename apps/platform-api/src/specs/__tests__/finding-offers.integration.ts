@@ -15,6 +15,7 @@ import { changeFlag } from '../../flags/store.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
 import { applyServerChange, readLiveDocument, startCollab, type CollabService } from '../collab/index.ts'
 import { commentsEnv, createThread, type CommentActor, type CommentsEnv } from '../comments.ts'
+import { createProjectDoc } from '../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { registerLockedDecisionCheck } from '../suggestions.ts'
 
@@ -834,6 +835,60 @@ describe('who may, and what is asked wrong', () => {
     expect([real.status, said(real)]).toEqual([unknown.status, said(unknown)])
     await nothingWritten(doc)
     expect(await threadOf(P.viewer, id)).toMatchObject({ status: 'open', suggestion: null })
+  })
+
+  test('with a role on a part of the project: the changes of its documents as anybody else, and nothing in or of the rest', async () => {
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const [inPart, outside] = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const parted = (await createProject(tx, sctx, actor, { name: 'In parts', key: 'PRT', description: 'RVW-4', visibility: 'private' })).id
+        const feature = async (name: string, markdown: string): Promise<Doc> => ({ id: (await createProjectDoc(tx, sctx, actor, parted, { kind: 'feature', name, title: name, markdown })).id, specId: '', kind: 'feature' })
+        return [{ project: parted, doc: await feature('orders', '# Orders\n\nAn order takes 60 days. A refund is fast enough.\n') }, await feature('margins', '# Margins\n\nThe margin is counted within 30 days.\n')] as const
+      },
+      { userId: P.owner.userId },
+    )
+    const { project, doc } = inPart
+    const give = async (role: string) => expect((await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/spec-projects/${project}/area-members/${P.stranger.userId}`, { role, documentIds: [doc.id] })).status).toBe(200)
+    const before = [await markdownOf(doc), await markdownOf(outside)]
+    const fast = await finding(doc, 'fast enough', say('done within 2 seconds'), { by: P.owner })
+    const both = await finding(doc, '60 days', say('30 days', 'Use 30 days'), { kind: 'contradicts', by: P.owner, other: { type: 'document', documentId: outside.id, quote: 'within 30 days', offer: say('within 60 days', 'Use 60 days there') } })
+    const hidden = await finding(outside, 'counted', say('worked out'), { by: P.owner })
+
+    await give('viewer')
+    expect((await takeRaw(P.stranger, doc, { threadIds: [fast], accept: true })).status).toBe(403)
+    await give('commenter')
+    const [mine] = await take(P.stranger, doc, fast, { accept: true })
+    expect(mine).toMatchObject({ state: 'waits', reason: 'may_not_accept', documentId: doc.id })
+    expect(await takeBack(P.stranger, doc, [mine!.suggestionId])).toEqual(['taken_back'])
+    await give('editor')
+    const [taken] = await take(P.stranger, doc, fast, { accept: true })
+    expect(taken).toMatchObject({ state: 'accepted', reason: null })
+    expect(await markdownOf(doc)).toBe(before[0]!.replace('fast enough', 'done within 2 seconds'))
+    expect(await takeBack(P.stranger, doc, [taken!.suggestionId])).toEqual(['taken_back'])
+    expect(await markdownOf(doc)).toBe(before[0]!)
+
+    // the other place of the contradiction is outside: neither its words nor its name, and no change of it
+    const listed = await w.call(P.stranger, 'GET', `${threadsPath(doc)}?status=all`)
+    expect([listed.status, /margin|within 30 days|within 60 days/i.test(listed.text), listed.text.includes(outside.id)]).toEqual([200, false, false])
+    expect(await take(P.stranger, doc, both, { side: 'there', accept: true })).toEqual([{ threadId: both, state: 'refused', reason: 'may_not_suggest', suggestionId: null, documentId: null }])
+    const [there] = await take(P.owner, doc, both, { side: 'there' })
+    expect(there).toMatchObject({ state: 'waits', documentId: outside.id })
+    expect(await take(P.stranger, doc, both)).toEqual([{ threadId: both, state: 'refused', reason: 'other_waits', suggestionId: null, documentId: null }])
+    expect(await takeBack(P.stranger, doc, [there!.suggestionId])).toEqual(['gone'])
+    // that a change waits elsewhere is known, not which one, where, or whose; so is that it settled the finding
+    const elsewhere = { id: null, documentId: null, side: 'there', authorUserId: null, authorName: null, canUndo: false } as const
+    expect((await threadOf(P.stranger, both)).suggestion).toEqual({ ...elsewhere, status: 'pending' })
+    expect((await threadOf(P.owner, both)).suggestion).toMatchObject({ id: there!.suggestionId, documentId: outside.id, authorUserId: P.owner.userId })
+    expect(await decide(P.owner, there!.suggestionId, 'accept')).toBe(200)
+    expect(await threadOf(P.stranger, both)).toMatchObject({ status: 'resolved', suggestion: { ...elsewhere, status: 'accepted' } })
+    expect(await take(P.stranger, doc, both, { side: 'there' })).toEqual([{ threadId: both, state: 'refused', reason: 'settled', suggestionId: null, documentId: null }])
+    expect(await takeBack(P.owner, doc, [there!.suggestionId])).toEqual(['taken_back'])
+
+    // a finding of the rest, asked from their document and from its own
+    expect(await take(P.stranger, doc, hidden, { accept: true })).toEqual([{ threadId: hidden, state: 'refused', reason: 'gone', suggestionId: null, documentId: null }])
+    expect([(await takeRaw(P.stranger, outside, { threadIds: [hidden] })).status, (await takeBackRaw(P.stranger, outside, { suggestionIds: [there!.suggestionId] })).status]).toEqual([404, 404])
+    expect([await markdownOf(outside), (await rowsOf(outside)).length]).toEqual([before[1]!, 1])
   })
 
   test('ids of another organisation, of another document and of nothing, asked from one’s own document: each is not there', async () => {

@@ -205,7 +205,8 @@ wait, to accept those and no other: also an answer to the question of a finding.
 ### Go through them, one question at a time
 
 Seven findings with ten buttons are still work. **Start** in the row "Go through all 7, one question at a time" turns each open finding into
-one question with two or three answers. It is for people of the project who may suggest changes: a share of the document is not enough.
+one question with two or three answers. It is for people of the project who may suggest changes: a share of the document is not enough, and neither is a role on a [part of
+the project](areas.md), because the agent reads all of it.
 
 - **The agent writes all questions at once**, as an agent job ([agent-jobs.md](agent-jobs.md)), when the walk starts. So each next card is
   there when it is needed. Each answer has what speaks for it and against it, and the change it makes in the text. The one that the agent
