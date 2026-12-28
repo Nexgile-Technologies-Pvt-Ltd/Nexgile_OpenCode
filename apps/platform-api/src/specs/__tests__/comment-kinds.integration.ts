@@ -683,6 +683,9 @@ describe('RVW-3: what a person called not a problem does not come back', () => {
     await rewrite(doc, (m) => `${m}\n\nOne more line at the end.\n`)
     expect(await refusal(doc, 'within 30 days', 'unclear')).toBe(found.id)
     expect(await refusal(doc, 'One more line', 'unclear')).toBeNull()
+    // one of the other kind that was called not a problem elsewhere changes nothing for these words
+    const elsewhere = await byAgent(doc, 'days > 30', 'Nobody says who counts them.', { kind: 'missing' })
+    await noProblem(P.editor, elsewhere.id, 'The shop does.')
     expect(await refusal(doc, 'within 30 days', 'missing')).toBeNull()
     await rewrite(doc, (m) => m.replace('A refund is paid within 30 days.', 'A refund is paid within 30 days or so.'))
     expect(await refusal(doc, 'within 30 days or so', 'unclear')).toBeNull()
@@ -715,6 +718,10 @@ describe('RVW-3: what a person called not a problem does not come back', () => {
     const code = await byAgent(doc, 'days > 30', 'The code allows 60.', { kind: 'differs', ...lines })
     await noProblem(P.editor, code.id, 'The next release changes it.')
     expect(await refusal(doc, 'days > 30', 'differs', lines)).toBeNull()
+    // the first time it was written without its place in the code, and so is this one
+    const bare = await newDoc(LIMITS)
+    await noProblem(P.editor, (await byAgent(bare, 'days > 30', 'The code allows 60.', { kind: 'differs' })).id, 'The next release changes it.')
+    expect(await refusal(bare, 'days > 30', 'differs')).toBeNull()
 
     const whole = await byAgent(plan, null, 'Nobody says who pays.', { kind: 'missing' })
     await noProblem(P.editor, whole.id, 'The shop does.')

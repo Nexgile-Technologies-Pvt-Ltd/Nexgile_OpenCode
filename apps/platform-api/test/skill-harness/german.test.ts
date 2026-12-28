@@ -8,6 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { analyzeRequirements, parseRequirementsMd } from '@nexgile/spec-model'
 import { refusedCalls, scriptedSkillModel, startSkillChat, type SkillChatOptions, type SkillModelStep } from './harness.ts'
 import { loadSkillFixture } from './fixtures.ts'
+import { reviewLabelOf } from '@nexgile/spec-model/skills/review'
 
 const german = loadSkillFixture('greenfield-german')
 const requirements = german.documents.find((d) => d.kind === 'requirements')!
@@ -88,13 +89,15 @@ describe('a project whose documents are in German (LNG-3)', () => {
       'Review these requirements.',
       oneAnswer(
         call('list_document_comments', { document: requirements.id }),
-        call('comment_on_document', { document: requirements.id, quote: { exact: 'Die Kasse sollte schnell sein' }, body: '**Ambiguity:** Was heißt schnell? Bitte eine Zeit nennen.' }),
-        call('comment_on_document', { document: requirements.id, quote: { exact: 'MUSS die Kasse die Karte belasten' }, body: '**Gap:** Kein Kriterium sagt, was geschieht, wenn die Karte abgelehnt wird.' }),
+        call('comment_on_document', { document: requirements.id, quote: { exact: 'Die Kasse sollte schnell sein' }, kind: 'unclear', body: '„Schnell“ hat keine Zahl. Wie viele Sekunden darf es dauern?' }),
+        call('comment_on_document', { document: requirements.id, quote: { exact: 'MUSS die Kasse die Karte belasten' }, kind: 'missing', body: 'Kein Kriterium sagt, was geschieht, wenn die Karte abgelehnt wird.' }),
       ),
       { chosen: 'review-requirements' },
     )
     expect(refusedCalls(chat.turns)).toEqual([])
     expect(turn.prompt).toContain('<skill name="review-requirements"')
-    expect(turn.comments.map((c) => c.quote)).toEqual(['Die Kasse sollte schnell sein', 'MUSS die Kasse die Karte belasten'])
+    // RVW-3: the kind is a field, which the page says in its reader's language, so no English label stands in the German text
+    expect(turn.comments.map((c) => [c.kind, c.quote])).toEqual([['unclear', 'Die Kasse sollte schnell sein'], ['missing', 'MUSS die Kasse die Karte belasten']])
+    expect(turn.comments.map((c) => reviewLabelOf(c.body))).toEqual([null, null])
   })
 })

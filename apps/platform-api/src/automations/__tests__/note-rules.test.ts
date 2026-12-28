@@ -213,6 +213,11 @@ describe('what a run reads', () => {
     const text = agentPromptMessage(most)
     expect(charsOf(text)).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
     expect(text).toContain("(The skill's text was cut at ")
+    // RVW-3: a skill that would have fitted alone gets the line about the cut only now, and that fits too, with the longest name
+    const whole = { name: 's'.repeat(200), body: 'S'.repeat(AUTOMATION_LIMITS.agentSkillChars) }
+    const shorter = agentPromptMessage({ ...most, skill: whole })
+    expect(shorter).toContain("(The skill's text was cut at ")
+    expect(charsOf(shorter)).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
     expect(text).toContain(most.instructions)
     expect(text).toContain('- [1099] ')
     // without a skill there is nothing to cut, and it fits too

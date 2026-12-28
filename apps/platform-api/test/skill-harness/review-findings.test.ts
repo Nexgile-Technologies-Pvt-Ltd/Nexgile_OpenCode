@@ -117,6 +117,20 @@ describe('the test set of the review skills (RVW-3)', () => {
     expect(turn.comments.map((c) => c.kind)).toEqual(['unclear'])
   })
 
+  test('40 problems: ten comments, the closing message counts these and names the rest', async () => {
+    const at = 'basket-merge/requirements'
+    const criteria = Array.from({ length: 40 }, (_, i) => `WHEN page ${i + 1} of the basket opens THEN the shop SHALL show it fast enough.`)
+    const long = { ...documentAt(at), markdown: ['# Requirements Document: Long basket', '', '## Requirements', '', '### Requirement 1: Forty pages', '', '#### Acceptance Criteria', '', ...criteria.map((c, i) => `${i + 1}. ${c}`), ''].join('\n') }
+    const chat = startSkillChat({ fixture: { ...market, documents: market.documents.map((d) => (d.id === long.id ? long : d)) }, contextDocumentId: long.id })
+    const unclear = (i: number) => ({ name: 'comment_on_document', arguments: { document: long.id, quote: { exact: criteria[i]! }, kind: 'unclear', body: `How many seconds may page ${i + 1} take?` } })
+    const rest = `I did not write the same of criteria 1.11 to 1.40.`
+    const turn = await chat.ask(QUESTION, scriptedSkillModel([[{ calls: Array.from({ length: 10 }, (_, i) => unclear(i)) }, { text: `I left 10 comments: 10 unclear. ${rest}` }]]), { chosen: 'review-requirements' })
+    expect(turn.prompt).toContain('Report at most 10 findings, the ones that block building first; name any others in your answer.')
+    expect(turn.comments).toHaveLength(10)
+    expect(countedKinds(turn.answer)).toEqual({ contradicts: 0, missing: 0, unclear: 10, twice: 0 })
+    expect(turn.answer).toContain(rest)
+  })
+
   test('a finding of another kind is found and counted as wrong; a trap, something else, and a passage without the point are told apart', () => {
     const at = 'payment/requirements'
     const [guest, , unknown, few, twice] = plantedIn(at) as [PlantedFinding, PlantedFinding, PlantedFinding, PlantedFinding, PlantedFinding]
