@@ -376,7 +376,7 @@ export function FeatureTreeControls({ view, filter, onView, onFilter, compact = 
         <legend className={compact || isLine ? 'sr-only' : 'text-label-sm font-medium'}>{t('specs.features.tree.views')}</legend>
         <div data-specs-segments="compact" className="inline-flex flex-wrap border border-border">
           {(Object.keys(VIEW_KEYS) as FeatureView[]).map((v) => (
-            <label key={v} className={`cursor-pointer px-2 py-1 text-center text-label-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${view === v ? 'bg-accent-solid text-on-accent' : 'text-foreground/80 hover:bg-foreground/5'}`}>
+            <label key={v} className={`inline-flex cursor-pointer items-center justify-center px-2 py-1 text-center text-label-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${view === v ? 'bg-accent-solid text-on-accent' : 'text-foreground/80 hover:bg-foreground/5'}`}>
               <input type="radio" name={`${id}-view`} value={v} checked={view === v} onChange={() => onView(v)} className="sr-only" data-feature-view={v} />
               {t(VIEW_KEYS[v])}
             </label>

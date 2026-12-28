@@ -49,7 +49,7 @@ import { RequirementsNav } from '../menu/RequirementsNav'
 import { FrameBar, type OwnInBar } from './FrameBar'
 import { useSpecsTitle, wordsOfHeading } from './page-title'
 import { KeyBadge, RoleBadge, ShellLink, SkeletonRows } from './parts'
-import type { PlaceId } from './project-places'
+import { PLACES, type PlaceId } from './project-places'
 import { SPECS_PAGE } from './SpecsScreen'
 import { SwitchedOffNote } from './SwitchedOff'
 import { tabsInLine } from './tabs-in-line'
@@ -100,7 +100,8 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   const part = seesLess(project)
   // AGT-1: the drawer's project and the list page its chip names
   const page = framePageOf(current)
-  const place = places.find(({ id }) => id === current)
+  // a tool that this person's menu does not have is opened from a link too: on the new screens it says what it is
+  const place = (newScreens ? PLACES : places).find(({ id }) => id === current)
   const pageLabel = place ? t(newScreens ? place.name : place.tab?.words ?? place.name) : ''
   // A page without a tab or a title of its own is the project itself
   const named = title ?? pageLabel

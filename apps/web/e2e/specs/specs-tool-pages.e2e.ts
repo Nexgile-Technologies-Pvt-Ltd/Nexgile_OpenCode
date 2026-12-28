@@ -241,7 +241,8 @@ test('SHL-6: the owner finds the name, the first thing to do and everything else
     // the address keeps them, and the button says how many there are
     await reloadShown(page, team, page.locator('[data-filters-open="1"]'))
     await expect(kind).toHaveValue('restore')
-    await page.locator('[data-filters-clear]').click()
+    await page.locator('[data-filters-clear]').press('Enter')
+    await expect(more).toBeFocused()
     await expect(page.locator('[data-history-day]').first()).toBeVisible()
     await expect(page.locator('[data-filters-clear]')).toHaveCount(0)
     expect(new URL(page.url()).search).toBe('')
@@ -252,7 +253,7 @@ test('SHL-6: the five tools for a Viewer, in light and dark, at every width and 
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: VIC, orgRole: 'viewer' }])
   await setNewScreens(team, true)
-  const { listId } = await till(team)
+  const { target, listId } = await till(team)
   const [owner, vic] = [team.owner.page, team.people[VIC]!.page]
   const pages = [
     ['/scope', '[data-scope-columns]'],
@@ -297,6 +298,12 @@ test('SHL-6: the five tools for a Viewer, in light and dark, at every width and 
     await owner.setViewportSize(size)
   })
 
+  await test.step('a tool that the menu does not have for them says what it is when a link leads there', async () => {
+    await openShown(vic, team, pageOf(team, '/security'), vic.locator('[data-findings-empty]'))
+    await expect(name(vic)).toHaveText(en('specs.project.tabs.security'))
+    await expect(vic).toHaveTitle(new RegExp(`^${en('specs.project.tabs.security')}`))
+  })
+
   await test.step('with a finger on a phone: what the bar has no room for is in its sheet, and the filters open with one press', async () => {
     const phone = await browser.newContext({ storageState: await owner.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
     try {
@@ -326,6 +333,19 @@ test('SHL-6: the five tools for a Viewer, in light and dark, at every width and 
       await touched.locator('[data-scope-plan-toggle]').tap()
       await expect(touched.locator('[data-scope-capacity]')).toBeVisible()
       await expect.poll(() => sideways(touched)).toEqual([])
+
+      // a test run: each execution with its result, and nothing of the table past the edge
+      const params = { orgId: team.orgId, projectId: target.project.id }
+      const { testCase } = await clientOf(team).call('specs.testCases.create', { params, body: { title: 'A till without paper says so', status: 'active', steps: [{ action: 'Take the paper out', expected: 'It says so' }] } }, { idempotencyKey: crypto.randomUUID() })
+      const { run } = await clientOf(team).call('specs.testRuns.create', { params, body: { name: 'Before the fair', caseIds: [testCase.id] } }, { idempotencyKey: crypto.randomUUID() })
+      await touched.goto(pageOf(team, `/tests/runs/${run.id}`))
+      const row = touched.locator('[data-execution-row]')
+      await expect(row).toBeVisible()
+      expect(await row.locator('[data-result]').evaluate((el) => Math.round(el.getBoundingClientRect().right))).toBeLessThanOrEqual(390)
+      expect(await touched.locator('[data-run-table]').evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)).toBeLessThanOrEqual(0)
+      // what is not there has no name either: it was not finished yet
+      await expect(row.locator('td[data-field]')).toHaveCount(2)
+      await expectNoSeriousViolations(touched)
     } finally {
       await phone.close()
     }

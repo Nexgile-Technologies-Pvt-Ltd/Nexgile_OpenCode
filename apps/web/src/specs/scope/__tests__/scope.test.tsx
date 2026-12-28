@@ -200,7 +200,7 @@ describe('the button of the new screens that opens the plan and the cut', () => 
   const words = (b: ReturnType<typeof board>) => textOf(toggle(b)).replace(/\s+/g, ' ').trim()
 
   test('says how many days there are, how many are planned of them, what is too much and how many fit', () => {
-    expect(words(board(ROWS))).toBe('Days and date nothing written yet')
+    expect(words(board(ROWS))).toBe('Days and date no days entered yet')
     // 4 and 5 days, and 2 of "could"
     expect(words(board(ROWS, 10))).toBe('Days and date 11 of 10 days 1 day too many 4 of 5 fit')
     expect(words(board([['1', 'must', 5, 1]], 1))).toContain('1 of 1 day')
