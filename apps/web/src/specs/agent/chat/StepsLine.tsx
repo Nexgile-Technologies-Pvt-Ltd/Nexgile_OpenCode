@@ -9,13 +9,14 @@ import { useTranslation } from 'react-i18next'
 import { ShellLink } from '../../components/parts'
 import { durationWords } from '../model'
 import type { ChatPlace } from './answer'
+import { helperTitle, stepsOfHelper } from './helpers'
 import { useOpenPart, type AnswerPart } from './open-parts'
 import { NO_STEPS, stepHref, stepSeconds, stepsMissing, stepTime, type AnswerSteps } from './progress'
 import { GoesOn, PRESSED } from './TodoCard'
 
 const LINK = `rounded-sm underline decoration-foreground/40 underline-offset-2 hover:text-accent ${PRESSED}`
 
-function Step({ message, step, place, onFollow }: { message: Pick<AgentChatMessage, 'createdAt'>; step: AgentChatStep; place: ChatPlace | null; onFollow?: (() => void) | undefined }) {
+function Step({ message, step, place, by, onFollow }: { message: Pick<AgentChatMessage, 'createdAt'>; step: AgentChatStep; place: ChatPlace | null; /** The helper that took it, where the list has the steps of all. */ by?: string | undefined; onFollow?: (() => void) | undefined }) {
   const { t } = useTranslation()
   const to = stepHref(step.target, place)
   const words = !to ? (
@@ -31,6 +32,7 @@ function Step({ message, step, place, onFollow }: { message: Pick<AgentChatMessa
         {words}
         {step.state === 'failed' && <span className="text-destructive"> {t('specs.agent.chat.progress.stepFailed')}</span>}
         {step.state === 'stopped' && <span> {t('specs.agent.chat.progress.stepStopped')}</span>}
+        {by !== undefined && <span className="text-foreground/65" data-step-helper={step.helper}> ({by})</span>}
       </span>
       <time dateTime={step.startedAt} className="shrink-0 tabular-nums text-foreground/65">
         <span aria-hidden="true">{stepTime(message, step)}</span>
@@ -41,31 +43,36 @@ function Step({ message, step, place, onFollow }: { message: Pick<AgentChatMessa
 }
 
 export interface StepListProps {
-  message: Pick<AgentChatMessage, 'id' | 'createdAt' | 'stepCount'>
+  message: Pick<AgentChatMessage, 'id' | 'createdAt' | 'stepCount' | 'helpers'>
   steps: AnswerSteps | undefined
   place: ChatPlace | null
   /** Reads the steps that are missing here. */
   onRead(messageId: string): void
+  /** LIV-4: only the steps of this helper; absent: all of the answer, each of a helper with whose it is. */
+  helper?: string | undefined
   /** A link was followed (the drawer closes where it covers the page). */
   onFollow?: (() => void) | undefined
 }
 
-export function StepList({ message, steps = NO_STEPS, place, onRead, onFollow }: StepListProps) {
+export function StepList({ message, steps = NO_STEPS, place, onRead, helper, onFollow }: StepListProps) {
   const { t } = useTranslation()
   const missing = stepsMissing(message, steps)
+  const shown = helper === undefined ? steps.items : stepsOfHelper(steps, helper)
+  const titles = new Map((message.helpers ?? []).map((h) => [h.id, helperTitle(h, t)]))
   const wanted = missing && !steps.reading && !steps.failed
   useEffect(() => {
     if (wanted) onRead(message.id)
   }, [wanted, onRead, message.id])
-  const beyond = missing ? 0 : (message.stepCount ?? 0) - steps.items.length
+  const beyond = missing || helper !== undefined ? 0 : (message.stepCount ?? 0) - steps.items.length
   return (
     <div className="min-w-0 border-s border-border ps-3 text-foreground/80" data-answer-steps="">
-      {steps.items.length > 0 && (
+      {shown.length > 0 && (
         // a long list scrolls in itself, so that the answer under it is not far
-        <ol aria-label={t('specs.agent.chat.progress.steps')} tabIndex={0} className={`max-h-80 min-w-0 overflow-y-auto overscroll-contain rounded-sm pe-1 ${PRESSED}`}>
-          {steps.items.map((step) => <Step key={step.position} message={message} step={step} place={place} onFollow={onFollow} />)}
+        <ol aria-label={t(helper === undefined ? 'specs.agent.chat.progress.steps' : 'specs.agent.chat.helpers.steps')} tabIndex={0} className={`max-h-80 min-w-0 overflow-y-auto overscroll-contain rounded-sm pe-1 ${PRESSED}`}>
+          {shown.map((step) => <Step key={step.position} message={message} step={step} place={place} by={helper === undefined && step.helper ? titles.get(step.helper) : undefined} onFollow={onFollow} />)}
         </ol>
       )}
+      {helper !== undefined && shown.length === 0 && !missing && <p data-helper-no-steps="">{t('specs.agent.chat.helpers.noSteps')}</p>}
       {beyond > 0 && <p data-answer-steps-beyond={beyond}>{t('specs.agent.chat.progress.stepsBeyond', { count: beyond })}</p>}
       {missing && !steps.failed && <p role="status">{t('specs.agent.chat.progress.stepsLoading')}</p>}
       {steps.failed && (

@@ -474,6 +474,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.editor.toolbar.*': 'apps/web/src/specs/editor/DocumentActions.tsx',
   // LIV-2: what the agent did for an answer, by what was read, searched, written or asked.
   'specs.agent.chat.progress.sum.*': 'apps/web/src/specs/agent/chat/progress.ts',
+  // LIV-4: the cards of an answer's helpers, by their state and by why one did not simply finish.
+  'specs.agent.chat.helpers.*': 'apps/web/src/specs/agent/chat/helpers.ts',
   // DSI-7: what is open about a feature that uses AI, by the finding.
   'specs.ai.checks.*': 'packages/spec-model/src/checks.ts',
   // SCP-14: the buttons for one requirement, for those that are ticked and for all, by the action, and what was done.

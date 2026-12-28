@@ -17,16 +17,19 @@
  * - F6 goes from tree to text to panel and round, Shift+F6 back. Every edge is a separator: drag it, use the arrow keys,
  *   Home and End, or press it twice for the width it had at first.
  */
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { Bot, FileText, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, X, type LucideIcon } from 'lucide-react'
+import { Bot, FileText, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, X, type LucideProps } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { isMac } from '@/lib/platform'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
+import { useAgentWorks, WorkingAgentIcon } from '../agent/chat/AgentWorks'
 import { agentShortcutLabel, closeAgentDrawer, openAgentDrawer, setAgentSeat, showAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
+import { GoesOn } from '../agent/chat/TodoCard'
+import { RingAround } from '../components/RingAround'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { chooseFrame, fitFrame, onUncoverText, PANEL_WIDTH, stopAfter, TREE_WIDTH, useFrameChoice, WIDTH_STEP, type FramePart, type FrameStop, type PartPlace, type RevealedBy } from './document-frame'
 import './document-frame.css'
@@ -64,6 +67,10 @@ let treeTop = 0
 /** Before the page was measured, and on the server. */
 const PAGE_AT_FIRST = 1440
 type PanelTab = 'agent' | 'page'
+
+/** On a phone one button opens the panel; while the agent works behind it a ring turns around it (LIV-4). */
+const WorkingPanelIcon = () => <RingAround><PanelRightOpen className="size-4.5" /></RingAround>
+const AgentAtWork = () => <WorkingAgentIcon className="size-4.5" />
 
 export interface DocumentFrameProps {
   /** What the document is called: the name of the part in the middle. */
@@ -284,8 +291,11 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   }, [])
   const context = useMemo<Frame>(() => ({ slots, reveal: showPage }), [slots, showPage])
 
-  const tabs: Array<{ id: PanelTab; words: string; hint: string; Icon: LucideIcon }> = [
-    ...(hasAgent ? [{ id: 'agent' as const, words: t('specs.frame.agent'), hint: t('specs.agent.drawer.buttonHint', { keys: agentShortcutLabel(isMac) }), Icon: Bot }] : []),
+  // LIV-4: while the agent works out of sight, its button says so
+  const works = useAgentWorks(drawer.project) && !isAgentShown
+  const agentHint = t('specs.agent.drawer.buttonHint', { keys: agentShortcutLabel(isMac) })
+  const tabs: Array<{ id: PanelTab; words: string; hint: string; Icon: FrameIcon }> = [
+    ...(hasAgent ? [{ id: 'agent' as const, words: t('specs.frame.agent'), hint: works ? t('specs.agent.chat.helpers.worksHint', { hint: agentHint }) : agentHint, Icon: works ? AgentAtWork : Bot }] : []),
     { id: 'page', words: t('specs.frame.page'), hint: t('specs.frame.page'), Icon: FileText },
   ]
   const onTabKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -335,7 +345,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
           <div className="frame-bar">
             {!isTreeShown && <FrameButton icon={PanelLeftOpen} words={t('specs.frame.openTree')} onClick={openTree} data={{ 'data-frame-open-tree': '' }} />}
             <div ref={slotRefs.bar} className="frame-bar-slot" />
-            {isPhone && <FrameButton icon={PanelRightOpen} words={t('specs.frame.openPanel')} onClick={(from) => openPanel(tab, from)} data={{ 'data-frame-open': tab, 'data-agent-drawer-toggle': '' }} />}
+            {isPhone && <FrameButton icon={works ? WorkingPanelIcon : PanelRightOpen} words={works ? t('specs.agent.chat.helpers.worksHint', { hint: t('specs.frame.openPanel') }) : t('specs.frame.openPanel')} onClick={(from) => openPanel(tab, from)} data={{ 'data-frame-open': tab, 'data-agent-drawer-toggle': '' }} />}
           </div>
           <div className="frame-scroll" role="region" aria-label={label} tabIndex={0} data-frame-scroll="">
             <div className="frame-column" data-wide={isWide ? '' : undefined}>{children}</div>
@@ -368,6 +378,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
                   data-frame-tab={which}
                 >
                   {words}
+                  {which === 'agent' && works && <span className="ms-1.5 inline-flex align-middle"><GoesOn /><span className="sr-only">. {t('specs.agent.chat.helpers.works')}</span></span>}
                 </button>
               ))}
             </div>
@@ -424,7 +435,9 @@ function focusPart(frame: HTMLElement, stop: FrameStop): void {
   else focusFirst(frame, ['[data-spec-editor-content][contenteditable="true"]', '[data-frame-scroll]'])
 }
 
-function FrameButton({ icon: Icon, words, onClick, data }: { icon: LucideIcon; words: string; onClick(from: HTMLElement): void; data: Readonly<Record<`data-${string}`, string>> }) {
+type FrameIcon = ComponentType<Pick<LucideProps, 'aria-hidden'>>
+
+function FrameButton({ icon: Icon, words, onClick, data }: { icon: FrameIcon; words: string; onClick(from: HTMLElement): void; data: Readonly<Record<`data-${string}`, string>> }) {
   return (
     <button type="button" aria-label={words} title={words} className="frame-button" onClick={(event) => onClick(event.currentTarget)} data-print-hide="" {...data}>
       <Icon aria-hidden="true" />

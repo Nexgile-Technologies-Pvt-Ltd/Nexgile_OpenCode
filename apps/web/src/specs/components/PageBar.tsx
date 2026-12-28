@@ -19,6 +19,7 @@ import { formatList } from '../../format'
 import { initialsOf } from '../../initials'
 import { navigateShell } from '../../shell/router'
 import { fitBar, wholeBar, type BarFit } from './page-bar-fit'
+import { RingAround } from './RingAround'
 import './page-bar.css'
 
 export interface PageBarState {
@@ -44,6 +45,8 @@ interface PressBase {
   notNow?: string
   /** It is under way: a second press does nothing. */
   busy?: boolean
+  /** What it opens goes on out of sight: a ring turns around its icon, and these words say what goes on. */
+  goesOn?: string | undefined
   /** Names that other code finds it by, in the line and in the menu. */
   data?: Readonly<Record<`data-${string}`, string>>
 }
@@ -150,6 +153,9 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
   }, [fit])
 
   const inMenu = buttons.slice(fit.actions)
+  /** What goes on behind a button that is in the menu now: the button of the menu says it for it. */
+  const goesOn = inMenu.find(action => action.goesOn)?.goesOn
+  const menuWords = goesOn ? `${t('specs.pageBar.more')}. ${goesOn}` : t('specs.pageBar.more')
   const Name = isHeading ? 'h1' : 'span'
   const label = peopleLabel ?? t('specs.pageBar.people')
   const about = [
@@ -189,8 +195,8 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
         {buttons.map((action, index) => <BarButton key={action.id} action={action} isOut={index >= fit.actions} />)}
         {fit.menu && (
           <Menu.Root modal={isPhone}>
-            <Menu.Trigger ref={dots} className="page-bar-button page-bar-dots" aria-label={t('specs.pageBar.more')} title={t('specs.pageBar.more')} data-bar-part="menu" data-page-bar-menu="">
-              <Ellipsis aria-hidden="true" />
+            <Menu.Trigger ref={dots} className="page-bar-button page-bar-dots" aria-label={menuWords} title={menuWords} data-bar-part="menu" data-page-bar-menu="">
+              {goesOn ? <RingAround><Ellipsis className="size-4" /></RingAround> : <Ellipsis aria-hidden="true" />}
             </Menu.Trigger>
             <Menu.Portal>
               <Menu.Content
@@ -263,7 +269,8 @@ const ariaKeys = (shortcut: string) => shortcut.replace(/⌘/g, 'Meta+').replace
 function BarButton({ action, isOut }: { action: PageBarAction; isOut: boolean }) {
   const Icon = action.icon
   const isLocked = Boolean(action.notNow) || action.busy === true
-  const hint = action.notNow ?? (action.shortcut ? `${action.label} (${action.shortcut})` : undefined)
+  const named = action.goesOn ? `${action.label}. ${action.goesOn}` : action.label
+  const hint = action.notNow ?? (action.shortcut ? `${named} (${action.shortcut})` : undefined)
   const shared = {
     ...action.data,
     className: 'page-bar-button',
@@ -274,7 +281,13 @@ function BarButton({ action, isOut }: { action: PageBarAction; isOut: boolean })
     'data-bar-action': action.id,
     'aria-keyshortcuts': action.shortcut ? ariaKeys(action.shortcut) : undefined,
     'aria-disabled': isLocked || undefined,
-    children: <>{Icon && <Icon aria-hidden="true" />}{action.label}</>,
+    children: (
+      <>
+        {Icon && (action.goesOn ? <RingAround><Icon className="size-4" /></RingAround> : <Icon aria-hidden="true" />)}
+        {action.label}
+        {action.goesOn && <span className="sr-only">. {action.goesOn}</span>}
+      </>
+    ),
   }
   if (action.href !== undefined) {
     const { href } = action
@@ -323,9 +336,10 @@ function BarEntry({ entry, from }: { entry: PageBarEntry | PageBarAction; from: 
   }
   const words = (
     <>
-      {checked !== undefined ? <Check aria-hidden="true" style={{ visibility: checked ? undefined : 'hidden' }} /> : Icon && <Icon aria-hidden="true" />}
+      {checked !== undefined ? <Check aria-hidden="true" style={{ visibility: checked ? undefined : 'hidden' }} /> : Icon && (entry.goesOn ? <RingAround><Icon className="size-4" /></RingAround> : <Icon aria-hidden="true" />)}
       <span>
         {entry.label}
+        {entry.goesOn && <small>{entry.goesOn}</small>}
         {entry.notNow && <small>{entry.notNow}</small>}
       </span>
       {entry.shortcut && <kbd aria-hidden="true">{entry.shortcut}</kbd>}

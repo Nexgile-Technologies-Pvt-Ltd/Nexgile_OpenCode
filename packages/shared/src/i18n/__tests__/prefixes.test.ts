@@ -130,6 +130,7 @@ describe("prefix registry", () => {
       "cloud.cowork.direct.*": "apps/web/src/cloud/agents/DirectChatHeader.tsx",
       "specs.editor.toolbar.*": "apps/web/src/specs/editor/DocumentActions.tsx",
       "specs.agent.chat.progress.sum.*": "apps/web/src/specs/agent/chat/progress.ts",
+      "specs.agent.chat.helpers.*": "apps/web/src/specs/agent/chat/helpers.ts",
       "web.notifications.types.*": "apps/platform-api/src/notifications/catalogue.ts",
       "web.notifications.email.*": "apps/platform-api/src/notifications/email/templates/index.ts",
       "web.apiTokens.areas.*": "apps/web/src/account/tokens/CreateTokenDialog.tsx",

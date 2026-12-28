@@ -1,5 +1,5 @@
-/** LIV-2: made-up answers with steps and a to-do list, for the tests of the chat. */
-import type { AgentChatMessage, AgentChatStep, AgentChatTodo, AgentChatTodoState } from '@nexgile/platform-client'
+/** LIV-2: made-up answers with steps, a to-do list and (LIV-4) helpers, for the tests of the chat. */
+import type { AgentChatHelper, AgentChatMessage, AgentChatStep, AgentChatTodo, AgentChatTodoState } from '@nexgile/platform-client'
 
 export const ANSWER = '01a2273d-97a2-7000-9e62-0000000000b2'
 const DOC = '01a2273d-97a2-7000-9e62-0000000000d'
@@ -29,3 +29,12 @@ export const searchCode = (position: number, over: Partial<AgentChatStep> = {}):
 
 /** A list of lines, one state each. */
 export const todo = (states: readonly AgentChatTodoState[], more = 0): AgentChatTodo => ({ lines: states.map((state, i) => ({ id: `t${i + 1}`, words: `Line ${i + 1}`, state })), more })
+
+/** LIV-4: the helper number `n`: as it stands `over`, by itself done after two minutes. */
+export const helper = (n: number, over: Partial<AgentChatHelper> = {}): AgentChatHelper => {
+  const { state = 'done' } = over
+  return {
+    id: `h${n}`, title: `Part ${n} and what belongs to it`, state, reason: null, stoppedBy: null, costUsd: 0.1, hasResult: state === 'done',
+    startedAt: state === 'waiting' ? null : at(n), endedAt: state === 'waiting' || state === 'running' ? null : at(120 + n), ...over,
+  }
+}

@@ -11,10 +11,15 @@
  * - `helperOf` reads one with what it told the agent, `stopHelper` ends one: both for the owner of the chat alone.
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_HELPER_LIMITS, type AgentChatHelper, type AgentChatHelperReason, type AgentChatHelperState, type AgentChatHelperWithResult, type StoppedAgentChatHelper } from '@nexgile/platform-client'
+import { AGENT_CHAT_HELPER_LIMITS, AGENT_CHAT_LIMITS, type AgentChatHelper, type AgentChatHelperReason, type AgentChatHelperState, type AgentChatHelperWithResult, type StoppedAgentChatHelper } from '@nexgile/platform-client'
+import { parseAgentChatCitations, removeAgentChatMarkers } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { SpecAgentChatHelper } from '@nexgile/shared/specs/agent-helpers'
+import { codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
 import { ApiError } from '../../http/errors.ts'
+import { fitText } from '../fit-text.ts'
+import { resolveCitations } from './citations.ts'
 import { helpersSetOf } from './limits.ts'
+import { withLinksThatOpen } from './own-links.ts'
 import type { AgentChatEnv } from './service.ts'
 import { ownChat, readMessage } from './store.ts'
 
@@ -158,12 +163,20 @@ async function ownHelper(tx: OrgTx, userId: string, ids: { chatId: string; messa
   return { chat, message, row }
 }
 
-/** One helper of an answer, with what it told the agent. */
+/**
+ * One helper of an answer, with what it told the agent. Its text is stored as the agent got it; the links are made as those of an
+ * answer are (service.ts `finishTurnIn`), for who reads it and as things are now: a marker of what they may not open goes.
+ */
 export async function helperOf(tx: OrgTx, userId: string, ids: { chatId: string; messageId: string; helperId: string }): Promise<{ projectId: string; helper: AgentChatHelperWithResult }> {
   const { chat, message, row } = await ownHelper(tx, userId, ids)
   const [told] = await tx.named('specs.agent_chat.helper_result')<{ result: string | null }>`
     select result from spec_agent_chat_helpers where org_id = ${tx.orgId} and message_id = ${message.id} and position = ${row.position}`
-  return { projectId: chat.projectId, helper: { ...helperJson(row), result: told?.result ?? null } }
+  const helper = helperJson(row)
+  if (!told?.result) return { projectId: chat.projectId, helper: { ...helper, result: told?.result ?? null, citations: [] } }
+  const text = await withLinksThatOpen(tx, chat.projectId, codeReferencesAsCitations(told.result))
+  const found = await resolveCitations(tx, { userId, projectId: chat.projectId, chatId: chat.id, messageId: message.id }, parseAgentChatCitations(text))
+  const result = fitText(removeAgentChatMarkers(text, found.dropped), AGENT_CHAT_HELPER_LIMITS.resultChars)
+  return { projectId: chat.projectId, helper: { ...helper, result, citations: found.citations.filter((c) => result.includes(c.marker)).slice(0, AGENT_CHAT_LIMITS.citationsPerMessage) } }
 }
 
 // ── the stop of one ─────────────────────────────────────────────────────────

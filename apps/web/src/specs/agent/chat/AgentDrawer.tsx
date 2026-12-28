@@ -32,6 +32,7 @@ import { shownText } from '../../editor/shown-text'
 import { useKnownSession } from '../../../shell/session'
 import type { AgentChat } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { useAgentWorks, WorkingAgentIcon } from './AgentWorks'
 import { AskAgent } from './AskAgentPanel'
 import { ChatTabs } from './ChatHistory'
 import { DrawerGetStartedStrip } from './GetStarted'
@@ -101,15 +102,17 @@ export function AgentDrawerHost({ client = platform }: { client?: ChatClient }) 
     <>
       {/* folded it is only hidden: what was typed in it stays */}
       <AgentDrawer key={`${s.project.orgId}:${s.project.projectId}`} project={s.project} client={client} />
-      {s.folded && s.seat === null && <FoldedDrawer />}
+      {s.folded && s.seat === null && <FoldedDrawer project={s.project} />}
     </>
   )
 }
 
 /** UIK-2: the drawer's edge while a side sheet has its room. On a phone the sheet is the whole page and the edge is not there. */
-function FoldedDrawer() {
+function FoldedDrawer({ project }: { project: AgentProject }) {
   const { t } = useTranslation()
-  const words = t('specs.agent.drawer.buttonHint', { keys: agentShortcutLabel(isMac) })
+  const works = useAgentWorks(project)
+  const hint = t('specs.agent.drawer.buttonHint', { keys: agentShortcutLabel(isMac) })
+  const words = works ? t('specs.agent.chat.helpers.worksHint', { hint }) : hint
   return (
     <button
       type="button"
@@ -121,7 +124,7 @@ function FoldedDrawer() {
       data-agent-drawer-edge=""
       data-print-hide=""
     >
-      <Bot aria-hidden="true" className="sticky top-3 size-5" />
+      <span className="sticky top-3 flex h-5">{works ? <WorkingAgentIcon className="size-5" /> : <Bot aria-hidden="true" className="size-5" />}</span>
     </button>
   )
 }

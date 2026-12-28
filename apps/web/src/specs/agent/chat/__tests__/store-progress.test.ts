@@ -1,11 +1,12 @@
 /**
  * LIV-2: the chat store and what an answer does while it is written: steps and the to-do list come with the stream, the steps
- * that are missing are read, nothing is doubled after a break, and a break that lasts is said.
+ * that are missing are read, nothing is doubled after a break, and a break that lasts is said. LIV-4: the same for its helpers,
+ * what each told and the stop of one.
  */
 import { describe, expect, test } from 'bun:test'
-import type { AgentChat, AgentChatMessage, AgentChatStep } from '@nexgile/platform-client'
-import { BREAK_SAID_AFTER_MS, createChatStore, STREAM_SILENCE_MS, type ChatClient } from '../store'
-import { answer, ANSWER, at, step, todo } from './progress-fixtures'
+import type { AgentChat, AgentChatHelper, AgentChatMessage, AgentChatStep } from '@nexgile/platform-client'
+import { BREAK_SAID_AFTER_MS, chatStoreFor, createChatStore, isAgentAnswering, resetChatStores, STREAM_SILENCE_MS, subscribeToChatStores, type ChatClient } from '../store'
+import { answer, ANSWER, at, helper, step, todo } from './progress-fixtures'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
 const PROJECT = '01a2273d-97a2-7000-9e62-000000000002'
@@ -28,13 +29,15 @@ interface Stream {
 function platform(message: AgentChatMessage = answer(), pages: Array<{ items: AgentChatStep[]; nextCursor: string | null } | Error> = []) {
   const streams: Stream[] = []
   const reads: string[] = []
-  const server = { message, down: false }
+  /** What the platform was asked of a helper, and its answers in their order: a value, a failure, or one that is given later. */
+  const asked: string[] = []
+  const server: { message: AgentChatMessage; down: boolean; helper: unknown[] } = { message, down: false, helper: [] }
   const timers = new Map<number, { fn: () => void; at: number }>()
   let clock = 0
   let handles = 0
   const network = new EventTarget()
   const client = {
-    async call(route: string, input: { query?: { cursor?: string } }) {
+    async call(route: string, input: { params?: { helperId?: string }; query?: { cursor?: string } }) {
       if (route === 'specs.agentChats.get') return { chat, messages: [server.message] }
       if (route === 'specs.agentChats.read') return { chat }
       if (route === 'specs.agentChats.cancel') return { message: server.message }
@@ -43,6 +46,12 @@ function platform(message: AgentChatMessage = answer(), pages: Array<{ items: Ag
         const page = pages.shift()
         if (!page || page instanceof Error) throw page ?? new Error('no page')
         return page
+      }
+      if (route === 'specs.agentChats.helper' || route === 'specs.agentChats.stopHelper') {
+        asked.push(`${route.slice('specs.agentChats.'.length)} ${input.params?.helperId}`)
+        const given = await server.helper.shift()
+        if (given === undefined || given instanceof Error) throw given ?? new Error('no answer')
+        return given
       }
       throw new Error(`no answer for ${route}`)
     },
@@ -88,7 +97,7 @@ function platform(message: AgentChatMessage = answer(), pages: Array<{ items: Ag
     await settle()
   }
   const steps = () => (store.snapshot().steps?.[ANSWER]?.items ?? []).map((s) => `${s.position} ${s.state}`)
-  return { store, streams, reads, server, network, timers, pass, opened, steps, message: () => store.snapshot().messages[0]! }
+  return { client, store, streams, reads, asked, server, network, timers, pass, opened, steps, message: () => store.snapshot().messages[0]! }
 }
 
 describe('what an answer does comes with its stream', () => {
@@ -295,5 +304,164 @@ describe('the connection breaks', () => {
     q.network.dispatchEvent(new Event('online'))
     await settle()
     expect([q.streams.length, q.timers.size]).toEqual([1, 0])
+  })
+})
+
+describe('LIV-4: the helpers of an answer', () => {
+  const states = (p: ReturnType<typeof platform>) => (p.message().helpers ?? []).map((h) => `${h.id} ${h.state}`)
+  const note = (p: ReturnType<typeof platform>, id = 'h1') => p.store.snapshot().helperNotes?.[`${ANSWER}/${id}`]
+  const told = (over: Partial<AgentChatHelper> = {}) => ({ ...helper(1, over), result: 'The prices differ.', citations: [] })
+
+  test('each comes with the stream as it is now, beside the text and the steps', async () => {
+    const p = platform()
+    await p.opened()
+    const s = p.streams[0]!
+    s.send('helper', { seq: 1, helper: helper(1, { state: 'running' }) })
+    s.send('helper', { seq: 2, helper: helper(2, { state: 'waiting' }) })
+    s.send('step', { seq: 3, step: step(1, { helper: 'h1' }) })
+    s.send('delta', { seq: 4, offset: 0, text: 'I look.' })
+    s.send('helper', { seq: 5, helper: helper(1) })
+    s.send('helper', { seq: 6, helper: helper(2, { state: 'running' }) })
+    await settle()
+    expect([states(p), p.steps(), p.message().text]).toEqual([['h1 done', 'h2 running'], ['1 done'], 'I look.'])
+  })
+
+  test('one that is no helper changes nothing; one of an answer that this page does not have: the chat is read again', async () => {
+    const p = platform()
+    await p.opened()
+    p.streams[0]!.send('helper', { seq: 1, helper: { state: 'done' } })
+    p.streams[0]!.send('helper', { seq: 2, helper: null })
+    await settle()
+    expect(p.message().helpers).toBeUndefined()
+    p.server.message = answer({ id: '01a2273d-97a2-7000-9e62-0000000000c9', helpers: [helper(1, { state: 'running' })] })
+    p.streams[0]!.send('helper', { messageId: '01a2273d-97a2-7000-9e62-0000000000c9', seq: 1, helper: helper(1, { state: 'running' }) })
+    await settle()
+    expect(states(p)).toEqual(['h1 running'])
+  })
+
+  test('a break of the connection: the stream goes on after the last helper, and nothing is doubled', async () => {
+    const p = platform()
+    await p.opened()
+    p.streams[0]!.send('helper', { seq: 7, helper: helper(1, { state: 'running' }) })
+    await settle()
+    p.streams[0]!.end()
+    await settle()
+    await p.pass(1_000)
+    expect(p.streams[1]!.lastEventId).toBe(`${ANSWER}:7`)
+    p.streams[1]!.send('helper', { seq: 8, helper: helper(1) })
+    await settle()
+    expect(states(p)).toEqual(['h1 done'])
+  })
+
+  test('what it told is read once, also when two ask at the same time', async () => {
+    const p = platform(answer({ helpers: [helper(1)] }))
+    await p.opened()
+    p.server.helper = [told()]
+    const both = Promise.all([p.store.readHelper(ANSWER, 'h1'), p.store.readHelper(ANSWER, 'h1')])
+    expect(note(p)).toEqual({ result: { status: 'reading' } })
+    await both
+    await p.store.readHelper(ANSWER, 'h1')
+    expect([p.asked, note(p)]).toEqual([['helper h1'], { result: { status: 'ready', told: { result: 'The prices differ.', citations: [] } } }])
+  })
+
+  test('refused: only its card says so, and it can be tried again', async () => {
+    const p = platform(answer({ helpers: [helper(1)] }))
+    await p.opened()
+    p.server.helper = [new Error('offline'), told()]
+    await p.store.readHelper(ANSWER, 'h1')
+    expect([note(p), p.store.snapshot().problem]).toEqual([{ result: { status: 'failed' } }, null])
+    await p.store.readHelper(ANSWER, 'h1')
+    expect(note(p)?.result?.status).toBe('ready')
+  })
+
+  test('stopped: pressed twice it is asked once; the stream says when it has ended', async () => {
+    const p = platform(answer({ helpers: [helper(1, { state: 'running' }), helper(2, { state: 'running' })] }))
+    await p.opened()
+    let give!: (value: unknown) => void
+    p.server.helper = [new Promise((done) => (give = done))]
+    const first = p.store.stopHelper(ANSWER, 'h1')
+    await p.store.stopHelper(ANSWER, 'h1')
+    expect([p.asked, note(p)?.stop, note(p, 'h2')]).toEqual([['stopHelper h1'], 'asked', undefined])
+    give({ stopped: true, helper: helper(1, { state: 'running' }) })
+    await first
+    expect(states(p)).toEqual(['h1 running', 'h2 running'])
+    p.streams[0]!.send('helper', { seq: 3, helper: helper(1, { state: 'stopped', reason: 'person' }) })
+    await settle()
+    expect(states(p)).toEqual(['h1 stopped', 'h2 running'])
+  })
+
+  test('one that had ended already is shown as it ended', async () => {
+    const p = platform(answer({ helpers: [helper(1, { state: 'running' })] }))
+    await p.opened()
+    p.server.helper = [{ stopped: false, helper: helper(1) }]
+    await p.store.stopHelper(ANSWER, 'h1')
+    expect(states(p)).toEqual(['h1 done'])
+  })
+
+  test('the runner does not know it, and it still works: not "Stopping…" for good', async () => {
+    const p = platform(answer({ helpers: [helper(1, { state: 'running' })] }))
+    await p.opened()
+    p.server.helper = [{ stopped: false, helper: helper(1, { state: 'running' }) }]
+    await p.store.stopHelper(ANSWER, 'h1')
+    expect([states(p), note(p)?.stop]).toEqual([['h1 running'], 'failed'])
+  })
+
+  test('the stop does not come through: said at that helper, and it can be pressed again', async () => {
+    const p = platform(answer({ helpers: [helper(1, { state: 'running' })] }))
+    await p.opened()
+    p.server.helper = [new Error('offline'), { stopped: true, helper: helper(1, { state: 'running' }) }]
+    await p.store.stopHelper(ANSWER, 'h1')
+    expect([note(p)?.stop, p.store.snapshot().problem]).toEqual(['failed', null])
+    await p.store.stopHelper(ANSWER, 'h1')
+    expect([note(p)?.stop, p.asked.length]).toEqual(['asked', 2])
+  })
+
+  test('the chat was changed while it was read, or closed: nothing of it lands in the next one', async () => {
+    const p = platform(answer({ helpers: [helper(1)] }))
+    await p.opened()
+    let give!: (value: unknown) => void
+    p.server.helper = [new Promise((done) => (give = done))]
+    const read = p.store.readHelper(ANSWER, 'h1')
+    await p.store.open(null)
+    give(told())
+    await read
+    expect(p.store.snapshot().helperNotes).toEqual({})
+    // no chat is open: nothing is asked
+    await p.store.readHelper(ANSWER, 'h1')
+    await p.store.stopHelper(ANSWER, 'h1')
+    expect(p.asked).toHaveLength(1)
+  })
+
+  test('the answer ends: its helpers stand as it says', async () => {
+    const p = platform()
+    await p.opened()
+    p.streams[0]!.send('helper', { seq: 1, helper: helper(1, { state: 'running' }) })
+    p.streams[0]!.send('done', { message: answer({ status: 'canceled', finishedAt: at(9), helpers: [helper(1, { state: 'stopped', reason: 'answer' })] }) })
+    await settle()
+    expect(states(p)).toEqual(['h1 stopped'])
+  })
+})
+
+describe('LIV-4: whether the agent works, for the edge of a folded panel', () => {
+  test('from the first word of an answer to its end, told as it changes; no store is made to know it', async () => {
+    const p = platform(answer({ status: 'done', finishedAt: at(2) }))
+    const [org, project] = ['org-edge', 'project-edge']
+    let told = 0
+    const quit = subscribeToChatStores(() => void told++)
+    expect([isAgentAnswering(org, project), told]).toEqual([false, 0])
+    const store = chatStoreFor(p.client, { orgId: org, projectId: project })
+    expect([isAgentAnswering(org, project), told > 0]).toEqual([false, true])
+    p.server.message = answer()
+    await store.open(CHAT)
+    await settle()
+    expect(isAgentAnswering(org, project)).toBe(true)
+    expect(isAgentAnswering(org, 'another')).toBe(false)
+    p.streams.at(-1)!.send('done', { message: answer({ status: 'done', finishedAt: at(5) }) })
+    await settle()
+    const before = told
+    expect([isAgentAnswering(org, project), before > 1]).toEqual([false, true])
+    quit()
+    resetChatStores()
+    expect([isAgentAnswering(org, project), told]).toEqual([false, before])
   })
 })

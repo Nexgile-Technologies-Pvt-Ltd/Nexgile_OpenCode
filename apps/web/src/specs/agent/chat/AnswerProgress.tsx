@@ -5,15 +5,21 @@
  * - Once the answer stands, all of it is one line, "6 steps, 2 min 10 s", which opens. An answer that broke off keeps its list
  *   open, with **Go on from here**, as long as it is the last of the chat.
  * - A short answer without steps shows nothing here but "Working on the answer…", as before.
- * - `useAnswerProgressWords` are the words of a live region: each line of the list once, when it is done.
+ * - LIV-4: under them a card for each helper of the answer (HelperCard.tsx), one line once all have ended. Under a finished
+ *   answer, `AnswerCost` says what it cost, to whoever the platform tells it: the person whose chat it is.
+ * - `useAnswerProgressWords` are the words of a live region: each line of the list once, when it is done, and each helper when it
+ *   begins and when it ends.
  */
 import type { AgentChatMessage } from '@nexgile/platform-client'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { serverNow } from '../../../server-clock'
 import { SecondaryButton } from '../../../pages/page-parts'
+import { costWords } from '../model'
 import type { ChatPlace } from './answer'
 import { AnswerWaiting, WAITING_TIME_AFTER_S } from './AnswerWaiting'
+import { HelperCards, type HelperActions } from './HelperCard'
+import { helperTitle } from './helpers'
 import { answerSeconds, answerTime, canGoOn, goOnRequest, NO_STEPS, presentStep, stepsMissing, sumLine, todoCount, type AnswerSteps } from './progress'
 import { FoldLine, StepList } from './StepsLine'
 import { TodoCard } from './TodoCard'
@@ -23,6 +29,8 @@ export interface ChatProgress {
   steps: Readonly<Record<string, AnswerSteps>>
   /** Reads the steps of an answer that are missing here. */
   onRead(messageId: string): void
+  /** LIV-4: what the cards of helpers need. */
+  helpers?: HelperActions | undefined
   /** Asks the agent to go on where its last answer broke off; absent: it is not offered (nobody can ask now). */
   onGoOn?: ((request: string) => void) | undefined
   /** The stream of the answer is broken, and is opened again. */
@@ -61,29 +69,33 @@ export function AnswerProgress({ message, messages, hasText, progress, place, bu
   const clock = useSeconds(streaming)
   const todo = message.todo ?? null
   const count = message.stepCount ?? 0
+  const helpers = message.helpers ?? []
   const steps = progress.steps[message.id] ?? NO_STEPS
   const brokeOff = canGoOn(messages, message.id)
+  // of a finished answer they are read when somebody opens them
   const wanted = (streaming || brokeOff) && stepsMissing(message, steps) && !steps.reading && !steps.failed
   const { onRead } = progress
   useEffect(() => {
     if (wanted) onRead(message.id)
   }, [wanted, onRead, message.id])
 
-  if (!todo && count === 0) return streaming && !hasText ? <AnswerWaiting since={message.createdAt} /> : null
+  if (!todo && count === 0 && helpers.length === 0) return streaming && !hasText ? <AnswerWaiting since={message.createdAt} /> : null
   const at = now ?? clock
   const list = <StepList message={message} steps={steps} place={place} onRead={onRead} onFollow={onFollow} />
+  const cards = <HelperCards message={message} helpers={helpers} steps={steps} place={place} now={at} onRead={onRead} actions={progress.helpers} onFollow={onFollow} />
   const sum = sumLine(steps.items, count, t, locale)
   const stepWords = t('specs.agent.chat.progress.sum.steps', { count })
 
   if (!streaming && !brokeOff) {
     const { done, total } = todo ? todoCount(todo) : { done: 0, total: 0 }
     return (
-      <div className="min-w-0" data-answer-progress="folded">
+      <div className="flex min-w-0 flex-col gap-0.5" data-answer-progress="folded">
         <FoldLine messageId={message.id} part="answer" words={count > 0 ? stepWords : t('specs.agent.chat.progress.todoDone', { done, total })} time={answerTime(message, at, t)}>
           {todo && <TodoCard message={message} todo={todo} />}
           {count > 0 && sum !== '' && <p className="text-foreground/70" data-answer-sum="">{sum}</p>}
           {count > 0 && list}
         </FoldLine>
+        {cards}
       </div>
     )
   }
@@ -103,6 +115,7 @@ export function AnswerProgress({ message, messages, hasText, progress, place, bu
       ) : (
         streaming && !hasText && <AnswerWaiting since={message.createdAt} />
       )}
+      {cards}
       {brokeOff && progress.onGoOn && (
         <SecondaryButton className="h-7 self-start px-2 text-label-sm" disabled={busy} onClick={() => progress.onGoOn?.(goOnRequest(todo, t))} data-answer-go-on="">
           {t('specs.agent.chat.progress.goOn')}
@@ -112,9 +125,23 @@ export function AnswerProgress({ message, messages, hasText, progress, place, bu
   )
 }
 
+/** Under a finished answer, small: "This answer cost $0.42, 3 helpers included". Nothing where the platform does not say it. */
+export function AnswerCost({ message, locale }: { message: Pick<AgentChatMessage, 'status' | 'costUsd' | 'helpers'>; locale: string }) {
+  const { t } = useTranslation()
+  if (message.status === 'streaming' || !message.costUsd) return null
+  const cost = costWords(message.costUsd, locale)
+  const count = message.helpers?.length ?? 0
+  return (
+    <p className="text-label-sm tabular-nums text-foreground/65" data-answer-cost={message.costUsd}>
+      {count > 0 ? t('specs.agent.chat.helpers.costWith', { cost, count }) : t('specs.agent.chat.helpers.cost', { cost })}
+    </p>
+  )
+}
+
 /**
- * What a screen reader is told of the to-do list of the chat's last answer: each line once, when it is done. The lines that
- * were done when the chat was opened are not said. The words stand in a live region, which reads them when they change.
+ * What a screen reader is told of the chat's last answer: each line of its to-do list once, when it is done, and each helper when
+ * it begins and when it ends. What was so when the chat was opened is not said. The words stand in a live region, which reads them
+ * when they change.
  */
 export function useAnswerProgressWords(messages: readonly AgentChatMessage[], on: boolean): string {
   const { t } = useTranslation()
@@ -123,23 +150,29 @@ export function useAnswerProgressWords(messages: readonly AgentChatMessage[], on
   const [words, setWords] = useState('')
   const id = last?.id ?? null
   const todo = last?.todo
+  const helpers = last?.helpers
   useEffect(() => {
     if (id === null) return
-    const done = (todo?.lines ?? []).filter((l) => l.state === 'done')
+    const news = [
+      ...(todo?.lines ?? []).filter((l) => l.state === 'done').map((l) => ({ key: l.id, words: t('specs.agent.chat.progress.lineDone', { words: l.words }) })),
+      ...(helpers ?? [])
+        .filter((h) => h.state !== 'waiting')
+        .map((h) => ({ key: `${h.id} ${h.state}`, words: t('specs.agent.chat.helpers.said', { title: helperTitle(h, t), state: t(`specs.agent.chat.helpers.state.${h.state}`) }) })),
+    ]
     if (known.current?.id !== id) {
-      known.current = { id, said: new Set(done.map((l) => l.id)) }
+      known.current = { id, said: new Set(news.map((n) => n.key)) }
       setWords('')
       return
     }
     const { said } = known.current
-    const fresh = done.filter((l) => !said.has(l.id))
+    const fresh = news.filter((n) => !said.has(n.key))
     if (fresh.length === 0) return
-    for (const l of fresh) said.add(l.id)
+    for (const n of fresh) said.add(n.key)
     // the same words twice would not be read a second time: a no-break space makes them others
     setWords((before) => {
-      const next = fresh.map((l) => t('specs.agent.chat.progress.lineDone', { words: l.words })).join(' ')
+      const next = fresh.map((n) => n.words).join(' ')
       return before === next ? `${next}\u00a0` : next
     })
-  }, [id, todo, t])
+  }, [id, todo, helpers, t])
   return id === null ? '' : words
 }
