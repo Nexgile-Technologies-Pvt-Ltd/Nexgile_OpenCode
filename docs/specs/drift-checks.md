@@ -586,7 +586,8 @@ Teams as their [notification settings](../cloud/notifications.md) say. It counts
 merge that brought it, so twelve differences of one merge are one message. What comes later on the same day is on their list at
 once and in the message of the next working morning. Second persons, Owners and Admins, and what is left of the day before, are
 told only from 8 to 18 o'clock on a working day of the project. Nobody is told what they did themselves, nor of a difference that
-was answered in the meantime.
+was answered in the meantime. While the mail server cannot be reached, the line on the home and the message in the app are there
+all the same, and the email is sent again later.
 
 **When somebody leaves** the project or may not decide any more, the next of the list has their differences at once, and the
 project's Owners and Admins are told once who that was and how many there were. What a deputy or a second person was asked too
