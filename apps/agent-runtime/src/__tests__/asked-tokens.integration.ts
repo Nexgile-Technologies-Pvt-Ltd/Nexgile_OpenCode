@@ -245,9 +245,27 @@ describe('in the name of a person', () => {
       const answers = await Promise.all(Array.from({ length: 8 }, () => send(hers, address, given)))
       expect(answers.map(({ result, error }) => error?.message ?? result.task.status.state)).toEqual(Array(8).fill('TASK_STATE_COMPLETED'))
       // another message comes too late
-      expect((await send(hers, address, message({ note: 'She saw it.' }, { taskId: task.id }))).error).toMatchObject({ code: -32004 })
+      expect((await send(hers, address, message({ note: 'She saw it.' }, { taskId: task.id }))).error).toMatchObject({ code: -32004, message: 'This task is over, and takes no message any more. Send one without a taskId to begin another task.' })
     }
     expect(await said()).toBe(before + 2)
+  })
+
+  test('of two different answers at once one counts, and the other is told that somebody was faster', async () => {
+    const hers = await forPerson(lena)
+    for (let round = 0; round < 5; round++) {
+      const { result: { task } } = await send(hers, 'asks', message({ order: `S-1${round}` }))
+      const answers = await Promise.all(['Yes.', 'No.', 'Perhaps.'].map((note) => send(hers, 'asks', message({ note }, { taskId: task.id }))))
+      expect(answers.filter(({ result }) => result?.task.status.state === 'TASK_STATE_COMPLETED')).toHaveLength(1)
+      for (const { error } of answers) if (error) expect([error.code, error.message]).toEqual([-32004, expect.stringMatching(/^(Somebody was faster: |This task is over, |This task does not ask you )/)])
+    }
+  })
+
+  test('a program for itself is asked nothing, so its list of what waits for it is empty', async () => {
+    const program = as(await service.token())
+    const { result: { task } } = await send(program, 'asks', message({ order: 'S-20' }), { returnImmediately: true })
+    await until('somebody is asked', async () => (await rpc(program, 'asks', 'GetTask', { id: task.id })).result.status.message !== undefined)
+    expect((await rpc(program, 'asks', 'ListTasks', { status: 'TASK_STATE_INPUT_REQUIRED' })).result).toMatchObject({ tasks: [], totalSize: 0, nextPageToken: '' })
+    expect((await rpc(program, 'asks', 'ListTasks', { status: 'TASK_STATE_WORKING' })).result.tasks.map(({ id }: any) => id)).toContain(task.id)
   })
 
   test('whoever may read the values of cases gets the result too', async () => {
@@ -271,7 +289,8 @@ describe('in the name of a person', () => {
     const his = await forPerson(gone)
     expect((await rpc(his, 'tells', 'ListTasks')).status).toBe(200)
     await w.program.runtime.store.asAdministrator((tx) => deactivatePerson(tx, gone.id, new Date()))
-    expect((await rpc(his, 'tells', 'ListTasks')).status).toBe(403)
+    const left = await rpc(his, 'tells', 'ListTasks')
+    expect([left.status, left.error.message]).toEqual([403, 'The person of this token has never signed in here, or does not work here any more. They sign in to this Runtime in a browser once.'])
     expect((await rpc(as(await service.personToken('nobody')), 'tells', 'ListTasks')).status).toBe(403)
     // the person is known, and the program is not
     expect((await rpc(await forPerson(sam, 'stranger'), 'tells', 'ListTasks')).status).toBe(401)

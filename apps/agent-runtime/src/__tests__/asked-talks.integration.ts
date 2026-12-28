@@ -124,11 +124,14 @@ describe('a talk', () => {
     const open = Promise.withResolvers<void>()
     world.script = ({ asked }) => (asked.length === 1 ? { pieces: ['Let me', () => open.promise, ' think.'] } : 'Good.')
     const task = await taskOf(send(mia, message('Think about it.'), { returnImmediately: true }))
-    await until('it works', async () => (await rpc(mia, 'GetTask', { id: task.id })).result.status.state === 'TASK_STATE_WORKING')
+    await until('it thinks', () => world.heard.length === 1)
+    await Bun.sleep(300)
     const canceled = (await rpc(mia, 'CancelTask', { id: task.id })).result
     open.resolve()
     expect(['TASK_STATE_WORKING', 'TASK_STATE_CANCELED']).toContain(canceled.status.state)
     await until('it is over', async () => (await rpc(mia, 'GetTask', { id: task.id })).result.status.state === 'TASK_STATE_CANCELED')
+    // half of an answer is none
+    expect((await rpc(mia, 'GetTask', { id: task.id })).result.artifacts).toBeUndefined()
     expect((await rpc(mia, 'CancelTask', { id: task.id })).error).toMatchObject({ code: -32002 })
     expect(textOf(await taskOf(send(mia, message('And now?', { contextId: task.contextId }))))).toBe('Good.')
   })

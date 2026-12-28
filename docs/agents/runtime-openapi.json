@@ -13870,6 +13870,16 @@
           "200": {
             "description": "A JSON Web Key Set."
           },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "internal",
             "content": {
