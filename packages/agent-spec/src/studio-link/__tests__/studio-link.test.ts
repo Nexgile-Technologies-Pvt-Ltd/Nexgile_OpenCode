@@ -44,8 +44,8 @@ describe('a newer program on the other side', () => {
   })
 })
 
-test('there are four orders, and none that approves, stops, activates or reads anything', () => {
-  expect(StudioLinkOrder.options.map((option) => option.shape.do.value)).toEqual(['try', 'tests', 'judge', 'tables'])
+test('there are five orders, and none that approves, stops, activates or reads anything', () => {
+  expect(StudioLinkOrder.options.map((option) => option.shape.do.value)).toEqual(['try', 'tests', 'judge', 'tables', 'text'])
 })
 
 describe('a judge and answers (QUA-1), the messages of the number 2', () => {

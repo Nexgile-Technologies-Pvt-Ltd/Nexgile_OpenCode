@@ -28,9 +28,9 @@ export interface HeldRules {
   notHeld: NotHeld[]
 }
 
-export function holdRules(version: ReadRules, servers: readonly ServerHere[]): HeldRules {
-  const { content, checks = {}, models } = version.rules
-  const notHeld: NotHeld[] = version.notKnown.map((what) => ({ what, why: 'not_known' }))
+/** Which servers of this Runtime the rules mean, and what of them does not hold here. */
+export function checksOfRules({ checks = {} }: OrganizationRules, servers: readonly ServerHere[]): { checks: AreaChecks; notHeld: NotHeld[] } {
+  const notHeld: NotHeld[] = []
   let asked: AreaChecks = {}
   for (const [name, { places, away = 'stop', found }] of Object.entries(checks)) {
     const meant = servers.filter(({ id, kind }) => id === name || kind === name)
@@ -45,7 +45,13 @@ export function holdRules(version: ReadRules, servers: readonly ServerHere[]): H
       asked = joinChecks(asked, { [id]: check })
     }
   }
-  return { version, content: content ? parseContentPolicy(content, NOTHING_ASKED) : null, checks: asked, models: models ?? null, notHeld }
+  return { checks: asked, notHeld }
+}
+
+export function holdRules(version: ReadRules, servers: readonly ServerHere[]): HeldRules {
+  const { content, models } = version.rules
+  const { checks, notHeld } = checksOfRules(version.rules, servers)
+  return { version, content: content ? parseContentPolicy(content, NOTHING_ASKED) : null, checks, models: models ?? null, notHeld: [...version.notKnown.map((what): NotHeld => ({ what, why: 'not_known' })), ...notHeld] }
 }
 
 /** What holds in an area for its texts: the stricter of the two for each kind and place. */

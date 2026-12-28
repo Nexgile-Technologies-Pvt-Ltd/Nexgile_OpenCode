@@ -25,7 +25,7 @@ const SOUGHT: Readonly<Record<LooksFor, string>> = { meanings: 'Names and addres
 
 /** The process cannot look now, so the text did not go on. It passes: when memory is free again, the process starts. */
 export class MeaningsAway extends NotNow {
-  constructor(readonly why: WhyAway, sought: LooksFor = 'meanings') {
+  constructor(readonly why: WhyAway, readonly sought: LooksFor = 'meanings') {
     super(`${SOUGHT[sought]} cannot be looked for here now: ${WORDS[why]}.`)
   }
 }

@@ -81,7 +81,7 @@ export class LiveSettings<Kinds extends SettingKinds> {
     return this.options.above ? (this.options.above(name, own) as ValueOf<Kinds[Name]>) : own
   }
 
-  /** What the settings of the area alone say, for whoever shows where a value comes from. Nothing works with it. */
+  /** What the settings of the area alone say, for whoever shows where a value comes from, and for a text that is tried with other rules above the area. No run works with it. */
   ownOf<Name extends keyof Kinds & string>(areaId: string, name: Name): ValueOf<Kinds[Name]> {
     const snapshot = this.areas.get(areaId)
     if (!snapshot || snapshot.number === 0) return this.options.kinds[name]!.ofFile(areaId) as ValueOf<Kinds[Name]>

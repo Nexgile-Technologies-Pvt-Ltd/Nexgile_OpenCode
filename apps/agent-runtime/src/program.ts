@@ -8,6 +8,7 @@ import { RemoteBoxes } from '@nexgile/agent-runtime/box'
 import { StoredCalculations } from '@nexgile/agent-runtime/calculations'
 import { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock, ModelClient } from '@nexgile/agent-runtime/contracts'
+import type { AreaChecks, CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import { type ContentPolicy, createContentChecks, harmDesk, hidesInNames, type MeaningFinder, processMeaningFinder, StoredPolicies, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
 import { pause, systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
@@ -104,6 +105,7 @@ import { createKnowledge } from './knowledge-part.ts'
 import { createStudio, createStudioRules, studioPart } from './studio-part.ts'
 import { createStudioJudging } from './studio-judging.ts'
 import { createStudioTables } from './studio-tables.ts'
+import { createStudioText } from './studio-text.ts'
 import { createStudioTests } from './studio-tests.ts'
 import { telemetryPart } from './telemetry-part.ts'
 import { createTries } from './tries-part.ts'
@@ -402,10 +404,12 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     // the models come later, and nobody asks one before the Runtime is ready
     const askModel: ModelClient['call'] = (...args) => models.call(...args)
     const secrets = createSecrets({ settings, store, network, env, clock: machineClock, log })
-    const companyChecks = createChecks({ settings, areaSettings, store, secrets, network: options.checksWith ? { fetch: options.checksWith } : network, env, clock: machineClock, log })
+    const checksWith = (checksOf: (area: string) => AreaChecks): CompanyChecks => createChecks({ settings, checksOf, store, secrets, network: options.checksWith ? { fetch: options.checksWith } : network, env, clock: machineClock, log })
+    const companyChecks = checksWith((area) => areaSettings.of(area, 'checks'))
     // what the package of a case asks for holds beside the rules of the area
     const policies = new StoredPolicies({ store, ofArea: policyOf, load: (...args) => releases.load(...args) })
-    const contentRules = { policyOf: (...args: Parameters<StoredPolicies['of']>) => policies.of(...args), outside: [topicCheck({ models: { call: askModel }, labelsOf: (area) => labelsOfAgents(releases)(area) }), ...companyChecks.outside], meanings }
+    const topics = topicCheck({ models: { call: askModel }, labelsOf: (area) => labelsOfAgents(releases)(area) })
+    const contentRules = { policyOf: (...args: Parameters<StoredPolicies['of']>) => policies.of(...args), outside: [topics, ...companyChecks.outside], meanings }
     /** For a text that belongs to no case. */
     const rulesOutside = { ...contentRules, policyOf: (area: string, { release }: { release?: string }) => policies.of(area, release === undefined ? {} : { release }) }
     const content = createContentChecks({ ...contentRules, values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now() }) })
@@ -473,7 +477,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const tests = createStudioTests({ settings, env, log, fileOf: (release, signal) => studio!.fileForOrder(release, signal), modelsOf: (area) => modelsForTests({ settings, areaSettings, keys: modelKeys }, area) })
     const caseTests = createCaseTests({ settings, areaSettings, store, record, releases, files, content, policyOf: contentRules.policyOf, meanings, stops, clock })
     const studio: StudioLink | null = createStudio({
-      settings, areaSettings, store, network, releases, code, contentRules: organizationRules, caseTests, clock, log, runners: { try: tries.run, ...(tests && { tests }), judge: createStudioJudging({ areaSettings, models, content: rulesOutside, log }), tables: createStudioTables({ settings, areaSettings, connectors, models, content: rulesOutside, clock, log }) },
+      settings, areaSettings, store, network, releases, code, contentRules: organizationRules, caseTests, clock, log, runners: { try: tries.run, ...(tests && { tests }), judge: createStudioJudging({ areaSettings, models, content: rulesOutside, log }), tables: createStudioTables({ settings, areaSettings, connectors, models, content: rulesOutside, clock, log }), text: createStudioText({ settings, areaSettings, meanings, topics, outsideWith: (checks) => checksWith(() => checks).outside, log }) },
       async health() {
         const { ready, parts: states } = await readiness(runtime)
         return { ready, parts: Object.entries(states).filter(([, state]) => state !== 'ok').map(([name]) => name) }

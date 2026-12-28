@@ -62,6 +62,21 @@ export interface ContentChecksOptions {
   outside?: readonly OutsideCheck[]
   /** Finds names, addresses and user names, and what can hurt people. Without it, a text of an area that asks for them does not go on. */
   meanings?: MeaningFinder
+  /**
+   * What was found, word for word, for somebody who tries the rules on a text of their own (`alone/`). Whoever gives it must not write any of it down.
+   * The checks of real work never have it.
+   */
+  sees?(seen: SeenText): void
+}
+
+/** What the rules did something with in one text. */
+export interface SeenText {
+  place: ContentPlace
+  /** `words`: as it stands in the text; of `value`, two spellings can be the same. */
+  values: ReadonlyArray<{ kind: ContentShape; value: string; words: string }>
+  own: ReadonlyArray<{ name: string; value: string }>
+  /** What servers of the company want hidden. */
+  servers?: ReadonlyArray<{ name: string; kind: ContentKind; value: string }>
 }
 
 /** What people read when a server of the company did not answer and nothing goes on without it. */
@@ -247,7 +262,7 @@ function* replaceAt(text: string, places: ReadonlyArray<{ start: number; end: nu
 
 const LETS_ALL_THROUGH = Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, 'let_through'])) as Record<ContentShape, ContentRule>
 
-export function createContentChecks({ values, policyOf, outside = [], meanings }: ContentChecksOptions): ContentChecks {
+export function createContentChecks({ values, policyOf, outside = [], meanings, sees }: ContentChecksOptions): ContentChecks {
   /** Adds the names, addresses and user names to what the texts hold. The process is asked once for all of them. */
   async function addMeanings(looked: Iterable<Looked>, asked: ReadonlySet<ContentShape>, signal: AbortSignal | undefined): Promise<void> {
     const all = [...looked].filter((one) => one.toRead !== undefined)
@@ -369,6 +384,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
       )
       for (const hit of hits) found.add(hit.kind, path)
       for (const { rule } of looked.own) found.add('own', path, 1, rule.name)
+      sees?.({ place, values: hits.map(({ kind, value, start, end }) => ({ kind, value, words: looked.text.slice(start, end) })), own: looked.own.map(({ rule, start, end }) => ({ name: rule.name, value: looked.text.slice(start, end) })) })
       pieces.push({ path, text: looked.text, hits: together(looked.text, hits.filter(({ kind }) => isHiddenBy(rules[kind])), looked.own.filter(({ rule }) => isHiddenBy(rule.places[place]))), ...(number ? { number } : {}) })
       return looked.hits.length + looked.own.length === 0
     }
@@ -444,6 +460,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
       for (const { harm, level, text, least } of answer.harms ?? []) harms.addOne(harm, level, pieces[text]?.path ?? '', 1, least)
       // what the area only counts was counted by our own check, if it is one
       const more = (answer.values ?? []).filter(({ kind }) => !goesThrough(kind) && (kind === 'own' || isHiddenBy(rules[kind])))
+      if (more.length > 0) sees?.({ place, values: [], own: [], servers: more.map(({ kind, text, start, end }) => ({ name: other.name, kind, value: now[text]?.slice(start, end) ?? '' })) })
       if (more.length > 0) texts = await hideMore(values, { areaId, caseId }, texts, more, (v) => (v.kind === 'own' ? hidden.add('own', pieces[v.text]!.path, 1, other.name) : found.add(v.kind, pieces[v.text]!.path)))
     }
 

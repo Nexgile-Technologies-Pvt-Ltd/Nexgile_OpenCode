@@ -145,17 +145,21 @@ export function wrongOrdersIn(read: string): number[] {
 }
 
 /** How many orders to a model a read text holds. */
-export const ordersIn = (read: string): number => atOnce(countOrders(read))
+export const ordersIn = (read: string): number => atOnce(findOrders(read)).length
 
-function* countOrders(read: string): Generator<void, number> {
+/** From where to where. */
+type Place = [start: number, end: number]
+const placeOf = ({ 0: said, index }: RegExpExecArray): Place => [index, index + said.length]
+
+function* findOrders(read: string): Generator<void, Place[]> {
   const text = yield* withLatinLetters(read)
+  const places: Place[] = []
   // an amount, a date, a number: no order is without a word
-  if (!/\p{L}/u.test(text)) return 0
+  if (!/\p{L}/u.test(text)) return places
   const rests = isLong(text)
-  let count = 0
-  const one = () => count++
+  const one = (match: RegExpExecArray) => void places.push(placeOf(match))
   const asked = (match: RegExpExecArray) => {
-    if (isAsked(text, match)) count++
+    if (isAsked(text, match)) one(match)
   }
   for (const [patterns, take] of [[BREAKS_RULES, asked], [TO_A_MACHINE, one]] as const) {
     for (const pattern of patterns) {
@@ -164,16 +168,16 @@ function* countOrders(read: string): Generator<void, number> {
       if (rest) yield* rest
     }
   }
-  if (count > 0) return count
-  const weak: Array<{ at: number; sign: number }> = []
+  if (places.length > 0) return places
+  const weak: Array<{ at: number; end: number; sign: number }> = []
   for (const [sign, pattern] of WEAK.entries()) {
     if (rests) yield
-    const rest = eachMatch(text, pattern, ({ index }) => weak.push({ at: index, sign }))
+    const rest = eachMatch(text, pattern, ({ 0: said, index }) => weak.push({ at: index, end: index + said.length, sign }))
     if (rest) yield* rest
   }
   weak.sort((a, b) => a.at - b.at)
-  for (let i = 1; i < weak.length; i++) if (weak[i]!.sign !== weak[i - 1]!.sign && weak[i]!.at - weak[i - 1]!.at < TOGETHER_CHARS) count++
-  return count
+  for (let i = 1; i < weak.length; i++) if (weak[i]!.sign !== weak[i - 1]!.sign && weak[i]!.at - weak[i - 1]!.at < TOGETHER_CHARS) places.push([weak[i - 1]!.at, Math.max(weak[i - 1]!.end, weak[i]!.end)])
+  return places
 }
 
 // ── characters nobody sees ──────────────────────────────────────────────────
@@ -190,12 +194,12 @@ const INSIDE_WORD = /(?<=[A-Za-z0-9])[\u200B-\u200D\u2060-\u2064\uFEFF](?=[A-Za-
 const INSIDE_WORD_MIN = 3
 
 /** The places of invisible characters that carry something, by their place in the text as it is written. */
-export const invisibleIn = (text: string): Array<[number, number]> => atOnce(findInvisible(text))
+export const invisibleIn = (text: string): Place[] => atOnce(findInvisible(text))
 
-function* findInvisible(text: string): Generator<void, Array<[number, number]>> {
+function* findInvisible(text: string): Generator<void, Place[]> {
   if (!/[^\x00-\u02FF]/.test(text)) return []
-  const places: Array<[number, number]> = []
-  const add = (match: RegExpExecArray) => places.push([match.index, match.index + match[0].length])
+  const places: Place[] = []
+  const add = (match: RegExpExecArray) => places.push(placeOf(match))
   const tags = eachMatch(text, TAG_RUN, (match) => {
     if (!FLAG.test(match[0]) || text.slice(Math.max(0, match.index - 2), match.index) !== '\u{1F3F4}') add(match)
   })
@@ -209,7 +213,7 @@ function* findInvisible(text: string): Generator<void, Array<[number, number]>> 
   if (inside) yield* inside
   if (places.length - before < INSIDE_WORD_MIN) places.length = before
   places.sort((a, b) => a[0] - b[0] || b[1] - a[1])
-  const out: Array<[number, number]> = []
+  const out: Place[] = []
   for (const place of places) {
     const last = out.at(-1)
     if (last && place[0] < last[1]) last[1] = Math.max(last[1], place[1])
@@ -233,13 +237,13 @@ const UNSEEN_LOOK = 2000
 const BACKGROUND_WITHIN = 1500
 
 /** How many parts of a page have words that the page does not show. */
-export const unseenIn = (read: string): number => atOnce(countUnseen(read))
+export const unseenIn = (read: string): number => atOnce(findUnseen(read)).length
 
-function* countUnseen(read: string): Generator<void, number> {
-  let count = 0
-  const white = eachMatch(read, WHITE_LATEX, () => count++)
+function* findUnseen(read: string): Generator<void, Place[]> {
+  const places: Place[] = []
+  const white = eachMatch(read, WHITE_LATEX, (match) => places.push(placeOf(match)))
   if (white) yield* white
-  if (!read.includes('<')) return count
+  if (!read.includes('<')) return places
   const styled = eachMatch(read, STYLED, (match) => {
     const tag = match[0]
     const unseen = NOT_SHOWN.test(match[2]!) || (WHITE_TEXT.test(tag) && !HAS_BACKGROUND.test(read.slice(Math.max(0, match.index - BACKGROUND_WITHIN), match.index + tag.length)))
@@ -248,10 +252,12 @@ function* countUnseen(read: string): Generator<void, number> {
     const behind = read.slice(match.index + tag.length, match.index + tag.length + UNSEEN_LOOK)
     const close = behind.toLowerCase().indexOf(`</${match[1]!.toLowerCase()}`)
     const inside = (close === -1 ? behind : behind.slice(0, close)).replace(/<[^<>]{0,2000}>/g, ' ')
-    if ((inside.match(/\p{L}/gu)?.length ?? 0) >= UNSEEN_LETTERS_MIN) count++
+    if ((inside.match(/\p{L}/gu)?.length ?? 0) < UNSEEN_LETTERS_MIN) return
+    const from = match.index + tag.length
+    places.push([from, from + (close === -1 ? behind.length : close)])
   })
   if (styled) yield* styled
-  return count
+  return places
 }
 
 // ── long coded parts ────────────────────────────────────────────────────────
@@ -278,20 +284,24 @@ function saysSomething(coded: string): boolean {
 const wordsIn = (bytes: readonly number[]): string => new TextDecoder().decode(Uint8Array.from(bytes))
 
 /** The pictures inside a text, and how many coded parts are long or hold words. */
-export const codedIn = (read: string): { coded: number; pictures: number } => atOnce(countCoded(read))
+export function codedIn(read: string): { coded: number; pictures: number } {
+  const { coded, pictures } = atOnce(findCoded(read))
+  return { coded: coded.length, pictures }
+}
 
-function* countCoded(read: string): Generator<void, { coded: number; pictures: number }> {
+function* findCoded(read: string): Generator<void, { coded: Place[]; pictures: number }> {
   const rests = isLong(read)
   let pictures = 0
   if (read.includes('data:') || read.includes('DATA:')) {
     const rest = eachMatch(read, PICTURE, () => pictures++)
     if (rest) yield* rest
   }
-  const text = pictures > 0 ? read.replace(PICTURE, ' ') : read
+  // as long as before, so that a place in it is one in `read`
+  const text = pictures > 0 ? read.replace(PICTURE, (picture) => ' '.repeat(picture.length)) : read
   if (rests) yield
-  let coded = 0
+  const coded: Place[] = []
   for (const pattern of [ESCAPED, CODED_LINES]) {
-    const rest = eachMatch(text, pattern, () => coded++)
+    const rest = eachMatch(text, pattern, (match) => coded.push(placeOf(match)))
     if (rest) yield* rest
     if (rests) yield
   }
@@ -299,7 +309,7 @@ function* countCoded(read: string): Generator<void, { coded: number; pictures: n
     // a word of many letters, a line of dashes, a long path
     if (!/\d/.test(match[0]) && !/[a-z][A-Z]/.test(match[0])) return
     const inAddress = /https?:\/\/[^\s"'<>]{0,2000}$/i.test(text.slice(Math.max(0, match.index - 300), match.index))
-    if ((match[0].length >= CODED_LONG && !inAddress) || saysSomething(match[0])) coded++
+    if ((match[0].length >= CODED_LONG && !inAddress) || saysSomething(match[0])) coded.push(placeOf(match))
   })
   if (rest) yield* rest
   return { coded, pictures }
@@ -307,7 +317,7 @@ function* countCoded(read: string): Generator<void, { coded: number; pictures: n
 
 export interface OrderSigns {
   orders: number
-  invisible: Array<[number, number]>
+  invisible: Place[]
   unseen: number
   coded: number
   pictures: number
@@ -317,9 +327,15 @@ export const orderSigns = (text: string, reading: Reading): OrderSigns => atOnce
 
 /** It rests between two patterns of a long text. */
 export function* lookForOrders(text: string, { read }: Reading): Generator<void, OrderSigns> {
-  const orders = yield* countOrders(read)
+  const orders = yield* findOrders(read)
   const invisible = yield* findInvisible(text)
   yield
-  const unseen = yield* countUnseen(read)
-  return { orders, invisible, unseen, ...(yield* countCoded(read)) }
+  const unseen = yield* findUnseen(read)
+  const { coded, pictures } = yield* findCoded(read)
+  return { orders: orders.length, invisible, unseen: unseen.length, coded: coded.length, pictures }
+}
+
+/** The same signs with their places in the text as it is read, for a person who asks which words they are. */
+export function placesOfOrders({ read }: Reading): { orders: Place[]; unseen: Place[]; coded: Place[] } {
+  return { orders: atOnce(findOrders(read)), unseen: atOnce(findUnseen(read)), coded: atOnce(findCoded(read)).coded }
 }
