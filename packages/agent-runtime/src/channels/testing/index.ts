@@ -3,8 +3,8 @@
  * event, a message that is too long, a place in which the bot is not. Its proof is that of Slack: HMAC with SHA-256 over the time and the body.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { ChannelProblem, type Channel, type ChannelEvent, type Message, type OutgoingFile, type RawEvent } from '../channel.ts'
-import type { Said, TalkAgent, Talks, Turn } from '../talks.ts'
+import { ChannelProblem, type AnswerFile, type Channel, type ChannelEvent, type Message, type OutgoingFile, type RawEvent } from '../channel.ts'
+import type { Asked, Said, TalkAgent, TalkAnswer, Talks, Turn } from '../talks.ts'
 
 const LONGEST = 4000
 const OLD_MS = 5 * 60_000
@@ -16,6 +16,9 @@ export interface Sent {
   message: Message
   changed: number
 }
+
+/** What an agent says, with everything else empty. */
+export const saying = (text: string, more: Partial<TalkAnswer> = {}): TalkAnswer => ({ text, agent: 'Help desk', sources: [], files: [], link: null, seenBy: 'asker', ...more })
 
 /** What happens to the next calls, once each. `lost_answer`: the message is there, and nobody hears it. */
 export type Fault = 'busy' | 'away' | 'login' | 'refused' | 'gone' | 'lost_answer'
@@ -30,6 +33,10 @@ export class MadeUpChannel implements Channel {
   /** Places in which the bot is not. */
   readonly without = new Set<string>()
   bot = 'Finance agents'
+  files: 'everywhere' | 'privately' = 'everywhere'
+  chatLink?: string
+  /** Files that people have sent, by `ref`, and those that they have taken, by `to`. */
+  readonly there = new Map<string, Uint8Array>()
 
   constructor(
     readonly kind: string,
@@ -60,7 +67,11 @@ export class MadeUpChannel implements Channel {
   }
 
   read({ body }: RawEvent): ReturnType<Channel['read']> {
-    const event = JSON.parse(new TextDecoder().decode(body)) as ChannelEvent & { hello?: string }
+    const event = JSON.parse(new TextDecoder().decode(body)) as ChannelEvent & { hello?: string; signsIn?: string | null }
+    if (event.signsIn !== undefined) {
+      const { person, place, language, signsIn } = event
+      return { kind: 'signs_in', person: person!, place, language, directoryId: () => Promise.resolve(signsIn), known: { body: 'known', type: 'text/plain' }, unknown: { body: 'unknown', type: 'text/plain', status: 412 } }
+    }
     return event.hello === undefined ? { kind: 'event', event } : { kind: 'answer', body: event.hello, type: 'text/plain' }
   }
 
@@ -93,8 +104,21 @@ export class MadeUpChannel implements Channel {
     Object.assign(there, { message, changed: there.changed + 1 })
   }
 
-  async sendFile(place: string, { name }: OutgoingFile, key: string): Promise<string> {
-    return this.answer(place, { text: name }, key)
+  async sendFile(place: string, { name, bytes }: OutgoingFile, key: string): Promise<string> {
+    return this.answer(place, { text: `${name}: ${new TextDecoder().decode(await bytes())}` }, key)
+  }
+
+  async upload(to: string, { bytes }: OutgoingFile): Promise<string> {
+    await this.call()
+    this.there.set(to, await bytes())
+    return `at ${to}`
+  }
+
+  async file(ref: string): Promise<Uint8Array> {
+    await this.call()
+    const bytes = this.there.get(ref)
+    if (!bytes) throw new ChannelProblem('refused', 'file_not_found')
+    return bytes
   }
 
   async openPrivate(personId: string): Promise<string> {
@@ -129,21 +153,42 @@ export class MadeUpTalks implements Talks {
   readonly turns = new Map<string, { said: Said; conversation: string; turn: Turn }>()
   offered: TalkAgent[] = [{ id: 'help.desk', title: 'Help desk' }]
   /** Null: the agent works until the test answers by hand. */
-  answer: ((said: Said) => Turn) | null = ({ text, seenBy }) => ({ kind: 'done', answer: { text: `About "${text}"`, sources: [], link: null, seenBy } })
+  answer: ((said: Said) => Turn) | null = ({ text, seenBy }) => ({ kind: 'done', answer: saying(`About "${text}"`, { seenBy }) })
   refuses: string | null = null
+  /** The files of answers, by `ref`, for `owner` alone. */
+  readonly files = new Map<string, { owner: string; file: AnswerFile; bytes: Uint8Array }>()
 
   agents(): Promise<TalkAgent[]> {
     return Promise.resolve(this.offered)
   }
 
-  say(said: Said): ReturnType<Talks['say']> {
-    if (this.refuses !== null) return Promise.resolve({ kind: 'refused', message: this.refuses })
+  async say(said: Said): ReturnType<Talks['say']> {
+    if (this.refuses !== null) return { kind: 'refused', message: this.refuses }
     const there = this.turns.get(said.key)
-    if (there) return Promise.resolve({ kind: 'taken', conversation: there.conversation, turn: said.key })
+    if (there) return { kind: 'taken', conversation: there.conversation, turn: said.key }
+    for (const { bytes } of said.files) await bytes()
     this.said.push(said)
     const conversation = said.conversation ?? `talk-${this.turns.size + 1}`
-    this.turns.set(said.key, { said, conversation, turn: this.answer?.(said) ?? { kind: 'works' } })
-    return Promise.resolve({ kind: 'taken', conversation, turn: said.key })
+    this.turns.set(said.key, { said, conversation, turn: this.answer?.(said) ?? { kind: 'works', answer: saying('', { seenBy: said.seenBy }) } })
+    return { kind: 'taken', conversation, turn: said.key }
+  }
+
+  /** The agent has written so far, or is done with it. */
+  now(text: string, turn: { kind: 'works'; waits?: 'for_person' | 'held' } | { kind: 'done' } = { kind: 'works' }): void {
+    const last = [...this.turns.values()].at(-1)!
+    last.turn = { ...turn, answer: saying(text, { seenBy: last.said.seenBy }) }
+  }
+
+  stop(_areaId: string, { personId, turn }: Asked): Promise<boolean> {
+    const there = this.turns.get(turn)
+    if (there?.turn.kind !== 'works' || there.said.person.id !== personId) return Promise.resolve(false)
+    there.turn = { kind: 'stopped', answer: there.turn.answer }
+    return Promise.resolve(true)
+  }
+
+  file(_areaId: string, personId: string, ref: string): ReturnType<Talks['file']> {
+    const there = this.files.get(ref)
+    return Promise.resolve(there?.owner === personId ? there : null)
   }
 
   turn(_areaId: string, { turn }: { turn: string }): Promise<Turn> {

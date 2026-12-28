@@ -572,12 +572,27 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endChannelEvent: { call: (tx) => store.endChannelEvent(tx, 'waiting-event', { result: 'answered', at }), answer: false },
   holdChannelEvent: { call: (tx) => store.holdChannelEvent(tx, 'waiting-event', { channelPersonId: 'sam-there', until: at }), answer: undefined },
   findHeldEvent: { call: (tx) => store.findHeldEvent(tx, THERE), answer: null },
+  holdQuestion: { call: (tx) => store.holdQuestion(tx, { channelPersonId: 'sam-there', kind: 'teams', about: 'asked-event' }, new Date('2030-01-01')), answer: null },
+  listAskedOf: { call: (tx) => store.listAskedOf(tx, THERE), answer: [] },
+  getAsked: { call: (tx) => store.getAsked(tx, 'asked-event'), answer: null },
+  rewriteHeldEvent: { call: (tx) => store.rewriteHeldEvent(tx, 'held-event', OTHER, new Date('2030-01-01')), answer: undefined },
+  changeIsSeenTo: { call: (tx) => store.changeIsSeenTo(tx, 'waiting-event'), answer: undefined },
+  releaseHeldEvents: { call: (tx) => store.releaseHeldEvents(tx, 'sam-there', at), answer: 0 },
   getChannelTalk: { call: (tx) => store.getChannelTalk(tx, THERE), answer: null },
   putChannelTalk: { call: (tx) => store.putChannelTalk(tx, { ...THERE, agent: 'mine', conversation: 'mine', at }), answer: 'refused' },
   addChannelMessage: { call: (tx) => store.addChannelMessage(tx, { id: 'mine', kind: 'teams', place: 'dm', key: 'answer', channelPersonId: 'sam-there', needsRole: true, sealed: SEALED, at }), answer: 'refused' },
   takeChannelMessage: { call: (tx) => store.takeChannelMessage(tx, new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
+  getChannelMessage: { call: (tx) => store.getChannelMessage(tx, 'answer'), answer: null },
+  rewriteChannelMessage: { call: (tx) => store.rewriteChannelMessage(tx, 'message', OTHER, at), answer: undefined },
+  moveChannelMessage: { call: (tx) => store.moveChannelMessage(tx, 'answer', 'mine'), answer: undefined },
+  putChannelSecret: { call: (tx) => store.putChannelSecret(tx, { kind: 'teams', name: 'secret', sealed: OTHER, by: 'p', at }), answer: 'refused' },
+  dropChannelSecret: { call: (tx) => store.dropChannelSecret(tx, 'teams', 'secret'), answer: false },
+  getChannelSecret: { call: (tx) => store.getChannelSecret(tx, 'teams', 'secret'), answer: null },
+  listChannelSecrets: { call: (tx) => store.listChannelSecrets(tx), answer: [] },
+  takeChannelSecrets: { call: (tx) => store.takeChannelSecrets(tx, { ...OLD_KEY, after: null }), answer: [] },
+  putChannelSecretKey: { call: (tx) => store.putChannelSecretKey(tx, { kind: 'teams', name: 'secret', ...OTHER }), answer: undefined },
   delayChannelMessage: { call: (tx) => store.delayChannelMessage(tx, 'message', at, { mayBeThere: true, counts: false }), answer: undefined },
-  endChannelMessage: { call: (tx) => store.endChannelMessage(tx, 'message', { outsideId: 'mine' }, at), answer: undefined },
+  endChannelMessage: { call: (tx) => store.endChannelMessage(tx, { id: 'message', version: 1 }, { outsideId: 'mine' }, at), answer: undefined },
   hurryChannelMessages: { call: (tx) => store.hurryChannelMessages(tx, 'teams', new Date('2020-01-01')), answer: 0 },
   deleteOldChannelRows: { call: (tx) => store.deleteOldChannelRows(tx, new Date('2100-01-01')), answer: 0 },
   takeChannelTexts: { call: (tx) => store.takeChannelTexts(tx, { ...OLD_KEY, after: null }), answer: [] },
@@ -857,6 +872,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   revokeAccessKey: { call: (tx) => store.revokeAccessKey(tx, 'key-of-sales', { by: 'p', at }), answer: null },
   // inbox.ts
   getPersonInArea: { call: (tx) => store.getPersonInArea(tx, PERSON).then((person) => person?.roles), answer: [] },
+  findPersonOfDirectory: { call: (tx) => store.findPersonOfDirectory(tx, 'tenant/sales').then((person) => person?.roles), answer: [] },
   listPeopleFor: { call: (tx) => store.listPeopleFor(tx, { roles: ['operator'], people: [PERSON, 'sam@example.com'] }), answer: [] },
   lockInboxOfRun: { call: (tx, ids) => store.lockInboxOfRun(tx, ids.runId), answer: { isOver: false, isTry: false } },
   addApproval: { call: (tx, ids) => store.addApproval(tx, approvalIn(ids.runId, 'new')), answer: 'refused' },
@@ -1171,7 +1187,7 @@ beforeAll(async () => {
   t = await createTestStore()
   owner = new SQL(t.ownerUrl, { max: 1 })
   if (HAS_VECTOR) await owner`create extension vector`
-  await t.store.asAdministrator((tx) => store.putPerson(tx, { id: PERSON, issuer: 'https://id.example.com', subject: 's-1', email: 'sam@example.com', name: 'Sam', at }))
+  await t.store.asAdministrator((tx) => store.putPerson(tx, { id: PERSON, issuer: 'https://id.example.com', subject: 's-1', email: 'sam@example.com', name: 'Sam', directoryId: 'tenant/sales', at }))
   await t.store.asAdministrator((tx) => store.putPerson(tx, { id: GONE, issuer: 'https://id.example.com', subject: 's-2', email: 'lee@example.com', name: 'Lee', at }))
   await t.store.asAdministrator((tx) => store.putReceivers(tx, ['record'], at))
   const releaseId = await addTestRelease(t.store, 'sales')
@@ -1309,9 +1325,11 @@ beforeAll(async () => {
     await store.linkChannelPerson(tx, 'sam-there', GONE, at)
     await store.seeChannelPerson(tx, { id: 'lee-there', kind: 'teams', outsideId: 'T1/lee', name: 'Lee', privatePlace: null, at })
     await store.addChannelOffer(tx, { id: 'offer', channelPersonId: 'lee-there', tokenHash: 'offer of sales', at, endsAt: new Date('2030-01-01') })
-    for (const id of ['old-event', 'held-event', 'waiting-event']) await store.keepChannelEvent(tx, { id, kind: 'teams', key: id === 'waiting-event' ? 'event' : id, place: 'dm', sealed: SEALED, at })
+    for (const id of ['old-event', 'held-event', 'asked-event', 'waiting-event']) await store.keepChannelEvent(tx, { id, kind: 'teams', key: id === 'waiting-event' ? 'event' : id, place: 'dm', sealed: SEALED, at })
     await store.endChannelEvent(tx, 'old-event', { result: 'answered', at })
     await store.holdChannelEvent(tx, 'held-event', { channelPersonId: 'sam-there', until: at })
+    await store.askedChannelEvent(tx, 'asked-event', { channelPersonId: 'sam-there', conversation: 'talk', turn: '1', nextAt: new Date('2030-01-01') })
+    await store.putChannelSecret(tx, { kind: 'teams', name: 'secret', sealed: SEALED, by: PERSON, at })
     await store.putChannelTalk(tx, { ...THERE, agent: 'desk', conversation: 'talk', at })
     await store.addChannelMessage(tx, { id: 'message', kind: 'teams', place: 'dm', key: 'answer', channelPersonId: 'sam-there', needsRole: true, sealed: SEALED, at })
     // an address that is called, and a host at which the start of a run named one
@@ -1519,6 +1537,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.countOpenWork(tx)).toEqual({ runs: 2, waiting: 0, onTheirWay: 1, unknown: 0 })
       const ofChannels = [store.listChannels(tx), store.listLinksOfGone(tx), store.listWhoIsWho(tx, { kinds: ['teams'], personId: GONE }), store.takeChannelTexts(tx, { ...OLD_KEY, after: { what: 'channel_message', id: '' } })]
       expect((await Promise.all(ofChannels)).map((list) => list.length)).toEqual([1, 1, 1, 1])
+      expect([(await store.listChannelSecrets(tx)).length, (await store.takeChannelSecrets(tx, { ...OLD_KEY, after: null })).length, (await store.getChannelSecret(tx, 'teams', 'secret'))?.keyId, (await store.getAsked(tx, 'asked-event'))?.turn, (await store.listAskedOf(tx, THERE)).length, (await store.getChannelMessage(tx, 'answer'))?.isOver]).toEqual([1, 1, 'k1', '1', 1, false])
       expect([(await store.getChannelOffer(tx, { tokenHash: 'offer of sales' }, at))?.id, (await store.getChannelTalk(tx, THERE))?.conversation, (await store.findHeldEvent(tx, THERE))?.id]).toEqual(['offer', 'talk', 'held-event'])
       expect(await store.hasGoneOnFrom(tx, 'try-of-sales', 'try-before-of-sales')).toBe(true)
       const outside = [store.listOutside(tx, 'question', 'question'), store.listOutsideDue(tx, at), store.listOutsideMails(tx, ['jonas']), store.listOutsideDomains(tx), store.takeOutsideLinks(tx, { ...OLD_KEY, after: '' })]
@@ -1536,7 +1555,7 @@ describe('no function reaches a row of another area', () => {
       await sqlOf(tx)`update recoveries set opened_at = ${at}, opened_by = 'p', look_until = ${at}`
       expect((await store.takeWebhookCalls(tx, { now: at, until: new Date('2030-01-02'), atOnce: 10, limit: 10 })).map(({ id, address }) => [id, address])).toEqual([[WAITING_CALL.id, HOOK.address]])
             expect(await store.listNamedObjects(tx, { after: '', limit: 10 })).toHaveLength(4 + 3 + 2)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 3 }, { keyId: 'k1', use: 'file', count: 6 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'secret', count: 3 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 4 }, { keyId: 'k1', use: 'file', count: 6 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'secret', count: 4 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })

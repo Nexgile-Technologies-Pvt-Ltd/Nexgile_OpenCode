@@ -23,7 +23,7 @@ import { currentSigner, marksOf, signersOf } from '../../record/signing.ts'
 import { openSecret, sealSecret, type SealedPlace } from '../../secrets/stored.ts'
 import { SecretUnreadable } from '../../secrets/unreadable.ts'
 import {
-  addAttempt, addChannelMessage, addOutside, addQuestion, addSetting, addSignIn, addStudioLink, addWebhook, askWorkers, getAreaAccess, getNewestSetting, getPersonAccess, getStudioLink, holdSettings, keepChannelEvent, getFile, listKnownKeys, putAreaAccess, putConnection, putPerson, putPersonAccess, putSecret, putWebhookSecret, setChannels, type Store,
+  addAttempt, addChannelMessage, addOutside, addQuestion, addSetting, addSignIn, addStudioLink, addWebhook, askWorkers, getAreaAccess, getChannelSecret, getNewestSetting, getPersonAccess, getStudioLink, holdSettings, keepChannelEvent, getFile, listKnownKeys, putAreaAccess, putChannelSecret, putConnection, putPerson, putPersonAccess, putSecret, putWebhookSecret, setChannels, type Store,
 } from '../../store/index.ts'
 import { checkKeys, isKeyAway, keyNotHere, type KeyInUse, keysInUse, type NotOpened, renewOnce, takeFirstKey, useKeyOfPrograms } from '../index.ts'
 
@@ -95,6 +95,7 @@ async function everything(keys: RuntimeKeys): Promise<RunScope> {
     await putWebhookSecret(tx, 'hook', { number: 1, source: 'stored', ...sealSecret(keys, ['webhook', 'finance', 'hook', '1'], 'what signs a call') }, { at, oldUntil: at })
     await askWorkers(tx, { id: 'call-1', runId: scope.runId, question: 'q', step: 's', connection: 'desk', name: 'computeTax', version: '1', kind: 'read', input: sealSecret(keys, CALL, 'the input'), outputSchema: null, endsWithRun: true, at }, null)
     await setChannels(tx, ['chat'], at)
+    await putChannelSecret(tx, { kind: 'chat', name: 'secret', sealed: sealSecret(keys, ['channel_secret', 'finance', 'chat', 'secret'], 'the secret of the bot'), by: 'otto', at })
     await keepChannelEvent(tx, { id: 'event-1', kind: 'chat', key: 'e', place: 'dm', sealed: sealSecret(keys, ['channel_event', 'finance', 'event-1'], 'the question'), at })
     await addChannelMessage(tx, { id: 'message-1', kind: 'chat', place: 'dm', key: 'a', channelPersonId: null, needsRole: false, sealed: sealSecret(keys, ['channel_message', 'finance', 'message-1'], 'the answer'), at })
     const change = { number: (await holdSettings(tx))!.next, name: 'content', value: { own: [] }, replaces: null, backTo: null, by: 'ada', approvedBy: null, at, reason: 'the change of a setting' }
@@ -108,7 +109,7 @@ async function everything(keys: RuntimeKeys): Promise<RunScope> {
   if (file.kind === 'begun') await files.receive({ areaId: 'finance', id: file.file.id, by: ADA, from: 0, bytes: (async function* () { yield text })() })
   return scope
 }
-const ONE_OF_EACH = { case: 1, hidden_value: 1, secret: 2, account: 2, worker_call: 1, channel_text: 2, file: 1, outside_link: 1, session: 1, studio: 1, setting: 1 }
+const ONE_OF_EACH = { case: 1, hidden_value: 1, secret: 3, account: 2, worker_call: 1, channel_text: 2, file: 1, outside_link: 1, session: 1, studio: 1, setting: 1 }
 
 /** What a program with these keys reads of all that. */
 async function readAll(scope: RunScope, keys: RuntimeKeys): Promise<unknown[]> {
@@ -128,13 +129,13 @@ async function readAll(scope: RunScope, keys: RuntimeKeys): Promise<unknown[]> {
   return [
     await textsOf(scope, keys), iban.replace(/ \w+\]$/, ']'), [...(await storedHiddenValues({ store, keys }).valuesOf(scope, [iban])).values()],
     openSecret(keys, ['secret', 'finance', 'desk-key'], secret), openSecret(keys, ['access', 'finance', 'desk', 'ada'], access!.sealed!), openSecret(keys, ['area_access', 'finance', 'desk'], ofArea!.sealed!), openSecret(keys, ['studio', 'runtime-1'], { ciphertext: link!.privateKey, keyId: link!.keyId }), openSecret(keys, CALL, call),
-    openSecret(keys, ['channel_event', 'finance', 'event-1'], asked), openSecret(keys, ['channel_message', 'finance', 'message-1'], answered),
+    openSecret(keys, ['channel_secret', 'finance', 'chat', 'secret'], (await store.inArea('finance', (tx) => getChannelSecret(tx, 'chat', 'secret')))!), openSecret(keys, ['channel_event', 'finance', 'event-1'], asked), openSecret(keys, ['channel_message', 'finance', 'message-1'], answered),
     Buffer.concat(pieces).toString(), openSecret(keys, ['outside_link', 'finance', 'jonas'], invited), openSecret(keys, ['webhook', 'finance', 'hook', '1'], signs),
     Buffer.from(token).toString(),
     checkSeal(keys, 'finance', (await store.inArea('finance', (tx) => getNewestSetting(tx, 'content')))!),
   ]
 }
-const readWith = (key: string) => [['Ada Example'], '[iban 1]', ['DE89 3704 0044 0532 0130 00'], 'the password of the desk', 'the tokens of Ada', 'the tokens of the area', 'the key for Studio', 'the input', 'the question', 'the answer', 'the text of a file', 'the secret in a link', 'what signs a call', `${key}\0refresh`, 'right']
+const readWith = (key: string) => [['Ada Example'], '[iban 1]', ['DE89 3704 0044 0532 0130 00'], 'the password of the desk', 'the tokens of Ada', 'the tokens of the area', 'the key for Studio', 'the input', 'the secret of the bot', 'the question', 'the answer', 'the text of a file', 'the secret in a link', 'what signs a call', `${key}\0refresh`, 'right']
 
 /** An action whose case was forgotten: its name was made with this key. */
 async function forgottenAction(scope: RunScope, key: string): Promise<void> {
@@ -164,7 +165,7 @@ describe('everything goes over to the first key', () => {
   test('after that the old one opens nothing and is not needed, and nothing is lost', async () => {
     const scope = await everything(OLD)
     expect(await renew(OLD)).toEqual({ renewed: 0, notOpened: [] })
-    expect(await renew(BOTH)).toEqual({ renewed: 14, notOpened: [] })
+    expect(await renew(BOTH)).toEqual({ renewed: 15, notOpened: [] })
 
     expect(await inUse(BOTH)).toEqual([['next', 'first', ONE_OF_EACH], ['test', 'behind', {}]])
     expect(await readAll(scope, NEW)).toEqual(readWith('next'))

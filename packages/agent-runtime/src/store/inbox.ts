@@ -51,6 +51,15 @@ export async function getPersonInArea(tx: AreaTx, personId: string): Promise<Per
   return row ? toPerson(row) : null
 }
 
+/** The one whom the directory of the company knows under this number (`people.directory_id`). Null: nobody, or several, whose accounts come from different sign-in services. */
+export async function findPersonOfDirectory(tx: AreaTx, directoryId: string): Promise<PersonInArea | null> {
+  const rows = await sqlOf(tx)<RawPerson>`
+    select p.id, p.name, p.email, p.deactivated_at is null as active,
+      (select array_agg(distinct r.role) from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id) as roles
+    from people p where p.directory_id = ${directoryId} limit 2`
+  return rows.length === 1 ? toPerson(rows[0]!) : null
+}
+
 /** Everybody with one of these roles in the area, and those of `people` (ids or email addresses) who have any role here. */
 export async function listPeopleFor(tx: AreaTx, who: { roles: readonly string[]; people: readonly string[] }): Promise<PersonInArea[]> {
   const rows = await sqlOf(tx)<RawPerson>`

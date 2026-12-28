@@ -459,13 +459,15 @@ export class Conversations {
   }
 
   /** The answer to one message, for a chat program that brings it to whoever may read it. Null: there is no such message any more. */
-  async answerTo(areaId: string, id: string, turn: number): Promise<{ message: Extract<MessageView, { role: 'agent' }>; isForAll: boolean } | null> {
+  async answerTo(areaId: string, id: string, turn: number): Promise<{ message: Extract<MessageView, { role: 'agent' }>; /** The title of the agent. */ agent: string; isForAll: boolean } | null> {
     if (!Number.isSafeInteger(turn) || turn < 1) return null
     const found = await this.options.store.inArea(areaId, async (tx) => ({ row: await getConversation(tx, id), turn: await getTurn(tx, id, { number: turn }) }), 'conversations.get')
     if (!found.row || found.row.state === 'deleting' || !found.turn) return null
     // what others read too holds the signs of what the area hides
     const message = (await this.read(areaId, found.row, { after: turn - 1, limit: 1 }, found.turn.isInTheirName)).messages.find((one) => one.role === 'agent')
-    return message?.role === 'agent' ? { message, isForAll: !found.turn.isInTheirName } : null
+    if (message?.role !== 'agent') return null
+    const agent = (await this.options.releases.load(areaId, found.row.releaseDigest))?.agents[found.row.agent]
+    return { message, agent: agent?.title ?? found.row.agent, isForAll: !found.turn.isInTheirName }
   }
 
   /** What an answer of this person's conversation has read or done under this number. The caller asks what they may see of it. Null: there is none. */

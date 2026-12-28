@@ -197,16 +197,18 @@ export async function endChannelOffer(tx: AreaTx, id: string, at: Date): Promise
 // ── what comes in ────────────────────────────────────────────────────────────
 
 /** Keeps an event before anything is done with it. False: it was here before. */
-export async function keepChannelEvent(tx: AreaTx, event: { id: string; kind: string; key: string; place: string | null; sealed: Encrypted; at: Date }): Promise<boolean> {
+export async function keepChannelEvent(tx: AreaTx, event: { id: string; kind: string; key: string; about?: string; place: string | null; sealed: Encrypted; at: Date }): Promise<boolean> {
   return (await sqlOf(tx)`
-    insert into channel_events (area_id, id, kind, key, place, content, key_id, next_at, received_at)
-    values (${tx.area}, ${event.id}, ${event.kind}, ${event.key}, ${event.place}, ${event.sealed.ciphertext}, ${event.sealed.keyId}, ${event.at}, ${event.at})
+    insert into channel_events (area_id, id, kind, key, about, place, content, key_id, next_at, received_at)
+    values (${tx.area}, ${event.id}, ${event.kind}, ${event.key}, ${event.about ?? null}, ${event.place}, ${event.sealed.ciphertext}, ${event.sealed.keyId}, ${event.at}, ${event.at})
     on conflict (area_id, kind, key) do nothing returning id`).length > 0
 }
 
 export interface ChannelEventRow {
   id: string
   kind: string
+  /** It has taken the place of the question that it changes. */
+  isInstead: boolean
   place: string | null
   channelPersonId: string | null
   sealed: Encrypted
@@ -231,7 +233,7 @@ export async function takeChannelEvent(tx: AreaTx, now: Date, leaseUntil: Date):
         and not exists (select 1 from channel_events b where b.area_id = e.area_id and b.kind = e.kind and b.place = e.place and b.number < e.number
           and case e.state when 'waits' then b.state = 'waits' else b.state = 'asked' and b.conversation = e.conversation end)
       order by e.next_at, e.number limit 1 for update skip locked)
-    returning id, kind, place, channel_person_id as "channelPersonId", content as ciphertext, key_id as "keyId", state, tries, conversation, turn, received_at as "receivedAt"`)
+    returning id, kind, coalesce(result = 'instead', false) as "isInstead", place, channel_person_id as "channelPersonId", content as ciphertext, key_id as "keyId", state, tries, conversation, turn, received_at as "receivedAt"`)
   return row && withSealed(row)
 }
 
@@ -242,18 +244,66 @@ export async function askedChannelEvent(tx: AreaTx, id: string, asked: { channel
     where area_id = ${tx.area} and id = ${id} and (state = 'waits' or (state = 'asked' and turn is null))`
 }
 
-export async function delayChannelEvent(tx: AreaTx, id: string, nextAt: Date): Promise<void> {
-  await sqlOf(tx)`update channel_events set next_at = ${nextAt} where area_id = ${tx.area} and id = ${id} and state <> 'done'`
+/** `tries`: only when nobody else has taken it since. */
+export async function delayChannelEvent(tx: AreaTx, id: string, nextAt: Date, tries?: number): Promise<void> {
+  await sqlOf(tx)`update channel_events set next_at = ${nextAt} where area_id = ${tx.area} and id = ${id} and state <> 'done' and tries = coalesce(${tries ?? null}, tries)`
 }
 
-/** Nothing of what was written stays. False: somebody else has ended it already, and nothing may be sent for it a second time. */
-export async function endChannelEvent(tx: AreaTx, id: string, end: { result: string; channelPersonId?: string; at: Date }): Promise<boolean> {
+/**
+ * Nothing of what was written stays. False: somebody else has ended it already, and nothing may be sent for it a second time. `tries`: also false
+ * when somebody else has taken it since.
+ */
+export async function endChannelEvent(tx: AreaTx, id: string, end: { result: string; channelPersonId?: string; tries?: number; at: Date }): Promise<boolean> {
   return (await sqlOf(tx)`
     update channel_events set state = 'done', result = ${end.result}, content = null, key_id = null, next_at = null, ended_at = ${end.at}, channel_person_id = coalesce(${end.channelPersonId ?? null}, channel_person_id)
-    where area_id = ${tx.area} and id = ${id} and state <> 'done' returning id`).length > 0
+    where area_id = ${tx.area} and id = ${id} and state <> 'done' and tries = coalesce(${end.tries ?? null}, tries) returning id`).length > 0
 }
 
-/** It waits until the person has said which agent is meant. When nobody says it until `until`, it ends. */
+/** A question that its agent has, or that waits for a word of the person. */
+export interface AskedEvent {
+  id: string
+  sealed: Encrypted
+  conversation: string | null
+  turn: string | null
+}
+
+/** The question that this message was, or that a change of it was. Nobody else does anything with it until `hold`. */
+export async function holdQuestion(tx: AreaTx, by: { channelPersonId: string; kind: string; about: string }, hold: Date): Promise<AskedEvent | null> {
+  const row = one(await sqlOf(tx)<Omit<AskedEvent, 'sealed'> & RawContent>`
+    update channel_events set next_at = greatest(next_at, ${hold}), tries = tries + 1
+    where area_id = ${tx.area} and kind = ${by.kind} and (key = ${by.about} or about = ${by.about}) and channel_person_id = ${by.channelPersonId} and state = 'asked'
+    returning id, content as ciphertext, key_id as "keyId", conversation, turn`)
+  return row && withSealed(row)
+}
+
+/** The questions of this person in this place whose answers are on their way. */
+export async function listAskedOf(tx: AreaTx, by: { channelPersonId: string; kind: string; place: string }): Promise<Array<{ id: string; conversation: string; turn: string }>> {
+  return all(await sqlOf(tx)<{ id: string; conversation: string; turn: string }>`
+    select id, conversation, turn from channel_events where area_id = ${tx.area} and channel_person_id = ${by.channelPersonId} and kind = ${by.kind} and place = ${by.place} and state = 'asked' and turn is not null order by number`)
+}
+
+/** One question whose answer is on its way, and whose it is. */
+export async function getAsked(tx: AreaTx, id: string): Promise<{ id: string; channelPersonId: string; conversation: string; turn: string } | null> {
+  return one(await sqlOf(tx)<{ id: string; channelPersonId: string; conversation: string; turn: string }>`
+    select id, channel_person_id as "channelPersonId", conversation, turn from channel_events where area_id = ${tx.area} and id = ${id} and state = 'asked' and turn is not null`)
+}
+
+/** Another text for a question that still waits for a word of the person. */
+export async function rewriteHeldEvent(tx: AreaTx, id: string, sealed: Encrypted, until: Date): Promise<void> {
+  await sqlOf(tx)`update channel_events set content = ${sealed.ciphertext}, key_id = ${sealed.keyId}, next_at = ${until} where area_id = ${tx.area} and id = ${id} and state = 'asked' and turn is null`
+}
+
+/** The question of before is over: from here on, this change of it is a question like every other. */
+export async function changeIsSeenTo(tx: AreaTx, id: string): Promise<void> {
+  await sqlOf(tx)`update channel_events set result = 'instead' where area_id = ${tx.area} and id = ${id} and state <> 'done'`
+}
+
+/** The person is known now: what they asked before is answered. How many questions that is. */
+export async function releaseHeldEvents(tx: AreaTx, channelPersonId: string, now: Date): Promise<number> {
+  return (await sqlOf(tx)`update channel_events set state = 'waits', tries = 0, next_at = ${now} where area_id = ${tx.area} and channel_person_id = ${channelPersonId} and state = 'asked' and turn is null returning id`).length
+}
+
+/** It waits until the person has shown who they are, or has said which agent is meant. When that does not come until `until`, it ends. */
 export async function holdChannelEvent(tx: AreaTx, id: string, held: { channelPersonId: string; until: Date }): Promise<void> {
   const sql = sqlOf(tx)
   // the question before it was not chosen for: only the last one goes on
@@ -293,15 +343,13 @@ export interface NewChannelMessage {
   /** It says something that only a person with a role in the area may read. */
   needsRole: boolean
   sealed: Encrypted
-  /** The message whose text it takes the place of. */
-  changes?: string
   at: Date
 }
 
 export async function addChannelMessage(tx: AreaTx, message: NewChannelMessage): Promise<boolean> {
   return (await sqlOf(tx)`
-    insert into channel_messages (area_id, id, kind, place, key, channel_person_id, needs_role, content, key_id, changes, next_at, created_at)
-    values (${tx.area}, ${message.id}, ${message.kind}, ${message.place}, ${message.key}, ${message.channelPersonId}, ${message.needsRole}, ${message.sealed.ciphertext}, ${message.sealed.keyId}, ${message.changes ?? null}, ${message.at}, ${message.at})
+    insert into channel_messages (area_id, id, kind, place, key, channel_person_id, needs_role, content, key_id, next_at, created_at)
+    values (${tx.area}, ${message.id}, ${message.kind}, ${message.place}, ${message.key}, ${message.channelPersonId}, ${message.needsRole}, ${message.sealed.ciphertext}, ${message.sealed.keyId}, ${message.at}, ${message.at})
     on conflict (area_id, key) do nothing returning id`).length > 0
 }
 
@@ -313,9 +361,10 @@ export interface ChannelMessageRow {
   channelPersonId: string | null
   needsRole: boolean
   sealed: Encrypted
-  /** The number of the message that this one changes, as the chat program knows it. */
-  changesOutsideId: string | null
-  changes: string | null
+  /** Its number there, when it is there with an earlier text. */
+  outsideId: string | null
+  /** 1, and one more with each other text. */
+  version: number
   /** Somebody was sending it, and nobody knows how it ended: it may be there already. */
   mayBeSent: boolean
   tries: number
@@ -333,9 +382,28 @@ export async function takeChannelMessage(tx: AreaTx, now: Date, leaseUntil: Date
         and not exists (select 1 from channel_messages b where b.area_id = m.area_id and b.kind = m.kind and b.place = m.place and b.state in ('waits', 'sending') and b.number < m.number)
       order by m.next_at, m.number limit 1 for update skip locked)
     update channel_messages m set state = 'sending', next_at = ${leaseUntil}, tries = m.tries + 1 from next where m.area_id = ${tx.area} and m.id = next.id
-    returning m.id, m.kind, m.place, m.key, m.channel_person_id as "channelPersonId", m.needs_role as "needsRole", m.content as ciphertext, m.key_id as "keyId", m.changes,
-      (select o.outside_id from channel_messages o where o.area_id = m.area_id and o.id = m.changes) as "changesOutsideId", next.before = 'sending' as "mayBeSent", m.tries, m.created_at as "createdAt"`)
+    returning m.id, m.kind, m.place, m.key, m.channel_person_id as "channelPersonId", m.needs_role as "needsRole", m.content as ciphertext, m.key_id as "keyId", m.outside_id as "outsideId", m.version,
+      next.before = 'sending' as "mayBeSent", m.tries, m.created_at as "createdAt"`)
   return row && withSealed(row)
+}
+
+/** `isOver`: it was given up. */
+export async function getChannelMessage(tx: AreaTx, key: string): Promise<{ id: string; isOver: boolean } | null> {
+  return one(await sqlOf(tx)<{ id: string; isOver: boolean }>`select id, state = 'ended' as "isOver" from channel_messages where area_id = ${tx.area} and key = ${key} for no key update`)
+}
+
+/** Another text for a message that waits, or is there already: then not within a second after the text before. */
+export async function rewriteChannelMessage(tx: AreaTx, id: string, sealed: Encrypted, at: Date): Promise<void> {
+  await sqlOf(tx)`
+    update channel_messages set content = ${sealed.ciphertext}, key_id = ${sealed.keyId}, version = version + 1, result = null,
+      state = case state when 'sending' then 'sending' else 'waits' end, next_at = coalesce(next_at, greatest(${at}, ended_at + interval '1 second')),
+      tries = case when ended_at is null then tries else 0 end, created_at = case when ended_at is null then created_at else ${at} end, ended_at = null
+    where area_id = ${tx.area} and id = ${id}`
+}
+
+/** What it says is about another question now. */
+export async function moveChannelMessage(tx: AreaTx, key: string, to: string): Promise<void> {
+  await sqlOf(tx)`update channel_messages set key = ${to} where area_id = ${tx.area} and key = ${key} and not exists (select 1 from channel_messages o where o.area_id = ${tx.area} and o.key = ${to})`
 }
 
 /** Later again. `mayBeThere`: nobody knows whether the chat program took it. `counts`: false when it only asked to wait. */
@@ -343,12 +411,16 @@ export async function delayChannelMessage(tx: AreaTx, id: string, nextAt: Date, 
   await sqlOf(tx)`update channel_messages set state = ${mayBeThere ? 'sending' : 'waits'}, next_at = ${nextAt}, tries = tries - ${counts ? 0 : 1} where area_id = ${tx.area} and id = ${id} and state = 'sending'`
 }
 
-/** It is there, or never will be. Its text goes. */
-export async function endChannelMessage(tx: AreaTx, id: string, end: { outsideId: string } | { result: string }, at: Date): Promise<void> {
+/** It is there, or never will be. Its text goes, unless it has got another one since `version`: then that one waits for its second. */
+export async function endChannelMessage(tx: AreaTx, { id, version }: Pick<ChannelMessageRow, 'id' | 'version'>, end: { outsideId: string } | { result: string }, at: Date): Promise<void> {
   const [outsideId, result] = 'outsideId' in end ? [end.outsideId, null] : [null, end.result]
-  await sqlOf(tx)`
-    update channel_messages set state = ${result === null ? 'sent' : 'ended'}, outside_id = ${outsideId}, result = ${result}, content = null, key_id = null, next_at = null, ended_at = ${at}
-    where area_id = ${tx.area} and id = ${id} and state in ('waits', 'sending')`
+  const sql = sqlOf(tx)
+  await sql`
+    update channel_messages set state = ${result === null ? 'sent' : 'ended'}, outside_id = coalesce(${outsideId}, outside_id), result = ${result}, content = null, key_id = null, next_at = null, ended_at = ${at}
+    where area_id = ${tx.area} and id = ${id} and state in ('waits', 'sending') and version = ${version}`
+  await sql`
+    update channel_messages set state = 'waits', outside_id = coalesce(${outsideId}, outside_id), next_at = ${at}::timestamptz + interval '1 second', tries = 0
+    where area_id = ${tx.area} and id = ${id} and state in ('waits', 'sending') and version > ${version}`
 }
 
 /** The chat program takes messages again, so what waits goes at once. How many there are. */
@@ -365,6 +437,58 @@ export async function deleteOldChannelRows(tx: AreaTx, before: Date): Promise<nu
     sql`delete from channel_offers where area_id = ${tx.area} and ends_at < ${before} returning id`,
   ])
   return gone.reduce((sum, rows) => sum + rows.length, 0)
+}
+
+// ── the secrets of the bots ─────────────────────────────────────────────────
+
+export interface ChannelSecretRow {
+  kind: string
+  /** `secret`, `certificate` */
+  name: string
+  changedBy: string
+  /** The name of that person. */
+  changedByName: string
+  changedAt: Date
+}
+
+export async function putChannelSecret(tx: AreaTx, secret: { kind: string; name: string; sealed: Encrypted; by: string; at: Date }): Promise<void> {
+  await sqlOf(tx)`
+    insert into channel_secrets (area_id, kind, name, ciphertext, key_id, changed_by, changed_at)
+    values (${tx.area}, ${secret.kind}, ${secret.name}, ${secret.sealed.ciphertext}, ${secret.sealed.keyId}, ${secret.by}, ${secret.at})
+    on conflict (area_id, kind, name) do update set ciphertext = excluded.ciphertext, key_id = excluded.key_id, changed_by = excluded.changed_by, changed_at = excluded.changed_at`
+}
+
+export async function dropChannelSecret(tx: AreaTx, kind: string, name: string): Promise<boolean> {
+  return (await sqlOf(tx)`delete from channel_secrets where area_id = ${tx.area} and kind = ${kind} and name = ${name} returning name`).length > 0
+}
+
+export async function getChannelSecret(tx: AreaTx, kind: string, name: string): Promise<(Encrypted & { changedAt: Date }) | null> {
+  const row = one(await sqlOf(tx)<Encrypted & { changedAt: Date }>`select ciphertext, key_id as "keyId", changed_at as "changedAt" from channel_secrets where area_id = ${tx.area} and kind = ${kind} and name = ${name}`)
+  return row && { ...row, ciphertext: new Uint8Array(row.ciphertext) }
+}
+
+/** Who gave which one, and when. Never the secret itself. */
+export async function listChannelSecrets(tx: AreaTx): Promise<ChannelSecretRow[]> {
+  return all(await sqlOf(tx)<ChannelSecretRow>`
+    select s.kind, s.name, s.changed_by as "changedBy", coalesce(p.name, s.changed_by) as "changedByName", s.changed_at as "changedAt"
+    from channel_secrets s left join people p on p.id = s.changed_by where s.area_id = ${tx.area} order by s.kind, s.name`)
+}
+
+export interface EncryptedChannelSecret extends Encrypted {
+  kind: string
+  name: string
+}
+
+export async function takeChannelSecrets(tx: AreaTx, { keys, limit, after }: { keys: readonly string[]; limit: number; after: Pick<EncryptedChannelSecret, 'kind' | 'name'> | null }): Promise<EncryptedChannelSecret[]> {
+  const rows = await sqlOf(tx)<EncryptedChannelSecret>`
+    select kind, name, ciphertext, key_id as "keyId" from channel_secrets
+    where area_id = ${tx.area} and key_id in (select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb)) and (kind, name) > (${after?.kind ?? ''}, ${after?.name ?? ''})
+    order by kind, name limit ${limit} for no key update skip locked`
+  return rows.map((row) => ({ ...row, ciphertext: new Uint8Array(row.ciphertext) }))
+}
+
+export async function putChannelSecretKey(tx: AreaTx, { kind, name, ciphertext, keyId }: EncryptedChannelSecret): Promise<void> {
+  await sqlOf(tx)`update channel_secrets set ciphertext = ${ciphertext}, key_id = ${keyId} where area_id = ${tx.area} and kind = ${kind} and name = ${name}`
 }
 
 // ── another key ──────────────────────────────────────────────────────────────

@@ -1,14 +1,19 @@
 /** Conversations as the chat programs of people need them (CHN-1): `ChannelDesk` brings a message, and asks for its answer until it is there. */
 import { MOST_FILES } from '../agent-step/index.ts'
-import type { Said, Taken, Talks, Turn } from '../channels/index.ts'
+import type { AnswerFile, Said, Taken, TalkAnswer, Talks, Turn } from '../channels/index.ts'
 import { type Files, USUAL_MOST_OF_A_FILE } from '../files/index.ts'
 import type { FileGiver } from '../store/index.ts'
 import { problemOfAnswer } from './sentences.ts'
 import type { Conversations } from './conversations.ts'
 import type { MessagePart } from './types.ts'
 
-/** Takes in what somebody has sent in a chat program, as if they had handed it in themselves. */
-export type TakesFiles = Pick<Files, 'begin' | 'receive' | 'drop'> & { isOn(areaId: string): boolean }
+/** Takes in what somebody has sent in a chat program, as if they had handed it in themselves, and gives what an answer has beside its words. */
+export type TakesFiles = Pick<Files, 'begin' | 'receive' | 'drop' | 'get' | 'whole'> & { isOn(areaId: string): boolean }
+
+type Of<Kind extends MessagePart['kind']> = Extract<MessagePart, { kind: Kind }>
+const partsOf = <Kind extends MessagePart['kind']>(parts: readonly MessagePart[], kind: Kind): Array<Of<Kind>> => parts.filter((part): part is Of<Kind> => part.kind === kind)
+/** `[source 2]`, as a chat program shows it beside a list with the number 2. */
+const shortSigns = (text: string): string => text.replace(/\[source (\d+)\]/g, '[$1]')
 
 export interface TalksOptions {
   conversations: Conversations
@@ -36,17 +41,28 @@ export function talksOf({ conversations, files: desk, linkTo }: TalksOptions): T
     async turn(areaId, { conversation, turn }): Promise<Turn> {
       const found = await conversations.answerTo(areaId, conversation, Number(turn))
       if (!found) return { kind: 'gone' }
-      const { message, isForAll } = found
-      const seenBy = isForAll ? 'everyone' : 'asker'
+      const { message, agent, isForAll } = found
       const link = linkTo(areaId, conversation)
-      if (message.state === 'answered') {
-        const text = message.parts.find((part) => part.kind === 'text')?.text ?? ''
-        const sources = message.parts.filter((part): part is Extract<MessagePart, { kind: 'source' }> => part.kind === 'source')
-        return { kind: 'done', answer: { text, sources: sources.map(({ title, document }) => ({ title, link: document?.address ?? null })), link, seenBy } }
+      const file = ({ id, name, type, size }: Of<'file'>): AnswerFile => ({ ref: `${conversation}/${turn}/${id}`, name, type, size, link })
+      const answer: TalkAnswer = {
+        text: shortSigns(partsOf(message.parts, 'text')[0]?.text ?? ''), agent, link, seenBy: isForAll ? 'everyone' : 'asker', files: partsOf(message.parts, 'file').map(file),
+        sources: partsOf(message.parts, 'source').map(({ title, document }) => ({ title, link: document?.address ?? null })),
       }
-      if (message.state === 'failed') return { kind: 'done', answer: { text: (message.problem ?? problemOfAnswer(null)).message, sources: [], link, seenBy } }
-      if (message.state === 'stopped') return { kind: 'done', answer: { text: 'This answer was stopped.', sources: [], link, seenBy } }
-      return { kind: 'works' }
+      if (message.state === 'answered') return { kind: 'done', answer }
+      if (message.state === 'stopped') return { kind: 'stopped', answer }
+      if (message.state === 'failed') return { kind: 'done', answer: { ...answer, text: (message.problem ?? problemOfAnswer(null)).message, sources: [], files: [] } }
+      return { kind: 'works', answer, ...(message.state === 'waits' && { waits: 'for_person' }), ...(message.state === 'held' && { waits: 'held' }) }
+    },
+    async stop(areaId, { personId, conversation, turn }) {
+      return ((await conversations.stop(areaId, personId, conversation, Number(turn))) ?? []).length > 0
+    },
+    async file(areaId, personId, ref) {
+      const [conversation = '', turn = '', id = ''] = ref.split('/')
+      const found = (await conversations.get(areaId, personId, conversation)) && (await conversations.answerTo(areaId, conversation, Number(turn)))
+      const part = found && partsOf(found.message.parts, 'file').find((one) => one.id === id)
+      const row = part && desk ? await desk.get(areaId, id, { kind: 'person', id: personId }) : null
+      const bytes = row && (await desk!.whole(areaId, row))
+      return part && bytes ? { file: { ref, name: part.name, type: part.type, size: part.size, link: linkTo(areaId, conversation) }, bytes } : null
     },
   }
 }

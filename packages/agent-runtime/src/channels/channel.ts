@@ -21,6 +21,8 @@ export interface Place {
   id: string
   /** Nobody but one person and the bot reads here. */
   isPrivate: boolean
+  /** A channel of a team, that whoever is in the team reads. The settings of the area say whether agents answer there. */
+  isChannel?: boolean
 }
 
 export type Language = 'en' | 'de'
@@ -37,8 +39,12 @@ export interface ReceivedFile {
 export interface ChannelEvent {
   /** The number that the chat program gave this event. It sends the same event again with the same number. */
   key: string
-  /** `added` and `removed`: the bot itself, in this place. */
-  kind: 'message' | 'added' | 'removed'
+  /**
+   * `changed` and `deleted`: a message of before, `about` is its key, and `text` what it says now. `file`: the answer to a file that was offered.
+   * `added` and `removed`: the bot itself, in this place.
+   */
+  kind: 'message' | 'changed' | 'deleted' | 'file' | 'added' | 'removed'
+  about?: string
   /** `id` stays the same when the name or the address changes, and is another one for each tenant or workspace. Null: nobody, as when the bot was taken out. */
   person: { id: string; name: string } | null
   place: Place
@@ -46,25 +52,67 @@ export interface ChannelEvent {
   files: ReceivedFile[]
   /** What the button says that was pressed, as `Button.choice` had it. */
   choice?: string
+  /** Of the kind `file`: which one, as `OutgoingFile.ref` had it, and where the person wants it. `to` is null when they do not. */
+  file?: { ref: string; to: string | null }
   language: Language
 }
 
+/** What a chat program hears at once. */
+export interface AtOnce {
+  body: string
+  type: string
+  /** 200 without it. */
+  status?: number
+}
+
+/** A chat program shows who a person is, with a word of the company's own sign-in service. */
+export interface SignsIn {
+  person: NonNullable<ChannelEvent['person']>
+  place: Place
+  language: Language
+  /** Who that is in the directory of the company (`people.directory_id`). Null: nobody can believe it. */
+  directoryId(): Promise<string | null>
+  /** What the chat program hears when the person is known here now, and when not: then it shows them the button. */
+  known: AtOnce
+  unknown: AtOnce
+}
+
 /** `event`: something to work on. `answer`: the chat program wants this at once, such as when its address is set up. `nothing`: not for us. */
-export type Read = { kind: 'event'; event: ChannelEvent } | { kind: 'answer'; body: string; type: string } | { kind: 'nothing' }
+export type Read = { kind: 'event'; event: ChannelEvent } | ({ kind: 'answer' } & AtOnce) | ({ kind: 'signs_in' } & SignsIn) | { kind: 'nothing' }
 
 export type Button = { label: string } & ({ link: string } | { choice: string })
 
 /** What the bot says. The text is Markdown, and each chat program shows of it what it can. */
 export interface Message {
   text: string
+  /** The title of the agent that says it. Without it, the bot itself speaks. */
+  agent?: string
+  /** In the order of the signs `[1]`, `[2]` in the text. */
   sources?: Array<{ title: string; link: string | null }>
   buttons?: Button[]
+  /** It asks a person who they are. A chat program that can sign them in does so by itself, and shows the button when it cannot. */
+  asksWho?: boolean
+  /** The agent still writes it: another text takes its place in a moment. */
+  grows?: boolean
+  /** In place of a text. */
+  file?: AnswerFile
 }
 
-export interface OutgoingFile {
+/** A file of an answer. */
+export interface AnswerFile {
+  /** How `Talks.file` finds it. */
+  ref: string
   name: string
   type: string
-  bytes: Uint8Array
+  size: number
+  /** Where the person opens it in the Console. */
+  link: string | null
+  /** It lies at the chat program already, as `Channel.upload` said. */
+  stands?: string
+}
+
+export interface OutgoingFile extends AnswerFile {
+  bytes(): Promise<Uint8Array>
 }
 
 /**
@@ -98,9 +146,16 @@ export interface Channel {
   /** `key`: the same for the same message, for a chat program that can tell that it has it already. Gives the number of the message there. */
   answer(place: string, message: Message, key: string): Promise<string>
   change(place: string, id: string, message: Message): Promise<void>
+  /** Gives a file. One that asks the person first whether they want it takes no bytes here: `read` gives their answer, and `upload` takes them. */
   sendFile(place: string, file: OutgoingFile, key: string): Promise<string>
-  /** The chat with this person alone, by the number of the person. */
-  openPrivate(personId: string): Promise<string>
+  /** Brings the file to where the person said. The result is for `AnswerFile.stands`. */
+  upload?(to: string, file: OutgoingFile): Promise<string>
+  /** The chat with this person alone, by the number of the person. `near`: where they have just written. */
+  openPrivate(personId: string, near?: string): Promise<string>
+  /** `privately`: it takes files in a chat with one person alone. In other places, a sentence leads to the Console. */
+  readonly files?: 'everywhere' | 'privately'
+  /** Where a person opens the chat with the bot alone. */
+  readonly chatLink?: string
   /** Whether a message with this key is there, after a program was stopped while it sent it. Without it, or with `null`, it is sent once more. */
   find?(place: string, key: string): Promise<string | null>
   /** Shows that the agent works, such as "is typing". */

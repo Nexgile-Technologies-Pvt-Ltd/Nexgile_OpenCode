@@ -66,7 +66,7 @@ export interface PersonRow {
  * The person whom the sign-in service names, made at the first sign-in. The name and the address follow what the service says. Whose account
  * the service had closed is back with all roles that were given by hand.
  */
-export async function putPerson(tx: AdminTx, person: { id: string; issuer: string; subject: string; email: string | null; name: string; at: Date }): Promise<PersonRow> {
+export async function putPerson(tx: AdminTx, person: { id: string; issuer: string; subject: string; email: string | null; name: string; /** In the directory of Microsoft Entra: `<tenant>/<object>`. */ directoryId?: string | null; at: Date }): Promise<PersonRow> {
   // Somebody who has a fixed id, such as the testers of a draft, can come from two transactions at once. The statement below only lets the rule of
   // the issuer and the subject be met, and the rule of the id would refuse the second one. This one waits for the first and does nothing
   await sqlOf(tx)`
@@ -75,6 +75,7 @@ export async function putPerson(tx: AdminTx, person: { id: string; issuer: strin
   const [row] = await sqlOf(tx)<PersonRow>`
     insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.name}, ${person.at}, ${person.at})
     on conflict (issuer, subject) do update set email = excluded.email, name = excluded.name, last_seen_at = excluded.last_seen_at,
+      directory_id = coalesce(${person.directoryId ?? null}, people.directory_id),
       deactivated_at = case when people.closed_by_service then null else people.deactivated_at end, closed_by_service = false
     returning id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt"`
   return row!
