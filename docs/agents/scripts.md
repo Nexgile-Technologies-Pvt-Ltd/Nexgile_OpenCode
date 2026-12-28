@@ -28,6 +28,37 @@ The function `run` gets the input of the step and gives its result. In JavaScrip
 - What the script prints stands in the [record](record.md), for those who may see the case. It goes to no other step.
 - A script is the same for every case, and remembers nothing. When a run goes on after a stop in the middle, a script whose result was not written down yet runs once more.
 
+## In Studio
+
+In the picture of a [project](projects.md), press "+" and choose **Code**. The step gets a file of its own at once. Its form has
+
+- the text, with the colors of the language. Behind `input["` a list shows the fields of the step's input, and what the check finds stands below
+  the text with the way to its line;
+- one line with what holds for it: `2 s · 128 MB · no network · no files`;
+- **Try it**. The values of the last try are filled in, those of a try of this step alone or those that the step got in a try of its workflow.
+  One press saves what was typed, runs the script in a box of an [area for tests](try-a-draft.md#one-step-with-code-alone), and shows the result,
+  what was printed, and an error with the way to its line. When the code has changed since, the page says so.
+
+The same step can be tried on the page **Try it** of the project. In the view **Code** the file is one like every other.
+
+This part of Studio is behind the switch `studio.gaps.sbx`. A package that has a script shows and runs it in any case.
+
+## On your machine
+
+[`nexgile-agents test`](tests.md#scripts) and [`nexgile-agents dev`](dev.md#scripts) run the scripts of a package in a sealed box, as in production.
+Docker is enough: when a step has code, they start the service that makes the boxes beside the Runtime, and stop it at the end.
+
+```sh
+nexgile-agents test deliveries
+```
+
+- The first start downloads the image of the box, `ghcr.io/nexgile-technologies-pvt-ltd/agent-box` in the version of your command line.
+  `NEXGILE_DEV_BOX_IMAGE` names another one, such as one that you [built](sealed-box.md#for-developers).
+- The boxes are containers without rights. When your Docker has gVisor (`runsc`), the boxes have its walls.
+- **Without Docker**, name a service that runs somewhere else in `.nexgile-dev.yaml`: `boxes: { address: "https://boxes.example.com", key: { env: BOXES_KEY } }`.
+- With neither of them, the command ends and says how to get a box. Tests that run no script need none: `--only` runs them.
+- A replay of a [recording](dev.md#show-a-colleague-what-you-saw) runs the scripts again, so it needs Docker too.
+
 ## What it gets and what it gives
 
 The input is JSON, with the values that the business systems gave. A day is a text such as `"2027-03-01"`, and an amount is a text such as `"120.00"`: `Decimal(input["value"])` keeps every cent, `float(…)` does not.

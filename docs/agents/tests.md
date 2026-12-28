@@ -326,6 +326,12 @@ run: async ({ invoice }, { system, secrets }) => {
 - **With `--before`, one worker works for both versions.** When the new package names a new version of a function, the worker has to offer the old one too, as it has to in production while both are in use.
 - **A function runs in the time of the wall.** The clock of the test stands still for it, so `timeout: 1m` at a step is a real minute.
 
+## Scripts
+
+A [step with code](scripts.md) runs in a sealed box in a test too, with the same limits. With Docker on this machine there is nothing to do: `nexgile-agents test` starts the boxes with the tests that need one, and takes them away at the end. Without Docker, `boxes` in `.nexgile-dev.yaml` names a service that makes them. [More about both](scripts.md#on-your-machine).
+
+A script that fails fails the test, with the line and what Python or JavaScript says about it. A script whose box was away has no result, and then the step is tried again as in production.
+
 ## Time
 
 A test does not wait. When nothing is at work and the run waits until tomorrow, or for a person who answers `after: 2h`, the clock of the Runtime goes there at once.

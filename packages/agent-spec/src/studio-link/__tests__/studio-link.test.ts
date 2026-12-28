@@ -6,6 +6,7 @@ import {
 import first from './messages-1.json'
 import second from './messages-2.json'
 import third from './messages-3.json'
+import fourth from './messages-4.json'
 
 describe('the messages of the first programs', () => {
   test('are read as they were sent', () => {
@@ -150,6 +151,24 @@ describe('what has no place in what a Runtime tells', () => {
     // the longest message that one side sends has room in what the other one takes
     const longest = { package: 'p'.repeat(100), agent: 'a'.repeat(100), lastUsedAt: '2026-12-28T08:14:01.551Z', asked: { at: '2026-12-28T08:14:01.551Z', answers: false, since: '2026-12-28T08:14:01.551Z', tookMs: 1_000_000_000 }, problem: 'p'.repeat(60) }
     expect(JSON.stringify({ days: [], areas: Array.from({ length: L.areas }, (_, n) => ({ id: 'a'.repeat(60) + n, agents: n === 0 ? Array.from({ length: L.agents }, () => longest) : [] })) }).length).toBeLessThan(L.agentsBytes)
+  })
+})
+
+describe('a try of one step alone (SBX-2), the messages of the number 4', () => {
+  const { order, code } = fourth
+  test('is read as it was sent, and an area says whether code runs there', () => {
+    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(4)
+    expect(readOrder(order)).toEqual({ id: order.id, order: order as never })
+    const [area] = first.ask.areas
+    const areas = code.map((code) => ({ ...area!, isTest: true, code }))
+    expect(StudioLinkAsk.parse({ ...first.ask, link: 4, areas }).areas).toEqual(areas as never)
+    expect(StudioLinkAsk.parse(first.ask).areas[0]).not.toHaveProperty('code')
+  })
+
+  test('is never read as a try of the whole workflow, not even by a program that knows only the first two beginnings', () => {
+    const [workflow, agent] = StudioLinkOrder.options[0].shape.start.options
+    for (const one of [workflow, agent]) expect(one.safeParse(order.start).success).toBe(false)
+    for (const start of [{ step: { workflow: 'late-delivery' } }, { step: { step: 'days-late' } }, { step: 'days-late' }, {}]) expect([start, readOrder({ ...order, start }).order]).toEqual([start, null])
   })
 })
 

@@ -51,6 +51,11 @@ export interface Launcher {
   words(text: string): string
   /** `settingsFile` is its name in the folder of `dev`, and `text` what stands in it. `more`: what else stands behind it, with files as this folder names them. */
   command(what: 'check' | 'run' | 'test', settingsFile: string, text: string, env: Record<string, string>, more?: readonly string[]): Promise<{ file: string; args: string[]; env: Surroundings['env'] }>
+  /**
+   * The service that makes sealed boxes (`boxes.ts`), the same program with another command. It answers at this port of 127.0.0.1. `docker`:
+   * where Docker is. `listen` and `socket` are for its settings: a container has a port and a socket of its own.
+   */
+  boxes(settingsFile: string, port: number, docker: string, env: Record<string, string>): Promise<{ file: string; args: string[]; env: Surroundings['env']; listen: string; socket: string }>
   /** When a Runtime has stopped. */
   after?(): Promise<void>
 }
@@ -77,13 +82,19 @@ function wrongSettings(error: string): WrongSetting[] {
 /** The program of a copy of the repository, or of an own build. */
 export function bunLauncher(file: string, place: Place, around: Surroundings): Launcher {
   const path = resolve(around.cwd, file)
+  const bun = process.versions.bun ? process.execPath : 'bun'
   if (!existsSync(path) || !statSync(path).isFile()) throw wrongUse(`There is no program ${shown(path, around.cwd)}. The Runtime begins with apps/agent-runtime/src/main.ts in its repository.`)
   return {
     says: `the program ${shown(path, around.cwd)}`,
     missing: ['no_bun', 'The Runtime runs with Bun 1.4.4 or later, and there is no Bun on this machine: https://bun.com/docs/installation'],
     seen: (one) => one,
     words: (text) => text,
-    command: (what, settingsFile, _, env, more = []) => Promise.resolve({ file: process.versions.bun ? process.execPath : 'bun', args: [path, what, '--settings', place.path(settingsFile), ...more], env: { ...around.env, ...env } }),
+    command: (what, settingsFile, _, env, more = []) => Promise.resolve({ file: bun, args: [path, what, '--settings', place.path(settingsFile), ...more], env: { ...around.env, ...env } }),
+    async boxes(settingsFile, port, docker, env) {
+      // what makes the boxes speaks with Docker over a socket, and over nothing that others could reach too
+      if (!docker.startsWith('unix:///')) throw problem('no_boxes', `The scripts of this package run in a sealed box. The program that makes them reaches Docker at a socket of this machine alone, and Docker is at ${docker}. Start the Runtime as an image with --image, or name a service that makes boxes below "boxes" in .nexgile-dev.yaml (docs/agents/sealed-box.md).`)
+      return { file: bun, args: [path, 'boxes', 'serve', '--settings', place.path(settingsFile)], env: { ...around.env, ...env }, listen: `127.0.0.1:${port}`, socket: docker }
+    },
   }
 }
 
@@ -178,9 +189,10 @@ export function openProgram(launcher: Launcher, place: Place): Program {
   }
 }
 
-const ask = (address: string): Promise<{ status: number; text: string } | null> =>
+/** Null: nobody answers there. */
+export const ask = (address: string, headers: Record<string, string> = {}): Promise<{ status: number; text: string } | null> =>
   new Promise((resolve) => {
-    const asked = request(address, { timeout: 5_000 }, (response) => {
+    const asked = request(address, { timeout: 5_000, headers }, (response) => {
       let text = ''
       response.setEncoding('utf8').on('data', (part: string) => (text += part))
       response.on('end', () => resolve({ status: response.statusCode!, text }))
@@ -226,6 +238,11 @@ export async function portFor(given: string | undefined, before: number | undefi
     return port
   }
   if (before !== undefined && (await isFree(before))) return before
-  for (let port = DEFAULT_PORT; port < DEFAULT_PORT + PORTS; port++) if (await isFree(port)) return port
-  throw problem('port_taken', `Every port from ${DEFAULT_PORT} to ${DEFAULT_PORT + PORTS - 1} is taken. Give one that is free with --port.`)
+  return freePort(DEFAULT_PORT, ' Give one that is free with --port.')
+}
+
+/** The first one from here on that nobody has. */
+export async function freePort(from: number, otherwise = ''): Promise<number> {
+  for (let port = from; port < from + PORTS; port++) if (await isFree(port)) return port
+  throw problem('port_taken', `Every port from ${from} to ${from + PORTS - 1} is taken.${otherwise}`)
 }

@@ -22,7 +22,7 @@ import { folderOf, openByDigest } from '../releases/releases.ts'
 import { addRelease, addRun, addTryCase, type AreaTx, findReleaseByDigest, forgetHiddenValues, getRun, giveFilesToRun, isTryCase, type Kept, keepTries, listLeftTries, listOldTries, listTryWorlds, putPerson, type RunRow, sha256, shareTryWorlds, type Store } from '../store/index.ts'
 import { OrderFailed, OrderLeft, type OrderInput, type OrderRunner } from '../studio-link/orders.ts'
 import { runStart } from '../triggers/starts.ts'
-import { aloneId, asTried, draftDigest } from './draft.ts'
+import { aloneId, aloneStepId, asTried, draftDigest } from './draft.ts'
 import { bringIn, type FetchKept, fileOfAnswer, FileNotTaken, type TryFiles, withPlaces } from './given-files.ts'
 import { TrySteps, type StepsOptions, shown } from './steps.ts'
 
@@ -153,7 +153,7 @@ export class Tries {
     const opened = await openByDigest(archive)
     if (!opened.ok) throw new OrderFailed('package_refused', opened.message)
     const pkg = asTried(opened.model)
-    const workflow = 'agent' in start ? aloneId(start.agent) : start.workflow
+    const workflow = 'agent' in start ? aloneId(start.agent) : 'step' in start ? aloneStepId(start.step.workflow, start.step.step) : start.workflow
 
     const { there, isTry } = await store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
@@ -166,7 +166,7 @@ export class Tries {
     if (there && there.state !== 'queued') return begun
     const [problem] = await problemsInArchive(archive)
     if (problem) throw new OrderFailed('package_refused', `The check of the package finds an error: ${sayProblem(problem)}`)
-    if (!Object.hasOwn(pkg.workflows, workflow)) throw new OrderFailed('package_refused', 'agent' in start ? `The draft has no agent "${start.agent}".` : `The draft has no workflow "${start.workflow}".`)
+    if (!Object.hasOwn(pkg.workflows, workflow)) throw new OrderFailed('package_refused', `The draft has no ${nameOf(start)}.`)
     if (model !== undefined && !area.models.includes(model)) throw new OrderFailed('input_refused', `The settings of the Runtime name no model "${model}" for the area "${areaId}".`)
 
     const at = there?.createdAt ?? clock.now()
@@ -362,6 +362,9 @@ export class Tries {
   }
 }
 
+const nameOf = (start: TryOrder['start']): string =>
+  'agent' in start ? `agent "${start.agent}"` : 'step' in start ? `step with code "${start.step.step}" in the workflow "${start.step.workflow}"` : `workflow "${start.workflow}"`
+
 /** What a step gets with `with`, or null for one that has no such input. */
 function inputOf(pkg: AgentPackage, step: Step): ObjectData | null {
   switch (step.kind) {
@@ -375,6 +378,8 @@ function inputOf(pkg: AgentPackage, step: Step): ObjectData | null {
       return pkg.rules[step.rule]?.input ?? null
     case 'workflow':
       return pkg.workflows[step.workflow]?.input ?? null
+    case 'script':
+      return step.input ?? NOTHING
     default:
       return null
   }

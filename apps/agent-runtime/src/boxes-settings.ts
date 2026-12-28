@@ -34,6 +34,8 @@ export interface BoxesSettings {
   sitesInside: string[]
   /** What no box may reach, and what the trial at each start tries beside the internet. */
   unreachable: Array<{ what: string; host: string; port: number }>
+  /** It stops when its standard input ends. For whoever starts it from another program, so that none is left over when that one is killed. */
+  endsWithInput: boolean
 }
 
 /** An image that somebody else can put under the same name is another image tomorrow. One that was built here has no digest. */
@@ -84,6 +86,7 @@ function schemas(source: SettingsSource) {
       .prefault({})
       .transform((v): BoxLimits => ({ seconds: v.seconds, memory: v.memoryMb * MB, processes: v.processes, disk: v.diskMb * MB, output: v.outputKb * 1024, files: v.files })),
     sitesInside: z.array(z.string().max(300).regex(SITE, 'is not a site, such as prices.example.com or *.example.com')).max(100).default([]),
+    endsWithInput: z.boolean().default(false),
     unreachable: z.array(z.strictObject({ name: z.string().trim().min(1).max(100), host: z.string().max(253).regex(HOST, 'is not a host'), port: z.int().min(1).max(65_535) }).transform(({ name, ...v }) => ({ what: name, ...v }))).max(20).default([]),
   }
 }

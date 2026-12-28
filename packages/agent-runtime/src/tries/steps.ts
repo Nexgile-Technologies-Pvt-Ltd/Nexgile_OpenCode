@@ -4,7 +4,8 @@
  */
 import type { AgentPackage, ObjectData, Step } from '@nexgile/agent-spec/schema'
 import { walkSteps } from '@nexgile/agent-spec/schema'
-import { TRY_LIMITS as L, type TryAsk, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
+import { TRY_LIMITS as L, type TryAsk, type TryCode, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
+import { errorIn } from '../code/index.ts'
 import { fileIdsIn } from '../files/index.ts'
 import type { Approval, ApprovalState, Decimal, Json, KeptEvent, Question } from '../contracts/index.ts'
 import { whoOf } from '../people/index.ts'
@@ -37,11 +38,12 @@ interface Told {
   models: TryStep['models']
   tools: Map<string, TryTool>
   asks: Map<string, TryAsk>
+  code: Map<string, TryCode>
   leftOut: number
   /** Whether it has begun here, or only stands in the record as done. */
   hasBegun: boolean
 }
-const nothingTold = (): Told => ({ rules: [], memory: [], models: [], tools: new Map(), asks: new Map(), leftOut: 0, hasBegun: false })
+const nothingTold = (): Told => ({ rules: [], memory: [], models: [], tools: new Map(), asks: new Map(), code: new Map(), leftOut: 0, hasBegun: false })
 
 /** An agent that another one asked. */
 type Helper = Pick<TryStep, 'id' | 'input' | 'startedAt' | 'costUsd'> & { end: Pick<TryStep, 'state' | 'endedAt' | 'output' | 'problem'> | null }
@@ -185,6 +187,18 @@ export class TrySteps {
           inputTokens: event.usage ? event.usage.input + event.usage.cacheRead + event.usage.cacheWrite : 0, outputTokens: event.usage?.output ?? 0,
         })
       }
+      case 'code.asked': {
+        const told = about(event.step)
+        told.code.set(event.requestKey, { key: event.requestKey, language: event.language, state: 'asked', limit: null, refusal: null, limits: null, times: null, output: NOTHING_PRINTED, errors: NOTHING_PRINTED, line: null })
+        keepNewest(told, told.code)
+        return
+      }
+      case 'code.ended': {
+        const found = about(event.step).code.get(event.requestKey)
+        const { result: state, limit, refusal, limits, times, output, errors } = event
+        if (found) Object.assign(found, { state, limit, refusal, limits: limits && { seconds: limits.seconds, memoryBytes: limits.memory }, times, output: printed(output, 'beginning'), errors: printed(errors, 'end'), line: this.lineOf(event.step, errors) } satisfies Partial<TryCode>)
+        return
+      }
       case 'action.asked': {
         const told = about(event.step)
         this.stepOf.set(event.requestKey, withoutAttempt(event.step))
@@ -214,6 +228,12 @@ export class TrySteps {
         this.open.set(event.questionId, { kind: 'question', step: this.stepBehind(event.step), role: whoOf(event.role) })
         return
     }
+  }
+
+  /** Below the script of a package stand a few lines of ours, and an error in those has no line. */
+  private lineOf(key: string, errors: string): number | null {
+    const step = this.defined.get(key.split('/')[0]!)
+    return step && 'language' in step ? errorIn(step.language, errors, this.pkg[step.language][step.script]!).line : null
   }
 
   /** The step that a request belongs to: its key begins with that of the step. */
@@ -282,8 +302,8 @@ export class TrySteps {
 
 const NOTHING: ObjectData = { type: 'object', properties: {} }
 
-const toldOf = ({ rules, memory, models, tools, asks, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'memory' | 'models' | 'tools' | 'asks' | 'leftOut'> =>
-  ({ rules: [...rules], memory: [...memory], models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], leftOut })
+const toldOf = ({ rules, memory, models, tools, asks, code, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'memory' | 'models' | 'tools' | 'asks' | 'code' | 'leftOut'> =>
+  ({ rules: [...rules], memory: [...memory], models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], code: [...code.values()].map((one) => ({ ...one })), leftOut })
 
 /** A value to look at: whole, or its beginning. */
 export function shown(value: Json, most: number): TryValue {
@@ -291,6 +311,15 @@ export function shown(value: Json, most: number): TryValue {
   const bytes = Buffer.byteLength(text)
   // a sign can have been cut in the middle at the end
   return bytes <= most ? { value } : { cut: new TextDecoder().decode(Buffer.from(text).subarray(0, most)).replace(/\uFFFD+$/, ''), bytes }
+}
+
+const NOTHING_PRINTED = { text: '', bytes: 0 }
+/** What a program printed. The errors of Python and of JavaScript say at their end what happened. */
+export function printed(text: string, which: 'beginning' | 'end'): TryCode['output'] {
+  const whole = Buffer.from(text)
+  const part = which === 'beginning' ? whole.subarray(0, L.toolValueBytes) : whole.subarray(-L.toolValueBytes)
+  // a sign can have been cut in the middle
+  return { text: whole.byteLength <= L.toolValueBytes ? text : new TextDecoder().decode(part).replace(/^\uFFFD+|\uFFFD+$/g, ''), bytes: whole.byteLength }
 }
 
 const said = ({ code, message }: { code: string; message: string }) => ({ code: code.slice(0, 100), message: message.slice(0, L.text) })

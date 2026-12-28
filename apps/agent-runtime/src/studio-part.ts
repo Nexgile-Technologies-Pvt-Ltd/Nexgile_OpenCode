@@ -2,6 +2,7 @@
  * The connection with Nexgile Studio in the program (STU-12, docs/agents/connect-studio.md). It has no `check`: agents run without Studio,
  * so it has no say in whether the program is ready.
  */
+import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
@@ -18,10 +19,14 @@ import { modelsIn } from './tries-part.ts'
 import { VERSION } from './version.ts'
 
 /** Null: the settings name no Studio, and the program calls none. */
-export function createStudio({ settings, areaSettings, store, network, releases, runners, clock, log, health }: { settings: Settings; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
+export function createStudio({ settings, areaSettings, store, network, releases, runners, code, clock, log, health }: { settings: Settings; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; code: Pick<CodeDesk, 'whyOff'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
   if (!settings.studio) return null
   return new StudioLink({
     store, clock, health, runners, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, files: hasFeature(settings, area.id, 'files'), databases: testDatabases(area), get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
+    async codeOf(area) {
+      const off = await code.whyOff(area)
+      return off === null ? 'on' : off.code === 'not_allowed' ? 'off' : 'not_here'
+    },
     agentsOf: async (area) => (await releases.inUse(area, { active: true })).flatMap(({ manifest, agents }) => Object.keys(agents).map((agent) => ({ package: manifest.name, agent }))),
     async onTakenBack(digests) {
       for (const { id: area } of settings.areas) for (const release of await releases.takeBack(area, digests)) log.warn('release_taken_back', { area, release: release.id, package: release.package, version: release.version })

@@ -77,7 +77,7 @@ export function ownModel({ options }: Pick<Call, 'options'>, { env }: Surroundin
 }
 
 /** The names that this file may have at its top, and below `models`. What is in them, the Runtime checks. */
-const FIELDS = ['connections', 'content', 'events', 'features', 'hashKeys', 'models', 'network', 'secrets', 'testWorkers', 'timeZone']
+const FIELDS = ['boxes', 'connections', 'content', 'events', 'features', 'hashKeys', 'models', 'network', 'secrets', 'testWorkers', 'timeZone']
 const MODEL_FIELDS = ['connections', 'exchangeRates', 'roles']
 
 export interface DevFile {
@@ -197,7 +197,7 @@ function withAddresses(connections: unknown, servers: RuntimeServers | null): un
 function ownName(field: string): string | null {
   if (field.startsWith(`areas.${AREA}.`)) return field.slice(`areas.${AREA}.`.length)
   if (field.startsWith(`models.areas.${AREA}`)) return `models.roles${field.slice(`models.areas.${AREA}`.length)}`
-  return /^(?:models|network|secrets)\b/.test(field) ? field : null
+  return /^(?:boxes|models|network|secrets)\b/.test(field) ? field : null
 }
 
 /** Where a field begins, or the nearest group around it. A name can have a dot in it. */
@@ -236,6 +236,8 @@ export const modelRoles = (pkg: Pick<AgentPackage, 'agents'>): string[] => [...n
 
 /** The variable with the key of the workers. When it is there, they come from this machine to the Runtime of the tests. */
 export const WORKER_KEY = 'NEXGILE_DEV_WORKER_KEY'
+/** The variable with the key of the service that makes sealed boxes, when `dev` has started one (`boxes.ts`). */
+export const BOXES_KEY = 'NEXGILE_DEV_BOXES_KEY'
 /** The variable with the key of the programs that are MCP servers. */
 const SERVERS_KEY = 'NEXGILE_DEV_SERVERS_KEY'
 
@@ -253,10 +255,12 @@ export interface RuntimeSettings {
   withoutModel: string[]
   /** A run can begin with a file. */
   takesFiles: boolean
+  /** Scripts can run. */
+  hasBoxes: boolean
 }
 
 /** `judges`: the roles that judge what the others wrote, so they get another model when there is one. */
-export function runtimeSettings(place: Place, file: DevFile, { port, database, model, roles, judges = [], around, recording = null, workerKey = null, servers = null, seen = (path) => path }: { port: number; database: Pick<Database, 'ownerUrl' | 'programUrl'>; model: OwnModel | null; roles: readonly string[]; judges?: readonly string[]; around: Surroundings; recording?: 'record' | 'play' | null; workerKey?: string | null; servers?: RuntimeServers | null; seen?: (path: string) => string }): RuntimeSettings {
+export function runtimeSettings(place: Place, file: DevFile, { port, database, model, roles, judges = [], around, recording = null, workerKey = null, servers = null, boxes = null, seen = (path) => path }: { port: number; database: Pick<Database, 'ownerUrl' | 'programUrl'>; model: OwnModel | null; roles: readonly string[]; judges?: readonly string[]; around: Surroundings; recording?: 'record' | 'play' | null; workerKey?: string | null; servers?: RuntimeServers | null; boxes?: { address: string; key: string } | null; seen?: (path: string) => string }): RuntimeSettings {
   const { keys } = place
   const from = dirname(resolve(around.cwd, file.name))
   const own = wholePaths(file.value, (path) => seen(resolve(from, path))) as Group
@@ -266,6 +270,9 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
   const models = isGroup(own.models) ? own.models : {}
   const chosen = isGroup(models.roles) ? models.roles : {}
   const missing = roles.filter((role) => !Object.hasOwn(chosen, role))
+  // a service that the person names goes before one that `dev` has started
+  const ownBoxes = own.boxes ?? (boxes ? { address: boxes.address, key: { env: BOXES_KEY } } : undefined)
+  const features = ownBoxes !== undefined && (own.features === undefined || Array.isArray(own.features)) ? [...new Set([...(own.features ?? []), 'sealed_box'])] : own.features
   const name = 'from-dev'
   const address = `http://127.0.0.1:${port}`
   const settings = {
@@ -277,6 +284,7 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
     development: { key: { env: 'NEXGILE_DEV_KEY' }, endsWithInput: true, ...(workerKey === null ? {} : { workerKey: { env: WORKER_KEY } }), ...(recording ? { recording: { folder: '.', ...(recording === 'play' ? { play: `./${PLAYED}` } : {}) } } : {}) },
     mail: { folder: './mail' },
     releases: { keys: [{ name: 'dev', publicKey: keys.signing.public_key }] },
+    ...(ownBoxes === undefined ? {} : { boxes: ownBoxes }),
     ...(own.network === undefined ? {} : { network: own.network }),
     ...(own.secrets === undefined ? {} : { secrets: own.secrets }),
     models: {
@@ -289,7 +297,7 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
         name: 'Development',
         timeZone: own.timeZone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone,
         ...(own.content === undefined ? {} : { content: own.content }),
-        ...(own.features === undefined ? {} : { features: own.features }),
+        ...(features === undefined ? {} : { features }),
         ...(connections === undefined ? {} : { connections }),
         ...(own.events === undefined ? {} : { events: own.events }),
         ...(own.hashKeys === undefined ? {} : { hashKeys: own.hashKeys }),
@@ -300,8 +308,9 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
   return {
     // each JSON is YAML too
     text: `${JSON.stringify(settings, null, 2)}\n`,
-    env: { NEXGILE_DEV_PROGRAM_URL: database.programUrl, NEXGILE_DEV_OWNER_URL: database.ownerUrl, NEXGILE_DEV_ENCRYPTION_KEY: keys.encryption, NEXGILE_DEV_KEY: keys.development, ...(workerKey !== null && { [WORKER_KEY]: workerKey }), ...(servers !== null && { [SERVERS_KEY]: servers.key }) },
+    env: { NEXGILE_DEV_PROGRAM_URL: database.programUrl, NEXGILE_DEV_OWNER_URL: database.ownerUrl, NEXGILE_DEV_ENCRYPTION_KEY: keys.encryption, NEXGILE_DEV_KEY: keys.development, ...(workerKey !== null && { [WORKER_KEY]: workerKey }), ...(boxes !== null && { [BOXES_KEY]: boxes.key }), ...(servers !== null && { [SERVERS_KEY]: servers.key }) },
     withoutModel: model ? [] : missing,
     takesFiles: Array.isArray(own.features) && own.features.includes('files'),
+    hasBoxes: ownBoxes !== undefined,
   }
 }

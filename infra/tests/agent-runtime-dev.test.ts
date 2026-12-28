@@ -8,6 +8,7 @@ import { chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, realpathSync,
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { writeScriptPackage } from '../../apps/agent-runtime/src/__tests__/script-package'
 import { startScriptedModel } from '../../apps/agent-runtime/src/package-tests/__tests__/scripted-model'
 import { startVendors, type Vendors } from '../../packages/agent-runtime/src/testing/vendors'
 import { DEV_LEDGERLY, startFakeBusiness } from '../dev/fake-business'
@@ -16,6 +17,8 @@ const ROOT = resolve(import.meta.dir, '../..')
 const ONLY = process.env.NEXGILE_IMAGE_ONLY
 const ENABLED = process.env.NEXGILE_IMAGE_TESTS === '1' && (!ONLY || ONLY === 'agent-runtime')
 const IMAGE = process.env.NEXGILE_IMAGE_AGENT_RUNTIME || 'nexgile/agent-runtime:dev'
+const BOX_IMAGE = process.env.NEXGILE_IMAGE_AGENT_BOX || 'nexgile/agent-box:dev'
+const hasBoxImage = ENABLED && spawnSync('docker', ['image', 'inspect', BOX_IMAGE]).status === 0
 const READY = /^A saved file is in use for the next run\./
 
 const docker = (...args: string[]) => spawnSync('docker', args, { encoding: 'utf8' })
@@ -77,7 +80,7 @@ describe.skipIf(!ENABLED)(`nexgile-agents dev with containers (NEXGILE_IMAGE_TES
   afterAll(async () => {
     for (const child of running) child.kill('SIGKILL')
     for (const id of ids) {
-      docker('rm', '--force', ...['database', 'runtime', 'check'].map((what) => `nexgile-dev-${id}-${what}`))
+      docker('rm', '--force', ...['boxes', 'database', 'runtime', 'check'].map((what) => `nexgile-dev-${id}-${what}`))
       docker('volume', 'rm', '--force', `nexgile-dev-${id}-database`)
     }
     await vendors?.close()
@@ -191,6 +194,28 @@ models:
     } finally {
       await Promise.all([systems.stop(), model.stop()])
     }
+  }, 180_000)
+
+  // the scripts of a package need the image of the boxes beside that of the Runtime
+  test.skipIf(!hasBoxImage)('scripts run in sealed boxes that a third container makes, and none of them stays, also when somebody kills the command', async () => {
+    writeScriptPackage(join(root, 'scripts'))
+    const env = { NEXGILE_DEV_BOX_IMAGE: BOX_IMAGE }
+    const boxes = (id: string) => docker('ps', '--all', '--filter', `name=dev-${id}`, '--format', '{{.Names}}').stdout.split('\n').filter(Boolean)
+    const tests = start('scripts', [], env, 'test')
+    await tests.line(/^Sealed boxes for scripts: /)
+    await tests.line(/^passed /)
+    const id = tests.id()
+    expect(containers(id)).toEqual([`nexgile-dev-${id}-boxes`, `nexgile-dev-${id}-database`, `nexgile-dev-${id}-runtime`])
+    const exit = await tests.ended
+    expect([exit, exit === 0 ? '' : tests.read()]).toEqual([0, ''])
+    expect(tests.read()).toContain('3 tests: 3 passed, 0 failed, 0 could not run.')
+    expect([hasVolume(id), boxes(id)]).toEqual([false, []])
+
+    const dev = start('scripts', [], env)
+    await dev.line(/^Sealed boxes for scripts: /)
+    await dev.line(READY)
+    dev.child.kill('SIGKILL')
+    await until(() => boxes(dev.id()).length === 0)
   }, 180_000)
 
   // Docker Desktop runs the containers in a machine of its own. A script stands before the real Docker: it has that name, and gives the

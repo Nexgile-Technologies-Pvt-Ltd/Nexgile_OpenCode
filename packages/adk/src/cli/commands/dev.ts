@@ -2,12 +2,13 @@ import { existsSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Recording } from '@nexgile/agent-spec/recording'
 import type { Call, Command, Result, Surroundings } from '../command.ts'
+import { hasCode } from '../dev/boxes.ts'
 import { hold } from '../dev/lock.ts'
 import { deleteDatabase, serverOf, useDocker, useServer, type Database } from '../dev/database.ts'
 import { Desk } from '../dev/desk.ts'
 import { Deployer, NotDeployed, readSource, type Source } from '../dev/deploy.ts'
 import { openDocker } from '../dev/docker.ts'
-import { inTheirFile, LAUNCH_OPTIONS, launchOf } from '../dev/launch.ts'
+import { inTheirFile, LAUNCH_OPTIONS, launchOf, type Launch } from '../dev/launch.ts'
 import { LocalServers } from '../dev/local-servers.ts'
 import { signIn, type Person } from '../dev/people.ts'
 import { hasPlace, openPlace, PLACES, type Place } from '../dev/place.ts'
@@ -45,6 +46,7 @@ that it prints opens the Console, as one of three made-up people. Whoever starts
 A saved file is checked and in use for the next run. With an error in the package, new runs stay with the last good state.
 What happens in the runs stands here too. Type "run <test>" to start one, and answer here what waits for a person.
 Runs and answers are still there at the next start. They are in a database, and in .nexgile/dev, which is no part of the package.
+Scripts of the package run in a sealed box. Docker on this machine is enough for that, or "boxes" in .nexgile-dev.yaml names a service.
 
 With --replay, a colleague sees the same runs. Each one is compared with what it did when it was recorded, also after a change of the package.
 A recording holds true data of the business systems: look through it before you give it to somebody.`,
@@ -182,7 +184,7 @@ class Development {
     let database: Database | null = null
     const settingsWith = (of: DevFile) => {
       for (const role of source.package ? modelRoles(source.package) : []) this.roles.add(role)
-      return runtimeSettings(place, of, { port: this.port, database: database ?? { ownerUrl: 'postgres://not-yet', programUrl: 'postgres://not-yet' }, model, roles: this.roles.size === 0 && model ? ['main'] : [...this.roles], around, recording: recorded && (recorded.kind === 'record' ? 'record' : 'play'), servers, seen: program.seen })
+      return runtimeSettings(place, of, { port: this.port, database: database ?? { ownerUrl: 'postgres://not-yet', programUrl: 'postgres://not-yet' }, model, roles: this.roles.size === 0 && model ? ['main'] : [...this.roles], around, recording: recorded && (recorded.kind === 'record' ? 'record' : 'play'), servers, boxes: launch.boxes?.link ?? null, seen: program.seen })
     }
     /** What the Runtime does not take, as findings in the file. */
     const wrongIn = async (of: DevFile): Promise<Finding[]> => {
@@ -191,11 +193,11 @@ class Development {
       const { text, env } = settingsWith(of)
       return inTheirFile(await program.check(text, env), of)
     }
-    await launch.findDocker(this.tell, stop)
+    await launch.findDocker(this.tell, stop, needsBoxes(file, source))
     const { docker } = launch
     if (recorded?.kind === 'replay') await this.beginAnew(recorded.recording, () => deleteDatabase(place, server, docker))
     // both take a second or more
-    const [begun, wrong] = await Promise.allSettled([server === null ? useDocker(docker!, place, around.env, pause, stop) : useServer(server, place), wrongIn(file)])
+    const [begun, wrong, boxed] = await Promise.allSettled([server === null ? useDocker(docker!, place, around.env, pause, stop) : useServer(server, place), wrongIn(file), launch.boxes && this.startBoxes(launch)])
     if (begun.status === 'fulfilled') {
       database = begun.value
       this.ends.push(() => begun.value.stop())
@@ -203,6 +205,7 @@ class Development {
     if (wrong.status === 'rejected') throw wrong.reason
     if (wrong.value.length > 0) return { exit: EXIT.problem, json: {}, findings: wrong.value }
     if (begun.status === 'rejected') throw begun.reason
+    if (boxed.status === 'rejected') throw boxed.reason
     await servers.use(file)
 
     let running: Running | null = null
@@ -228,6 +231,7 @@ class Development {
     this.tell(`Database: ${begun.value.says}`)
     this.tell(`Runtime: ${this.address}, ${program.says}. Its log is ${place.show('runtime.log')}`)
     if (model) this.tell(`Model: ${model.says}`)
+    if (launch.boxes) this.tell(`Sealed boxes for scripts: ${launch.boxes.says}`)
     if (recorded?.kind === 'replay') this.tell(`Models and business systems: ${recorded.name}, ${count(recorded.recording.runs.length, 'run')} of ${recorded.recording.package.name} ${recorded.recording.package.version}`)
 
     const [developer, ...others] = await Promise.all(PEOPLE.map((email) => signIn(this.address, place.keys.development, email, around.env)))
@@ -240,6 +244,7 @@ class Development {
     const runs = new Runs(developer!, this.tell, waiting, () => (replay ?? desk).look(), (replay ?? traces)?.hear)
     const desk: Desk = new Desk({ people, waiting: replay?.left ?? waiting, around, tell: this.tell, start: (test) => this.startRun(developer!, test) })
     await servers.ready(stop)
+    await allowCode(developer!, settings.hasBoxes)
     await this.bring(deployer, source, null)
     await runs.begin()
     if (!running!.hasConsole) this.tell('The Console is not built. Run "bun run build" in apps/agent-console of the repository, and start again. Everything else works without it.')
@@ -260,6 +265,7 @@ class Development {
       const isOther = next.source.state !== source.state
       ;({ source, file } = next)
       await servers.open(file)
+      if (launch.boxes === null && needsBoxes(file, source)) await this.takeBoxes(launch)
       const wanted = settingsWith(file)
       const isOtherText = wanted.text !== settings.text
       if (isOtherText || servers.areOther(file)) {
@@ -274,6 +280,7 @@ class Development {
             this.tell('The settings are others now. The Runtime starts again ...')
             await running!.stop()
             await start()
+            await allowCode(developer!, settings.hasBoxes)
             this.tell(`The Runtime is back, after ${seconds(since)}.`)
           }
           await servers.ready(stop)
@@ -284,6 +291,24 @@ class Development {
       await this.runAgain(developer!, source)
     }
     return null
+  }
+
+  private async startBoxes({ boxes }: Launch): Promise<void> {
+    this.ends.push(() => boxes!.stop())
+    await boxes!.start(this.stop)
+    void boxes!.gone.then((why) => this.trouble.reject(problem('ended', why)))
+  }
+
+  /** The first script has come into the package while `dev` runs. Without a box, the package with it is not active, and everything else goes on. */
+  private async takeBoxes(launch: Launch): Promise<void> {
+    try {
+      await launch.findDocker(this.tell, this.stop, true)
+      await this.startBoxes(launch)
+      this.tell(`Sealed boxes for scripts: ${launch.boxes!.says}`)
+    } catch (err) {
+      launch.boxes = null
+      this.tellProblem(err)
+    }
   }
 
   /** A replay has no traces of the last time: the time of its runs is that of the recording, and would be before them. */
@@ -391,6 +416,15 @@ class Development {
     for (const line of [...findings.flatMap(sayFinding), ...hidden]) this.tell(line)
     this.tell(`${counted}. ${stays}.`)
   }
+}
+
+const needsBoxes = ({ value }: DevFile, { package: pkg }: Source): boolean => value.boxes === undefined && pkg !== null && hasCode(pkg)
+
+/** Everybody may do everything here, so nobody has to go to the Console first. Whoever has decided this there once is not overruled. */
+async function allowCode(person: Person, hasBoxes: boolean): Promise<void> {
+  if (!hasBoxes) return
+  const { switch: decided } = await person.call<{ switch: object | null }>('/api/v1/areas/:area/box')
+  if (decided === null) await person.call('/api/v1/areas/:area/box', { method: 'PUT', body: { isOn: true, reason: 'nexgile-agents dev was started for a package with scripts' } })
 }
 
 const seconds = (since: number): string => `${((performance.now() - since) / 1000).toFixed(1)} s`

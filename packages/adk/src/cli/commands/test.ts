@@ -7,6 +7,7 @@ import { packPackage } from '@nexgile/agent-spec/release'
 import { type AgentPackage, type PackageTest, testedBy } from '@nexgile/agent-spec/schema'
 import { type TestReportFile, writeReport } from '@nexgile/agent-spec/test-report'
 import type { Call, Command, Result, Surroundings } from '../command.ts'
+import { runsCode } from '../dev/boxes.ts'
 import { deleteDatabase, useDocker, useServer, type Database } from '../dev/database.ts'
 import { inTheirFile, LAUNCH_OPTIONS, launchOf } from '../dev/launch.ts'
 import { hold } from '../dev/lock.ts'
@@ -60,6 +61,9 @@ what a test can say, is explained in docs/agents/tests.md.
 
 Functions of your own run in your own worker. With a command below "testWorkers" in .nexgile-dev.yaml it is started with the tests and ends
 with them. Without one, start it yourself: the line that asks for it names the file with the two variables that it needs.
+
+Scripts run in a sealed box, as in production. Docker on this machine is enough: the service that makes the boxes is started with the tests,
+or "boxes" in .nexgile-dev.yaml names one that runs already. How, says docs/agents/scripts.md.
 
 A test that could not run has not passed: then nobody knows. The log of the Runtime is in .nexgile/test, by the ids of the runs.`,
   examples: [
@@ -216,12 +220,13 @@ class Tests {
       place.keep({ ...place.state, port })
     }
     if (workers) await takePort(place.state.port)
-    const settingsWith = (database: Pick<Database, 'ownerUrl' | 'programUrl'>) => runtimeSettings(place, file, { port, database, model, roles: this.roles(), judges: this.judges(), around, workerKey: workers?.key ?? null, seen: program.seen })
+    const settingsWith = (database: Pick<Database, 'ownerUrl' | 'programUrl'>) => runtimeSettings(place, file, { port, database, model, roles: this.roles(), judges: this.judges(), around, workerKey: workers?.key ?? null, boxes: launch.boxes?.link ?? null, seen: program.seen })
     const { withoutModel } = settingsWith(NOWHERE)
     if (withoutModel.length > 0) throw problem('no_model', `There is no model for ${withoutModel.map((role) => `"${role}"`).join(', ')}. Set ANTHROPIC_API_KEY or OPENAI_API_KEY, name a service with --model-service and --model, or write the models into ${DEV_FILE}.`)
 
-    await launch.findDocker(tell, stop)
-    const { docker } = launch
+    const needsBoxes = file.value.boxes === undefined && packages.some((one) => runsCode(one, this.work.chosen.flatMap(({ workflow }) => workflow ?? [])))
+    await launch.findDocker(tell, stop, needsBoxes)
+    const { docker, boxes } = launch
     const deleteAll = async () => {
       await deleteDatabase(place, server, docker)
       rmSync(place.path('objects'), { recursive: true, force: true })
@@ -230,16 +235,19 @@ class Tests {
     await deleteAll()
     const begin = performance.now()
     const looked = settingsWith(NOWHERE)
-    const [started, wrong] = await Promise.allSettled([server === null ? useDocker(docker!, place, around.env, pause, stop) : useServer(server, place), program.check(looked.text, looked.env)])
+    const [started, wrong, boxed] = await Promise.allSettled([server === null ? useDocker(docker!, place, around.env, pause, stop) : useServer(server, place), program.check(looked.text, looked.env), boxes?.start(stop)])
     try {
       if (wrong.status === 'rejected') throw wrong.reason
       if (wrong.value.length > 0) return { exit: EXIT.problem, json: {}, findings: inTheirFile(wrong.value, file) }
       if (started.status === 'rejected') throw started.reason
+      if (boxed.status === 'rejected') throw boxed.reason
       stop.throwIfAborted()
+      if (boxes) tell(`Sealed boxes for scripts: ${boxes.says}`)
       if (model && model !== NO_MODEL) tell(`Model: ${model.says}`)
       tell(`Running ${count(this.work.chosen.length, 'test')} of ${pkg.manifest.name} ${pkg.manifest.version}${this.work.runs === 1 ? '' : `, each ${this.work.runs} times`}. The log of the Runtime is ${place.show('runtime.log')}`)
       const failure = new AbortController()
       void workers?.failed.then((error) => failure.abort(error))
+      void boxes?.gone.then((why) => failure.abort(problem('ended', why)))
       const begun = () => {
         const { text, env } = settingsWith(started.value)
         return program.test(text, env, args, (line) => this.read(line, tell, workers && { workers, port }), AbortSignal.any([stop, failure.signal]))
@@ -257,6 +265,7 @@ class Tests {
       return await this.result(this.end, performance.now() - begin)
     } finally {
       await workers?.stop()
+      await boxes?.stop()
       if (started.status === 'fulfilled') await started.value.stop()
       await deleteAll()
     }

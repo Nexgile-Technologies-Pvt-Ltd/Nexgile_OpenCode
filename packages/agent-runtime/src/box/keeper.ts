@@ -60,6 +60,8 @@ export class BoxKeeper implements Boxes {
   private why: string | null = 'The boxes are tried out just now.'
   private trials: BoxTrial[] = []
   private triedAt: Date | null = null
+  /** Whether the first trial is over, however it ended. Before, nobody knows yet whether boxes work here. */
+  hasTried = false
   /** Boxes that are being taken away. */
   private readonly leaving = new Set<Promise<unknown>>()
 
@@ -251,6 +253,7 @@ export class BoxKeeper implements Boxes {
           isClear = true
         }
         if (this.why !== null || this.triedAt === null || clock.now().getTime() - this.triedAt.getTime() >= DAY_MS) await this.tryOut()
+        this.hasTried = true
         for (const old of this.warm.filter(({ since }) => performance.now() - since > WARM_MS)) {
           this.warm.splice(this.warm.indexOf(old), 1)
           this.takeAway(old.session)
@@ -259,6 +262,7 @@ export class BoxKeeper implements Boxes {
       } catch (error) {
         if (signal.aborted) return
         this.doesNotWork(error instanceof NoBox ? error.message : 'No box can be made.')
+        this.hasTried = true
         if (!(error instanceof NoBox)) log.warn('box_broken', { why: String((error as Error).message) })
       }
       await new Promise<void>((resolve) => {

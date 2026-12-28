@@ -3,7 +3,7 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkDay, type StudioLinkNews, type StudioLinkRelease, StudioLinkReleases, type StudioLinkTakes, type TryProgress } from '@nexgile/agent-spec/studio-link'
+import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkDay, type StudioLinkNews, type StudioLinkRelease, StudioLinkReleases, type StudioLinkTakes, type TryProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
@@ -36,6 +36,8 @@ export interface StudioLinkOptions {
   version: string
   /** The areas of the settings. */
   areas: ReadonlyArray<{ id: string; forTests: boolean; /** By their role, for areas for tests. */ models?: ReadonlyArray<{ role: string; model: string }>; /** It takes files. */ files?: boolean; /** Its connections to databases for tests. */ databases?: readonly string[] }>
+  /** Whether code of a package runs in an area now. */
+  codeOf?(area: string): Promise<StudioLinkArea['code']>
   /** The agents of the packages that are active in an area. */
   agentsOf(area: string): Promise<Array<{ package: string; agent: string }>>
   /** What the settings let Studio order. */
@@ -194,7 +196,7 @@ export class StudioLink {
   }
 
   private async question(wait: boolean): Promise<StudioLinkAsk> {
-    const { areas, store, takes, runners = {}, version, health } = this.options
+    const { areas, store, takes, runners = {}, version, health, codeOf } = this.options
     const { ready, parts } = await health()
     const troubles = new Map<string, number>()
     const said: StudioLinkAsk['areas'] = []
@@ -202,7 +204,7 @@ export class StudioLink {
     for (const { id, forTests, models, files, databases } of areas.slice(0, L.areas)) {
       const state = await store.inArea(id, readStudioArea, 'studio.area')
       for (const [code, count] of Object.entries(state.troubles)) troubles.set(code, (troubles.get(code) ?? 0) + count)
-      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)), ...(forTests && models && { models: models.slice(0, L.models) }), ...(forTests && files !== undefined && { files }), ...(forTests && databases && takes.includes('tables') && { databases: databases.slice(0, L.databases) }) })
+      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)), ...(forTests && models && { models: models.slice(0, L.models) }), ...(forTests && files !== undefined && { files }), ...(forTests && codeOf && { code: await codeOf(id) }), ...(forTests && databases && takes.includes('tables') && { databases: databases.slice(0, L.databases) }) })
       active -= said.at(-1)!.active.length
     }
     const { row, client } = this.known!

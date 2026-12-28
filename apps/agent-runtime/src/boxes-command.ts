@@ -98,7 +98,7 @@ function sayEnd(end: BoxEnd): string {
 }
 
 /** Runs the command; the answer is the exit code. */
-export async function boxesCommand(command: BoxesCommand, output: Output, env: Record<string, string | undefined>, untilStopped: () => AbortSignal): Promise<number> {
+export async function boxesCommand(command: BoxesCommand, output: Output, env: Record<string, string | undefined>, untilStopped: (endsWithInput?: boolean) => AbortSignal): Promise<number> {
   const path = command.settings ?? (command.what === 'serve' || command.what === 'check' ? env.NEXGILE_AGENTS_BOXES_SETTINGS || BOXES_SETTINGS : env.NEXGILE_AGENTS_SETTINGS || DEFAULT_SETTINGS)
   try {
     if (command.what === 'serve' || command.what === 'check') {
@@ -107,7 +107,7 @@ export async function boxesCommand(command: BoxesCommand, output: Output, env: R
         output.out(`${path}: every setting can be read.`)
         return 0
       }
-      const told = untilStopped()
+      const told = untilStopped(settings.endsWithInput)
       const log = jsonLog()
       const service = startBoxes(settings, env, log)
       log.info('listening', { host: settings.listen.host, port: Number(new URL(service.url).port), boxes: settings.maker.kind })

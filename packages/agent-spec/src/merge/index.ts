@@ -9,7 +9,7 @@
  */
 import { isNotePath } from '../schema/package.ts'
 import { joinSequences, type SequenceConflict, type Side } from './sequence.ts'
-import { paragraphs, statementName, statements } from './text-files.ts'
+import { lines, paragraphs, statementName, statements } from './text-files.ts'
 import { joinYaml, type JoinedText, type Json, type Place, type Together } from './yaml-file.ts'
 
 export type { Json, Place }
@@ -67,13 +67,15 @@ export function joinTexts(file: string, base: string, theirs: string, mine: stri
   if (/\.ya?ml$/i.test(file)) return joinYaml(base, theirs, mine, prefer, isNotePath(file) ? OF_NOTES : undefined)
   if (/\.cedar$/i.test(file)) return joinPieces(statements, statementName, base, theirs, mine, prefer)
   if (/\.md$/i.test(file)) return joinMarkdown(base, theirs, mine, prefer)
+  // Line by line, as every tool for code does it. A second person reads the script before a release
+  if (/\.(?:py|js)$/i.test(file)) return joinPieces(lines, line => line.trim().slice(0, 120), base, theirs, mine, prefer, true)
   return { places: [{ path: [], what: 'file' }] }
 }
 
-function joinPieces(cut: (text: string) => string[], name: (piece: string) => string, base: string, theirs: string, mine: string, prefer?: Side): JoinedText {
+function joinPieces(cut: (text: string) => string[], name: (piece: string) => string, base: string, theirs: string, mine: string, prefer?: Side, isCode = false): JoinedText {
   // A new last piece must not be glued to a last line without its end.
   const closed = [base, theirs, mine].map(text => (text === '' || text.endsWith('\n') ? text : `${text}\n`)) as [string, string, string]
-  const joined = joinSequences(cut(closed[0]), cut(closed[1]), cut(closed[2]), prefer)
+  const joined = joinSequences(cut(closed[0]), cut(closed[1]), cut(closed[2]), prefer, isCode)
   if ('pieces' in joined) return { text: joined.pieces.join('') }
   return { places: joined.conflicts.map(conflict => pieceConflict(conflict, name)) }
 }

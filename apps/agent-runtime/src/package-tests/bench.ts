@@ -225,6 +225,8 @@ export class ProgramBench implements Bench {
         if (person) for (const [name, given] of await systems.accountsOf(person.account)) await runtime.personAccess.give(areaId, name, person.account, given)
         for (const [name, given] of await systems.ownAccounts()) await runtime.areaAccess.give(areaId, name, STARTER, given)
         const actor = { kind: 'person' as const, id: STARTER }
+        // whoever has named a service that makes boxes wants the scripts of the package tested in them
+        if (this.settings.boxes) await runtime.code.turn(areaId, true, 'A test', actor)
         this.started.set(areaId, inTest)
         const installed = await runtime.releases.install({ areaId, archive, actor, from: 'upload' })
         if (installed.kind === 'refused') throw new CannotTest('not_installed', `The package cannot be installed: ${installed.message}${(installed.problems ?? []).map(({ file, message }) => ` ${file}: ${message}`).join('')}`)
@@ -341,8 +343,8 @@ export class ProgramBench implements Bench {
     const [judgeArea, ...free] = areas as [string, ...string[]]
     const clock = new TestClock(at ?? undefined)
     await assertDatabaseForTests(settings)
-    // a test can begin with a file, and says what stands in a knowledge base, whatever the area itself has
-    const features = [...new Set([...area.features, 'files' as const, 'knowledge' as const])]
+    // a test can begin with a file, and says what stands in a knowledge base, whatever the area itself has. A script fails by itself where there is no box
+    const features = [...new Set([...area.features, 'files' as const, 'knowledge' as const, 'sealed_box' as const])]
     const own: Settings = {
       ...settings,
       listen: { host: '127.0.0.1', port: 0 },
