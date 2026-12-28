@@ -259,6 +259,8 @@ interface ChildRecord {
   task: string
   background: boolean
   status: 'running' | 'completed' | 'stopped' | 'failed'
+  /** `completed` without an answer of its own: it was stopped at its turn limit, or ended with no word. */
+  isUnanswered?: boolean
 }
 
 const childRecords = new Map<string, ChildRecord>()
@@ -405,7 +407,7 @@ function runOnce(
   message: string,
 ): Promise<DelegatedOutcome> {
   const record = childRecords.get(childId)
-  if (record) record.status = 'running'
+  if (record) Object.assign(record, { status: 'running', isUnanswered: false })
   return new Promise<DelegatedOutcome>((resolve) => {
     let done = false
     let unsubscribe: (() => void) | undefined
@@ -422,7 +424,10 @@ function runOnce(
         setDelegatedCompletionCallbacks(childId, undefined)
         setDelegatedTurnCap(childId, undefined)
         const now = childRecords.get(childId)
-        if (now) now.status = result.status
+        if (now) {
+          now.status = result.status
+          now.isUnanswered = (pending.partial !== undefined && pending.result === undefined) || (result.status === 'completed' && !result.result.trim())
+        }
         // A member of an Agent Team: its teammates are told it finished (or stopped)
         if (result.status === 'completed') teamRegistry.markMemberFinished(childId, result.result)
         else teamRegistry.markMemberStopped(childId)
@@ -870,7 +875,7 @@ function subtaskSessions(manager: Pick<SessionManager, 'sessions'>, parentId: st
 
 /**
  * CWK-2: a chat's sub-tasks and what each read, for the steps of a cloud run. How one ended is known only to the process that
- * ran it: one from before a restart that no longer works counts as stopped.
+ * ran it: one from before a restart that no longer works counts as stopped, and so does one that never answered.
  */
 export function subtasksOf(this: SessionManager, sessionId: string): SessionSubtask[] {
   return subtaskSessions(this, sessionId).map(session => {
@@ -881,7 +886,7 @@ export function subtasksOf(this: SessionManager, sessionId: string): SessionSubt
       const path = input.file_path ?? input.path
       return typeof path === 'string' && path.trim() ? [path.trim()] : []
     })
-    return { id: session.id, mode: record?.modeSlug ?? session.modeSlug ?? '', status: record?.status ?? (session.isProcessing ? 'running' : 'stopped'), read: [...new Set(read)] }
+    return { id: session.id, mode: record?.modeSlug ?? session.modeSlug ?? '', status: record?.isUnanswered ? 'stopped' : record?.status ?? (session.isProcessing ? 'running' : 'stopped'), read: [...new Set(read)] }
   })
 }
 
