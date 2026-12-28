@@ -227,7 +227,6 @@ function ComponentView({ org, project, name, client }: { org: CurrentOrg; projec
   const definitions = state.status === 'ready' ? state.detail.definitions : []
   const registry = useDesignRegistry(org.orgId, project.id, client)
   const usesOn = useFlag('cloud.code_graph', org.orgId)
-  const isNew = useNewScreens()
   const defined = useMemo(() => new Set((registry ?? []).map(e => designBlockNameKey(e.name))), [registry])
   const definedBy = (
     <>

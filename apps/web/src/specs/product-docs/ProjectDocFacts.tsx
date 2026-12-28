@@ -1,6 +1,6 @@
 /**
- * The facts of a design, a product page and a skill, as the one line under its name (PGE-5): for a design the feature it belongs to, who
- * looks after it and how much code belongs to it, for a product or steering page when the agent reads it, for a skill what it is for, and what is still open.
+ * The facts of a design, a product page and a skill, as the one line under its name (PGE-5): for a design the feature it belongs to, what
+ * must not be touched in its code, who looks after it and how much code belongs to it, for a product or steering page when the agent reads it, for a skill what it is for, and what is still open.
  * Those of a feature are in `features/FeatureFacts.tsx`.
  */
 import { useTranslation } from 'react-i18next'
@@ -11,12 +11,14 @@ import { ShellLink } from '../components/parts'
 import { SPECS_LINK_ACTION } from '../components/specs-styles'
 import { useDocumentLinks } from '../design-docs/links-store'
 import { useLookedAfter } from '../differences/LooksAfterThis'
+import { useMarksBeside } from '../do-not-touch/use-marks'
 import { FactsLine, type Fact } from '../editor/FactsLine'
 import { useWorksInside } from '../feature-designs/HowItWorksInside'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { usePointsOfDocument } from '../open-points/PointsOfDocument'
 import { skillsPath } from '../paths'
-import { codeFact, personFact, pointsFact, ShowAll, type T } from './facts'
+import { onPartsOnly } from '../permissions'
+import { codeFact, marksFact, personFact, pointsFact, ShowAll, type T } from './facts'
 import { INCLUSION_KEYS } from './panel-model'
 
 export interface ProjectDocFactsProps {
@@ -100,13 +102,15 @@ function DesignFacts({ client, orgId, orgSlug, project, document }: ProjectDocFa
   const links = useDocumentLinks(orgId, project.id, document.id, client)
   const points = usePointsOfDocument(client, orgId, project.id, document.id)
   const inside = useWorksInside({ client, orgId, orgSlug, project, featureId: document.design?.featureId, on: 'design' })
+  const marks = useMarksBeside(client, orgId, project.id, onPartsOnly(project) ? null : { documentId: document.id })
   const code = (links.list?.items ?? []).filter((link) => link.kind === 'code' && !link.closed)
-  const isReading = looked.state.status === 'loading' || links.status === 'loading' || points.isReading || inside.isReading
+  const isReading = looked.state.status === 'loading' || links.status === 'loading' || points.isReading || inside.isReading || (marks.state.status === 'loading' && !onPartsOnly(project))
   return (
     <FactsLine
       isReading={isReading}
       facts={[
         inside.fact,
+        marksFact(marks.state, { orgSlug, project, again: () => void marks.reload(false) }, t),
         personFact({ client, orgId, project, documentId: document.id, read: looked }, me, t),
         // what is missing stands first, so that it is seen
         codeFact([...code.filter(isMissing), ...code.filter((link) => !isMissing(link))].map(linkPlace), code.length, code.filter(isMissing).length, t),

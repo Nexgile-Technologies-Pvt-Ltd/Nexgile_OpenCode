@@ -17,8 +17,8 @@ export interface MarksBlockProps {
   at: { orgSlug: string; projectKey: string }
   marks: ReadonlyArray<Mark & Partial<Pick<DesignMark, 'places' | 'hasHiddenPlaces'>>>
   mayDecide: boolean
-  /** The level of its heading: where it stands among those of the page. */
-  heading?: 'h2' | 'h3' | 'h4'
+  /** The level of its heading: where it stands among those of the page. Null: what stands around it names it already. */
+  heading?: 'h2' | 'h3' | 'h4' | null
 }
 
 export function MarksBlock({ at, marks, mayDecide, heading: Heading = 'h3' }: MarksBlockProps) {
@@ -27,8 +27,8 @@ export function MarksBlock({ at, marks, mayDecide, heading: Heading = 'h3' }: Ma
   if (marks.length === 0) return null
   const now = serverNow()
   return (
-    <section className="marks-block" aria-labelledby={id} data-marks-block={marks.length}>
-      <Heading id={id} className="marks-block-title"><CircleAlert aria-hidden="true" className="mark-sign" />{t('specs.doNotTouch.title')}</Heading>
+    <section className="marks-block" {...(Heading ? { 'aria-labelledby': id } : { 'aria-label': t('specs.doNotTouch.title') })} data-marks-block={marks.length}>
+      {Heading && <Heading id={id} className="marks-block-title"><CircleAlert aria-hidden="true" className="mark-sign" />{t('specs.doNotTouch.title')}</Heading>}
       <ul>
         {inTurn(marks).map((mark) => {
           const { places = [], hasHiddenPlaces = false } = mark

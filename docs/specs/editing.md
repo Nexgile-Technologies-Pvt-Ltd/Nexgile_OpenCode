@@ -60,7 +60,7 @@ has none. Whoever may only read sees the same line without the buttons.
 | Document | What the line says |
 |---|---|
 | **Feature** | its state while it is retired, where it is live, the open specs that change it, the releases it is in, [how it works inside](features.md#how-a-feature-works-inside), who looks after it, its places in the code, what is not decided, its rules |
-| **Design** | the feature it belongs to, or how it works inside; who looks after it, its places in the code, what is not decided |
+| **Design** | the feature it belongs to, or how it works inside; [what must not be touched](oddities.md#do-not-touch) in its code; who looks after it, its places in the code, what is not decided |
 | **Product or steering document** | when the agent reads it, what is not decided |
 | **Skill** | what it is for, and that a newer version of the organisation's skill waits |
 

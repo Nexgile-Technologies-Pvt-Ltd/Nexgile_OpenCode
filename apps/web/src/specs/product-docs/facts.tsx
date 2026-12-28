@@ -1,11 +1,17 @@
 /** Facts that several kinds of pages have under their name, and how a longer list of them is shown (PGE-5, `editor/FactsLine.tsx`). */
 import type { ReactNode } from 'react'
+import type { DesignMark, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
+import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK_ACTION } from '../components/specs-styles'
 import { LookedAfterLine } from '../differences/LooksAfterThis'
+import { MarksBlock } from '../do-not-touch/MarksBlock'
 import type { Fact } from '../editor/FactsLine'
 import { showSpecSidePanel } from '../editor/registries'
+import type { ReadState } from '../feature-rules/useQuietRead'
 import { PointsList, type usePointsOfDocument } from '../open-points/PointsOfDocument'
+import { projectAllows, seesLess } from '../permissions'
+import { specsProblem } from '../specs-errors'
 
 export type T = (key: string, values?: Record<string, unknown>) => string
 
@@ -54,6 +60,24 @@ export function codeFact(places: readonly string[], count: number, missing: numb
         {places.slice(0, FACTS_LISTED).map((place, at) => <li key={at}><code className="font-mono break-all">{place}</code></li>)}
       </FactList>
     ),
+  }
+}
+
+/** MAP-5: what must not be touched in the code of the part or the piece that a design is about; that it could not be read is said too. */
+export function marksFact(state: ReadState<DesignMark[]>, { orgSlug, project, again }: { orgSlug: string; project: SpecProjectDetail; again: () => void }, t: T): Fact | null {
+  if (state.status === 'loading') return null
+  const fact = { id: 'marks', isWarning: true, label: t('specs.doNotTouch.title') }
+  if (state.status === 'error') {
+    const problem = specsProblem(state.error)
+    // a document that the map does not have, and rights that changed, are said by the page
+    return problem.gone || problem.notAllowed ? null : { ...fact, words: t('specs.doNotTouch.notRead'), details: <SpecsProblemNotice problem={problem} onRetry={again} /> }
+  }
+  const marks = state.value.filter((mark) => mark.isOfDocument)
+  if (marks.length === 0) return null
+  return {
+    ...fact,
+    words: t('specs.doNotTouch.sign', { count: marks.length }),
+    details: <MarksBlock at={{ orgSlug, projectKey: project.key }} marks={marks} mayDecide={projectAllows(project, 'document.edit') && !seesLess(project)} heading={null} />,
   }
 }
 

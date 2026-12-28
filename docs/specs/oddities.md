@@ -90,7 +90,8 @@ decided yet", and somebody who may edit decides.
 **Where it belongs.** On the [map](design-documents.md#the-map-of-the-system) and in a design document it stands at the smallest piece
 that has the file: the piece that names the file, or the folder nearest above it, in its `code`. One with files in two pieces stands
 at both. What is in no piece belongs to the whole system. Nothing is written into the document: decide that it is to be fixed, or
-dismiss it, and it is gone there.
+dismiss it, and it is gone there. On the new page of a design the entries of the document are one of the facts
+[in the line under its name](editing.md#what-there-is-to-know-of-a-document-in-one-line), which a press opens; those of a component are in its card.
 
 **A difference that must stay.** When a [drift check](drift-checks.md#a-difference) finds that the code does something else than the
 documents, and it has to, the answer "It is not a difference" can say that **it must stay**, with a name and, when they are known, who relies

@@ -3,10 +3,10 @@
  * and what a press does is looked at in a browser: `apps/web/e2e/specs/specs-one-page.e2e.ts`.
  */
 import { describe, expect, test } from 'bun:test'
-import type { DocumentLink, LookedAfter, OpenPointList } from '@nexgile/platform-client'
+import { PlatformApiError, type DesignMark, type DocumentLink, type LookedAfter, type OpenPointList } from '@nexgile/platform-client'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import type { Fact } from '../../editor/FactsLine'
-import { codeFact, FACTS_LISTED, personFact, pointsFact } from '../facts'
+import { codeFact, FACTS_LISTED, marksFact, personFact, pointsFact } from '../facts'
 import { linkPlace } from '../ProjectDocFacts'
 
 const open = (fact: Fact | null) => render(<>{fact?.details}</>)
@@ -79,6 +79,33 @@ describe('who looks after a page', () => {
 
   test('nothing is said while it is read, or where it is not told', () => {
     expect([fact(null, 'loading'), fact(null)]).toEqual([null, null])
+  })
+})
+
+describe('what must not be touched in its code', () => {
+  const mark = (number: number, more: Partial<DesignMark> = {}) =>
+    ({ pointId: `p${number}`, number, title: `The total is rounded ${number}`, why: null, foundBy: null, foundAt: '2026-12-01T10:00:00.000Z', isDecided: true, difference: null, places: [], hasHiddenPlaces: false, isOfDocument: true, components: [], ...more }) as unknown as DesignMark
+  const fact = (state: Parameters<typeof marksFact>[0]) => marksFact(state, { orgSlug: 'shop', project: project(), again: () => {} }, en)
+
+  test('is a warning in the line, and has each entry when it is open', () => {
+    const one = fact({ status: 'ready', value: [mark(3)] })!
+    expect([one.words, one.isWarning]).toEqual(['Do not touch', true])
+    expect(open(one)).toContain('The total is rounded 3')
+    // the row says what it is: the block has no heading of its own
+    expect(open(one)).not.toMatch(/<h[1-6]/)
+    expect(fact({ status: 'ready', value: [mark(3), mark(4)] })!.words).toBe('Do not touch: 2 things')
+  })
+
+  test('what belongs to a component of the text stands in its card, not in the line', () => {
+    expect(fact({ status: 'ready', value: [mark(3, { isOfDocument: false, components: ['PriceCheck'] })] })).toBeNull()
+    expect(fact({ status: 'ready', value: [] })).toBeNull()
+    expect(fact({ status: 'loading' })).toBeNull()
+  })
+
+  test('that it could not be read is said; a document that is gone or closed says so itself', () => {
+    const failed = (status: number, code: string) => fact({ status: 'error', error: new PlatformApiError({ status, code, message: 'no' } as ConstructorParameters<typeof PlatformApiError>[0]) })
+    expect(failed(500, 'internal')!.words).toBe('What must not be touched here could not be read.')
+    expect([failed(404, 'not_found'), failed(403, 'forbidden')]).toEqual([null, null])
   })
 })
 

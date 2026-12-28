@@ -17,6 +17,7 @@ import { TEAM, VICTOR } from './support/connections-shop.ts'
 import { box, expectSound, first as line, map, named, outOfSight, row, sheet, view } from './support/design-map.ts'
 import { designShop, type DesignShop } from './support/design-shop.ts'
 import { seedDocuments, storedMarkdown } from './support/spec-editor.ts'
+import { openFacts } from './support/facts.ts'
 import { clientOf, expect, openShown, reloadShown, setNewScreens, test } from './support/specs-fixtures.ts'
 
 const l = (key: string, values?: Record<string, string | number>) => en(`specs.designMap.line.${key}`, values)
@@ -188,6 +189,14 @@ test.describe('"do not touch" in the designs', () => {
     const doc = (name: string) => `${shop.url()}/${name}`
     const text = (at: Page) => at.locator('.spec-editor .ProseMirror')
     const block = (at: Page) => at.locator('[data-marks-block]')
+    // the line under the name says so before anything is pressed (PGE-5), and has all of it when it is
+    const sign = (at: Page) => at.locator('[data-facts-line] [data-fact="marks"]')
+    const openDocument = async (at: Page, name: string, marks = 1) => {
+      await openShown(at, team, doc(name), text(at))
+      await expect(sign(at)).toHaveCount(marks)
+      if (marks > 0) await expect(sign(at)).toHaveText(m('sign_one'))
+      await openFacts(at)
+    }
     // the document of the checkout says where its price check is
     await seedDocuments(team, [{ document: shop.ids['checkout-service']!, markdown: '---\ninclusion: manual\n---\n\n# Checkout service\n\nBasket, prices and orders.\n\nIts code is in [the folder of the checkout](/services/checkout/) of the shop.\n\n```component\nname: PriceCheck\ntitle: Price check\ncode: services/checkout/src/prices/\n```\n\n```component\nname: Orders\n```\n' }], { links: true })
     const [repository] = (await clientOf(team).call('specs.repositories.list', { params: shop.at, query: {} })).items
@@ -195,7 +204,7 @@ test.describe('"do not touch" in the designs', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
 
     await test.step('what is in the code of the part is at the top, with its lines', async () => {
-      await openShown(page, team, doc('checkout-service'), text(page))
+      await openDocument(page, 'checkout-service')
       await expect(block(page)).toHaveCount(1)
       await expect(block(page)).toContainText(NIGHT)
       await expect(block(page).locator('[data-mark-place="services/checkout/index.ts"]')).toContainText(en('specs.oddities.place.atLine', { path: 'services/checkout/index.ts', line: 1 }))
@@ -223,6 +232,7 @@ test.describe('"do not touch" in the designs', () => {
       await page.locator(`[data-design-block] [data-mark="${price}"] [data-mark-why]`).click()
       await expect(page).toHaveURL(new RegExp(`/open-points/OP-${price}$`))
       await page.goBack()
+      await openFacts(page)
       await expect(block(page)).toHaveCount(2)
     })
     await test.step('the page of the component has its own', async () => {
@@ -234,7 +244,7 @@ test.describe('"do not touch" in the designs', () => {
       await expect(block(page)).toHaveCount(0)
     })
     await test.step('dismissed: it is gone, also where the page is open; the other stays', async () => {
-      await openShown(page, team, doc('checkout-service'), text(page))
+      await openDocument(page, 'checkout-service')
       await expect(block(page)).toHaveCount(2)
       const params = { ...shop.at, number: price }
       const { updatedAt } = (await clientOf(team).call('specs.openPoints.get', { params })).point
@@ -244,16 +254,15 @@ test.describe('"do not touch" in the designs', () => {
     })
     await test.step('the documents of other pieces have none, and the one of the system what is in no box', async () => {
       await shop.add({ title: PORT, code: [{ path: 'scripts/shop.sh' }] })
-      await openShown(page, team, doc('payment-gateway'), text(page))
-      await expect(page.locator('[data-looks-after], [data-project-doc]').first()).toBeVisible()
+      await openDocument(page, 'payment-gateway', 0)
       await expect(block(page)).toHaveCount(0)
-      await openShown(page, team, doc('whole-system'), text(page))
+      await openDocument(page, 'whole-system')
       await expect(block(page)).toContainText(PORT)
       await expect(block(page)).not.toContainText(NIGHT)
     })
     await test.step('who may only read has it too; with the switch off nobody', async () => {
       const victor = team.people[VICTOR]!.page
-      await openShown(victor, team, doc('checkout-service'), text(victor))
+      await openDocument(victor, 'checkout-service')
       await expect(block(victor)).toContainText(NIGHT)
       await setNewScreens(team, false)
       await openShown(page, team, doc('checkout-service'), text(page))
