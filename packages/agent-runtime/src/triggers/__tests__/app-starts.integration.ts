@@ -1,5 +1,5 @@
 /** What happens in a ready connection starts runs (CNX-3): each thing once, and nothing is lost, whatever stops in the middle. */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { AppEntry, AskForStart } from '../../contracts/index.ts'
 import { setStopIn, liftStopIn } from '../../stops/index.ts'
 import { deleteOldTriggerEvents, listAppStarts, listRuns, putConnection } from '../../store/index.ts'
@@ -57,6 +57,11 @@ beforeEach(async () => {
   area = await world.area()
   system = new System(area)
   await area.inArea((tx) => putConnection(tx, { name: 'to-do', kind: 'app', settings: { app: 'todoist', sign_in: 'key' }, secret: null, forTests: false, by: 'olga', at: area.clock.now() }))
+})
+
+// a round begins a few looks only: the starts of the tests before have no part in the ones of this test
+afterEach(async () => {
+  await world.sql`update areas set closed_at = now() where id = ${area.id}`
 })
 
 /** What a program does in its rounds: it asks whom it has to ask now. */
