@@ -6,16 +6,16 @@ editing a document together is in [editing](editing.md).
 
 ## Open Specs
 
-Sign in, choose the organisation in the switcher at the top, and press **Specs** in the header, beside **Agents**
-(`https://<your Nexgile address>/o/<organisation>/specs`). The header marks the product you are in; **Agents** takes
-you back to the organisation's workspaces. If your organisation has Specs turned off, the header shows only **Agents**.
+Sign in, choose the organisation in the switcher at the top, and press **Specs** in the header, beside **Cowork**
+(`https://<your Nexgile address>/o/<organisation>/specs`). The header marks the product you are in; **Cowork** takes
+you back to the organisation's workspaces. If your organisation has Specs turned off, the header shows no **Specs**.
 
 The list shows every project you can see, with its key, how many specs it has, your role in it and when something
 last changed there, most recent first. A project you were just added to appears without reloading: when you come back
 to the tab, or within 30 seconds.
 
 Switching organisation while you are in Specs takes you to the other organisation's Specs. The start page (`/`)
-opens the product you last used in your organisation: Specs if you were last in Specs, otherwise Agents. This is
+opens the product you last used in your organisation: Specs if you were last in Specs, otherwise Cowork. This is
 remembered per browser.
 
 ## Create a project
