@@ -1,10 +1,13 @@
 /** What a person writes for an alert, and what becomes of it: the setting, the secrets of its ways, and what is still missing. */
 import { expect, test } from 'bun:test'
-import { ALERT_KINDS, ALERT_NUMBERS, alertSchema } from '@nexgile/agent-runtime/alerts'
-import { AGAIN, type AlertDraft, draftOf, emptyDraft, fieldOf, isKept, isSame, MOST_WAYS, newName, newSecret, newWay, NUMBERS, type Problems, valueOf, waysOn, withKind } from '../form.ts'
+import { type AlertDraft, draftOf, emptyDraft, fieldOf, isKept, isSame, MOST_WAYS, newName, newSecret, newWay, type Problems, valueOf, waysOn, withKind } from '../form.ts'
 import { type Alert, type Kind, TIMED, type Way } from '../words.ts'
 
-const KINDS = ALERT_KINDS as readonly Kind[]
+const KINDS: readonly Kind[] = ['runs_failed', 'run_slow', 'cost', 'budget', 'score', 'connection_away', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown']
+/** What a settings file has to say of an alert, and what it may leave out. */
+interface Given { when: object; tell?: object[]; forMinutes?: number; againMinutes?: number | null; on?: boolean; quiet?: object }
+/** With what the Runtime puts where a rule says nothing. That it takes every rule of the form is a test in the browser (`e2e/alerts.e2e.ts`). */
+const whole = ({ when, ...more }: Given) => ({ when: { ...('percent' in when && !('budget' in when) && { withinMinutes: 60, atLeast: 3 }), ...when }, forMinutes: 0, againMinutes: 240, on: true, ...more })
 const problemsOf = (draft: AlertDraft): Array<[string, string]> => {
   const read = valueOf(draft)
   return 'problems' in read ? [...(read.problems as Problems)] : []
@@ -15,18 +18,14 @@ const ruleFrom = (draft: AlertDraft) => {
   return read.value
 }
 const kept = { state: 'kept', changedBy: { id: 'p1', name: 'Ada' }, changedAt: '2026-12-28T07:00:00Z', oldUntil: null } as const
-const saved = (rule: object, secrets: Alert['secrets'] = []): Pick<Alert, 'alert' | 'rule' | 'secrets'> => ({ alert: 'one', rule: alertSchema.parse(rule) as unknown as Record<string, unknown>, secrets })
+const saved = (rule: Given, secrets: Alert['secrets'] = []): Pick<Alert, 'alert' | 'rule' | 'secrets'> => ({ alert: 'one', rule: whole(rule), secrets })
 
-test('the numbers of the form are those that the Runtime proposes', () => {
-  expect(NUMBERS as object).toEqual({ ...ALERT_NUMBERS })
-})
-
-test('a new alert of each kind is ready but for an amount that nobody can guess, and the Runtime takes it', () => {
+test('a new alert of each kind is ready but for an amount that nobody can guess, and tells people by email', () => {
   for (const kind of KINDS) {
     const draft = withKind(emptyDraft('runs_failed', true), kind)
     expect([kind, problemsOf(draft)]).toEqual([kind, kind === 'cost' ? [['usd', 'alerts.form.number.missing']] : []])
     const { rule } = ruleFrom({ ...draft, usd: '50' })
-    expect([kind, alertSchema.safeParse(rule).success, rule.tell]).toEqual([kind, true, [{ by: 'email', roles: ['operator', 'administrator'] }]])
+    expect([kind, rule.when.kind, rule.tell]).toEqual([kind, kind, [{ by: 'email', roles: ['operator', 'administrator'] }]])
     expect([kind, rule.forMinutes > 0]).toEqual([kind, TIMED.has(kind) || kind === 'queue_long'])
   }
   // no way is on where nothing can send an email
@@ -34,7 +33,7 @@ test('a new alert of each kind is ready but for an amount that nobody can guess,
 })
 
 test('an alert that is saved comes back the same, whatever is in it', () => {
-  const rules: object[] = [
+  const rules: Given[] = [
     { when: { kind: 'runs_failed', package: 'refunds', agent: 'clerk', percent: 2.5, withinMinutes: 90, atLeast: 7 }, tell: [{ by: 'email', roles: ['finance-lead'], owner: true, people: ['a@acme.test'] }], againMinutes: null, on: false },
     { when: { kind: 'run_slow', seconds: 95 }, tell: [{ by: 'teams', name: 'Finance' }, { by: 'slack', name: '#x', onlyIfFailed: true }], againMinutes: 45 },
     { when: { kind: 'cost', usd: '12.345', per: 'month' }, tell: [{ by: 'webhook', address: 'https://a.test/1' }, { by: 'webhook', address: 'https://a.test/2' }] },
@@ -49,7 +48,7 @@ test('an alert that is saved comes back the same, whatever is in it', () => {
       const one = saved(rule, [kept, kept])
       const draft = draftOf(language, one, true)
       const back = ruleFrom(draft)
-      expect(alertSchema.parse(back.rule) as object).toEqual(one.rule.when && (one.rule.when as { usd?: string }).usd === '12.345' ? { ...one.rule, when: { kind: 'cost', usd: '12.3450', per: 'month' } } : one.rule)
+      expect(whole(back.rule) as object).toEqual(one.rule.when && (one.rule.when as { usd?: string }).usd === '12.345' ? { ...one.rule, when: { kind: 'cost', usd: '12.3450', per: 'month' } } : one.rule)
       expect(back.secrets).toEqual({})
       expect(isSame(draft, draftOf(language, one, true))).toBe(true)
       // the three switches are always there
@@ -159,8 +158,4 @@ test('a secret has the form of Standard Webhooks, and no two are the same', () =
   const made = Array.from({ length: 20 }, newSecret)
   expect(new Set(made).size).toBe(20)
   for (const one of made) expect([one.startsWith('whsec_'), Buffer.from(one.slice(6), 'base64').length]).toEqual([true, 32])
-})
-
-test('the times of the repeat are ones that the Runtime takes', () => {
-  for (const minutes of AGAIN) expect(alertSchema.safeParse({ when: { kind: 'queue_long', runs: 1 }, tell: [{ by: 'email', owner: true }], againMinutes: minutes === '' ? null : Number(minutes) }).success).toBe(true)
 })

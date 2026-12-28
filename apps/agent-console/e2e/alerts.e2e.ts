@@ -1,5 +1,6 @@
 /** The alerts of an area in the Console with the real Runtime (OBS-4): set up, tested, told, taken and over, who sees what, and what is said when something does not work. */
 import type { BrowserContext, Page } from '@playwright/test'
+import { AGAIN, emptyDraft, newName, newWay, NUMBERS, valueOf, withKind } from '../src/alerts/form.ts'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
 import { settled } from './support/settled.ts'
@@ -341,6 +342,30 @@ test('what goes wrong is said, and what was written stays: a mistake of the serv
   await page.unroute(/\/alerts\/[^/]+$/)
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeHidden({ timeout: 20_000 })
   await expect(form.getByLabel('And these people')).toHaveValue('mia@acme.test')
+})
+
+test('the Runtime takes every kind of alert that the form can make, and proposes the same numbers', async ({ context, bench }) => {
+  const { api } = await open(bench, context, 'ducat', { name: 'Klara Kind' })
+  const { kinds, proposals } = (await api('GET', 'alerts')).body as { kinds: Parameters<typeof withKind>[1][]; proposals: Array<{ rule: { when: { kind: string } } }> }
+  expect(kinds).toHaveLength(11)
+  const proposed = (kind: string) => proposals.find(({ rule }) => rule.when.kind === kind)?.rule.when
+  expect(proposed('runs_failed')).toEqual({ kind: 'runs_failed', ...NUMBERS.failed })
+  expect(proposed('budget')).toEqual({ kind: 'budget', percent: NUMBERS.budgetPercent })
+  expect(proposed('score')).toEqual({ kind: 'score', under: NUMBERS.scoreUnder })
+  const made = new Set<string>()
+  const tries = [...kinds.map((kind) => ({ kind, again: '240' })), ...AGAIN.map((again) => ({ kind: 'queue_long' as const, again }))]
+  for (const { kind, again } of tries) {
+    const ways = [newWay('email', { isOn: true, owner: true, people: 'a@acme.test b@acme.test' }), newWay('chat', { isOn: true, chat: 'slack', name: 'Ops', secret: 'https://chat.acme.test/2', onlyIfFailed: true }), newWay('webhook', { isOn: true, address: `https://ducat.acme.test/${made.size}`, secret: secret(`kind ${made.size}`) })]
+    const found = valueOf({ ...withKind(emptyDraft('runs_failed', true), kind), usd: '20', again, ways, quietFrom: '22:00', quietTo: '07:00', weekends: true })
+    if ('problems' in found) throw new Error(JSON.stringify([kind, ...found.problems]))
+    const name = newName(found.value.rule.when, made)
+    made.add(name)
+    const answer = await api('PUT', `alerts/${name}`, { ...found.value, replaces: null, reason: 'Each kind once' })
+    expect([kind, again, answer.status, answer.body.error?.fields]).toEqual([kind, again, 200, undefined])
+    // what the Runtime gives back is what the form has written
+    expect((await alertOf(api, name)).rule).toEqual({ ...found.value.rule })
+    expect((await api('POST', `settings/alerts.${name}/back`, { to: 0, replaces: (await alertOf(api, name)).change, reason: 'The next one' })).status).toBe(200)
+  }
 })
 
 test('where two people have to agree, an alert and its secrets wait for the second one', async ({ context, browser, bench }) => {

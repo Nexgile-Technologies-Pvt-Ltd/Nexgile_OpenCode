@@ -44905,6 +44905,7 @@
   "studio.runtimes.takes.try": "drafts to try in an area for tests",
   "studio.runtimes.title": "Runtimes",
   "studio.runtimes.trouble.agent.silent": "An agent of another platform does not say how its work goes on",
+  "studio.runtimes.trouble.alert.not_sent": "An alert did not reach anybody by one of its ways",
   "studio.runtimes.trouble.area.recovering": "Actions wait after a restore",
   "studio.runtimes.trouble.budget.near": "A budget is nearly used up",
   "studio.runtimes.trouble.budget.used_up": "A budget is used up",
