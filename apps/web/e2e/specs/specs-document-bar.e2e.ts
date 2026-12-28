@@ -494,7 +494,8 @@ test('the server refuses, and answers that take three seconds: said at the bar, 
   await caretAtEndOf(page, SENTENCE)
   await page.keyboard.type(' Unsent words.')
 
-  const versions = new RegExp(`/documents/${requirements}/versions`)
+  // what Compare asks for; the tab History reads more of them, for its counter
+  const versions = new RegExp(`/documents/${requirements}/versions\\?limit=2$`)
   const asked: string[] = []
   consoleGuard.allow(/status of 503/)
   await page.route(versions, async (route) => {

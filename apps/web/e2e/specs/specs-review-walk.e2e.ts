@@ -24,14 +24,14 @@ import { shareConnection } from './support/chat-turns.ts'
 import { bar, cards, comment, findingsPage, type FindingsPage } from './support/findings.ts'
 import { askAll, begin, choice, inWalkOrder, ownField, progress, question, QUESTIONS, questionsReply, takeButton, walk, walkRow } from './support/review-walk.ts'
 import { editorContent, lockDocument, openDocument, seedDocuments, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { clientOf, createSpec, expect, setNewScreens, showThisPage, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createSpec, expect, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
 const VIEWER = 'viewer@acme.test'
 
 const soon = (timeout = 15_000) => ({ timeout, intervals: [20, 50, 100] })
-const commentsTab = (page: Page) => page.locator('[data-side-panel-tab="comments"]')
 const said = (page: Page) => page.locator('[data-walk-said]')
 const title = (page: Page) => page.locator('[data-findings-title]')
 const phase = (page: Page) => walk(page).getAttribute('data-walk-phase')
@@ -49,8 +49,7 @@ async function openPage(page: Page, team: SpecsTeam, { target }: { target: Pick<
   // a message about somebody else's answer covers the buttons of the card
   await closeMessages(page)
   await openDocument(page, team, target, 'requirements', query)
-  await showThisPage(page)
-  if (!query) await commentsTab(page).click()
+  if (!query) await openPanel(page, 'comments')
 }
 
 /** The page with its row, and the first card. */
@@ -165,7 +164,7 @@ test('seven questions, seven presses, no typing and no scrolling: the order, the
   await page.locator('[data-walk-close]').click()
   await expect(cards(page)).toHaveCount(7)
   await expect(walkRow(page)).toHaveCount(0)
-  await page.locator('[data-side-panel-tab="suggestions"]').click()
+  await openPanel(page, 'suggestions')
   await expect(page.locator(`li[data-suggestion-id="${written.find((one) => one.afterText === 'within 2 seconds')!.id}"]`)).toContainText('How long may the check of the prices take? Answer: 2 seconds. For it: The same as Payment.')
 })
 
@@ -226,8 +225,7 @@ test('four recommendations, another answer, own words, one skipped; a reload in 
   await expect(walkRow(page)).toContainText('4 questions are left')
   await expect.poll(() => drawn(page)).toBe('')
   await page.reload()
-  await showThisPage(page)
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await expect(begin(page)).toHaveText('Go on')
   await begin(page).click()
   await onCard(page, 5)
@@ -380,8 +378,7 @@ test('whoever may only suggest answers too, a Viewer and a share do not; somebod
   await expect(walkRow(viewer)).toHaveCount(0)
   // the address alone does not open it either
   await viewer.goto(`${viewer.url()}${viewer.url().includes('?') ? '&' : '?'}walk=1`)
-  await showThisPage(viewer)
-  await commentsTab(viewer).click()
+  await openPanel(viewer, 'comments')
   await expect(cards(viewer)).toHaveCount(7, { timeout: 30_000 })
   await expect(walk(viewer)).toHaveCount(0)
 
@@ -556,7 +553,7 @@ test('one finding, and 40 of them: the row, the order, and the next card as fast
   await openPage(page, team, { target: { project: made.target.project, spec } })
   await expect(walkRow(page)).toContainText('Go through all 40, one question at a time')
   // with the list in sight, the row is too: nobody scrolls past 40 cards to find it
-  await commentsTab(page).evaluate((tab) => tab.scrollIntoView({ block: 'start' }))
+  await page.locator('[data-comments-panel]').evaluate((list) => list.scrollIntoView({ block: 'start' }))
   await expect(walkRow(page)).toBeInViewport({ ratio: 0.9 })
   await begin(page).click()
   await expect(progress(page)).toContainText('1 of 40')
@@ -577,8 +574,7 @@ test('one finding, and 40 of them: the row, the order, and the next card as fast
   await expect(page.locator('[data-walk-end]')).toContainText('You skipped 40.')
 
   await page.goto(page.url().replace('many-parts', 'saved-basket').replace(/\?.*$/, ''))
-  await showThisPage(page)
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await expect(walkRow(page)).toContainText('Settle it with one question', { timeout: 30_000 })
   await begin(page).click()
   await expect(progress(page)).toContainText('1 of 1')
@@ -665,7 +661,7 @@ test('light and dark, 1280 and 1440 pixels, 200 % zoom: nothing is cut, nothing 
   for (const width of [1440, 1280, 640]) {
     await page.setViewportSize({ width, height: width === 640 ? 450 : 800 })
     // narrower the panel lies folded at the edge
-    if (width === 640) await page.locator('[data-frame-open="page"]').click()
+    if (width === 640) await showTab(page, 'comments')
     await expect(question(page)).toBeVisible()
     await expect.poll(() => sideways(page), `at ${width}`).toEqual([])
     expect(await cut(page), `at ${width}`).toEqual([])
@@ -694,7 +690,7 @@ test('phones with a thumb, 390 and 320 pixels: every button is high enough, noth
     await phone.goto(page.url())
     // the panel lies over the text there, and opens from the bar
     await phone.locator('[data-frame-open]').first().tap({ timeout: 30_000 })
-    await commentsTab(phone).tap()
+    await openPanel(phone, 'comments')
     await expect(cards(phone)).toHaveCount(7)
     expect(await cut(phone), `the row at ${width}`).toEqual([])
     await begin(phone).tap()
@@ -729,7 +725,7 @@ test('without the new screens nothing of it is there, not even at its address', 
   await askAll(made)
   await setNewScreens(team, false)
   await openDocument(page, team, made.target, 'requirements', '?walk=1')
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await expect(page.locator('[data-comment-thread-item]')).toHaveCount(7)
   await expect(page.locator('[data-walk], [data-walk-start]')).toHaveCount(0)
   await expect.poll(() => drawn(page)).toBe('')

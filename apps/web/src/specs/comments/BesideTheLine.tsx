@@ -2,17 +2,19 @@
  * What the person is on now, an open comment or one that they are writing, beside its line (PGE-3). Where the text's part of the page
  * has the room (`MARGIN_FROM_REM`), the card stands at the height of the words it is about and goes with them, and the open tab of the panel
  * stays. Without the room, or without a line (a comment on the whole document, on words that are gone, or that is settled), it stands at the
- * top of the tab Comments, as before.
+ * top of the tab Comments, as before. So do the questions about the findings (RVW-5), as long as the person goes through them.
  *
  * Escape, and the button of the card, close it; the focus goes back to the mark in the text.
  */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { platform } from '../../shell/platform'
 import { InFrame, useFrameTabs } from '../editor/DocumentFrame'
 import type { SpecDocumentContext } from '../editor/registries'
 import { lineOfDraft } from './CommentHighlights'
 import type { CommentStore } from './store'
+import { walkStoreFor } from './walk/useWalk'
 
 /** Between the card and the edge of the page, in pixels. */
 const SPACE = 12
@@ -21,7 +23,7 @@ const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffe
 
 /** Where the open comment, or the one that is being written, stands in the text; null when it has no line there, or something has to be said first. */
 export function lineOf(ctx: Pick<SpecDocumentContext, 'editor' | 'kind'>, store: CommentStore): number | null {
-  if (store.notice() !== null) return null
+  if (store.notice() !== null || walkStoreFor(platform, store).snapshot().isOpen) return null
   const draft = store.newThread()
   if (draft) return lineOfDraft(ctx.editor, ctx.kind, draft)
   const id = store.selected()
@@ -30,7 +32,9 @@ export function lineOf(ctx: Pick<SpecDocumentContext, 'editor' | 'kind'>, store:
 
 /** The same for who draws it: null too where the page has no room beside the text. */
 export function useLineBeside(ctx: SpecDocumentContext, store: CommentStore): number | null {
+  const walk = walkStoreFor(platform, store)
   useSyncExternalStore(store.subscribe, store.version, store.version)
+  useSyncExternalStore(walk.subscribe, walk.snapshot, walk.snapshot)
   const { hasMargin } = useFrameTabs()
   return hasMargin ? lineOf(ctx, store) : null
 }

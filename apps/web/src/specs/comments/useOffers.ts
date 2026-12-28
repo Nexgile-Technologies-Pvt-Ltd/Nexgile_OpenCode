@@ -124,9 +124,11 @@ export function useOffers(client: Pick<PlatformClient, 'call'>, ctx: SpecDocumen
   useSyncExternalStore(desk.subscribe, desk.version, desk.version)
   const { session } = useSession()
   const right = useDecideRight(client, ctx)
-  const isOn = useFlag('specs.suggestion_answers', ctx.orgId)
-  const hasChat = useFlag('specs.agent_chat', ctx.orgId)
-  const hasWrites = useFlag('specs.agent_writes', ctx.orgId)
+  // a guest may not read the switches of the organisation
+  const switches = ctx.guest ? null : ctx.orgId
+  const isOn = useFlag('specs.suggestion_answers', switches)
+  const hasChat = useFlag('specs.agent_chat', switches)
+  const hasWrites = useFlag('specs.agent_writes', switches)
   // what was chosen, until the session that is read again says so
   const [chosen, setChosen] = useState<boolean | null>(null)
   const [isNotSaved, setIsNotSaved] = useState(false)

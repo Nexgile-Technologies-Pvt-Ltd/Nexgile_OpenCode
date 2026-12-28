@@ -381,20 +381,27 @@ export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false
   const phoneMark = tabs.find((one) => one.mark?.isUnsent || one.mark?.isNew)?.mark
   const phoneHint = works ? t('specs.agent.chat.helpers.worksHint', { hint: t('specs.frame.openPanel') }) : t('specs.frame.openPanel')
   const phoneWords = phoneMark ? `${phoneHint}. ${phoneMark.words}` : phoneHint
+  /** The tab that the person pressed: nobody has to say its name again. */
+  const pressed = useRef<SideTab | null>(null)
   const onTabKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const at = tabs.findIndex((one) => one.id === tab)
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
     const to = step !== undefined ? tabs[(at + step + tabs.length) % tabs.length] : event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1) : undefined
     if (!to) return
     event.preventDefault()
+    pressed.current = to.id
     reveal(to.id)
     event.currentTarget.querySelector<HTMLElement>(`[data-frame-tab="${to.id}"]`)?.focus()
   }
+  /** Who presses the agent goes on in its question box. On a phone that would bring up the keyboard over the chat. */
+  const openTab = (which: SideTab, from: HTMLElement) => {
+    pressed.current = which
+    if (which === 'agent' && !isPhone) openAgentDrawer({ from })
+    else reveal(which)
+  }
   const openPanel = (which: SideTab, from: HTMLElement) => {
-    // the agent's question box takes the focus by itself; on a phone that would bring up the keyboard over the chat
-    if (which === 'agent' && !isPhone) return openAgentDrawer({ from })
-    focusNext.current = 'panel'
-    reveal(which)
+    if (which !== 'agent' || isPhone) focusNext.current = 'panel'
+    openTab(which, from)
   }
 
   // Something in the page opened a tab: who only hears the page is told which. A press on the tab itself says it
@@ -404,8 +411,10 @@ export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false
   useEffect(() => {
     const before = lastShown.current
     lastShown.current = shownTab
+    const isPressed = pressed.current === shownTab
+    pressed.current = null
     if (before === undefined || before === shownTab) return
-    setSaid(shownTab === null || document.activeElement?.closest('[data-frame-tab], [data-frame-open], [data-agent-drawer]') ? '' : t('specs.frame.tabShown', { tab: t(TAB_LOOK[shownTab].words) }))
+    setSaid(shownTab === null || isPressed || document.activeElement?.closest('[data-agent-drawer]') ? '' : t('specs.frame.tabShown', { tab: t(TAB_LOOK[shownTab].words) }))
   }, [shownTab, t])
 
   return (
@@ -477,7 +486,7 @@ export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false
                   aria-controls={`${id}-${which}`}
                   tabIndex={which === tab ? 0 : -1}
                   title={hint}
-                  onClick={() => reveal(which)}
+                  onClick={(event) => openTab(which, event.currentTarget)}
                   data-frame-tab={which}
                 >
                   <Icon aria-hidden="true" />

@@ -483,6 +483,11 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     store.select(id)
     void showThreadText(ctx.editor, store, id)
   }
+  /** From the list, which may be long: the open comment stands above it, or beside its line. */
+  const openFromList = (id: string) => {
+    open(id)
+    if (hasKinds) focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] h3`))
+  }
   const existing = error?.existing
   // RVW-5: the questions stand in the place of everything else, as long as the person goes through them
   if (hasKinds && walk?.state.isOpen && offers) return <WalkPanel ctx={ctx} client={client} comments={store} walk={walk} offers={offers} people={readers} placeAt={placeAt} plain={plainSnippet} />
@@ -529,7 +534,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
           : null
       }
       onFilter={setFilter}
-      onOpen={open}
+      onOpen={openFromList}
       findings={
         hasKinds
           ? {
@@ -547,7 +552,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
               // a document that is shared with the person has no page of a project around it, which the sheet stands in
               hasSheet: !ctx.shared && !ctx.guest,
               onView: (change) => ('kind' in change ? showKind(ctx, store, change.kind ?? null, positions) : store.setView(change)),
-              onOpen: open,
+              onOpen: openFromList,
               onReply: (id) => {
                 open(id)
                 focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] textarea`))

@@ -31,7 +31,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { expectPanelOpen, openPanel } from './support/side-panel.ts'
+import { expectPanelOpen, openPanel, SIDE_PANEL } from './support/side-panel.ts'
 
 const HOSTILE_FLOW = [
   'flowchart LR',
@@ -259,7 +259,7 @@ test('a service design: the diagram draws as typed, keeps the last drawing on an
   const content = editorContent(page)
   await expect(content.locator('[data-link-badge="ok"]')).toHaveCount(1)
   await expect(content.locator('[data-link-badge="notOnMain"]')).toHaveText(/Not on main at [0-9a-f]{7}/)
-  await page.locator('[data-side-panel]').screenshot({ path: test.info().outputPath('links-tab.png') })
+  await page.locator(SIDE_PANEL).screenshot({ path: test.info().outputPath('links-tab.png') })
   await content.screenshot({ path: test.info().outputPath('link-statuses.png') })
 
   // narrow: the drawing under its source

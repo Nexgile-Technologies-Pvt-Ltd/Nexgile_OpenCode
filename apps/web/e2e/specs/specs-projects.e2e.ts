@@ -1045,13 +1045,6 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'KW', 'typed-with-keys')}`)
 
   // The spec's steps, after the project's own tabs, which are many (until the page is there, Tab goes round the header)
-  if (HAS_NEW_SCREENS) {
-    // the other documents stand beside the text, under **This page** (PGE-1)
-    await expect(page.locator('[data-frame-tab="agent"]')).toBeVisible()
-    await tabTo(page, '[data-frame-tab="agent"]', { max: 60 })
-    await page.keyboard.press('ArrowRight')
-    await expect(page.locator('[data-frame-tab="page"]')).toBeFocused()
-  }
   await expect(page.locator('[data-document-tab="design"]')).toBeVisible()
   const toDesign = await tabTo(page, '[data-document-tab="design"]', { max: 60 })
   expect(toDesign.lastIndexOf('tabs'), `focus order ${toDesign.join(', ')}`).toBeLessThan(toDesign.length - 1)

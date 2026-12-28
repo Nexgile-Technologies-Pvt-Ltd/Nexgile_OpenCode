@@ -17,7 +17,7 @@ import { sideways } from '../support/sideways.ts'
 import { bar, cards, chipsInText, findingsPage, OFFER_THERE, type FindingsPage } from './support/findings.ts'
 import { clientOf, expect, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, lockDocument, openDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { expectPanelOpen, openPanel } from './support/side-panel.ts'
+import { expectPanelOpen, openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -495,7 +495,7 @@ test('light and dark, 1280 and 1440 pixels, 200 % zoom: nothing is cut, nothing 
   for (const width of [1440, 1280, 640]) {
     await page.setViewportSize({ width, height: 900 })
     // narrower the panel lies folded at the edge
-    if (width === 640) await page.locator('[data-frame-open="page"]').click()
+    if (width === 640) await showTab(page, 'comments')
     await expect(cards(page).first()).toBeVisible()
     await expect.poll(() => sideways(page), `at ${width}`).toEqual([])
     expect(await cut(page), `at ${width}`).toEqual([])

@@ -20,6 +20,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { modesOffered } from './support/document-actions.ts'
 import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -82,7 +83,7 @@ test('AC1: an Editor suggests a replacement; the owner sees it struck and underl
   await openDocument(editor, team, target, 'requirements')
   expect(await mode(editor)).toBe('editing')
   // Suggesting is no longer "Coming soon"
-  await expect(editor.locator('[data-mode="suggesting"]')).not.toHaveAttribute('data-mode-disabled', /.*/)
+  expect(await modesOffered(editor)).toContain('suggesting')
   await editor.keyboard.press('Control+Alt+KeyS')
   await expect(editor.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
 

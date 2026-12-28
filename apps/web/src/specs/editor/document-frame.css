@@ -345,6 +345,25 @@
   & h2 { padding-inline-end: 2.25rem; }
 }
 
+.frame-agent-last {
+  display: flex;
+  width: 100%;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: .375rem;
+  border-block-end: 1px solid var(--border);
+  padding-inline: .75rem;
+  color: var(--text-secondary);
+  font-size: var(--fs-label-sm);
+  text-align: start;
+
+  &:hover { background: var(--fill-hover); }
+  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  & > svg { width: .875rem; height: .875rem; flex: none; }
+  &:dir(rtl) > svg { rotate: 180deg; }
+  @media (pointer: coarse) { min-height: 2.75rem; }
+}
+
 /* The headings of the text, below the tree, for who opened them */
 .frame-outline {
   max-height: 45%;
