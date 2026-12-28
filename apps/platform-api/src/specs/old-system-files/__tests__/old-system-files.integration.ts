@@ -333,6 +333,10 @@ describe('what is in the files', () => {
     const booking = await dataOf((await published(s, { areas: [s.feature], forms: ['json'] })).id)
     expect(all.differences.some((x) => x.area === null)).toBe(true)
     expect(booking.differences.map((x) => x.title)).toEqual(all.differences.flatMap((x) => (x.area === null ? [] : x.title)))
+    // the area of which the handbook says nothing has none of its words: also who may not open the handbook gets it
+    await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: s.file, people: [P.editor.userId] })
+    const open = (await view(s, clerk)).publications.filter((p) => p.mayDownload)
+    expect(open.map((p) => p.id)).toEqual([one.id])
     expect(one.areas).toEqual({ count: 1, names: ['Claims'] })
     expect(await now(s, { areas: [claims], rules: 'confirmed' })).toMatchObject({ rules: 0, all: names.length + 1 })
     expect((await view(s)).areas).toEqual([
