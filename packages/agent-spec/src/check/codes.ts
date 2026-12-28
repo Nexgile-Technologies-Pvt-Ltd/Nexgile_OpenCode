@@ -365,7 +365,7 @@ export const CODES = codes({
   },
   SAME_WORD: {
     group: 'questions', severity: 'warning',
-    says: 'One word means two tables, two columns of a table, two numbers, or a number and a column.',
+    says: 'One word means two tables, two columns of a table, two numbers, or a number and a table or one of its columns.',
     why: 'Whoever asks for "sales" gets one of the two, and the answer does not look wrong.',
   },
   NUMBER_WITHOUT_ANSWER: {

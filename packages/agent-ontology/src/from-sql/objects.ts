@@ -124,7 +124,7 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
   if (unknown.length > 0) open.push({ kind: 'warning', code: 'no_shape', field: 'fields', risk: 'low', text: `${unknown.length === 1 ? 'One column holds' : `${unknown.length} columns hold`} something that an agent cannot read, such as a picture, or a name that no file may hold: ${some(unknown.map((one) => one.column))}.` })
   for (const question of options.questions ?? []) open.push({ kind: 'question', code: question.code, risk: 'middle', text: question.text })
   const ordering = [...(isOrder(table.comment) ? ['the table'] : []), ...table.columns.filter(({ comment }) => isOrder(comment)).map(({ name }) => `"${name}"`)]
-  if (ordering.length > 0) open.push({ kind: 'warning', code: 'orders', risk: 'high', text: `A comment in the database speaks to a program and not to people, so it was left out: ${listed(ordering)}. Ask who wrote it.` })
+  if (ordering.length > 0) open.push({ kind: 'warning', code: 'orders', risk: 'high', text: `A comment in the database speaks to a program and not to people, so it was left out: ${listed(ordering)}. Say yourself what is meant, and ask who wrote it.` })
   if (ask !== undefined) open.push(...addRights(table, fields, fieldNames, new Set([...(key?.columns ?? []), ...linked]), meaning))
   const words = names.tableWords(table)
   const described = descriptionFrom(table.comment)

@@ -39,6 +39,8 @@ async function runtime(name: string, { takes = ['releases', 'tables'], link = 3,
   await program.news()
   return program
 }
+/** As many fields as an object can have: so many tables of this size have room in one answer. */
+const WIDE = 200
 const url = (id: string, rest = '', org?: string) => m.url(id, `/databases${rest}`, org)
 const at = () => ({ runtimeId: warehouse.id, area: AREA.id, connection: 'warehouse' })
 async function ask(id: string, body: StudioTablesAsk, who: Person = A.editor): Promise<StudioTablesWork> {
@@ -243,6 +245,43 @@ describe('the tables and numbers of the map in one answer', () => {
       tables: [{ title: 'Odd', table: null, connection: null, also: ['yes'], columns: [{ name: 'a', title: null, column: null }, { name: 'b', title: null, column: null }, { name: 'c', title: null, column: null }] }, { title: 'Without', columns: [] }],
       numbers: [{ title: 'Wrong', object: null, also: [], says: { formula: { sum: 1 } } }], links: [], others: 0,
     })
+  })
+
+  test('what an older text passed says nothing about the newer one', async () => {
+    const id = await m.project(SALES)
+    const digest = (await m.entry(id, 'number/turnover')).digest!
+    const entries = [{ kind: 'number', id: 'turnover', digest, results: [{ name: 'known', outcome: 'failed', note: 'Another one.' }] }]
+    const sent = await m.w.call(A.editor, 'POST', m.url(id, '/checks'), { from: 'map-check', at: new Date(m.w.clock.now).toISOString(), entries })
+    expect([sent.status, sent.text]).toEqual([200, expect.any(String) as never])
+    const checksNow = async () => (await asked(id)).numbers.find(({ id: one }) => one === 'turnover')!.checks
+    expect(await checksNow()).toBe('failed')
+    // as a restore of an older state leaves it: the results stand there, and belong to other words
+    await m.w.t.admin`update studio_map_entries set about = jsonb_set(about::jsonb, '{checks,digest}', to_jsonb('sha256:older'::text)) where project_id = ${id} and entry_id = 'turnover'`
+    expect(await checksNow()).toBeNull()
+  })
+
+  test('columns of more tables than have room are left out, and the answer says that something is missing', async () => {
+    const id = await m.project([])
+    const wide = (at: number) => ({
+      kind: 'object', content: {
+        title: `Wide ${String(at).padStart(3, '0')}`, table: `w.t${at}`, source: { kind: 'database', ref: 'warehouse', place: `w.t${at}` }, questions: { connection: 'warehouse', rows: [] },
+        fields: Object.fromEntries(Array.from({ length: WIDE }, (_, n) => [`c${n}`, { type: 'integer' }])),
+      },
+    })
+    const fit = Math.floor(STUDIO_TABLES_LIMITS.columns / WIDE)
+    const send = async (from: number, count: number) => {
+      for (let at = from; at < from + count; at += 125) {
+        const entries = Array.from({ length: Math.min(125, from + count - at) }, (_, n) => wide(at + n))
+        const { status, text } = await m.w.call(A.editor, 'POST', m.url(id, '/drafts'), { from: `from-sql-${at}`, entries })
+        expect([status, text.slice(0, 200)]).toEqual([200, expect.any(String) as never])
+      }
+    }
+    await send(0, fit)
+    const full = await asked(id)
+    expect([full.tables.length, full.tables.every(({ columns }) => columns.length === WIDE), full.more]).toEqual([fit, true, false])
+    await send(fit, 1)
+    const over = await asked(id)
+    expect([over.tables.length, over.tables.filter(({ columns }) => columns.length === 0).length, over.more]).toEqual([fit + 1, 1, true])
   })
 
   test('another organisation finds nothing', async () => {

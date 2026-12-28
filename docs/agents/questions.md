@@ -51,8 +51,9 @@ fields:
 | `never` | nothing. No question ever touches it, in no form and under no other name |
 
 - A column without `agents_may` is as good as `never`. The difference is for people: `never` is a decision, and nothing is a gap.
-- `also` holds the words of the people who ask. `value_words` holds words for one or several values. One word for two columns, two tables or two
-  numbers is a [finding](checks.md#same_word), because whoever asks gets one of the two.
+- `also` holds the words of the people who ask. `value_words` holds words for one or several values. One word for two columns, two tables, two
+  numbers, or a number and a table or column is a [finding](checks.md#same_word), because whoever asks gets one of the two. Studio says it at the
+  entry too, before anybody approves it.
 - `examples` are for the model that puts a question together. Made-up ones are as good as real ones. A column with `personal: true` or `never` can
   have none, and a condition never compares it with a value that is written out: the package is read by more people than the table.
 - A table without a key is possible here: `key: []`. Its rows can be counted and added up, and nobody can name a single one.
@@ -140,6 +141,13 @@ that are worked out from its rows, and which rows each role sees. Everything is 
 Whoever changes something makes a draft of it, and the [approval](map-review.md) is the same as for every entry. This part of Studio is behind the
 switch `studio.gaps.dat`; a package can hold tables and numbers whatever the switch says.
 
+After an approval the page stays at the entry and offers the next one that waits. A question of the draft opens the form at the field that it is
+about, and a guess needs no answer: the approval says that it is right. An amount can be typed as a report has it, `4,812,330.10`, and the form
+shows how it was read.
+
+[Three tables and one number in 20 minutes](questions-in-20-minutes.md) is a script to try all of this with somebody who knows the business and no
+SQL.
+
 ### Draft from the database
 
 Nobody has to type 40 columns. A [connected Runtime](connect-studio.md#the-tables-of-a-database) shows the tables of a database for tests, a person
@@ -148,13 +156,15 @@ chooses some, and a draft comes back:
 - names, kinds, keys, and links by the keys of the database or by names that fit;
 - the comments that the database has for its columns, as what they mean;
 - what a column may be used for: a text can be shown and grouped, an amount added up, a key joined. A column that looks like personal data is
-  `never`, whatever a model says;
+  `never`, whatever a model says. So is one whose example values are email addresses, telephone or account numbers, whatever its name is, and one that
+  is linked to such a column;
 - with a model, what the columns are called and mean, other words that people use, and a few numbers. The model sees names, comments and at most
-  20 example values, and those only of short codes. A comment that is written like an order to the model is quoted to it as data and marked in the
+  20 example values, and those only when all of them are short codes, such as `DE` or `in_transit`. The draft shows no other values either. A comment that is written like an order to the model is quoted to it as data and marked in the
   draft.
 
 Every guess is marked as one. Which rows a role sees is never guessed: until somebody says it, nobody sees any. The page compares the draft with the
-map first, and an entry that a person changed or approved never changes by itself.
+map first, and an entry that a person changed or approved never changes by itself. With the first table of a database, the project also gets its name in
+`connections.yaml`, and an empty project gets its head.
 
 Without a connected Runtime, [`nexgile-agents map draft`](command-line.md) with `--from-sql` and `--connection` writes the same draft into a file,
 which the page takes in.

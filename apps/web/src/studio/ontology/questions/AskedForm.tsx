@@ -24,10 +24,11 @@ export interface AskedFormProps {
   asked: StudioAsked | null
   client: StudioClient
   params: { orgId: string; projectId: string }
+  aboutColumn?: string | null
   onChange(content: Record<string, unknown>): void
 }
 
-export function AskedForm({ kind, content, disabled, asked, client, params, onChange }: AskedFormProps) {
+export function AskedForm({ kind, content, disabled, asked, client, params, aboutColumn, onChange }: AskedFormProps) {
   const { t } = useTranslation()
   const ofNumber = kind === 'number' ? textOf(content.object) || null : null
   const fields = useTableFields(client, params, ofNumber)
@@ -45,7 +46,7 @@ export function AskedForm({ kind, content, disabled, asked, client, params, onCh
   }
   return (
     <>
-      <TableFields content={content} disabled={disabled} onChange={onChange} />
+      <TableFields content={content} disabled={disabled} aboutColumn={aboutColumn} onChange={onChange} />
       <button type="button" disabled={disabled} onClick={() => onChange(withoutRights(content))} className={TEXT_BUTTON} data-stop-ask="">{t('studio.map.questions.form.stopAsk')}</button>
     </>
   )

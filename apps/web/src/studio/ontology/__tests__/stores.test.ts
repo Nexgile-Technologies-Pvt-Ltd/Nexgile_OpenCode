@@ -221,6 +221,16 @@ describe('the entry that is open', () => {
     expect(store.getSnapshot()).toMatchObject({ key: null, entry: null, error: null })
   })
 
+  test('a check that ran while it was open is no decision of somebody, and an approval is one', async () => {
+    const { store, server } = open({ get: ok(entry()) })
+    await store.open(KEY)
+    server.get = ok(entry({ revision: 2, state: 'tested' }))
+    await store.read()
+    expect([store.getSnapshot().was, store.getSnapshot().entry?.state]).toEqual([null, 'tested'])
+    server.get = ok(entry({ revision: 3, state: 'approved' }))
+    await store.read()
+    expect([store.getSnapshot().was?.state, store.getSnapshot().entry?.state]).toEqual(['tested', 'approved'])
+  })
   test('changed while it was open: the page gets what the person saw, also after two changes, until they have seen it', async () => {
     const { store, server } = open({ get: ok(first) })
     await store.open(KEY)

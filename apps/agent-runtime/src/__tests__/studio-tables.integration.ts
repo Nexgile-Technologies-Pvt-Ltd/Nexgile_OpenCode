@@ -8,6 +8,7 @@ import { TablesChecked, TablesDrafted, TablesListed, type StudioLinkOrder, type 
 import { createTestDatabase, type TestDatabase } from '@nexgile/db/src/testing.ts'
 import type { Program } from '../program.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
+import { testDatabases } from '../studio-tables.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
@@ -45,7 +46,7 @@ beforeAll(async () => {
   const { hostname, port, pathname } = new URL(warehouse.url)
   const database = (name: string, more = '') => `      ${name}: { kind: sql, settings: { system: postgresql, host: ${hostname}, port: ${port}, database: ${pathname.slice(1)}, user: ${role}, tls: "off" }, secret: { env: WAREHOUSE }${more} }\n`
   t = await createInstallation((text) => {
-    const areas = text.replace('    timeZone: America/New_York\n', `    timeZone: America/New_York\n    forTests: true\n    connections:\n${database('warehouse', ', test: true')}${database('real')}      mail: { kind: http, settings: { url: "https://mail.example.com", sign_in: none }, test: true }\n`)
+    const areas = text.replace('    timeZone: America/New_York\n', `    timeZone: America/New_York\n    forTests: true\n    content: { own: [{ name: Old archive, words: [Archiv ü], then: hide, places: { to_model: refuse } }] }\n    connections:\n${database('warehouse', ', test: true')}${database('real')}      mail: { kind: http, settings: { url: "https://mail.example.com", sign_in: none }, test: true }\n`)
     return `${areas}models:\n  connections:\n    own: { kind: openai-compatible, address: "${vendors.address}/v1", key: { env: MODEL_KEY } }\n  areas:\n    sales:\n      main: { connection: own, model: made-up-1, prices: { input: "3.00", output: "15.00" } }\n`
       .replace('https://studio.example.com', `${server.url}\n  orders: [${takes}]`)
   })
@@ -143,6 +144,13 @@ test('a model that does not answer takes nothing away from the drafts, and says 
   expect(everything()).not.toContain('made-up-key-of-a-model')
 }, 60_000)
 
+test('names that this area lets no model see stay away from it, and the drafts come without its words', async () => {
+  vendors.plan({ kind: 'text', text: [JSON.stringify(ANSWER)] })
+  const drafted = await result(TablesDrafted, { do: 'draft', tables: [{ schema: 'Archiv ü', name: 'orders' }], model: 'main', examples: false })
+  expect([vendors.seen, drafted.finds.length, drafted.model]).toEqual([[], 1, null])
+  expect(drafted.modelBroke).toBe('The rules of this area do not let the names and comments of these tables go to a model.')
+}, 60_000)
+
 test('checks what people wrote: a known answer that is right, one that is not, and a column that is gone', async () => {
   const order = {
     title: 'Order', owner: 'sales-lead', valid: { from: '2020-01-01' }, source: { kind: 'sql', ref: 'warehouse' }, table: 'sales.orders', key: ['id'],
@@ -167,6 +175,9 @@ test('what the settings do not allow is refused with a sentence: a real database
   expect(await refused({ connection: 'mail' })).toBe('could_not_run: The connection "mail" of the area "sales" leads to no database.')
   expect(await refused({ connection: 'constructor' })).toBe('could_not_run: The area "sales" has no connection "constructor".')
   expect(await refused({ area: 'finance' })).toStartWith('area_not_for_tests: ')
+  // and it would find no database there, also when somebody marks the one of the real work as one for tests
+  const sales = settings().areas.find(({ id }) => id === 'sales')!
+  expect([sales, { ...sales, forTests: false }].map(testDatabases)).toEqual([['warehouse'], []])
 }, 60_000)
 
 test('an account that may not sign in ends the order with a sentence and without the password', async () => {

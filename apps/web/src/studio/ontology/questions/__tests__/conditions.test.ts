@@ -1,6 +1,6 @@
 /** A condition over the rows of a table as lines that a person chooses (DAT-4), and back to the text of the package. */
 import { describe, expect, test } from 'bun:test'
-import { formulaText, partsOf, simpleFormula, SIMPLE_FORMULAS, textOfParts } from '../conditions'
+import { amountOf, formulaText, partsOf, simpleFormula, SIMPLE_FORMULAS, textOfParts } from '../conditions'
 
 describe('a condition', () => {
   test('that lines can say comes back as it was written', () => {
@@ -34,4 +34,13 @@ describe('a formula', () => {
   test('without a column yet is one that waits for it', () => {
     expect(formulaText('sum', null)).toBe('sum()')
   })
+})
+
+test('an amount is read as people write it, and what is no number is none', () => {
+  const READ: [typed: string, amount: string | null][] = [
+    ['4812330.10', '4812330.10'], ['4,812,330.10', '4812330.10'], ['4.812.330,10', '4812330.10'], ['4 812 330,10', '4812330.10'], ['4\u202F812\u00A0330.10', '4812330.10'], ["4'812'330", '4812330'], ['4.812.330', '4812330'],
+    ['4,812', '4812'], ['4.812', '4.812'], ['12,5', '12.5'], ['4812330,10', '4812330.10'], [' 94.2 ', '94.2'], ['-1,000.5', '-1000.5'], ['−3', '-3'], ['+7', '7'], ['0', '0'],
+    ['', null], ['EUR 5', null], ['5 %', null], ['1,23,456', null], ['4,812.330,10', null], ['1.2.3', null], ['4,812 330', null], ['1e5', null], ['.5', null], ['-', null], ['٤', null],
+  ]
+  expect(READ.map(([typed]) => [typed, amountOf(typed)])).toEqual(READ)
 })

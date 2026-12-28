@@ -15,6 +15,7 @@ import { useNameInTitle } from '../../project/title'
 import { isGroup, keepUnsent, unsentOf } from '../../unsent'
 import { DraftsStanding, useStanding } from '../DraftsStanding'
 import { Problem } from '../parts'
+import { amountOf } from './conditions'
 import { databaseProblem } from './database-words'
 import { cleaned, fieldsOf, INPUT, Labelled, textOf, withField, type Fields } from './form-parts'
 import { NumberFields } from './NumberFields'
@@ -42,7 +43,7 @@ export function whatLacks(content: Fields, known: readonly { title: string }[]):
     ...(name === '' ? (['title'] as const) : known.some((one) => small(one.title) === name) ? (['sameTitle'] as const) : []),
     ...(textOf(object) === '' ? (['object'] as const) : []),
     ...(textOf(formula).trim() === '' || /\(\s*\)$/.test(textOf(formula)) && textOf(formula).trim() !== 'count()' ? (['formula'] as const) : []),
-    ...(answer !== undefined && textOf(fieldsOf(answer).is).trim() === '' ? (['knownIs'] as const) : []),
+    ...(answer !== undefined && amountOf(textOf(fieldsOf(answer).is)) === null ? (['knownIs'] as const) : []),
   ]
 }
 const PLACE = { title: '[data-number-title]', sameTitle: '[data-number-title]', object: '[data-number-table]', formula: '[data-number-how], [data-number-formula-text]', knownIs: '[data-known-is]' } as const

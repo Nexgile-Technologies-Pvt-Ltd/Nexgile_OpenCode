@@ -43,6 +43,9 @@ export function checkQuestions(known: Known, add: Add): void {
     sameWords(asked.filter(({ questions }) => questions!.connection === connection).flatMap(ofTable), add)
   }
   sameWords(numbers.flatMap(ofNumber), add)
+  // "sales" as the rows of a table, and as an amount
+  const isNumber = ({ file }: Said): boolean => file.startsWith(PACKAGE_PARTS.numbers.before)
+  sameWords([...numbers.flatMap(ofNumber), ...asked.flatMap(ofTable)], add, (first, second) => isNumber(first) === isNumber(second))
 
   for (const { id, object, known: answer } of numbers) {
     const file = filePath('numbers', id)

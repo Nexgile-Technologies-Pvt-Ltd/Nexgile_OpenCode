@@ -1346,7 +1346,7 @@ A number is worked out over an object that agents are not asked about. Nobody ha
 
 ### SAME_WORD
 
-**A warning.** One word means two tables, two columns of a table, two numbers, or a number and a column. Whoever asks for "sales" gets one of the two, and the answer does not look wrong.
+**A warning.** One word means two tables, two columns of a table, two numbers, or a number and a table or one of its columns. Whoever asks for "sales" gets one of the two, and the answer does not look wrong.
 
 `ontology/objects/order.yaml`, where `-` is wrong and `+` is right:
 

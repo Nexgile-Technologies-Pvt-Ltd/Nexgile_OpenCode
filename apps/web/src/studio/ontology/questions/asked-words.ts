@@ -2,6 +2,7 @@
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { rowsOfNote } from '@nexgile/agent-ontology/entry'
+import { sameWord } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioAsked, StudioAskedNumber, StudioMapEntry, StudioMapPoint } from '@nexgile/platform-client'
 import { activeLanguage, formatDay, formatNumber, numberFormat } from '../../../format'
@@ -123,7 +124,7 @@ export function numberWords(t: TFunction, { says, also, owner }: Pick<StudioAske
 }
 
 /** A decimal as people write it, with every digit that somebody wrote: `4,812,330.10`. */
-function amountWords(value: string): string {
+export function amountWords(value: string): string {
   if (!/^-?\d+(\.\d+)?$/.test(value)) return value
   const digits = Math.min(value.split('.')[1]?.length ?? 0, 20)
   return numberFormat(activeLanguage(), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value as unknown as number)
@@ -147,5 +148,61 @@ const MILLION = 1_000_000
 /** `1.2 million rows`. Under a million it is the number itself, or what the database believes. */
 export function rowsWords(t: TFunction, { rows, isGuess }: { rows: number; isGuess: boolean }): string {
   const number = rows < MILLION ? formatNumber(rows) : numberFormat(activeLanguage(), { notation: 'compact', compactDisplay: 'long', maximumFractionDigits: 1 }).format(rows)
-  return t(isGuess && rows < MILLION ? 'studio.map.questions.table.rowsAbout' : 'studio.map.questions.table.rows', { count: rows, number })
+  // nobody says "about 0 rows"
+  return t(isGuess && rows > 0 && rows < MILLION ? 'studio.map.questions.table.rowsAbout' : 'studio.map.questions.table.rows', { count: rows, number })
+}
+
+// --- Finds of a draft -----------------------------------------------------------------------------------------------------------------------
+
+/** One line that tells a find of a draft from another one with the same title: two schemas can have a table "orders" each. */
+export function aboutFind(t: TFunction, kind: string, content: Fields | Readonly<Record<string, unknown>>, finds: readonly { kind: string; content: Readonly<Record<string, unknown>> }[], titles: ReadonlyMap<string, string>): string | null {
+  if (kind === 'number') return formulaWords(content.formula, titles)
+  if (kind === 'object') {
+    const count = Object.keys(fieldsOf(content.fields)).length
+    const table = textOf(content.table)
+    return [...(table === null ? [] : [written(table)]), t('studio.map.questions.database.columns', { count, number: formatNumber(count) })].join(' · ')
+  }
+  if (kind !== 'link') return null
+  const end = (value: unknown): string => {
+    const { object, fields } = fieldsOf(value)
+    const table = finds.find((one) => one.kind === 'object' && one.content.id === object)?.content.table
+    return `${written(textOf(table) ?? textOf(object) ?? '')} (${itemsOf(fields).map((name) => written(String(name))).join(', ')})`
+  }
+  return `${end(content.from)} → ${end(content.to)}`
+}
+
+// --- One word for two things ----------------------------------------------------------------------------------------------------------------
+
+export interface WordTwice {
+  word: string
+  /** What the entry means by it: its own title, or that of a column. */
+  here: string
+  /** The title of the other table or number. */
+  there: string
+  isNumber: boolean
+}
+/** The words of this table or number that also mean something else, as the check `SAME_WORD` sees them. The words of other tables count when they are in the same database. */
+export function wordsTwice({ kind, id, content }: Entry, { tables, numbers }: Pick<StudioAsked, 'tables' | 'numbers'>): WordTwice[] {
+  const wordsOf = (words: unknown): string[] => itemsOf(words).filter((one): one is string => typeof one === 'string')
+  const title = textOf(content.title) ?? id
+  const connection = kind === 'object' ? textOf(fieldsOf(content.questions).connection) : null
+  const others = [
+    ...numbers.filter((one) => kind !== 'number' || one.id !== id).map((one) => ({ ...one, isNumber: true })),
+    ...tables.filter((one) => kind === 'number' || (one.id !== id && one.connection === connection)).map((one) => ({ ...one, object: null, isNumber: false })),
+  ]
+  const own = [
+    ...[title, ...wordsOf(kind === 'number' ? content.also : fieldsOf(content.questions).also)].map((word) => ({ word, here: title, isColumn: false })),
+    ...(kind !== 'object' ? [] : Object.entries(fieldsOf(content.fields)).flatMap(([name, value]) => {
+      const { title: named, also, agents_may: may } = fieldsOf(value)
+      const here = textOf(named) ?? name
+      return Array.isArray(may) ? [here, ...wordsOf(also)].map((word) => ({ word, here, isColumn: true })) : []
+    })),
+  ]
+  const found = new Map<string, WordTwice>()
+  for (const { word, here, isColumn } of own) {
+    const same = sameWord(word)
+    const other = others.find((one) => (!isColumn || (one.isNumber && one.object === id)) && [one.title, ...one.also].some((theirs) => sameWord(theirs) === same))
+    if (other && !found.has(same)) found.set(same, { word, here, there: other.title, isNumber: other.isNumber })
+  }
+  return [...found.values()]
 }

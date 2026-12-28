@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { StudioAsked } from '@nexgile/platform-client'
 import { FIELD } from '../parts'
 import { formulaText, SIMPLE_FORMULAS, simpleFormula, type SimpleFormula } from './conditions'
-import { comparable, ConditionField, fieldsOf, INPUT, itemsOf, Labelled, textOf, TEXT_BUTTON, withField, WordsField, type Fields } from './form-parts'
+import { AmountField, comparable, ConditionField, fieldsOf, INPUT, itemsOf, Labelled, textOf, TEXT_BUTTON, withField, WordsField, type Fields } from './form-parts'
 import type { AskedFieldsProps } from './TableFields'
 
 export interface NumberFieldsProps extends AskedFieldsProps {
@@ -35,7 +35,7 @@ export function NumberFields({ content, disabled, onChange, asked, fields }: Num
   return (
     <div className="flex min-w-0 flex-col gap-4" data-number-fields="">
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <Labelled label={t('studio.map.questions.number.table')}>
+        <Labelled label={t('studio.map.questions.number.table')} group="object">
           {(ids) => (
             <select {...ids} value={textOf(object)} disabled={disabled} onChange={({ target }) => set('object', target.value)} className={INPUT} data-number-table="">
               {!tables.some(({ id }) => id === object) && <option value={textOf(object)}>{textOf(object) || t('studio.map.questions.form.choose')}</option>}
@@ -43,9 +43,9 @@ export function NumberFields({ content, disabled, onChange, asked, fields }: Num
             </select>
           )}
         </Labelled>
-        <Labelled label={t('studio.form.label.unit')} hint={t('studio.map.questions.form.unitHint')}>{(ids) => <input {...ids} type="text" dir="auto" maxLength={40} value={textOf(unit)} disabled={disabled} onChange={({ target }) => set('unit', target.value || undefined)} className={INPUT} data-number-unit="" />}</Labelled>
+        <Labelled group="unit" label={t('studio.form.label.unit')} hint={t('studio.map.questions.form.unitHint')}>{(ids) => <input {...ids} type="text" dir="auto" maxLength={40} value={textOf(unit)} disabled={disabled} onChange={({ target }) => set('unit', target.value || undefined)} className={INPUT} data-number-unit="" />}</Labelled>
       </div>
-      <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-2" data-change-group="formula">
         {isOwn ? (
           <Labelled label={t('studio.form.label.formula')} hint={t('studio.map.questions.form.formulaHint')}>{(ids) => <input {...ids} type="text" dir="ltr" spellCheck={false} value={textOf(formula)} disabled={disabled} onChange={({ target }) => { setAsText(true); set('formula', target.value) }} className={`${INPUT} font-mono text-label-sm`} data-number-formula-text="" />}</Labelled>
         ) : (
@@ -69,9 +69,9 @@ export function NumberFields({ content, disabled, onChange, asked, fields }: Num
         )}
         {(isOwn ? isKnownColumn : true) && <button type="button" disabled={disabled} onClick={() => setAsText(!isOwn)} className={TEXT_BUTTON} data-formula-as={isOwn ? 'choice' : 'text'}>{t(isOwn ? 'studio.map.questions.form.formulaChoose' : 'studio.map.questions.form.formulaOwn')}</button>}
       </div>
-      <ConditionField name="where" label={t('studio.map.questions.form.always')} value={textOf(where)} columns={conditionColumns} disabled={disabled} onChange={(next) => set('where', next || undefined)} />
+      <div className="min-w-0" data-change-group="where"><ConditionField name="where" label={t('studio.map.questions.form.always')} value={textOf(where)} columns={conditionColumns} disabled={disabled} onChange={(next) => set('where', next || undefined)} /></div>
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <Labelled label={t('studio.form.label.day')} hint={t('studio.map.questions.form.dayHint')}>
+        <Labelled group="day" label={t('studio.form.label.day')} hint={t('studio.map.questions.form.dayHint')}>
           {(ids) => (
             <select {...ids} value={textOf(day)} disabled={disabled} onChange={({ target }) => set('day', target.value || undefined)} className={INPUT} data-number-day="">
               <option value="">{t('studio.map.questions.form.noDay')}</option>
@@ -80,22 +80,22 @@ export function NumberFields({ content, disabled, onChange, asked, fields }: Num
             </select>
           )}
         </Labelled>
-        <WordsField name="number-also" label={t('studio.form.label.numbers_also')} hint={t('studio.map.questions.form.comma')} value={itemsOf(also)} disabled={disabled} onChange={(words) => set('also', words.length > 0 ? words : undefined)} />
+        <WordsField name="number-also" group="also" label={t('studio.form.label.numbers_also')} hint={t('studio.map.questions.form.comma')} value={itemsOf(also)} disabled={disabled} onChange={(words) => set('also', words.length > 0 ? words : undefined)} />
       </div>
-      <fieldset className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3" data-number-known={hasAnswer ? 'yes' : 'no'}>
+      <fieldset className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3" data-number-known={hasAnswer ? 'yes' : 'no'} data-change-group="known">
         <legend className="px-1 text-label font-medium">{t('studio.map.field.known')}</legend>
         <p className="text-label-sm text-secondary">{t('studio.map.questions.form.knownHint')}</p>
         {hasAnswer ? (
           <>
             <div className="grid min-w-0 gap-3 sm:grid-cols-3">
-              <Labelled label={t('studio.form.label.known_from')}>{(ids) => <input {...ids} type="date" value={textOf(answer.from)} disabled={disabled} onChange={({ target }) => setAnswer('from', target.value || undefined)} className={INPUT} data-known-from="" />}</Labelled>
-              <Labelled label={t('studio.form.label.known_to')}>{(ids) => <input {...ids} type="date" value={textOf(answer.to)} disabled={disabled} onChange={({ target }) => setAnswer('to', target.value || undefined)} className={INPUT} data-known-to="" />}</Labelled>
-              <Labelled label={t('studio.form.label.known_is')} hint={t('studio.map.questions.form.isHint')}>{(ids) => <input {...ids} type="text" inputMode="decimal" dir="ltr" value={typeof answer.is === 'number' ? String(answer.is) : textOf(answer.is)} disabled={disabled} onChange={({ target }) => setAnswer('is', target.value.trim())} className={INPUT} data-known-is="" />}</Labelled>
+              <Labelled label={t('studio.map.questions.form.knownFrom')}>{(ids) => <input {...ids} type="date" value={textOf(answer.from)} disabled={disabled} onChange={({ target }) => setAnswer('from', target.value || undefined)} className={INPUT} data-known-from="" />}</Labelled>
+              <Labelled label={t('studio.map.questions.form.knownTo')}>{(ids) => <input {...ids} type="date" value={textOf(answer.to)} disabled={disabled} onChange={({ target }) => setAnswer('to', target.value || undefined)} className={INPUT} data-known-to="" />}</Labelled>
+              <AmountField label={t('studio.form.label.known_is')} hint={t('studio.map.questions.form.isHint')} value={typeof answer.is === 'number' ? String(answer.is) : textOf(answer.is)} disabled={disabled} onChange={(amount) => setAnswer('is', amount)} />
             </div>
             {textOf(answer.where) !== '' && <ConditionField name="known" label={t('studio.map.questions.form.onlyWhere')} value={textOf(answer.where)} columns={conditionColumns} disabled={disabled} onChange={(next) => setAnswer('where', next || undefined)} />}
             <button type="button" disabled={disabled} onClick={() => set('known', undefined)} className={TEXT_BUTTON}>{t('studio.map.questions.form.removeKnown')}</button>
           </>
-        ) : <button type="button" disabled={disabled} onClick={() => set('known', { ...lastYear(textOf(day) !== ''), is: '' })} className={TEXT_BUTTON} data-known-add="">{t('studio.map.questions.form.addKnown')}</button>}
+        ) : <button type="button" disabled={disabled} onClick={() => set('known', { ...lastYear(textOf(day) !== ''), is: '' })} className={TEXT_BUTTON} data-known-add="" data-answer-here="">{t('studio.map.questions.form.addKnown')}</button>}
       </fieldset>
     </div>
   )

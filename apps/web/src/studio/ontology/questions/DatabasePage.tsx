@@ -3,9 +3,10 @@
  * some, and what they mean comes back as drafts of the business map: names, kinds, keys, links, comments, and proposals of a model. Nothing is
  * in the map until the person takes it over, and nothing works before somebody approves it.
  */
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
+import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { TablesDrafted, TablesListed, type TableAt } from '@nexgile/agent-spec/studio-link'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioAsked, StudioDatabase, StudioMapDrafts, StudioMapKey, StudioTablesPlaces, StudioTablesWork } from '@nexgile/platform-client'
@@ -23,12 +24,14 @@ import { focusLater, usePress, type TakeFocus } from '../../meanwhile'
 import { studioRuntimesPath } from '../../paths'
 import { useNameInTitle } from '../../project/title'
 import { dollars } from '../../runtimes/runtime-words'
+import { useOnce } from '../../once'
 import { DraftsStanding, useStanding } from '../DraftsStanding'
 import { Drafted } from '../FilePage'
 import { FIELD, LABEL, LINK, Problem } from '../parts'
 import { Compared } from '../service/Compared'
-import { formulaWords } from './asked-words'
+import { aboutFind } from './asked-words'
 import { databaseProblem } from './database-words'
+import { filesToAdd } from './project-files'
 import { TableChooser, tableKey } from './TableChooser'
 import { useDrafts } from './use-drafts'
 import { Working } from './Working'
@@ -38,6 +41,11 @@ export interface DatabasePageProps {
   client: StudioClient
   params: { orgId: string; projectId: string }
   orgSlug: string
+  /** Of the project, and its files as they are in this version. */
+  title: string
+  files: PackageFiles
+  version: number
+  onReload(): Promise<void>
   mayEdit: boolean
   /** The work that stands in the address. */
   work: string | null
@@ -70,7 +78,8 @@ export function DatabasePage(props: DatabasePageProps) {
 
 const placeKey = ({ runtimeId, area, connection }: Pick<StudioDatabase, 'runtimeId' | 'area' | 'connection'>): string => JSON.stringify([runtimeId, area, connection])
 
-function FromDatabase({ client, params, orgSlug, work: openWork, asked, roles, lookHref, hrefOf, onWork, onDone }: DatabasePageProps) {
+function FromDatabase(props: DatabasePageProps) {
+  const { client, params, orgSlug, work: openWork, asked, onWork } = props
   const { t } = useTranslation()
   const id = useId()
   const [places, setPlaces] = useState<StudioTablesPlaces | null>(null)
@@ -98,7 +107,9 @@ function FromDatabase({ client, params, orgSlug, work: openWork, asked, roles, l
   const databases = useMemo(() => places?.databases ?? [], [places])
   const [own, setOwn] = useState<string | null>(null)
   const shown = isDraft ? drafted.work : listed.work
-  const here = own ?? (shown ? placeKey(shown) : null) ?? (databases[0] && placeKey(databases[0])) ?? null
+  // Of several databases it is the one that the map knows already. Else the person says it: the first of a list is easily taken for theirs
+  const usual = databases.find(({ connection }) => asked?.tables.some((one) => one.connection === connection)) ?? (databases.length === 1 ? databases[0] : undefined)
+  const here = own ?? (shown ? placeKey(shown) : null) ?? (usual && placeKey(usual)) ?? null
   const database = databases.find((one) => placeKey(one) === here) ?? null
   // another database has other tables
   const listWork = listed.work && placeKey(listed.work) === here ? listed.work : null
@@ -161,10 +172,11 @@ function FromDatabase({ client, params, orgSlug, work: openWork, asked, roles, l
             <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
               <label htmlFor={`${id}-place`} className={LABEL}>{t('studio.map.questions.database.which')}</label>
               <select id={`${id}-place`} value={here ?? ''} disabled={isWorking} onChange={({ target }) => { setOwn(target.value); setChosen(new Map()); setModel(undefined) }} className={`${FIELD} h-9 w-full`} data-database-place="">
+                {here === null && <option value="" disabled>{t('studio.map.questions.database.chooseFirst')}</option>}
                 {databases.map((one) => <option key={placeKey(one)} value={placeKey(one)}>{t(one.isThere ? 'studio.map.questions.database.place' : 'studio.map.questions.database.placeSilent', { connection: one.connection, area: one.area, runtime: one.runtime })}</option>)}
               </select>
             </div>
-            <SecondaryButton type="submit" disabled={listed.asking || isWorking || (listWork !== null && !isOver(listWork))} data-database-look="">{t(tables ? 'studio.map.questions.database.lookAgain' : 'studio.map.questions.database.look')}</SecondaryButton>
+            <SecondaryButton type="submit" disabled={database === null || listed.asking || isWorking || (listWork !== null && !isOver(listWork))} data-database-look="">{t(tables ? 'studio.map.questions.database.lookAgain' : 'studio.map.questions.database.look')}</SecondaryButton>
           </form>
         )}
         <Working snapshot={listWork || listed.asking || listed.error !== null ? { ...listed, work: listWork } : null} store={list} />
@@ -213,7 +225,7 @@ function FromDatabase({ client, params, orgSlug, work: openWork, asked, roles, l
       {isDraft && <Working snapshot={drafted} store={draft} isDraft />}
       {openWork !== null && drafted.work === null && (drafted.error !== null ? <div className={CARD}><Problem error={drafted.error} problemOf={databaseProblem} /><div><SecondaryButton onClick={() => onWork(null)}>{t('studio.map.questions.database.again')}</SecondaryButton></div></div> : !drafted.asking && listed.work === null && <LoadingRows label={t('studio.map.loading')} />)}
       {isDraft && drafted.work && isOver(drafted.work) && (
-        <Found key={drafted.work.id} work={drafted.work} client={client} params={params} roles={roles} lookHref={lookHref} hrefOf={hrefOf} onAgain={again} onDone={onDone} />
+        <Found key={drafted.work.id} {...props} work={drafted.work} onAgain={again} />
       )}
     </div>
   )
@@ -241,13 +253,23 @@ function NoDatabase({ others, runtimesHref, onRetry }: { others: StudioTablesPla
 const NONE: TablesDrafted['finds'] = []
 
 /** What the drafts say, compared with the map, and the way into it. */
-function Found({ work, client, params, roles, lookHref, hrefOf, onAgain, onDone }: { work: StudioTablesWork; onAgain(): void } & Pick<DatabasePageProps, 'client' | 'params' | 'roles' | 'lookHref' | 'hrefOf' | 'onDone'>) {
+function Found({ work, client, params, roles, title, files, version, lookHref, hrefOf, onAgain, onDone, onReload }: { work: StudioTablesWork; onAgain(): void } & Omit<DatabasePageProps, 'work'>) {
   const { t } = useTranslation()
   const said = useMemo(() => { const read = TablesDrafted.safeParse(work.result); return read.success ? read.data : null }, [work])
   const { body, compared, report, sending, takingOne, error, compare, take } = useDrafts(client, params, said?.finds ?? NONE)
   const standing = useStanding(() => {})
   const press = usePress(databaseProblem)
+  const once = useOnce()
+  /** The files of the project are on their way. */
+  const [isPreparing, setIsPreparing] = useState(false)
+  const [filesError, setFilesError] = useState<unknown>(null)
+  const { connection } = work
+  const added = useCallback((owner?: string) => filesToAdd(files, { connection, title, owner, about: t('studio.map.questions.found.headAbout', { connection }) }), [files, connection, title, t])
+  const isNewConnection = useMemo(() => added().length > 0, [added])
+  const isBusy = sending !== null || isPreparing
   const heading = useRef<HTMLHeadingElement>(null)
+  /** Where the person goes on when nothing is left to take over. */
+  const reportAt = useRef<HTMLDivElement>(null)
   useEffect(() => void compare(), [compare])
   const button = <div><SecondaryButton onClick={onAgain} data-database-again="">{t('studio.map.questions.database.again')}</SecondaryButton></div>
   if (!said) return button
@@ -255,7 +277,24 @@ function Found({ work, client, params, roles, lookHref, hrefOf, onAgain, onDone 
   const takeIn = async (only: number[]) => {
     const more: Pick<StudioMapDrafts, 'owner' | 'valid'> | null = standing.read()
     if (more === null) return
+    if (isBusy) return
     const now = press()
+    // The connection first: when only this comes through, the next press finds it there
+    const missing = only.some((at) => said.finds[at]?.kind === 'object') ? added(more.owner) : []
+    if (missing.length > 0) {
+      setIsPreparing(true)
+      setFilesError(null)
+      const save = { base: version, message: t('studio.map.service.connection.message', { name: connection }), files: missing, deleted: [] }
+      try {
+        await once(save, (idempotencyKey) => client.call('studio.versions.save', { params, body: save }, { idempotencyKey }))
+        await onReload()
+      } catch (caught) {
+        setFilesError(caught)
+        return now.failed(caught)
+      } finally {
+        setIsPreparing(false)
+      }
+    }
     try {
       if ((await take(more, only)) === null) return
       onDone()
@@ -264,7 +303,7 @@ function Found({ work, client, params, roles, lookHref, hrefOf, onAgain, onDone 
       return now.failed(caught)
     }
     // the button of the entry is gone with it
-    if (now.isThere()) now.focus(heading.current)
+    if (now.isThere()) now.focus(heading.current ?? reportAt.current)
   }
   const titles = new Map(said.finds.flatMap(({ kind, content: { fields } }) => (kind === 'object' && typeof fields === 'object' && fields !== null ? Object.entries(fields).flatMap(([name, field]) => { const { title } = field as { title?: unknown }; return typeof title === 'string' ? [[name, title] as const] : [] }) : [])))
   const open = compared?.entries.filter(({ becomes }) => becomes !== 'unchanged' && becomes !== 'stayRemoved') ?? []
@@ -292,12 +331,14 @@ function Found({ work, client, params, roles, lookHref, hrefOf, onAgain, onDone 
             <ul className="mt-2 flex min-w-0 list-disc flex-col gap-1 ps-5 text-label-sm">{notes.map((one, index) => <li key={index} dir="auto" className="wrap-anywhere">{written(one)}</li>)}</ul>
           </details>
         )}
-        {open.length > 0 && <DraftsStanding drafts={{ ...body, entries: body.entries.filter((_, at) => open.some((one) => one.at === at)) }} standing={standing} client={client} orgId={params.orgId} roles={roles} busy={sending !== null} />}
+        {open.length > 0 && <DraftsStanding drafts={{ ...body, entries: body.entries.filter((_, at) => open.some((one) => one.at === at)) }} standing={standing} client={client} orgId={params.orgId} roles={roles} busy={isBusy} />}
+        {open.some(({ kind }) => kind === 'object') && isNewConnection && <p className="text-label-sm text-secondary" data-adds-connection="">{t('studio.map.questions.found.addsConnection', { connection })}</p>}
         {compared === null && error === null && said.finds.length > 0 && <LoadingStatus>{t('studio.map.questions.found.comparing')}</LoadingStatus>}
+        <Problem error={filesError} />
         <Problem error={error} {...(compared === null && { onRetry: () => void compare(), reading: sending !== null })} />
         <SaidHere>
           {report && (
-            <div className="flex min-w-0 flex-col gap-3" data-database-report="">
+            <div ref={reportAt} tabIndex={-1} className="flex min-w-0 flex-col gap-3 outline-none" data-database-report="">
               <Drafted said={report} />
               <p><ShellLink href={lookHref} className={LINK} data-database-tables-link="">{t('studio.map.questions.found.look')}</ShellLink></p>
             </div>
@@ -305,11 +346,11 @@ function Found({ work, client, params, roles, lookHref, hrefOf, onAgain, onDone 
         </SaidHere>
         {button}
       </section>
-      {compared && said.finds.length > 0 && (
+      {compared && said.finds.length > 0 && (report === null || open.length > 0) && (
         <Compared
-          compared={compared} finds={said.finds} gone={[]} heading={heading} hrefOf={hrefOf} busy={sending !== null} takingOne={takingOne} onTake={(entry) => void takeIn(entry ? [entry.at] : compared.entries.flatMap(({ at, becomes }) => (becomes === 'added' || becomes === 'updated' || becomes === 'proposed' ? [at] : [])))}
+          compared={compared} finds={said.finds} gone={[]} heading={heading} hrefOf={hrefOf} busy={isBusy} takingOne={takingOne} onTake={(entry) => void takeIn(entry ? [entry.at] : compared.entries.flatMap(({ at, becomes }) => (becomes === 'added' || becomes === 'updated' || becomes === 'proposed' ? [at] : [])))}
           nothing={t('studio.map.questions.found.nothing')}
-          aboutNew={({ kind }, { fields, formula }) => (kind === 'object' ? t('studio.map.questions.database.columns', { count: Object.keys(fields ?? {}).length, number: formatNumber(Object.keys(fields ?? {}).length) }) : kind === 'number' ? formulaWords(formula, titles) : null)}
+          aboutNew={({ kind }, content) => aboutFind(t, kind, content, said.finds, titles)}
         />
       )}
     </>

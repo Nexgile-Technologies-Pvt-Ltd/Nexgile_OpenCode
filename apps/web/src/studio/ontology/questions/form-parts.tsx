@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { Trash2 } from 'lucide-react'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
 import { FIELD, LABEL } from '../parts'
-import { partsOf, PERSON_FIELDS, textOfParts, type ConditionPart, type ConditionValue } from './conditions'
+import { amountWords } from './asked-words'
+import { amountOf, partsOf, PERSON_FIELDS, textOfParts, type ConditionPart, type ConditionValue } from './conditions'
 
 export type Fields = Readonly<Record<string, unknown>>
 export const fieldsOf = (value: unknown): Fields => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : {})
@@ -26,10 +27,11 @@ export function cleaned(value: Fields): Record<string, unknown> {
 export const INPUT = `${FIELD} h-9 w-full`
 export const TEXT_BUTTON = 'w-fit rounded-sm text-label-sm font-medium text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:text-secondary disabled:no-underline'
 
-export function Labelled({ label, hint, children }: { label: string; hint?: string; children(ids: { id: string; 'aria-describedby': string | undefined }): ReactNode }) {
+/** `group`: the field of the entry that it is about, for whoever comes to answer a question about that field. */
+export function Labelled({ label, hint, group, children }: { label: string; hint?: string; group?: string; children(ids: { id: string; 'aria-describedby': string | undefined }): ReactNode }) {
   const id = useId()
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1" data-change-group={group}>
       <label htmlFor={id} className={LABEL}>{label}</label>
       {children({ id, 'aria-describedby': hint ? `${id}-hint` : undefined })}
       {hint && <p id={`${id}-hint`} className="text-label-sm text-secondary">{hint}</p>}
@@ -41,28 +43,51 @@ const split = (text: string): string[] => [...new Set(text.split(/[,;\n]/).map((
 const same = (one: readonly unknown[], other: readonly unknown[]): boolean => one.length === other.length && one.every((value, index) => String(value) === String(other[index]))
 
 /** Several words with a comma between them. What is typed stays as it is typed. */
-export function WordsField({ label, hint, value, disabled, onChange, name }: { label: string; hint?: string; value: readonly unknown[]; disabled: boolean; onChange(words: string[]): void; name: string }) {
+export function WordsField({ label, hint, group, value, disabled, onChange, name }: { label: string; hint?: string; group?: string; value: readonly unknown[]; disabled: boolean; onChange(words: string[]): void; name: string }) {
   const [text, setText] = useState(() => value.map(String).join(', '))
   // somebody else wrote into it, for example a proposal that was taken
   useEffect(() => setText((now) => (same(split(now), value) ? now : value.map(String).join(', '))), [value])
   return (
-    <Labelled label={label} hint={hint}>
+    <Labelled label={label} hint={hint} group={group}>
       {(ids) => <input {...ids} type="text" dir="auto" value={text} disabled={disabled} onChange={({ target }) => { setText(target.value); onChange(split(target.value)) }} className={INPUT} data-words={name} />}
     </Labelled>
   )
 }
 
+/** An amount as people write it, with commas or points between the thousands. What is kept is the plain number, and the person sees how it was read. */
+export function AmountField({ label, hint, value, disabled, onChange }: { label: string; hint: string; value: string; disabled: boolean; onChange(amount: string): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [text, setText] = useState(value)
+  useEffect(() => setText((now) => ((amountOf(now) ?? now.trim()) === value ? now : value)), [value])
+  const amount = amountOf(text)
+  const isWrong = text.trim() !== '' && amount === null
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={id} className={LABEL}>{label}</label>
+      <input
+        id={id} type="text" inputMode="decimal" dir="ltr" autoComplete="off" value={text} disabled={disabled} aria-invalid={isWrong || undefined} aria-describedby={`${id}-hint ${id}-read`} className={INPUT} data-known-is="" data-answer-here=""
+        onChange={({ target }) => { setText(target.value); onChange(amountOf(target.value) ?? target.value.trim()) }}
+      />
+      <p id={`${id}-hint`} className="text-label-sm text-secondary">{hint}</p>
+      <p id={`${id}-read`} role="status" className={`text-label-sm empty:sr-only ${isWrong ? 'text-destructive' : ''}`} data-amount-read={isWrong ? 'wrong' : amount ?? ''}>
+        {isWrong ? t('studio.map.questions.form.isWrong') : amount !== null && amount !== text.trim() ? t('studio.map.questions.form.isRead', { amount: amountWords(amount) }) : null}
+      </p>
+    </div>
+  )
+}
+
 // --- A condition ------------------------------------------------------------------------------------------------------------------------------
 
-export interface ConditionColumn { name: string; title: string; type: 'string' | 'integer' | 'boolean'; choices: readonly string[]; /** Only compared with the person who asks: a value written out would stand in the package for everybody. */ isPersonal: boolean }
+export interface ConditionColumn { name: string; title: string; type: 'string' | 'integer' | 'boolean'; choices: readonly string[]; /** Only compared with the person who asks: a value written out would stand in the package for everybody. */ isPersonal: boolean; isGrouped: boolean }
 /** Columns that a line of a condition can compare. A time or an amount is compared in a text. */
 export function comparable(fields: unknown, { withPerson = false }: { withPerson?: boolean } = {}): ConditionColumn[] {
   return Object.entries(fieldsOf(fields)).flatMap(([name, value]) => {
-    const { type, format, title, enum: choices, examples, personal } = fieldsOf(value)
+    const { type, format, title, enum: choices, examples, personal, agents_may: may } = fieldsOf(value)
     const isPersonal = personal === true
     if (isPersonal && !(withPerson && type === 'string')) return []
     if (type !== 'integer' && type !== 'boolean' && (type !== 'string' || (format !== undefined && format !== 'email'))) return []
-    return [{ name, title: textOf(title) || name, type, choices: [...new Set([...itemsOf(choices), ...itemsOf(examples)].map(String))], isPersonal }]
+    return [{ isGrouped: itemsOf(may).includes('group'), name, title: textOf(title) || name, type, choices: [...new Set([...itemsOf(choices), ...itemsOf(examples)].map(String))], isPersonal }]
   })
 }
 
@@ -85,8 +110,11 @@ export function ConditionField({ label, value, columns, disabled, withPerson = f
   const id = useId()
   const parts = partsOf(value)
   const isPossible = parts !== null && parts.every((part) => columns.some((one) => one.name === part.column && (part.value.kind === 'person' ? withPerson && one.type === 'string' : !one.isPersonal)))
-  const [asText, setAsText] = useState(!isPossible)
+  // not from the beginning: the columns can still be on their way, and then every condition looks as if it said more
+  const [asText, setAsText] = useState(false)
   const write = (next: readonly ConditionPart[]) => onChange(textOfParts(next))
+  // a new line begins with a column that puts rows together, such as a region, and not with the number of a row
+  const likely = columns.find(({ choices, isGrouped, isPersonal }) => choices.length > 0 && isGrouped && !isPersonal) ?? columns.find(({ isGrouped, isPersonal }) => isGrouped && !isPersonal) ?? columns[0]
   const startOf = ({ type, isPersonal }: ConditionColumn): ConditionValue => (isPersonal ? { kind: 'person', field: 'email' } : START[type])
   if (asText || !isPossible) {
     return (
@@ -128,7 +156,7 @@ export function ConditionField({ label, value, columns, disabled, withPerson = f
             ) : part.value.kind !== 'person' && (
               <>
                 <input
-                  aria-label={t('studio.map.questions.condition.value')} type={column.type === 'integer' ? 'number' : 'text'} step={1} dir="auto" list={column.choices.length > 0 ? listId : undefined} value={part.value.text} disabled={disabled} className={`${FIELD} h-9 min-w-24 flex-1 basis-24`} data-condition-value=""
+                  aria-label={t('studio.map.questions.condition.value')} type={column.type === 'integer' ? 'number' : 'text'} step={1} dir="auto" list={column.choices.length > 0 ? listId : undefined} placeholder={column.choices.slice(0, 3).join(', ') || undefined} value={part.value.text} disabled={disabled} className={`${FIELD} h-9 min-w-24 flex-1 basis-24`} data-condition-value=""
                   onChange={({ target }) => (column.type === 'integer' ? /^-?\d+$/.test(target.value) && change({ value: { kind: 'whole', text: target.value } }) : change({ value: { kind: 'text', text: target.value } }))}
                 />
                 {column.choices.length > 0 && <datalist id={listId}>{column.choices.map((one) => <option key={one} value={one} />)}</datalist>}
@@ -139,7 +167,7 @@ export function ConditionField({ label, value, columns, disabled, withPerson = f
         )
       })}
       <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
-        {columns[0] && <button type="button" disabled={disabled} onClick={() => write([...parts, { column: columns[0]!.name, op: '==', value: startOf(columns[0]!) }])} className={TEXT_BUTTON} data-condition-add="">{t(parts.length === 0 ? 'studio.map.questions.condition.first' : 'studio.map.questions.condition.another')}</button>}
+        {likely && <button type="button" disabled={disabled} onClick={() => write([...parts, { column: likely.name, op: '==', value: startOf(likely) }])} className={TEXT_BUTTON} data-condition-add="">{t(parts.length === 0 ? 'studio.map.questions.condition.first' : 'studio.map.questions.condition.another')}</button>}
         <button type="button" disabled={disabled} onClick={() => setAsText(true)} className={TEXT_BUTTON}>{t('studio.map.questions.condition.asText')}</button>
       </div>
     </fieldset>
