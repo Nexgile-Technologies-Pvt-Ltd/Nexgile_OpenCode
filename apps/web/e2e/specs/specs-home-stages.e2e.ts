@@ -69,6 +69,7 @@ test('the made-up shop: each number is pressed and its list has as many lines; e
   const { team } = shop
   const url = home(team, shop.project.key)
   const list = `${url}/progress/requirements`
+  await setNewScreens(team, false)
   await openShown(page, team, url, page.locator('[data-project-name]'))
   await expect(page.locator('[data-specs-view]').or(page.locator('[data-specs-list]')).first()).toBeVisible()
   await expect(page.locator('[data-stages]')).toHaveCount(0)

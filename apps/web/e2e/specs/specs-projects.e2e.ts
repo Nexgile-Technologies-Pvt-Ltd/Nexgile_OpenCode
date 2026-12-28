@@ -1255,16 +1255,19 @@ test('ACC-3: Continue where you left off: the last five things opened in this br
   const listed = async () => {
     await page.goto(home)
     await expect(page.locator('[data-home-continue]')).toBeVisible()
+    if (HAS_NEW_SCREENS) return page.locator('[data-home-recent-link]').allInnerTexts()
     // the link says when it was opened too, which is not what is asked here
     return page.locator('[data-home-recent-link] > span:not(.sr-only)').allTextContents()
   }
+  // the new home has four of them (SHL-4)
+  const tasks = (...numbers: number[]) => numbers.slice(0, HAS_NEW_SCREENS ? 4 : 5).map((n) => `CW-${n} Task ${n}`)
 
   await page.goto(home)
   await expect(page.locator('[data-home-continue-empty]')).toBeVisible()
   for (const item of items) await open(item.key)
-  expect(await listed()).toEqual(['CW-6 Task 6', 'CW-5 Task 5', 'CW-4 Task 4', 'CW-3 Task 3', 'CW-2 Task 2'])
+  expect(await listed()).toEqual(tasks(6, 5, 4, 3, 2))
   await open('CW-3')
-  expect(await listed()).toEqual(['CW-3 Task 3', 'CW-6 Task 6', 'CW-5 Task 5', 'CW-4 Task 4', 'CW-2 Task 2'])
+  expect(await listed()).toEqual(tasks(3, 6, 5, 4, 2))
   await page.locator('[data-home-recent-link]').first().click()
   await expect(page).toHaveURL(new RegExp(`${escape(specsPaths.item(team.orgSlug, 'CW', 'CW-3'))}$`))
 
@@ -1279,12 +1282,14 @@ test('ACC-3: Continue where you left off: the last five things opened in this br
     await other.close()
   }
 
-  // a deleted item: its link answers not found, and it leaves the list
+  // a deleted item: its link answers not found, and it leaves the list; the new home asks what is there and has no such link
   await client.call('specs.workItems.delete', { params: { orgId: team.orgId, key: 'CW-6' } })
-  await page.goto(home)
-  await page.locator('[data-home-recent-link]', { hasText: 'CW-6 Task 6' }).click()
-  await expect(notFoundHeading(page)).toBeVisible()
-  expect(await listed()).toEqual(['CW-3 Task 3', 'CW-5 Task 5', 'CW-4 Task 4', 'CW-2 Task 2', 'CW-1 Task 1'])
+  if (!HAS_NEW_SCREENS) {
+    await page.goto(home)
+    await page.locator('[data-home-recent-link]', { hasText: 'CW-6 Task 6' }).click()
+    await expect(notFoundHeading(page)).toBeVisible()
+  }
+  await expect.poll(listed).toEqual(tasks(3, 5, 4, 2, 1))
 })
 
 const checklist = (page: Page) => page.locator('[data-home-checklist]')
