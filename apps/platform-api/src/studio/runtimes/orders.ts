@@ -124,8 +124,8 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
   }
   const encrypted = packEncrypted(await env.encryptForOrg(tx, { label: ORDER_LABEL, id: orderId }, text))
   await tx.named('studio.orders.insert')`
-    insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, created_by, token_id, created_at, expires_at)
-    values (${orderId}, ${tx.orgId}, ${rowId}, ${work.do}, ${link}, ${work.area}, ${projectId}, ${version}, ${encrypted}, ${actor.userId}, ${tokenIdOf(actor)}, ${at}, ${new Date(at.getTime() + WAITS_MS)})`
+    insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, created_by, by_runtime, token_id, created_at, expires_at)
+    values (${orderId}, ${tx.orgId}, ${rowId}, ${work.do}, ${link}, ${work.area}, ${projectId}, ${version}, ${encrypted}, ${actor.userId}, ${actor.audit.type === 'system'}, ${tokenIdOf(actor)}, ${at}, ${new Date(at.getTime() + WAITS_MS)})`
   await env.audit.record({ orgId: tx.orgId, actor: actor.audit, action: 'studio.runtime.ordered', target: { type: 'studio_runtime', id: runtimeId }, outcome: 'success', ...actor.meta, details: { kind: work.do, orderId, projectId, version } }, tx)
   await tellRuntime(tx, runtimeId)
   return { orderId }
@@ -139,6 +139,8 @@ export interface OrderState {
   projectId: string
   version: number
   createdBy: string | null
+  /** Somebody at the Runtime asked for it, and nobody of the organisation (CNX-2). */
+  byRuntime: boolean
   /** The API token through which they gave it (OPN-1). */
   tokenId: string | null
   createdAt: Date
@@ -152,7 +154,7 @@ export interface OrderState {
 /** The Runtime of an order, for whoever tells it something: for a row that stands for ours, ours. */
 const RUNTIME = (tx: OrgTx) => tx.fragment`(select coalesce(r.stands_for, r.id) from studio_runtimes r where r.org_id = studio_runtime_orders.org_id and r.id = studio_runtime_orders.runtime_id)`
 const COLUMNS = (tx: OrgTx) => tx.fragment`
-  id, ${RUNTIME(tx)} as "runtimeId", kind, area, project_id as "projectId", project_version as version, created_by as "createdBy", token_id as "tokenId", created_at as "createdAt", state, taken_at as "takenAt", ended_at as "endedAt", failed`
+  id, ${RUNTIME(tx)} as "runtimeId", kind, area, project_id as "projectId", project_version as version, created_by as "createdBy", by_runtime as "byRuntime", token_id as "tokenId", created_at as "createdAt", state, taken_at as "takenAt", ended_at as "endedAt", failed`
 
 /** How far an order is, and what came back: the result, or the sentence that says why there is none. Null too when its Runtime is of a unit that is shut to the reader: what happened there is the unit's. */
 export async function readOrder(decryptForOrg: DecryptForOrg, tx: OrgTx, orderId: string): Promise<{ order: OrderState; answer: StudioLinkAnswer | null } | null> {

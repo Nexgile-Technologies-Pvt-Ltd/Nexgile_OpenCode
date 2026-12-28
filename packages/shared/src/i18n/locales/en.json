@@ -44420,6 +44420,7 @@
   "studio.releases.run.running": "The tests of version {{version}} are running in {{runtime}}, area {{area}}, since {{time}}.",
   "studio.releases.run.start": "Run the tests",
   "studio.releases.run.startedBy": "{{name}} started them on {{time}}.",
+  "studio.releases.run.startedByRuntime": "Somebody at {{runtime}} started them on {{time}}, to test this version with the models that they have there now.",
   "studio.releases.run.stop": "Stop the tests",
   "studio.releases.run.stopped": "The tests of version {{version}} were stopped on {{time}}.",
   "studio.releases.run.toRuntimes": "Go to the Runtimes",

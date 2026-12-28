@@ -42,7 +42,7 @@ export async function runOf(env: Env, tx: OrgTx, projectId: string, id: string):
     select r.name as runtime, u.display_name as person, api_token_name(r.org_id, ${order.tokenId}) as token from studio_runtimes r left join users u on u.id = ${order.createdBy} where r.org_id = ${tx.orgId} and r.id = ${order.runtimeId}`
   return {
     id, version: order.version, runtime: { id: order.runtimeId, name: names!.runtime }, area: order.area,
-    startedBy: person(order.createdBy, names!.person, names!.token), startedAt: order.createdAt.toISOString(),
+    startedBy: person(order.createdBy, names!.person, names!.token), ...(order.byRuntime && { byRuntime: true as const }), startedAt: order.createdAt.toISOString(),
     state: order.state === 'taken' ? 'running' : order.state,
     takenAt: order.takenAt?.toISOString() ?? null, endedAt: order.endedAt?.toISOString() ?? null,
     message: order.state !== 'failed' ? null : answer && 'failed' in answer ? answer.message : (WHY[order.failed!] ?? 'The Runtime could not run the tests.'),

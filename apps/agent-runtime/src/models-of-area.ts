@@ -8,11 +8,12 @@ import type { OpenStop } from '@nexgile/agent-runtime/stops'
 import { getArea, type LevelsOfMonth, levelsSince, listSettingProposals, modelFacts, type ModelStateRow, type ModelTestRow, type ModelTestState } from '@nexgile/agent-runtime/store'
 import { firstDayOf, monthOf } from '@nexgile/agent-runtime/usage'
 import { type AgentPackage, modelLabelsOf } from '@nexgile/agent-spec/schema'
-import type { LevelsRefusal, ReportNumbers } from '@nexgile/agent-spec/test-report'
+import { type LevelsRefusal, type ReportNumbers, rolesAtWork } from '@nexgile/agent-spec/test-report'
 import { asPromised } from './models-part.ts'
 import { hasName } from './area-settings/names.ts'
 import { hasFeature } from './features.ts'
 import type { Runtime } from './runtime.ts'
+import { type LastTests, lastTestsOf, type TestsAgain, whyAgain } from './tests-again.ts'
 
 /** Of the models of one connection that were tested, the page shows so many. */
 const MOST_TESTED = 20
@@ -87,13 +88,24 @@ export interface LevelsOfArea {
   releases: LevelsOfRelease[]
 }
 
+/** An active release whose agents or steps ask this role. */
+export interface UserOfRole {
+  package: string
+  title: string
+  version: string
+  /** The agents with this role. Empty: steps of its workflows ask the model by themselves. */
+  agents: Array<{ id: string; title: string }>
+  /** Null: this is an area for tests, where a release needs no test report. */
+  tests: { at: Date | null; again: TestsAgain | null; last: LastTests | null } | null
+}
+
 /** The role that most agents have comes first, and those without agents at the end. */
 const LAST_ROLES = ['reserve', 'judge', EMBEDDING_ROLE, SORTING_ROLE, DRAFT_ROLE]
 const placeInList = (role: string): number => (role === 'main' ? -1 : LAST_ROLES.indexOf(role) + 1)
 
 type Known = ReadonlyMap<string, ModelTestState>
 type Release = { digest: string; pkg: AgentPackage }
-type AreaBase = Pick<Runtime, 'clock' | 'settings' | 'areaSettings' | 'settingsDesk' | 'releases' | 'modelConnections' | 'modelTests' | 'store' | 'switches' | 'organizationRules'>
+type AreaBase = Pick<Runtime, 'clock' | 'settings' | 'areaSettings' | 'settingsDesk' | 'releases' | 'modelConnections' | 'modelTests' | 'store' | 'switches' | 'organizationRules' | 'wantedTests'>
 
 /** Where the data goes, without the rest of the address: a path can say more than others need to know. */
 function placeOf(connection: Exclude<ConnectionSettings, { kind: 'on-this-machine' }>): string {
@@ -104,13 +116,14 @@ function placeOf(connection: Exclude<ConnectionSettings, { kind: 'on-this-machin
 }
 
 export async function rolesOfArea(runtime: AreaBase, area: string) {
-  const { clock, settings, areaSettings, releases, modelConnections, modelTests, store, switches, settingsDesk, organizationRules } = runtime
+  const { clock, settings, areaSettings, releases, modelConnections, modelTests, store, switches, settingsDesk, organizationRules, wantedTests } = runtime
   const connections = areaSettings.of(area, 'modelConnections')
   const choices = areaSettings.of(area, 'models')
   const canChange = hasFeature(settings, area, 'settings')
   const ofFile = settings.areas.find(({ id }) => id === area)
-  const [active, known, stops, { timeZone, states, proposals, months }] = await Promise.all([
+  const [active, asked, known, stops, { timeZone, states, proposals, months }] = await Promise.all([
     releases.activeReleases(area),
+    wantedTests.of(area),
     modelTests.known(area),
     switches.list(area),
     store.inArea(area, async (tx) => {
@@ -120,6 +133,7 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
     }, 'models.of_area'),
   ])
   const standing = await modelConnections.states(area, known)
+  const reports = new Map(await Promise.all(active.map(async ({ digest }) => [digest, await releases.testsForModels(area, digest)] as const)))
   // each package has the role main, so the page has it too before there is a model or a package
   const names = [...new Set(['main', ...Object.keys(choices), ...active.flatMap(({ pkg }) => modelsOf(pkg).needed)])].toSorted((a, b) => placeInList(a) - placeInList(b) || (a < b ? -1 : 1))
   return {
@@ -164,6 +178,16 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
           agents: users.reduce((sum, { agents }) => sum + agents.length, 0),
           agentIds: [...new Set(users.flatMap(({ agents }) => agents.map(({ id }) => id)))].toSorted().slice(0, MOST_AGENTS),
           packages: users.map(({ pkg }) => pkg.manifest.name),
+          usedBy: active.flatMap(({ digest, pkg }): UserOfRole[] => {
+            if (!rolesAtWork(pkg).includes(role)) return []
+            const { name, title, version } = pkg.manifest
+            const [tests, last] = [reports.get(digest) ?? null, asked.get(name)]
+            return [{
+              package: name, title, version,
+              agents: Object.values(pkg.agents).filter(({ model }) => model === role).map(({ id, title }) => ({ id, title })),
+              tests: tests && { at: tests.at, again: whyAgain(tests, role), last: last ? lastTestsOf(last, { digest }, role, (tested) => releases.otherModels(area, pkg, tested)) : null },
+            }]
+          }),
           labels: modelLabelsOf(users.flatMap(({ agents }) => agents)),
           temperature: temperature ?? null,
           topP: topP ?? null,

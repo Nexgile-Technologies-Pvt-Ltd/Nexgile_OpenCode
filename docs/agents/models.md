@@ -334,6 +334,26 @@ An agent that reads, acts, asks a rule or another agent, remembers, opens a skil
 - A model that nobody has tested is no reason to stop: press **Test** before you save. A list in the settings file is not asked about either.
 - While such a model has the role, its row on the page says for which agents it does not work.
 
+### Whose tests have to run again
+
+A release has a [test report](test-report.md), and the report counts for the models and the values with which its tests ran. Below each role stands **Used by**: the active releases whose agents or steps work with it, these agents, the day on which the tests ran, and whether they ran with the model that the role has now. When it is another model, or the same one with other values, their tests have to run again. **What is active goes on working.** The next release of this package does not get in without tests with the model of now.
+
+An operator or an administrator starts them there with **Run the tests again**:
+
+1. The Runtime asks [Studio](connect-studio.md), and names the package and the area for tests. Studio starts all tests of the newest version of the project that has this package, as if somebody had pressed **Run the tests** there.
+2. The tests come back to this same Runtime and run in the area for tests, with its systems for tests, and **with the models of the area that asked**, their values and their keys, as they are saved when the tests begin. Studio does not hear which area asked. An order that nobody here has asked for gets the models of the area for tests, as before, and nothing of another one.
+3. The report goes to Studio, for the release of this version. Below the role stands how many were right, and with which version. When it is a newer version than the active one, [release it in Studio](studio-releases.md) and make it active here.
+
+They run once, also when two people press at the same moment, or when a program ends in the middle: the next one begins them again. When nobody takes them within 20 minutes, or the program that ran them says nothing for 10, the page says so and the button is there again. Who asked, and how the tests ended, is in the [record](record.md): `tests.asked` and `tests.ended`.
+
+There is no button when
+
+- the Runtime is not connected with Studio, or its settings do not take [`tests`](connect-studio.md#what-the-administrator-of-the-runtime-decides) from it. Without Studio, run [`nexgile-agents test --release`](test-report.md) and [sign the same files again](releases.md#sign-the-same-files-again) with the new report;
+- you are no operator or administrator of an area for tests of this Runtime. The tests cost money there and here, and nobody starts them in an area where they may start nothing else;
+- this is an area for tests itself: its releases need no report.
+
+A program gets the same over HTTP: `usedBy` of each role and `tests` in `GET /api/v1/areas/{area}/models`, and `POST …/models/release-tests` with `package` and `place`, the id of the area for tests. The answer comes at once. When the tests do not start, it is a 409 whose `reason` says why, such as `tests_running`, `package_unknown` or `studio_away`.
+
 ### Labels
 
 A label says something about a connection that an agent can ask for: where its data goes, or what the contract says.

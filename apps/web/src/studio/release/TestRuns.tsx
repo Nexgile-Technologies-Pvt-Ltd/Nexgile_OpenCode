@@ -72,7 +72,7 @@ function LastRun({ last, version }: { last: StudioTestRun; version: number }) {
     return (
       <div className="rounded-md bg-fill-selected px-3 py-2">
         <p dir="auto" className="wrap-anywhere">{last.takenAt === null ? t('studio.releases.run.waiting', at) : t('studio.releases.run.running', { ...at, time: formatDateTime(last.takenAt) })}</p>
-        <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t('studio.releases.run.startedBy', { ...at, time: formatDateTime(last.startedAt) })} {t('studio.releases.run.leave')}</p>
+        <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t(last.byRuntime ? 'studio.releases.run.startedByRuntime' : 'studio.releases.run.startedBy', { ...at, time: formatDateTime(last.startedAt) })} {t('studio.releases.run.leave')}</p>
         {last.version !== version && <p className="text-label-sm" data-tests-of-old-version="">{t('studio.releases.run.oldVersion', { version })}</p>}
       </div>
     )

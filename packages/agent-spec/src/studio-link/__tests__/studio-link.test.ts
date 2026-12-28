@@ -1,7 +1,7 @@
 /** STU-12: the messages between a Runtime and Studio: those of the first programs, those of a newer one, and what has no place in them. */
 import { describe, expect, test } from 'bun:test'
 import {
-  CompanyFields, CompanyKinds, FIELDS_LIMITS as F, readOrder, TABLES_LIMITS as T, TablesChecked, TablesDrafted, TablesListed, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkClassified, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, takesOrder, TRY_TOLD, TryProgress, TryToldInput,
+  CompanyFields, CompanyKinds, FIELDS_LIMITS as F, readOrder, TABLES_LIMITS as T, TablesChecked, TablesDrafted, TablesListed, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_TESTS_PROBLEMS, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkClassified, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, StudioLinkTestsTaken, StudioLinkTestsWanted, takesOrder, TRY_TOLD, TryProgress, TryToldInput,
 } from '@nexgile/agent-spec/studio-link'
 import first from './messages-1.json'
 import second from './messages-2.json'
@@ -307,6 +307,22 @@ describe('a chat with an agent of a draft (CHT-6), the messages of the number 7'
     for (const wrong of [{ ...chat, as: undefined }, { ...chat, as: { roles: [] } }, { ...chat, text: 'x'.repeat(100_001) }, { ...chat, after: 'the last one' }, { ...chat, files: Array.from({ length: 100 }, () => chat.files[0]) }]) {
       expect([Object.keys(wrong), readOrder({ ...order, chat: wrong }).order]).toEqual([Object.keys(wrong), null])
     }
+  })
+})
+
+describe('the tests that a Runtime wants again (CNX-2)', () => {
+  const wanted = { id: '0194b6a2-0000-7000-8000-0000000000f9', package: 'refund', version: '1.4.0', digest: 'a'.repeat(64), area: 'try-out' }
+
+  test('are read as they were sent, with no place for the area that wants them or for its models', () => {
+    expect(StudioLinkTestsWanted.parse(wanted)).toEqual(wanted)
+    expect(StudioLinkTestsWanted.parse({ ...wanted, for: 'payouts', models: { main: 'large' } })).toEqual(wanted)
+    for (const wrong of [{ id: '7' }, { package: 'Not a name' }, { version: 'the newest' }, { digest: 'a'.repeat(63) }, { area: '' }]) expect(StudioLinkTestsWanted.safeParse({ ...wanted, ...wrong }).success).toBe(false)
+  })
+
+  test('are ordered, or there is a word for why not, also one of a newer Studio', () => {
+    expect(StudioLinkTestsTaken.parse({ problem: null, more: 1 })).toEqual({ problem: null })
+    for (const problem of [...STUDIO_LINK_TESTS_PROBLEMS, 'something_new']) expect(StudioLinkTestsTaken.parse({ problem, message: 'Because.' })).toEqual({ problem, message: 'Because.' })
+    for (const wrong of [{}, { problem: 'Not a word!' }, { problem: 'no_place', message: 'x'.repeat(5000) }]) expect(StudioLinkTestsTaken.safeParse(wrong).success).toBe(false)
   })
 })
 

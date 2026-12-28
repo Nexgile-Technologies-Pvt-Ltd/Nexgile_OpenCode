@@ -178,6 +178,8 @@ export const STUDIO_TEST_RUN_STATES = ['waiting', 'running', 'done', 'failed', '
 export type StudioTestRunState = (typeof STUDIO_TEST_RUN_STATES)[number]
 
 export const StudioTestRun = z.strictObject({
+  /** Somebody at the Runtime asked for them, because the models of an area there are other ones now. Then `startedBy` is null. */
+  byRuntime: z.literal(true).optional(),
   id: Id,
   /** The version of the project whose tests run. The report is about its files, also when the project was changed meanwhile. */
   version: ProjectVersion,
