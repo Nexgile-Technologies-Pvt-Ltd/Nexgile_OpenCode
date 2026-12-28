@@ -3,8 +3,9 @@
  * alone, over one connection of those that reads use, and never reads a row.
  */
 import { findNeeded, tablesNeeded, type DatabaseNeed, type DatabaseNow, type QueryAnswer, type QueryColumn } from '@nexgile/agent-ontology/evidence'
-import { ConnectionLost, placeOf, type ColumnKind as DescribedKind, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
+import { ConnectionLost, placeOf, type ColumnKind as DescribedKind } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject } from '../../contracts/index.ts'
+import { askingWith } from './asking.ts'
 import type { Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
 import { operationOf, questionOf } from './question.ts'
@@ -34,8 +35,7 @@ const GONE = new Set(['no_table', 'no_column', 'bad_query'])
 const NOBODY = 'nobody'
 
 export async function lookWith(session: Session, system: Pick<DatabaseSystem, 'reader'>, name: string, { needs, queries }: DatabaseQuestions, signal: AbortSignal): Promise<{ now: DatabaseNow; queries: Map<string, QueryAnswer> }> {
-  const connection: SqlConnection = { query: (text, values) => session.catalog(text, values, signal) }
-  const reader = system.reader(connection, name)
+  const reader = system.reader(askingWith(session, name, signal), name)
   const now: DatabaseNow = { engine: reader.engine, tables: [], described: new Map() }
   if (needs.some(({ tables }) => tables.length > 0)) {
     now.tables = await reader.list()

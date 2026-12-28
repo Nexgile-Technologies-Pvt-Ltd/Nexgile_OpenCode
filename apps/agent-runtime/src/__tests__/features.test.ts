@@ -61,7 +61,7 @@ test('a name that nobody knows is a mistake, with its line and the names that ex
 })
 
 test('a database that is new needs the switch, and the two that were there before need none', () => {
-  const warehouses: Record<string, string> = { snowflake: 'host: acme-eu1.example.test, database: SHOP, warehouse: AGENTS, sign_in: key_pair, user: READER', databricks: 'host: acme-eu1.example.test, warehouse_id: 4b9b953939869799, catalog: shop, client_id: agents' }
+  const warehouses: Record<string, string> = { snowflake: 'host: acme-eu1.example.test, database: SHOP, warehouse: AGENTS, sign_in: key_pair, user: READER', databricks: 'host: acme-eu1.example.test, warehouse_id: 4b9b953939869799, catalog: shop, client_id: agents', bigquery: 'project: acme-sales, location: EU, sign_in: key' }
   const connection = (system: string, more = '') => `connections: { shop: { kind: sql, settings: { system: ${system}, ${warehouses[system] ?? 'host: db.acme.test, database: SHOP, user: reader'} }, secret: { env: NEXGILE_SHOP_PASSWORD } } }${more}`
   const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.shop.settings.system`
   for (const system of ['postgresql', 'sqlserver']) expect(read(connection(system)).areas[0]!.connections).toHaveLength(1)
@@ -69,6 +69,17 @@ test('a database that is new needs the switch, and the two that were there befor
     for (const features of ['', '\n    features: [files]']) expect(problemOf(connection(system, features))).toBe(`${field} (${LINE}): is one of the new databases, which are off in this area. Write "features: [connections]" beside "connections" to switch them on`)
     expect(read(connection(system, '\n    features: [connections]')).areas[0]!.connections).toMatchObject([{ name: 'shop', kind: 'sql', settings: { system } }])
   }
+})
+
+test('BigQuery needs no secret where the machine signs in, and one for a key file', () => {
+  const connection = (more: string, secret = '') => `connections: { shop: { kind: sql, settings: { system: bigquery, project: acme-sales, location: EU${more} }${secret} } }\n    features: [connections]`
+  const secret = ', secret: { env: NEXGILE_SHOP_PASSWORD }'
+  for (const machine of ['', ', sign_in: machine']) {
+    expect(read(connection(machine)).areas[0]!.connections).toMatchObject([{ name: 'shop', kind: 'sql' }])
+    expect(problemOf(connection(machine, secret))).toContain('connections.shop.secret')
+  }
+  expect(read(connection(', sign_in: key', secret)).areas[0]!.connections).toHaveLength(1)
+  expect(problemOf(connection(', sign_in: key'))).toContain('connections.shop.secret')
 })
 
 test('a new way to sign in over HTTP needs the switch too, and the ways that were there before need none', () => {

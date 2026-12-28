@@ -72,7 +72,7 @@ export const connectionsSchema = z
       .superRefine((connection, ctx) => {
         if (connection.kind === 'worker') return checkWorker(connection, ctx)
         const { settings, secret: place } = connection
-        const signsIn = !('sign_in' in settings && needsNoSecret(settings))
+        const signsIn = !(('sign_in' in settings || 'system' in settings) && needsNoSecret(settings))
         if (signsIn && place === undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is missing: ${SECRET_PLACES}` })
         if (!signsIn && place !== undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is never sent, because "sign_in" ${'sign_in' in settings && settings.sign_in === 'none' ? 'is none' : 'needs none'}` })
         if (connection.kind === 'app' && connection.settings.made_up !== undefined && connection.test === undefined) ctx.addIssue({ code: 'custom', path: ['settings', 'made_up'], message: 'leads to a made-up copy of the system. Write "test: true" beside "settings", so that nobody takes it for the real one' })

@@ -208,7 +208,7 @@ const READ_AS: Record<string, readonly ColumnKind[]> = {
 /** A time in some zone is never only a day, and neither is one in a list. A column without a zone can hold days, as midnight. */
 const NEVER_A_DAY = /^date-time$|^datetimeoffset|^timestamp_l?tz|with (?:local )?time zone|^list of |\[\]$/i
 /** For these systems a "timestamp" is a time in the zone of the session, and for the others one without a zone. */
-const TIMESTAMP_IN_ZONE: ReadonlySet<DatabaseEngine> = new Set(['mysql', 'mariadb', 'databricks'])
+const TIMESTAMP_IN_ZONE: ReadonlySet<DatabaseEngine> = new Set(['mysql', 'mariadb', 'databricks', 'bigquery'])
 /** A column that can be a yes or no, or one digit: these systems have no word for the difference. */
 const IS_FLAG = /^(?:tinyint\(1\)|bit\(1\)|number\(1\))$/i
 

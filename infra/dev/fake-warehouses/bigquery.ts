@@ -14,7 +14,7 @@
 import { createPublicKey, generateKeyPairSync, randomBytes, randomUUID, verify } from 'node:crypto'
 import { fieldsOf, isOver, isText, Refusal, startHttp, type AskedQuestion, type Call, type HttpFake, type Reply } from './core.ts'
 import { NATIVE, openStore, ownOf, type Field, type RunAs, type Store, type Work } from './store.ts'
-import { CannotRead } from './tokens.ts'
+import { CannotRead, statementsOf } from './tokens.ts'
 import { MissingValue, quotedName, textLiteral, translate, UnknownFunction, UnknownTable, UnknownType, type GivenValue, type Translated, type VendorSql } from './translate.ts'
 
 const MOST_ROWS_OF_A_PART = 250
@@ -49,10 +49,11 @@ export interface FakeBigQuery extends HttpFake {
   store: Store
   project: string
   location: string
-  run(text: string, values?: Readonly<Record<string, string | number | null>>): Promise<Array<Record<string, unknown>>>
+  /** `values`: by their names, or for `@p1`, `@p2` and so on. Several statements stand one after the other with ";" between them. */
+  run(text: string, values?: Readonly<Record<string, string | number | null>> | ReadonlyArray<string | number | null>): Promise<Array<Record<string, unknown>>>
   questions(): AskedQuestion[]
-  /** The key file of a service account, as the console of Google gives one. */
-  keyOf(account: string): { type: 'service_account'; project_id: string; private_key_id: string; private_key: string; client_email: string; client_id: string; token_uri: string }
+  /** The key file of a service account, as the console of Google gives one. `isOnly`: the ones from before are gone. */
+  keyOf(account: string, isOnly?: boolean): { type: 'service_account'; project_id: string; private_key_id: string; private_key: string; client_email: string; client_id: string; token_uri: string }
   /** The account of the machine, or null when it has none. */
   machine: string | null
   signOut(): void
@@ -84,7 +85,6 @@ const PG_SAID: Record<number, string> = { 16: 'BOOL', 17: 'BYTES', 20: 'INT64', 
 /** The names in the answer of a table are those of the old SQL. */
 const OLD_NAMES: Record<string, string> = { INT64: 'INTEGER', FLOAT64: 'FLOAT', BOOL: 'BOOLEAN', STRUCT: 'RECORD' }
 
-const SEES = "(current_setting('wh.role') = '' or has_table_privilege(c.oid, 'select, insert, update, delete'))"
 const CATALOGUE = `
   create function wh.said_of(rel oid, num integer, typ oid) returns text stable language sql as $$ select coalesce((select s.type from wh.said s where s.rel = $1 and s.num = $2), case typ when 1700 then 'NUMERIC' ${Object.entries(PG_SAID).map(([oid, said]) => `when ${oid} then '${said}'`).join(' ')} else 'STRING' end) $$;`
 /** Each data set has its own views, and they tell of no other one. */
@@ -92,11 +92,11 @@ const viewsOf = (dataset: string): string => {
   const place = quotedName(`${dataset}.INFORMATION_SCHEMA`)
   return `create schema ${place}; grant usage on schema ${place} to public;
     create view ${place}."TABLES" as select current_setting('wh.project') as table_catalog, n.nspname::text as table_schema, c.relname::text as table_name, case c.relkind when 'v' then 'VIEW' when 'm' then 'MATERIALIZED VIEW' else 'BASE TABLE' end as table_type
-      from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = ${textLiteral(dataset)} and c.relkind in ('r', 'v', 'm') and ${SEES};
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = ${textLiteral(dataset)} and c.relkind in ('r', 'v', 'm');
     create view ${place}."COLUMNS" as select current_setting('wh.project') as table_catalog, n.nspname::text as table_schema, c.relname::text as table_name, coalesce(w.written, a.attname::text) as column_name, a.attnum::bigint as ordinal_position, case when a.attnotnull then 'NO' else 'YES' end as is_nullable, wh.said_of(c.oid, a.attnum, a.atttypid) as data_type, 'NULL'::text as collation_name
-      from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped left join wh.said w on w.rel = c.oid and w.num = a.attnum where n.nspname = ${textLiteral(dataset)} and c.relkind in ('r', 'v', 'm') and ${SEES};
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped left join wh.said w on w.rel = c.oid and w.num = a.attnum where n.nspname = ${textLiteral(dataset)} and c.relkind in ('r', 'v', 'm');
     create view ${place}."COLUMN_FIELD_PATHS" as select current_setting('wh.project') as table_catalog, n.nspname::text as table_schema, c.relname::text as table_name, coalesce(w.written, a.attname::text) as column_name, coalesce(w.written, a.attname::text) as field_path, wh.said_of(c.oid, a.attnum, a.atttypid) as data_type, col_description(c.oid, a.attnum) as description
-      from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped left join wh.said w on w.rel = c.oid and w.num = a.attnum where n.nspname = ${textLiteral(dataset)} and c.relkind in ('r', 'v', 'm') and ${SEES};
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped left join wh.said w on w.rel = c.oid and w.num = a.attnum where n.nspname = ${textLiteral(dataset)} and c.relkind in ('r', 'v', 'm');
     grant select on all tables in schema ${place} to public;`
 }
 const VIEWS = new Set(['TABLES', 'COLUMNS', 'COLUMN_FIELD_PATHS'])
@@ -108,6 +108,9 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
   const tokens = new Map<string, { email: string; until: number }>()
   const jobs = new Map<string, Job>()
   const sizes: FakeBigQuery['sizes'] = new Map()
+  /** Who has a role on a whole data set. A role on one table lets nobody look at what else is there. */
+  const looks = new Set<string>()
+  const mayLook = (email: string, dataset: string) => looks.has(`${email} ${dataset}`)
   const state = { machine: null as string | null, waitsMs: 0 }
 
   const REASONS: Record<number, string> = { 400: 'INVALID_ARGUMENT', 401: 'UNAUTHENTICATED', 403: 'PERMISSION_DENIED', 404: 'NOT_FOUND', 409: 'ALREADY_EXISTS', 429: 'RESOURCE_EXHAUSTED', 499: 'CANCELLED', 500: 'INTERNAL', 503: 'UNAVAILABLE' }
@@ -158,6 +161,8 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
     const key = accounts.get(String(body!.iss))?.keys
     const pair = key && [...key.entries()].find(([id]) => head!.kid === undefined || id === head!.kid)?.[1]
     if (head!.alg !== 'RS256' || !pair || !verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`), createPublicKey(pair.publicKey), Buffer.from(parts[2] ?? '', 'base64url'))) throw no('Invalid JWT Signature.')
+    // the address at which it was asked, which is another one behind a door with a certificate
+    if (body!.aud !== `${http.url}/_sign-in/token` && body!.aud !== `https://${call.headers.host}/_sign-in/token`) throw no('Invalid JWT: the audience is another one.')
     const [begin, until, now] = [Number(body!.iat), Number(body!.exp), Date.now() / 1000]
     if (!(until > now) || begin > now + 60 || until - begin > 3_600) throw no('Invalid JWT: Token must be a short-lived token (60 minutes) and in a reasonable timeframe.')
     if (!/^https:\/\/www\.googleapis\.com\/auth\/(?:bigquery|cloud-platform)$/.test(String(body!.scope))) throw new Refusal(400, { error: 'invalid_scope', error_description: 'Invalid OAuth scope' })
@@ -184,13 +189,16 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
       parts.push(struct[1]!.slice(from))
       return { name, type: 'RECORD', mode, fields: parts.map((part) => { const [, inner, type] = /^\s*(\w+)\s+([\s\S]+)$/.exec(part)!; return fieldOf(inner!, type!) }) }
     }
-    const [, base = '', first, second, collation] = /^(\w+)(?:\((\d+)(?:, ?(\d+))?\))?(?: COLLATE '(.*)')?$/.exec(said)!
+    const [, word = '', first, second, collation] = /^(\w+)(?:\((\d+)(?:, ?(\d+))?\))?(?: COLLATE '(.*)')?$/.exec(said)!
+    const base = word.toUpperCase()
     const isNumber = base.endsWith('NUMERIC')
     return { name, type: OLD_NAMES[base] ?? base, mode, ...(first && (isNumber ? { precision: first, ...(second && { scale: second }) } : { maxLength: first })), ...(collation && { collation }) }
   }
+  /** What an answer says of a column: the length and the digits belong to the column of the table alone. */
+  const inAnswer = ({ precision: _p, scale: _s, maxLength: _l, fields, ...field }: FieldSchema): FieldSchema => ({ ...field, ...(fields && { fields: fields.map(inAnswer) }) })
   function written(value: string | null, field: FieldSchema, usec: boolean): unknown {
     if (value === null) return field.mode === 'REPEATED' ? [] : null
-    if (field.mode === 'REPEATED') return (JSON.parse(value) as unknown[]).map((item) => ({ v: fromJson(item, { ...field, mode: 'NULLABLE' }) }))
+    if (field.mode === 'REPEATED') return (JSON.parse(value) as unknown[]).map((item) => ({ v: fromJson(item, { ...field, mode: 'NULLABLE' }, usec) }))
     switch (field.type) {
       case 'BOOLEAN': return value === 't' ? 'true' : 'false'
       case 'NUMERIC': case 'BIGNUMERIC': return value.includes('.') ? value.replace(/\.?0+$/, '') : value
@@ -201,14 +209,17 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
         const micros = BigInt(Date.parse(`${whole!.replace(' ', 'T')}Z`)) * 1000n + BigInt(fraction.padEnd(6, '0'))
         return usec ? String(micros) : (Number(micros) / 1e6).toExponential().replace('e+', 'E')
       }
-      case 'RECORD': return fromJson(JSON.parse(value), field)
+      case 'RECORD': return fromJson(JSON.parse(value), field, usec)
       default: return value
     }
   }
-  function fromJson(value: unknown, field: FieldSchema): unknown {
-    if (field.mode === 'REPEATED') return ((value ?? []) as unknown[]).map((item) => ({ v: fromJson(item, { ...field, mode: 'NULLABLE' }) }))
+  function fromJson(value: unknown, field: FieldSchema, usec: boolean): unknown {
+    if (field.mode === 'REPEATED') return ((value ?? []) as unknown[]).map((item) => ({ v: fromJson(item, { ...field, mode: 'NULLABLE' }, usec) }))
     if (value === null || value === undefined) return null
-    if (field.type === 'RECORD') return { f: field.fields!.map((inner) => ({ v: fromJson((value as Record<string, unknown>)[inner.name], inner) })) }
+    // as PostgreSQL writes it when it stands alone
+    if (field.type === 'BOOLEAN') return String(value)
+    if (field.type === 'TIMESTAMP') return written(String(value).replace('T', ' ').replace(/\+00:00$/, '+00'), field, usec)
+    if (field.type === 'RECORD') return { f: field.fields!.map((inner) => ({ v: fromJson((value as Record<string, unknown>)[inner.name], inner, usec) })) }
     return isText(value) ? value : JSON.stringify(value)
   }
   const saidOf = (field: Field): string => field.said ?? (field.type === 1700 ? 'NUMERIC' : (PG_SAID[field.type] ?? 'STRING'))
@@ -305,6 +316,10 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
     try {
       translated = translate(query.query, sqlFor(isHere ? dataset : null), values)
       if (!isHere && translated.tables.length > 0) throw new UnknownTable(translated.tables.map(({ schema: inSchema, name }) => `${inSchema}.${name}`)[0])
+      for (const { schema: place, name } of translated.tables) {
+        const inside = /^(.*)\.INFORMATION_SCHEMA$/.exec(place)?.[1]
+        if (inside !== undefined && !mayLook(email, inside)) throw refusal(403, 'accessDenied', `Access Denied: Table ${project}:${place}.${name}: User does not have permission to query table ${project}:${place}.${name}, or perhaps it does not exist.`)
+      }
       const isRead = TYPES[translated.verb] === 'SELECT'
       if (isRead) {
         const { fields } = await store.begin({ ...translated, text: `select * from (${translated.text}) as "described" limit 0` }, contextOf(email)).answer.catch(async (error: { code?: string }) => {
@@ -315,11 +330,11 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
         const names = fields.map(({ name, written: kept }) => translated.written.get(name) ?? kept ?? name)
         const twice = names.find((name, at) => names.findIndex((other) => other.toLowerCase() === name.toLowerCase()) !== at)
         if (twice !== undefined) throw Object.assign(new CannotRead(`Duplicate column names in the result are not supported`, twice, 0))
-        schema = fields.map((field, at) => fieldOf(names[at]!, saidOf(field)))
+        schema = fields.map((field, at) => inAnswer(fieldOf(names[at]!, saidOf(field))))
       }
       stated = await sizeOf(translated.tables, 'stated')
     } catch (error) {
-      throw failed(mistakeOf(error))
+      throw error instanceof Refusal ? error : failed(mistakeOf(error))
     }
     const ended = Promise.withResolvers<void>()
     const job: Job = {
@@ -395,7 +410,7 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
     const email = who(call)
     const isAllowed = await may(email, dataset, table)
     if (isAllowed === null) throw refusal(404, 'notFound', `Not found: Table ${project}:${dataset}.${table}`)
-    if (!isAllowed) throw refusal(403, 'accessDenied', `Access Denied: Table ${project}:${dataset}.${table}: Permission bigquery.tables.get denied on table ${project}:${dataset}.${table} (or it may not exist).`)
+    if (!isAllowed && !mayLook(email, dataset)) throw refusal(403, 'accessDenied', `Access Denied: Table ${project}:${dataset}.${table}: Permission bigquery.tables.get denied on table ${project}:${dataset}.${table} (or it may not exist).`)
     const columns = await store.query(`select coalesce(w.written, a.attname::text) as name, a.attnum::integer as num, wh.said_of(c.oid, a.attnum, a.atttypid) as said, a.attnotnull as needed, col_description(c.oid, a.attnum) as note, c.relkind::text as kind, pg_table_size(c.oid)::text as bytes, obj_description(c.oid, 'pg_class') as about
       from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped left join wh.said w on w.rel = c.oid and w.num = a.attnum where n.nspname = $1 and c.relname = $2 order by a.attnum`, [dataset, table])
     const keys = await store.query(`select k.conname::text as name, k.contype::text as type, a.attname::text as column, fn.nspname::text as to_dataset, fc.relname::text as to_table, fa.attname::text as to_column from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace cross join lateral unnest(k.conkey) with ordinality o(num, n) join pg_attribute a on a.attrelid = c.oid and a.attnum = o.num
@@ -412,6 +427,20 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
         ...(others.size > 0 && { foreignKeys: [...others.entries()].map(([name, parts]) => ({ name, referencedTable: { projectId: project, datasetId: parts[0]!.to_dataset, tableId: parts[0]!.to_table }, columnReferences: parts.map(({ column, to_column }) => ({ referencingColumn: column, referencedColumn: to_column })) })) }),
       } }),
     } }
+  }
+
+  /** Only those that the account may look at, a page of them at a time. */
+  async function tablesOf(call: Call, dataset: string): Promise<Reply> {
+    const email = who(call)
+    const [is] = await store.query('select 1 as n from pg_namespace where nspname = $1', [dataset])
+    if (!is) throw refusal(404, 'notFound', `Not found: Dataset ${project}:${dataset}`)
+    if (!mayLook(email, dataset)) throw refusal(403, 'accessDenied', `Access Denied: Dataset ${project}:${dataset}: Permission bigquery.tables.list denied on dataset ${project}:${dataset} (or it may not exist).`)
+    const from = Number(/^from-(\d+)$/.exec(call.query.get('pageToken') ?? 'from-0')?.[1] ?? Number.NaN)
+    if (Number.isNaN(from)) throw invalid('Invalid page token.')
+    const most = Math.min(Number(call.query.get('maxResults') ?? 50), 1_000)
+    const rows = await store.query("select c.relname::text as name, c.relkind::text as kind from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = $1 and c.relkind in ('r', 'v', 'm') order by 1", [dataset])
+    const tables = rows.slice(from, from + most).map(({ name, kind }) => ({ kind: 'bigquery#table', id: `${project}:${dataset}.${String(name)}`, tableReference: { projectId: project, datasetId: dataset, tableId: name }, type: { v: 'VIEW', m: 'MATERIALIZED_VIEW' }[String(kind)] ?? 'TABLE' }))
+    return { status: 200, body: { kind: 'bigquery#tableList', ...(tables.length > 0 && { tables }), totalItems: rows.length, ...(from + most < rows.length && { nextPageToken: `from-${from + most}` }) } }
   }
 
   const http = await startHttp({
@@ -448,9 +477,11 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
       found = /^\/queries\/([\w-]+)$/.exec(rest)
       if (found && call.method === 'GET') return await results(call, found[1]!)
       if (rest === '/datasets' && call.method === 'GET') {
-        const names = await store.query("select nspname::text as name from pg_namespace where nspname !~ '^(pg_|wh|information_schema|public)|[.]INFORMATION_SCHEMA$' and has_schema_privilege($1::name, oid, 'usage') order by 1", [store.roleOf(email)])
-        return { status: 200, body: { kind: 'bigquery#datasetList', datasets: names.map(({ name }) => ({ kind: 'bigquery#dataset', id: `${project}:${String(name)}`, datasetReference: { datasetId: name, projectId: project }, location })) } }
+        const names = await store.query("select nspname::text as name from pg_namespace where nspname !~ '^(pg_|wh|information_schema|public)|[.]INFORMATION_SCHEMA$' order by 1")
+        return { status: 200, body: { kind: 'bigquery#datasetList', datasets: names.filter(({ name }) => mayLook(email, String(name))).map(({ name }) => ({ kind: 'bigquery#dataset', id: `${project}:${String(name)}`, datasetReference: { datasetId: name, projectId: project }, location })) } }
       }
+      found = /^\/datasets\/([^/]+)\/tables$/.exec(rest)
+      if (found && call.method === 'GET') return await tablesOf(call, decodeURIComponent(found[1]!))
       found = /^\/datasets\/([^/]+)\/tables\/([^/:]+)(:testIamPermissions)?$/.exec(rest)
       if (found) {
         const [dataset, table] = [decodeURIComponent(found[1]!), decodeURIComponent(found[2]!)]
@@ -471,7 +502,14 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
   const PATH = '((?:`[^`]+`|[\\w-]+)(?:\\.(?:`[^`]+`|[\\w-]+))*)'
   const placeOf = (path: string) => sqlFor(null).placeOf([...path.matchAll(/`([^`]+)`|([\w-]+)/g)].flatMap(([, quoted, bare]) => (quoted?.split('.') ?? [bare!]).map((name) => ({ name, isQuoted: true }))))!
   const targetOf = (path: string) => (({ schema, name }) => `${quotedName(schema)}.${quotedName(name)}`)(placeOf(path))
-  async function run(text: string, values: Readonly<Record<string, string | number | null>> = {}): Promise<Array<Record<string, unknown>>> {
+  async function run(text: string, named: Readonly<Record<string, string | number | null>> | ReadonlyArray<string | number | null> = {}): Promise<Array<Record<string, unknown>>> {
+    const values = Array.isArray(named) ? Object.fromEntries((named as Array<string | number | null>).map((value, at) => [`p${at + 1}`, value])) : (named as Record<string, string | number | null>)
+    const all = statementsOf(text)
+    if (all.length > 1) {
+      let last: Array<Record<string, unknown>> = []
+      for (const one of all) last = await run(one, named)
+      return last
+    }
     const line = text.trim().replace(/;$/, '')
     let found = /^(create schema|drop schema) `?([\w-]+)`?( cascade)?$/i.exec(line)
     if (found?.[1]?.toLowerCase() === 'create schema') return await store.query(`create schema ${quotedName(found[2]!)}; ${viewsOf(found[2]!)}`)
@@ -482,15 +520,30 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
       await store.makeRole(found[1]!)
       return []
     }
+    // what an administrator types into the shell of the cloud
+    found = /^gcloud iam service-accounts create ([a-z][a-z0-9-]{4,28}[a-z0-9]) --project (\S+)$/.exec(line)
+    if (found?.[2] === project) {
+      const email = `${found[1]!}@${project}.iam.gserviceaccount.com`
+      accounts.set(email, { email, keys: new Map(), roles: new Set() })
+      await store.makeRole(email)
+      return []
+    }
+    found = /^gcloud projects add-iam-policy-binding (\S+) --member "serviceAccount:([^"]+)" --role roles\/(bigquery\.\w+)$/.exec(line)
+    if (found?.[1] === project && accounts.has(found[2]!)) {
+      accounts.get(found[2]!)!.roles.add(found[3]!)
+      return []
+    }
     // the roles that Google has for a table: https://docs.cloud.google.com/bigquery/docs/access-control
-    found = new RegExp(`^grant \`roles/bigquery\\.(dataViewer|dataEditor|dataOwner)\` on (schema|table) ${PATH} to "serviceAccount:([^"]+)"$`, 'i').exec(line)
+    found = new RegExp(`^grant \`roles/bigquery\\.(metadataViewer|dataViewer|dataEditor|dataOwner)\` on (schema|table) ${PATH} to "serviceAccount:([^"]+)"$`, 'i').exec(line)
     if (found) {
       const [, role, on, path, to] = found as unknown as [string, string, string, string, string]
       const name = quotedName(store.roleOf(to))
       const rights = role === 'dataViewer' ? 'select' : 'select, insert, update, delete'
       if (on.toLowerCase() === 'schema') {
         const schema = quotedName(path.replaceAll('`', ''))
-        return await store.query(`grant usage${role === 'dataViewer' ? '' : ', create'} on schema ${schema} to ${name}; grant ${rights} on all tables in schema ${schema} to ${name}`)
+        looks.add(`${to} ${path.replaceAll('`', '')}`)
+        if (role === 'metadataViewer') return []
+        return await store.query(`grant usage${role === 'dataViewer' ? '' : ', create'} on schema ${schema} to ${name}; grant ${rights} on all tables in schema ${schema} to ${name}; alter default privileges in schema ${schema} grant ${rights} on tables to ${name}`)
       }
       return await store.query(`grant usage on schema ${quotedName(placeOf(path).schema)} to ${name}; grant ${rights} on ${targetOf(path)} to ${name}`)
     }
@@ -509,11 +562,12 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
     location,
     run,
     questions: () => [...jobs.values()].map(({ id, text, label, user, state: at, beganAt, endedAt, readBytes }) => ({ id, text, label, user, state: at, beganAt, endedAt, readBytes })),
-    keyOf(email) {
+    keyOf(email, isOnly = false) {
+      if (isOnly) accounts.get(email)!.keys.clear()
       const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } })
       const id = randomBytes(20).toString('hex')
       accounts.get(email)!.keys.set(id, { publicKey, privateKey })
-      return { type: 'service_account', project_id: project, private_key_id: id, private_key: privateKey, client_email: email, client_id: '100000000000000000001', token_uri: 'https://oauth2.googleapis.com/token' }
+      return { type: 'service_account', project_id: project, private_key_id: id, private_key: privateKey, client_email: email, client_id: '100000000000000000001', token_uri: `${http.url}/_sign-in/token` }
     },
     get machine() { return state.machine },
     set machine(email) { state.machine = email },

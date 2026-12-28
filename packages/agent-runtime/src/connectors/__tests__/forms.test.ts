@@ -151,7 +151,8 @@ describe('a form that is filled in is right', () => {
         const settings: Record<string, unknown> = { system: form.system!.id, ...some(form, values, way, true) }
         expect([form.system!.id, way.way, settingsProblem(settings)]).toEqual([form.system!.id, way.way, null])
         expect(settings.sign_in).toBe(way.isUsual ? undefined : way.way)
-        expect(partsOfKind('sql', settings)[0]!.name).toBe(FIRST_PART[way.way] ?? way.way)
+        // the machine of the Runtime has its account by itself, and nothing is stored
+        expect(partsOfKind('sql', settings).map(({ name }) => name)[0] ?? 'machine').toBe(FIRST_PART[way.way] ?? way.way)
       }
     }
   })

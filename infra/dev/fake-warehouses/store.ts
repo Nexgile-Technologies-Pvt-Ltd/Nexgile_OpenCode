@@ -76,7 +76,11 @@ export async function openStore({ url, vendor, more = '' }: { url: string; vendo
   await server.query(`create database ${name} encoding 'UTF8' locale 'C.UTF-8' template template0`)
   const address = new URL(url)
   address.pathname = `/${name}`
-  const pool = new pg.Pool({ connectionString: address.href, max: 40, types: AS_TEXT, application_name: 'fake-warehouse' })
+  const pool = new pg.Pool({
+    connectionString: address.href, max: 40, types: AS_TEXT, application_name: 'fake-warehouse',
+    // it would compile a slow question for a quarter of a second, also one that is only looked at
+    options: '-c jit=off',
+  })
   pool.on('error', () => {})
   const roles = new Set<string>()
   const roleOf = (role: string) => `fake_${id}_${role}`

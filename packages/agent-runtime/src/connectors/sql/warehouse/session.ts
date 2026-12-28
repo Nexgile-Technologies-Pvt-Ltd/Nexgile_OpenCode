@@ -4,7 +4,7 @@
  *
  * A question costs money, so it is asked once. It is asked again only when it is proven that it did not run.
  */
-import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
+import { type Asked, ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import { WAKE_WITHIN_MS, type ReadUse } from '../../../contracts/index.ts'
 import type { AccountReport, Column, Question, RawAnswer, ReadLabel, ReadRequest, Session } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
@@ -45,6 +45,13 @@ export interface TableAt {
   columns: TableColumn[]
 }
 
+export type { Asked }
+/** The addresses at which a service says what is in it. */
+export interface Service {
+  place(): { database: string; schema: string | null }
+  ask(asked: Asked, signal: AbortSignal): Promise<unknown>
+}
+
 /** One client for one warehouse. Everything rejects with a `SqlFailure`, and with the reason of `signal`. */
 export interface Warehouse {
   readonly title: string
@@ -54,8 +61,11 @@ export interface Warehouse {
   ask(made: Made, sending: Sending, signal: AbortSignal): Promise<Answer>
   /** `isFresh`: what is known from before does not hold any more. */
   tableAt(name: readonly string[], signal: AbortSignal, isFresh: boolean): Promise<TableAt>
-  account(signal: AbortSignal): Promise<AccountReport>
+  account(signal: AbortSignal, isThorough?: boolean): Promise<AccountReport>
   tryToWrite(table: string, signal: AbortSignal): Promise<boolean>
+  /** The columns of an answer, from a service that says them without running the question. */
+  columnsOf?(made: Made, signal: AbortSignal): Promise<Column[]>
+  service?: Service
   /** How a value of the answer is read back, where `Dialect.given` has written it in another form. */
   back?(column: TableColumn): ((text: string) => string) | null
 }
@@ -64,12 +74,16 @@ type TableQuestion = Extract<Question, { kind: 'table' }>
 
 export class WarehouseSession implements Session {
   usable = true
+  readonly service?: Service
 
   /** `readMs`: so long the warehouse works on one question. `zone`: of times without one. */
   constructor(
     private readonly warehouse: Warehouse,
     private readonly own: { zone: string; readMs: number; area: string },
-  ) {}
+  ) {
+    const { service } = warehouse
+    if (service) this.service = { place: () => service.place(), ask: (asked, signal) => service.ask(asked, signal).catch(forReaders) }
+  }
 
   destroy(): void {
     this.usable = false
@@ -112,8 +126,8 @@ export class WarehouseSession implements Session {
     return { columns, rows, more, used, behindSeconds: null }
   }
 
-  inspect(signal: AbortSignal): Promise<AccountReport> {
-    return this.warehouse.account(signal)
+  inspect(signal: AbortSignal, isThorough = false): Promise<AccountReport> {
+    return this.warehouse.account(signal, isThorough)
   }
 
   async catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal, timeoutMs = this.own.readMs): Promise<Array<Record<string, unknown>>> {
@@ -121,10 +135,7 @@ export class WarehouseSession implements Session {
       const { columns, rows } = await this.warehouse.ask({ text, values: values.map((value) => ({ text: String(value) })) }, { rows: MOST_CATALOGUE_ROWS, timeoutMs, withinMs: timeoutMs + WAKE_WITHIN_MS, label: this.nobody, isCounted: false }, signal)
       return rows.map((row) => Object.fromEntries(row.map((cell, index) => [columns[index]!.name, cell])))
     } catch (error) {
-      if (error instanceof SaidNo) throw new SqlFailed(error.own, error.message)
-      if (error instanceof SqlFailure && (error.code === 'connection_lost' || error.kind === 'not_sent')) throw new ConnectionLost(error.message, { cause: error })
-      if (error instanceof SqlFailure) throw new SqlFailed(error.code, error.message)
-      throw error
+      return forReaders(error)
     }
   }
 
@@ -134,6 +145,7 @@ export class WarehouseSession implements Session {
     if (question.kind === 'table') return await this.withTable(question, 1, signal, (_, described) => Promise.resolve(question.columns.map(([name], index) => ({ name, kind: described[index]!.kind }))))
     checkWords(question.parts, words)
     const made = queryText(dialect, question)
+    if (this.warehouse.columnsOf) return await this.warehouse.columnsOf(made, signal)
     // a comment at its end must not hide the bracket
     const { columns } = await this.warehouse.ask({ ...made, text: `select * from (${made.text.replace(/;\s*$/, '')}\n) described limit 0` }, sending, signal)
     return columns
@@ -160,6 +172,14 @@ export class WarehouseSession implements Session {
     }
     throw new Error('not reached')
   }
+}
+
+/** As the readers of the catalogue know what went wrong. */
+function forReaders(error: unknown): never {
+  if (error instanceof SaidNo) throw new SqlFailed(error.own, error.message)
+  if (error instanceof SqlFailure && (error.code === 'connection_lost' || error.kind === 'not_sent')) throw new ConnectionLost(error.message, { cause: error })
+  if (error instanceof SqlFailure) throw new SqlFailed(error.code, error.message)
+  throw error
 }
 
 const sayBefore = (error: unknown): never => { throw beforeAsking(error) }

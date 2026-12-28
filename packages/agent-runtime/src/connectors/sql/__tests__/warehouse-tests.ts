@@ -399,7 +399,8 @@ export function warehouseTests(special: WarehouseSpecial, theShop: () => AnyWare
 
     test('the tables with their rows, columns, keys and links', async () => {
       const listed = await from.reader.list()
-      expect(listed.find(({ name }) => name === 'hidden')).toBeUndefined()
+      // some say its name, and none says that it can be read
+      expect(listed.find(({ name }) => name === 'hidden')?.readable ?? false).toBe(false)
       expect(listed.find(({ name, schema }) => name === 'clients' && schema === 'shop')).toMatchObject({ kind: 'table', columns: 4, readable: true })
       expect(listed.find(({ name }) => name === 'ticket_view')).toMatchObject({ kind: 'view', rows: { count: null } })
       const { tables: found, notRead } = await from.reader.describe([at('invoices'), at('invoice_lines'), at('never')])

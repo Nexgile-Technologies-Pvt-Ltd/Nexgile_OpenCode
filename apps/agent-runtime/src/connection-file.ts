@@ -19,7 +19,7 @@ import { WrongCall } from './draft-map-file.ts'
 const PlaceSchema = z.union([z.strictObject({ env: z.string().min(1) }), z.strictObject({ file: z.string().min(1) })])
 type Place = z.infer<typeof PlaceSchema>
 const SettingsSchema = z.record(z.string(), z.json())
-const DatabaseFile = z.strictObject({ kind: z.literal('sql').optional(), settings: SettingsSchema, password: PlaceSchema })
+const DatabaseFile = z.strictObject({ kind: z.literal('sql').optional(), settings: SettingsSchema, password: PlaceSchema.optional() })
 const ServerFile = z.strictObject({ kind: z.enum(['a2a', 'app', 'http', 'mcp', 'servicenow', 'sharepoint']), settings: SettingsSchema, secret: PlaceSchema.optional() })
 
 /** What is wrong with the settings of a kind. */
@@ -46,7 +46,9 @@ export function openConnectionFile(path: string, env: Record<string, string | un
     if (!file.success) throw new WrongCall(`${path}: it needs "settings:" and "password: { env: NAME }" or "password: { file: /path }".`)
     const problem = settingsProblem(file.data.settings)
     if (problem !== null) throw new WrongCall(`${path}: ${problem}`)
-    const connection = { settings: file.data.settings as JsonObject, password: secretAt(file.data.password, env) }
+    const { settings, password: place } = file.data
+    if (!place && !needsNoSecret(settings)) throw new WrongCall(`${path}: it needs "password: { env: NAME }" or "password: { file: /path }".`)
+    const connection = { settings: settings as JsonObject, password: place ? secretAt(place, env) : '' }
     return { kind: 'sql', path, connector: createSqlConnector({ connectionOf: () => Promise.resolve(connection) }) }
   }
   const file = ServerFile.safeParse(given)

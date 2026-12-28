@@ -220,4 +220,30 @@ const databricks: QuestionSql = {
   written: (number) => `cast(${number} as string)`,
 }
 
-export const QUESTION_SQL: Readonly<Record<DatabaseEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks }
+const bigquery: QuestionSql = {
+  quoted: (name) => `\`${name.replace(/[\\`]/g, '\\$&')}\``,
+  place: (at) => `@p${at}`,
+  text: (name, { kind }) => (kind === 'text' ? name : kind === 'json' ? `to_json_string(${name})` : `cast(${name} as string)`),
+  hasValue: (name, { kind }) => (kind === 'text' ? `trim(${name}) <> ''` : `${name} is not null`),
+  same: (name, sort, text) => `${bigquery.text(name, sort)} = ${text()}`,
+  // a column can have an order of letters of its own, and two different ones cannot be compared
+  sameColumns: (left, right) => `collate(${left}, '') = collate(${right}, '')`,
+  sameAddress: (name, sort, text) => `lower(${bigquery.text(name, sort)}) = lower(${text()})`,
+  apart: (text) => text,
+  position: (whole, part) => `strpos(${whole}, ${part})`,
+  // a sum of whole numbers with 64 bits would fail at the first one that is too large
+  number: (name, { kind, type }) => (/^FLOAT/i.test(type) ? `round(cast(${name} as bignumeric), 10)` : kind === 'boolean' ? `cast(${name} as int64)` : `cast(${name} as bignumeric)`),
+  count: (what) => `count(${what})`,
+  divided: (left, right) => `cast(${left} as bignumeric) / nullif(${right}, 0)`,
+  yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
+  timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^TIMESTAMP/i.test(type) ? 'instant' : 'local'),
+  fixedDay: (day) => `date '${day}'`,
+  fixedTime: (time, sort) => (bigquery.timeSort(sort) === 'instant' ? `timestamp '${time}+00:00'` : `datetime '${time}'`),
+  inUtc: (name) => `datetime(${name}, 'UTC')`,
+  later: (time, minutes) => `(${time} + interval (${minutes}) minute)`,
+  dayOf: (time) => `date(${time})`,
+  daysBetween: (from, to) => `date_diff(${to}, ${from}, day)`,
+  written: (number) => `cast(${number} as string)`,
+}
+
+export const QUESTION_SQL: Readonly<Record<DatabaseEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery }

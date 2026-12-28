@@ -18,6 +18,8 @@ export interface TableColumn extends Column {
   canBeEmpty: boolean
   /** Digits behind the seconds that a time of this column can have. */
   fraction?: number
+  /** So many digits behind the point has each number of it, for a system that leaves out the zeros at the end. */
+  digits?: number
   /** The signs in which it is kept, where that is not Unicode for sure. */
   charset?: string
   /** The order of letters, where it is not the one that looks at each letter. */
