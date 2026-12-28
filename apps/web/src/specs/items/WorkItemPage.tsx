@@ -36,6 +36,7 @@ function ItemPage({ org, project, itemKey, client }: { org: CurrentOrg; project:
             orgSlug={org.slug}
             project={project}
             current="items"
+            connections={item ? `work_item:${item.key}` : null}
             title={item ? <span className="flex min-w-0 flex-wrap items-baseline gap-2"><span className="font-mono">{item.key}</span><span className="min-w-0 break-words" {...nameProps(item.title, 300)} /></span> : itemKey}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">

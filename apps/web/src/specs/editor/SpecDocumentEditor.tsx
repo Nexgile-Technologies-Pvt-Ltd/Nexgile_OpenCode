@@ -81,11 +81,13 @@ import { useRequirementSources } from '../sources/useRequirementSources'
 import { NO_RECORDS, suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
 import { followCitedHeading } from '../agent/chat/cited-heading'
+import { PlaceFollower } from '../connections/PlaceFollower'
 import { useEditorAgentContext } from '../agent/chat/editor-target'
 import { useRecordOpened } from '../home/recent'
 import { followSearchBlock } from '../search/jump'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
+import { closeSheetOver } from '../components/sheet-address'
 import { SidePanel, goToPanel, panelOutOfSight } from './SidePanel'
 import { frontMatterRefusalKey, isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
 import { UnsentChangesBanner } from './UnsentChangesBanner'
@@ -108,7 +110,7 @@ export interface EditorParts {
   ready: boolean
 }
 
-export type DocumentBar = Pick<PageBarProps, 'title' | 'state' | 'fact' | 'menu'>
+export type DocumentBar = Pick<PageBarProps, 'title' | 'state' | 'fact' | 'actions' | 'menu'>
 
 export interface SpecDocumentEditorProps {
   /** Optional guidance beside the live save status. */
@@ -184,6 +186,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   // the button shows and hides the panels; where they stand below the document (a phone, the open agent) it goes to them
   const sidebar = useRef<HTMLDivElement>(null)
   const togglePanels = () => {
+    if (closeSheetOver(sidebar.current)) return setCollapsed(false)
     if (!collapsed && !panelOutOfSight(sidebar.current)) return setCollapsed(true)
     setCollapsed(false)
     requestAnimationFrame(() => goToPanel(panelOutOfSight(sidebar.current)))
@@ -472,6 +475,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const hosts = (
     <>
       <CheckAtCaret editor={editor} />
+      {!outside && !source && <PlaceFollower editor={editor} ctx={ctx} />}
       {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
       {!outside && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
       {!outside && !source && documentInfo.kind === 'requirements' && <AiBehaviorHost ctx={ctx} orgSlug={orgSlug} projectKey={projectKey} />}

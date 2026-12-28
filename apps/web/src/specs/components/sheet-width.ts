@@ -22,6 +22,13 @@ export function sheetPlace(pagePx: number): SheetPlace {
   return pagePx < SHEET_BESIDE_MIN_PX ? 'over' : 'beside'
 }
 
+/** Beside a page it is never narrower than this (28rem, as in side-sheet.css). */
+const SHEET_MIN_REM = 28
+/** How wide the sheet is beside a page of `pagePx`. */
+export function sheetPx(pagePx: number, width: SheetWidth, rem = typeof document === 'undefined' ? 16 : parseFloat(getComputedStyle(document.documentElement).fontSize) || 16): number {
+  return Math.round(Math.max(SHEET_MIN_REM * rem, (pagePx * SHEET_PERCENT[width]) / 100))
+}
+
 const KEY = 'nexgile.specs.sheetWidth'
 
 export function keptSheetWidth(storage: Pick<Storage, 'getItem'> | null = safeStorage()): SheetWidth | null {

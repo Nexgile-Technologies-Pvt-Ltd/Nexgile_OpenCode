@@ -1,0 +1,209 @@
+/* Everything connected, beside the text (LNK-2). The sizes of the boxes are those of map-layout.ts. */
+.connections {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  background: var(--surface-sunken);
+  font-size: var(--fs-label-sm);
+}
+
+.connections-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  padding: .5rem 1rem;
+  border-block-end: 1px solid var(--border);
+  background: var(--background);
+}
+
+.connections-switch {
+  display: inline-flex;
+  flex: none;
+  gap: .25rem;
+
+  & > button {
+    max-width: 11rem;
+    min-height: 1.75rem;
+    overflow: hidden;
+    padding-inline: .625rem;
+    border: 1px solid var(--border);
+    border-radius: .5rem;
+    background: var(--background);
+    font-size: var(--fs-label-sm);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:hover { background: var(--fill-hover); }
+    &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    &[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); color: var(--accent-text); }
+    @media (forced-colors: active) { &[aria-pressed="true"] { border-width: 2px; } }
+    @media (pointer: coarse) { min-height: 2.75rem; }
+  }
+}
+
+.connections-notes {
+  display: flex;
+  flex-direction: column;
+  gap: .375rem;
+  padding: .5rem 1rem;
+
+  &:empty { display: none; }
+}
+
+.connections-map {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.connections-canvas { position: relative; margin-inline: auto; }
+
+.connections-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+
+  & > path {
+    fill: none;
+    stroke: var(--border-control);
+    stroke-width: 1.6;
+
+    &[data-unproved] { stroke: var(--info-solid); stroke-dasharray: 5 4; }
+    &[data-near] { stroke: var(--accent); stroke-width: 2.4; }
+  }
+}
+
+.connections-box {
+  position: absolute;
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  justify-content: center;
+  gap: .125rem;
+  padding: 0 .6875rem;
+  border: 1px solid var(--border);
+  border-radius: .625rem;
+  background: var(--surface-raised);
+  color: var(--foreground);
+  text-align: start;
+
+  &:hover { border-color: var(--border-control); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  &[data-unproved] { border: 1.5px solid var(--info-solid); }
+  &[aria-current="true"] { border: 2px solid var(--accent); background: var(--accent-tint); }
+  /* The next ones of an unfolded group stand below it */
+  &.connections-group { background: var(--background); }
+  @media (forced-colors: active) { &[data-unproved] { border-style: dashed; } }
+}
+
+.connections-box-line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: .375rem;
+  color: var(--text-secondary);
+  font-size: 12px;
+
+  & > svg { width: 14px; height: 14px; flex: none; }
+  & > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+.connections-box-title {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connections-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem;
+
+  & h3 { margin-block-end: .375rem; font-size: var(--fs-label-sm); font-weight: 600; }
+
+  & h3 > button {
+    display: flex;
+    min-height: 2rem;
+    align-items: center;
+    gap: .25rem;
+    border-radius: .375rem;
+    text-align: start;
+
+    &:hover { color: var(--accent-text); }
+    &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    @media (pointer: coarse) { min-height: 2.75rem; }
+  }
+
+  & ul { display: flex; flex-direction: column; gap: .375rem; }
+}
+
+.connections-row {
+  display: flex;
+  width: 100%;
+  min-height: 2.75rem;
+  gap: .625rem;
+  padding: .5rem .75rem;
+  border: 1px solid var(--border);
+  border-radius: .625rem;
+  background: var(--surface-raised);
+  font-weight: 500;
+  text-align: start;
+
+  &:hover { border-color: var(--border-control); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  &[data-unproved] { border-color: var(--info-solid); }
+  &[aria-current="true"] { border: 2px solid var(--accent); background: var(--accent-tint); }
+  & > svg { color: var(--text-secondary); }
+}
+
+.connections-row-line { color: var(--text-secondary); font-weight: 400; }
+
+.connections-detail {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem;
+  background: var(--background);
+  flex: 1;
+
+  & [data-detail-line][data-unproved] { color: var(--info-text); }
+}
+
+.connections-action {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: .375rem;
+  padding-inline: .75rem;
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  background: var(--background);
+  font-weight: 500;
+
+  &:hover { background: var(--fill-hover); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  @media (pointer: coarse) { min-height: 2.75rem; }
+}
+
+/* The requirement in the text whose connections are shown */
+.spec-editor .spec-connected-place {
+  border-radius: .375rem;
+  background: var(--accent-tint);
+  box-shadow: 0 0 0 .25rem var(--accent-tint);
+}
+
+/* On paper the list stands for the map */
+.connections-paper { display: none; }
+
+@media print {
+  .connections-map,
+  .connections-bar { display: none; }
+  .connections { background: none; }
+  .connections-paper { display: block; }
+  .connections-row { break-inside: avoid; }
+}

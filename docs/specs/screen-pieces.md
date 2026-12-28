@@ -123,12 +123,15 @@ characters; it may hold any character, also a colon. A kind that a page does not
 | --- | --- | --- |
 | `item` | the key of a work item | `items/ItemSheet.tsx`, on the table, the board and the roadmap of work items, in My work and on the Epics page |
 | `passage` | the id of a comment thread | `comments/PassageSheet.tsx`, on the page of a document: the place that a finding contradicts |
+| `links`, `links-map`, `links-list` | what the [connections](connections.md) are of, as `<kind>:<id>`; then the open box and the kinds that are unfolded | `connections/ConnectionsSheet.tsx`, on every page of a project. Without `-map` or `-list` the width says which it is |
 
 Whoever adds a kind adds its line here. So that the address, Back and the list go together:
 
 - `SheetLink` (or `openSheet`) opens it: a new step in the browser's history, so **Back** closes it. Another row, and `before` and
   `after`, take the place of that step. A link inside of the sheet that opens a further thing passes `{ isInside: true }`: Back then
   leads to what the sheet showed before, and closing it still leads to the list.
+  A button for the way back in the sheet itself is `backInSheet(sheet)`: it goes back that step, or to `sheet` when the address was opened
+  by a link.
 - A page that writes its own filters into the query puts them through `keepSheet(search)`, and writes them again when `useSheet()`
   changes. Without that the sheet closes with the next filter.
 - With Ctrl or Cmd a `SheetLink` opens its `href` in a new tab, so that is the address of the thing as a page.
@@ -145,6 +148,10 @@ asks, so set it only while there is something to lose. `keepsText` says that the
 kept in the browser; `startWidth` counts before the first choice. Where the page has less than 900 pixels the sheet covers it, and
 under 640 it is a page with an arrow back. While the page is covered nobody can reach what is behind. The agent's drawer
 stands beside the sheet in a window from 1440 pixels on; in a smaller one it is folded to its edge until the sheet closes.
+
+**Beside a text.** With `makesRoom` the page gets narrower instead of being covered, so a text can be read, scrolled and written beside
+the sheet. The panels of the text (outline, comments, sources) are hidden meanwhile; whoever asks for one of them
+(`showSpecSidePanel`) closes the sheet. The agent's drawer is folded in a window of less than 1800 pixels.
 
 **Keys.** Enter on a row opens, Escape closes, J and K go to the next and the previous thing while nobody types. The focus goes to
 the title, and back to the row when the sheet closes. A press on `before` or `after` leaves the focus there and says the new title.

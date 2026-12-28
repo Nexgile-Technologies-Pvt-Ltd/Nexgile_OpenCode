@@ -123,6 +123,8 @@ export const ConnectionEdge = z.strictObject({
   places: z.array(z.string().max(200)).max(CONNECTION_PLACES_MAX).optional(),
   /** The words it rests on. */
   quote: z.string().max(1000).optional(),
+  /** Of words in a knowledge file: the sentence in its text, as the `passage` of the file's page and of `specs.knowledge.text` names it. */
+  passage: Id.optional(),
 })
 export type ConnectionEdge = z.infer<typeof ConnectionEdge>
 

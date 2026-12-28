@@ -375,6 +375,21 @@ describe('who asks', () => {
     expect(nodeOf(guest, s.names.cart)).toEqual(nodeOf(viewer, s.names.cart))
   })
 
+  test('the line of the meeting, from the requirement and from the file: the passage that its page opens at', async () => {
+    const [source] = (await x.ok(P.viewer, 'GET', `/documents/${s.returns.requirements}/sources`)).items.filter((one: { anchor: string }) => one.anchor === '1.1')
+    const from = edge(await x.connections(s.p, s.names['1.1']), s.names['1.1'], 'decided_in', s.names.meeting)!
+    const back = edge(await x.connections(s.p, s.names.meeting), s.names['1.1'], 'decided_in', s.names.meeting)!
+    expect([from.quote, from.passage]).toEqual(['we take everything back within 14 days', source.id])
+    expect([back.quote, back.passage]).toEqual([from.quote, source.id])
+    // the page of the file finds it
+    const text = await x.ok(P.viewer, 'GET', `/knowledge/${s.meeting}/text?passage=${source.id}`)
+    expect(JSON.stringify(text)).toContain('we take everything back within 14 days')
+    // nothing of it for who may not open the file, and none where no words are
+    const viewer = await x.connections(s.p, s.names['1.2'], 1)
+    expect(viewer.edges.filter((e) => e.passage !== undefined)).toEqual([])
+    expect((await x.connections(s.p, s.names['1.1'], 3)).edges.filter((e) => e.passage !== undefined)).toHaveLength(1)
+  })
+
   test('a source that is not for them is hidden, with the rest unchanged; nothing of the two answers says what it is', async () => {
     for (const depth of [1, 3]) {
       const [owner, viewer] = [await x.connections(s.p, s.names.returns, depth, P.owner), await x.connections(s.p, s.names.returns, depth, P.viewer)]

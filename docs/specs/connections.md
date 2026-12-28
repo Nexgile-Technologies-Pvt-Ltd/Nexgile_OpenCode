@@ -1,0 +1,63 @@
+# Everything connected
+
+A requirement is asked for by somebody, decided in a meeting, designed, built and proved. Each of these is written in another place.
+**Connections** shows them together, beside the text: the decision, the theme, the design, the work items, the pull requests, the code
+and the tests that belong to the open page, or to one criterion of it.
+
+![The page of a spec on the left, narrower than before, with a criterion marked in the text; on the right the sheet with the map: the meeting and the criterion on top, below them the design, the work and the tests, joined by lines; one test that failed has an orange border and a dashed line](../ui/connections-map.webp)
+
+The button **Connections** stands at the top of a spec, a feature, a design, a work item, a theme, a test and a knowledge file. It is
+there with the [new screens](feature-flags.md) (`specs.new_screens`).
+
+## The map
+
+- **From top to bottom in the order of the work:** what was decided and asked for, the feature and the spec, the requirement, the
+  design, the work, the pull requests, the code. Tests stand at the side. A kind is always in the same column, so nothing jumps.
+- **A box** has the symbol of its kind, the kind with one fact ("Test, passed today", "Spec, 1 of 4 done"), and the title. The text of
+  the page stands in a green box.
+- **What is not proved** says so in words, has an orange border, and a dashed line leads to it: a test that failed or never ran, one
+  that passed before the last change of the text, code that is no longer in the repository.
+- **A line** says that two things are connected. The words for it ("Decided in", "Built by") are in the list and in the box that you
+  open. A line that others say already is left out: a spec whose design is built by an item has no line of its own to that item.
+- **Many of a kind** are one box: "Tests, 14 (2 failed)". It opens in its place, and closes again. Up to six stand by themselves.
+
+**Whole page** shows what is connected to the page. Press a requirement in the text, and **Only 1.3** shows what is connected to that one
+alone; it is marked in the text. While it is on, a press on another requirement of the text changes the map.
+
+A press on a box opens the thing in the sheet: what it is, its words, its steps, how it is connected and in which places. **Open its
+page** goes there, a line of a meeting opens the file at that line, and **Show its connections** goes on from there. **Back** at the top
+leads to the map again, step by step.
+
+The text beside the map can be read, scrolled and written. The page gets narrower for it, so the tree and the panel with the agent
+fold to their edges where the window is small, and come back when the map is closed. When somebody links something meanwhile, the map
+changes by itself.
+
+## The list
+
+**List** shows the same things, with headings and in the order of the map. It is what a screen reader reads and what is printed, and in
+a narrow window or on a phone it comes first. Map and list have the same number of things.
+
+**By keyboard:** the arrow keys go from box to box along the lines, Enter opens one, Escape closes the sheet.
+
+## When something is not there
+
+| The sheet says | It means |
+| --- | --- |
+| Nothing is connected yet. | **Link something** opens the form of the page for it; **Let the agent look** asks the agent to look for what belongs to the page. It asks before it links anything. |
+| 3 things you cannot open | There are more, which you may not read, such as a [restricted source](restricted-sources.md). Nothing is said about them. |
+| Could not be read just now: tests. | The rest is shown. **Try again** reads them once more. |
+| You cannot see here: feedback. | Your role or your organisation's settings leave it out. |
+
+A [guest](guests.md) of the project, and somebody with a role on a part of it, do not have the button. Over the API a guest reads the
+same as a member, without what was read from the code.
+
+## What it shows, and how much
+
+The map goes three steps from the page: a criterion, its work item, the pull request of that. It has at most 200 things; a group
+that is opened reads the rest of its kind. What a connection is, and from where it is known, is the same for the web app, the API
+(`specs.connections.get`, [REST API](../cloud/rest-api.md)) and agents ([`get_connections`](mcp.md)). A page that was written just now is indexed within a few seconds.
+
+The address has what is open (`?sheet=links:…`), so a copied link, a reload and a second tab show the same.
+
+For developers: `apps/web/src/specs/connections/` (`openConnections(of)` opens it from any page of a project; `map-layout.ts` says
+where a box stands), `apps/platform-api/src/specs/connections/` (the answer).

@@ -29,6 +29,8 @@ import { agentShortcutLabel, DRAWER_FROM_START_IN_PAGE_MIN_PX, framePageOf, setA
 import { PROJECT_NAME_MAX } from '../project-form'
 import { PROJECT_TITLE } from '../../pages/page-headings'
 import { usePageHeadingFocus } from '../../shell/page-heading'
+import { platform } from '../../shell/platform'
+import { ConnectionsSheet } from '../connections/ConnectionsSheet'
 import { projectPath, specsHomePath } from '../paths'
 import { lastDay } from '../../guest/model'
 import { useGuestOrgs } from '../../guest/orgs'
@@ -65,13 +67,17 @@ interface FrameProps {
   whole?: boolean
   /** UIK-1: the page's `PageBar` on the new screens, in the place of the name, the key, the role, the search and the agent's button. */
   bar?: ReactNode
+  /** LNK-2: what the page is, as the platform's `of` names it (`document:<id>`, `theme:THM-3`): the new screens have **Connections** then. */
+  connections?: string | null
 }
 
-export function ProjectFrame({ orgSlug, project, current, title, children, band, specDetails = false, loading = false, whole = false, bar }: FrameProps) {
+export function ProjectFrame({ orgSlug, project, current, title, children, band, specDetails = false, loading = false, whole = false, bar, connections = null }: FrameProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const org = useOptionalCurrentOrg()
   const newScreens = useNewScreens()
+  // a guest, and who works on a part of the project, are told nothing of the rest of it
+  const withConnections = newScreens && org !== null && !seesLess(project)
   // the switches, the rights and the parts of the project decide it for the tabs and for the side menu alike
   const { places, agentOff } = useProjectPlaces(project)
   const tabs = places.flatMap(({ id, tab, path }) => (tab ? [{ id, label: t(tab.words), href: (tab.path ?? path)(orgSlug, project), Icon: tab.icon }] : []))
@@ -103,13 +109,19 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   useBeforePaint(() => {
     if (!isAgentAway) return () => setAgentProject(null, null)
   }, [isAgentAway])
-  if (whole) return <div className="project-page-whole" data-project-page={project.key}>{children}</div>
+  const sheet = withConnections && !(loading && !whole) && <ConnectionsSheet org={org} project={project} client={platform} mayAsk={withDrawer} />
+  if (whole) return (
+    <div className="project-page-whole" data-project-page={project.key}>
+      {children}
+      {sheet}
+    </div>
+  )
   return (
     <div className={SPECS_PAGE} data-project-page={project.key} data-spec-details={specDetails ? '' : undefined}>
       <header className="specs-project-header" data-bar={newScreens ? '' : undefined}>
         {!newScreens && <ProjectTabs orgSlug={orgSlug} project={project} current={current} tabs={tabs} isPlace={title === undefined} />}
         {!loading && bar}
-        {newScreens && org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} state={current === 'home' && project.kind === 'programme' ? { label: t('specs.programmes.one') } : null} />}
+        {newScreens && org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} connections={withConnections ? connections : null} state={current === 'home' && project.kind === 'programme' ? { label: t('specs.programmes.one') } : null} />}
         {!newScreens && (loading || !bar) && <div className="specs-project-heading">
           <div className="flex min-w-0 flex-col gap-1.5">
             <div className="project-title-row flex min-w-0 flex-wrap items-center gap-2">
@@ -154,6 +166,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
       {/* RPL-9: the project of a system that was switched off can only be read */}
       {project.switchedOff && <SwitchedOffNote orgSlug={orgSlug} switchedOff={project.switchedOff} />}
       {loading ? <SkeletonRows rows={4} label={t('specs.project.loadingProject')} /> : children}
+      {sheet}
     </div>
   )
 }

@@ -1010,7 +1010,8 @@ steps go to the meeting it was decided in and to the pull request, the code and 
 - `nodes`: the thing itself first, then each connected thing once, with its `ref` (what `of` takes to ask on), `kind`, `key`,
   `title`, `state`, one `fact` and its `place`. Something the person may not open is only `{ ref, kind, hidden: true }`.
 - `edges`: how two of them hang together, `from`, `to` and `meaning` (`decided_in`, `asked_by`, `designed_in`, `built_by`, `proved_by`,
-  `changed_by`, `contradicts`, `refers_to`), with the `places` in a document and the `quote` it rests on.
+  `changed_by`, `contradicts`, `refers_to`), with the `places` in a document, the `quote` it rests on, and for words of a knowledge file
+  its `passage`.
 - `groups`: how many there are of each kind, how many of them are in `nodes`, and their states. An answer has at most 200
   things; the rest comes with `group` and `offset`.
 - `keptByLabel`: how many connected files a label keeps from the model; they are not among the `nodes`, and the agent says so.

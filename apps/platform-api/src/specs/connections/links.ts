@@ -199,9 +199,9 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
       from ${sources} r left join work_items wi on r.kind = 'work_item' and wi.org_id = ${org} and wi.id = r.ref_id and wi.project_id = ${c.projectId}
       where r.w in ('start', 'up') and r.kind <> 'code'` },
     { part: 'sources', from: ['knowledge', 'work_item'], ways: START, sql: tx.fragment`
-      select z.r, case when z.gone or z.anchor like '#%' then ${ref(d)} else 'place:' || d.id || '/' || z.anchor end, 'decided_in', 'down', z.quote, case when not z.gone and z.anchor like '#%' then z.anchor end, null::jsonb
-      from (select n.r, r.document_id, r.anchor, r.anchor_gone_at is not null as gone, r.quote from n join requirement_sources r on r.org_id = ${org} and r.file_id = n.id where n.k = 'knowledge' and n.w = 'start' and r.removed_at is null and r.activated_at is not null
-            union all select n.r, r.document_id, r.anchor, r.anchor_gone_at is not null, r.quote from n join requirement_sources r on r.org_id = ${org} and r.ref_id = n.id and r.kind = 'work_item' where n.k = 'work_item' and n.w = 'start' and r.removed_at is null and r.activated_at is not null) z
+      select z.r, case when z.gone or z.anchor like '#%' then ${ref(d)} else 'place:' || d.id || '/' || z.anchor end, 'decided_in', 'down', z.quote, case when not z.gone and z.anchor like '#%' then z.anchor end, jsonb_strip_nulls(jsonb_build_object('passage', z.passage))
+      from (select n.r, r.document_id, r.anchor, r.anchor_gone_at is not null as gone, r.quote, r.id as passage from n join requirement_sources r on r.org_id = ${org} and r.file_id = n.id where n.k = 'knowledge' and n.w = 'start' and r.removed_at is null and r.activated_at is not null
+            union all select n.r, r.document_id, r.anchor, r.anchor_gone_at is not null, r.quote, null from n join requirement_sources r on r.org_id = ${org} and r.ref_id = n.id and r.kind = 'work_item' where n.k = 'work_item' and n.w = 'start' and r.removed_at is null and r.activated_at is not null) z
         join spec_documents d on ${inProject} and d.id = z.document_id` },
     { part: 'sources', from: ['knowledge'], ways: START, sql: tx.fragment`
       select n.r, coalesce('work_item:' || i.id, ${ref(d)}), 'refers_to', 'in', ${none}

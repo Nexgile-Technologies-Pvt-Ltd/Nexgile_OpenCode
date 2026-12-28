@@ -87,6 +87,15 @@ export function passTo(sheet: SheetRef): void {
   navigateShell(addressOf(sheet), { replace: true })
 }
 
+/** Whether the sheet showed something else before, and Back leads there: somebody went on inside of it. */
+export const cameFromInside = (): boolean => sheetSteps() > 1
+
+/** The way back inside of a sheet: to what it showed before, or to `sheet` when it was opened right there, by a link or in another tab. */
+export function backInSheet(sheet: SheetRef): void {
+  if (cameFromInside() && window.history.length > 1) window.history.go(-1)
+  else passTo(sheet)
+}
+
 /** A browser that has no such step (it forgot the history of the tab) says nothing at all. */
 const STEP_WITHIN_MS = 1_000
 let isClosing = false
@@ -108,6 +117,13 @@ export function closeSheet(): void {
     window.addEventListener('popstate', arrived)
     window.history.go(-steps)
   })
+}
+
+/** Whether `at` is hidden by a sheet that its page makes room for (`makesRoom`), which then closes: somebody asked for what is there. */
+export function closeSheetOver(at: Element | null): boolean {
+  if (!at?.closest('[data-sheet-room]')) return false
+  closeSheet()
+  return true
 }
 
 /** The sheet of the address, or null. A page draws its `SideSheet` with it. */

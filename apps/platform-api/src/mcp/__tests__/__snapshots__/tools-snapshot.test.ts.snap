@@ -22887,6 +22887,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     ],
                     "type": "string",
                   },
+                  "passage": {
+                    "format": "uuid",
+                    "type": "string",
+                  },
                   "places": {
                     "items": {
                       "maxLength": 200,

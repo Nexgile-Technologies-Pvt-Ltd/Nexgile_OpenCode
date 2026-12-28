@@ -15,6 +15,7 @@
  *   the agent's drawer they do nothing here.
  * - `is` says what the sheet has: while it loads, when it could not be read (with **Try again**), and when it does not
  *   exist or may not be seen. That last one is one sentence for both, without a title.
+ * - With `makesRoom` the page beside it gets narrower instead of being covered: a text can be read, scrolled and written there.
  * - `isUnsaved`: closing, or going to another thing, asks once. With `keepsText` the content keeps the words of each thing by
  *   itself, and only closing asks.
  */
@@ -27,11 +28,11 @@ import './side-sheet.css'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { guardLeaving, useShellSearch } from '../../shell/router'
-import { DRAWER_WITH_SHEET_MIN_PX, foldAgentDrawer, unfoldAgentDrawer } from '../agent/chat/drawer-state'
+import { DRAWER_WITH_SHEET_MIN_PX, DRAWER_WITH_TEXT_MIN_PX, foldAgentDrawer, unfoldAgentDrawer } from '../agent/chat/drawer-state'
 import type { SpecsProblem } from '../specs-errors'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
 import { closeSheet, isPassingOn, openSheet, passTo, SHEET_PARAM, sheetName, sheetOf, sheetOpener, withSheet, type SheetRef } from './sheet-address'
-import { keepSheetWidth, keptSheetWidth, nearestWidth, SHEET_PERCENT, sheetPlace, widthAfter, widthBeside, type SheetPlace, type SheetWidth } from './sheet-width'
+import { keepSheetWidth, keptSheetWidth, nearestWidth, SHEET_PERCENT, sheetPlace, sheetPx, widthAfter, widthBeside, type SheetPlace, type SheetWidth } from './sheet-width'
 
 // ── its place in the page ─────────────────────────────────────────────────────
 
@@ -151,6 +152,8 @@ export interface SideSheetProps {
   focusNext?: SheetRef | null
   /** Until the person chooses a width. */
   startWidth?: SheetWidth
+  /** The page gets as much narrower as the sheet is wide, for a text that is read and written beside it. Without it the sheet lies over the page. */
+  makesRoom?: boolean
   /** After the person closed it. */
   onClose?(): void
   children?: ReactNode
@@ -167,7 +170,7 @@ export function SideSheet(props: SideSheetProps) {
   return column && createPortal(<Sheet {...props} column={column.parentElement} />, column)
 }
 
-function Sheet({ sheet, title, actions, before, after, openFull, is = 'ready', isUnsaved = false, keepsText = false, focusNext, startWidth = 'half', onClose, children, column }: SideSheetProps & { column: HTMLElement | null }) {
+function Sheet({ sheet, title, actions, before, after, openFull, is = 'ready', isUnsaved = false, keepsText = false, focusNext, startWidth = 'half', makesRoom = false, onClose, children, column }: SideSheetProps & { column: HTMLElement | null }) {
   const { t } = useTranslation()
   const id = useId()
   const name = sheetName(sheet)
@@ -193,8 +196,18 @@ function Sheet({ sheet, title, actions, before, after, openFull, is = 'ready', i
       for (const one of behind) one.removeAttribute('inert')
     }
   }, [column, isCovered])
+  const takes = makesRoom && room !== null && !isCovered ? sheetPx(room.width, width) : null
+  useLayoutEffect(() => {
+    if (!column || takes === null) return
+    column.style.setProperty('--sheet-room', `${takes}px`)
+    column.setAttribute('data-sheet-room', '')
+    return () => {
+      column.style.removeProperty('--sheet-room')
+      column.removeAttribute('data-sheet-room')
+    }
+  }, [column, takes])
   useEffect(() => {
-    const both = window.matchMedia(`(min-width: ${DRAWER_WITH_SHEET_MIN_PX}px)`)
+    const both = window.matchMedia(`(min-width: ${makesRoom ? DRAWER_WITH_TEXT_MIN_PX : DRAWER_WITH_SHEET_MIN_PX}px)`)
     const share = () => (both.matches ? unfoldAgentDrawer() : foldAgentDrawer())
     share()
     both.addEventListener('change', share)
@@ -202,7 +215,7 @@ function Sheet({ sheet, title, actions, before, after, openFull, is = 'ready', i
       both.removeEventListener('change', share)
       unfoldAgentDrawer()
     }
-  }, [])
+  }, [makesRoom])
 
   // ── the focus ───────────────────────────────────────────────────────────────
   const state = typeof is === 'string' ? is : 'failed'

@@ -307,7 +307,11 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
     const known = edges.get(key) ?? edge
     edges.set(key, known)
     if (place !== null && !known.places?.includes(place) && (known.places?.length ?? 0) < CONNECTION_PLACES_MAX) known.places = [...(known.places ?? []), cut(place, 200)]
-    if (r.q !== null && !hidden && known.quote === undefined) known.quote = cut(r.q, 1000)
+    if (r.q !== null && !hidden && known.quote === undefined) {
+      known.quote = cut(r.q, 1000)
+      const passage = field(r.x, 'kind') === 'knowledge' ? field(r.x, 'id') : field(r.x, 'passage')
+      if (passage !== null) known.passage = passage
+    }
   }
 
   // the work on a design that was found beside it: both belong to the same spec

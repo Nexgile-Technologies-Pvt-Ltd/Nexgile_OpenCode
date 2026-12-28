@@ -96,6 +96,8 @@ export const DRAWER_FROM_START_MIN_PX = 1440
 export const DRAWER_FROM_START_IN_PAGE_MIN_PX = 1180
 /** UIK-2: from this width of the window the drawer and a side sheet stand beside each other. */
 export const DRAWER_WITH_SHEET_MIN_PX = 1440
+/** The same where the sheet stands beside a text that is written meanwhile (LNK-2): three columns need this much. */
+export const DRAWER_WITH_TEXT_MIN_PX = 1800
 /** Below this width the drawer is a full-screen sheet. */
 export const DRAWER_SHEET_MAX_PX = 768
 

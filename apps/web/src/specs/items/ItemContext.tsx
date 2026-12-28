@@ -175,7 +175,7 @@ export function ItemContextView(props: ItemContextViewProps) {
       )}
       {props.canWrite && props.context && !props.adding && (
         <div className="flex flex-wrap items-center gap-2">
-          <SecondaryButton className="!px-3 text-label-sm" disabled={props.busy || full} onClick={props.onOpenAdd} data-context-add="">
+          <SecondaryButton className="!px-3 text-label-sm" disabled={props.busy || full} onClick={props.onOpenAdd} data-context-add="" data-link-something="">
             {t('specs.workItems.context.add')}
           </SecondaryButton>
           {full && <span className="text-label-sm text-foreground/70">{t('specs.workItems.context.full', { max: CONTEXT_MAX })}</span>}

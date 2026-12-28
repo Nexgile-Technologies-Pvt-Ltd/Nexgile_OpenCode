@@ -170,7 +170,7 @@ export function ThemeView(props: ThemeViewProps) {
           {canTriage && (
             <section className={SPECS_SECTION} aria-label={t('specs.feedback.theme.actions')} data-theme-actions="">
               <div className="flex flex-wrap items-end gap-2">
-                <PrimaryButton className={`${SPECS_CONTROL} text-label-sm`} onClick={props.onCreateWorkItem} disabled={Boolean(props.busy)} data-theme-create-work-item="">
+                <PrimaryButton className={`${SPECS_CONTROL} text-label-sm`} onClick={props.onCreateWorkItem} disabled={Boolean(props.busy)} data-theme-create-work-item="" data-link-something="">
                   {props.busy === 'work_item' ? t('specs.feedback.theme.creating') : t('specs.feedback.theme.createWorkItem')}
                 </PrimaryButton>
                 <SecondaryButton className={`${SPECS_CONTROL} text-label-sm`} onClick={props.onCreateSpec} disabled={Boolean(props.busy)} data-theme-create-spec="">
@@ -276,7 +276,7 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
   const withLinks = (links: readonly FeedbackLink[]) => setLoad({ status: 'ready', theme: { ...theme, links: [...links] } })
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={theme.title}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={theme.title} connections={`theme:${themeKey}`}>
       <ThemeView
         orgSlug={org.slug}
         projectKey={project.key}

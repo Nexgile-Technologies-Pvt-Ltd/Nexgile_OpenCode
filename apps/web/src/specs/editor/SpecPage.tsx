@@ -43,6 +43,7 @@ import { forgetRecentHref } from '../home/recent'
 import { Notice } from '../../pages/page-parts'
 import { ItemActions } from '../components/ItemActions'
 import { PageBar } from '../components/PageBar'
+import { useConnectionsAction } from '../connections/useConnectionsAction'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
 import { useNewScreens } from '../hooks/useNewScreens'
@@ -281,6 +282,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   // a page with a `DocumentFrame` has its text at the top
   useOpenAtText(page, isNew ? null : shown)
   useCurrentTabInSight(tabs, shown, listed.length)
+  // who works on a part of the project is told nothing of the rest of it
+  const connections = useConnectionsAction(!ready || part ? null : documentId ? `document:${documentId}` : `spec:${ready.id}`)
 
   if (spec.status === 'notFound') return <NotFoundPage />
   if (ready && documentKind && !summary) return <NotFoundPage />
@@ -353,6 +356,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
     title: ready?.title ?? '',
     state: phase && { label: t(phase.key, phase.values), tone: phase.key.endsWith('.allApproved') ? 'good' : phase.key.endsWith('.noGates') ? 'neutral' : 'wait' },
     fact: contract ? contract.name : impact ? t('specs.impact.title') : plan ? t('specs.approvals.build.name') : doc.status === 'ready' ? doc.value.title : null,
+    actions: [connections],
   }
   const about = ready && (
     <>

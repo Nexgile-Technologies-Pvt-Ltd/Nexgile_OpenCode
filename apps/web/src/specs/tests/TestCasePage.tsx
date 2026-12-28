@@ -623,6 +623,7 @@ export function TestCaseView(props: TestCaseViewProps) {
                     props.onPickSpec(event.target.value || null)
                   }}
                   data-case-spec-pick=""
+                  data-link-something=""
                 >
                   <option value="">{t('specs.tests.page.pickSpecNone')}</option>
                   {specs.map((s) => <option key={s.id} value={s.id}>{s.title || s.slug}</option>)}
@@ -922,7 +923,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
   )
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} connections={tc ? `test:${tc.key}` : null}>
       <nav aria-label={t('specs.tests.page.backLabel')} className="-mb-1">
         <ShellLink href={testsPath(org.slug, project.key)} className="inline-flex items-center gap-1.5 text-label-sm font-medium text-muted-foreground hover:text-accent" data-case-back="">
           <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
