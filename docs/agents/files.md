@@ -33,7 +33,7 @@ curl -X POST "$RUNTIME/api/v1/areas/finance/workflows/refund/runs" \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d "{ \"input\": { \"invoice\": \"$FILE\" } }"
 ```
 
-Who may start something in the area may hand in files: an operator, a builder, and a person with a role that [a start is open to](starts.md#for-people-who-are-no-operators). A file belongs to who handed it in. Nobody else can begin a run with it, and nobody else hears that it is there.
+Who may start something in the area may hand in files: an operator, a builder, a person with a role that [a start is open to](starts.md#for-people-who-are-no-operators), and whoever may [talk with an agent](conversations.md#files-in-a-message). A file belongs to who handed it in. Nobody else can begin a run with it, and nobody else hears that it is there.
 
 | Request, below `/api/v1/areas/<area>/files` | What it does |
 | --- | --- |

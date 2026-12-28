@@ -15,10 +15,13 @@ export const MOST_OF_ALL_FILES = 100_000
 export const MOST_FILES = 10
 
 export interface InputFile {
-  /** `letter`, or `papers.2` for the second one of a list. */
-  field: string
+  /** `letter`, or `papers.2` for the second one of a list. In a conversation, the message with which it came: this one, or one before it. */
+  field: string | { message: 'this' | 'earlier' }
   id: string
 }
+
+/** Where it stands, for the model and for a person who reads why it was held. */
+export const placeOf = ({ field }: Pick<InputFile, 'field'>): string => (typeof field === 'string' ? `in "${field}"` : field.message === 'this' ? 'with this message' : 'with an earlier message')
 
 export type FileOfCase = { name: string } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[] } | { kind: 'no_text'; why: Unreadable | 'lost' })
 
@@ -51,9 +54,9 @@ export function filesOf(takes: ObjectData | undefined, input: Json): InputFile[]
 }
 
 /** What the agent reads about a file, in at most `most` characters of its text. It hears when there is more, and when there is nothing to read. */
-export function textOfFile({ field }: InputFile, file: FileOfCase | null, most: number): SourceText {
-  if (file === null) return { source: `the file in "${field}"`, text: '[This case has no such file, so nobody can read it here. The field holds something else than a file that a person gave with an answer.]' }
-  const source = `the file "${file.name}" in "${field}"`
+export function textOfFile(of: InputFile, file: FileOfCase | null, most: number): SourceText {
+  if (file === null) return { source: `the file ${placeOf(of)}`, text: typeof of.field === 'string' ? '[This case has no such file, so nobody can read it here. The field holds something else than a file that a person gave with an answer.]' : '[This file is not here any more.]' }
+  const source = `the file "${file.name}" ${placeOf(of)}`
   if (file.kind === 'no_text') return { source, text: `[No text of this file is here. ${file.why === 'lost' ? 'It is lost.' : WHY_UNREADABLE[file.why]} When you need it, say so. Do not guess what stands in it.]` }
   const texts: string[] = file.notes.map((note) => `[${note}]`)
   let left = most

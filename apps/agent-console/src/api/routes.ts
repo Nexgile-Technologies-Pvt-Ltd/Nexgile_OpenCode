@@ -2599,7 +2599,7 @@ export interface ApiRoutes {
       heard: number
     }
   }
-  /** Takes in a file with which a run will begin, or its first bytes. The answer has its number, which the input of the start names, and says how much is here. Send no bytes at first to be able to go on after a break. For an operator, a builder, and who has a role that a start is open to. */
+  /** Takes in a file with which a run will begin, or its first bytes. The answer has its number, which the input of the start names, and says how much is here. Send no bytes at first to be able to go on after a break. For an operator, a builder, and who has a role that a start is open to or with which an agent talks. */
   'files.begin': {
     params: {
       area: string
@@ -2737,7 +2737,8 @@ export interface ApiRoutes {
     body: {
       package: string
       agent: string
-      text: string
+      text?: string
+      files?: Array<string>
     }
     answer: {
       conversation: string
@@ -2872,6 +2873,12 @@ export interface ApiRoutes {
           kind: "text"
           text: string
         } | {
+          kind: "file"
+          id: string
+          name: string
+          type: string
+          size: number
+        } | {
           kind: "source"
           number: number
           title: string
@@ -2912,6 +2919,12 @@ export interface ApiRoutes {
         parts: Array<{
           kind: "text"
           text: string
+        } | {
+          kind: "file"
+          id: string
+          name: string
+          type: string
+          size: number
         } | {
           kind: "source"
           number: number
@@ -2971,7 +2984,8 @@ export interface ApiRoutes {
     }
     query: undefined
     body: {
-      text: string
+      text?: string
+      files?: Array<string>
     }
     answer: {
       conversation: string
@@ -3041,6 +3055,12 @@ export interface ApiRoutes {
           kind: "text"
           text: string
         } | {
+          kind: "file"
+          id: string
+          name: string
+          type: string
+          size: number
+        } | {
           kind: "source"
           number: number
           title: string
@@ -3081,6 +3101,12 @@ export interface ApiRoutes {
         parts: Array<{
           kind: "text"
           text: string
+        } | {
+          kind: "file"
+          id: string
+          name: string
+          type: string
+          size: number
         } | {
           kind: "source"
           number: number
@@ -3196,6 +3222,12 @@ export interface ApiRoutes {
           kind: "text"
           text: string
         } | {
+          kind: "file"
+          id: string
+          name: string
+          type: string
+          size: number
+        } | {
           kind: "source"
           number: number
           title: string
@@ -3236,6 +3268,12 @@ export interface ApiRoutes {
         parts: Array<{
           kind: "text"
           text: string
+        } | {
+          kind: "file"
+          id: string
+          name: string
+          type: string
+          size: number
         } | {
           kind: "source"
           number: number

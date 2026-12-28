@@ -79,19 +79,25 @@ export class StoredChatTurns implements ChatTurns {
     const sources = new Sources()
     const history: Array<ChatMessage['history'][number]> = []
     let now: ChatMessage | null = null
+    const files: { this: InputFile[]; earlier: InputFile[] } = { this: [], earlier: [] }
     for (const row of rows) {
       const end = ends.get(row.number)
       if (row.number !== turn && end === undefined) continue
       const { said, answer } = await this.read(areaId, key, row)
       // an answer that is there now stays there, and one that this run did not hear of is not told it now
       if (said === null || (end === 'answered' && answer === null)) return null
-      const one = { text: said.text, sentAt: row.saidAt.toISOString() }
-      if (row.number === turn) now = { ...one, history, sources: [] }
+      const isNow = row.number === turn
+      const came = said.files ?? []
+      if (isNow) files.this.push(...came.map(({ id }): InputFile => ({ field: { message: 'this' }, id })))
+      // the newest first: there may be no room for all of them
+      else files.earlier.unshift(...came.map(({ id }): InputFile => ({ field: { message: 'earlier' }, id })))
+      const one = { text: isNow || came.length === 0 ? said.text : [said.text, `[With this came: ${came.map(({ name }) => `"${name}"`).join(', ')}.]`].filter((part) => part !== '').join('\n\n'), sentAt: row.saidAt.toISOString() }
+      if (isNow) now = { ...one, history, sources: [] }
       else history.push({ by: 'person', ...one }, { by: 'agent', text: end === 'answered' ? withSigns(answer!, sources) : NO_ANSWER[end as 'waits' | 'none'] })
     }
     if (now === null) return null
     if (isCut && history[0]) history[0] = { ...history[0], text: `[Earlier messages of this conversation are left out here, because there is no room for them. When you need them, say so.]\n\n${history[0].text}` }
-    return { message: { ...now, sources: sources.all() }, files: [] }
+    return { message: { ...now, sources: sources.all() }, files: [...files.this, ...files.earlier] }
   }
 
   async answer({ areaId, runId, caseId }: RunScope, { conversation, turn }: ChatTurn, { answer, tokens }: { answer: ChatAnswer | null; tokens: number }): Promise<Json> {

@@ -12,7 +12,7 @@
  * What somebody says to an agent in a conversation is for them alone, not even for an auditor (docs/agents/conversations.md). So of its runs
  * nobody else reads what was asked, read, thought and answered. What an action was called with stays to be seen there too.
  */
-import type { RunEvent, ToolRef } from '@nexgile/agent-runtime/contracts'
+import { neverEvent, type RunEvent, type ToolRef } from '@nexgile/agent-runtime/contracts'
 import { changedData, mayQuoteSystem } from '@nexgile/agent-runtime/gateway'
 import { askedAfter, failedRequests, findConversationOfRun, getRunFacts, madeFor, readForOthers, readRequests, restingOn, rulesWithout } from '@nexgile/agent-runtime/store'
 import { checkTemplate, type ExprReference } from '@nexgile/agent-spec/expr'
@@ -71,7 +71,10 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     // whoever is asked reads the question in the inbox
     case 'question.asked':
     case 'question.answered':
+    case 'file.given':
     case 'helper.asked':
+    case 'code.asked':
+    case 'code.ended':
     case 'step.finished':
     case 'rule.decided':
     case 'memory.used':
@@ -79,8 +82,20 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'run.started':
     case 'run.finished':
       return true
-    default:
+    case 'step.started':
+    case 'step.retried':
+    case 'model.called':
+    case 'action.looked_for':
+    case 'approval.asked':
+    case 'approval.said':
+    case 'approval.decided':
+    case 'content.checked':
+    case 'run.stopped':
+    case 'run.continued':
       return false
+    // whoever adds a kind of event decides here whether it says something of what was said
+    default:
+      return neverEvent(event)
   }
 }
 

@@ -367,8 +367,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       },
     })
     const signs = new SignsOfLife({ store, clock, models, stops, content, releasesOf: (area) => releases.activeReleases(area), log })
-    const conversations = createConversations({ settings, store, releases, content, engine, workflows, line, clock, runtime: () => runtime })
-    const { part: channelsPart, channels } = createChannels({ settings, store, talks: talksIn(settings, conversations), clock, log }, options.channels)
+    const conversations = createConversations({ settings, store, releases, content, engine, workflows, line, clock, files, runtime: () => runtime })
+    const { part: channelsPart, channels } = createChannels({ settings, store, talks: talksIn(settings, conversations, files), clock, log }, options.channels)
     const identities = new Identities({ store, clock, switches })
     const { origin, path } = settings.address
     const service = settings.signIn && new SignInService(settings.signIn, { clock: machineClock, fetch: options.fetch ?? network.fetch, redirectUri: `${origin}${path}/sign-in/callback` })

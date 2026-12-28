@@ -5,9 +5,10 @@ import { withChats } from '@nexgile/agent-spec/chats'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
 import type { ModelClient } from '../../contracts/index.ts'
+import { type FileRules, Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { cancelRun } from '../../interpreter/index.ts'
 import { KEYS, RunsWorld } from '../../runs/__tests__/world.ts'
-import { activateRelease, deactivateRelease, getActiveRelease, setReleaseState, sha256 } from '../../store/index.ts'
+import { activateRelease, deactivateRelease, type FileRow, getActiveRelease, setReleaseState, sha256 } from '../../store/index.ts'
 import { addTestRelease } from '../../store/testing/index.ts'
 import { MemoryGateway, type Reply, type ScriptedAnswer, ScriptedModel } from '../../testing/index.ts'
 import { StartKeeper } from '../../triggers/index.ts'
@@ -27,10 +28,20 @@ export interface TalkProgram {
   keeper: StartKeeper
 }
 
+export interface MoreOfMessage {
+  key?: string
+  person?: typeof MIA
+  seenBy?: 'asker' | 'everyone'
+  files?: string[]
+}
+
 export class TalkWorld {
   policy: ContentPolicy = DEFAULT_CONTENT_POLICY
   releaseDays = 30
   recordDays: number | null = null
+  /** Null: the area takes no files. */
+  fileRules: FileRules | null = USUAL_FILE_RULES
+  readonly files: Files
   /** What the agent may read and change. */
   gateway = new MemoryGateway({})
   program: TalkProgram
@@ -43,6 +54,7 @@ export class TalkWorld {
     w.outside.content = content.check
     w.outside.reveal = content.reveal
     w.outside.gateway = { act: (...args) => this.gateway.act(...args) }
+    this.files = new Files({ store: w.t.store, keys: KEYS, clock: w.clock, rulesOf: () => this.fileRules ?? USUAL_FILE_RULES, onError: (error) => void w.warnings.push(String(error)) })
     this.program = this.newProgram({ content })
     this.rounds = this.program.keeper.run(this.stopped.signal)
   }
@@ -63,6 +75,7 @@ export class TalkWorld {
     })
     const talks = new Conversations({
       store, releases: w.packageSource, content: { check: (...args) => w.outside.content(...args), reveal: (...args) => w.outside.reveal(...args) }, keys: KEYS, clock, settingsOf: () => ({ releaseDays: this.releaseDays, recordDays: this.recordDays }),
+      files: { isOn: () => this.fileRules !== null, whenAllLookedAt: (...args) => this.files.whenAllLookedAt(...args) },
       onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), cancel: (run) => cancelRun({ ...w.services, engine: w.engine }, run),
       goOn: async (_area, runId, { person, reason }) => {
         const ended = await w.engine.result(runId)
@@ -136,12 +149,22 @@ export class TalkWorld {
     await this.w.t.store.inArea('finance', (tx) => setReleaseState(tx, releaseId, 'revoked', 'Its key is lost'))
   }
 
-  async begin(text: string, more: { key?: string; person?: typeof MIA; seenBy?: 'asker' | 'everyone' } = {}): Promise<MessageTaken> {
+  /** Hands in a file, which nobody has looked at yet without `looks`. */
+  async handIn(bytes: string | Uint8Array, { name = 'letter.txt', person = MIA.id, looks = true }: { name?: string; person?: string; looks?: boolean } = {}): Promise<FileRow> {
+    const [content, by] = [typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes, { kind: 'person', id: person } as const]
+    const begun = await this.files.begin({ areaId: 'finance', by, name, size: content.length })
+    if (begun.kind === 'refused') throw new Error(begun.message)
+    const received = await this.files.receive({ areaId: 'finance', id: begun.file.id, by, from: 0, bytes: (async function* () { yield content })() })
+    if (received.kind === 'refused') throw new Error(received.message)
+    return looks ? this.files.whenLookedAt('finance', received.file, 10_000) : received.file
+  }
+
+  async begin(text: string, more: MoreOfMessage = {}): Promise<MessageTaken> {
     const { person = MIA, ...rest } = more
     return taken(await this.talks.begin({ areaId: 'finance', person, package: 'refunds', agent: 'refunds', text, ...rest }))
   }
 
-  async send(conversation: string, text: string, more: { key?: string; person?: typeof MIA; seenBy?: 'asker' | 'everyone' } = {}): Promise<MessageTaken> {
+  async send(conversation: string, text: string, more: MoreOfMessage = {}): Promise<MessageTaken> {
     const { person = MIA, ...rest } = more
     return taken(await this.talks.send({ areaId: 'finance', person, conversation, text, ...rest }))
   }
@@ -161,6 +184,7 @@ export class TalkWorld {
     this.stopped.abort()
     await this.rounds
     await this.program.keeper.idle()
+    await this.files.stop()
     await this.w.drop()
   }
 }

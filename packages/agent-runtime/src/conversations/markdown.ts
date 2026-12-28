@@ -11,6 +11,7 @@ interface Words {
   with: (agent: string, release: string) => string
   begun: (at: string) => string
   sources: string
+  file: string
   version: string
   done: string
   approval: string
@@ -23,13 +24,13 @@ interface Words {
 
 const WORDS: Record<ExportLanguage, Words> = {
   en: {
-    you: 'You', with: (agent, release) => `Conversation with ${agent}, version ${release}.`, begun: (at) => `Begun on ${at}.`, sources: 'Sources', version: 'version', done: 'Done', approval: 'Approval',
+    you: 'You', with: (agent, release) => `Conversation with ${agent}, version ${release}.`, begun: (at) => `Begun on ${at}.`, sources: 'Sources', file: 'File', version: 'version', done: 'Done', approval: 'Approval',
     decided: { open: 'nobody has decided yet', given: 'agreed', used: 'agreed', refused: 'refused', over: 'nobody decided in time', withdrawn: 'not needed any more' },
     noText: '(This text cannot be read any more.)', noTitle: 'Conversation', newer: (version) => `(From here on, version ${version} answers.)`,
     state: { in_line: '(No answer yet.)', works: '(The answer is being made.)', waits: '(A person has to decide something first.)', held: '(The agent is stopped at the moment.)', stopped: '(This answer was stopped.)', failed: '(There is no answer.)' },
   },
   de: {
-    you: 'Sie', with: (agent, release) => `Gespräch mit ${agent}, Version ${release}.`, begun: (at) => `Begonnen am ${at}.`, sources: 'Quellen', version: 'Version', done: 'Erledigt', approval: 'Freigabe',
+    you: 'Sie', with: (agent, release) => `Gespräch mit ${agent}, Version ${release}.`, begun: (at) => `Begonnen am ${at}.`, sources: 'Quellen', file: 'Datei', version: 'Version', done: 'Erledigt', approval: 'Freigabe',
     decided: { open: 'noch nicht entschieden', given: 'zugestimmt', used: 'zugestimmt', refused: 'abgelehnt', over: 'niemand hat rechtzeitig entschieden', withdrawn: 'nicht mehr nötig' },
     noText: '(Dieser Text kann nicht mehr gelesen werden.)', noTitle: 'Gespräch', newer: (version) => `(Ab hier antwortet Version ${version}.)`,
     state: { in_line: '(Noch keine Antwort.)', works: '(Die Antwort entsteht gerade.)', waits: '(Zuerst muss ein Mensch etwas entscheiden.)', held: '(Der Agent ist gerade angehalten.)', stopped: '(Diese Antwort wurde angehalten.)', failed: '(Es gibt keine Antwort.)' },
@@ -53,6 +54,8 @@ export function conversationAsMarkdown({ conversation, messages }: { conversatio
     if (!message.isReadable) blocks.push(words.noText)
     const sources = partsOf(message, 'source')
     for (const { text } of partsOf(message, 'text')) blocks.push(sources.reduce((all, { number }) => all.replaceAll(signOf(number), `[${number}]`), text))
+    const files = partsOf(message, 'file')
+    if (files.length > 0) blocks.push(files.map(({ name }) => `${words.file}: ${oneLine(name)}`).join('\n\n'))
     if (sources.length > 0) {
       const lines = sources.map(({ number, title, document }) => `${number}. ${document ? `${link(title, document.address)}, ${words.version} ${oneLine(document.version)}` : oneLine(title)}`)
       blocks.push(`${words.sources}:\n\n${lines.join('\n')}`)
