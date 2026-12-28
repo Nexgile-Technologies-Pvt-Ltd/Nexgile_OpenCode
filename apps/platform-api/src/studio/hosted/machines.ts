@@ -8,7 +8,7 @@
  */
 import type { RunnerProvider } from '../../modules/runners/provider.ts'
 import { runnerLabels, volumeSpec } from '../../modules/runners/provider.ts'
-import { HostedProviderError } from '../../modules/runners/providers/hosted.ts'
+import { HostedProviderError, sandboxNameOf } from '../../modules/runners/providers/hosted.ts'
 import type { VolumeSnapshots } from '../../modules/runners/volume-snapshots.ts'
 
 export interface TrialMachine {
@@ -33,7 +33,9 @@ export interface FoundMachine {
 /** Every call can come again: what is there already, or gone already, counts as done. Those that delete return once the place says that nothing is left. */
 export interface TrialMachines {
   makeSpace(machine: TrialMachine): Promise<void>
-  /** What the place calls it. */
+  /** What the place calls the machine of this id, also one of which only a part was made. */
+  refOf(machineId: string): string
+  /** Its `refOf`. */
   make(machine: TrialMachine): Promise<string>
   start(ref: string): Promise<void>
   look(ref: string): Promise<{ phase: MachinePhase; url: string | null }>
@@ -57,6 +59,7 @@ export function machinesOf(provider: RunnerProvider & Partial<VolumeSnapshots>, 
     labels: runnerLabels({ orgId, workspaceId: trialId, runnerInstanceId: machineId }),
   })
   return {
+    refOf: sandboxNameOf,
     makeSpace: async (machine) => void (await provider.ensureVolume(specOf(machine))),
     make: async (machine) => (await provider.create(specOf(machine))).providerRef,
     start: (ref) => provider.start(ref),

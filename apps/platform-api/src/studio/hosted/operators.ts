@@ -41,7 +41,7 @@ const rowsWith = (tx: Tx, hourUsd: number, at: Date) => tx.fragment`
 
 const json = ({ orgId: _, createdAt, endsAt, endedAt, ...row }: Row): TrialForOperators => ({ ...row, createdAt: createdAt.toISOString(), endsAt: endsAt.toISOString(), endedAt: endedAt?.toISOString() ?? null })
 
-const signedIn = (ctx: RequestContext) => (ctx.principal.kind === 'user' ? ('allow' as const) : ('deny' as const))
+const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny')
 const nothing = () => new ApiError('not_found')
 const CURSOR = /^([01]) (\d{4}-[0-9T:.Z-]{16,30}) ([0-9a-f-]{36})$/
 const cursorOf = ({ endedAt, createdAt, id }: Row): string => Buffer.from(`${endedAt ? 1 : 0} ${createdAt.toISOString()} ${id}`).toString('base64url')

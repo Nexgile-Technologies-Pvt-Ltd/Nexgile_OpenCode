@@ -127,6 +127,8 @@ describe('openNetwork', () => {
       env,
     })
 
+  const fieldOf = (work: Promise<unknown>) => work.then(() => 'none', (error: unknown) => (error instanceof NetworkProblem ? `${error.field}: ${error.message}` : String(error)))
+
   test('writes the proxy in capitals and in small letters, and never sends the calls of the machine to it', async () => {
     const env: Record<string, string | undefined> = { NO_PROXY: 'old.example.test' }
     const { secrets } = await open({ proxy: 'http://proxy.example.test:3128', proxyLogin: { env: 'X' }, noProxy: ['.internal.example.test'] }, {}, env)
@@ -162,6 +164,27 @@ describe('openNetwork', () => {
     }
   })
 
+  test('with `only`, another host hears nothing, whoever asks and however it is written', async () => {
+    const seen: string[] = []
+    const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: ({ url }) => (seen.push(new URL(url).pathname), new Response('yes')) })
+    try {
+      const { fetch, socket } = await open({ only: ['.example.test', `127.0.0.1:${server.port}`] })
+      for (const address of [`${server.url}a`, new URL('/b', server.url), new Request(new URL('/c', server.url))]) expect(await (await fetch(address)).text()).toBe('yes')
+      expect(seen).toEqual(['/a', '/b', '/c'])
+      const refused = (host: string) => `network.only: ${host} is no host that this Runtime may call`
+      const { port } = server
+      for (const [address, host] of [['https://example.test.elsewhere.example/', 'example.test.elsewhere.example'], [`http://localhost:${port}/d`, `localhost:${port}`], ['http://127.0.0.1:1/', '127.0.0.1:1'], ['https://EXAMPLE.org/', 'example.org']] as const) {
+        expect(await fieldOf(Promise.resolve(fetch(address)))).toBe(refused(host))
+        expect(await fieldOf(Promise.resolve(fetch(new Request(address))))).toBe(refused(host))
+      }
+      expect(() => socket('wss://elsewhere.example/')).toThrow('elsewhere.example is no host')
+      expect(seen).toHaveLength(3)
+      expect(await fieldOf((await open({ only: [] })).fetch(server.url))).toBe(refused(server.url.host))
+    } finally {
+      await server.stop(true)
+    }
+  })
+
   test('no settings change nothing', async () => {
     const env: Record<string, string | undefined> = { HTTPS_PROXY: 'http://other.example.test' }
     const before = tls.getCACertificates('default').length
@@ -182,8 +205,6 @@ describe('openNetwork', () => {
       tls.setDefaultCACertificates(before)
     }
   })
-
-  const fieldOf = (work: Promise<unknown>) => work.then(() => 'none', (error: unknown) => (error instanceof NetworkProblem ? `${error.field}: ${error.message}` : String(error)))
 
   test('each mistake names its field and never the login', async () => {
     expect(await fieldOf(open({ proxyLogin: { env: 'X' } }))).toStartWith('network.proxyLogin: ')

@@ -126,8 +126,8 @@ export async function answerForModel(of: TrialModelsOf, request: Request, meta: 
   const key = request.headers.get('x-api-key') ?? ''
   const trialId = trialOfModelsKey(key)
   for (const who of [`ip:${meta.clientIp}`, ...(trialId ? [trialId] : [])]) {
-    const { allowed, retryAfterSeconds } = await deps.rateLimitStore.hit(`trial-models:${who}`, who === trialId ? CALLS.limit : CALLS.limit * 10, CALLS.windowSeconds)
-    if (!allowed) return no(429, 'rate_limit_error', 'These are too many calls in a minute.', { 'retry-after': String(retryAfterSeconds) })
+    const { allowed, resetAt } = await deps.rateLimitStore.hit(`trial-models:${who}`, who === trialId ? CALLS.limit : CALLS.limit * 10, CALLS.windowSeconds)
+    if (!allowed) return no(429, 'rate_limit_error', 'These are too many calls in a minute.', { 'retry-after': String(Math.max(1, Math.ceil((resetAt - deps.now()) / 1000))) })
   }
   const orgId = trialId && (await orgOfKey(of, trialId, key))
   if (!trialId || !orgId) return no(401, 'authentication_error', 'This key does not hold, or its trial is over.')

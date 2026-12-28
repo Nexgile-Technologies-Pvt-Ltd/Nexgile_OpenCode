@@ -35,6 +35,8 @@ export async function prepareDatabase(adminUrl: string, name: string, { owner, p
       const [there] = await sql`select 1 from pg_roles where rolname = ${login}`
       await sql.unsafe(`${there ? 'alter' : 'create'} role ${login} login password '${password}'`)
     }
+    // as docs/agents/install.md says it: the owner of the tables makes no roles
+    await sql.unsafe(`do $$ begin create role nexgile_agents nologin; exception when duplicate_object then null; end $$; grant nexgile_agents to ${logins.owner} with admin option; grant nexgile_agents to ${logins.program}`).simple()
     const [there] = await sql`select 1 from pg_database where datname = ${name}`
     if (!there) await sql.unsafe(`create database ${name} owner ${logins.owner}`)
   } finally {

@@ -13,7 +13,7 @@ import type { JWK } from 'jose'
 import { z } from 'zod'
 import { errorWords, type Log } from '../log.ts'
 import { startProgram, type Program, type ProgramOptions } from '../program.ts'
-import { parseSettings } from '../settings.ts'
+import { parseSettings, SettingsError } from '../settings.ts'
 import { studioCommand } from '../studio-command.ts'
 import { VERSION } from '../version.ts'
 import { type Passwords, prepareDatabase, type Server, startServer } from './database.ts'
@@ -173,7 +173,7 @@ export async function runMachine(env: Record<string, string | undefined>, busine
   onPort(machine.port)
   const over = new Promise<null>((resolve) => (told.aborted ? resolve(null) : told.addEventListener('abort', () => resolve(null), { once: true })))
   const why = await Promise.race([
-    machine.ready.then(() => over, (err: unknown) => ({ part: err instanceof NotConnected ? 'studio' : 'start', ...errorWords(err) })),
+    machine.ready.then(() => over, (err: unknown) => ({ part: err instanceof NotConnected ? 'studio' : 'start', ...errorWords(err), ...(err instanceof SettingsError && { fields: err.problems.map(({ field }) => field).join(', ') }) })),
     machine.broken.then((code) => ({ part: 'database', code })),
     over,
   ])

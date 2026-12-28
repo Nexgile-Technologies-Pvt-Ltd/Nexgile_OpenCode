@@ -248,12 +248,14 @@ class Work {
     return Math.max(0, Math.min(HOUR, trial.endsAt.getTime() - this.env.now()))
   }
 
-  /** Whatever machine there is of it, also one of which only the place knows. */
+  /** Whatever machine there is of it, also one of which only the place knows. How many the place knew. */
   private async removeMachines(trial: TrialRow): Promise<number> {
     const refs = new Set((await this.env.machines.list()).filter((one) => one.trialId === trial.id).map((one) => one.ref))
-    if (trial.machineRef) refs.add(trial.machineRef)
+    const found = refs.size
+    // of it, only a part can be left
+    if (trial.machineId) refs.add(this.env.machines.refOf(trial.machineId))
     for (const ref of refs) await this.env.machines.remove(ref)
-    return refs.size
+    return found
   }
 
   /** Once, some days before the last one, to whoever asked for it and to the Owners and Admins. */
@@ -284,7 +286,7 @@ class Work {
     await machines.removeSpace(trial.id)
     await done({ space: at(), copies: at() })
     // one that was still being made while the others were deleted
-    if ((await this.removeMachines({ ...trial, machineRef: null })) > 0) await machines.removeSpace(trial.id)
+    if ((await this.removeMachines(trial)) > 0) await machines.removeSpace(trial.id)
     await this.inOrg('ended', async (tx) => {
       const now = this.now()
       if (trial.runtimeId) await dropRuntime(tx, trial.runtimeId, now)

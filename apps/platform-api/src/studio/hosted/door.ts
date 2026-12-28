@@ -80,8 +80,8 @@ export class TrialDoor {
 
   private async of(request: Request, url: URL, label: string, meta: DoorMeta): Promise<Response> {
     const { deps } = this.o
-    const { allowed, retryAfterSeconds } = await deps.rateLimitStore.hit(`trials:${meta.clientIp}`, REQUESTS.limit, REQUESTS.windowSeconds)
-    if (!allowed) return this.page(request, 429, { title: 'Too many requests', text: 'Wait a minute, then try again.' }, { 'retry-after': String(retryAfterSeconds) })
+    const { allowed, resetAt } = await deps.rateLimitStore.hit(`trials:${meta.clientIp}`, REQUESTS.limit, REQUESTS.windowSeconds)
+    if (!allowed) return this.page(request, 429, { title: 'Too many requests', text: 'Wait a minute, then try again.' }, { 'retry-after': String(Math.max(1, Math.ceil((resetAt - deps.now()) / 1000))) })
     const pass = readCookie(request.headers.get('cookie'), this.cookie)
     if (label === '') return this.noPass(request)
     if (url.pathname === `${TRIAL_PATHS}/enter` && request.method === 'GET') return this.enter(request, url, label, pass)
@@ -154,7 +154,7 @@ export class TrialDoor {
     if (!row || sessionState(row, at) !== 'active' || !isOn(row.orgId)) return null
     const principal = { kind: 'user', userId: row.userId, sessionId: row.sessionId, identityProviderId: row.provider } as const
     const person = { kind: 'user', userId: row.userId, sessionId: row.sessionId, identityProviderId: row.provider } as const
-    const { allowed, value } = await deps.authorizer.inOrg(
+    const answer = await deps.authorizer.inOrg(
       person,
       'studio.project.create',
       { orgId: row.orgId },
@@ -165,8 +165,8 @@ export class TrialDoor {
       },
       { name: 'studio.trials.door' },
     )
-    if (!allowed || !value) return null
-    const { leads, ...trial } = value
+    if (!answer.allowed || !answer.value) return null
+    const { leads, ...trial } = answer.value
     const { lastSeenAt, absoluteExpiresAt } = row
     return { orgId: row.orgId, trialId: row.trialId, person: { id: row.userId, name: row.name?.trim().slice(0, 300) || 'Somebody', leads }, ...trial, session: { id: row.sessionId, lastSeenAt, absoluteExpiresAt } }
   }

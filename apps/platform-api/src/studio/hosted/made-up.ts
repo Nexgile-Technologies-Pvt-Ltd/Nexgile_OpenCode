@@ -33,8 +33,10 @@ export class MadeUpMachines implements TrialMachines {
     await mkdir(this.folderOf(trialId), { recursive: true, mode: 0o700 })
   }
 
+  refOf = (machineId: string): string => `made-up-${machineId}`
+
   async make(machine: TrialMachine): Promise<string> {
-    const ref = `made-up-${machine.machineId}`
+    const ref = this.refOf(machine.machineId)
     if (!this.machines.has(ref)) {
       await writeFile(this.secretOf(machine), machine.secret, { mode: 0o600 })
       this.machines.set(ref, { ...machine, secret: '', phase: 'made', url: null, child: null })
@@ -60,9 +62,10 @@ export class MadeUpMachines implements TrialMachines {
 
   /** The first line has its port; what goes wrong in it stands in the log of this program. */
   private async follow(machine: Running, output: ReadableStream<Uint8Array>): Promise<void> {
+    const text = new TextDecoder()
     let rest = ''
-    for await (const piece of output.pipeThrough(new TextDecoderStream())) {
-      const lines = (rest + piece).split('\n')
+    for await (const piece of output) {
+      const lines = (rest + text.decode(piece, { stream: true })).split('\n')
       rest = lines.pop()!
       for (const line of lines) {
         const said = lineOf(line)
