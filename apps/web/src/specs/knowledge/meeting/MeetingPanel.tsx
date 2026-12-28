@@ -80,7 +80,7 @@ export function MeetingHint({ open: { store, state }, isTranscript, onShow }: { 
 function Frame({ children, busy = false, reading }: { children: ReactNode; busy?: boolean; reading?: MeetingReading['state'] }) {
   const { t } = useTranslation()
   return (
-    <section aria-label={t('specs.knowledge.meeting.title')} aria-busy={busy || undefined} className="flex min-w-0 flex-col gap-3 border-b border-border p-3 text-sm" data-meeting="" data-meeting-reading={reading}>
+    <section aria-label={t('specs.knowledge.meeting.title')} aria-busy={busy || undefined} className="meeting-panel flex min-w-0 flex-col gap-3 border-b border-border p-3 text-sm" data-meeting="" data-meeting-reading={reading}>
       <h2 className="text-label-sm font-medium text-foreground/70">{t('specs.knowledge.meeting.title')}</h2>
       {children}
     </section>
